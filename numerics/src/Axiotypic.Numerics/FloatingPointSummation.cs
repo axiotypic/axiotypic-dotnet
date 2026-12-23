@@ -13,15 +13,16 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
     private ulong _count;
     private T _sum;
     private T _correction;
+    private UnboundedSum _unbounded;
 
-    public FloatingPointSummation(SummationCompensation method)
+    public FloatingPointSummation(SummationCompensation summation)
     {
-        if ((uint)method > (uint)SummationCompensation.KahanBabushkaNeumaier)
+        if ((uint)summation > (uint)SummationCompensation.KahanBabushkaNeumaier)
         {
-            throw new ArgumentOutOfRangeException(nameof(method));
+            throw new ArgumentOutOfRangeException(nameof(summation), summation, "The summation method is unknown.");
         }
-        _method = method;
-        _partials = method == SummationCompensation.Pairwise ? new T[64] : null;
+        _method = summation;
+        _partials = summation == SummationCompensation.Pairwise ? new T[64] : null;
         _count = 0;
         _sum = T.Zero;
         _correction = T.Zero;
@@ -35,6 +36,7 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
             {
                 throw new OverflowException("The sequence contains too many values.");
             }
+            _unbounded.Add(double.CreateTruncating(value));
             var occupied = _count;
             var level = 0;
             while ((occupied & 1) != 0)
@@ -72,11 +74,13 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
             _correction = T.Zero;
             return;
         }
-        _correction += T.Abs(_sum) >= T.Abs(value)
-            ? (_sum - nextSum) + value
-            : (value - nextSum) + _sum;
+        _correction += RoundingError(_sum, value, nextSum);
         _sum = nextSum;
     }
+
+    /// <summary>Gets a + b less its rounded value, exactly, when nothing overflows.</summary>
+    public static T RoundingError(T a, T b, T sum)
+        => T.Abs(a) >= T.Abs(b) ? (a - sum) + b : (b - sum) + a;
 
     public readonly T GetSum()
     {
@@ -92,6 +96,8 @@ internal struct FloatingPointSummation<T> where T : struct, IFloatingPointIeee75
                 result = checked(result + _partials[level]);
             }
         }
-        return result;
+        // A block can overflow although the sum fits. Two that overflow in opposite directions give NaN, which can mean
+        // that a value is missing.
+        return T.IsFinite(result) || double.IsNaN(_unbounded.Total) ? result : T.CreateTruncating(_unbounded.Total);
     }
 }

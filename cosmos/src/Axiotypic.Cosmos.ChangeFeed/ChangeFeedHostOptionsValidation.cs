@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
@@ -12,6 +13,13 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
 {
     // Each attempt takes several kilobytes of a quarantine record, whose size Cosmos limits.
     private const int MaxMaxAttempts = 100;
+
+    // The SDK starts the id of each lease document with the processor name. An id cannot contain the first two of
+    // these, and the SDK does not escape the next three in the document's URL or the last in the query for the
+    // leases.
+    private const string ForbiddenNameCharacters = @"/\?#%'";
+
+    private static readonly SearchValues<char> s_forbiddenNameCharacters = SearchValues.Create(ForbiddenNameCharacters);
 
     private static readonly TimeSpan s_minInterval = TimeSpan.FromMilliseconds(1);
 
@@ -58,6 +66,11 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             failures.Add($"{nameof(options.QuarantineContainerName)} is required when the processor is enabled.");
         }
 
+        if (options.ProcessorName.AsSpan().ContainsAny(s_forbiddenNameCharacters))
+        {
+            failures.Add($"{nameof(options.ProcessorName)} cannot contain {ForbiddenNameCharacters}.");
+        }
+
         // The processor would receive everything that it writes to the source container, and could write again
         // each time.
         if (!string.IsNullOrWhiteSpace(options.SourceContainerName))
@@ -74,14 +87,22 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             }
         }
 
+        // Leases are partitioned by id, and quarantine records by partition.
+        if (usesQuarantineContainer
+            && !string.IsNullOrWhiteSpace(options.LeaseContainerName)
+            && string.Equals(options.QuarantineContainerName, options.LeaseContainerName, StringComparison.Ordinal))
+        {
+            failures.Add($"{nameof(options.QuarantineContainerName)} cannot be the lease container.");
+        }
+
         if (options.InstanceName is not null && string.IsNullOrWhiteSpace(options.InstanceName))
         {
             failures.Add($"{nameof(options.InstanceName)} cannot be empty when set.");
         }
 
-        if (!options.SourcePartitionKeyPath.StartsWith('/', StringComparison.Ordinal))
+        if (options.SourcePartitionKeyPath is not ['/', not '/', ..])
         {
-            failures.Add($"{nameof(options.SourcePartitionKeyPath)} must start with '/'.");
+            failures.Add($"{nameof(options.SourcePartitionKeyPath)} must be a path, such as '/partition'.");
         }
 
         if (options.MaxAttempts is < 1 or > MaxMaxAttempts)

@@ -131,6 +131,18 @@ public sealed class LossTests
     }
 
     [Fact]
+    public void GradientCanReplaceTransposedLogits()
+    {
+        // The rows of the matrix are the columns of its storage, so their elements are not adjacent.
+        double[] storage = [1, -1, 2, -2, 3, -3];
+        double[] reference = [1, 2, 3, -1, -2, -3];
+        var expected = Evaluate(reference, [1, 0], reference);
+        Assert.Equal(expected, Losses.CrossEntropyFromLogits(new ReadOnlyTensorSpan<double>(storage, [2, 3], [1, 2]),
+            [1, 0], new TensorSpan<double>(storage, [2, 3], [1, 2])));
+        Assert.Equal([reference[0], reference[3], reference[1], reference[4], reference[2], reference[5]], storage);
+    }
+
+    [Fact]
     public void InvalidInputsLeaveTheOutputUntouched()
     {
         double[] output = [1, 2, 3, 4];
@@ -301,7 +313,7 @@ public sealed class LossTests
         }
 
         Run();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 100; i++)
         {
             Run();

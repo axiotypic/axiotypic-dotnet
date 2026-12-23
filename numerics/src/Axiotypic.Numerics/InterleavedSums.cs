@@ -9,8 +9,8 @@ namespace Axiotypic.Numerics;
 /// <summary>Adds doubles in an order that does not depend on the processor's vector width.</summary>
 /// <remarks>
 /// Each block of <see cref="Lanes"/> values adds one value to each of as many running sums. The sums combine
-/// in a fixed tree, and the values after the last whole block follow from left to right. The 256-bit, 128-bit
-/// and scalar paths give the same bits. A span shorter than one block is added from left to right.
+/// in a fixed tree. The values after the last whole block are added from left to right in a sum of their own, which is
+/// added last. The 256-bit, 128-bit and scalar paths give the same bits.
 /// </remarks>
 internal static class InterleavedSums
 {
@@ -33,7 +33,7 @@ internal static class InterleavedSums
         return total + SumFromLeft(values[blocks..]);
     }
 
-    /// <summary>Returns the sum of the values, added from left to right, as the values after the blocks are.</summary>
+    /// <summary>Returns the sum of the values, added from left to right.</summary>
     public static double SumFromLeft(ReadOnlySpan<double> values)
     {
         var sum = 0.0;

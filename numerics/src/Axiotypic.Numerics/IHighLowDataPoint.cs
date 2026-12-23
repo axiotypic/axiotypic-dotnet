@@ -6,8 +6,8 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A data point with a low/high range — for instance, OHLC candles, error bars,
-/// or confidence intervals around an <see cref="IDataPoint{T}.Y"/> value.
+/// A data point with a range from low to high, such as an error bar or a confidence interval
+/// around <see cref="IDataPoint{T}.Y"/>.
 /// </summary>
 /// <typeparam name="T">The coordinate value type.</typeparam>
 public interface IHighLowDataPoint<T> : IDataPoint<T>

@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Frozen;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -14,59 +13,6 @@ namespace Axiotypic.Numerics;
 /// </summary>
 internal static partial class NumericsNumberHelper
 {
-    private static readonly FrozenSet<Type> s_knownNumberTypes = FrozenSet.Create(
-    [
-        typeof(byte),
-        typeof(sbyte),
-        typeof(short),
-        typeof(ushort),
-        typeof(int),
-        typeof(uint),
-        typeof(long),
-        typeof(ulong),
-        typeof(Int128),
-        typeof(UInt128),
-        typeof(Half),
-        typeof(float),
-        typeof(double),
-        typeof(decimal),
-        typeof(DateTime64),
-
-        typeof(NaInt<byte>),
-        typeof(NaInt<sbyte>),
-        typeof(NaInt<short>),
-        typeof(NaInt<ushort>),
-        typeof(NaInt<int>),
-        typeof(NaInt<uint>),
-        typeof(NaInt<long>),
-        typeof(NaInt<ulong>),
-        typeof(NaInt<Int128>),
-        typeof(NaInt<UInt128>),
-        typeof(NaFloat<Half>),
-        typeof(NaFloat<float>),
-        typeof(NaFloat<double>),
-        typeof(NaInt<DateTime64>),
-    ]);
-
-    /// <summary>
-    /// Determines if the specified type is known to implement <see cref="INumber{TSelf}"/>.
-    /// This is hardcoded to avoid reflection and possible trimming issues.
-    /// </summary>
-    public static bool IsKnownNumberType(Type type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        return s_knownNumberTypes.Contains(type);
-    }
-
-    /// <summary>
-    /// Determines if the specified type is known to implement <see cref="INumber{TSelf}"/>.
-    /// This is hardcoded to avoid reflection and possible trimming issues.
-    /// </summary>
-    public static bool IsKnownNumberType<T>()
-    {
-        return IsKnownNumberType(typeof(T));
-    }
-
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="type"/> is <see cref="float"/>, <see cref="double"/>,
     /// <see cref="Half"/> or <see cref="BFloat16"/>.

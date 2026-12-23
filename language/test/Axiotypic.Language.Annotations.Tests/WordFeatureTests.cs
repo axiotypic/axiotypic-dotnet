@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Values;
+
 namespace Axiotypic.Language.Annotations;
 
 public class WordFeatureTests
@@ -95,10 +97,48 @@ public class WordFeatureTests
         Assert.False(WordFeature.TryParse(feature, CultureInfo.InvariantCulture, out _));
     }
 
+    [Theory]
+    [InlineData("Case=Acc", "Case=Acc")]
+    [InlineData("Case= Acc ", "Case=Acc")]
+    [InlineData("Case= Acc , Dat ", "Case=Acc,Dat")]
+    [InlineData("Case=Acc,", "Case=Acc")]
+    [InlineData("Case=,Acc,,Dat", "Case=Acc,Dat")]
+    public void TryParse_SkipsSpacesAroundValuesAndEmptyValues(string text, string expected)
+    {
+        Assert.True(WordFeature.TryParse(text, CultureInfo.InvariantCulture, out var feature));
+        Assert.Equal(expected, feature.ToString());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Case")]
+    [InlineData("Case=")]
+    [InlineData("Case= ")]
+    [InlineData("Case=,")]
+    [InlineData("=Acc")]
+    [InlineData("Case=A c")]
+    [InlineData("Case=Acc,D t")]
+    [InlineData("Case=Acc=Dat")]
+    public void TryParse_WithoutANameOrAValidValue_ReturnsFalse(string text)
+    {
+        Assert.False(WordFeature.TryParse(text, CultureInfo.InvariantCulture, out _));
+    }
+
     [Fact]
     public void Constructor_WithoutValues_NamesTheParameter()
     {
         var name = WordFeature.ParseInvariant("Number=Sing").Name;
         Assert.Throws<ArgumentException>("values", () => new WordFeature(name, null, []));
+    }
+
+    [Fact]
+    public void Constructor_WithAnEmptyPart_NamesTheParameter()
+    {
+        var code = new AlphaNumericCode("Case");
+        AlphaNumericCode[] values = [code];
+
+        Assert.Throws<ArgumentException>("name", () => new WordFeature(default, values));
+        Assert.Throws<ArgumentException>("layer", () => new WordFeature(code, default(AlphaNumericCode), values));
+        Assert.Throws<ArgumentException>("values", () => new WordFeature(code, [code, default]));
     }
 }

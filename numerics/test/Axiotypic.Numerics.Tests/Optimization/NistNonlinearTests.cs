@@ -55,20 +55,30 @@ public sealed class NistNonlinearTests
         var model = new NistNonlinearModel(name);
         var fit = LevenbergMarquardt.Minimize(model.Evaluate, model.FirstStart, model.Observations, s_options);
 
-        // This start is 100 times the second and the fit runs out of iterations. Require a
-        // thousandfold decrease in residual norm. The second-start tests require the
-        // certified solution.
-        if (name == "MGH10")
-        {
-            var initial = new double[model.Observations];
-            model.Evaluate(model.FirstStart, initial, new double[initial.Length * model.FirstStart.Length]);
-            Assert.True(fit.Status is SolverStatus.Converged or SolverStatus.IterationLimit, fit.Status.ToString());
-            Assert.True(fit.ResidualNorm < 1e-3 * TensorPrimitives.Norm<double>(initial));
-            CheckResiduals(model, fit);
-            return;
-        }
-
         CheckFit(model, fit);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void AnUnusedParameterDoesNotPreventConvergence(string name)
+    {
+        // The zero column leaves the Jacobian rank deficient at every step.
+        var model = new NistNonlinearModel(name);
+        var n = model.Parameters.Length;
+        var jacobian = new double[model.Observations * n];
+        var fit = LevenbergMarquardt.Minimize((point, residuals, output) =>
+        {
+            model.Evaluate(point[..n], residuals, jacobian);
+            output.Clear();
+            for (var i = 0; i < residuals.Length; i++)
+            {
+                jacobian.AsSpan(i * n, n).CopyTo(output[(i * (n + 1))..]);
+            }
+        }, [.. model.FirstStart, 7], model.Observations, s_options);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        CheckParameters(model, fit);
+        Assert.Equal(7, fit.Point.Span[n]);
     }
 
     [Theory]
@@ -152,6 +162,11 @@ public sealed class NistNonlinearTests
         // Lanczos1 has a residual sum of squares near 1.43e-25. Subtraction
         // of nearly identical predictions and observations limits its precision.
         Assert.Equal(model.ResidualSumOfSquares, 2 * fit.Cost, Math.Max(1e-8 * model.ResidualSumOfSquares, 2e-27));
+        CheckParameters(model, fit);
+    }
+
+    private static void CheckParameters(NistNonlinearModel model, LevenbergMarquardtResult fit)
+    {
         for (var j = 0; j < model.Parameters.Length; j++)
         {
             var expected = model.Parameters[j];

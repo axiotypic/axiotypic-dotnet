@@ -20,7 +20,7 @@ public sealed class SavedFileLimits
     public int MaxHeaderBytes { get; init => field = (int)Positive(value, Array.MaxLength); } = 2 << 20;
 
     /// <summary>Gets the maximum length of the manifest in bytes. The default is 16 MiB.</summary>
-    /// <remarks>The JSON parser can need about 12 times this much memory.</remarks>
+    /// <remarks>The JSON parser can need about 25 times this much memory.</remarks>
     public int MaxManifestBytes { get; init => field = (int)Positive(value, Array.MaxLength); } = 16 << 20;
 
     /// <summary>Gets the maximum number of nested objects and arrays in the manifest, up to 256. The default is 16.</summary>

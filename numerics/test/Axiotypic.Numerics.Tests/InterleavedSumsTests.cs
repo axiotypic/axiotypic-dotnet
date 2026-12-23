@@ -108,8 +108,8 @@ public sealed class InterleavedSumsTests
         Assert.Equal(integers.Sum(), InterleavedSums.Sum(integers));
     }
 
-    // Lane j adds the values at j, j + 8, j + 16 and so on. The lanes combine as ((0+4)+(2+6))+((1+5)+(3+7)), then the
-    // values after the last whole block follow from left to right.
+    // Lane j adds the values at j, j + 8, j + 16 and so on. The lanes combine as ((0+4)+(2+6))+((1+5)+(3+7)). The
+    // values after the last whole block are added from left to right in a sum of their own, which is added last.
     private static double ReferenceSum(ReadOnlySpan<double> values)
     {
         var blocks = values.Length - (values.Length % Lanes);

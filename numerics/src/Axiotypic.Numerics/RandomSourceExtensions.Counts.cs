@@ -38,7 +38,7 @@ public static partial class RandomSourceExtensions
             var remaining = trials;
             while (remaining > 0)
             {
-                var skip = Math.Floor(Math.Log(OpenUniform(rng)) / logFailure);
+                var skip = Math.Floor(Math.Log(rng.NextOpenDouble()) / logFailure);
                 if (skip >= remaining)
                 {
                     break;
@@ -77,7 +77,7 @@ public static partial class RandomSourceExtensions
         {
             // Count arrivals before the end of a unit-rate Poisson process of duration mean.
             var count = 0;
-            while (mean > 0 && (mean += Math.Log(OpenUniform(rng))) > 0)
+            while (mean > 0 && (mean += Math.Log(rng.NextOpenDouble())) > 0)
             {
                 count++;
             }
@@ -92,25 +92,13 @@ public static partial class RandomSourceExtensions
             0.9277 - 3.6224 / (b - 2));
     }
 
-    private static double OpenUniform(IRandomSource rng)
-    {
-        double u;
-        do
-        {
-            u = rng.NextDouble();
-        }
-        while (u == 0);
-
-        return u;
-    }
-
     private static int TransformedRejection(IRandomSource rng, double mean, double a, double b,
         double center, double scale, double squeeze, int trials = 0, double mode = 0)
     {
         while (true)
         {
-            var u = OpenUniform(rng) - 0.5;
-            var v = OpenUniform(rng);
+            var u = rng.NextOpenDouble() - 0.5;
+            var v = rng.NextOpenDouble();
             var width = 0.5 - Math.Abs(u);
             var k = Math.Floor((2 * a / width + b) * u + center);
             if (k < 0 || (trials != 0 && k > trials))

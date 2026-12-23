@@ -15,22 +15,35 @@ public static partial class LevenbergMarquardt
     {
         var n = step.Length;
         var rows = r.Length / n;
-        var threshold = n * DenseMatrix.MachineEpsilon * Math.Abs(r[0]);
+        var threshold = n * DoubleConstants.MachineEpsilon * Math.Abs(r[0]);
         var fullRank = rows == n && Math.Abs(r[^1]) > threshold;
+        double norm;
+
+        // 1 / ||z|| is a concave function of lambda, so Newton's method approaches the root of
+        // 1 / ||z|| - 1 / radius from below without passing it. A step from above the root can pass zero,
+        // which leaves only bisection. Start below the root. Without full rank, start with just enough
+        // damping to hide the rounding errors in dependent columns. The first diagonal entry is the largest.
+        // Its square underflows if the Jacobian has almost vanished, and zero damping would divide by zero.
+        var damping = Math.Max(1e-12 * r[0] * r[0], double.Epsilon);
         if (fullRank)
         {
             rhs.CopyTo(step);
             Substitute(r, step);
-            var length = DenseMatrix.Norm(step);
-            if (length <= radius && double.IsFinite(length))
+            norm = DenseMatrix.Norm(step);
+            if (norm <= radius && double.IsFinite(norm))
             {
                 predicted = TensorPrimitives.Dot(rhs, rhs);
-                return length;
+                return norm;
+            }
+
+            var first = NewtonStep(r, step, norm, radius, work);
+            if (first > 0 && double.IsFinite(first))
+            {
+                damping = first;
             }
         }
 
-        // ||A^T b|| / radius bounds lambda above. The derivative of 1 / ||z||
-        // follows from one triangular solve with the current damped factor.
+        // ||A^T b|| / radius bounds lambda above.
         work.Clear();
         for (var i = 0; i < rows; i++)
         {
@@ -42,8 +55,6 @@ public static partial class LevenbergMarquardt
 
         double lower = 0;
         var upper = DenseMatrix.Norm(work) / radius;
-        var damping = Math.Max(1e-14, 1e-3 * upper);
-        double norm = 0;
         for (var attempt = 1; ; attempt++)
         {
             r.CopyTo(triangle);
@@ -68,18 +79,7 @@ public static partial class LevenbergMarquardt
                 upper = damping;
             }
 
-            for (var i = 0; i < n; i++)
-            {
-                var value = step[i] / norm;
-                for (var j = 0; j < i; j++)
-                {
-                    value -= triangle[j * n + i] * work[j];
-                }
-
-                work[i] = value / triangle[i * n + i];
-            }
-
-            var next = damping + (norm / radius - 1) / TensorPrimitives.Dot<double>(work, work);
+            var next = damping + NewtonStep(triangle, step, norm, radius, work);
             damping = next > lower && next < upper ? next : lower + 0.5 * (upper - lower);
         }
 
@@ -93,6 +93,26 @@ public static partial class LevenbergMarquardt
         }
 
         return norm;
+    }
+
+    // The change in lambda that Newton's method makes toward ||z|| = radius. The derivative of
+    // 1 / ||z|| follows from one solve with the transposed factor.
+    private static double NewtonStep(ReadOnlySpan<double> triangle, ReadOnlySpan<double> step, double norm,
+        double radius, Span<double> work)
+    {
+        var n = step.Length;
+        for (var i = 0; i < n; i++)
+        {
+            var value = step[i] / norm;
+            for (var j = 0; j < i; j++)
+            {
+                value -= triangle[j * n + i] * work[j];
+            }
+
+            work[i] = value / triangle[i * n + i];
+        }
+
+        return (norm / radius - 1) / TensorPrimitives.Dot<double>(work, work);
     }
 
     private static void Substitute(ReadOnlySpan<double> triangle, Span<double> solution)

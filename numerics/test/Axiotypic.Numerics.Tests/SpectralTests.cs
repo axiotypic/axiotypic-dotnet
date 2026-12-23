@@ -181,7 +181,7 @@ public sealed class SpectralTests
     public void NormalProductsCanCancelToASubnormalCoefficient()
     {
         double[] basis = [0.7071067811865475, -0.7071067811865475];
-        LeastSquares.Scaled[] weights = [new(1e-307, 0), new(1.0000000000000027e-307, 0)];
+        Scaled[] weights = [new(1e-307, 0), new(1.0000000000000027e-307, 0)];
         Assert.Equal(-40 * double.Epsilon, SpectralProduct.Combine(basis, 0, 1, weights));
     }
 

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -40,28 +39,17 @@ public static partial class SpanPrimitives
     {
         EmptySequenceException.ThrowIfEmpty(span);
 
-        var counts = new Dictionary<T, int>(Math.Min(span.Length, 1024));
-        var mode = span[0];
-        var modeCount = 0;
-
-        for (var i = 0; i < span.Length; i++)
+        var counter = new ModeCounter<T>(span.Length);
+        foreach (var value in span)
         {
-            var value = span[i];
-
             if (T.IsNaN(value))
             {
                 return NumericsNumberHelper.ConvertInputChecked<T, TResult>(value);
             }
 
-            var count = ++CollectionsMarshal.GetValueRefOrAddDefault(counts, value, out _);
-
-            if (count > modeCount)
-            {
-                modeCount = count;
-                mode = value;
-            }
+            counter.Add(value);
         }
 
-        return TResult.CreateChecked(mode);
+        return TResult.CreateChecked(counter.Mode);
     }
 }

@@ -53,6 +53,29 @@ public class SetTests
     }
 
     [Fact]
+    public void Constructor_CopiesAReadOnlyValueSet()
+    {
+        var source = new CaseInsensitiveValueSet { "a" };
+        Assert.All(
+            [new Set<string>(source), new Set<string>((ISet<string>)source), Set.Create(source)],
+            set =>
+            {
+                Assert.False(set.Add("A"));
+                Assert.True(set.Add("b"));
+                Assert.True(set.Remove("a"));
+                Assert.Equal(["b"], set);
+            });
+
+        Assert.Equal(["a"], source);
+        Assert.True(new Set<int>(ReadOnlyValueSet<int>.Empty).Add(1));
+    }
+
+    private sealed class CaseInsensitiveValueSet() : ReadOnlyValueSet<string>(new(StringComparer.OrdinalIgnoreCase), noCopy: true)
+    {
+        public void Add(string item) => ((ICollection<string>)this).Add(item);
+    }
+
+    [Fact]
     public void IsReadOnly_ReflectsMutableBackingSet()
     {
         var set = new Set<int>();
@@ -78,6 +101,58 @@ public class SetTests
             operation(set);
             return [.. set.Order()];
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SetOperations_WithAnotherViewOfTheSameItems(bool sorted)
+    {
+        Func<Set<int>, ISet<int>, IEnumerable<int>>[] views =
+        [
+            (set, _) => set.AsReadOnly(),
+            (_, inner) => new Set<int>(inner),
+            (set, _) => new Set<int>(set),
+            (set, _) => new Set<int>(set).AsReadOnly(),
+        ];
+
+        Assert.All(views, view =>
+        {
+            Assert.Equal([], After(view, (set, other) => set.ExceptWith(other)));
+            Assert.Equal([], After(view, (set, other) => set.SymmetricExceptWith(other)));
+            Assert.Equal([1, 2, 3], After(view, (set, other) => set.IntersectWith(other)));
+            Assert.Equal([1, 2, 3], After(view, (set, other) => set.UnionWith(other)));
+        });
+
+        int[] After(Func<Set<int>, ISet<int>, IEnumerable<int>> view, Action<Set<int>, IEnumerable<int>> operation)
+        {
+            ISet<int> inner = sorted ? new SortedSet<int> { 1, 2, 3 } : new HashSet<int> { 1, 2, 3 };
+            var set = new Set<int>(inner);
+            operation(set, view(set, inner));
+            return [.. set.Order()];
+        }
+    }
+
+    [Fact]
+    public void ExceptWith_RemovesTheItemsOfAnotherSet()
+    {
+        Set<int> sorted = new(new SortedSet<int> { 1, 2, 3 });
+        sorted.ExceptWith(new Set<int>([2, 9]));
+        Assert.Equal([1, 3], sorted);
+
+        Set<int> hashed = [1, 2, 3];
+        hashed.ExceptWith(new Set<int>([2, 9]));
+        Assert.True(hashed.SetEquals([1, 3]));
+
+        var empty = new Set<int>();
+        empty.ExceptWith([1]);
+        empty.ExceptWith(empty);
+        Assert.Empty(empty);
+        _ = Assert.Throws<ArgumentNullException>("other", () => empty.ExceptWith(null!));
+
+        var unsupported = new Set<int>((ISet<int>)new System.Collections.ObjectModel.ReadOnlySet<int>(new HashSet<int> { 1 }));
+        _ = Assert.Throws<NotSupportedException>(() => unsupported.ExceptWith(unsupported));
+        Assert.Equal([1], unsupported);
     }
 
     private static Set<int> Empty => [];

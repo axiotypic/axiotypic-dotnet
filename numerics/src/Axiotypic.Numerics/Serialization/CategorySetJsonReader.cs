@@ -29,28 +29,9 @@ public static class CategorySetJsonReader
         var seenLength = false;
         var seenValues = false;
         var seenOrdered = false;
-        var completed = false;
 
-        while (reader.Read())
+        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                completed = true;
-                break;
-            }
-
-            if (reader.TokenType == JsonTokenType.Comment)
-            {
-                continue;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.DataType)
             {
                 if (seenDataType)
@@ -124,19 +105,9 @@ public static class CategorySetJsonReader
             }
         }
 
-        if (!completed)
-        {
-            throw new JsonException("Expected end of object");
-        }
-
         if (codec is null || values is null)
         {
             throw new JsonException("Cannot read category set");
-        }
-
-        if (length > -1 && values.Length != length)
-        {
-            throw new JsonException("Declared length does not match the number of category set values");
         }
 
         // The order flag may follow the values, so the set is built last.

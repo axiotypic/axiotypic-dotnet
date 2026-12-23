@@ -1,0 +1,196 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+
+namespace Axiotypic.CommandLine.Tests;
+
+/// <summary>What only a process of its own can show. The tool's codes are 64, 70 and 75, and its commands return 3.</summary>
+[Trait("Tier", "Functional")]
+public sealed class ProcessTests
+{
+    private const string Name = "Axiotypic.CommandLine.TestProgram";
+
+    // Far longer than the tool needs, so that only one that hangs reaches it.
+    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(60);
+
+    [Theory]
+    [InlineData(PosixSignal.SIGINT)]
+    [InlineData(PosixSignal.SIGTERM)]
+    public async Task A_signal_cancels_the_command(PosixSignal signal) =>
+        Assert.Equal((75, "", "Canceled."), await RunAsync("stop", signal));
+
+    // This one and the next get another signal when the run has ended, before the process has. System.CommandLine alone
+    // would have let go of signals by then, so the process would end with the code of the signal.
+    [Theory]
+    [InlineData(PosixSignal.SIGINT)]
+    [InlineData(PosixSignal.SIGTERM)]
+    public async Task A_command_that_ends_in_time_after_a_signal_keeps_its_code(PosixSignal signal) =>
+        Assert.Equal((3, "finished", ""), await RunAsync("finish", signal));
+
+    // The first waits, the second blocks its thread, and the third also blocks the thread that cancels it.
+    [Theory]
+    [InlineData("hang", PosixSignal.SIGINT)]
+    [InlineData("hang", PosixSignal.SIGTERM)]
+    [InlineData("stall", PosixSignal.SIGINT)]
+    [InlineData("stall", PosixSignal.SIGTERM)]
+    [InlineData("callback", PosixSignal.SIGINT)]
+    [InlineData("callback", PosixSignal.SIGTERM)]
+    public async Task A_command_that_does_not_end_in_time_gives_the_code_for_a_cancellation(string command, PosixSignal signal) =>
+        Assert.Equal((75, "", "Canceled before the command had ended."), await RunAsync(command, signal));
+
+    // System.CommandLine handles signals only while the command itself runs.
+    [Fact]
+    public async Task A_signal_while_an_option_runs_before_the_command_ends_the_process()
+    {
+        var (exitCode, output, error) = await RunAsync("before", "--log");
+
+        Assert.Equal(("", ""), (output, error));
+        Assert.NotEqual(0, exitCode);
+        Assert.NotEqual(75, exitCode);
+    }
+
+    // The process may go on for long after that, so it needs its signals back.
+    [Theory]
+    [InlineData(PosixSignal.SIGINT)]
+    [InlineData(PosixSignal.SIGTERM)]
+    public async Task A_signal_after_the_caller_canceled_a_command_ends_the_process(PosixSignal signal)
+    {
+        var (exitCode, _, error) = await RunAsync("wait", signal);
+
+        Assert.Equal("Canceled.", error);
+        Assert.NotEqual(75, exitCode);
+    }
+
+    // System.CommandLine alone does not wait for this one, and the second signal would kill it.
+    [Theory]
+    [InlineData(PosixSignal.SIGINT)]
+    [InlineData(PosixSignal.SIGTERM)]
+    public async Task A_command_that_is_busy_when_two_signals_come_still_has_its_time(PosixSignal signal) =>
+        Assert.Equal((3, "finished", ""), await RunAsync("block", signal));
+
+    [Theory]
+    [InlineData("--stop")]
+    [InlineData("[stop]")]
+    public async Task A_signal_cancels_an_option_or_a_directive_that_has_an_action(string argument) =>
+        Assert.Equal((75, "", "Canceled."), await RunAsync(argument));
+
+    [Fact]
+    public async Task A_reader_that_leaves_early_does_not_change_the_code()
+    {
+        using var tool = Start("lines");
+        Assert.Equal("line 0", await tool.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+        tool.StandardOutput.Close();
+
+        Assert.Equal((3, "wrote every line"), await EndAsync(tool));
+    }
+
+    [Fact]
+    public async Task A_table_for_another_program_keeps_each_row_on_one_line()
+    {
+        var (exitCode, output, error) = await RunAsync("list");
+
+        Assert.Equal((0, "", 3), (exitCode, error, output.Split('\n').Length));
+    }
+
+    // The value is 449 columns wide. In lines of at most 39 columns it takes 13, and the heading and the dashes come first.
+    [Theory]
+    [InlineData("", 15)]
+    [InlineData(" | cat", 3)]
+    public async Task A_table_wraps_on_a_terminal_but_not_in_a_pipe_from_one(string pipe, int lines)
+    {
+        const string Script = "/usr/bin/script";
+        Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(Script), "This needs the script command of Linux, which gives a program a terminal.");
+        using var terminal = Process.Start(new ProcessStartInfo(Script, ["-qec", $"stty cols 40; '{Path.Combine(AppContext.BaseDirectory, Name)}' list{pipe}", "/dev/null"])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((0, ""), await EndAsync(terminal));
+        Assert.Equal(lines, (await output).TrimEnd().Split('\n').Length);
+    }
+
+    [Fact]
+    public async Task JSON_for_another_program_is_UTF_8_whatever_the_encoding_of_the_console()
+    {
+        using var document = JsonDocument.Parse(await ListInAnOldEncodingAsync("--output", "json"));
+
+        Assert.StartsWith("Åbo 東京 Åbo", document.RootElement[0].GetString(), StringComparison.Ordinal);
+    }
+
+    // In the code page of the console on Windows, the arrow is the escape character and the note is a carriage return.
+    [Fact]
+    public async Task A_value_cannot_become_a_control_character_in_the_encoding_of_the_console()
+    {
+        var shown = OperatingSystem.IsWindows() ? @"a\u2190[31mred\u266Aover" : "a?[31mred?over";
+
+        Assert.Equal(
+            $"Name{Environment.NewLine}{new string('-', shown.Length)}{Environment.NewLine}{shown}{Environment.NewLine}",
+            Encoding.Latin1.GetString(await ListInAnOldEncodingAsync("a←[31mred♪over")));
+    }
+
+    /// <summary>Runs <c>list</c> with a console that is not Unicode. On Windows the tool sets that itself.</summary>
+    private static async Task<byte[]> ListInAnOldEncodingAsync(params string[] args)
+    {
+        using var tool = Start(new Dictionary<string, string?> { ["LC_ALL"] = "en_US.ISO-8859-1" }, ["list", .. args]);
+        using var bytes = new MemoryStream();
+        await tool.StandardOutput.BaseStream.CopyToAsync(bytes, TestContext.Current.CancellationToken);
+        Assert.Equal((0, ""), await EndAsync(tool));
+        return bytes.ToArray();
+    }
+
+    private static Task<(int ExitCode, string Output, string Error)> RunAsync(string command, PosixSignal signal)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() && signal == PosixSignal.SIGTERM, "Windows sends this only when it shuts down.");
+        return RunAsync(command, $"{signal}");
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] args)
+    {
+        using var tool = Start(args);
+        var output = tool.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var (exitCode, error) = await EndAsync(tool);
+        return (exitCode, (await output).TrimEnd(), error);
+    }
+
+    private static Process Start(params string[] args) => Start([], args);
+
+    private static Process Start(Dictionary<string, string?> environment, params string[] args)
+    {
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name), args)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            // On Windows this gives it a console of its own.
+            CreateNoWindow = true,
+        };
+        foreach (var (name, value) in environment)
+        {
+            start.Environment[name] = value;
+        }
+
+        return Process.Start(start)!;
+    }
+
+    private static async Task<(int ExitCode, string Error)> EndAsync(Process tool)
+    {
+        try
+        {
+            var error = await tool.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken).WaitAsync(s_limit, TestContext.Current.CancellationToken);
+            await tool.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(s_limit, TestContext.Current.CancellationToken);
+            return (tool.ExitCode, error.TrimEnd());
+        }
+        finally
+        {
+            // Does nothing if it has ended.
+            tool.Kill();
+        }
+    }
+}

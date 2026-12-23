@@ -22,6 +22,11 @@ public static partial class Ode
     private const double LeastProgress = 1e-6;
 
     /// <summary>Integrate a scalar equation dy/dt = function(t, y) forward or backward in time.</summary>
+    /// <remarks>The arguments and options follow the rules of the overload for systems.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time or the initial value is not finite, the length of the interval
+    /// overflows, or an option is out of range.</exception>
+    /// <exception cref="ArgumentException">The options hold an invalid event or more than one absolute tolerance.</exception>
     public static OdeSolution Solve(Func<double, double, double> function, double initialTime, double initialValue,
         double finalTime, OdeOptions? options = null)
     {
@@ -35,7 +40,15 @@ public static partial class Ode
     }
 
     /// <summary>Integrate a system from a nonempty initial state. The callback must write all derivatives.</summary>
-    /// <remarks>Invalid arguments throw. Inspect the solution status for early termination during integration.</remarks>
+    /// <remarks>
+    /// Invalid arguments throw before the first call of a function. Inspect the solution status for early termination
+    /// during integration. An exception from the function or from an event propagates to the caller.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time is not finite, the length of the interval overflows, or an
+    /// option is out of range.</exception>
+    /// <exception cref="ArgumentException">The initial state is empty or holds a value that is not finite, the number of
+    /// absolute tolerances does not match it, or the options hold an invalid event.</exception>
     public static OdeSolution Solve(OdeFunction function, double initialTime, ReadOnlySpan<double> initialState,
         double finalTime, OdeOptions? options = null)
     {
@@ -255,7 +268,7 @@ public static partial class Ode
 
     private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options)
     {
-        private readonly OdeHistory? _history = options.DenseOutput ? new(start) : null;
+        private readonly OdeHistory? _history = options.DenseOutput ? new(start, initial.Length) : null;
         private readonly OdeEventTracker? _events = options.Events.Count == 0
             ? null : new([.. options.Events], initial.Length);
         private int _accepted;
@@ -319,8 +332,6 @@ public static partial class Ode
                 _ => 6,
             };
             var direction = Math.Sign(target - start);
-            // A rounded step such as 1/3 can leave a sub-ulp remainder at the last grid point.
-            var gridEnd = Math.BitDecrement(Math.Abs(target - start) / step);
             // Rounding can move successive grid points apart or together by one spacing of doubles. Adjusting those
             // steps to the bounds would let the grid drift and leave a remainder at the end. Where the spacing is
             // not small beside the step, the bounds stay strict.
@@ -328,6 +339,8 @@ public static partial class Ode
             var spacing = origin - Math.BitDecrement(origin);
             var rounding = adaptive ? 0
                 : Math.Max(Math.ScaleB(step, -30), spacing <= Math.ScaleB(step, -10) ? spacing : 0);
+            // Rounding in the ends or the step, such as 1/3, can leave a tiny remainder past the last grid point.
+            var gridEnd = (Math.Abs(target - start) - rounding) / step;
             var longest = options.MaxStep + rounding;
             var shortest = options.MinStep - rounding;
             var retry = false;
@@ -445,10 +458,16 @@ public static partial class Ode
 
                 if (_history is not null || _events is not null)
                 {
-                    OdeInterpolation.Prepare(options.Method, stages, coefficients);
+                    // Without dense output, only a step with a crossing needs the polynomial.
+                    var prepared = _history is not null;
+                    if (prepared)
+                    {
+                        OdeInterpolation.Prepare(options.Method, stages, coefficients);
+                    }
+
                     if (_events is not null)
                     {
-                        status = _events.Accept(t, end, y, next, coefficients);
+                        status = _events.Accept(t, end, y, next, options.Method, stages, coefficients, prepared);
                         if (status == OdeStatus.TerminalEvent)
                         {
                             var hit = _events.Occurrences[^1];

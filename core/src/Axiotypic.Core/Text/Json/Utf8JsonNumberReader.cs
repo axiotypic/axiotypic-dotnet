@@ -17,15 +17,22 @@ internal static class Utf8JsonNumberReader
 
     /// <summary>
     /// Attempts to read the current JSON number token as a value of type <typeparamref name="T"/>.
-    /// Whole numbers and, when requested, decimals must be exact. A binary floating-point type takes the
-    /// nearest value it can hold, which must be finite.
+    /// Whole numbers must be exact. A binary floating-point type takes the nearest value it can hold, which must
+    /// be finite.
     /// </summary>
+    /// <param name="reader">The reader, on the token to read.</param>
+    /// <param name="value">The number, or zero if the method returns <see langword="false"/>.</param>
+    /// <param name="requireExactDecimal">
+    /// Whether a <see cref="decimal"/> must hold the number exactly. If not, it is rounded to fit.
+    /// </param>
     /// <returns>
-    /// <see langword="true"/> if the current token is a number; otherwise, <see langword="false"/>.
+    /// <see langword="false"/> if the current token is not a number, or if a <see cref="decimal"/> that need not be
+    /// exact is out of range; otherwise, <see langword="true"/>.
     /// </returns>
     /// <exception cref="JsonException">
     /// The number is outside the range of <typeparamref name="T"/>, or it has a fractional part and
-    /// <typeparamref name="T"/> holds whole numbers only.
+    /// <typeparamref name="T"/> holds whole numbers only. A <see cref="decimal"/> that must be exact also throws if it
+    /// cannot hold the number.
     /// </exception>
     public static bool TryGetNumber<T>(this ref Utf8JsonReader reader, out T value, bool requireExactDecimal = false)
         where T : struct, INumber<T>

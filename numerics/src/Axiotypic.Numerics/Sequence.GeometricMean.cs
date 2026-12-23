@@ -12,6 +12,7 @@ namespace Axiotypic.Numerics;
 public static partial class Sequence
 {
     /// <summary>Returns the geometric mean of a non-empty sequence using logarithmic accumulation.</summary>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T GeometricMean<T>(IEnumerable<T> sequence)
         where T : struct, ILogarithmicFunctions<T>, IExponentialFunctions<T>
     {
@@ -24,6 +25,7 @@ public static partial class Sequence
     /// <see cref="double"/>. For IEEE 754 types, finite nonnegative inputs that include zero produce zero. A negative
     /// input produces NaN, which propagates to the result.
     /// </remarks>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult GeometricMean<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>

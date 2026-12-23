@@ -18,28 +18,9 @@ internal static class ValueLabelCollectionJsonReader
         var length = -1;
         ValueLabelCollection? labels = null;
         var seenValues = false;
-        var completed = false;
 
-        while (reader.Read())
+        while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                completed = true;
-                break;
-            }
-
-            if (reader.TokenType == JsonTokenType.Comment)
-            {
-                continue;
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException("Expected property name");
-            }
-
-            var property = reader.GetSchemaName();
-
             if (property == NumericsPropertyNames.Length)
             {
                 if (length >= 0)
@@ -72,7 +53,7 @@ internal static class ValueLabelCollectionJsonReader
                     throw new JsonException("Label data type and length must come before the values");
                 }
 
-                labels = GetCodec(dataType).ReadLabels(ref reader, length);
+                labels = SeriesJsonCodec.Get(dataType).ReadLabels(ref reader, length);
             }
             else
             {
@@ -80,29 +61,17 @@ internal static class ValueLabelCollectionJsonReader
             }
         }
 
-        if (!completed)
-        {
-            throw new JsonException("Expected end of object");
-        }
-
         if (labels is null)
         {
             if (length == 0 && dataType is not null)
             {
-                return GetCodec(dataType).CreateEmptyLabels();
+                return SeriesJsonCodec.Get(dataType).CreateEmptyLabels();
             }
 
             throw new JsonException("Label data type, length, and values must be specified");
         }
 
         return labels;
-    }
-
-    private static SeriesJsonCodec GetCodec(string dataType)
-    {
-        return Series.TryGetDataType(dataType, out var type)
-            ? SeriesJsonCodec.Get(type)
-            : throw new JsonException("Unknown label data type.");
     }
 
     internal static ValueLabelCollection<T> ReadLabels<T>(ref Utf8JsonReader reader, int length, JsonValueReader<T> valueReader)
@@ -159,17 +128,7 @@ internal static class ValueLabelCollectionJsonReader
                 throw new JsonException("Label values exceed the allowed length");
             }
 
-            T value;
-            try
-            {
-                value = valueReader(ref reader);
-            }
-            catch (OverflowException exception)
-            {
-                throw new JsonException("Label value is outside the declared data type's range.", exception);
-            }
-
-            if (!labels.TryAdd(new(value, label)))
+            if (!labels.TryAdd(new(valueReader(ref reader), label)))
             {
                 throw new JsonException("Label names and values must be unique.");
             }

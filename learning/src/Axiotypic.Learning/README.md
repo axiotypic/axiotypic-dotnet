@@ -40,20 +40,13 @@ let model = plan.Fit(x, y)
 let prediction = model.Predict(column [| 2. |])[0] // 4.5
 ```
 
-The pipeline learns one mean and population standard deviation per column. A constant training
-column uses its exact value as the center and scale one, so every training value maps to zero.
-For varying columns the scaler and mean regressor use compensated summation. Severe cancellation
-or an overflowing partial sum triggers an exact retry that rounds only after division by the
-sample size. Closely spaced values are centered around a nearby origin.
-`model.Standardizer.Means` reports the rounded means.
-The scaler retains the rounding remainder from that shift, so `Transform` can center two adjacent
-values even when their midpoint falls between representable doubles. Inspect
-`model.Standardizer.Scales` for the rounded population standard deviations. For a positive
-subnormal scale the transform keeps both the mean and divisor in larger units to preserve
-precision. A nonconstant column whose scale rounds to zero raises `OverflowException`.
-The intercept and slopes in
-`model.Model` apply to the standardized features. Use `Transforms.Standardize().Fit(x)`
-for a standalone transform.
+The pipeline learns a mean and a population standard deviation (divisor n) for each column. A constant column gets
+scale one and its exact value as the center, so every training value becomes zero. `model.Standardizer.Means` and
+`model.Standardizer.Scales` report the rounded values. The transform keeps the digits that this rounding drops, so it
+can still separate values that lie very close together. A varying column whose scale rounds to zero raises
+`OverflowException`. The means do not drift as the number of rows grows, and neither does the mean regressor. The
+intercept and slopes in `model.Model` apply to the standardized features. Use `Transforms.Standardize().Fit(x)` for a
+standalone transform.
 
 | Estimator | Fit |
 | --- | --- |
@@ -61,30 +54,56 @@ for a standalone transform.
 | `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using Numerics multiple regression. The predictor retains coefficients and scaling information proportional to the feature count. |
 | `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
 
-With the default unpenalized intercept, ridge shifts large offsets in the observations
-before adding the penalty rows. Constant training columns have zero slopes. If every
-feature is constant, the model predicts the training target mean. When the intercept
-is penalized, ridge fits the intercept and constant features as one effect and
-recovers their individual coefficients. Exactly proportional varying columns
-share a fitted effect. For example, if two columns are `x` and `2x`, the second
-slope is twice the first. The fitted model scores each input column separately.
-Ridge checks for a constant solution before estimating slopes. When large
-terms cancel in the intercept or a training prediction, ridge recomputes
-the affected coefficients together with those coupled to them. If a
-provisional coefficient overflows, ridge retries the fit at higher precision
-before checking whether the final coefficients fit in a `double`.
+Constant training columns get zero slopes when the intercept has no penalty. If every feature is constant, the model
+then predicts the mean of the targets. With a penalty on the intercept, ridge fits the intercept and the constant
+columns as one effect and then divides it between them. Columns that are exact multiples of each other also share an
+effect. If two columns are `x` and `2x`, the second slope is twice the first.
 
-New rows can also reveal cancellation. A ridge fit keeps column sums and
-pairwise products while any slope may need further refinement. With `p`
-varying groups this takes O(p²) storage, independent of the number of training
-rows. For wide fits, a prediction near a rounding boundary may need an
-exact solve even after iterative refinement. Concurrent predictions share
-each solve. The model releases the products once all groups are solved exactly.
+Ridge first estimates the slopes with QR. If large terms nearly cancel in the intercept or in a training prediction, it
+solves again for the affected slopes from exact sums.
+[Numerical choices that change the answer](../../../docs/machine-learning-api.md#numerical-choices-that-change-the-answer)
+gives the rules.
+
+In a new row, large terms can also cancel, and rounded slopes are then not accurate enough. The model solves again from
+the exact sums, so that query can be slow. Later queries reuse the result, and concurrent queries share one solve. The
+sums take O(p²) memory for `p` distinct varying columns, whatever the number of rows. The model drops them once every
+slope is exact.
 
 The linear solvers reject numerical rank deficiency. Check memory for wide problems.
 Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction
 from the displayed intercept and slopes
 can lose precision or overflow at extreme scales.
+
+## Fit and predict with other number types
+
+`FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
+or `decimal`. `Predict` and `PredictInto` accept the same types. Predictions are always doubles.
+
+```csharp
+int[] rows = [-1, 0, 1];
+int[] targets = [1, 4, 4];
+float[] next = [2f];
+
+var fitted = plan.FitNumeric(Tensor.Create(rows, [3, 1]), targets);
+double score = fitted.Predict(Tensor.Create(next, [1, 1]))[0]; // 4.5
+```
+
+F# uses the same methods.
+
+```fsharp
+let matrix (data: 'T array) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let fitted = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])
+let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
+```
+
+Both copy features of another type into a new array of doubles, and convert each value once. Doubles are not copied. The
+conversion can round, for example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a value that is
+missing, not finite or out of range for a `double` raises `ArgumentException` for `features`. A destination that overlaps
+the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
+
+These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
 
 ## Validate a plan
 
@@ -125,6 +144,7 @@ F# uses the same methods.
 
 ```fsharp
 open System.IO
+open Axiotypic.Learning
 
 let save (model: FittedPipeline<RidgeRegressionModel>) path =
     use file = File.Create path
@@ -153,10 +173,11 @@ columns and the targets, or exact results made from those sums. With few rows, t
 exception is a ridge fit in which every feature is constant and the intercept is not penalized. It keeps only the mean,
 so it gives `None`.
 
-**Ridge.** The file keeps the state that the model has at the time. If no query has needed another solve yet, it holds the
-sums, and the loaded model solves when a query needs it. Two saves of one model can therefore differ, but they give the
-same predictions. Other threads can predict during a save. The sums grow with the square of the number of features. A
-file for 800 features and random data had 9 MB.
+**Ridge.** The file keeps the state that the model has at the time. If a later query could still need another solve, it
+holds the sums, and the loaded model solves when a query needs it. Otherwise it holds the exact results. A wide model
+can hold both. Two saves of one model can therefore differ, but they give the same predictions. Other threads can
+predict during a save. The sums grow with the square of the number of features. A file for 800 features and random data
+had 9 MB.
 
 **Errors.** `Save` checks everything first. If it cannot save a pipeline it throws `NotSupportedException` and writes
 nothing. `Load` throws `FormatException` for a file that is damaged, cut short, from a newer version, too large or of
@@ -165,8 +186,8 @@ another model type. Each message starts with a fixed word, such as `UnknownStep`
 **Files from other people.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Lower the
 limits if you load files from people you do not know. `Load` checks the sums of a ridge model in pairs. Only a solve
 can show that all of them fit together, so a query can still throw `FormatException`, and a wide model can take long
-to solve. Exact results can also hold very long numbers that take little space in the file, so a query can use much more
-memory than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
+to solve. Exact results can hold very long numbers that take little space in the file, so a query can also use more memory
+and time than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
 
 [Rules for saved files](../../../docs/saved-files.md) describes the layout. The
 [saved pipeline tests](../../test/Axiotypic.Learning.Tests/SavedPipelineTests.cs) show the exact text of version 1.

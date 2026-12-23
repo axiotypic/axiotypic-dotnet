@@ -79,6 +79,7 @@ public static partial class Matrix
     /// with <c>default(T)</c> and longer rows are truncated.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A row is null.</exception>
     public static NumericMatrix<T> Create<T>(IReadOnlyList<IReadOnlyList<T>> source)
         where T : struct, INumber<T>
     {
@@ -93,8 +94,7 @@ public static partial class Matrix
         var rows = source.Count;
         var columns = firstRow.Count;
 
-        var result = new NumericMatrix<T>(rows, columns);
-
+        var data = new T[checked(rows * columns)];
         for (var i = 0; i < rows; i++)
         {
             var row = source[i] ?? throw new ArgumentException("Every row must be non-null.", nameof(source));
@@ -102,10 +102,10 @@ public static partial class Matrix
             var width = Math.Min(columns, row.Count);
             for (var j = 0; j < width; j++)
             {
-                result[i, j] = row[j];
+                data[i * columns + j] = row[j];
             }
         }
 
-        return result;
+        return new NumericMatrix<T>(data, rows, columns);
     }
 }

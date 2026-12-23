@@ -6,51 +6,77 @@ namespace Axiotypic.Numerics.Integration;
 public static partial class Integrate
 {
     /// <summary>Integrates equally spaced samples using the composite trapezoidal rule.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is not finite.</exception>
     public static double Trapezoid(ReadOnlySpan<double> y, double dx = 1) =>
         Samples(y, default, dx, default, uniform: true, simpson: false);
 
     /// <summary>Integrates y against x along the supplied path, including decreasing or repeated coordinates.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, <paramref name="x"/> has another length, or a
+    /// coordinate is not finite.</exception>
     public static double Trapezoid(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
         Samples(y, x, 0, default, uniform: false, simpson: false);
 
     /// <summary>Integrates equally spaced samples by Simpson's rule with a quadratic final interval if necessary.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is zero or not finite.</exception>
     public static double Simpson(ReadOnlySpan<double> y, double dx = 1) =>
         Samples(y, default, dx, default, uniform: true, simpson: true);
 
     /// <summary>Integrates y over strictly monotone x using successive parabolas through three points.</summary>
     /// <remarks>Two points use the trapezoid. A leftover interval uses the final three points.</remarks>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, <paramref name="x"/> has another length, or the
+    /// coordinates are not finite and strictly monotone.</exception>
     public static double Simpson(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
         Samples(y, x, 0, default, uniform: false, simpson: true);
 
     /// <summary>Returns one cumulative trapezoidal integral per sample, starting with zero.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is not finite.</exception>
     public static double[] CumulativeTrapezoid(ReadOnlySpan<double> y, double dx = 1) =>
         Cumulative(y, default, dx, uniform: true, simpson: false);
 
     /// <summary>Returns cumulative trapezoidal integrals along the supplied path, starting with zero.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, <paramref name="x"/> has another length, or a
+    /// coordinate is not finite.</exception>
     public static double[] CumulativeTrapezoid(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
         Cumulative(y, x, 0, uniform: false, simpson: false);
 
     /// <summary>Writes cumulative trapezoidal integrals including an initial zero. The output must not overlap the input.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, or the destination is too short or
+    /// overlaps it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is not finite.</exception>
     public static void CumulativeTrapezoid(ReadOnlySpan<double> y, double dx, Span<double> destination) =>
         Write(y, default, dx, destination, uniform: true, simpson: false);
 
     /// <summary>Writes cumulative trapezoidal integrals along x, including an initial zero. Use disjoint output storage.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, <paramref name="x"/> has another length, or a
+    /// coordinate is not finite. The destination is too short or overlaps an input.</exception>
     public static void CumulativeTrapezoid(ReadOnlySpan<double> y, ReadOnlySpan<double> x, Span<double> destination) =>
         Write(y, x, 0, destination, uniform: false, simpson: false);
 
     /// <summary>Returns cumulative integrals of successive quadratic interpolants, starting with zero.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is zero or not finite.</exception>
     public static double[] CumulativeSimpson(ReadOnlySpan<double> y, double dx = 1) =>
         Cumulative(y, default, dx, uniform: true, simpson: true);
 
     /// <summary>Returns cumulative Simpson integrals over strictly monotone x, starting with zero.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, <paramref name="x"/> has another length, or the
+    /// coordinates are not finite and strictly monotone.</exception>
     public static double[] CumulativeSimpson(ReadOnlySpan<double> y, ReadOnlySpan<double> x) =>
         Cumulative(y, x, 0, uniform: false, simpson: true);
 
     /// <summary>Writes cumulative Simpson integrals including an initial zero. The output must not overlap the input.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, or the destination is too short or
+    /// overlaps it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is zero or not finite.</exception>
     public static void CumulativeSimpson(ReadOnlySpan<double> y, double dx, Span<double> destination) =>
         Write(y, default, dx, destination, uniform: true, simpson: true);
 
     /// <summary>Writes cumulative Simpson integrals over strictly monotone x. Use disjoint output storage.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, <paramref name="x"/> has another length, or the
+    /// coordinates are not finite and strictly monotone. The destination is too short or overlaps an input.</exception>
     public static void CumulativeSimpson(ReadOnlySpan<double> y, ReadOnlySpan<double> x, Span<double> destination) =>
         Write(y, x, 0, destination, uniform: false, simpson: true);
 

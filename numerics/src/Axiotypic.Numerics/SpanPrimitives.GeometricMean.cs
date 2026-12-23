@@ -8,13 +8,13 @@ namespace Axiotypic.Numerics;
 public static partial class SpanPrimitives
 {
     /// <summary>
-    /// Gets the geometric mean of a non-empty sequence, computed as <c>exp(mean(log(x)))</c>
-    /// for numerical stability.
+    /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty sequence.
     /// </summary>
     /// <remarks>
-    /// For IEEE 754 types, finite nonnegative inputs that include zero produce zero.
-    /// A negative input produces <c>NaN</c>, which propagates to the result.
+    /// The logarithms keep the product in range. Very large or small values lose up to about three digits. For IEEE 754
+    /// types, finite nonnegative values that include zero give zero, and a negative value gives NaN.
     /// </remarks>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T GeometricMean<T>(ReadOnlySpan<T> sequence)
         where T : struct, ILogarithmicFunctions<T>, IExponentialFunctions<T>
     {
@@ -25,9 +25,11 @@ public static partial class SpanPrimitives
     /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty sequence.
     /// </summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>.
+    /// The logarithms keep the product in range. Very large or small values lose up to about three digits. Finite
+    /// nonnegative values that include zero give zero, and a negative value gives NaN.
     /// </remarks>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult GeometricMean<T, TResult>(ReadOnlySpan<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, ILogarithmicFunctions<TResult>, IExponentialFunctions<TResult>

@@ -42,34 +42,6 @@ public readonly record struct TTestResult
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
     {
-        return GetConfidenceInterval(level, Estimate, StandardError, DegreesOfFreedom, Alternative);
-    }
-
-    internal static (double Lower, double Upper) GetConfidenceInterval(
-        double level, double estimate, double standardError, double degreesOfFreedom, AlternativeHypothesis alternative)
-    {
-        if (level is not (> 0.0 and < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
-
-        if (double.IsNaN(standardError) || double.IsNaN(degreesOfFreedom))
-        {
-            return (double.NaN, double.NaN);
-        }
-
-        var distribution = new StudentTDistribution(degreesOfFreedom);
-        var errors = alternative == AlternativeHypothesis.TwoSided
-            ? distribution.UpperQuantile(0.5 * (1.0 - level))
-            : distribution.Quantile(level);
-
-        // The product alone can overflow when the end of the interval does not.
-        return (
-            alternative == AlternativeHypothesis.Less
-                ? double.NegativeInfinity
-                : Math.FusedMultiplyAdd(-errors, standardError, estimate),
-            alternative == AlternativeHypothesis.Greater
-                ? double.PositiveInfinity
-                : Math.FusedMultiplyAdd(errors, standardError, estimate));
+        return StudentTInference.GetConfidenceInterval(level, Estimate, StandardError, DegreesOfFreedom, Alternative);
     }
 }

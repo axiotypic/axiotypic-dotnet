@@ -63,14 +63,14 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
     }
 }
 
-internal sealed record CountSolution(FitStatus Status, int Iterations = 0)
+internal sealed record CountSolution(int Iterations)
 {
-    internal double[] Coefficients { get; init; } = [];
-    internal double[] Factor { get; init; } = [];
-    internal double[] Leverage { get; init; } = [];
-    internal CountRow[] Rows { get; init; } = [];
-    internal double Deviance { get; init; }
-    internal double LogLikelihood { get; init; }
+    internal required double[] Coefficients { get; init; }
+    internal required double[] Factor { get; init; }
+    internal required double[] Leverage { get; init; }
+    internal required CountRow[] Rows { get; init; }
+    internal required double Deviance { get; init; }
+    internal required double LogLikelihood { get; init; }
 }
 
 // Fisher scoring for canonical count models. See Nelder and Wedderburn (1972),
@@ -123,7 +123,7 @@ internal sealed class CountSolver
         }
     }
 
-    internal static CountSolution Fit(RegressionSpec spec, int maxIterations, double tolerance)
+    internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
         if (tolerance is not (> 0 and < 1))
@@ -133,24 +133,24 @@ internal sealed class CountSolver
 
         if (spec.Missing.Count != 0)
         {
-            return new(FitStatus.MissingData);
+            return new MissingData(spec.Missing);
         }
 
-        return spec.Design.ColumnCount > spec.Response.Count ? new(FitStatus.RankDeficient)
+        return spec.Design.ColumnCount > spec.Response.Count ? new RankDeficient()
             : new CountSolver(spec).Run(maxIterations, tolerance);
     }
 
-    private CountSolution Run(int maxIterations, double tolerance)
+    private FitResult<CountSolution> Run(int maxIterations, double tolerance)
     {
         var design = TryFactor(_design);
         if (design is null)
         {
-            return new(FitStatus.NotConverged);
+            return new NotConverged(0);
         }
 
         if (design.Rank < _p)
         {
-            return new(FitStatus.RankDeficient);
+            return new RankDeficient();
         }
 
         // Work with coefficients of the orthonormal left factor U. Predictors far from zero or strongly
@@ -173,7 +173,7 @@ internal sealed class CountSolver
         {
             if (!double.IsFinite(deviance) || !NewtonStep(direction))
             {
-                return new(FitStatus.NotConverged, iteration);
+                return new NotConverged(iteration);
             }
 
             var largest = 0.0;
@@ -185,12 +185,12 @@ internal sealed class CountSolver
 
             if (!double.IsFinite(largest))
             {
-                return new(FitStatus.NotConverged, iteration);
+                return new NotConverged(iteration);
             }
 
             if (largest > 0 && Separates(direction))
             {
-                return new(FitStatus.Separated, iteration);
+                return new Separated(iteration);
             }
 
             // Backtrack on the deviance. A shortened step cannot establish convergence.
@@ -213,7 +213,7 @@ internal sealed class CountSolver
                 step *= 0.5;
                 if (step < 1e-12)
                 {
-                    return new(FitStatus.NotConverged, iteration);
+                    return new NotConverged(iteration);
                 }
             }
 
@@ -225,7 +225,7 @@ internal sealed class CountSolver
             }
         }
 
-        return new(FitStatus.NotConverged, maxIterations);
+        return new NotConverged(maxIterations);
     }
 
     private double[] Initial()
@@ -418,13 +418,13 @@ internal sealed class CountSolver
         return true;
     }
 
-    private CountSolution Finish(SvdFactorization design, double[] rotated, int iterations,
+    private FitResult<CountSolution> Finish(SvdFactorization design, double[] rotated, int iterations,
         double deviance, double logMass)
     {
         var svd = TryFactor(_weighted);
         if (svd is null || svd.Rank < _p)
         {
-            return new(FitStatus.NotConverged, iterations);
+            return new NotConverged(iterations);
         }
 
         // The scaled design is U S Vᵀ, so V S⁻¹ maps the coefficients and their covariance factor back.
@@ -451,7 +451,7 @@ internal sealed class CountSolver
         // Both arrays are nonempty, as IsFiniteAll requires: the SVD above needs at least one column.
         if (!TensorPrimitives.IsFiniteAll<double>(beta) || !TensorPrimitives.IsFiniteAll<double>(factor))
         {
-            return new(FitStatus.NotConverged, iterations);
+            return new NotConverged(iterations);
         }
 
         var u = svd.GetU();
@@ -464,7 +464,7 @@ internal sealed class CountSolver
                 ? events.SaturatedLogLikelihood(i) : ((BinomialResponse)_spec.Response).LogCombinations(i);
         }
 
-        return new CountSolution(FitStatus.Success, iterations)
+        return new CountSolution(iterations)
         {
             Coefficients = beta,
             Factor = factor,

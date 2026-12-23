@@ -22,6 +22,22 @@ Check("series formula", Gaussian(y).On(Intercept + x, Link.Identity));
 Check("frame formula", Formula.Gaussian("y")
     .On(Formula.Intercept + Formula.Continuous<double>("x"), Link.Identity).Bind(observations));
 
+// The compiler warns if this switch misses a case, and this project treats warnings as errors.
+var aliased = new DesignMatrixBuilder().Intercept().Continuous(x).Continuous("copy", [-1d, 0, 1]).Build();
+var failure = GeneralizedLinearModel.Fit(new RegressionSpec(aliased, Response.Gaussian(y), Link.Identity)) switch
+{
+    RegressionFit => "fit",
+    MissingData => "missing data",
+    RankDeficient => "rank deficient",
+    Separated => "separated",
+    NotConverged => "not converged",
+    null => "empty",
+};
+if (failure != "rank deficient")
+{
+    throw new InvalidOperationException($"aliased design: expected a rank-deficient result, found {failure}.");
+}
+
 void Check(string label, RegressionSpec spec)
 {
     var schema = spec.Design.Schema;
@@ -29,10 +45,10 @@ void Check(string label, RegressionSpec spec)
     Near(label, "prediction at 2 for the coefficients 1 and 2", 5,
         spec.PredictMean(rows, schema.BindCoefficients([1, 2]))[0]);
 
-    var fit = GeneralizedLinearModel.FitGaussian(spec);
-    if (fit.Status != FitStatus.Success || fit.Coefficients.Length != 2 || fit.DegreesOfFreedom != 1)
+    var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+    if (fit.Coefficients.Length != 2 || fit.DegreesOfFreedom != 1)
     {
-        throw new InvalidOperationException($"{label}: found the status {fit.Status}, {fit.Coefficients.Length} " +
+        throw new InvalidOperationException($"{label}: found {fit.Coefficients.Length} " +
             $"coefficients and {fit.DegreesOfFreedom} residual degrees of freedom.");
     }
 

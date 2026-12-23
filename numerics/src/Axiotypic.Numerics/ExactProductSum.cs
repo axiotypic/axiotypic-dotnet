@@ -49,6 +49,15 @@ internal struct ExactProductSum
             return;
         }
 
+        if (divisor.IsOne)
+        {
+            // Keep the digits of the denominator, which many sums can share, rather than a product with one.
+            _sum *= odd;
+            Add(numerator._sum, exponent);
+            divisor = odd;
+            return;
+        }
+
         var gcd = BigInteger.GreatestCommonDivisor(divisor, odd);
         var term = numerator._sum * (divisor / gcd);
         var scale = odd / gcd;

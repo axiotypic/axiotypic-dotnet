@@ -14,6 +14,9 @@ namespace Axiotypic.Numerics;
 public static partial class Distances
 {
     /// <summary>Computes a distance between nonempty vectors of the same length.</summary>
+    /// <exception cref="EmptySequenceException">The first vector is empty.</exception>
+    /// <exception cref="NumericsArgumentException">The vectors have different lengths.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>
     public static double Between<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
         DistanceMetric metric = DistanceMetric.Euclidean)
         where T : struct, INumberBase<T>

@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
@@ -36,15 +35,16 @@ public enum SavitzkyGolayMode
 public sealed class SavitzkyGolay
 {
     private readonly QrFactorization _qr;
-    private readonly double[] _multipliers;
     private readonly double[] _weights;
     private readonly double[] _coefficients;
     private readonly double _radius;
-    private readonly LeastSquares.Scaled _derivativeScale;
+    private readonly Scaled _derivativeScale;
     // For samples between these limits, no product or sum in PairedDot overflows. Each one is also a multiple
     // of a normal number, so none loses bits below the normal range.
     private readonly double _pairedMinimum;
     private readonly double _pairedMaximum;
+    // Samples below this magnitude are scaled up first, because their products with the weights can underflow.
+    private readonly double _unscaledMinimum;
 
     private SavitzkyGolay(int windowLength, int polynomialOrder, int derivative, double delta)
     {
@@ -59,37 +59,20 @@ public sealed class SavitzkyGolay
         var design = new double[checked(windowLength * columns)];
         for (var i = 0; i < windowLength; i++)
         {
-            var t = (i - Center) / _radius;
-            var power = 1.0;
-            for (var j = 0; j < columns; j++)
-            {
-                design[i * columns + j] = power;
-                power *= t;
-            }
+            Basis(i, 0, design.AsSpan(i * columns, columns));
         }
 
         _qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(design, [windowLength, columns]),
             pivotColumns: true);
         _qr.EnsureSolvable();
-        _multipliers = new double[columns];
-        for (var j = derivative; j < columns; j++)
-        {
-            var factor = 1.0;
-            for (var k = 0; k < derivative; k++)
-            {
-                factor *= (j - k) / _radius;
-            }
-
-            _multipliers[j] = factor;
-        }
 
         // Separate delta^(-derivative) from the weights so very large or
         // small sampling intervals never enter the polynomial design.
-        var spacing = new LeastSquares.Scaled(delta, 0).Normalize();
-        var scale = new LeastSquares.Scaled(1, 0);
+        var spacing = new Scaled(delta, 0).Normalize();
+        var scale = new Scaled(1, 0);
         for (var i = 0; i < derivative && derivative <= polynomialOrder; i++)
         {
-            scale = new LeastSquares.Scaled(scale.Value / spacing.Value, scale.Exponent - spacing.Exponent).Normalize();
+            scale = new Scaled(scale.Value / spacing.Value, scale.Exponent - spacing.Exponent).Normalize();
         }
 
         _derivativeScale = scale;
@@ -111,6 +94,7 @@ public sealed class SavitzkyGolay
         var (smallest, largest) = MagnitudeRange(_weights);
         _pairedMinimum = 1e-270 / smallest;
         _pairedMaximum = Math.Min(1e300, 1e290 / (largest * windowLength));
+        _unscaledMinimum = Math.Max(1e-250, _pairedMinimum);
         _coefficients = derivative == 0 || delta == 1 ? _weights : ScaleCoefficients((double[])_weights.Clone());
     }
 
@@ -133,7 +117,9 @@ public sealed class SavitzkyGolay
 
     /// <summary>Fits a filter with a positive window length and a nonnegative degree smaller than the window.</summary>
     /// <remarks>Spacing must be finite and positive. A derivative above the degree gives zero.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter is outside its range.</exception>
     /// <exception cref="InvalidOperationException">The polynomial design is numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the finite range, or the design is too large.</exception>
     public static SavitzkyGolay Create(int windowLength, int polynomialOrder, int derivative = 0, double delta = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowLength);
@@ -149,6 +135,8 @@ public sealed class SavitzkyGolay
     }
 
     /// <summary>Returns dot-product coefficients at a zero-based, possibly fractional position in the window.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The position is outside the window.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the finite range.</exception>
     public double[] GetCoefficients(double position)
     {
         if (!double.IsFinite(position) || position < 0 || position > WindowLength - 1)
@@ -182,19 +170,42 @@ public sealed class SavitzkyGolay
 
         // For A P = Q R and derivative functional f, the dot weights are
         // Q R⁻ᵀ Pᵀ f. Apply the stored reflectors to the zero-padded solution.
-        var t = (position - Center) / _radius;
-        for (var j = 0; j <= PolynomialOrder; j++)
+        var functional = new double[PolynomialOrder + 1];
+        Basis(position, Derivative, functional);
+        for (var j = 0; j < functional.Length; j++)
         {
-            var degree = _qr.ColumnPermutation[j];
-            if (degree >= Derivative)
-            {
-                weights[j] = _multipliers[degree] * Math.Pow(t, degree - Derivative);
-            }
+            weights[j] = functional[_qr.ColumnPermutation[j]];
         }
 
-        _qr.SolveR(weights.AsSpan(0, PolynomialOrder + 1), transpose: true);
+        _qr.SolveR(weights.AsSpan(0, functional.Length), transpose: true);
         _qr.ApplyQ(weights, weights);
         return weights;
+    }
+
+    // Writes a derivative, per sample, of each Chebyshev polynomial T_0, T_1, ... at a position in the window.
+    // Unlike the columns of powers, these stay far from parallel, so a fit of high degree keeps its accuracy.
+    private void Basis(double position, int derivative, Span<double> values)
+    {
+        var t = (position - Center) / _radius;
+        values[0] = 1;
+        for (var j = 1; j < values.Length; j++)
+        {
+            values[j] = j == 1 ? t : 2 * t * values[j - 1] - values[j - 2];
+        }
+
+        // Each pass differentiates the recurrence T_j = 2 t T_(j-1) - T_(j-2) once more.
+        for (var k = 1; k <= derivative; k++)
+        {
+            var step = k / _radius;
+            var lower = values[0];
+            values[0] = 0;
+            for (var j = 1; j < values.Length; j++)
+            {
+                var next = values[j];
+                values[j] = j == 1 ? step * lower : 2 * (t * values[j - 1] + step * lower) - values[j - 2];
+                lower = next;
+            }
+        }
     }
 
     private double[] ScaleCoefficients(double[] weights)
@@ -217,6 +228,9 @@ public sealed class SavitzkyGolay
         Create(windowLength, polynomialOrder, derivative, delta).Filter(values, mode, constantValue);
 
     /// <summary>Returns one result per finite input sample.</summary>
+    /// <exception cref="NumericsArgumentException">
+    /// A sample is not finite, or a signal with interpolated ends is shorter than the window.
+    /// </exception>
     public double[] Filter(ReadOnlySpan<double> values, SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate,
         double constantValue = 0)
     {
@@ -227,6 +241,10 @@ public sealed class SavitzkyGolay
 
     /// <summary>Writes one result per finite sample. The destination may start at the same address as the input.</summary>
     /// <remarks>Interpolated ends require at least one complete window. Other modes may extend shorter signals.</remarks>
+    /// <exception cref="NumericsArgumentException">
+    /// A sample is not finite, a signal with interpolated ends is shorter than the window, or the destination is too
+    /// short or overlaps at an offset.
+    /// </exception>
     public void Filter(ReadOnlySpan<double> values, Span<double> destination,
         SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate, double constantValue = 0)
     {
@@ -272,37 +290,19 @@ public sealed class SavitzkyGolay
             return;
         }
 
-        double[]? copy = null;
-        double[]? rented = null;
-        try
+        if (!inPlace)
         {
-            if (inPlace)
-            {
-                copy = ArrayPool<double>.Shared.Rent(values.Length);
-                values.CopyTo(copy);
-                values = copy.AsSpan(0, values.Length);
-            }
-
-            Span<double> window = WindowLength <= 256 ? stackalloc double[WindowLength] :
-                (rented = ArrayPool<double>.Shared.Rent(WindowLength)).AsSpan(0, WindowLength);
-            Apply(values, destination, mode, constantValue, window, checkScale);
+            Apply(values, destination, mode, constantValue, checkScale);
+            return;
         }
-        finally
-        {
-            if (rented is not null)
-            {
-                ArrayPool<double>.Shared.Return(rented);
-            }
 
-            if (copy is not null)
-            {
-                ArrayPool<double>.Shared.Return(copy);
-            }
-        }
+        using var copy = new PooledBuffer<double>(values.Length);
+        values.CopyTo(copy.Values);
+        Apply(copy.Values, destination, mode, constantValue, checkScale);
     }
 
     private void Apply(ReadOnlySpan<double> values, Span<double> destination, SavitzkyGolayMode mode,
-        double constantValue, Span<double> window, bool checkScale)
+        double constantValue, bool checkScale)
     {
         var right = WindowLength / 2;
         var left = WindowLength - right - 1;
@@ -310,27 +310,10 @@ public sealed class SavitzkyGolay
         // For even windows include the first complete window in that case.
         var first = mode == SavitzkyGolayMode.Interpolate && Derivative < PolynomialOrder ? right : left;
         var end = values.Length - right;
-        if (PolynomialOrder == 0 && first < end)
+        if (first < end)
         {
-            MovingAverage.Simple(values, WindowLength, destination[first..end]);
-        }
-        else
-        {
-            // Without fused multiply-add instructions, the vector forms would emulate each one in software.
-            var i = first;
-            if (Vector256.IsHardwareAccelerated && Fma.IsSupported)
-            {
-                i = CenterValues256(values, destination, first, end, left, checkScale);
-            }
-            else if (Vector128.IsHardwareAccelerated && (Fma.IsSupported || AdvSimd.Arm64.IsSupported))
-            {
-                i = CenterValues128(values, destination, first, end, left, checkScale);
-            }
-
-            for (; i < end; i++)
-            {
-                destination[i] = CenterValue(values.Slice(i - left, WindowLength), checkScale);
-            }
+            CenterValues(values.Slice(first - left, end - first + WindowLength - 1), destination[first..end],
+                checkScale);
         }
 
         if (mode == SavitzkyGolayMode.Interpolate)
@@ -344,30 +327,33 @@ public sealed class SavitzkyGolay
 
             // Even windows also use the original sample positions at both
             // ends. Only the interior is evaluated at half-sample positions.
-            FitEdge(values[..WindowLength], destination[..right], 0, window);
-            FitEdge(values[^WindowLength..], destination[end..], WindowLength - right, window);
+            FitEdge(values[..WindowLength], destination[..right], 0);
+            FitEdge(values[^WindowLength..], destination[end..], WindowLength - right);
             return;
         }
 
         // A short signal may have no complete windows at all.
-        for (var i = 0; i < Math.Min(first, values.Length); i++)
-        {
-            destination[i] = PaddedValue(values, i - left, mode, constantValue, window);
-        }
-
-        for (var i = Math.Max(first, end); i < values.Length; i++)
-        {
-            destination[i] = PaddedValue(values, i - left, mode, constantValue, window);
-        }
+        var head = Math.Min(first, values.Length);
+        var tail = Math.Max(head, end);
+        PadAndCenter(values, destination[..head], -left, mode, constantValue);
+        PadAndCenter(values, destination[tail..], tail - left, mode, constantValue);
     }
 
-    private double PaddedValue(ReadOnlySpan<double> values, int start, SavitzkyGolayMode mode,
-        double constantValue, Span<double> window)
+    // Filters the windows that reach past an end. The first one starts at the given index, which can be negative.
+    private void PadAndCenter(ReadOnlySpan<double> values, Span<double> destination, int start,
+        SavitzkyGolayMode mode, double constantValue)
     {
-        for (var j = 0; j < window.Length; j++)
+        if (destination.IsEmpty)
+        {
+            return;
+        }
+
+        using var buffer = new PooledBuffer<double>(checked(destination.Length + WindowLength - 1));
+        var samples = buffer.Values;
+        for (var j = 0; j < samples.Length; j++)
         {
             var index = (long)start + j;
-            window[j] = index >= 0 && index < values.Length ? values[(int)index] : mode switch
+            samples[j] = index >= 0 && index < values.Length ? values[(int)index] : mode switch
             {
                 SavitzkyGolayMode.Constant => constantValue,
                 SavitzkyGolayMode.Nearest => index < 0 ? values[0] : values[^1],
@@ -376,13 +362,8 @@ public sealed class SavitzkyGolay
             };
         }
 
-        if (PolynomialOrder == 0)
-        {
-            MovingAverage.Simple(window, WindowLength, window);
-            return window[0];
-        }
-
-        return CenterValue(window, checkScale: true);
+        // The constant can have a different magnitude from the samples, so always check the scale.
+        CenterValues(samples, destination, checkScale: true);
 
         static long Modulo(long x, long period) => ((x % period) + period) % period;
 
@@ -396,6 +377,32 @@ public sealed class SavitzkyGolay
             var period = 2L * (length - 1);
             var i = Modulo(index, period);
             return (int)Math.Min(i, period - i);
+        }
+    }
+
+    // Writes one result for each complete window of the samples.
+    private void CenterValues(ReadOnlySpan<double> samples, Span<double> destination, bool checkScale)
+    {
+        if (PolynomialOrder == 0)
+        {
+            MovingAverage.Simple(samples, WindowLength, destination);
+            return;
+        }
+
+        // Without fused multiply-add instructions, the vector forms would emulate each one in software.
+        var i = 0;
+        if (Vector256.IsHardwareAccelerated && Fma.IsSupported)
+        {
+            i = CenterValues256(samples, destination, checkScale);
+        }
+        else if (Vector128.IsHardwareAccelerated && (Fma.IsSupported || AdvSimd.Arm64.IsSupported))
+        {
+            i = CenterValues128(samples, destination, checkScale);
+        }
+
+        for (; i < destination.Length; i++)
+        {
+            destination[i] = CenterValue(samples.Slice(i, WindowLength), checkScale);
         }
     }
 
@@ -506,18 +513,17 @@ public sealed class SavitzkyGolay
     // same order, so it gives the same bits. When CenterValue might rescale any of the windows or sum it
     // without an origin, Finish evaluates each of them again with CenterValue. Two independent sums keep
     // both multiply-add units busy.
-    private int CenterValues256(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
-        bool checkScale)
+    private int CenterValues256(ReadOnlySpan<double> samples, Span<double> destination, bool checkScale)
     {
         var count = Vector256<double>.Count;
         var half = WindowLength / 2;
         var weights = _weights.AsSpan(0, half);
         var last = WindowLength - 1;
         var odd = int.IsOddInteger(Derivative);
-        var i = first;
-        for (; i <= end - 2 * count; i += 2 * count)
+        var i = 0;
+        for (; i <= destination.Length - 2 * count; i += 2 * count)
         {
-            var window = values.Slice(i - left, WindowLength + 2 * count - 1);
+            var window = samples.Slice(i, WindowLength + 2 * count - 1);
             var origin = Vector256.Create(window[half..]);
             var nextOrigin = Vector256.Create(window[(half + count)..]);
             var sum = Vector256<double>.Zero;
@@ -558,18 +564,17 @@ public sealed class SavitzkyGolay
     }
 
     // The 128-bit form of CenterValues256.
-    private int CenterValues128(ReadOnlySpan<double> values, Span<double> destination, int first, int end, int left,
-        bool checkScale)
+    private int CenterValues128(ReadOnlySpan<double> samples, Span<double> destination, bool checkScale)
     {
         var count = Vector128<double>.Count;
         var half = WindowLength / 2;
         var weights = _weights.AsSpan(0, half);
         var last = WindowLength - 1;
         var odd = int.IsOddInteger(Derivative);
-        var i = first;
-        for (; i <= end - 2 * count; i += 2 * count)
+        var i = 0;
+        for (; i <= destination.Length - 2 * count; i += 2 * count)
         {
-            var window = values.Slice(i - left, WindowLength + 2 * count - 1);
+            var window = samples.Slice(i, WindowLength + 2 * count - 1);
             var origin = Vector128.Create(window[half..]);
             var nextOrigin = Vector128.Create(window[(half + count)..]);
             var sum = Vector128<double>.Zero;
@@ -640,8 +645,8 @@ public sealed class SavitzkyGolay
 
     // Whether some window drawn from samples with this magnitude range might need a scaled sum, or one without
     // an origin. Otherwise every window has the unscaled sums, as does every window of a subset of the samples.
-    private static bool MayRescale(double minimum, double maximum) =>
-        maximum > 1e250 || minimum < 1e-250 || WideRange(minimum, maximum);
+    private bool MayRescale(double minimum, double maximum) =>
+        maximum > 1e250 || minimum < _unscaledMinimum || WideRange(minimum, maximum);
 
     // Allow at most half a significand of precision loss in the offsets.
     // Exact zeros never lose precision when subtracted from the origin.
@@ -706,15 +711,16 @@ public sealed class SavitzkyGolay
         return (minimum, maximum);
     }
 
-    private static bool NeedsScaling(double magnitude) => magnitude is > 1e250 or (> 0 and < 1e-250);
+    private bool NeedsScaling(double magnitude) =>
+        magnitude > 1e250 || (magnitude > 0 && magnitude < _unscaledMinimum);
 
-    private static int WindowExponent(ReadOnlySpan<double> window)
+    private int WindowExponent(ReadOnlySpan<double> window)
     {
         var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(window));
         return NeedsScaling(maximum) ? Math.ILogB(maximum) : 0;
     }
 
-    private void FitEdge(ReadOnlySpan<double> samples, Span<double> destination, int start, Span<double> window)
+    private void FitEdge(ReadOnlySpan<double> samples, Span<double> destination, int start)
     {
         if (Derivative == 0 && PolynomialOrder == WindowLength - 1)
         {
@@ -722,6 +728,9 @@ public sealed class SavitzkyGolay
             return;
         }
 
+        using var buffer = new PooledBuffer<double>(checked(WindowLength + PolynomialOrder + 1));
+        var window = buffer.Values[..WindowLength];
+        var basis = buffer.Values[WindowLength..];
         var exponent = WindowExponent(samples);
         var origin = Math.ScaleB(samples[start], -exponent);
         for (var i = 0; i < samples.Length; i++)
@@ -729,17 +738,17 @@ public sealed class SavitzkyGolay
             window[i] = Math.ScaleB(samples[i], -exponent) - origin;
         }
 
-        // Fit once per end. Evaluate the differentiated polynomial with
-        // Horner's rule instead of storing a window of weights per sample.
+        // Fit once per end. Evaluate the derivative of the fit at each sample
+        // instead of storing a window of weights per sample.
         var polynomial = window[..(PolynomialOrder + 1)];
         _qr.Solve(window, polynomial);
         for (var i = 0; i < destination.Length; i++)
         {
-            var t = (i + start - Center) / _radius;
+            Basis(i + start, Derivative, basis);
             var y = 0.0;
-            for (var j = PolynomialOrder; j >= Derivative; j--)
+            for (var j = Derivative; j < basis.Length; j++)
             {
-                y = Math.FusedMultiplyAdd(y, t, polynomial[j] * _multipliers[j]);
+                y = Math.FusedMultiplyAdd(basis[j], polynomial[j], y);
             }
 
             destination[i] = Derivative == 0 ? Math.ScaleB(origin + y, exponent) : ScaleDerivative(y, exponent);

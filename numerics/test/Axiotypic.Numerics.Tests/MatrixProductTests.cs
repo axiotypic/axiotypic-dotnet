@@ -163,6 +163,95 @@ public sealed class MatrixProductTests
         }
     }
 
+    // A single row is too few to copy the right operand for. In each case it also has at least 32 products left after
+    // the whole vectors of columns, because a scalar loop, which rounds in another way, computes fewer.
+    [Theory]
+    // On each side of the 16 rows, the 32 terms and the megabyte from which the dense kernel copies the right operand.
+    [InlineData(15, 64, 37, 2100)]
+    [InlineData(16, 64, 37, 2100)]
+    [InlineData(19, 64, 37, 2100)]
+    [InlineData(19, 64, 37, 2000)]
+    [InlineData(17, 31, 70, 4500)]
+    [InlineData(17, 32, 70, 4500)]
+    [InlineData(17, 32, 3, 4500)]
+    // Too many terms to copy 32 columns at a time.
+    [InlineData(17, 9000, 35, 37)]
+    [InlineData(17, 33000, 8, 9)]
+    // On each side of the 32 rows of a transposed right operand that are read at a time.
+    [InlineData(5, 37, 31, 40)]
+    [InlineData(5, 37, 32, 40)]
+    [InlineData(5, 37, 33, 40)]
+    [InlineData(5, 37, 65, 70)]
+    public void ProductsMatchTheProductsOfTheirRowsExactly(int rows, int inner, int columns, int pitch)
+    {
+        foreach (var transposeLeft in new[] { false, true })
+        {
+            foreach (var transposeRight in new[] { false, true })
+            {
+                // The pitch gives each type the same size in bytes.
+                CheckRows<double>(rows, inner, columns, pitch, transposeLeft, transposeRight);
+                CheckRows<float>(rows, inner, columns, 2 * pitch, transposeLeft, transposeRight);
+                if (inner <= 64)
+                {
+                    CheckRows<Half>(rows, inner, columns, 4 * pitch, transposeLeft, transposeRight);
+                }
+            }
+        }
+    }
+
+    private static void CheckRows<T>(int rows, int inner, int columns, int pitch, bool transposeLeft,
+        bool transposeRight) where T : struct, IFloatingPointIeee754<T>
+    {
+        var rng = new Pcg64Dxsm(77);
+        var rightPitch = transposeRight ? inner + 3 : pitch;
+        var a = new T[rows * inner];
+        var b = new T[(transposeRight ? columns : inner) * rightPitch];
+        Array.Fill(b, T.NaN);
+        for (var k = 0; k < a.Length; k++)
+        {
+            a[k] = T.CreateChecked(2 * rng.NextDouble() - 1);
+        }
+
+        for (var k = 0; k < inner; k++)
+        {
+            for (var j = 0; j < columns; j++)
+            {
+                b[transposeRight ? j * rightPitch + k : k * rightPitch + j] = T.CreateChecked(2 * rng.NextDouble() - 1);
+            }
+        }
+
+        var left = new ReadOnlyTensorSpan<T>(a, transposeLeft ? [inner, rows] : [rows, inner]);
+        var right = new ReadOnlyTensorSpan<T>(b, transposeRight ? [columns, inner] : [inner, columns], [rightPitch, 1]);
+        foreach (var beta in new[] { T.Zero, T.CreateChecked(-0.7) })
+        {
+            // Padding stays unread and unwritten. A zero scale ignores the previous output.
+            var whole = new T[rows * (columns + 1)];
+            Array.Fill(whole, T.NaN);
+            if (beta != T.Zero)
+            {
+                for (var i = 0; i < rows; i++)
+                {
+                    whole.AsSpan(i * (columns + 1), columns).Fill(T.CreateChecked(i + 0.3));
+                }
+            }
+
+            var parts = (T[])whole.Clone();
+            var alpha = T.CreateChecked(1.3);
+            Matrix.Multiply(left, right, new TensorSpan<T>(whole, [rows, columns], [columns + 1, 1]), alpha, beta,
+                transposeLeft, transposeRight);
+            for (var i = 0; i < rows; i++)
+            {
+                var row = transposeLeft ? left[.., i..(i + 1)] : left[i..(i + 1), ..];
+                Matrix.Multiply(row, right, new TensorSpan<T>(parts.AsSpan(i * (columns + 1), columns), [1, columns]),
+                    alpha, beta, transposeLeft, transposeRight);
+                Assert.True(T.IsNaN(whole[i * (columns + 1) + columns]));
+                Assert.False(T.IsNaN(whole[i * (columns + 1)]));
+            }
+
+            Assert.Equal(parts, whole);
+        }
+    }
+
     [Fact]
     public void StridedAndBroadcastViewsUseOnlyTheLogicalEntries()
     {

@@ -190,7 +190,7 @@ public sealed class RegressionSpec
     }
 
     /// <summary>Checks schema identity and offset requirements for numeric and symbolic predictions.</summary>
-    public void ValidatePrediction(DesignMatrix rows, Offset? offset = null)
+    internal void ValidatePrediction(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (Varying.Count != 0)
@@ -202,7 +202,7 @@ public sealed class RegressionSpec
     }
 
     /// <summary>Checks the population schema and offset only. Mixed models must also validate each local design and group map.</summary>
-    public void ValidatePopulationRows(DesignMatrix rows, Offset? offset = null)
+    internal void ValidatePopulationRows(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Schema != Design.Schema)

@@ -8,50 +8,44 @@ namespace Axiotypic.Numerics;
 public class NaScalarsHelperTests
 {
     [Theory]
-    [InlineData(typeof(byte), true, false)]
-    [InlineData(typeof(sbyte), true, false)]
-    [InlineData(typeof(short), true, false)]
-    [InlineData(typeof(ushort), true, false)]
-    [InlineData(typeof(int), true, false)]
-    [InlineData(typeof(uint), true, false)]
-    [InlineData(typeof(long), true, false)]
-    [InlineData(typeof(ulong), true, false)]
-    [InlineData(typeof(Int128), true, false)]
-    [InlineData(typeof(UInt128), true, false)]
-    [InlineData(typeof(Half), true, true)]
-    [InlineData(typeof(float), true, true)]
-    [InlineData(typeof(double), true, true)]
-    [InlineData(typeof(decimal), true, false)]
-    [InlineData(typeof(DateTime64), true, false)]
-    [InlineData(typeof(NaInt<byte>), true, false)]
-    [InlineData(typeof(NaInt<int>), true, false)]
-    [InlineData(typeof(NaInt<ulong>), true, false)]
-    [InlineData(typeof(NaInt<DateTime64>), true, false)]
-    [InlineData(typeof(NaFloat<Half>), true, false)]
-    [InlineData(typeof(NaFloat<float>), true, false)]
-    [InlineData(typeof(NaFloat<double>), true, false)]
-    [InlineData(typeof(string), false, false)]
-    [InlineData(typeof(bool), false, false)]
-    [InlineData(typeof(DateTime), false, false)]
-    [InlineData(typeof(Trilean), false, false)]
-    [InlineData(typeof(NaValue<int>), false, false)]
-    [InlineData(typeof(object), false, false)]
+    [InlineData(typeof(byte), false)]
+    [InlineData(typeof(sbyte), false)]
+    [InlineData(typeof(short), false)]
+    [InlineData(typeof(ushort), false)]
+    [InlineData(typeof(int), false)]
+    [InlineData(typeof(uint), false)]
+    [InlineData(typeof(long), false)]
+    [InlineData(typeof(ulong), false)]
+    [InlineData(typeof(Int128), false)]
+    [InlineData(typeof(UInt128), false)]
+    [InlineData(typeof(Half), true)]
+    [InlineData(typeof(float), true)]
+    [InlineData(typeof(double), true)]
+    [InlineData(typeof(decimal), false)]
+    [InlineData(typeof(DateTime64), false)]
+    [InlineData(typeof(NaInt<byte>), false)]
+    [InlineData(typeof(NaInt<int>), false)]
+    [InlineData(typeof(NaInt<ulong>), false)]
+    [InlineData(typeof(NaInt<DateTime64>), false)]
+    [InlineData(typeof(NaFloat<Half>), false)]
+    [InlineData(typeof(NaFloat<float>), false)]
+    [InlineData(typeof(NaFloat<double>), false)]
+    [InlineData(typeof(string), false)]
+    [InlineData(typeof(bool), false)]
+    [InlineData(typeof(DateTime), false)]
+    [InlineData(typeof(Trilean), false)]
+    [InlineData(typeof(NaValue<int>), false)]
+    [InlineData(typeof(object), false)]
     public void TypeClassification_RecognizesTheKnownTypes(
         Type type,
-        bool isNumber,
         bool isFloatingPointIeee754)
     {
-        Assert.Equal(isNumber, NumericsNumberHelper.IsKnownNumberType(type));
         Assert.Equal(isFloatingPointIeee754, NumericsNumberHelper.IsKnownFloatingPointIeee754Type(type));
     }
 
     [Fact]
     public void TypeClassification_GenericOverloads_MatchTheTypeOverloads()
     {
-        Assert.True(NumericsNumberHelper.IsKnownNumberType<int>());
-        Assert.True(NumericsNumberHelper.IsKnownNumberType<NaFloat<double>>());
-        Assert.False(NumericsNumberHelper.IsKnownNumberType<string>());
-
         Assert.True(NumericsNumberHelper.IsKnownFloatingPointIeee754Type<Half>());
         Assert.True(NumericsNumberHelper.IsKnownFloatingPointIeee754Type<float>());
         Assert.False(NumericsNumberHelper.IsKnownFloatingPointIeee754Type<decimal>());
@@ -60,7 +54,6 @@ public class NaScalarsHelperTests
     [Fact]
     public void TypeClassification_NullType_ThrowsArgumentNullException()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => NumericsNumberHelper.IsKnownNumberType(null!));
         _ = Assert.Throws<ArgumentNullException>(() => NumericsNumberHelper.IsKnownFloatingPointIeee754Type(null!));
     }
 
@@ -181,6 +174,67 @@ public class NaScalarsHelperTests
         Assert.Equal((byte)4, (byte)destination[1]);
 
         _ = Assert.Throws<OverflowException>(() => NaNumberPrimitives.Add<byte>(y, fiftyFive, destination));
+    }
+
+    [Fact]
+    public void Add_OfAnyLength_AgreesWithTheOperator()
+    {
+        for (var length = 0; length <= 70; length++)
+        {
+            AssertAgrees(length, static i => (sbyte)(i * 37));
+            AssertAgrees(length, static i => (ushort)(i * 9001));
+            AssertAgrees(length, static i => i * 715827883);
+            AssertAgrees(length, static i => i * 6148914691236517205L);
+            AssertAgrees(length, static i => (Int128)i);
+        }
+
+        static void AssertAgrees<T>(int length, Func<int, T> create)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            var x = new NaInt<T>[length];
+            var y = new NaInt<T>[length];
+            var expected = new NaInt<T>[length];
+            for (var i = 0; i < length; i++)
+            {
+                x[i] = i % 5 == 4 ? NaInt<T>.Na : Avoid(create(i));
+                y[i] = i % 7 == 2 ? NaInt<T>.Na : Avoid(create(3 * i + 1));
+                if (!x[i].IsNa && !y[i].IsNa && (T)x[i] + (T)y[i] == NaInt<T>.Sentinel)
+                {
+                    y[i] = NaInt<T>.Na;
+                }
+
+                expected[i] = x[i] + y[i];
+            }
+
+            var destination = new NaInt<T>[length];
+            NaNumberPrimitives.Add<T>(x, y, destination);
+            Assert.Equal(expected, destination);
+
+            // The destination can be an input.
+            NaNumberPrimitives.Add<T>(x, y, x);
+            Assert.Equal(expected, x);
+        }
+
+        static T Avoid<T>(T value)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T> => value == T.MaxValue ? T.Zero : value;
+    }
+
+    [Fact]
+    public void Add_OntoTheSentinelAtAnyPosition_NamesTheIndex()
+    {
+        for (var length = 1; length <= 40; length++)
+        {
+            for (var position = 0; position < length; position++)
+            {
+                var x = new NaInt<int>[length];
+                x[position] = NaInt<int>.MaxValue;
+                var y = new NaInt<int>[length];
+                y[position] = 1;
+
+                var exception = Assert.Throws<OverflowException>(() => NaNumberPrimitives.Add<int>(x, y, x));
+                Assert.Contains($"at index {position} ", exception.Message, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]

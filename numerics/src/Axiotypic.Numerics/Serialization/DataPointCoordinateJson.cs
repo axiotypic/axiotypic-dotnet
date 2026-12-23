@@ -64,23 +64,23 @@ internal static class DataPointCoordinateJson
             return false;
         }
 
+        // Each of the nine characters in "-Infinity" can occupy a six-byte Unicode escape.
+        Span<char> buffer = stackalloc char[9 * 6];
         double literal;
 
-        if (reader.ValueTextEquals("NaN"u8))
+        switch (buffer[..reader.CopyShortText(buffer)])
         {
-            literal = double.NaN;
-        }
-        else if (reader.ValueTextEquals("Infinity"u8))
-        {
-            literal = double.PositiveInfinity;
-        }
-        else if (reader.ValueTextEquals("-Infinity"u8))
-        {
-            literal = double.NegativeInfinity;
-        }
-        else
-        {
-            return false;
+            case "NaN":
+                literal = double.NaN;
+                break;
+            case "Infinity":
+                literal = double.PositiveInfinity;
+                break;
+            case "-Infinity":
+                literal = double.NegativeInfinity;
+                break;
+            default:
+                return false;
         }
 
         // A type with no such value, such as an integer, refuses the conversion.

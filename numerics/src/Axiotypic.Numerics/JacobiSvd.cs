@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using static Axiotypic.Numerics.LeastSquares;
 
 namespace Axiotypic.Numerics;
 
@@ -19,7 +18,7 @@ internal static class JacobiSvd
             norms[j] = Measure(work.AsSpan(j * rows, rows), 0);
         }
 
-        var tolerance = DenseMatrix.MachineEpsilon * Math.Sqrt(rows);
+        var tolerance = DoubleConstants.MachineEpsilon * Math.Sqrt(rows);
         for (var sweep = 0; sweep < Jacobi.MaxSweeps; sweep++)
         {
             var changed = false;

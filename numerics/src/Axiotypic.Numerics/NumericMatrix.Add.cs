@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Static-only matrix operations and factories.</summary>
+/// <summary>Creates matrices and computes products, symmetric updates and element-wise sums.</summary>
 public static partial class Matrix
 {
     /// <summary>Adds the scalar <paramref name="y"/> to every element of <paramref name="x"/>, writing the result to <paramref name="destination"/>.</summary>

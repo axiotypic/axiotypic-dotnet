@@ -33,6 +33,8 @@ public static class ChangeFeedServiceCollectionExtensions
     /// <param name="configure">Configures the processor. It must set
     /// <see cref="ChangeFeedHostOptions.Enabled"/> for the processor to run.</param>
     /// <returns>The service collection.</returns>
+    /// <exception cref="ArgumentException">There is already a processor named
+    /// <paramref name="processorName"/>. The two would share their leases and services.</exception>
     public static IServiceCollection AddCosmosChangeFeedProcessor<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProcessor>(
         this IServiceCollection services,
@@ -43,6 +45,17 @@ public static class ChangeFeedServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(processorName);
         ArgumentNullException.ThrowIfNull(configure);
+
+        var registration = new ChangeFeedProcessorRegistration(processorName);
+
+        if (services.Any(service => service.ServiceType == typeof(ChangeFeedProcessorRegistration)
+            && registration.Equals(service.ImplementationInstance)))
+        {
+            throw new ArgumentException(
+                $"There is already a change feed processor named '{processorName}'.", nameof(processorName));
+        }
+
+        _ = services.AddSingleton(registration);
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IChangeFeedMetrics, ChangeFeedMetrics>();
@@ -82,6 +95,15 @@ public static class ChangeFeedServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Gets whether there is a processor with this name, enabled or not.
+    /// </summary>
+    internal static bool HasProcessor(this IServiceProvider serviceProvider, string processorName)
+    {
+        return serviceProvider.GetServices<ChangeFeedProcessorRegistration>()
+            .Contains(new ChangeFeedProcessorRegistration(processorName));
+    }
+
+    /// <summary>
     /// Gets whether the processor has a quarantine store of its own, without creating the store.
     /// </summary>
     internal static bool HasQuarantineStore(this IServiceProvider serviceProvider, string processorName)
@@ -89,4 +111,9 @@ public static class ChangeFeedServiceCollectionExtensions
         return serviceProvider.GetService<IServiceProviderIsKeyedService>()
             ?.IsKeyedService(typeof(IChangeFeedQuarantineStore), processorName) is true;
     }
+
+    /// <summary>
+    /// Marks a processor name as taken.
+    /// </summary>
+    private sealed record ChangeFeedProcessorRegistration(string ProcessorName);
 }
