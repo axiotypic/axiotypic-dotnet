@@ -121,11 +121,18 @@ kernel operation. Compute the full covariance only on explicit request.
 * **Refinement.** When terms nearly cancel, the covariance is close to singular or a value is near the limits of
   the double range, the likelihood, means and covariances are recomputed from the original kernel terms at higher
   precision. This can add O(n³) work. A smooth kernel with little noise gives a covariance close to singular, so
-  every variance needs it, and with still less noise every mean. Evaluating the training covariances takes most
-  of the time. The fitted model keeps up to 64 MiB of them for later predictions, which covers every pair of
-  about 750 rows for one squared exponential. See the [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
-  With a squared exponential alone, a query more than about 24 length scales from every training row can also need
-  it, because its covariances reach the smallest doubles. Beyond about 67 length scales they are treated as zero.
+  every variance near the training rows needs it, and with still less noise every mean. Evaluating the training
+  covariances takes most of the time. The fitted model keeps up to 64 MiB of them for later predictions, which
+  covers every pair of about 750 rows for one squared exponential. See the
+  [timings](../learning/benchmarks/Learning-performance.md#exact-gaussian-process).
+  With a squared exponential alone and values near one, the covariances of a query more than about 24 length scales
+  from every training row can lose digits or round to zero. Its mean then comes from covariances scaled by 2⁵¹²,
+  and rounds to zero from about 39 length scales. A variance equals the prior variance once a bound proves that the
+  training data cannot change its last digit, which holds beyond about 9 length scales. So the variance of a distant
+  query needs no higher precision, and its mean needs it only where nearby means would: when the terms nearly cancel
+  or there is too little noise. The mean can also need it when the responses and the prior variance differ by more
+  than about 120 orders of magnitude. The covariance between a distant query and another query can need it up to
+  about 67 length scales, where the training covariances are treated as zero.
   A noiseless observation has zero posterior variance at its input.
   The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),

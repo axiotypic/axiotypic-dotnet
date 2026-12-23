@@ -6,8 +6,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning.GaussianProcesses;
 
-internal readonly record struct GaussianProcessCondition(double RefinementThreshold, double MinimumCrossMagnitude)
+// The scales are the square roots of the smallest and largest training variances.
+internal readonly record struct GaussianProcessCondition(double RefinementThreshold, double MinimumCrossMagnitude,
+    double SmallestScale, double LargestScale)
 {
+    // Bounds a projection by its covariances: ‖L⁻¹b‖ ≤ ProjectionGain × max(|bᵢ| / √Aᵢᵢ).
+    internal double ProjectionGain { get; private init; }
+
     // At this scale, errors in the training covariance can cost half the significand.
     private static readonly double RefinementLimit = Math.ScaleB(1, -26);
 
@@ -27,17 +32,20 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         ReadOnlySpan<int> permutation)
     {
         var smallest = 1.0;
+        var smallestScale = double.PositiveInfinity;
         var largestScale = 0.0;
         for (var i = 0; i < factor.Order; i++)
         {
             var pivot = factor.GetLDiagonal(i);
             if (pivot < Math.ScaleB(1, -511)) // Subnormal squared pivot.
             {
-                return new GaussianProcessCondition(1, double.PositiveInfinity);
+                // No scale bounds the effect of a lost covariance.
+                return new GaussianProcessCondition(1, double.PositiveInfinity, 0, double.PositiveInfinity);
             }
 
             var row = permutation[i];
             var scale = Math.Sqrt(matrix[row * factor.Order + row]);
+            smallestScale = Math.Min(smallestScale, scale);
             largestScale = Math.Max(largestScale, scale);
             var fraction = pivot / scale;
             smallest = Math.Min(smallest, fraction * fraction);
@@ -47,7 +55,8 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         // cross entry can therefore amplify it by another 2^511. The full
         // projection norm is at least max|bᵢ| / largestScale.
         var minimumCrossMagnitude = Math.ScaleB(largestScale, MinimumProjectionPower + 511);
-        return new GaussianProcessCondition(Math.Min(1, RefinementLimit / smallest), minimumCrossMagnitude);
+        return new GaussianProcessCondition(Math.Min(1, RefinementLimit / smallest), minimumCrossMagnitude,
+            smallestScale, largestScale);
     }
 
     // A positive final pivot can overstate the smallest eigenvalue by orders of magnitude.
@@ -75,7 +84,7 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         var noiseBound = noiseVariance / largestVariance;
         if (noiseBound > 2 * shift)
         {
-            return condition;
+            return condition with { ProjectionGain = Gain(n, noiseBound) };
         }
 
         // Keep the correlations in the upper triangle. Both shifted tests can
@@ -96,7 +105,7 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         var offDiagonalBound = (n - 1) * largestCorrelation;
         if (ExceedsShift(matrix, n, offDiagonalBound, shift, cancellationToken))
         {
-            return condition;
+            return condition with { ProjectionGain = Gain(n, shift) };
         }
 
         // Collective near-dependence can leave every individual pivot large.
@@ -104,11 +113,16 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         if (shift > tolerance && (noiseBound > 2 * tolerance
             || ExceedsShift(matrix, n, offDiagonalBound, tolerance, cancellationToken)))
         {
-            return condition with { RefinementThreshold = 1 };
+            return condition with { RefinementThreshold = 1, ProjectionGain = Gain(n, tolerance) };
         }
 
         throw new NumericsArgumentException("The smallest correlation eigenvalue must exceed the tolerance.");
     }
+
+    // With D = diag(A) and the correlation matrix C, ‖L⁻¹b‖² = (D^-½ b)ᵀ C⁻¹ (D^-½ b). That is at most
+    // n × max(bᵢ² / Aᵢᵢ) divided by the smallest eigenvalue of C. Halve the eigenvalue for the rounding
+    // errors in A and in the test that bounds it.
+    private static double Gain(int n, double smallestEigenvalue) => Math.Sqrt(2 * n / smallestEigenvalue);
 
     private static bool ExceedsShift(Span<double> matrix, int n, double offDiagonalBound, double shift,
         CancellationToken cancellationToken)
