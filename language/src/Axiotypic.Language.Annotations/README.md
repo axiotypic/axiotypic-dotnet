@@ -57,12 +57,14 @@ token keeps its own row and attributes separate from its words.
   a value.
 - The writer keeps features in the order you give. Universal Dependencies requires alphabetical order.
 - Writing throws a `FormatException` for content that CoNLL-U cannot represent, such as an
-  empty field, a tab or line break in a field, a negative head, or a token without
-  consecutive words. A line break in `Text` is written as a space.
+  empty field, a tab or line break in a field, a negative head, a token without
+  consecutive words, or words that are not numbered in order from 1. A line break in
+  `Text` is written as a space. White space around `Id` and `Text` is not kept.
 - Dependency tags support one lowercase ASCII subtype after a universal base relation,
   such as `nmod:gen`. The reader checks the syntax and the 32-character limit.
   The treebank defines the meaning of each subtype.
-- A name in the `MISC` column can be any text without `=`, `|`, tabs or line breaks.
+- A name in the `MISC` column can be any text without `=`, `|`, tabs or line breaks that does
+  not start with white space.
   An item without `=`, such as `Compound`, is a flag: it has a name and no values. The reader
   rejects a sentence with an empty or repeated name, although Universal Dependencies allows both.
 - Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units.

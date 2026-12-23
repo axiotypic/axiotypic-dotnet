@@ -57,7 +57,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
         get;
         init
         {
-            field = value ?? [];
+            field = NonNullItems.OrEmpty(value);
             // A record copy can inherit a populated cache from its source.
             _words = null;
         }
@@ -90,7 +90,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     /// and <see cref="Text"/>. The writer skips a comment here that would repeat one of them.
     /// </remarks>
     [JsonPropertyName("comments")]
-    public required ReadOnlyValueCollection<string> Comments { get; init => field = value ?? []; } = [];
+    public required ReadOnlyValueCollection<string> Comments { get; init => field = NonNullItems.OrEmpty(value); } = [];
 
     /// <inheritdoc/>
     public virtual bool Equals(Sentence? other)
@@ -221,15 +221,17 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     {
         charsWritten = 0;
 
-        if (Id.AsSpan().ContainsAny('\t', '\r', '\n'))
+        if (Id.AsSpan().ContainsAny('\r', '\n'))
         {
-            throw new FormatException("A sentence ID cannot contain a tab or a line break.");
+            throw new FormatException("A sentence ID cannot contain a line break.");
         }
 
         if (OtherComments.Any(c => !c.StartsWith('#', StringComparison.Ordinal) || c.AsSpan().ContainsAny('\r', '\n')))
         {
             throw new FormatException("A comment must start with '#' and cannot contain a line break.");
         }
+
+        ThrowIfNotNumberedFromOne();
 
         // The text comment has one line, so a line break in the text becomes a space.
         var text = Text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ');
@@ -277,6 +279,24 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
 
         charsWritten = writer.Length;
         return true;
+    }
+
+    private void ThrowIfNotNumberedFromOne()
+    {
+        var nextIndex = 1;
+
+        // The token checks that its own words are consecutive.
+        foreach (var token in Tokens)
+        {
+            if (token.Words.Count > 0 && token.Words[0].Index != nextIndex)
+            {
+                throw new FormatException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The words of a sentence must be numbered in order from 1. Expected word {nextIndex}, but found {token.Words[0].Index}."));
+            }
+
+            nextIndex += token.Words.Count;
+        }
     }
 
     /// <inheritdoc/>
@@ -334,6 +354,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             lineNumber++;
 
             // Trailing spaces belong to the final MISC value.
+            var untrimmed = line;
             line = line.TrimStart();
 
             if (line.IsEmpty)
@@ -347,6 +368,12 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
             else if (line[0] != '#')
             {
                 hasRows = true;
+
+                // A tab before the first field means that the ID is empty, so count it.
+                if (line.Count('\t') != 9)
+                {
+                    line = untrimmed;
+                }
 
                 if (!IsEmptyNode(line))
                 {

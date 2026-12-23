@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Axiotypic.Language.Annotations;
@@ -57,6 +58,33 @@ public sealed class PosTagTests
         var json = JsonSerializer.Serialize(tag);
         var deserialized = JsonSerializer.Deserialize<PosTag>(json);
         Assert.Equal(tag, deserialized);
+    }
+
+    [Theory]
+    [InlineData("NN")]
+    [InlineData("PRP$")]
+    [InlineData("``")]
+    [InlineData("名詞-普通名詞-一般")]
+    [InlineData("\U00020000")]
+    public void Dictionary_key_roundtrips(string value)
+    {
+        var counts = new Dictionary<PosTag, int> { [new PosTag(value)] = 1, [new PosTag(new string('詞', 64))] = 2 };
+        foreach (var encoder in new[] { JavaScriptEncoder.Default, JavaScriptEncoder.UnsafeRelaxedJsonEscaping })
+        {
+            var options = new JsonSerializerOptions { Encoder = encoder };
+            Assert.Equal(counts, JsonSerializer.Deserialize<Dictionary<PosTag, int>>(JsonSerializer.Serialize(counts, options), options));
+        }
+    }
+
+    // An attribute cannot hold an unpaired surrogate, so this is not a theory.
+    [Fact]
+    public void An_unpaired_surrogate_is_not_valid()
+    {
+        foreach (var value in new[] { "a\uD83D", "\uDE00a", "\uDE00\uD83D" })
+        {
+            Assert.False(PosTag.TryParse(value, CultureInfo.InvariantCulture, out _));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new PosTag(value));
+        }
     }
 
     [Fact]

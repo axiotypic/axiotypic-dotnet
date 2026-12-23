@@ -60,10 +60,10 @@ public class SentenceTests
         "6\t.\t.\tPUNCT\t.\t_\t4\tpunct\t_\t_" + "\n";
 
     [Fact]
-    public void FromConllu_HeCanSwimAndMustPractiseEveryDay()
+    public void FromConllu_HeCanSwimAndMustPracticeEveryDay()
     {
-        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
-        Assert.Equal("He can swim and must practise every day, but he might rest tomorrow.", sentence.Text);
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPracticeEveryDay);
+        Assert.Equal("He can swim and must practice every day, but he might rest tomorrow.", sentence.Text);
         Assert.Equal(15, sentence.Tokens.Count);
     }
 
@@ -168,7 +168,7 @@ public class SentenceTests
     [Fact]
     public void TryFormat_WhenBufferTooSmall_ZerosCharsWritten()
     {
-        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPractiseEveryDay);
+        var sentence = Sentence.FromConllu(ExampleSentenceDefinitions.HeCanSwimAndMustPracticeEveryDay);
         Span<char> buffer = stackalloc char[12];
 
         var ok = sentence.TryFormat(buffer, out var charsWritten, default, CultureInfo.InvariantCulture);
@@ -312,6 +312,9 @@ public class SentenceTests
     [InlineData("1 a a NOUN _ _ 0 root _ _", "Line 1: Expected 10 columns separated by tabs, but found 1.")]
     [InlineData("1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\t_", "Line 1: Expected 10 columns separated by tabs, but found 11.")]
     [InlineData("1\ta\ta\tX\t\t_\t_\t_\t_\t_", "Line 1: XPOS '' is not valid.")]
+    [InlineData("\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '' is not valid.")]
+    [InlineData("\t1\ta", "Line 1: Expected 10 columns separated by tabs, but found 3.")]
     [InlineData("1-2\t\t_\t_\t_\t_\t_\t_\t_\t_", "Line 1: FORM '' is not valid.")]
     [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t=x", "Line 1: MISC '=x' is not valid.")]
     [InlineData("2\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_", "Line 1: ID '2' is not valid. Expected word 1.")]
@@ -321,6 +324,15 @@ public class SentenceTests
     public void FromConlluSaysWhyARowIsNotValid(string conllu, string message)
     {
         Assert.Equal(message, Assert.Throws<FormatException>(() => Sentence.FromConllu(conllu)).Message);
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\t")]
+    [InlineData("\u00A0")]
+    public void FromConlluIgnoresWhiteSpaceBeforeARow(string space)
+    {
+        Assert.Single(Sentence.FromConllu(space + "# text = a\n" + space + "\n" + space + Row("1", "a")).Tokens);
     }
 
     [Fact]
@@ -445,8 +457,69 @@ public class SentenceTests
         AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = (PosTag)text }] });
         AssertCannotBeWritten(new Token { Text = (TokenText)text, Words = [word, next] });
 
-        var sentence = Sentence.FromConllu(Row("1", "a"));
-        Assert.Throws<FormatException>(() => (sentence with { Id = text }).ToString());
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    public void ToStringRefusesALineBreakInTheId(string lineBreak)
+    {
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Id = "a" + lineBreak + "b" };
+        Assert.Throws<FormatException>(() => sentence.ToString());
+    }
+
+    [Fact]
+    public void AnIdWithATabRoundTrips()
+    {
+        var conllu = Lines("# sent_id = doc\t7", "# text = a", Row("1", "a"), "", "");
+        Assert.Equal(conllu, Sentence.FromConllu(conllu).ToString());
+    }
+
+    [Theory]
+    [InlineData("1,3")]
+    [InlineData("2,3")]
+    [InlineData("2,1")]
+    [InlineData("1,1")]
+    [InlineData("4-5")]
+    [InlineData("1,2,3,5")]
+    [InlineData("1,2,3,4-5,5")]
+    public void ToStringRefusesWordsThatAreNotNumberedInOrderFromOne(string ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Tokens = [.. ids.Split(',').Select(CreateToken)] };
+
+        Assert.Throws<FormatException>(() => sentence.ToString());
+        Assert.Throws<FormatException>(() => sentence.TryFormat(new char[1000], out _, default, null));
+        Assert.Equal(sentence, JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence)));
+
+        static Token CreateToken(string id)
+        {
+            return Token.ParseInvariant(id is "4-5"
+                ? Lines("4-5\tab\t_\t_\t_\t_\t_\t_\t_\t_", Row("4", "a"), Row("5", "b"))
+                : Row(id, "a"));
+        }
+    }
+
+    [Theory]
+    [InlineData("2,3-4")]
+    [InlineData("1")]
+    [InlineData("")]
+    public void ToStringWritesWhatFromConlluReads(string rest)
+    {
+        ArgumentNullException.ThrowIfNull(rest);
+        var tokens = new List<Token> { Token.ParseInvariant(Row("1", "a")) };
+        if (rest is "2,3-4")
+        {
+            tokens.Add(Token.ParseInvariant(Row("2", "b")));
+            tokens.Add(Token.ParseInvariant(Lines("3-4\tcd\t_\t_\t_\t_\t_\t_\t_\t_", Row("3", "c"), Row("4", "d"))));
+        }
+        else if (rest.Length == 0)
+        {
+            tokens.Clear();
+        }
+
+        var sentence = new Sentence { Id = "s", Text = "a", Tokens = [.. tokens], Comments = [] };
+        Assert.Equal(sentence, Sentence.FromConllu(sentence.ToString()));
     }
 
     [Fact]

@@ -80,7 +80,7 @@ public record Token
     /// The syntactic words that comprise this token.
     /// </summary>
     [JsonPropertyName("words")]
-    public ReadOnlyValueCollection<Word> Words { get; init => field = value ?? []; } = [];
+    public ReadOnlyValueCollection<Word> Words { get; init => field = NonNullItems.OrEmpty(value); } = [];
 
     /// <summary>
     /// Parses a <see cref="Token"/> from the specified character span.

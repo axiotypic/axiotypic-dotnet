@@ -45,6 +45,11 @@ can detect the change. The other six properties are value types and only need th
 
 For each type except `Sentence`, use the type name followed by `ToStringConverter`.
 
+`TokenText`, `PosTag`, `Sentence` and the attribute collections can contain any script, so their columns
+must be Unicode, which is the EF Core default. If you set `IsUnicode(false)`, SQL Server stores `?` for
+characters outside the column's code page. A `PosTag` column that was created as non-Unicode needs a
+migration.
+
 A database sorts and compares a stored `TokenIndex` as text, so `10` comes before `2`. To sort or
 compare positions, do it after loading, or store the number in a column of its own.
 

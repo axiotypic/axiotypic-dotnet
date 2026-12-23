@@ -133,8 +133,11 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             return token;
         }
 
-        return ThrowHelper.ThrowFormatException<Word>(
-            $"Cannot parse {nameof(Word)}. {new ConlluError(field).Describe(s)}");
+        var reason = s.ContainsAny('\r', '\n')
+            ? "A word has one row, without a line break."
+            : new ConlluError(field).Describe(s);
+
+        return ThrowHelper.ThrowFormatException<Word>($"Cannot parse {nameof(Word)}. {reason}");
     }
 
     /// <summary>

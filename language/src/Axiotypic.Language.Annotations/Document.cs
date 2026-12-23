@@ -31,7 +31,7 @@ public record Document : IRepeatableHash64
     /// The sentences that make up the document.
     /// </summary>
     [JsonPropertyName("sentences")]
-    public required ReadOnlyValueCollection<Sentence> Sentences { get; init => field = value ?? []; } = [];
+    public required ReadOnlyValueCollection<Sentence> Sentences { get; init => field = NonNullItems.OrEmpty(value); } = [];
 
     /// <inheritdoc/>
     public ulong GetRepeatableHashCode()

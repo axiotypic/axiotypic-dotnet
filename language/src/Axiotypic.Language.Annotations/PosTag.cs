@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Values;
 using Axiotypic.Values.Primitives;
 using Axiotypic.Values.Primitives.Hashing;
@@ -70,7 +71,8 @@ public readonly partial struct PosTag
     public static bool IsValidValue(CharSequence value)
     {
         return !value.IsEmpty
-            && value.Length <= MaxSerializedCharLength;
+            && value.Length <= MaxSerializedCharLength
+            && Utf16.IsValid(value.Span);
     }
 
     /// <summary>
