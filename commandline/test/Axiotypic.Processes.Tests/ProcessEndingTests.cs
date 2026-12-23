@@ -10,6 +10,8 @@ namespace Axiotypic.Processes.Tests;
 [Trait("Tier", "Functional")]
 public sealed class ProcessEndingTests
 {
+    // A stop took up to 0.9 seconds with 48 other programs busy on four cores. A caller that never returns uses all of it.
+    private static readonly TimeSpan s_longStop = TimeSpan.FromSeconds(5);
     private static readonly ProcessRunner s_runner = new();
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class ProcessEndingTests
         var result = await s_runner.RunAsync(
             new ProcessCommand(steps.Program, steps.Arguments)
             {
-                StopTimeout = TimeSpan.FromMilliseconds(500),
+                StopTimeout = s_longStop,
                 OnLine = line =>
                 {
                     var id = int.Parse(line.Content[3..], CultureInfo.InvariantCulture);
@@ -186,7 +188,7 @@ public sealed class ProcessEndingTests
         var run = s_runner.RunAsync(
             new ProcessCommand(steps.Program, steps.Arguments)
             {
-                StopTimeout = TimeSpan.FromMilliseconds(500),
+                StopTimeout = s_longStop,
                 OnLine = _ =>
                 {
                     calls++;
