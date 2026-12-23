@@ -146,11 +146,12 @@ which now accompany the original-scale diagnostics.
    published. Bayesian describes beta-binomial data and a caller's distribution itself. Change what
    `PointwiseLogLikelihood` returns before Bayesian is published. `ModelComparison` refuses models whose families
    differ, but a binomial and a beta-binomial model of the same counts can be compared.
-4. **Starting points.** Every chain starts at zero unless the caller passes `initialPositions`, and sampling stops
-   if the density or its gradient is not finite there. R-hat can say more when the chains start apart. NetMC draws
-   each coordinate between −2 and 2, and tries up to 100 points. A new default changes the draws for every seed, so
-   make it before the first release and record it with the
-   [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams).
+4. **Starting points.** R-hat can say more when the chains start apart. Unless the caller passes `initialPositions`,
+   each chain therefore draws each coordinate between −2 and 2, as NetMC does. It tries up to 100 points until the
+   density and its gradient are finite. The draws come from the chain's own fit stream, as the
+   [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) record. A new operation number would
+   be permanent, and none is needed, because the start and the warm-up use different words of the stream. Any later
+   change to this rule changes the draws for every seed, so make it before the first release.
 
 ### Random streams and files
 
