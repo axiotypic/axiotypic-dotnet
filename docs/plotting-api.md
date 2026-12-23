@@ -15,6 +15,7 @@ A call with no style uses the [default face](typography.md#a-default-face) and a
 `PlotSvg` is a convenience wrapper around the [Drawing](drawing.md) SVG writer.
 
 ```csharp
+using Axiotypic;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Plot;
@@ -39,6 +40,7 @@ PlotSvg.Write(figure, report, new SizeD(1200, 800), style);
 
 ```fsharp
 open System
+open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Plot

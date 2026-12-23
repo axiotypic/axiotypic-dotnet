@@ -36,7 +36,7 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
     private const string ValueTypes = """
         namespace Stored
         {
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             [ComparableValue]

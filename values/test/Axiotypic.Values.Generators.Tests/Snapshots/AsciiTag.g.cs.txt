@@ -8,10 +8,10 @@
 
 namespace Snapshots;
 
-[global::System.ComponentModel.TypeConverter(typeof(global::Axiotypic.Values.ValueTypeConverter<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>))]
+[global::System.ComponentModel.TypeConverter(typeof(global::Axiotypic.Values.ValueTypeConverter<AsciiTag, global::Axiotypic.AsciiString>))]
 public readonly partial struct AsciiTag
 {
-    private readonly global::Axiotypic.Values.Primitives.AsciiString _value;
+    private readonly global::Axiotypic.AsciiString _value;
 
     /// <summary>
     /// Initializes a new instance of <see cref="AsciiTag"/> from the underlying value.
@@ -20,7 +20,7 @@ public readonly partial struct AsciiTag
     /// <param name="skipValidation">If <see langword="true"/>, skips the <c>IsValidValue</c> check; the caller must guarantee the value is valid.</param>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="AsciiTag"/> value.</exception>
 
-    private AsciiTag(global::Axiotypic.Values.Primitives.AsciiString value, bool skipValidation = false)
+    private AsciiTag(global::Axiotypic.AsciiString value, bool skipValidation = false)
     {
         if (!skipValidation)
         {
@@ -30,7 +30,7 @@ public readonly partial struct AsciiTag
         _value = value;
     }
 
-    private static void EnsureIsValidValue(global::Axiotypic.Values.Primitives.AsciiString value)
+    private static void EnsureIsValidValue(global::Axiotypic.AsciiString value)
     {
         if (!IsValidValue(value))
         {
@@ -45,7 +45,7 @@ public readonly partial struct AsciiTag
     /// <param name="value">The underlying value to wrap.</param>
     /// <param name="result">When this method returns <see langword="true"/>, the resulting <see cref="AsciiTag"/>; otherwise <see langword="default"/>.</param>
     /// <returns><see langword="true"/> if <paramref name="value"/> is a valid <see cref="AsciiTag"/> value; otherwise <see langword="false"/>.</returns>
-    public static bool TryFromValue(global::Axiotypic.Values.Primitives.AsciiString value, out AsciiTag result)
+    public static bool TryFromValue(global::Axiotypic.AsciiString value, out AsciiTag result)
     {
         if (IsValidValue(value))
         {
@@ -63,26 +63,26 @@ public readonly partial struct AsciiTag
     /// <param name="value">The underlying value to wrap.</param>
     /// <returns>A <see cref="AsciiTag"/> wrapping <paramref name="value"/>.</returns>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="AsciiTag"/> value.</exception>
-    public static AsciiTag FromValue(global::Axiotypic.Values.Primitives.AsciiString value)
+    public static AsciiTag FromValue(global::Axiotypic.AsciiString value)
     {
         EnsureIsValidValue(value);
         return new(value, true);
     }
 
     /// <summary>
-    /// Converts the underlying <see cref="global::Axiotypic.Values.Primitives.AsciiString"/> value to a <see cref="AsciiTag"/>.
+    /// Converts the underlying <see cref="global::Axiotypic.AsciiString"/> value to a <see cref="AsciiTag"/>.
     /// </summary>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="AsciiTag"/> value.</exception>
-    public static explicit operator AsciiTag(global::Axiotypic.Values.Primitives.AsciiString value)
+    public static explicit operator AsciiTag(global::Axiotypic.AsciiString value)
         => FromValue(value);
 
-    static global::Axiotypic.Values.Primitives.AsciiString global::Axiotypic.Values.Primitives.IConvertibleTo<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>.ConvertTo(AsciiTag value)
-        => (global::Axiotypic.Values.Primitives.AsciiString)value;
+    static global::Axiotypic.AsciiString global::Axiotypic.IConvertibleTo<AsciiTag, global::Axiotypic.AsciiString>.ConvertTo(AsciiTag value)
+        => (global::Axiotypic.AsciiString)value;
 
     /// <summary>
-    /// Returns the underlying <see cref="global::Axiotypic.Values.Primitives.AsciiString"/> value of <paramref name="value"/>.
+    /// Returns the underlying <see cref="global::Axiotypic.AsciiString"/> value of <paramref name="value"/>.
     /// </summary>
-    public static implicit operator global::Axiotypic.Values.Primitives.AsciiString(AsciiTag value)
+    public static implicit operator global::Axiotypic.AsciiString(AsciiTag value)
     {
         return value._value;
     }
@@ -90,7 +90,7 @@ public readonly partial struct AsciiTag
     // IEquatable<T>
 
     /// <inheritdoc/>
-    public bool Equals(AsciiTag other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.Values.Primitives.AsciiString>.Default.Equals(_value, other._value);
+    public bool Equals(AsciiTag other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.AsciiString>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is AsciiTag other && Equals(other);
@@ -122,7 +122,7 @@ public readonly partial struct AsciiTag
         global::System.ReadOnlySpan<char> format,
         global::System.IFormatProvider? provider)
     {
-        return global::Axiotypic.Values.ValueFormatter.TryFormat<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(this, destination, out charsWritten, format, provider);
+        return global::Axiotypic.Values.ValueFormatter.TryFormat<AsciiTag, global::Axiotypic.AsciiString>(this, destination, out charsWritten, format, provider);
     }
 
     /// <summary>
@@ -165,7 +165,7 @@ public readonly partial struct AsciiTag
     /// </summary>
     public string ToString(string? format, global::System.IFormatProvider? formatProvider)
     {
-        return global::Axiotypic.Values.ValueFormatter.Format<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(this, format, formatProvider);
+        return global::Axiotypic.Values.ValueFormatter.Format<AsciiTag, global::Axiotypic.AsciiString>(this, format, formatProvider);
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public readonly partial struct AsciiTag
 
     /// <inheritdoc/>
     public static AsciiTag Parse(global::System.ReadOnlySpan<char> s, global::System.IFormatProvider? provider)
-        => global::Axiotypic.Values.ValueParser.Parse<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(s, provider);
+        => global::Axiotypic.Values.ValueParser.Parse<AsciiTag, global::Axiotypic.AsciiString>(s, provider);
 
     /// <summary>
     /// Parses a span of characters into a <see cref="AsciiTag"/> using the invariant culture.
@@ -212,7 +212,7 @@ public readonly partial struct AsciiTag
         global::System.ReadOnlySpan<char> s,
         global::System.IFormatProvider? provider,
         out AsciiTag result)
-        => global::Axiotypic.Values.ValueParser.TryParse<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(s, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParse<AsciiTag, global::Axiotypic.AsciiString>(s, provider, out result);
 
     /// <summary>
     /// Attempts to parse a span of characters into a <see cref="AsciiTag"/> using the default format provider.
@@ -234,7 +234,7 @@ public readonly partial struct AsciiTag
 
     /// <inheritdoc/>
     public static AsciiTag Parse(string s, global::System.IFormatProvider? provider)
-        => global::Axiotypic.Values.ValueParser.Parse<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(s, provider);
+        => global::Axiotypic.Values.ValueParser.Parse<AsciiTag, global::Axiotypic.AsciiString>(s, provider);
 
     /// <summary>
     /// Parses a string into a <see cref="AsciiTag"/> using the default format provider.
@@ -287,7 +287,7 @@ public readonly partial struct AsciiTag
         out int bytesWritten,
         global::System.ReadOnlySpan<char> format,
         global::System.IFormatProvider? provider)
-        => global::Axiotypic.Values.ValueFormatter.TryFormat<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(this, utf8Destination, out bytesWritten, format, provider);
+        => global::Axiotypic.Values.ValueFormatter.TryFormat<AsciiTag, global::Axiotypic.AsciiString>(this, utf8Destination, out bytesWritten, format, provider);
 
     // IUtf8SpanParsable<AsciiTag>
 
@@ -302,12 +302,12 @@ public readonly partial struct AsciiTag
         global::System.ReadOnlySpan<byte> utf8Source,
         global::System.IFormatProvider? provider,
         out AsciiTag result)
-        => global::Axiotypic.Values.ValueParser.TryParse<AsciiTag, global::Axiotypic.Values.Primitives.AsciiString>(utf8Source, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParse<AsciiTag, global::Axiotypic.AsciiString>(utf8Source, provider, out result);
 
     /// <inheritdoc/>
     public int CompareTo(AsciiTag other)
     {
-        return global::System.Collections.Generic.Comparer<global::Axiotypic.Values.Primitives.AsciiString>.Default.Compare(_value, other._value);
+        return global::System.Collections.Generic.Comparer<global::Axiotypic.AsciiString>.Default.Compare(_value, other._value);
     }
 
     // IComparisonOperators<AsciiTag, AsciiTag, bool>

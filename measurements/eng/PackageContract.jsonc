@@ -16,13 +16,9 @@
   // checkout at the shared version.
   "families": {
     "collections": ["Axiotypic.Collections"],
-    "values": [
-      "Axiotypic.Values",
-      "Axiotypic.Values.Abstractions",
-      "Axiotypic.Values.Primitives",
-      "Axiotypic.Values.FSharp"
-    ],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.Ranges", "Axiotypic.Numerics.FSharp"]
+    "core": ["Axiotypic.Core"],
+    "values": ["Axiotypic.Values", "Axiotypic.Values.Abstractions", "Axiotypic.Values.FSharp"],
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.FSharp"]
   },
 
   // The consumers read these exchange files, from this checkout and from the baseline.
@@ -31,9 +27,9 @@
   // Every consumer must resolve exactly the common graph plus its own additions.
   "commonGraph": [
     "Axiotypic.Measurements",
+    "Axiotypic.Core",
     "Axiotypic.Values",
-    "Axiotypic.Values.Abstractions",
-    "Axiotypic.Values.Primitives"
+    "Axiotypic.Values.Abstractions"
   ],
   "consumers": {
     "Definitions.Tests": [],
@@ -42,7 +38,6 @@
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
       "Axiotypic.Numerics",
-      "Axiotypic.Numerics.Ranges",
       "System.Numerics.Tensors"
     ],
     "Analysis.FSharp.Tests": [
@@ -50,7 +45,6 @@
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
       "Axiotypic.Numerics",
-      "Axiotypic.Numerics.Ranges",
       "System.Numerics.Tensors",
       "Axiotypic.Numerics.FSharp",
       "Axiotypic.Values.FSharp",

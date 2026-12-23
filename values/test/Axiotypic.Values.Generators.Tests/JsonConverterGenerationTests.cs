@@ -32,9 +32,9 @@ public sealed class JsonConverterGenerationTests : ValueTypeGenerationTests
         { "byte", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, byte>" },
         { "long", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, long>" },
         { "short", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, short>" },
-        { "Axiotypic.Values.Primitives.AsciiString", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.Values.Primitives.AsciiString>" },
-        { "Axiotypic.Values.Primitives.AsciiString", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.Values.Primitives.AsciiString>" },
-        { "Axiotypic.Values.Primitives.CharSequence", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.Values.Primitives.CharSequence>" },
+        { "Axiotypic.AsciiString", "String", true, "JsonUtf8SpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.AsciiString>" },
+        { "Axiotypic.AsciiString", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.AsciiString>" },
+        { "Axiotypic.CharSequence", "String", false, "JsonSpanSerializableValueConverter<Shapes.Wrapper, Axiotypic.CharSequence>" },
     };
 
     [Theory]
@@ -64,7 +64,7 @@ public sealed class JsonConverterGenerationTests : ValueTypeGenerationTests
     }
 
     [Theory]
-    [InlineData("Axiotypic.Values.Primitives.AsciiString", "Json = ValueJson.Number", "Json = Number needs a numeric underlying type")]
+    [InlineData("Axiotypic.AsciiString", "Json = ValueJson.Number", "Json = Number needs a numeric underlying type")]
     [InlineData("int", "Json = (ValueJson)7", "Json = 7 is not a ValueJson member")]
     public void Reports_a_setting_it_cannot_satisfy(string underlying, string setting, string reason)
     {
@@ -83,7 +83,7 @@ public sealed class JsonConverterGenerationTests : ValueTypeGenerationTests
     {
         var result = Run("""
             using Axiotypic.Values;
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
 
             namespace Shapes;
 
@@ -236,7 +236,7 @@ public sealed class JsonConverterGenerationTests : ValueTypeGenerationTests
         var utf8Interface = utf8 ? ", IUtf8SpanSerializable<Wrapper>" : string.Empty;
         var utf8Length = utf8 ? "public static int MaxSerializedByteLength => 64;" : string.Empty;
         return $$"""
-            using Axiotypic.Values.Primitives;
+            using Axiotypic;
             using Axiotypic.Values;
 
             namespace Shapes;

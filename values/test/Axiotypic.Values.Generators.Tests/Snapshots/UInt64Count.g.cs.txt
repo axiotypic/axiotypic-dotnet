@@ -76,7 +76,7 @@ public readonly partial struct UInt64Count
     public static explicit operator UInt64Count(ulong value)
         => FromValue(value);
 
-    static ulong global::Axiotypic.Values.Primitives.IConvertibleTo<UInt64Count, ulong>.ConvertTo(UInt64Count value)
+    static ulong global::Axiotypic.IConvertibleTo<UInt64Count, ulong>.ConvertTo(UInt64Count value)
         => (ulong)value;
 
     /// <summary>

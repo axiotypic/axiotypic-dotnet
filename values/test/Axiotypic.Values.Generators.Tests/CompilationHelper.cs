@@ -3,7 +3,6 @@
 
 using System.ComponentModel;
 using System.Reflection;
-using Axiotypic.Values.Primitives;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -30,7 +29,7 @@ internal static class CompilationHelper
             // System.ObjectModel
             MetadataReference.CreateFromFile(typeof(TypeConverterAttribute).GetTypeInfo().Assembly.Location),
 
-            // Axiotypic.Values.Primitives
+            // Axiotypic.Core
             MetadataReference.CreateFromFile(typeof(AsciiString).Assembly.Location),
 
             // Axiotypic.Values.Abstractions

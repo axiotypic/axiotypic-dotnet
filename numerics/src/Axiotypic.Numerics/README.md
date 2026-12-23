@@ -682,7 +682,8 @@ integers first.
 ## Missing values
 
 `NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA, and `NaValue<T>` is for
-types that are not numbers, such as `string` and `bool`.
+types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean` and `DateTime64` come from
+[Axiotypic.Core](../../../core/src/Axiotypic.Core/README.md), in the `Axiotypic` namespace.
 
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
 `ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`.

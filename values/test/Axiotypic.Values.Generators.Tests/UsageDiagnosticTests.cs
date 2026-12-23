@@ -21,7 +21,7 @@ public sealed class UsageDiagnosticTests
 
     [Theory]
     [InlineData("ComparableValue", "IEquatableValue<Invalid, int>", "IComparableValue")]
-    [InlineData("EquatableValue", "IEquatableValue<Label, Axiotypic.Values.Primitives.CharSequence>", "IEquatableValue")]
+    [InlineData("EquatableValue", "IEquatableValue<Label, Axiotypic.CharSequence>", "IEquatableValue")]
     [InlineData("AddableValue", "Other.IAddableValue<Invalid, int>", "IAddableValue")]
     public void Marker_requires_its_own_interface_for_the_annotated_type(string marker, string contract, string expected)
     {
