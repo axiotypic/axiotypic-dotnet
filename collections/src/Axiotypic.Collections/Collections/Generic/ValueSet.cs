@@ -35,8 +35,9 @@ public static class ValueSet
         var comparer = items.Comparer;
         foreach (var item in items)
         {
-            // Mix before XOR so structured element hashes do not cancel each other.
-            hash ^= HashCode.Combine(item is null ? 0 : comparer.GetHashCode(item));
+            // Mix each hash first, so that structured hashes do not cancel each other. Then add rather than XOR,
+            // because two different items can have the same hash, and XOR would cancel the pair.
+            hash = unchecked(hash + HashCode.Combine(item is null ? 0 : comparer.GetHashCode(item)));
         }
 
         return HashCode.Combine(items.Count, hash);
