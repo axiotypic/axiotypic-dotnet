@@ -298,6 +298,16 @@ public class TokenTests
         Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _));
     }
 
+    [Fact]
+    public void ToStringRefusesTextThatDiffersFromTheFormOfItsOnlyWord()
+    {
+        var token = Token.ParseInvariant("1\tcannot\tcannot\tAUX\t_\t_\t0\troot\t_\t_") with { Text = (TokenText)"Cannot" };
+
+        Assert.Throws<FormatException>(() => token.ToString());
+        Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _));
+        AssertJson.Roundtrip(token);
+    }
+
     [Theory]
     [InlineData("1\tgo\tgo\tVERB\t_\tVerbForm=Inf\t0\troot\t_\tSpaceAfter=No")]
     [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\n2\tb\tb\tNOUN\t_\t_\t1\tdep\t_\t_")]
@@ -317,5 +327,15 @@ public class TokenTests
 
         Assert.Equal(message, Assert.Throws<FormatException>(() => Token.ParseInvariant(conllu)).Message);
         Assert.Equal(message, Assert.Throws<FormatException>(() => Token.ParseInvariant(conllu.AsSpan())).Message);
+    }
+
+    [Theory]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tX\t_\t_\t0\troot\t_\t_\n2\tb\tb\tX\t_\t_\t1\tdep\t_\t_\n3\tc\tc\tX\t_\t_\t1\tdep\t_\t_", "Line 4: ID '3' is not valid.")]
+    [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tX\t_\t_\t0\troot\t_\t_", "Line 1: ID '1-2' is not valid. Expected word 2.")]
+    [InlineData("1\ta\ta\tX\t_\t_\t0\troot\t_\t_\n2\tb\tb\tX\t_\t_\t1\tdep\t_\t_", "Line 2: ID '2' is not valid.")]
+    [InlineData("", "Line 1: Expected 10 columns separated by tabs, but found 1.")]
+    public void ParseSaysWhichRowDoesNotBelongToTheToken(string conllu, string message)
+    {
+        Assert.Equal("Cannot parse Token. " + message, Assert.Throws<FormatException>(() => Token.ParseInvariant(conllu)).Message);
     }
 }

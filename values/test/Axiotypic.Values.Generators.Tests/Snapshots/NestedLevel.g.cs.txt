@@ -26,14 +26,13 @@ partial class Outer
         /// <param name="value">The underlying value.</param>
         /// <param name="skipValidation">If <see langword="true"/>, skips the <c>IsValidValue</c> check; the caller must guarantee the value is valid.</param>
         /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="NestedLevel"/> value.</exception>
-
         private NestedLevel(int value, bool skipValidation = false)
         {
             if (!skipValidation)
             {
                 EnsureIsValidValue(value);
             }
-
+        
             _value = value;
         }
 
@@ -91,7 +90,7 @@ partial class Outer
         /// </summary>
         public static explicit operator int(NestedLevel value)
         {
-           return value._value;
+            return value._value;
         }
 
         // IEquatable<T>

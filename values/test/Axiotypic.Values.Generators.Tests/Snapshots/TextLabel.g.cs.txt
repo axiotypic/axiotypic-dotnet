@@ -24,14 +24,13 @@ public readonly partial struct TextLabel
     /// <param name="value">The underlying value.</param>
     /// <param name="skipValidation">If <see langword="true"/>, skips the <c>IsValidValue</c> check; the caller must guarantee the value is valid.</param>
     /// <exception cref="global::System.ArgumentOutOfRangeException"><paramref name="value"/> is not a valid <see cref="TextLabel"/> value.</exception>
-
     private TextLabel(global::Axiotypic.CharSequence value, bool skipValidation = false)
     {
         if (!skipValidation)
         {
             EnsureIsValidValue(value);
         }
-
+    
         _value = value;
     }
 

@@ -6,7 +6,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
-using Axiotypic.Runtime.Helpers;
 using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Values.Text;
@@ -48,9 +47,9 @@ namespace Axiotypic.Values.Text;
 public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<LikePattern>, ISpanFormattable
 {
     /// <summary>
-    /// The maximum number of characters allowed in a <see cref="LikePattern"/>, which is 256.
+    /// The maximum number of characters allowed in a <see cref="LikePattern"/>.
     /// </summary>
-    public const int MaxLength = MemoryThresholds.StackallocCharThreshold;
+    public const int MaxLength = 256;
 
     /// <summary>
     /// An empty <see cref="LikePattern"/>.

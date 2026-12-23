@@ -9,7 +9,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="Mass"/> as a JSON string
-/// using its parse/invariant string format.
+/// with a unit. It writes grams, such as <c>"2500g"</c>, and reads any unit that <see cref="UnitOfMass"/> can parse.
 /// </summary>
 public class JsonStringMassConverter : JsonConverter<Mass>
 {

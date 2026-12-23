@@ -150,7 +150,8 @@ optimizer state. Exact GP conditioning at fixed parameters needs no graph.
    interprets fixed-shape operations with precomputed workspace offsets. A compiled plan can
    serve multiple batches and reverse passes. Tied weights share one parameter slot.
 3. [Tests](../numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests) cover repeated gathers,
-   broadcasting, shared parameters, invalid inputs, parallel execution and directional derivatives.
+   broadcasting, shared parameters, random graphs, invalid inputs, parallel execution and directional
+   derivatives.
    The [dense benchmark](../numerics/benchmarks/Differentiation-performance.md) checks
    `dX = dY Wᵀ`, `dW = Xᵀ dY` and the bias gradient against a direct implementation.
    Use analytic GP gradients before adding general solve and Cholesky reverse rules.

@@ -65,6 +65,25 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void Contains_FindsNullOnlyWhenItIsStored()
+    {
+        // Assert.Contains also searches the enumerated items, so test the results of the method itself.
+        var stored = new NullableCollection([null, "a"], "none").Contains(null);
+        var missing = new NullableCollection(["a"], "none").Contains(null);
+        var refused = new NullableCollection(["a"], null).Contains(null);
+
+        Assert.True(stored);
+        Assert.False(missing);
+        Assert.False(refused);
+    }
+
+    private sealed class NullableCollection(IEnumerable<string?> items, string? keyOfNull)
+        : ReadOnlyKeyedValueCollection<string, string?>(items)
+    {
+        protected override string GetKeyForItem(string? item) => item ?? keyOfNull ?? throw new ArgumentNullException(nameof(item));
+    }
+
+    [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
         var c1 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(0, 20));
@@ -80,6 +99,24 @@ public class ReadOnlyKeyedValueCollectionTests
         var c2 = new TestReadOnlyKeyedValueCollection(Enumerable.Range(2, 20));
 
         Assert.NotEqual(c1, c2);
+    }
+
+    [Fact]
+    public void Equality_ComparesValuesInTheOrderTheyWereAdded()
+    {
+        var first = new TestReadOnlyKeyedValueCollection([3, 1, 2]);
+        var same = new TestReadOnlyKeyedValueCollection();
+        foreach (var item in new[] { 3, 1, 2 })
+        {
+            ((ICollection<int>)same).Add(item);
+        }
+
+        Assert.Equal([3, 1, 2], first.ToArray());
+        Assert.True(first.Equals(same));
+        Assert.Equal(first.GetHashCode(), same.GetHashCode());
+        Assert.True(first.Equals(first));
+        Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([1, 2, 3])));
+        Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([3, 1])));
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public static class UniversalFeatureValues
     public static readonly AlphaNumericCode PronominalRecipricol = PronominalReciprocal;
 
     /// <summary>
-    /// Art: article
+    /// <c>Art</c>: article
     /// </summary>
     /// <remarks>
     /// See <see href="https://universaldependencies.org/u/feat/PronType.html"><c>PronType</c>: pronominal type</see>
@@ -261,7 +261,7 @@ public static class UniversalFeatureValues
     public static readonly AlphaNumericCode PersonZero = new("0");
 
     /// <summary>
-    /// 1: first person
+    /// <c>1</c>: first person
     /// </summary>
     /// <remarks>
     /// See <see href="https://universaldependencies.org/u/feat/Person.html"><c>Person</c>: person</see>
@@ -269,7 +269,7 @@ public static class UniversalFeatureValues
     public static readonly AlphaNumericCode PersonFirst = new("1");
 
     /// <summary>
-    /// 2: second person
+    /// <c>2</c>: second person
     /// </summary>
     /// <remarks>
     /// See <see href="https://universaldependencies.org/u/feat/Person.html"><c>Person</c>: person</see>
@@ -277,7 +277,7 @@ public static class UniversalFeatureValues
     public static readonly AlphaNumericCode PersonSecond = new("2");
 
     /// <summary>
-    /// 3: third person
+    /// <c>3</c>: third person
     /// </summary>
     /// <remarks>
     /// See <see href="https://universaldependencies.org/u/feat/Person.html"><c>Person</c>: person</see>
@@ -285,7 +285,7 @@ public static class UniversalFeatureValues
     public static readonly AlphaNumericCode PersonThird = new("3");
 
     /// <summary>
-    /// 4: fourth person
+    /// <c>4</c>: fourth person
     /// </summary>
     /// <remarks>
     /// See <see href="https://universaldependencies.org/u/feat/Person.html"><c>Person</c>: person</see>
@@ -381,7 +381,7 @@ public static class UniversalFeatureValues
     public static readonly AlphaNumericCode MoodPotential = new("Pot");
 
     /// <summary>
-    /// Sub: subjunctive / conjunctive
+    /// <c>Sub</c>: subjunctive / conjunctive
     /// </summary>
     /// <remarks>
     /// See <see href="https://universaldependencies.org/u/feat/Mood.html"><c>Mood</c>: mood</see>
@@ -391,5 +391,4 @@ public static class UniversalFeatureValues
     /// <inheritdoc cref="MoodSubjunctive"/>
     [Obsolete("Use MoodSubjunctive instead.")]
     public static readonly AlphaNumericCode MoodSubjective = MoodSubjunctive;
-
 }

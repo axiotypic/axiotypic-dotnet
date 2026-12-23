@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Collections.Memory;
 
@@ -140,10 +141,33 @@ public ref struct ArrayBuilder<T>
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        foreach (var item in items)
+        // Copy an array or a list at once. A subclass of List<T> can enumerate different items.
+        if (items.GetType() == typeof(T[]))
         {
-            Add(item);
+            AddSpan((T[])items);
         }
+        else if (items.GetType() == typeof(List<T>))
+        {
+            AddSpan(CollectionsMarshal.AsSpan((List<T>)items));
+        }
+        else
+        {
+            foreach (var item in items)
+            {
+                Add(item);
+            }
+        }
+    }
+
+    private void AddSpan(ReadOnlySpan<T> items)
+    {
+        if (items.Length > Capacity - _count)
+        {
+            EnsureCapacity(checked(_count + items.Length));
+        }
+
+        items.CopyTo(_buffer[_count..]);
+        _count += items.Length;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
