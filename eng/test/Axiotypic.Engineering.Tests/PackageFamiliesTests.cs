@@ -55,6 +55,19 @@ public sealed class PackageFamiliesTests : IDisposable
         Assert.Equal(["first", "fourth"], PackageFamilies.List(_checkout));
     }
 
+    /// <summary>The first family has a contract in both formats, and the third only in the earlier one.</summary>
+    [Theory]
+    [InlineData("first")]
+    [InlineData("third")]
+    public void RejectsAContractInTheEarlierFormat(string family)
+    {
+        _directory.Write($"{family}/eng/PackageContract.psd1", "@{ Baseline = 'v1.0.0' }");
+
+        var reason = $"Convert {family}/eng/PackageContract.psd1 to PackageContract.jsonc, and delete it.";
+        Rejected.With(reason, () => PackageFamilies.List(_checkout));
+        Rejected.With(reason, () => PackageFamilies.SelectChanged(_checkout, ["docs/guide.md"]));
+    }
+
     [Fact]
     public void FindsTheFamiliesThatMeasurementsBuildsFrom()
     {

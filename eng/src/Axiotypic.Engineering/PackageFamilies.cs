@@ -18,8 +18,18 @@ internal static partial class PackageFamilies
     private static partial Regex PrivateFile { get; }
 
     /// <summary>Lists the families with a contract. A family joins by adding one.</summary>
+    /// <exception cref="CheckFailedException">
+    /// A family has a contract in the earlier PowerShell format. Without this error, nothing would check its packages.
+    /// </exception>
     public static IReadOnlyList<string> List(Checkout checkout)
     {
+        const string earlier = "PackageContract.psd1";
+        if (checkout.Match("*", "eng", earlier) is [var file, ..])
+        {
+            throw new CheckFailedException(
+                $"Convert {FirstPart(checkout, file)}/eng/{earlier} to {PackageContract.FileName}, and delete it.");
+        }
+
         return [.. checkout.Match("*", "eng", PackageContract.FileName).Select(path => FirstPart(checkout, path))];
     }
 
