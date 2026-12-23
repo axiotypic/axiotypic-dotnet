@@ -4,10 +4,13 @@
 using System.Diagnostics;
 using System.Text;
 using Axiotypic.Processes;
+using Microsoft.Win32.SafeHandles;
 
 // Each argument is a step, and the steps run in order.
 using var output = Console.OpenStandardOutput();
 using var error = Console.OpenStandardError();
+// What the program keeps until it ends.
+List<object> held = [];
 for (var i = 0; i < args.Length; i++)
 {
     var separator = args[i].IndexOf(':', StringComparison.Ordinal);
@@ -33,6 +36,20 @@ for (var i = 0; i < args.Length; i++)
         // For a run whose output is not read. The name of the file is the number.
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);
+            break;
+        // The same, but the file stays open until the program ends.
+        case "hold-in":
+            held.Add(File.Create(Path.Combine(value, $"{Environment.ProcessId}")));
+            break;
+        // Lets no other program open this one.
+        case "deny" when OperatingSystem.IsWindows():
+            WindowsRights.DenyOthers();
+            break;
+        // Takes this many megabytes, which Windows needs time to take back once the program is killed.
+        case "fill":
+            var memory = new byte[int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) * 1024 * 1024];
+            Array.Fill(memory, (byte)1);
+            held.Add(memory);
             break;
         // The arguments as they arrived, whatever they hold.
         case "arguments":
@@ -124,6 +141,45 @@ for (var i = 0; i < args.Length; i++)
             var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
             WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
             break;
+        // Stops a run of two programs that this one may not open. The second has a file open in this directory.
+        case "stop-denied" when OperatingSystem.IsWindows():
+            WindowsRights.GiveUpPrivileges();
+            using (var cancellation = new CancellationTokenSource())
+            {
+                string[] steps = ["deny", "start-and-wait", "deny", "fill:1024", $"hold-in:{value}", "wait"];
+                var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, steps), cancellation.Token);
+                while (!run.IsCompleted && Directory.GetFiles(value).Length is 0)
+                {
+                    await Task.Delay(20).ConfigureAwait(false);
+                }
+
+                var file = Directory.GetFiles(value)[0];
+                var id = int.Parse(Path.GetFileName(file), System.Globalization.CultureInfo.InvariantCulture);
+                try
+                {
+                    SafeProcessHandle.Open(id).Dispose();
+                    WriteLine(output, "opened");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    WriteLine(output, "denied");
+                }
+
+                await cancellation.CancelAsync().ConfigureAwait(false);
+                try
+                {
+                    await run.ConfigureAwait(false);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    var isListed = Array.Exists(Process.GetProcesses(), process => process.Id == id);
+                    WriteLine(output, $"{(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}, {(isListed ? "still ending" : "ended")}");
+                }
+
+                File.Delete(file);
+            }
+
+            break;
         // Stops a run while this program can open no more files, and gives them back once the stop has killed the program.
         // The value is a script for bash, which is stopped when it writes a line. Without one, a program in the terminal is
         // stopped at once.
@@ -205,6 +261,7 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
+GC.KeepAlive(held);
 return 0;
 
 // The programs that this one started and that are still running. Only Linux shows them as files.
