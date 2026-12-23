@@ -109,24 +109,15 @@ internal sealed class RunningProgram : IDisposable
         // Windows can refuse the job, and then nothing shows what outlived the program that started it. So the stop is never
         // known to be complete.
         var isKilled = _job is { } || (KillTree() && !OperatingSystem.IsWindows());
-        while (KillRest() || !HasEnded())
-        {
-            if (limit.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            await Task.Delay(s_pollInterval, CancellationToken.None).ConfigureAwait(false);
-        }
-
-        return isKilled;
+        return await IsSoonAsync(() => !KillRest() && HasEnded(), limit).ConfigureAwait(false) && isKilled;
     }
 
     /// <summary>
-    /// Whether something still has the captured output open. On Linux and macOS, only this shows a program that moved to a
+    /// Whether nothing has the captured output open any more. On Linux and macOS, only this shows a program that moved to a
     /// session of its own and whose starter has ended. On Windows, nothing leaves the job.
     /// </summary>
-    public bool IsOutputHeld() => _session is { } && (UnixPipe.HasWriter(Process.StandardOutput) || UnixPipe.HasWriter(Process.StandardError));
+    public Task<bool> IsOutputReleasedAsync(CancellationToken limit) =>
+        IsSoonAsync(() => _session is null || !(UnixPipe.HasWriter(Process.StandardOutput) || UnixPipe.HasWriter(Process.StandardError)), limit);
 
     public void Dispose()
     {
@@ -143,6 +134,22 @@ internal sealed class RunningProgram : IDisposable
         }
 
         Process.Dispose();
+    }
+
+    /// <summary>Looks at a condition until it holds, or until the limit.</summary>
+    private static async Task<bool> IsSoonAsync(Func<bool> condition, CancellationToken limit)
+    {
+        while (!condition())
+        {
+            if (limit.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            await Task.Delay(s_pollInterval, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

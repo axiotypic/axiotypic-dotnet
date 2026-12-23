@@ -187,6 +187,46 @@ public sealed class ProcessOutputTests
     }
 
     [Fact]
+    public async Task No_two_calls_to_the_caller_overlap()
+    {
+        string[] steps = [.. Enumerable.Range(0, 20).SelectMany(number => (string[])[$"out:{number}", $"error:{number}"])];
+        var (calls, overlaps, inside) = (0, 0, 0);
+
+        await RunAsync(new ProcessCommand(TestProgram.FullPath, steps)
+        {
+            OnLine = _ =>
+            {
+                overlaps += Interlocked.Increment(ref inside) - 1;
+                Thread.Sleep(2);
+                calls++;
+                Interlocked.Decrement(ref inside);
+            },
+        });
+
+        Assert.Equal(40, calls);
+        Assert.Equal(0, overlaps);
+    }
+
+    [Fact]
+    public async Task Nothing_is_passed_on_after_the_caller_throws()
+    {
+        var calls = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["out:one", "error:two", "wait"])
+        {
+            OnLine = _ =>
+            {
+                calls++;
+                // Long enough for a line from the other stream to wait for its turn.
+                Thread.Sleep(200);
+                throw new InvalidDataException("From the caller.");
+            },
+        }));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task A_secret_is_removed_before_a_line_is_kept_or_passed_on()
     {
         var steps = TestProgram.Command("out:token=s3cret", "error:bad token s3cret", "exit:1");
@@ -235,6 +275,41 @@ public sealed class ProcessOutputTests
         await TestProgram.AssertEndedAsync(int.Parse(id[3..], System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    // It is not from the run's own token, so the run was not canceled.
+    [Theory]
+    [InlineData("out:bad")]
+    [InlineData("error:bad")]
+    public async Task A_cancellation_that_the_caller_throws_is_passed_on(string step)
+    {
+        var expected = new OperationCanceledException("From the caller.");
+
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, [step, "wait"]) { OnLine = _ => throw expected }));
+
+        Assert.Same(expected, actual);
+    }
+
+    [Fact]
+    public async Task Output_that_the_encoding_cannot_read_stops_the_program_and_ends_the_run()
+    {
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["error-bytes:80", "wait"]) { Encoding = strict }));
+    }
+
+    // The program would otherwise wait for ever for someone to read the rest of what it writes.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stream_that_cannot_be_read_stops_the_program_and_ends_the_run(bool isError)
+    {
+        var expected = new IOException("The stream broke.");
+
+        var actual = await Assert.ThrowsAsync<IOException>(() => ProcessRunner.RunAsync(
+            TestProgram.Command("wait"), new FailingCapture(isError, expected), TestContext.Current.CancellationToken).InTime());
+
+        Assert.Same(expected, actual);
+    }
+
     // Leaving Redact out of account without a word would let a secret through.
     [Fact]
     public async Task A_function_that_works_on_lines_is_refused_where_nothing_reads_lines()
@@ -272,4 +347,20 @@ public sealed class ProcessOutputTests
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+
+    /// <summary>Cannot read one stream, and reads the other to its end.</summary>
+    private sealed class FailingCapture(bool failsOnError, Exception failure) : OutputCapture<ProcessResult>
+    {
+        public override ProcessResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) => new("test", exitCode);
+
+        protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
+        {
+            if (isError == failsOnError)
+            {
+                throw failure;
+            }
+
+            await reader.ReadToEndAsync(cancellationToken);
+        }
+    }
 }
