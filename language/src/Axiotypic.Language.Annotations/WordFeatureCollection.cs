@@ -35,6 +35,7 @@ public sealed class WordFeatureCollection
     /// <summary>
     /// Initializes a new <see cref="WordFeatureCollection"/> containing the specified features.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Two features have the same name and layer.</exception>
     public WordFeatureCollection(IEnumerable<WordFeature> features)
     {
         ArgumentNullException.ThrowIfNull(features);

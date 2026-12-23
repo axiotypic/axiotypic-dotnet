@@ -25,9 +25,12 @@ public record Token
     private const string EmptyFields = "\t_\t_\t_\t_\t_\t_\t_\t";
 
     /// <summary>
-    /// Index of the token in the sentence.
+    /// The index of the token in the sentence.
     /// </summary>
-    /// <remarks>The index of its word, or the range of its words for a multiword token.</remarks>
+    /// <remarks>
+    /// The index of its word, or the range from its first word to its last. A token without words has the index 1.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The last word has a lower index than the first.</exception>
     [JsonPropertyName("id")]
     public TokenIndex Index
     {
@@ -257,12 +260,8 @@ public record Token
             return GetSingleWordRow().TryFormat(destination, out charsWritten, format, provider);
         }
 
-        // Multiword tokens are indexed with integer ranges like 1-2 or 3-5. Lines representing such
-        // tokens are inserted before the first word in the range. These ranges must be nonempty and
-        // must not overlap. They have a FORM value – the string that occurs in the sentence – but have
-        // an underscore in all the remaining fields except MISC (because the token represents multiple
-        // words, each with its own lemma, part-of-speech tag, syntactic head, and so on).
-
+        // A multiword token has a row of its own before the rows of its words. Only the ID, FORM and MISC fields of
+        // that row have a value.
         var writer = new ConlluWriter(destination);
 
         if (!(writer.TryWrite(Index)

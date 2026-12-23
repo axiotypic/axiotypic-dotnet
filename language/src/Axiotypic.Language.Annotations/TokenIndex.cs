@@ -94,6 +94,9 @@ public readonly struct TokenIndex
     /// Compares <see cref="Start"/>, then <see cref="End"/>, then <see cref="EmptyId"/> in ascending order.
     /// An absent <see cref="EmptyId"/> compares as zero.
     /// </summary>
+    /// <remarks>
+    /// This is not the order of the rows in CoNLL-U, where a range comes before its first word.
+    /// </remarks>
     public int CompareTo(TokenIndex other)
     {
         if (Start != other.Start)
@@ -169,7 +172,8 @@ public readonly struct TokenIndex
     }
 
     /// <summary>
-    /// Returns whether the index is the same or in the range of the span in case of a multi word index
+    /// Returns <see langword="true"/> if <paramref name="index"/> is the index of the token or is in its range. For an
+    /// empty node, this is the index of the word before it.
     /// </summary>
     public bool IsInRange(int index)
     {

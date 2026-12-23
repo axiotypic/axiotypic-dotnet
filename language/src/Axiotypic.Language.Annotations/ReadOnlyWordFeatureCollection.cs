@@ -89,8 +89,7 @@ public sealed class ReadOnlyWordFeatureCollection
 
     /// <summary>
     /// Indicates whether this collection holds the same features, in the same order, as
-    /// <paramref name="other"/>. The type is immutable and carries no identity beyond its
-    /// features, so it compares by value — change tracking over a list of these depends on it.
+    /// <paramref name="other"/>. Change tracking over a list of these collections depends on this comparison.
     /// </summary>
     public bool Equals(ReadOnlyWordFeatureCollection? other)
     {

@@ -49,6 +49,7 @@ token keeps its own row and attributes separate from its words.
   `Comments` keeps the other comments, which are written after `# text`.
 - Without a `# text` comment, the reader joins the token texts with spaces, except after
   `SpaceAfter=No`. Without an `Id`, the writer uses `Index` as the `sent_id`.
+- CoNLL-U text does not hold the `DocumentId` or the `Index` of a sentence. JSON holds both.
 - The reader supports basic Universal Dependencies and multiword tokens. It skips
   enhanced dependencies (the `DEPS` column), empty-node rows, and features on the row
   of a multiword token, such as `Typo=Yes`.
@@ -70,6 +71,8 @@ token keeps its own row and attributes separate from its words.
   An item without `=`, such as `Compound`, is a flag: it has a name and no values. The reader
   rejects a sentence with an empty or repeated name, although Universal Dependencies allows both.
 - Token forms and lemmas use `TokenText`, which accepts 1 to 1,024 UTF-16 code units.
+  `TokenText` and the names and values in the `MISC` column can contain half of a surrogate pair,
+  which JSON replaces with U+FFFD.
   Language-specific tags (the `XPOS` column) use `PosTag`, which accepts 1 to 64 UTF-16 code
   units in any script, such as `名詞-普通名詞-一般`.
 - `IAnnotator` is the interface for supplying an annotation service. The package

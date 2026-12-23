@@ -71,6 +71,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     {
         return Create((ReadOnlySpan<WordFeature>)items);
     }
+
     /// <inheritdoc/>
     public override string ToString()
     {

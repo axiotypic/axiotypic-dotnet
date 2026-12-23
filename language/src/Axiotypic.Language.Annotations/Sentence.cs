@@ -17,7 +17,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     private ReadOnlyValueCollection<Word>? _words;
 
     /// <summary>
-    /// The 1-based index of the sentence within its document.
+    /// The 1-based index of the sentence within its document. CoNLL-U does not hold it, so the reader leaves it at 1.
     /// </summary>
     [JsonPropertyName("index")]
     public int Index { get; init; } = 1;
@@ -30,7 +30,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64
     public string? Id { get; init; }
 
     /// <summary>
-    /// The optional identifier of the containing document.
+    /// The optional identifier of the containing document. The CoNLL-U reader and writer ignore it.
     /// </summary>
     [JsonPropertyName("doc_id")]
     public string? DocumentId { get; init; }

@@ -17,9 +17,8 @@ namespace Axiotypic.Language.Annotations;
 public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
 {
     /// <summary>
-    /// Index of the token in the sentence.
+    /// The index of the word in the sentence, starting at 1.
     /// </summary>
-    /// <remarks>Word index, integer starting at 1 for each new sentence.</remarks>
     [JsonPropertyName("id")]
     public required int Index
     {
@@ -50,36 +49,34 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
     public required UniversalPosTag Pos { get; init; }
 
     /// <summary>
-    /// An optional additional POS tag. May be a <see cref="TreebankPosTag"/>
-    /// (<see href="https://www.ling.upenn.edu/courses/Fall_2003/ling001/penn_treebank_pos.html"/>)
+    /// The optional language-specific POS tag. In English it is often a <see cref="TreebankPosTag"/>.
     /// </summary>
     [JsonPropertyName("xpos")]
     public PosTag? AltPos { get; init; }
 
     /// <summary>
-    /// List of morphological features from the universal feature inventory or from a defined
-    /// language-specific extension.
+    /// The morphological features, from the universal inventory or from a language-specific extension.
     /// </summary>
     [JsonPropertyName("feats")]
     public ReadOnlyWordFeatureValueCollection Features { get; init => field = value ?? []; } = [];
 
     /// <summary>
-    /// Head of the current word, which is either a value of <see cref="Index"/> or zero (0).
+    /// The <see cref="Index"/> of the head of the word, or 0 for the root.
     /// </summary>
     [JsonPropertyName("head")]
     public int? HeadIndex { get; init; }
 
     /// <summary>
-    /// Universal dependency relation to the HEAD (root if HEAD = 0) or a defined language-specific
-    /// subtype of one.
+    /// The universal dependency relation to the head, or a language-specific subtype of one. The root has the
+    /// relation <c>root</c>.
     /// </summary>
     [JsonPropertyName("deprel")]
     public UniversalRelationTag? Relation { get; init; }
 
-    // DEPS, the enhanced dependencies, is not kept. The reader ignores the field and the writer leaves it empty.
+    // DEPS, the enhanced dependencies, is not kept. The reader ignores the field and the writer writes "_".
 
     /// <summary>
-    /// Gets or sets misc annotations/attributes associated with the token.
+    /// The other annotations of the word, from the CoNLL-U <c>MISC</c> field.
     /// </summary>
     [JsonPropertyName("misc")]
     public ReadOnlyAttributeValueCollection Attributes { get; init => field = value ?? []; } = [];
