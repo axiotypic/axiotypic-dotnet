@@ -1,0 +1,394 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
+
+/// <summary>Compares the tables and views that an EF Core model maps with those that a SQL project declares.</summary>
+internal static class ContextModelComparer
+{
+    /// <summary>Compares the two, and orders the differences by object and rule.</summary>
+    public static IReadOnlyList<ModelDifference> Compare(IRelationalModel model, SqlProjectSchema schema)
+    {
+        var differences = new List<ModelDifference>();
+        foreach (var table in model.Tables)
+        {
+            CompareTable(table, schema, differences);
+        }
+
+        foreach (var view in model.Views)
+        {
+            CompareView(view, schema, differences);
+        }
+
+        return [.. differences.OrderBy(d => d.ObjectName, StringComparer.Ordinal).ThenBy(d => d.Rule)];
+    }
+
+    private static void CompareTable(
+        ITable table,
+        SqlProjectSchema schema,
+        List<ModelDifference> differences)
+    {
+        var name = Name(table);
+
+        if (!schema.Tables.TryGetValue(name, out var sqlTable) || sqlTable.IsView)
+        {
+            differences.Add(new(ModelDifferenceRule.MissingTable, name,
+                sqlTable is null ? "EF table, no SQL table or view" : "EF table, SQL view"));
+            return;
+        }
+
+        var storeObject = StoreObjectIdentifier.Table(table.Name, table.Schema);
+
+        foreach (var column in table.Columns)
+        {
+            var columnName = $"{name}.{column.Name}";
+
+            CompareCollection(column, columnName, differences);
+
+            if (!sqlTable.Columns.TryGetValue(column.Name, out var sqlColumn))
+            {
+                differences.Add(new(ModelDifferenceRule.MissingColumn, columnName, $"EF {column.StoreType}, no SQL column"));
+                continue;
+            }
+
+            // SQL Server refuses a value for a computed column, and nothing fills a column that only EF Core takes for one.
+            if (sqlColumn.Type is null ? column.PropertyMappings.Any(mapping => IsWritten(mapping.Property)) : column.ComputedColumnSql is not null)
+            {
+                differences.Add(new(ModelDifferenceRule.Computed, columnName,
+                    sqlColumn.Type is null ? "EF writes it, SQL computed" : "EF computed, SQL not computed"));
+            }
+
+            if (sqlColumn.Type is not { } sqlType)
+            {
+                // The model does not say what type SQL Server gives the expression.
+                continue;
+            }
+
+            CompareType(columnName, StoreType(column, sqlType), sqlType, differences);
+
+            // SQL Server writes every row version whatever the column declares, so its nullability means nothing.
+            if (sqlType.Name != "rowversion"
+                && column.IsNullable != sqlColumn.AcceptsNull
+                && !IsSubtypeColumnAlwaysWritten(column, sqlColumn))
+            {
+                differences.Add(new(ModelDifferenceRule.Nullability, columnName,
+                    $"EF {Nullability(column.IsNullable)}, SQL {Nullability(sqlColumn.AcceptsNull)}"
+                    + (sqlColumn.HasNotNullCheck ? " by check constraint" : string.Empty)));
+            }
+
+            var isIdentity = column.PropertyMappings.Any(mapping =>
+                mapping.Property.GetValueGenerationStrategy(storeObject) == SqlServerValueGenerationStrategy.IdentityColumn);
+
+            if (isIdentity != sqlColumn.IsIdentity)
+            {
+                differences.Add(new(ModelDifferenceRule.Identity, columnName,
+                    $"EF {Identity(isIdentity)}, SQL {Identity(sqlColumn.IsIdentity)}"));
+            }
+        }
+
+        if (table.PrimaryKey is { } primaryKey)
+        {
+            var columns = primaryKey.Columns.Select(column => column.Name).ToList();
+
+            if (sqlTable.PrimaryKey is not { } sqlColumns || !SameColumns(columns, sqlColumns, schema.NameComparer))
+            {
+                differences.Add(new(ModelDifferenceRule.PrimaryKey, name,
+                    $"EF ({Join(columns)}), SQL {(sqlTable.PrimaryKey is null ? "none" : $"({Join(sqlTable.PrimaryKey)})")}"));
+            }
+        }
+
+        CompareForeignKeys(table, name, sqlTable, schema.NameComparer, differences);
+
+        var mapped = table.Columns.Select(column => column.Name).ToHashSet(schema.NameComparer);
+        foreach (var sqlColumn in sqlTable.Columns.Values)
+        {
+            if (!mapped.Contains(sqlColumn.Name)
+                && sqlColumn.Type is { } type
+                && type.Name != "rowversion"
+                && !sqlColumn.AcceptsNull
+                && !sqlColumn.HasDefault
+                && !sqlColumn.IsIdentity
+                && !sqlColumn.IsGeneratedAlways)
+            {
+                differences.Add(new(ModelDifferenceRule.UnmappedRequiredColumn, $"{name}.{sqlColumn.Name}",
+                    $"SQL {type} not null with no default, not mapped by EF"));
+            }
+        }
+    }
+
+    // EF Core never saves a type without a key.
+    private static bool IsWritten(IProperty property) =>
+        property.DeclaringType.ContainingEntityType.FindPrimaryKey() is not null
+        && (property.GetBeforeSaveBehavior() is PropertySaveBehavior.Save || property.GetAfterSaveBehavior() is PropertySaveBehavior.Save);
+
+    // EF Core leaves a column nullable when only some of the types in a table-per-hierarchy mapping have
+    // it, even if each of them requires a value. It never writes the column for the other types' rows, so a
+    // SQL default fills them, and a NOT NULL column with a default holds both. Without a default, the column
+    // holds every row only if each concrete type in the table requires it.
+    private static bool IsSubtypeColumnAlwaysWritten(IColumn column, SqlColumnSchema sqlColumn)
+    {
+        if (!column.IsNullable || sqlColumn.AcceptsNull)
+        {
+            return false;
+        }
+
+        var owners = column.PropertyMappings.Select(mapping => RequiringEntityType(mapping.Property)).ToList();
+
+        // A column that holds a whole object as JSON has no property. EF Core writes NULL to it when there is no object.
+        if (owners.Count is 0 || !owners.All(owner => owner is { BaseType: not null }
+            && owner.GetMappingStrategy() is null or RelationalAnnotationNames.TphMappingStrategy))
+        {
+            return false;
+        }
+
+        // An owned type can share the table, and its values are in the rows of these types.
+        var root = owners[0]!.GetRootType();
+        return sqlColumn.HasDefault
+            || column.Table.EntityTypeMappings
+                .Select(mapping => mapping.TypeBase)
+                .OfType<IEntityType>()
+                .Where(type => type.GetRootType() == root && !type.IsAbstract())
+                .All(type => owners.Any(owner => owner!.IsAssignableFrom(type)));
+    }
+
+    // The entity type whose rows always have a value for the property: its declaring type, through any
+    // required complex properties. Null if the property, or a complex property on the way, is optional.
+    private static IEntityType? RequiringEntityType(IProperty property)
+    {
+        if (property.IsNullable)
+        {
+            return null;
+        }
+
+        var type = property.DeclaringType;
+
+        while (type is IComplexType complexType)
+        {
+            if (complexType.ComplexProperty.IsNullable)
+            {
+                return null;
+            }
+
+            type = complexType.ComplexProperty.DeclaringType;
+        }
+
+        return type as IEntityType;
+    }
+
+    private static void CompareForeignKeys(
+        ITable table,
+        string name,
+        SqlTableSchema sqlTable,
+        StringComparer names,
+        List<ModelDifference> differences)
+    {
+        var compared = new HashSet<SqlForeignKeySchema>(ReferenceEqualityComparer.Instance);
+        foreach (var foreignKey in table.ForeignKeyConstraints)
+        {
+            var columns = foreignKey.Columns.Select(column => column.Name).ToList();
+            var principal = Name(foreignKey.PrincipalTable);
+            var keyName = ForeignKeyName(name, columns, principal);
+
+            // A column can reference two tables. So a constraint to the relationship's own table comes first, and
+            // otherwise one that no other relationship is for.
+            var sqlKey = sqlTable.ForeignKeys.FirstOrDefault(key => IsFor(key, foreignKey, names))
+                ?? sqlTable.ForeignKeys.FirstOrDefault(key => SameColumns(columns, key.Columns, names)
+                    && !compared.Contains(key)
+                    && !table.ForeignKeyConstraints.Any(other => IsFor(key, other, names)));
+
+            if (sqlKey is not null)
+            {
+                _ = compared.Add(sqlKey);
+            }
+
+            if (IsExcludedFromMigrations(foreignKey))
+            {
+                if (sqlKey is not null)
+                {
+                    differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
+                        $"EF excludes the constraint to {principal} from migrations, SQL references {sqlKey.PrincipalTable}"));
+                }
+
+                continue;
+            }
+
+            if (sqlKey is null)
+            {
+                differences.Add(new(ModelDifferenceRule.ForeignKey, keyName, $"EF references {principal}, no SQL constraint"));
+                continue;
+            }
+
+            if (!names.Equals(sqlKey.PrincipalTable, principal))
+            {
+                differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
+                    $"EF references {principal}, SQL references {sqlKey.PrincipalTable}"));
+                continue;
+            }
+
+            if (!SamePairs(sqlKey, foreignKey, names))
+            {
+                var referenced = columns.Select(column => sqlKey.PrincipalColumns.ElementAtOrDefault(
+                    sqlKey.Columns.ToList().FindIndex(sqlColumn => names.Equals(sqlColumn, column))) ?? "?");
+                differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
+                    $"EF references {principal}({Join(foreignKey.PrincipalColumns.Select(column => column.Name))}), "
+                    + $"SQL references {sqlKey.PrincipalTable}({Join(referenced)})"));
+                continue;
+            }
+
+            // SQL Server has no RESTRICT; EF Core creates Restrict as NO ACTION.
+            var onDelete = foreignKey.OnDeleteAction == ReferentialAction.Restrict
+                ? ReferentialAction.NoAction
+                : foreignKey.OnDeleteAction;
+
+            if (onDelete != sqlKey.OnDelete)
+            {
+                differences.Add(new(ModelDifferenceRule.DeleteBehavior, keyName, $"EF {onDelete}, SQL {sqlKey.OnDelete}"));
+            }
+        }
+
+        var mapped = table.Columns.Select(column => column.Name).ToHashSet(names);
+        foreach (var sqlKey in sqlTable.ForeignKeys)
+        {
+            if (sqlKey.Columns.All(mapped.Contains)
+                && !compared.Contains(sqlKey)
+                && !table.ForeignKeyConstraints.Any(key => IsFor(sqlKey, key, names)))
+            {
+                differences.Add(new(ModelDifferenceRule.UnmodeledForeignKey, ForeignKeyName(name, sqlKey.Columns, sqlKey.PrincipalTable),
+                    $"SQL references {sqlKey.PrincipalTable}, EF has no relationship"));
+            }
+        }
+    }
+
+    // Two foreign keys on one column need two names, or accepting a difference of one would accept the other's.
+    private static string ForeignKeyName(string table, IEnumerable<string> columns, string principal) => $"{table}({Join(columns)}) -> {principal}";
+
+    private static bool IsFor(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
+        names.Equals(sqlKey.PrincipalTable, Name(foreignKey.PrincipalTable)) && SamePairs(sqlKey, foreignKey, names);
+
+    // Whether each dependent column references the same principal column. The order of the pairs means nothing.
+    private static bool SamePairs(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
+        sqlKey.Columns.Count == foreignKey.Columns.Count
+        && sqlKey.PrincipalColumns.Count == sqlKey.Columns.Count
+        && foreignKey.Columns.Zip(foreignKey.PrincipalColumns).All(pair =>
+            sqlKey.Columns.Zip(sqlKey.PrincipalColumns).Any(sqlPair =>
+                names.Equals(sqlPair.First, pair.First.Name) && names.Equals(sqlPair.Second, pair.Second.Name)));
+
+    // A relationship declared with ExcludeForeignKeyFromMigrations() deliberately has no constraint.
+    private static bool IsExcludedFromMigrations(IForeignKeyConstraint foreignKey)
+    {
+        return foreignKey.MappedForeignKeys.All(key => key.IsExcludedFromMigrations());
+    }
+
+    private static void CompareView(IView view, SqlProjectSchema schema, List<ModelDifference> differences)
+    {
+        var name = Name(view);
+
+        // EF Core only reads a view, so a table serves as well.
+        if (!schema.Tables.TryGetValue(name, out var sqlView))
+        {
+            differences.Add(new(ModelDifferenceRule.MissingTable, name, "EF view, no SQL view or table"));
+            return;
+        }
+
+        foreach (var column in view.Columns)
+        {
+            CompareCollection(column, $"{name}.{column.Name}", differences);
+
+            if (!sqlView.Columns.ContainsKey(column.Name))
+            {
+                differences.Add(new(ModelDifferenceRule.MissingColumn, $"{name}.{column.Name}",
+                    $"EF {column.StoreType}, no SQL column"));
+            }
+        }
+    }
+
+    // EF Core 11's Property() configures a collection as a scalar: EF Core gives it no element type and
+    // stores it as a JSON string through its own converter. It still reads and writes, but a query over its
+    // elements no longer translates. A converter the model configures itself is deliberate.
+    private static void CompareCollection(IColumnBase column, string columnName, List<ModelDifference> differences)
+    {
+        var property = column.PropertyMappings
+            .Select(mapping => mapping.Property)
+            .FirstOrDefault(property => property.GetElementType() is null
+                && property.GetTypeMapping().Converter?.GetType() is { IsGenericType: true } converter
+                && converter.GetGenericTypeDefinition() == typeof(CollectionToJsonStringConverter<>));
+
+        if (property is not null)
+        {
+            differences.Add(new(ModelDifferenceRule.ScalarCollection, columnName,
+                $"EF maps {property.DeclaringType.DisplayName()}.{property.Name} as a JSON string, not a primitive "
+                + "collection, so queries over its elements do not translate. Configure it with PrimitiveCollection()."));
+        }
+    }
+
+    private static SqlStoreType StoreType(IColumn column, SqlStoreType sql)
+    {
+        var storeType = SqlStoreType.Parse(column.StoreType);
+
+        // EF Core gives a Unicode string declared longer than 4,000 characters nvarchar(max), the only
+        // Unicode type that holds it, so over a varchar the declared length is the one to compare.
+        return storeType is { Name: "nvarchar", IsMax: true }
+               && sql.Name == "varchar"
+               && column.MaxLength is > 4000 and var length
+            ? storeType with { Length = length }
+            : storeType;
+    }
+
+    private static void CompareType(string column, SqlStoreType ef, SqlStoreType sql, List<ModelDifference> differences)
+    {
+        var detail = $"EF {ef}, SQL {sql}";
+
+        if ((ef.IsString && sql.IsString) || (ef.IsBinary && sql.IsBinary))
+        {
+            // EF Core's Unicode parameters reach a UTF-8 varchar column intact; non-Unicode ones
+            // cannot carry everything an nvarchar column holds.
+            if (sql.IsUnicode && !ef.IsUnicode)
+            {
+                differences.Add(new(ModelDifferenceRule.ColumnType, column, detail));
+            }
+
+            if (ef.IsFixedLength != sql.IsFixedLength)
+            {
+                differences.Add(new(ModelDifferenceRule.FixedLength, column, detail));
+            }
+
+            if (ef.Length != sql.Length)
+            {
+                differences.Add(new(ModelDifferenceRule.Length, column, detail));
+            }
+
+            return;
+        }
+
+        // A JSON string EF Core serializes itself, stored in a native json column.
+        if (sql.Name == "json" && ef.IsString && ef.IsMax)
+        {
+            return;
+        }
+
+        if (ef.Name != sql.Name || ef.Length != sql.Length)
+        {
+            differences.Add(new(ModelDifferenceRule.ColumnType, column, detail));
+        }
+        else if (ef.Precision != sql.Precision || ef.Scale != sql.Scale)
+        {
+            differences.Add(new(ModelDifferenceRule.Precision, column, detail));
+        }
+    }
+
+    private static bool SameColumns(IEnumerable<string> first, IEnumerable<string> second, StringComparer names) =>
+        first.ToHashSet(names).SetEquals(second);
+
+    private static string Name(ITableBase table) => $"{table.Schema ?? "dbo"}.{table.Name}";
+
+    private static string Join(IEnumerable<string> columns) => string.Join(", ", columns);
+
+    private static string Nullability(bool isNullable) => isNullable ? "null" : "not null";
+
+    private static string Identity(bool isIdentity) => isIdentity ? "identity" : "not identity";
+}

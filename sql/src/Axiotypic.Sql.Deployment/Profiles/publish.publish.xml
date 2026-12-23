@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The publish profile used when an environment names none. It leaves alone every object that the database has
+  and the model does not. sqlpackage's own defaults do not: they drop indexes, constraints, triggers, extended
+  properties and statistics that the model lacks, even when DropObjectsNotInSource is false.
+
+  No switch covers a column that the model's table lacks, or a table that must be rebuilt. The gates read the
+  generated report and script for those.
+
+  It names no target. A target comes from the caller alone.
+-->
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <DropObjectsNotInSource>False</DropObjectsNotInSource>
+    <DropConstraintsNotInSource>False</DropConstraintsNotInSource>
+    <DropDmlTriggersNotInSource>False</DropDmlTriggersNotInSource>
+    <DropExtendedPropertiesNotInSource>False</DropExtendedPropertiesNotInSource>
+    <DropIndexesNotInSource>False</DropIndexesNotInSource>
+    <DropStatisticsNotInSource>False</DropStatisticsNotInSource>
+    <DropPermissionsNotInSource>False</DropPermissionsNotInSource>
+    <DropRoleMembersNotInSource>False</DropRoleMembersNotInSource>
+    <ScriptDatabaseOptions>True</ScriptDatabaseOptions>
+    <BlockOnPossibleDataLoss>True</BlockOnPossibleDataLoss>
+  </PropertyGroup>
+</Project>

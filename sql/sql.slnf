@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "../Axiotypic.slnx",
+    "projects": [
+      "sql/src/Axiotypic.Sql.Deployment.Tool/Axiotypic.Sql.Deployment.Tool.csproj",
+      "sql/src/Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj",
+      "sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/Axiotypic.Sql.EntityFrameworkCore.Testing.csproj",
+      "sql/test/Axiotypic.Sql.Deployment.Tests/Axiotypic.Sql.Deployment.Tests.csproj",
+      "sql/test/Axiotypic.Sql.EntityFrameworkCore.Testing.Tests/Axiotypic.Sql.EntityFrameworkCore.Testing.Tests.csproj"
+    ]
+  }
+}
