@@ -30,8 +30,7 @@ internal sealed partial class WindowsJob
             {
                 if (QueryList(_handle, 3, buffer, (uint)buffer.Length, 0))
                 {
-                    var ids = MemoryMarshal.Cast<byte, nint>(buffer.AsSpan(8));
-                    return [.. ids[..BitConverter.ToInt32(buffer, 4)].ToArray().Select(id => (int)id)];
+                    return [.. Enumerable.Range(0, BitConverter.ToInt32(buffer, 4)).Select(index => BitConverter.ToInt32(buffer, 8 + (index * nint.Size)))];
                 }
             }
 
@@ -72,16 +71,6 @@ internal sealed partial class WindowsJob
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool SetInformationJobObject(SafeJobHandle job, int kind, in Limits information, uint size);
-
-    [LibraryImport("kernel32", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static safe partial bool IsProcessInJob(SafeProcessHandle process, SafeJobHandle job, [MarshalAs(UnmanagedType.Bool)] out bool isInJob);
-
-    [LibraryImport("kernel32", EntryPoint = "K32EnumProcesses", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool EnumProcesses(Span<int> ids, uint size, out uint returnedSize);
 
     /// <summary>JOBOBJECT_BASIC_LIMIT_INFORMATION.</summary>
     [StructLayout(LayoutKind.Sequential)]

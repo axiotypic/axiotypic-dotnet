@@ -114,6 +114,25 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
+    // Windows takes a program out of the job as soon as it begins to end.
+    [Fact]
+    public async Task A_stop_waits_for_what_had_begun_to_end_before_it()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
+        using var directory = new TestDirectory();
+        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"), isCaptured: false);
+        Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)), "The programs did not start.");
+        var file = Assert.Single(Directory.GetFiles(directory.FullName));
+        using var child = SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture));
+
+        child.Kill();
+        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(child.TryWaitForExit(TimeSpan.Zero, out _));
+        File.Delete(file);
+        Assert.True(isStopped);
+    }
+
     [Fact]
     public async Task A_program_that_had_succeeded_is_not_canceled()
     {

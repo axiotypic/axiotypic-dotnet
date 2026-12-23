@@ -15,11 +15,25 @@ namespace Axiotypic.Processes;
 internal sealed partial class WindowsJob : IDisposable
 {
     private const int BasicAccountingInformation = 1;
+    private const int BasicProcessIdList = 3;
+
+    private const int AccessDenied = 5;
+    private const int MoreData = 234;
+
+    // SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION. Windows allows no more than these for a process that has more
+    // rights than this one.
+    private const uint WaitAndQuery = 0x0010_1000;
 
     // The code that .NET also gives a program that it kills. It is never 0, which would look like success.
     private const uint KilledExitCode = uint.MaxValue;
 
     private readonly SafeJobHandle _handle;
+
+    // The processes that were in the job before the first kill.
+    private List<int>? _members;
+
+    // Those that had not ended when the job was last looked at, once nothing in it was running.
+    private List<int>? _ending;
 
     private WindowsJob(SafeJobHandle handle)
     {
@@ -46,19 +60,94 @@ internal sealed partial class WindowsJob : IDisposable
     }
 
     /// <summary>Kills what is left in the job.</summary>
-    /// <returns>Whether there was anything.</returns>
+    /// <returns>Whether anything has not ended yet, or may not have. Until it has, Windows can keep its files open.</returns>
     public bool Kill()
     {
+        // Before the kill, because Windows leaves out what has been killed.
+        _members ??= ReadMembers();
         _ = TerminateJobObject(_handle, KilledExitCode);
         unsafe
         {
             // The size is that of the structure. Windows writes no size back to a null pointer.
-            return QueryInformationJobObject(_handle, BasicAccountingInformation, out var information, (uint)sizeof(JobAccounting), 0) &&
-                information.ActiveProcesses > 0;
+            if (!QueryInformationJobObject(_handle, BasicAccountingInformation, out var information, (uint)sizeof(JobAccounting), 0) ||
+                information.ActiveProcesses > 0)
+            {
+                return true;
+            }
         }
+
+        // Windows takes a process out of the job's count and list before it closes the files of the process. That is so for
+        // one that ended by itself just before the kill, too. So look for the job's processes among all that there are.
+        // Nothing is running in the job now that could start another.
+        _ending = (_ending ?? ReadAll())?.FindAll(IsEnding);
+        return _ending is not [];
     }
 
     public void Dispose() => _handle.Dispose();
+
+    /// <summary>Whether a process belongs to the job, and has not ended.</summary>
+    private bool IsEnding(int id)
+    {
+        using var process = OpenProcess(WaitAndQuery, inheritHandle: false, id);
+        // Without a handle, only the list from before the kill says that a process is in the job. Its number is free once it
+        // has ended.
+        return process.IsInvalid
+            ? Marshal.GetLastPInvokeError() is AccessDenied && _members!.Contains(id)
+            : IsProcessInJob(process, _handle, out var isInJob) && isInJob && !process.TryWaitForExit(TimeSpan.Zero, out _);
+    }
+
+    /// <summary>The numbers of the processes that are running in the job, and in any job inside it.</summary>
+    private List<int> ReadMembers()
+    {
+        // Two counts of 32 bits, and then the numbers, each as wide as a pointer.
+        const int Header = 2 * sizeof(uint);
+        for (var capacity = 64; ; capacity *= 2)
+        {
+            var buffer = new byte[Header + (capacity * nint.Size)];
+            bool isRead;
+            unsafe
+            {
+                isRead = QueryInformationJobObject(_handle, BasicProcessIdList, buffer, (uint)buffer.Length, 0);
+            }
+
+            if (isRead)
+            {
+                // A process number has 32 bits, and Windows puts the low ones first.
+                return [.. Enumerable.Range(0, BitConverter.ToInt32(buffer, sizeof(uint)))
+                    .Select(index => BitConverter.ToInt32(buffer, Header + (index * nint.Size)))];
+            }
+
+            if (Marshal.GetLastPInvokeError() is not MoreData)
+            {
+                return [];
+            }
+        }
+    }
+
+    /// <summary>The numbers of all the processes that there are, or null if Windows does not say.</summary>
+    private static List<int>? ReadAll()
+    {
+        for (var capacity = 1024; ; capacity *= 2)
+        {
+            var ids = new int[capacity];
+            uint size;
+            unsafe
+            {
+                if (!EnumProcesses(ids, (uint)(capacity * sizeof(int)), out size))
+                {
+                    return null;
+                }
+            }
+
+            // Windows does not say how many there are. If it filled the array, there may be more.
+            var count = (int)(size / sizeof(int));
+            if (count < capacity)
+            {
+                // 0 is not a process that can be opened.
+                return [.. ids.Take(count).Where(id => id > 0)];
+            }
+        }
+    }
 
     [LibraryImport("kernel32", EntryPoint = "CreateJobObjectW", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -78,6 +167,25 @@ internal sealed partial class WindowsJob : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool QueryInformationJobObject(SafeJobHandle job, int kind, out JobAccounting information, uint size, nint returnedSize);
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool QueryInformationJobObject(SafeJobHandle job, int kind, Span<byte> information, uint size, nint returnedSize);
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static safe partial bool IsProcessInJob(SafeProcessHandle process, SafeJobHandle job, [MarshalAs(UnmanagedType.Bool)] out bool isInJob);
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int id);
+
+    [LibraryImport("kernel32", EntryPoint = "K32EnumProcesses", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool EnumProcesses(Span<int> ids, uint size, out uint returnedSize);
 
     /// <summary>JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.</summary>
     [StructLayout(LayoutKind.Sequential)]
