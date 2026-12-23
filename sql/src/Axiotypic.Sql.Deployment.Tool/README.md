@@ -67,6 +67,10 @@ never on the command line.
 | 1 | Refused. The output and `verdict.json` say which check refused it and why. |
 | 2 | Failed. The check could not finish, or a publish stopped. The verdict says how far it got. |
 
+`report`, `publish` and `upgrade-check` end with a summary. Each gate, stage and note has one line there, and control
+characters in a name are shown as escapes such as `\n`. The output of sqlpackage comes before the summary and stays as it
+is. A pipeline should read the exit code or `verdict.json`, not the text.
+
 ## Settings
 
 `--settings <file>` reads the library's
