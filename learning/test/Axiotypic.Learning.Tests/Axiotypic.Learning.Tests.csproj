@@ -4,6 +4,8 @@
     <RootNamespace>Axiotypic.Learning</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <ProjectReference Include="../../src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
   </ItemGroup>

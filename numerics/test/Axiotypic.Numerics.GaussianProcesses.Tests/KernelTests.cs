@@ -423,7 +423,7 @@ public sealed class KernelTests
         var result = new double[2];
         kernel.Cross(x, y, result);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 10; i++)
         {
             kernel.Cross(x, y, result);
@@ -510,7 +510,7 @@ public sealed class KernelTests
         var result = new double[2];
         linear.Cross(x, y, result);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 10; i++)
         {
             linear.Cross(x, y, result);
@@ -781,7 +781,7 @@ public sealed class KernelTests
         var product = new double[2];
         kernel.CrossAndMultiply(x, matrix, weights, cross, product);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         for (var i = 0; i < 10; i++)
         {
             kernel.CrossAndMultiply(x, matrix, weights, cross, product);

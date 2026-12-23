@@ -1533,7 +1533,7 @@ public sealed class ExactGaussianProcessTests
         var query = Column(0);
         var output = new double[1];
         model.PredictInto(query, output);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         model.PredictInto(query, output);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal(1, output[0], 1e-14);
@@ -1550,7 +1550,7 @@ public sealed class ExactGaussianProcessTests
         var query = Column(10, 20);
         var output = new double[2];
         model.PredictInto(query, output);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
         model.PredictInto(query, output);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.InRange(output[0], double.Epsilon, 1e-15);
