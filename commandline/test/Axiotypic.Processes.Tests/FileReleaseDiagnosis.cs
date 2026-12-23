@@ -38,13 +38,10 @@ public sealed class FileReleaseDiagnosis
         {
             while (watch.Elapsed < s_duration)
             {
-                samples.Add(Look());
-                samples.Add(await EndAsync(isInTerminal: false));
-                samples.Add(await EndAsync(isInTerminal: true));
                 foreach (var step in (string[])["id-in", "hold-in"])
                 {
-                    samples.Add(await KillAsync(step, isAsync: true));
-                    samples.Add(await KillAsync(step, isAsync: false));
+                    samples.Add(await KillAsync(step, isFixed: false));
+                    samples.Add(await KillAsync(step, isFixed: true));
                     foreach (var sample in await StopJobAsync(step))
                     {
                         samples.Add(sample);
@@ -68,43 +65,23 @@ public sealed class FileReleaseDiagnosis
         Assert.Skip(report.ToString());
     }
 
-    /// <summary>Whether the program still has the file open when the file can first be seen, and for how long.</summary>
-    private static Sample Look()
-    {
-        var directory = Directory.CreateTempSubdirectory("axiotypic-diagnosis-");
-        using var program = Start(directory, "id-in", out var file);
-        var watch = Stopwatch.StartNew();
-        var first = Try(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete).Dispose());
-        for (var last = first; last is { };)
-        {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), last);
-            last = Try(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete).Dispose());
-        }
-
-        var milliseconds = watch.Elapsed.TotalMilliseconds;
-        program.Kill();
-        WaitForEnd(program);
-        directory.Delete(recursive: true);
-        return new Sample("1 id-in, opened when first seen", WasSignaled: null, first, null, milliseconds);
-    }
-
     /// <summary>What the failing test does, with either way to wait for the end.</summary>
-    private static async Task<Sample> KillAsync(string step, bool isAsync)
+    private static async Task<Sample> KillAsync(string step, bool isFixed)
     {
         var directory = Directory.CreateTempSubdirectory("axiotypic-diagnosis-");
         using var program = Start(directory, step, out var file);
         using var left = Process.GetProcessById(program.Id);
         left.Kill();
-        if (isAsync)
+        if (isFixed)
         {
-            await left.WaitForExitAsync(TestContext.Current.CancellationToken);
-        }
-        else
-        {
-            WaitForEnd(left);
+            // As in the test, nothing keeps the process open.
+            program.Dispose();
+            await TestProgram.AssertEndedAsync(left.Id);
+            return DeleteAfterFix($"6 {step}, kill, AssertEndedAsync", directory);
         }
 
-        var sample = Delete($"2 {step}, kill, {(isAsync ? "WaitForExitAsync" : "WaitForExit")}", program, file);
+        await left.WaitForExitAsync(TestContext.Current.CancellationToken);
+        var sample = Delete($"5 {step}, kill, WaitForExitAsync (control)", program, file);
         directory.Delete(recursive: true);
         return sample;
     }
@@ -117,40 +94,16 @@ public sealed class FileReleaseDiagnosis
         var argument = $"{step}:{directory.FullName}";
         var run = s_runner.RunInTerminalAsync(TestProgram.Command(argument, "start-and-wait", argument, "wait"), cancellation.Token);
         Assert.True(SpinWait.SpinUntil(() => directory.GetFiles().Length is 2, TimeSpan.FromSeconds(30)));
-        // The handles are opened now, so that they still show the end of these programs later.
-        var programs = directory.GetFiles().Select(file => (File: file.FullName, Process: Process.GetProcessById(int.Parse(file.Name, CultureInfo.InvariantCulture)))).ToList();
-        programs.ForEach(program => _ = program.Process.SafeHandle);
-        // The first to start is the one that the run knows. The job has the other.
-        var ordered = programs.OrderBy(program => program.Process.StartTime).ToList();
+        var ids = directory.GetFiles().Select(file => int.Parse(file.Name, CultureInfo.InvariantCulture)).ToList();
         await cancellation.CancelAsync();
-        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
-        Assert.False(exception.Result.IsStopIncomplete);
-
-        var samples = new List<Sample>
-        {
-            Delete($"3 {step}, stopped as a job, the program's child", ordered[1].Process, ordered[1].File),
-            Delete($"3 {step}, stopped as a job, the program", ordered[0].Process, ordered[0].File),
-        };
-        programs.ForEach(program => program.Process.Dispose());
-        directory.Delete(recursive: true);
-        return samples;
+        await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
+        await TestProgram.AssertEndedAsync(ids);
+        return [DeleteAfterFix($"7 {step}, stopped as a job, AssertEndedAsync", directory)];
     }
 
-    /// <summary>What a caller sees that deletes the working directory of a program that has ended by itself.</summary>
-    private static async Task<Sample> EndAsync(bool isInTerminal)
+    /// <summary>Does what TestDirectory.Dispose does.</summary>
+    private static Sample DeleteAfterFix(string arm, DirectoryInfo directory)
     {
-        var directory = Directory.CreateTempSubdirectory("axiotypic-diagnosis-");
-        var steps = TestProgram.Command("exit:0");
-        var command = new ProcessCommand(steps.Program, steps.Arguments) { WorkingDirectory = directory.FullName };
-        if (isInTerminal)
-        {
-            await s_runner.RunInTerminalAsync(command, TestContext.Current.CancellationToken).InTime();
-        }
-        else
-        {
-            await s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
-        }
-
         var watch = Stopwatch.StartNew();
         var first = Try(() => directory.Delete(recursive: true));
         for (var last = first; last is { };)
@@ -159,7 +112,7 @@ public sealed class FileReleaseDiagnosis
             last = Try(() => directory.Delete(recursive: true));
         }
 
-        return new Sample($"4 working directory, ended by itself, {(isInTerminal ? "RunInTerminalAsync" : "RunAsync")}", WasSignaled: null, first, null, watch.Elapsed.TotalMilliseconds);
+        return new Sample(arm, WasSignaled: null, first, null, watch.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>Starts a program, and returns as soon as its file can be seen.</summary>
