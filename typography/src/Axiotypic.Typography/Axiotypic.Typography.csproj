@@ -7,9 +7,17 @@
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
 
-  <!-- An unchanged copy of another project's source, which does not compile here on its own. See PROVENANCE.txt there. -->
   <ItemGroup>
-    <Compile Remove="Internal/SharpAstro/**/*.cs" />
+    <!-- Unicode 18 properties. Its net11.0 assembly is managed code, but its net10.0 assembly declares a native import. -->
+    <PackageReference Include="Meziantou.Framework.Unicode" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Typography.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <ItemGroup>

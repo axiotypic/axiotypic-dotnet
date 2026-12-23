@@ -16,4 +16,10 @@
     <ProjectReference Include="../../src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
+  <!-- NoticeTests compares these paths with the notices. The build records them because a CI build maps
+       [CallerFilePath] to /_/. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="../../src/Axiotypic.Typography/Internal/SharpAstro/**/*" Value="SharpAstro" />
+    <Content Include="../../src/Axiotypic.Typography/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

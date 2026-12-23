@@ -1,6 +1,12 @@
-using SharpAstro.Fonts.IO;
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
 
-namespace SharpAstro.Fonts.Shaping.Otl;
+using Axiotypic.Typography.Internal.SharpAstro.IO;
+
+namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
+
+// Adapted from https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/src/SharpAstro.Fonts.Shaping/Otl/Anchor.cs
+// Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
 /// An OpenType Anchor table: a single (x, y) attachment point in font design units,
@@ -30,10 +36,18 @@ internal static class Anchor
         x = 0;
         y = 0;
         // format(2) + x(2) + y(2) = 6 bytes minimum for every format.
-        if (offset <= 0 || offset + 6 > table.Length) return false;
+        if (offset <= 0 || offset + 6 > table.Length)
+        {
+            return false;
+        }
+
         var r = new BigEndianReader(table[offset..]);
         var format = r.ReadUInt16();
-        if (format is < 1 or > 3) return false;
+        if (format is < 1 or > 3)
+        {
+            return false;
+        }
+
         x = r.ReadInt16();
         y = r.ReadInt16();
         return true;
