@@ -1,0 +1,116 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+
+namespace Axiotypic.Engineering.Tests;
+
+/// <summary>
+/// Runs the command that the workflows use on small repositories. It restores packages from nuget.org, so these tests run
+/// only when <see cref="Variable"/> is true.
+/// </summary>
+[Trait("Tier", "Functional")]
+public sealed class PackageValidationTests : IDisposable
+{
+    public const string Variable = "AXIOTYPIC_PACKAGE_TESTS";
+
+    private const string Reason = $"Set {Variable} to true. These tests build packages and need nuget.org.";
+
+    private readonly TemporaryDirectory _directory = new();
+
+    public static bool IsEnabled { get; } =
+        string.Equals(Environment.GetEnvironmentVariable(Variable), "true", StringComparison.OrdinalIgnoreCase);
+
+    public void Dispose()
+    {
+        _directory.Dispose();
+    }
+
+    [Fact(Skip = Reason, SkipUnless = nameof(IsEnabled))]
+    public async Task PassesForEachSample()
+    {
+        var checkout = new SampleRepository(_directory.Path).Checkout;
+        // A contract can name a family and none of its packages.
+        SampleRepository.Replace(
+            checkout.PathTo("starter", "eng", PackageContract.FileName),
+            "\"baseline\": \"v1.0.0\",",
+            "\"baseline\": \"v1.0.0\", \"families\": { \"widgets\": [] },");
+
+        // The runs share no files, so they can go side by side.
+        await Task.WhenAll(
+            CheckAsync(
+                checkout,
+                "widgets",
+                exitCode: 0,
+                "Compared Axiotypic.Widgets with 1.0.0",
+                "v1.0.0 did not publish Axiotypic.Widgets.Drafts",
+                "Testing consumers with the current fixtures",
+                "Labels checked: 2",
+                "Testing consumers with the baseline fixtures",
+                "Labels checked: 1",
+                "Rejected Labels.Tests with CheckCountType",
+                "Passed Labels.Tests",
+                "Passed Drafts.Tests"),
+            CheckAsync(
+                checkout,
+                "gadgets",
+                exitCode: 0,
+                "v1.0.0 did not publish Axiotypic.Widgets.",
+                "v1.0.0 has no fixtures for gadgets",
+                "Labels checked: 1"),
+            CheckAsync(
+                checkout,
+                "starter",
+                exitCode: 0,
+                "v1.0.0 did not publish Axiotypic.Starter",
+                "Testing consumers",
+                "Passed Greeting.Tests"));
+    }
+
+    /// <summary>
+    /// The new parameter type breaks callers that are already compiled, but the consumers would still build and pass.
+    /// </summary>
+    [Fact(Skip = Reason, SkipUnless = nameof(IsEnabled))]
+    public async Task StopsAtAnIncompatibleApi()
+    {
+        var checkout = new SampleRepository(_directory.Path, library =>
+        {
+            SampleRepository.Replace(Path.Combine(library, "WidgetLabel.cs"), "int count", "long count");
+            SampleRepository.Replace(Path.Combine(library, "PublicAPI.Shipped.txt"), "int count", "long count");
+        }).Checkout;
+
+        await CheckAsync(checkout, "widgets", exitCode: 1, "CP0002", "dotnet pack failed");
+    }
+
+    /// <summary>The new text keeps the API, so only a consumer can notice it.</summary>
+    [Fact(Skip = Reason, SkipUnless = nameof(IsEnabled))]
+    public async Task StopsWhenAConsumerFails()
+    {
+        var checkout = new SampleRepository(_directory.Path, library =>
+            SampleRepository.Replace(Path.Combine(library, "WidgetLabel.cs"), "x{count}", "{count} pcs")).Checkout;
+
+        await CheckAsync(
+            checkout,
+            "widgets",
+            exitCode: 1,
+            "Compared Axiotypic.Widgets with 1.0.0",
+            "The order changed",
+            "Drafts.Tests failed with exit code");
+    }
+
+    private static async Task CheckAsync(Checkout checkout, string family, int exitCode, params string[] expected)
+    {
+        var program = Path.Combine(AppContext.BaseDirectory, "Axiotypic.Engineering.dll");
+        var result = await Process.RunAndCaptureTextAsync(
+            new ProcessStartInfo("dotnet", [program, "check-packages", family])
+            {
+                WorkingDirectory = checkout.Root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            },
+            TestContext.Current.CancellationToken);
+        var log = result.StandardOutput + result.StandardError;
+        Assert.True(result.ExitStatus.ExitCode == exitCode, $"{family} exited with {result.ExitStatus.ExitCode}. {log}");
+        Assert.All(expected, line => Assert.Contains(line, log, StringComparison.Ordinal));
+    }
+}

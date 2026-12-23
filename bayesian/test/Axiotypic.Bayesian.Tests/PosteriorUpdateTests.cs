@@ -10,6 +10,7 @@ namespace Axiotypic.Bayesian;
 public sealed class PosteriorUpdateTests
 {
     [Fact]
+    [Trait("Tier", "Slow")]
     public void SequentialBinomialBatchesAgreeWithConjugacyAndFullRefit()
     {
         var token = TestContext.Current.CancellationToken;

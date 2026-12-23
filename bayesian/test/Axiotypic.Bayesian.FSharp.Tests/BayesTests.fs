@@ -184,6 +184,42 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
 
 [<Fact>]
+let ``Half-normal scales can be estimated and can use a named dimension`` () =
+    let site = Dimension("site", 3)
+    let program =
+        bayes {
+            let! outer = halfNormal "outer" 1.
+            let! inner = halfNormalExpr "inner" (Expr.FromDouble 2. * outer)
+            let! _ = halfNormalOn "spread" site inner
+            return ()
+        }
+    let direct = Model()
+    let outer = direct.HalfNormal("outer", 1.)
+    let inner = direct.HalfNormal("inner", Expr.FromDouble 2. * outer)
+    let _ = direct.HalfNormal("spread", inner, site)
+    let q = [| 0.2; -0.3; 0.5; -0.1; 0.7 |]
+    let model = build program
+    Assert.Equal<float * float array>(evaluate direct q, evaluate model q)
+
+    let priorDraws = model.SamplePrior(50, 8UL)
+    Assert.Same(site, priorDraws["spread"].Dimension)
+    let expectedPrior = direct.SamplePrior(50, 8UL)
+    Assert.Equal<float>(expectedPrior["spread"].Draws(2), priorDraws["spread"].Draws(2))
+    let options = NutsOptions(8UL, Chains = 1, Warmup = 50, Draws = 20)
+    let posterior = model.Sample(options)
+    Assert.Same(site, posterior["spread"].Dimension)
+    let expected = direct.Sample(options)
+    Assert.Equal<float>(expected["spread"].Draws(2), posterior["spread"].Draws(2))
+
+    let batch = priorDraws.BeginUpdate()
+    let scale = batch.Retain("inner")
+    let next = batch.HalfNormal("next", scale, site)
+    batch.Observe("y", Normal(next, Expr.FromDouble 1.), ReadOnlySpan<float>([| 1.; 2.; 3. |]))
+    let updated = batch.Update()
+    Assert.Same(site, updated["next"].Dimension)
+    Assert.True(updated["next"].Draws(2) |> Array.forall (fun value -> value > 0.))
+
+[<Fact>]
 let ``Named dimensions and a standalone correlation matrix register in the current scope`` () =
     let part =
         bayes {

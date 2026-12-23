@@ -49,6 +49,7 @@ public sealed class TrainingCovariancesTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public async Task ConcurrentPredictionsMatchASequentialRun()
     {
         // The magnitudes make some queries ask for more precision while others are running.
@@ -76,6 +77,7 @@ public sealed class TrainingCovariancesTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(0)]
     [InlineData(20_000)]
     public void AModelAboveTheLimitEvaluatesTheRestAgain(int limit)

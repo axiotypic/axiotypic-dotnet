@@ -303,11 +303,34 @@ Each block in `compiled.Parameters` records its coordinate transform and optiona
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
 `compiled.CoordinateCount` counts all unconstrained coordinates.
 
-`HalfNormal` transforms the unconstrained position u to exp(u). Its log factor includes both the
-half-normal normalization and the log Jacobian u. The reverse pass sums derivatives at repeated group
+`HalfNormal` transforms each unconstrained position u to exp(u). Its log factor includes the
+half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
 `model.Parameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
+
+### Estimate the scale of several positive values
+
+Pass an expression as the scale to estimate it. Pass a `Dimension` to declare one value per element.
+Here three sites have their own positive spread, and the sites share one estimated scale.
+
+```csharp
+var sites = new Model();
+var site = new Dimension("site", 3);
+var common = sites.HalfNormal("common", 1);
+var spread = sites.HalfNormal("spread", common, site);
+sites.Observe("y", new Normal(0, spread), [0.4, -1.2, 2.5]);
+var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then the three spreads
+```
+
+- A scale with one value applies to every element. A scale with one value per element pairs with
+  them in order. Any other length is an error.
+- A constant scale must be positive and finite in every element, or the call throws. If an expression gives a
+  scale that is not positive, the density rejects that position and a prior draw throws `ArithmeticException`.
+  `Normal` treats its standard deviation in the same way.
+- The posterior keeps the dimension. Use `Dimension.ForGroups` to declare one value per fitted group.
+- `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
+  value, such as `batch.Fitted("common")`.
 
 ## Take a leapfrog step
 
