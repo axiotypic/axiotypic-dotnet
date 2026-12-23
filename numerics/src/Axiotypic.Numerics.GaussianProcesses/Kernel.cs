@@ -37,6 +37,21 @@ public abstract class Kernel
         return false;
     }
 
+    // Returns the same coefficients without rounding. The sum of two variances can need more digits than a double has.
+    internal virtual bool TryGetExactAffineParameters(out ExactProductSum linearVariance,
+        out ExactProductSum constantVariance)
+    {
+        linearVariance = constantVariance = default;
+        if (!TryGetAffineParameters(out var linear, out var constant))
+        {
+            return false;
+        }
+
+        linearVariance.AddProduct(linear, 1);
+        constantVariance.AddProduct(constant, 1);
+        return true;
+    }
+
     /// <summary>Returns a kernel that adds this covariance and <paramref name="other"/>.</summary>
     public Kernel Add(Kernel other)
     {

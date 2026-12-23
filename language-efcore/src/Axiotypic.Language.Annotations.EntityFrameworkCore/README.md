@@ -27,10 +27,12 @@ annotation.Property(a => a.Features).HasConversion(
     ReadOnlyWordFeatureValueCollectionToStringConverter.Comparer);
 ```
 
-These collections expose `ICollection<T>` for deserialization. If code edits a loaded collection
-in place, EF Core's default snapshot can share the same object and miss the edit. Each comparer
-copies the original values, including nested word features and attributes, so `SaveChanges()`
-can detect the change. The other six properties are value types and only need their converter.
+The feature and attribute collections, and the comments of a sentence, expose `ICollection<T>` for
+deserialization. If code edits one of them in place after loading, EF Core's default snapshot can share
+the same object and miss the edit. Each comparer copies the original values, including nested word
+features and attributes, so `SaveChanges()` can detect the change. The tokens and words of a sentence
+refuse edits, so assign a changed copy of the sentence to the property instead. The other six properties
+are value types and only need their converter.
 
 ## Stored values
 

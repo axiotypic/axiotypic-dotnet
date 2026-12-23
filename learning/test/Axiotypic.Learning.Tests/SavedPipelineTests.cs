@@ -693,6 +693,49 @@ public sealed class SavedPipelineTests
         Assert.InRange(allocated, 0, 200_000_000); // Adding one term after another took 6 GB.
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ALongDenominatorOfManyCoefficientsDoesNotMakeAPredictionCostly(int distinct)
+    {
+        // A file holds each denominator once, however many coefficients share it. The prediction must not make a copy
+        // for every coefficient, or look for a common denominator again for every pair of them.
+        const int features = 399;
+        const int bits = 160_000;
+        var random = new Philox(5);
+        var denominators = new BigInteger[distinct];
+        for (var i = 0; i < distinct; i++)
+        {
+            var digits = new byte[bits / 8];
+            for (var j = 0; j < digits.Length; j++)
+            {
+                digits[j] = (byte)(random.NextDouble() * 256);
+            }
+
+            (digits[0], digits[^1]) = ((byte)(digits[0] | 1), 0x7F);
+            denominators[i] = new BigInteger(digits);
+        }
+
+        var solution = new (ExactProductSum Numerator, ExactProductSum Denominator)[features + 1];
+        for (var j = 0; j <= features; j++)
+        {
+            solution[j] = (ExactProductSum.FromFixedPoint(1, -bits), ExactProductSum.FromFixedPoint(denominators[j % distinct], 0));
+        }
+
+        var loaded = Load<IRegressionModel>(SaveSolution(solution));
+        var query = Matrix(features, [.. Enumerable.Repeat(1.0, features)]);
+
+        // Every denominator belongs to the same number of coefficients.
+        var product = denominators.Aggregate(BigInteger.One, (total, value) => total * value);
+        var numerator = denominators.Aggregate(BigInteger.Zero, (total, value) => total + product / value) * (solution.Length / distinct);
+        var expected = ExactProductSum.FromFixedPoint(numerator, -bits).GetSum(ExactProductSum.FromFixedPoint(product, 0));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = loaded.Predict(query);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        AssertSameBits([expected], actual);
+        Assert.InRange(allocated, 0, 2_000_000);
+    }
+
     [Fact]
     public void ASolutionTooLargeForACoefficientFails()
     {

@@ -4,6 +4,8 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
     <NoWarn>$(NoWarn);CA2007</NoWarn>
+    <!-- A test looks at the array behind a result, which only MemoryMarshal shows. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

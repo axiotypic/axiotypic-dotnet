@@ -11,8 +11,15 @@ internal sealed class FakeQuarantineStore : IChangeFeedQuarantineStore
 
     public Exception? Throws { get; set; }
 
+    /// <summary>
+    /// Runs before the store does anything else.
+    /// </summary>
+    public Action? Storing { get; set; }
+
     public ValueTask QuarantineAsync(QuarantinedChangeFeedItem item, CancellationToken cancellationToken)
     {
+        Storing?.Invoke();
+
         if (Throws is not null)
         {
             throw Throws;

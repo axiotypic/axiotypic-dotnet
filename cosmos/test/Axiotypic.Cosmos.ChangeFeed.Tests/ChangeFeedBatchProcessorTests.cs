@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -119,6 +120,7 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(0, _itemProcessor.Attempts);
 
         var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("The document has no usable 'id' property.", record.Reason);
         Assert.StartsWith("_malformed-", record.Source.Id, StringComparison.Ordinal);
         Assert.Equal(ChangeFeedItemProvenance.UnknownPartition, record.Partition);
         Assert.Empty(record.Attempts);
@@ -167,6 +169,59 @@ public sealed class ChangeFeedBatchProcessorTests
             Assert.True(record.DocumentTruncated);
             Assert.False(JsonSerializer.SerializeToElement(record).TryGetProperty("document", out _));
         });
+    }
+
+    [Fact]
+    public async Task ContinuesAfterADocumentWithAPropertyNameThatCannotBeDecoded()
+    {
+        _itemProcessor.Fallback = item =>
+        {
+            try
+            {
+                _ = item.Deserialize<Dictionary<string, JsonElement>>(JsonSerializerOptions.Default);
+                return null;
+            }
+            catch (ChangeFeedItemException exception)
+            {
+                return exception;
+            }
+        };
+
+        await RunAsync(
+            JsonElement.Parse("""{ "id": "poison", "partition": "customer-1", "\uD800": 1 }"""),
+            TestDocuments.Order("healthy"));
+
+        Assert.Equal("healthy", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("poison", record.Source.Id);
+        Assert.Equal("customer-1", record.Partition);
+        Assert.True(record.DocumentTruncated);
+        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+    }
+
+    [Fact]
+    public async Task RetriesAConverterThatFailsOnce()
+    {
+        var options = new JsonSerializerOptions { Converters = { new FailsOnce() } };
+        _itemProcessor.Fallback = item =>
+        {
+            try
+            {
+                _ = item.Deserialize<Uri>(options);
+                return null;
+            }
+            catch (TimeoutException exception)
+            {
+                return exception;
+            }
+        };
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        Assert.Equal("order-1", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal(1, _metrics.Retries);
+        Assert.Empty(_quarantine.Items);
     }
 
     [Fact]
@@ -262,6 +317,22 @@ public sealed class ChangeFeedBatchProcessorTests
     }
 
     [Fact]
+    public async Task WaitsBeforeEachRetry()
+    {
+        _options.RetryDelay = TimeSpan.FromHours(1);
+        _options.MaxRetryDelay = TimeSpan.FromHours(1);
+        _ = _itemProcessor.ThenThrows(new TimeoutException()).ThenThrows(new TimeoutException());
+        var time = new ImpatientTimeProvider();
+
+        await CreateBatchProcessor(timeProvider: time).ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
+
+        // Each delay is random, but the chance that one is zero is less than 1 in 3 million.
+        Assert.Equal(2, time.Delays.Count);
+        Assert.All(time.Delays, delay => Assert.InRange(delay, TimeSpan.FromMilliseconds(1), _options.MaxRetryDelay));
+    }
+
+    [Fact]
     public async Task RecordsEveryAttemptWithTheFirstAndLastFailure()
     {
         _ = _itemProcessor
@@ -312,6 +383,22 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Null(record.Document);
         Assert.NotNull(record.DocumentHash);
         Assert.Equal("order-1", record.Source.Id);
+    }
+
+    // Cosmos accepts an item of up to 2 MB, and adds properties of its own to it.
+    [Theory]
+    [InlineData(1_990_000, true)]
+    [InlineData(2_000_000, false)]
+    public async Task LeavesOutADocumentThatWouldMakeTheRecordTooLarge(int length, bool kept)
+    {
+        _options.MaxQuarantinedDocumentBytes = int.MaxValue;
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+
+        await RunAsync(JsonElement.Parse($$"""{ "id": "large", "partition": "p", "note": "{{new string('n', length)}}" }"""));
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal(kept, record.Document.HasValue);
+        Assert.Equal(!kept, record.DocumentTruncated);
     }
 
     [Theory]
@@ -377,6 +464,100 @@ public sealed class ChangeFeedBatchProcessorTests
 
         Assert.Empty(_quarantine.Items);
         Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    // Some clients, such as the one for SQL Server, report cancellation as an exception of their own.
+    [Fact]
+    public async Task AbandonsTheBatchWhenAClientReportsCancellationAsAnotherException()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return new IOException("Operation cancelled by user.");
+        };
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(1, _itemProcessor.Attempts);
+        Assert.Equal(0, _metrics.Retries);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    // It can have stopped before the item was finished.
+    [Fact]
+    public async Task AbandonsTheBatchWhenTheItemProcessorReturnsAfterCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return null;
+        };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Equal(0, _metrics.Processed);
+        Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "order-1", "partition": "customer-1" }""")]
+    [InlineData("""{ "partition": "customer-1" }""")]
+    public async Task AbandonsTheBatchWhenTheQuarantineStoreReturnsAfterCancellation(string json)
+    {
+        using var cancellation = new CancellationTokenSource();
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _quarantine.Storing = cancellation.Cancel;
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [JsonElement.Parse(json)], cancellation.Token));
+
+        Assert.Equal(0, _metrics.BatchesProcessed);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task DoesNotQuarantineAnItemAfterCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        _itemProcessor.Fallback = _ =>
+        {
+            cancellation.Cancel();
+            return ChangeFeedItemException.Permanent("The response is empty.");
+        };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(0, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task DoesNotCountABatchAsFailedWhenCancellationStopsTheQuarantineStore()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _quarantine.Throws = new IOException("Operation cancelled by user.");
+        _quarantine.Storing = cancellation.Cancel;
+
+        _ = await Assert.ThrowsAsync<IOException>(
+            () => CreateBatchProcessor().ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], cancellation.Token));
+
         Assert.Equal(0, _metrics.BatchesFailed);
     }
 
@@ -505,7 +686,8 @@ public sealed class ChangeFeedBatchProcessorTests
 
     private ChangeFeedBatchProcessor CreateBatchProcessor(
         IChangeFeedFailureClassifier? classifier = null,
-        IChangeFeedMetrics? metrics = null)
+        IChangeFeedMetrics? metrics = null,
+        TimeProvider? timeProvider = null)
     {
         return new ChangeFeedBatchProcessor(
             ProcessorName,
@@ -513,8 +695,22 @@ public sealed class ChangeFeedBatchProcessorTests
             _quarantine,
             classifier ?? ChangeFeedFailureClassifier.Default,
             metrics ?? _metrics,
-            TimeProvider.System,
+            timeProvider ?? TimeProvider.System,
             NullLogger.Instance);
+    }
+
+    /// <summary>
+    /// Records each delay, and does not wait for it.
+    /// </summary>
+    private sealed class ImpatientTimeProvider : TimeProvider
+    {
+        public List<TimeSpan> Delays { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Delays.Add(dueTime);
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
     }
 
     private sealed class Contrary : IChangeFeedFailureClassifier
@@ -575,6 +771,28 @@ public sealed class ChangeFeedBatchProcessorTests
             return exception is NotSupportedException
                 ? ChangeFeedItemFailureKind.Permanent
                 : base.Classify(exception);
+        }
+    }
+
+    private sealed class FailsOnce : JsonConverter<Uri>
+    {
+        private bool _failed;
+
+        public override Uri Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (!_failed)
+            {
+                _failed = true;
+                throw new TimeoutException("The lookup timed out.");
+            }
+
+            reader.Skip();
+            return new Uri("https://example.com");
+        }
+
+        public override void Write(Utf8JsonWriter writer, Uri value, JsonSerializerOptions options)
+        {
+            throw new NotSupportedException();
         }
     }
 }

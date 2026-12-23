@@ -61,6 +61,29 @@ public sealed class PersistenceTests
         Assert.Equal("Number=Plur|Case=Nom", saved.Sentence.Tokens[0].Words[0].Features.ToString());
     }
 
+    [Fact]
+    public void SaveChangesPersistsACopyOfALoadedSentenceWithOtherTokens()
+    {
+        using var context = new AnnotationContext();
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+        context.Add(CreateAnnotation());
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var loaded = context.Set<Annotation>().Single();
+        var token = Token.ParseInvariant("2\tfly\tfly\tVERB\t_\t_\t_\t_\t_\t_");
+        Assert.Throws<NotSupportedException>(() => ((ICollection<Token>)loaded.Sentence.Tokens).Add(token));
+        Assert.Equal(0, context.SaveChanges());
+
+        var words = loaded.Sentence.Words.Count;
+        loaded.Sentence = loaded.Sentence with { Tokens = [.. loaded.Sentence.Tokens, token] };
+        Assert.Equal(1, context.SaveChanges());
+        context.ChangeTracker.Clear();
+
+        Assert.Equal(words + 1, context.Set<Annotation>().Single().Sentence.Words.Count);
+    }
+
     private static Annotation CreateAnnotation()
     {
         return new Annotation
@@ -93,7 +116,7 @@ public sealed class PersistenceTests
         public UniversalRelationTag Relation { get; init; }
         public required ReadOnlyAttributeValueCollection Attributes { get; init; }
         public required ReadOnlyWordFeatureValueCollection Features { get; init; }
-        public required Sentence Sentence { get; init; }
+        public required Sentence Sentence { get; set; }
         public TokenText? OptionalToken { get; init; }
         public Sentence? OptionalSentence { get; init; }
     }

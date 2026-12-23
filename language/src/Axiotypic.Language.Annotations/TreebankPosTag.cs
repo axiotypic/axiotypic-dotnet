@@ -10,12 +10,14 @@ using Axiotypic.Values.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations;
 
-// https://www.ling.upenn.edu/courses/Fall_2003/ling001/penn_treebank_pos.html
-
 /// <summary>
-/// A part-of-speech tag from the Penn Treebank tag set
+/// An English part-of-speech tag from the Penn Treebank tag set
 /// (<see href="https://www.ling.upenn.edu/courses/Fall_2003/ling001/penn_treebank_pos.html"/>).
 /// </summary>
+/// <remarks>
+/// The set includes later additions that <see href="https://github.com/explosion/spaCy/blob/master/spacy/glossary.py">spaCy</see>
+/// also lists, such as <c>HYPH</c> for a hyphen.
+/// </remarks>
 [EquatableValue]
 [StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<TreebankPosTag, AsciiString>))]

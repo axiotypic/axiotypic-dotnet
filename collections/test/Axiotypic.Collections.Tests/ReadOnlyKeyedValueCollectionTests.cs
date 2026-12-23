@@ -25,6 +25,38 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void ReadOnlyInstance_RejectsChanges()
+    {
+        var collection = new TestReadOnlyKeyedValueCollection(isReadOnly: true);
+        ICollection<int> items = collection;
+
+        Assert.True(items.IsReadOnly);
+        _ = Assert.Throws<NotSupportedException>(() => items.Add(1));
+        _ = Assert.Throws<NotSupportedException>(items.Clear);
+        _ = Assert.Throws<NotSupportedException>(() => items.Remove(1));
+        Assert.Empty(collection);
+    }
+
+    [Fact]
+    public void OtherInstances_CanBeFilled()
+    {
+        CheckCanBeFilled(new());
+        CheckCanBeFilled(new(isReadOnly: false));
+        CheckCanBeFilled(new(new TestReadOnlyKeyedValueCollection(isReadOnly: true)));
+
+        static void CheckCanBeFilled(TestReadOnlyKeyedValueCollection collection)
+        {
+            ICollection<int> items = collection;
+
+            Assert.False(items.IsReadOnly);
+            items.Add(1);
+            Assert.Equal(1, collection["1"]);
+            items.Clear();
+            Assert.Empty(collection);
+        }
+    }
+
+    [Fact]
     public void Copy_OfSameType_PreservesKeysBeforeSelectorIsInitialized()
     {
         var original = new ConfiguredCollection(value => value.ToString("X", CultureInfo.InvariantCulture));
@@ -133,6 +165,10 @@ public class ReadOnlyKeyedValueCollectionTests
 internal sealed class TestReadOnlyKeyedValueCollection : ReadOnlyKeyedValueCollection<string, int>
 {
     public TestReadOnlyKeyedValueCollection()
+    {
+    }
+
+    public TestReadOnlyKeyedValueCollection(bool isReadOnly) : base(isReadOnly)
     {
     }
 

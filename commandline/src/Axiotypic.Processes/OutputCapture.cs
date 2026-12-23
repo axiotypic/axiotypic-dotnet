@@ -3,7 +3,6 @@
 
 using System.Buffers;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Processes;
 
@@ -11,125 +10,170 @@ namespace Axiotypic.Processes;
 internal abstract class OutputCapture<TResult>
     where TResult : ProcessResult
 {
+    private volatile bool _isClosed;
+
     public virtual bool IsCaptured => true;
 
-    /// <summary>Whether the reading waits for a function of the caller's.</summary>
-    public virtual bool IsCallerBusy => false;
+    /// <summary>Whether nothing more is kept or passed on. It changes only under <see cref="Gate"/>.</summary>
+    protected bool IsClosed => _isClosed;
 
-    /// <summary>Ends when a function of the caller's throws, and gives the exception.</summary>
-    public virtual Task<Exception> CallerFailure { get; } = new TaskCompletionSource<Exception>().Task;
+    /// <summary>Guards what is kept.</summary>
+    protected Lock Gate { get; } = new();
 
-    /// <summary>Reads until the program, and everything else that holds its output, has closed it.</summary>
-    public abstract Task ReadAsync(Process process, CancellationToken cancellationToken);
+    /// <summary>
+    /// Starts to read until the program, and everything else that holds its output, has closed it. An exception from either
+    /// stream, or from a function of the caller's, ends the reading of both.
+    /// </summary>
+    /// <returns>
+    /// The reading, which fails with the first exception at once. And its end, which never fails, and can come later: the
+    /// other stream may be waiting for a function of the caller's.
+    /// </returns>
+    public virtual (Task Reading, Task End) StartReading(Process process, CancellationToken cancellationToken)
+    {
+        var both = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task[] streams = [StartAsync(process.StandardOutput, isError: false, both.Token), StartAsync(process.StandardError, isError: true, both.Token)];
+        var reading = ReadAllAsync(streams);
+        return (reading, EndAsync(reading, streams, both));
+    }
 
     /// <summary>
     /// Ends the capture. A reading that cannot be ended may go on after the run. It must then not change the result, or
     /// pass on another line.
     /// </summary>
-    public abstract void Close();
+    public void Close()
+    {
+        lock (Gate)
+        {
+            _isClosed = true;
+        }
+    }
 
     public abstract TResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete);
+
+    /// <summary>Reads one stream until everything that holds it has closed it.</summary>
+    protected abstract Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken);
+
+    private static async Task ReadAllAsync(Task[] streams)
+    {
+        await foreach (var ended in Task.WhenEach(streams).ConfigureAwait(false))
+        {
+            await ended.ConfigureAwait(false);
+        }
+    }
+
+    private static async Task EndAsync(Task reading, Task[] streams, CancellationTokenSource both)
+    {
+        using (both)
+        {
+            await reading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // With one stream unread, the program can wait for ever to write to it and leave the other open.
+            await both.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(streams).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    // On another thread, so that a caller's function that never returns cannot hold up the stop.
+    private Task StartAsync(StreamReader reader, bool isError, CancellationToken cancellationToken) =>
+        Task.Run(() => ReadAsync(reader, isError, cancellationToken), CancellationToken.None);
 }
 
 /// <summary>Keeps lines, and passes each to the caller.</summary>
 internal sealed class LineCapture(ProcessCommand command) : OutputCapture<ProcessTextResult>
 {
-    private readonly Lock _gate = new();
+    private readonly Lock _turn = new();
     private readonly List<ProcessOutputLine> _lines = [];
-    private readonly TaskCompletionSource<Exception> _callerFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private bool _isClosed;
-    private volatile bool _isCallerBusy;
-
-    public override bool IsCallerBusy => _isCallerBusy;
-
-    public override Task<Exception> CallerFailure => _callerFailure.Task;
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The run throws whatever the caller's function threw.")]
-    public override async Task ReadAsync(Process process, CancellationToken cancellationToken)
-    {
-        await foreach (var line in process.ReadAllLinesAsync(cancellationToken).ConfigureAwait(false))
-        {
-            // Read on without the caller, because only the end of the output shows that nothing holds it open.
-            if (_callerFailure.Task.IsCompleted)
-            {
-                continue;
-            }
-
-            _isCallerBusy = true;
-            try
-            {
-                var kept = command.Redact is { } redact ? new ProcessOutputLine(redact(line.Content), line.StandardError) : line;
-                lock (_gate)
-                {
-                    if (_isClosed)
-                    {
-                        return;
-                    }
-
-                    _lines.Add(kept);
-                }
-
-                command.OnLine?.Invoke(kept);
-                _isCallerBusy = false;
-            }
-            catch (Exception exception)
-            {
-                _isCallerBusy = false;
-                _callerFailure.SetResult(exception);
-            }
-        }
-    }
-
-    public override void Close()
-    {
-        lock (_gate)
-        {
-            _isClosed = true;
-        }
-    }
 
     public override ProcessTextResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
         new(command.Program, exitCode, _lines) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete };
+
+    protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
+    {
+        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } text)
+        {
+            // The streams take turns, so that no two calls to the caller overlap.
+            lock (_turn)
+            {
+                if (!TryPass(new ProcessOutputLine(text, isError)))
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    private bool TryPass(ProcessOutputLine line)
+    {
+        if (IsClosed)
+        {
+            return false;
+        }
+
+        try
+        {
+            var kept = command.Redact is { } redact ? new ProcessOutputLine(redact(line.Content), line.StandardError) : line;
+            lock (Gate)
+            {
+                if (IsClosed)
+                {
+                    return false;
+                }
+
+                _lines.Add(kept);
+            }
+
+            command.OnLine?.Invoke(kept);
+            return true;
+        }
+        catch
+        {
+            // The other stream can already have a line that waits for its turn.
+            Close();
+            throw;
+        }
+    }
 }
 
 /// <summary>Keeps bytes.</summary>
 internal sealed class ByteCapture(ProcessCommand command) : OutputCapture<ProcessBytesResult>
 {
-    private const int BufferSize = 81_920;
+    private const int SpareLength = 4096;
 
-    private readonly Lock _gate = new();
     private readonly ArrayBufferWriter<byte> _output = new();
     private readonly ArrayBufferWriter<byte> _error = new();
-    private bool _isClosed;
-
-    public override Task ReadAsync(Process process, CancellationToken cancellationToken) => Task.WhenAll(
-        CopyAsync(process.StandardOutput.BaseStream, _output, cancellationToken),
-        CopyAsync(process.StandardError.BaseStream, _error, cancellationToken));
-
-    public override void Close()
-    {
-        lock (_gate)
-        {
-            _isClosed = true;
-        }
-    }
 
     public override ProcessBytesResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
         new(command.Program, exitCode, _output.WrittenMemory, _error.WrittenMemory) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete, ErrorEncoding = command.Encoding };
 
-    private async Task CopyAsync(Stream source, ArrayBufferWriter<byte> destination, CancellationToken cancellationToken)
+    protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
     {
-        var buffer = new byte[BufferSize];
-        while (await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is > 0 and var count)
+        var kept = isError ? _error : _output;
+        // To get more room, a writer doubles all that it has. So once it is full, find out whether there is more to keep.
+        var spare = new byte[SpareLength];
+        while (true)
         {
-            lock (_gate)
+            var isFull = kept.FreeCapacity is 0;
+            // A reading that goes on after the run writes past the end of what the result has.
+            var count = await reader.BaseStream.ReadAsync(isFull ? spare : kept.GetMemory(), cancellationToken).ConfigureAwait(false);
+            if (count is 0)
             {
-                if (_isClosed)
+                return;
+            }
+
+            lock (Gate)
+            {
+                if (IsClosed)
                 {
                     return;
                 }
 
-                destination.Write(buffer.AsSpan(0, count));
+                if (isFull)
+                {
+                    kept.Write(spare.AsSpan(0, count));
+                }
+                else
+                {
+                    kept.Advance(count);
+                }
             }
         }
     }
@@ -140,12 +184,10 @@ internal sealed class NoCapture(ProcessCommand command) : OutputCapture<ProcessR
 {
     public override bool IsCaptured => false;
 
-    public override Task ReadAsync(Process process, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public override void Close()
-    {
-    }
+    public override (Task Reading, Task End) StartReading(Process process, CancellationToken cancellationToken) => (Task.CompletedTask, Task.CompletedTask);
 
     public override ProcessResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
         new(command.Program, exitCode) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete };
+
+    protected override Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken) => Task.CompletedTask;
 }

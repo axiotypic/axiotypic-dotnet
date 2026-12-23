@@ -16,7 +16,7 @@ public enum ChangeFeedItemFailureKind
 {
     /// <summary>
     /// The failure may clear, for example when a database is unavailable or timing out. The item is
-    /// retried with a jittered back-off. When the attempts are exhausted, the batch fails and the feed
+    /// attempted again after a random delay. When it has no attempts left, the batch fails and the feed
     /// delivers it again. Nothing is quarantined.
     /// </summary>
     [JsonStringEnumMemberName("transient")]
@@ -25,7 +25,7 @@ public enum ChangeFeedItemFailureKind
     /// <summary>
     /// The failure will recur however often the item is delivered, for example because the document is
     /// malformed or has an unknown type or version. The item is quarantined before the batch is
-    /// acknowledged and then skipped, so that it cannot block the feed.
+    /// checkpointed and then skipped, so that it cannot block the feed.
     /// </summary>
     [JsonStringEnumMemberName("permanent")]
     Permanent,

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
 
 namespace Axiotypic.Values.Generators.Tests;
 
@@ -9,6 +10,67 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
 {
     public EquatableValueTypeGenerationTests(ITestOutputHelper testOutput) : base(testOutput)
     {
+    }
+
+    [Theory]
+    [InlineData("public")]
+    [InlineData("protected internal")]
+    [InlineData("internal")]
+    [InlineData("protected")]
+    [InlineData("private protected")]
+    [InlineData("private")]
+    public void Generated_declaration_repeats_the_accessibility(string accessibility)
+    {
+        var compilation = CompilationHelper.CreateCompilation($$"""
+            using Axiotypic.Values;
+
+            namespace TestNamespace;
+
+            public partial class Outer
+            {
+                [EquatableValue(MaxSerializedCharLength = 11)]
+                {{accessibility}} readonly partial struct Number : IEquatableValue<Number, int>
+                {
+                    public static bool IsValidValue(int value) => true;
+                }
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        Assert.Contains(
+            $"\n    {accessibility} readonly partial struct Number\n",
+            Assert.Single(result.NewCompilation.SyntaxTrees.Skip(1)).ToString(),
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void A_maximum_length_that_is_not_positive_leaves_the_property_to_the_struct(int maxLength)
+    {
+        var compilation = CompilationHelper.CreateCompilation($$"""
+            using Axiotypic.Values;
+
+            namespace TestNamespace;
+
+            [EquatableValue(MaxSerializedCharLength = {{maxLength}})]
+            public readonly partial struct Number : IEquatableValue<Number, int>
+            {
+                public static int MaxSerializedCharLength => 11;
+
+                public static bool IsValidValue(int value) => true;
+            }
+            """);
+
+        var result = CompilationHelper.RunValuesSourceGenerator(compilation);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
     }
 
     [Fact]
