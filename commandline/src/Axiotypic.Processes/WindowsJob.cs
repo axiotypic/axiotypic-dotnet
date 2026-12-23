@@ -93,10 +93,10 @@ internal sealed partial class WindowsJob : IDisposable
     private bool IsEnding(int id)
     {
         using var process = OpenProcess(WaitAndQuery, inheritHandle: false, id);
-        // Without a handle, only the list from before the kill says that a process is in the job. Its number is free once it
-        // has ended.
+        // Without a handle, only the list from before the kill can say that a process is not in the job. Its number is free
+        // once it has ended.
         return process.IsInvalid
-            ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is true
+            ? Marshal.GetLastPInvokeError() is AccessDenied && _members?.Contains(id) is not false
             : IsProcessInJob(process, _handle, out var isInJob) && isInJob && !process.TryWaitForExit(TimeSpan.Zero, out _);
     }
 
@@ -107,7 +107,8 @@ internal sealed partial class WindowsJob : IDisposable
     {
         // Two counts of 32 bits, and then the numbers, each as wide as a pointer.
         const int Header = 2 * sizeof(uint);
-        for (var capacity = 64; ; capacity *= 2)
+        // Most programs start nothing.
+        for (var capacity = 1; ; capacity *= 2)
         {
             var buffer = new byte[Header + (capacity * nint.Size)];
             bool isRead;
@@ -116,14 +117,15 @@ internal sealed partial class WindowsJob : IDisposable
                 isRead = QueryInformationJobObject(_handle, BasicProcessIdList, buffer, (uint)buffer.Length, 0);
             }
 
-            if (isRead)
+            // If they do not all fit, Windows fails or gives the full count with the numbers that do.
+            if (isRead && BitConverter.ToInt32(buffer, 0) <= capacity)
             {
                 // A process number has 32 bits, and Windows puts the low ones first.
                 return [.. Enumerable.Range(0, BitConverter.ToInt32(buffer, sizeof(uint)))
                     .Select(index => BitConverter.ToInt32(buffer, Header + (index * nint.Size)))];
             }
 
-            if (Marshal.GetLastPInvokeError() is not MoreData)
+            if (!isRead && Marshal.GetLastPInvokeError() is not MoreData)
             {
                 return null;
             }
@@ -133,7 +135,7 @@ internal sealed partial class WindowsJob : IDisposable
     /// <summary>The numbers of all the processes that there are, or null if Windows does not say.</summary>
     private static List<int>? ReadAll()
     {
-        for (var capacity = 1024; ; capacity *= 2)
+        for (var capacity = 128; ; capacity *= 2)
         {
             var ids = new int[capacity];
             uint size;

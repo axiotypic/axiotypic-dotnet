@@ -148,7 +148,7 @@ for (var i = 0; i < args.Length; i++)
             {
                 string[] steps = ["start-and-wait", "deny", "fill:512", $"hold-in:{value}", "wait"];
                 var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, steps), cancellation.Token);
-                while (Directory.GetFiles(value).Length is 0)
+                while (!run.IsCompleted && Directory.GetFiles(value).Length is 0)
                 {
                     await Task.Delay(20).ConfigureAwait(false);
                 }
