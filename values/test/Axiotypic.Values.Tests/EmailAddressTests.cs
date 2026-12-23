@@ -150,6 +150,43 @@ public class EmailAddressTests
         Assert.Equal("hello@organization.example", address.ToString());
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t\u00a0")]
+    [InlineData("example@invalid")]
+    [InlineData(" two@at@example.org ")]
+    public void Constructors_GiveTheSameExceptionForInvalidText(string address)
+    {
+        var expected = Assert.ThrowsAny<Exception>(() => new EmailAddress(address));
+        var actual = Assert.ThrowsAny<Exception>(() => new EmailAddress(address.AsSpan()));
+
+        Assert.IsType(expected.GetType(), actual);
+        Assert.Equal(expected.Message, actual.Message);
+    }
+
+    [Fact]
+    public void Constructors_TrimAndSplitTheAddressInTheSameWay()
+    {
+        const string text = "\t hello@organization.example ";
+        var address = new EmailAddress(text.AsSpan());
+
+        Assert.Equal(new EmailAddress(text), address);
+        Assert.Equal("hello", address.LocalPart());
+        Assert.Equal("organization.example", address.DomainPart());
+    }
+
+    [Fact]
+    public void Constructor_DoesNotCopyInvalidText()
+    {
+        var text = new string('a', 1_000_000);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = Assert.Throws<FormatException>(() => new EmailAddress(text.AsSpan()));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 0, text.Length);
+    }
+
     [Fact]
     public void TryParse_WithEmptySpan_ShouldReturnTrueAndDefaultResult()
     {

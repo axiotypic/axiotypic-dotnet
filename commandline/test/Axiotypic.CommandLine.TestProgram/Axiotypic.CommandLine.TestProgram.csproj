@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A tool that the tests run, for what only a process of its own can show: signals and a closed output. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- The imports that LibraryImport generates need it. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
+  </ItemGroup>
+
+</Project>

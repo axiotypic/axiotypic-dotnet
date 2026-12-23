@@ -263,6 +263,24 @@ public class ValueSetTests
             $"Only {hashes.Count} distinct hashes for {sampleCount} different sets.");
     }
 
+    [Fact]
+    public void PairsOfItemsWithEqualHashes_DoNotAllHaveTheSameHash()
+    {
+        const int sampleCount = 256;
+        var hashes = new HashSet<int>();
+
+        for (long item = 0; item < sampleCount; item++)
+        {
+            // A long and its complement are different numbers with the same hash code.
+            Assert.Equal(item.GetHashCode(), (~item).GetHashCode());
+            ValueSet<long> set = [item, ~item];
+            _ = hashes.Add(set.GetHashCode());
+        }
+
+        Assert.True(hashes.Count >= sampleCount * 0.95,
+            $"Only {hashes.Count} distinct hashes for {sampleCount} different sets.");
+    }
+
     [Theory]
     [InlineData("value")]
     [InlineData("VALUE")]

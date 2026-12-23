@@ -3,7 +3,6 @@
 
 using System.Numerics;
 
-
 namespace Axiotypic.Values;
 
 /// <summary>

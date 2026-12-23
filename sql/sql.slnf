@@ -2,6 +2,7 @@
   "solution": {
     "path": "../Axiotypic.slnx",
     "projects": [
+      "commandline/src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj",
       "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "sql/src/Axiotypic.Sql.Deployment.Tool/Axiotypic.Sql.Deployment.Tool.csproj",
       "sql/src/Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj",

@@ -43,6 +43,8 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
 
     private readonly IReadOnlySet<T> _inner;
 
+    internal IReadOnlySet<T> InnerSet => _inner;
+
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyWrappedSet{T}"/>.
     /// </summary>
@@ -54,6 +56,10 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyWrappedSet{T}"/> containing the distinct elements of <paramref name="set"/>.
     /// </summary>
+    /// <remarks>
+    /// The new set uses the default comparer. An argument whose declared type implements <see cref="IReadOnlySet{T}"/>
+    /// selects the constructor that wraps it instead.
+    /// </remarks>
     public ReadOnlyWrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -62,7 +68,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
         {
             if (col.Count > 0)
             {
-                _inner = new HashSet<T>(col);
+                _inner = new HashSet<T>(BackingSet.Unwrap(set));
             }
             else
             {
@@ -78,6 +84,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyWrappedSet{T}"/> wrapping the specified read-only set.
     /// </summary>
+    /// <remarks>The new set shows later changes to <paramref name="set"/>.</remarks>
     public ReadOnlyWrappedSet(IReadOnlySet<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -107,25 +114,25 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _inner.IsProperSubsetOf(other);
+        return _inner.IsProperSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _inner.IsProperSupersetOf(other);
+        return _inner.IsProperSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _inner.IsSubsetOf(other);
+        return _inner.IsSubsetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _inner.IsSupersetOf(other);
+        return _inner.IsSupersetOf(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>
@@ -137,7 +144,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _inner.SetEquals(other);
+        return _inner.SetEquals(BackingSet.UnwrapFor(_inner, other));
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()

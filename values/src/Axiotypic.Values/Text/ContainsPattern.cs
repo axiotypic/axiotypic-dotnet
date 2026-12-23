@@ -27,9 +27,9 @@ public readonly partial struct ContainsPattern : IEquatableValue<ContainsPattern
     public static int MaxSerializedCharLength => 128;
 
     /// <summary>
-    /// Indicates whether the specified value is a valid <see cref="ContainsPattern"/> — non-empty,
-    /// no longer than <see cref="MaxSerializedCharLength"/>, and consisting only of letters, digits,
-    /// whitespace, or the symbols <c>* ( ) " &amp; ! |</c>.
+    /// Returns <see langword="true"/> if <paramref name="value"/> is not empty, is no longer than
+    /// <see cref="MaxSerializedCharLength"/>, and has only letters, digits, whitespace and the symbols
+    /// <c>* ( ) " &amp; ! |</c>.
     /// </summary>
     public static bool IsValidValue(CharSequence value)
     {

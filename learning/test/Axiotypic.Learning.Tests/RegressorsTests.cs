@@ -497,7 +497,7 @@ public sealed class RegressorsTests
             var output = new double[expected.Length];
             model.PredictInto(view, output);
             Array.Clear(output);
-            var before = GC.GetAllocatedBytesForCurrentThread();
+            var before = AllocationCounter.Start();
             for (var i = 0; i < 10; i++)
             {
                 model.PredictInto(view, output);

@@ -64,28 +64,6 @@ internal static class TrainingMean
         }
     }
 
-    private static double ExactMean(ReadOnlySpan<double> values)
-    {
-        var exact = new ExactProductSum();
-        var subtotal = 0.0;
-        foreach (var value in values)
-        {
-            // FastTwoSum recovers the smaller addend for an exact addition. Group
-            // such runs so balanced samples like alternating ±1 need no large integers.
-            var next = subtotal + value;
-            if (Math.Abs(subtotal) >= Math.Abs(value) ? next - subtotal == value : next - value == subtotal)
-            {
-                subtotal = next;
-            }
-            else
-            {
-                // The sum rounded or overflowed. Preserve both inputs separately.
-                exact.AddProduct(subtotal, 1);
-                subtotal = value;
-            }
-        }
-
-        exact.AddProduct(subtotal, 1);
-        return exact.GetSum(values.Length);
-    }
+    private static double ExactMean(ReadOnlySpan<double> values) =>
+        ExactDotProduct.Sum(values, CancellationToken.None).GetSum(values.Length);
 }

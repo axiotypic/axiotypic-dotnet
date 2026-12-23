@@ -20,6 +20,9 @@ internal sealed class RidgeCoefficients
     private readonly DeferredSolve? _exactRetry;
     private readonly bool _interceptResolved;
 
+    // Made by the first query that needs it. Two threads can both make it, with the same result.
+    private int[]? _denominatorOf;
+
     private RidgeCoefficients(double[] coefficients, RidgeStatistics statistics)
     {
         _coefficients = coefficients;
@@ -232,12 +235,12 @@ internal sealed class RidgeCoefficients
             ? result : _exactRetry.Value.PredictRefined(row, ref workspace);
     }
 
-    // Adding one term after another would shift and copy a long sum for every term if the exponents lie far apart. Order
-    // the terms by size and add neighbors in pairs instead. Terms that lie far apart then meet only in the last steps.
-    // The total is exact, so the order cannot change it.
+    // Two terms with different denominators need a common one, and long denominators make that slow. Add the terms of
+    // each denominator first, so that only the totals need it. The sum is exact, so the order cannot change it.
     private (ExactProductSum Sum, BigInteger Divisor) ExactTotal(ReadOnlySpan<double> row, ExactWorkspace workspace)
     {
-        var (terms, sizes) = (workspace.Terms, workspace.Sizes);
+        var (terms, keys) = (workspace.Terms, workspace.Keys);
+        var denominators = _denominatorOf ??= FindDenominators(_fractions!);
         var count = 0;
         for (var j = 0; j < row.Length; j++)
         {
@@ -251,16 +254,37 @@ internal sealed class RidgeCoefficients
             var (sum, divisor) = (new ExactProductSum(), BigInteger.One);
             sum.AddQuotient(term, denominator, ref divisor);
             terms[count] = (sum, divisor);
-            sizes[count++] = term.MagnitudeExponent - denominator.MagnitudeExponent;
+            keys[count++] = (denominators[j], sum.MagnitudeExponent);
         }
 
-        if (count == 0)
+        Array.Sort(keys, terms, 0, count);
+        var totals = 0;
+        for (var start = 0; start < count;)
         {
-            return (default, BigInteger.One);
+            var end = start + 1;
+            while (end < count && keys[end].Denominator == keys[start].Denominator)
+            {
+                end++;
+            }
+
+            var total = AddPairs(terms.AsSpan(start, end - start));
+            start = end;
+            if (total.Sum.Sign != 0)
+            {
+                terms[totals] = total;
+                keys[totals++] = (0, total.Sum.MagnitudeExponent - (int)total.Divisor.GetBitLength());
+            }
         }
 
-        Array.Sort(sizes, terms, 0, count);
-        for (; count > 1; count = (count + 1) / 2)
+        Array.Sort(keys, terms, 0, totals);
+        return totals == 0 ? (default, BigInteger.One) : AddPairs(terms.AsSpan(0, totals));
+    }
+
+    // Adding one term after another would shift and copy a long sum for every term if the exponents lie far apart. The
+    // terms are in order of size, so add neighbors in pairs instead. Terms far apart then meet only in the last steps.
+    private static (ExactProductSum Sum, BigInteger Divisor) AddPairs(Span<(ExactProductSum Sum, BigInteger Divisor)> terms)
+    {
+        for (var count = terms.Length; count > 1; count = (count + 1) / 2)
         {
             for (var i = 0; i < count; i += 2)
             {
@@ -278,11 +302,37 @@ internal sealed class RidgeCoefficients
         return terms[0];
     }
 
+    // Number the distinct odd parts of the denominators.
+    private static int[] FindDenominators((ExactProductSum Numerator, ExactProductSum Denominator)[] fractions)
+    {
+        var numbers = new int[fractions.Length];
+        var known = new Dictionary<BigInteger, int>();
+        var previous = BigInteger.Zero;
+        for (var j = 0; j < fractions.Length; j++)
+        {
+            // Neighbors often share the digits of one denominator. Comparing those takes no time, but hashing does.
+            var odd = fractions[j].Denominator.GetOddPart().Odd;
+            if (odd == previous)
+            {
+                numbers[j] = numbers[j - 1];
+            }
+            else if (!known.TryGetValue(odd, out numbers[j]))
+            {
+                numbers[j] = known.Count;
+                known.Add(odd, numbers[j]);
+            }
+
+            previous = odd;
+        }
+
+        return numbers;
+    }
+
     // One call to Predict makes at most one of these, on the first row that needs it.
     private sealed class ExactWorkspace(int width)
     {
         internal (ExactProductSum Sum, BigInteger Divisor)[] Terms { get; } = new (ExactProductSum, BigInteger)[width];
-        internal int[] Sizes { get; } = new int[width];
+        internal (int Denominator, int Size)[] Keys { get; } = new (int, int)[width];
     }
 
     // Concurrent queries share each solve. Only a solve that has not finished keeps the statistics.

@@ -16,8 +16,9 @@ public static class NotificationCollectionExtensions
     /// Adds a new <see cref="NotificationLevel.Critical"/> <see cref="Notification"/>
     /// to <paramref name="notifications"/>.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
+    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> or <paramref name="message"/> is
     /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     public static void AddCritical(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
@@ -29,11 +30,12 @@ public static class NotificationCollectionExtensions
     /// to <paramref name="notifications"/>.
     /// </summary>
     /// <remarks>
-    /// This method is annotated with <see cref="ConditionalAttribute"/> for <c>DEBUG</c>, so all
-    /// calls (including argument evaluation) are elided from non-DEBUG builds.
+    /// The compiler leaves out the call, and does not evaluate its arguments, unless the calling code defines
+    /// <c>DEBUG</c>.
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
-    /// <see langword="null"/> (DEBUG builds only).</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     [Conditional("DEBUG")]
     public static void AddDebug(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
@@ -45,8 +47,9 @@ public static class NotificationCollectionExtensions
     /// Adds a new <see cref="NotificationLevel.Error"/> <see cref="Notification"/>
     /// to <paramref name="notifications"/>.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
+    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> or <paramref name="message"/> is
     /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     public static void AddError(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
@@ -57,8 +60,9 @@ public static class NotificationCollectionExtensions
     /// Adds a new <see cref="NotificationLevel.Information"/> <see cref="Notification"/>
     /// to <paramref name="notifications"/>.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
+    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> or <paramref name="message"/> is
     /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     public static void AddInformation(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
@@ -70,11 +74,12 @@ public static class NotificationCollectionExtensions
     /// to <paramref name="notifications"/>.
     /// </summary>
     /// <remarks>
-    /// This method is annotated with <see cref="ConditionalAttribute"/> for <c>DEBUG</c>, so all
-    /// calls (including argument evaluation) are elided from non-DEBUG builds.
+    /// The compiler leaves out the call, and does not evaluate its arguments, unless the calling code defines
+    /// <c>DEBUG</c>.
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
-    /// <see langword="null"/> (DEBUG builds only).</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> or <paramref name="message"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     [Conditional("DEBUG")]
     public static void AddTrace(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
@@ -86,8 +91,9 @@ public static class NotificationCollectionExtensions
     /// Adds a new <see cref="NotificationLevel.Warning"/> <see cref="Notification"/>
     /// to <paramref name="notifications"/>.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
+    /// <exception cref="ArgumentNullException"><paramref name="notifications"/> or <paramref name="message"/> is
     /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     public static void AddWarning(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
@@ -121,9 +127,6 @@ public static class NotificationCollectionExtensions
     /// Indicates if the notifications include <see cref="NotificationLevel.Error"/> or
     /// <see cref="NotificationLevel.Critical"/> level notifications.
     /// </summary>
-    /// <returns><see langword="true"/> if the sequence contains one or more
-    /// <see cref="NotificationLevel.Error"/> or <see cref="NotificationLevel.Critical"/>
-    /// level notifications.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
     /// <see langword="null"/>.</exception>
     public static bool AnyErrors(this IEnumerable<Notification> notifications)
@@ -169,10 +172,11 @@ public static class NotificationCollectionExtensions
     }
 
     /// <summary>
-    /// Generates a string report listing each notification in the collection within
-    /// <c>[ ... ]</c> brackets and comma-separated <c>{ ... }</c> items. Returns
-    /// <c>"[ ]"</c> for an empty sequence.
+    /// Lists the notifications for a person to read, as <c>[ { ... }, { ... } ]</c>, or <c>[ ]</c> if there are none.
     /// </summary>
+    /// <remarks>
+    /// Messages are not escaped, so one that holds a line break or a brace can look like more than one notification.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
     /// <see langword="null"/>.</exception>
     public static string ToDiagnosticString(this IEnumerable<Notification> notifications)
@@ -198,9 +202,8 @@ public static class NotificationCollectionExtensions
     }
 
     /// <summary>
-    /// Filters the sequence to include only notifications at <see cref="NotificationLevel.Error"/>
-    /// or higher (i.e. <see cref="NotificationLevel.Error"/> and
-    /// <see cref="NotificationLevel.Critical"/>).
+    /// Filters the sequence to include only <see cref="NotificationLevel.Error"/> and
+    /// <see cref="NotificationLevel.Critical"/> level notifications.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
     /// <see langword="null"/>.</exception>
