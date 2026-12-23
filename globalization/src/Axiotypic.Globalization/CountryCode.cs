@@ -126,7 +126,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <param name="value">The value to check.</param>
     public static bool IsValidValue(AsciiChar2 value)
     {
-        return IsoCountryCodes.AssignedAlpha2Ascii.Contains(value);
+        return Iso3166.IsAssigned(value);
     }
 
     /// <summary>

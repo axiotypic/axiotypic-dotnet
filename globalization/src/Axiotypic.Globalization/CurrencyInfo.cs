@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Globalization;
@@ -11,18 +10,17 @@ namespace Axiotypic.Globalization;
 /// </summary>
 public sealed class CurrencyInfo
 {
-    private static readonly FrozenDictionary<CurrencyCode, CurrencyInfo> s_lookup = Iso4217.Entries
-        .Where(entry => entry.DecimalDigits.HasValue)
-        .Select(entry => new CurrencyInfo(entry, entry.DecimalDigits.GetValueOrDefault()))
-        .ToFrozenDictionary(info => info.Code);
+    private readonly bool _hasMinorUnit;
 
-    private CurrencyInfo(Iso4217.Entry entry, int decimalDigits)
+    internal CurrencyInfo(string code, int numericCode, int? decimalDigits, string? symbol = null, bool isWithdrawn = false)
     {
-        Code = new CurrencyCode(entry.Code);
-        NumericCode = entry.NumericCode;
-        DecimalDigits = decimalDigits;
-        Symbol = entry.Symbol;
-        IsWithdrawn = entry.IsWithdrawn;
+        // Iso4217 holds the codes that the public constructor checks against, so it cannot use that constructor.
+        Code = new CurrencyCode((AsciiChar3)code, skipValidation: true);
+        NumericCode = numericCode;
+        _hasMinorUnit = decimalDigits.HasValue;
+        DecimalDigits = decimalDigits.GetValueOrDefault();
+        Symbol = symbol;
+        IsWithdrawn = isWithdrawn;
     }
 
     /// <summary>Gets the three-letter code.</summary>
@@ -52,7 +50,7 @@ public sealed class CurrencyInfo
     /// <exception cref="InvalidOperationException">ISO 4217 gives the code no minor unit, or the value is uninitialized.</exception>
     public static CurrencyInfo GetInfo(CurrencyCode currencyCode)
     {
-        return s_lookup.TryGetValue(currencyCode, out var info)
+        return TryGetInfo(currencyCode, out var info)
             ? info
             : throw new InvalidOperationException($"No currency details for '{currencyCode}'.");
     }
@@ -65,7 +63,9 @@ public sealed class CurrencyInfo
     /// <returns>Whether ISO 4217 gives the code a minor unit.</returns>
     public static bool TryGetInfo(CurrencyCode currencyCode, [NotNullWhen(true)] out CurrencyInfo? currencyInfo)
     {
-        return s_lookup.TryGetValue(currencyCode, out currencyInfo);
+        var info = currencyCode == default ? null : Iso4217.Find(currencyCode);
+        currencyInfo = info is { _hasMinorUnit: true } ? info : null;
+        return currencyInfo is not null;
     }
 
     /// <summary>Returns the code, followed by the symbol if there is one.</summary>
