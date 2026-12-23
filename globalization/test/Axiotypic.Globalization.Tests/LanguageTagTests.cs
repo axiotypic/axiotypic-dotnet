@@ -810,14 +810,19 @@ public class LanguageTagTests
         Assert.Equal(LanguageTag.EnglishIreland, code);
     }
 
-    // .NET names these cultures de_phoneboo and zh_stroke.
     [Theory]
-    [InlineData("de-u-co-phonebk")]
-    [InlineData("zh-u-co-stroke")]
-    public void FromCultureInfo_WhenTheNameIsNotATag_Throws(string culture)
+    [InlineData("de_phoneboo")] // the name that .NET gives de-u-co-phonebk on Linux, and a culture that Windows refuses
+    [InlineData("en_US")]
+    [InlineData("en-x-abcdefgh-abcdefgh-abcdefgh-abcd")] // 36 characters
+    public void FromCultureInfo_WhenTheNameIsNotATag_Throws(string name)
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(
-            () => LanguageTag.FromCultureInfo(CultureInfo.GetCultureInfo(culture)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => LanguageTag.FromCultureInfo(new NamedCulture(name)));
+    }
+
+    // The names of real cultures depend on the host.
+    private sealed class NamedCulture(string name) : CultureInfo("")
+    {
+        public override string Name { get; } = name;
     }
 
     [Theory]

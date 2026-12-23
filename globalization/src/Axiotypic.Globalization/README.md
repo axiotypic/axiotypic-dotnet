@@ -40,8 +40,8 @@ tags.
 
 `GetCultureInfo` depends on the cultures available on the host, and .NET keeps each culture that it returns until the
 process ends. Check a tag that comes from outside against the cultures you support before you call it.
-`FromCultureInfo` throws an `ArgumentOutOfRangeException` if the culture's name is not a language tag. .NET gives such a
-name to a culture with a sort order and no region, so `de-u-co-phonebk` becomes `de_phoneboo`.
+`FromCultureInfo` throws an `ArgumentOutOfRangeException` if the culture's name is not a language tag. For example, .NET
+on Linux gives the culture `de-u-co-phonebk` the name `de_phoneboo`.
 
 ## Look up codes
 

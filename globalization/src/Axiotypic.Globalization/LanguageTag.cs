@@ -63,8 +63,8 @@ public readonly partial struct LanguageTag
     /// <param name="cultureInfo">The culture from which to take the language tag.</param>
     /// <exception cref="ArgumentNullException"><paramref name="cultureInfo"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The culture's name is not a valid language tag. .NET gives such a name to a culture with a sort order and no
-    /// region, so <c>de-u-co-phonebk</c> becomes <c>de_phoneboo</c>.
+    /// The culture's name is not a valid language tag. For example, .NET on Linux gives <c>de-u-co-phonebk</c> the name
+    /// <c>de_phoneboo</c>.
     /// </exception>
     public static LanguageTag FromCultureInfo(CultureInfo cultureInfo)
     {
@@ -392,7 +392,8 @@ public readonly partial struct LanguageTag
     /// different tags could use up memory.
     /// </remarks>
     /// <exception cref="CultureNotFoundException">
-    /// The host does not have the culture, such as when .NET runs in its invariant globalization mode.
+    /// The host does not have the culture. For example, Windows refuses <c>de-u-co-phonebk</c>, and .NET has only the
+    /// invariant culture in its invariant globalization mode.
     /// </exception>
     public CultureInfo GetCultureInfo()
     {
