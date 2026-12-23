@@ -154,6 +154,52 @@ public sealed class ScoringTests
     }
 
     [Fact]
+    public void ARowFromAnotherSchemaIsRefused()
+    {
+        var context = new MLContext(seed: 1);
+        var pipeline = Pipeline.Start(Transforms.Standardize()).Then(Regressors.OrdinaryLeastSquares())
+            .Fit(Tensor.Create<double>([1, 2, 3], [3, 1]), [1, 2, 3], cancellationToken: Token);
+        var view = context.Data.LoadFromEnumerable([new FeaturesFirst { Features = [7], Other = [70] }]);
+        var reordered = context.Data.LoadFromEnumerable([new OtherFirst { Features = [7], Other = [70] }]);
+        var mapper = new FittedRegressionStage(pipeline).GetRowToRowMapper(view.Schema);
+        var score = mapper.OutputSchema["Score"];
+
+        using var cursor = view.GetRowCursor(view.Schema);
+        Assert.True(cursor.MoveNext());
+        var value = 0f;
+        mapper.GetRow(cursor, [score]).GetGetter<float>(score)(ref value);
+        Assert.Equal(7, value, 1e-5f);
+
+        // Both columns have the type of the features, so only the schema shows that this is another column.
+        using var other = reordered.GetRowCursor(reordered.Schema);
+        Assert.Throws<ArgumentException>("input", () => mapper.GetRow(other, [score]));
+    }
+
+    [Fact]
+    public void AStageChecksTheColumnTypesBeforeAFit()
+    {
+        var context = new MLContext(seed: 1);
+        var stage = new RegressionStage<OrdinaryLeastSquaresRegressionModel>(Regressors.OrdinaryLeastSquares());
+
+        Assert.Equal(["Features", "Label", "Score"], stage.GetOutputSchema(ShapeOf<Accepted>()).Select(column => column.Name));
+        Refuse<NoLabel>("no column 'Label'");
+        Refuse<ScalarFeatures>("'Features' must be");
+        Refuse<VariableFeatures>("'Features' must be");
+        Refuse<IntegerFeatures>("'Features' must be");
+        Refuse<KeyFeatures>("'Features' must be");
+        Refuse<TextLabel>("'Label' must be");
+        Refuse<VectorLabel>("'Label' must be");
+        Refuse<KeyLabel>("'Label' must be");
+
+        void Refuse<T>(string message) where T : class, new() => Assert.Contains(message,
+            Assert.Throws<ArgumentException>("inputSchema", () => stage.GetOutputSchema(ShapeOf<T>())).Message, StringComparison.Ordinal);
+
+        // A mapping without inputs has the shape of its output class.
+        SchemaShape ShapeOf<T>() where T : class, new() => context.Transforms
+            .CustomMapping<object, T>((_, _) => { }, contractName: null).GetOutputSchema(new SchemaShape([]));
+    }
+
+    [Fact]
     public void AScoreThatSingleCannotHoldIsRefused()
     {
         var pipeline = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Mean())
@@ -163,6 +209,95 @@ public sealed class ScoringTests
         Assert.Equal([1e300], pipeline.Predict(view, cancellationToken: Token));
         Assert.Throws<OverflowException>(() => Example.Column<float>(new ScoredDataView(view, pipeline), "Score"));
         Assert.Throws<OverflowException>(() => DataViews.FromMatrix(Tensor.Create<double>([1], [1, 1]), [1e300]));
+    }
+
+    private sealed class FeaturesFirst
+    {
+        [VectorType(1)]
+        public float[] Features { get; set; } = [];
+
+        [VectorType(1)]
+        public float[] Other { get; set; } = [];
+    }
+
+    private sealed class OtherFirst
+    {
+        [VectorType(1)]
+        public float[] Other { get; set; } = [];
+
+        [VectorType(1)]
+        public float[] Features { get; set; } = [];
+    }
+
+    private sealed class Accepted
+    {
+        [VectorType(2)]
+        public double[] Features { get; set; } = [];
+
+        public float Label { get; set; }
+    }
+
+    private sealed class NoLabel
+    {
+        [VectorType(2)]
+        public float[] Features { get; set; } = [];
+    }
+
+    private sealed class ScalarFeatures
+    {
+        public float Features { get; set; }
+
+        public float Label { get; set; }
+    }
+
+    private sealed class VariableFeatures
+    {
+        public float[] Features { get; set; } = [];
+
+        public float Label { get; set; }
+    }
+
+    private sealed class IntegerFeatures
+    {
+        [VectorType(2)]
+        public int[] Features { get; set; } = [];
+
+        public float Label { get; set; }
+    }
+
+    private sealed class KeyFeatures
+    {
+        [VectorType(2)]
+        [KeyType(3)]
+        public uint[] Features { get; set; } = [];
+
+        public float Label { get; set; }
+    }
+
+    private sealed class TextLabel
+    {
+        [VectorType(2)]
+        public float[] Features { get; set; } = [];
+
+        public string Label { get; set; } = "";
+    }
+
+    private sealed class VectorLabel
+    {
+        [VectorType(2)]
+        public float[] Features { get; set; } = [];
+
+        [VectorType(1)]
+        public float[] Label { get; set; } = [];
+    }
+
+    private sealed class KeyLabel
+    {
+        [VectorType(2)]
+        public float[] Features { get; set; } = [];
+
+        [KeyType(3)]
+        public uint Label { get; set; }
     }
 
     private sealed class House

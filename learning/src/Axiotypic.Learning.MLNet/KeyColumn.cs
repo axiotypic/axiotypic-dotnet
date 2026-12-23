@@ -40,31 +40,40 @@ public sealed class KeyColumn
     public IReadOnlyList<int?> Rows => _rows;
 
     /// <summary>Reads a key column and the text labels of its keys.</summary>
-    /// <exception cref="ArgumentException">The column is absent, holds no keys or has no text labels.</exception>
+    /// <param name="view">The view to read.</param>
+    /// <param name="column">The name of the key column.</param>
+    /// <param name="cancellationToken">Checked before each row. A cursor has no token, so one slow row can delay it.</param>
+    /// <exception cref="ArgumentException">The column is absent, holds no keys or does not have one text label for each
+    /// key.</exception>
     /// <exception cref="InvalidDataException">A key is larger than the number of labels.</exception>
     public static KeyColumn Read(IDataView view, string column, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(view);
+        cancellationToken.ThrowIfCancellationRequested();
         var source = Columns.Find(view.Schema, column);
         if (source.Type is not KeyDataViewType type)
         {
             throw new ArgumentException($"Column '{column}' has type {source.Type}. Expected a key.", nameof(column));
         }
 
-        var annotation = source.Annotations.Schema.GetColumnOrNull("KeyValues");
-        if (annotation?.Type is not VectorDataViewType { ItemType: TextDataViewType })
+        VBuffer<ReadOnlyMemory<char>> labels = default;
+        if (source.HasKeyValues())
         {
-            throw new ArgumentException($"The keys of column '{column}' have no text labels.", nameof(column));
+            source.GetKeyValues(ref labels);
         }
 
-        VBuffer<ReadOnlyMemory<char>> labels = default;
-        source.GetKeyValues(ref labels);
+        // The annotation declares a length, and its buffer has one too. Both must match the type.
+        if ((ulong)labels.Length != type.Count)
+        {
+            throw new ArgumentException($"Column '{column}' does not have one text label for each of its {type.Count} keys.",
+                nameof(column));
+        }
+
         using var cursor = view.GetRowCursor([source]);
         var key = Key(cursor, source, type);
         var rows = new List<int?>();
         while (cursor.MoveNext())
         {
-            cancellationToken.ThrowIfCancellationRequested();
             var value = key();
             if (value > (ulong)labels.Length)
             {
@@ -73,6 +82,7 @@ public sealed class KeyColumn
             }
 
             rows.Add(value == 0 ? null : (int)value - 1);
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         return new KeyColumn(labels.DenseValues().Select(label => label.ToString()), rows);

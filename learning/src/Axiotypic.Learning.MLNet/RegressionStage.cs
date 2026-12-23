@@ -19,19 +19,28 @@ public sealed class RegressionStage<TModel>(IRegressor<TModel> regressor, string
     /// <summary>Adds the score to the columns of the stage before.</summary>
     /// <remarks>ML.NET has no public way to describe a new column here. This asks a mapping of its own that adds the
     /// same column.</remarks>
+    /// <exception cref="ArgumentException">A column is absent, or <see cref="Fit"/> would refuse its type.</exception>
     public SchemaShape GetOutputSchema(SchemaShape inputSchema)
     {
         ArgumentNullException.ThrowIfNull(inputSchema);
-        foreach (var name in (string[])[features, label])
+        Check(features, SchemaShape.Column.VectorKind.Vector, "a vector of Single or Double with a fixed length");
+        Check(label, SchemaShape.Column.VectorKind.Scalar, "a Single or Double number");
+        return new MLContext().Transforms.CustomMapping<NoInput, ScoreOutput>((_, _) => { }, contractName: null)
+            .GetOutputSchema(inputSchema);
+
+        void Check(string name, SchemaShape.Column.VectorKind kind, string expected)
         {
-            if (!inputSchema.Any(column => column.Name == name))
+            if (inputSchema.Where(column => column.Name == name).ToArray() is not [.., var column])
             {
                 throw new ArgumentException($"The stage before gives no column '{name}'.", nameof(inputSchema));
             }
-        }
 
-        return new MLContext().Transforms.CustomMapping<NoInput, ScoreOutput>((_, _) => { }, contractName: null)
-            .GetOutputSchema(inputSchema);
+            if (column.Kind != kind || column.IsKey ||
+                (column.ItemType != NumberDataViewType.Single && column.ItemType != NumberDataViewType.Double))
+            {
+                throw new ArgumentException($"Column '{name}' must be {expected}, and not a key.", nameof(inputSchema));
+            }
+        }
     }
 
     private sealed class NoInput;

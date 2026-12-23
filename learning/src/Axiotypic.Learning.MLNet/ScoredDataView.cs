@@ -80,8 +80,16 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
         dependingColumns.Select(column => IsScore(column) ? _features : InputSchema[column.Index]).DistinctBy(column => column.Index);
 
     /// <inheritdoc/>
-    public DataViewRow GetRow(DataViewRow input, IEnumerable<DataViewSchema.Column> activeColumns) =>
-        new Row(this, input, activeColumns);
+    /// <exception cref="ArgumentException">The row has another schema than <see cref="InputSchema"/>.</exception>
+    public DataViewRow GetRow(DataViewRow input, IEnumerable<DataViewSchema.Column> activeColumns)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        // The columns are found by index, so a row with other columns could give a score of the wrong one.
+        return ReferenceEquals(input.Schema, InputSchema)
+            ? new Row(this, input, activeColumns)
+            : throw new ArgumentException("The row must have the schema that this mapping was made for.", nameof(input));
+    }
 
     private bool IsScore(DataViewSchema.Column column) => column.Index == InputSchema.Count;
 

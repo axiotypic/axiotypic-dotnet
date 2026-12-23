@@ -86,5 +86,60 @@ public sealed class KeyColumnTests
         Assert.Empty(KeyColumn.Read(new KeyColumn(["a"], []).ToDataView("Key"), "Key", Token).Rows);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void AnotherNumberOfLabelsThanKeysIsRefused(int count)
+    {
+        // ML.NET ignores labels that do not match the number of keys.
+        var annotations = new DataViewSchema.Annotations.Builder();
+        DataViews.AddNames(annotations, "KeyValues", ["a", "b"]);
+        var view = new ArrayDataView(1, [ArrayColumn.Create("Key", new KeyDataViewType(typeof(uint), count),
+            (int _, ref uint value) => value = 1, annotations.ToAnnotations())]);
+
+        Assert.Throws<ArgumentException>(() => KeyColumn.Read(view, "Key", Token));
+    }
+
+    [Fact]
+    public void ACancelledReadStopsBeforeTheNextRow()
+    {
+        using var source = new CancellationTokenSource();
+        var read = 0;
+        var schema = SchemaDefinition.Create(typeof(Keyed));
+        schema[nameof(Keyed.Key)].AddAnnotation("KeyValues", new VBuffer<ReadOnlyMemory<char>>(1, ["a".AsMemory()]),
+            new VectorDataViewType(TextDataViewType.Instance, 1));
+        var view = new MLContext(seed: 1).Data.LoadFromEnumerable(Rows(), schema);
+
+        Assert.Throws<OperationCanceledException>(() => KeyColumn.Read(view, "Key", source.Token));
+        Assert.Equal(2, read);
+
+        // The token is now canceled from the start.
+        read = 0;
+        Assert.Throws<OperationCanceledException>(() => KeyColumn.Read(view, "Key", source.Token));
+        Assert.Equal(0, read);
+        Assert.Throws<OperationCanceledException>(
+            () => KeyColumn.Read(new KeyColumn(["a"], []).ToDataView("Key"), "Key", source.Token));
+
+        IEnumerable<Keyed> Rows()
+        {
+            while (true)
+            {
+                if (++read == 2)
+                {
+                    source.Cancel();
+                }
+
+                Assert.True(read < 100);
+                yield return new Keyed { Key = 1 };
+            }
+        }
+    }
+
     private sealed record Named(string Text);
+
+    private sealed class Keyed
+    {
+        [KeyType(1)]
+        public uint Key { get; set; }
+    }
 }
