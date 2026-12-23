@@ -213,6 +213,48 @@ public sealed class CorrelationCholeskyTests
     }
 
     [Fact]
+    public void ADiagonalMustBeANormalDouble()
+    {
+        // The diagonal entry is close to 2 exp(-t / 2). That is 2.4e-308 for the first coordinate, and 9e-309 for the
+        // second, which a double can hold only with fewer digits.
+        var factor = Constrain([1418], 2);
+        Assert.True(double.IsNormal(factor[3]));
+
+        Array.Fill(factor, Untouched);
+        Assert.Throws<ArithmeticException>(
+            () => CorrelationCholesky.Constrain([1420], new TensorSpan<double>(factor, [2, 2])));
+        Assert.All(factor, v => Assert.Equal(Untouched, v));
+    }
+
+    [Theory]
+    [InlineData(2, 9e-13, true)]
+    [InlineData(2, -9e-13, true)]
+    [InlineData(2, 1.1e-12, false)]
+    [InlineData(2, -1.1e-12, false)]
+    [InlineData(3000, 1.3e-12, true)] // The limit is 3000 x 2^-51, which is 1.33e-12.
+    [InlineData(3000, -1.4e-12, false)]
+    public void ARowCanMissUnitLengthByRounding(int order, double error, bool isAccepted)
+    {
+        var factor = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            factor[(i * order) + i] = 1.0;
+        }
+
+        factor[0] += error;
+        var t = new double[order * (order - 1) / 2];
+        var thrown = Record.Exception(() => CorrelationCholesky.Unconstrain(Matrix(factor, order), t));
+        if (isAccepted)
+        {
+            Assert.Null(thrown);
+        }
+        else
+        {
+            Assert.IsType<NumericsArgumentException>(thrown);
+        }
+    }
+
+    [Fact]
     public void ADiagonalTooSmallToDivideByStillHasAnInverse()
     {
         // The diagonal is the smallest double, 2^-1074. The coordinate is 2 asinh(2^1074), which is 2150 ln 2.

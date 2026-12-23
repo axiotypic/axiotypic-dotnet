@@ -264,7 +264,7 @@ computes probabilities and does not directly supply this log normalizer.
 
 `Constrain` and `SampleFactor` throw `ArithmeticException` when a diagonal entry is below the smallest normal
 `double`. A smaller entry would have lost digits. `Unconstrain` and `LogDensityOfFactor` accept rows whose length is
-within 1e-12 of one.
+within 1e-12 of one, or within *q* × 2⁻⁵¹ if that is larger.
 
 ### Delivery sequence
 

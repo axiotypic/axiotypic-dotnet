@@ -65,7 +65,7 @@ public sealed class LkjCorrelationDistribution
     /// change of variables from the correlations. A value below the range of a double gives negative infinity.
     /// </remarks>
     /// <param name="lower">A lower triangular matrix of this order with a positive diagonal and rows of unit length,
-    /// to within 1e-12.</param>
+    /// to within 1e-12 or the order times 2⁻⁵¹, whichever is larger.</param>
     /// <exception cref="NumericsArgumentException">The matrix has another order, or is not the factor of a correlation
     /// matrix.</exception>
     public double LogDensityOfFactor(ReadOnlyTensorSpan<double> lower)

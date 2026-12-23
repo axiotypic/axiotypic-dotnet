@@ -11,12 +11,16 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// A matrix of order q has q(q − 1)/2 coordinates, one for each entry below the diagonal, row by row. Each is
 /// ln((1 + c) / (1 − c)), where c is a partial correlation. This is twice the Fisher transform of c, so Stan's
-/// unconstrained coordinate is half of it. Any finite coordinates give a valid factor.
+/// unconstrained coordinate is half of it. Any finite coordinates give a valid factor, unless a diagonal entry is too close
+/// to zero for double precision.
 /// </remarks>
 public static class CorrelationCholesky
 {
-    // The rows of a factor in double precision have unit length to about the order times 1e-16.
-    private const double LengthTolerance = 1e-12;
+    // How far the length of a row can be from one. Each entry adds rounding of at most 2^-51 to the length: a hyperbolic
+    // cosine and a division when the row is written, and a hypotenuse when it is checked. The errors of a long row can
+    // all have the same sign.
+    private const double LeastLengthTolerance = 1e-12;
+    private const double LengthTolerancePerEntry = 1.0 / (1L << 51);
 
     // Below this a double loses digits.
     private const double SmallestNormal = 2.2250738585072014E-308;
@@ -53,7 +57,8 @@ public static class CorrelationCholesky
     /// <exception cref="NumericsArgumentException">The shapes do not match, the matrix is not the factor of a correlation
     /// matrix, or the destination overlaps it.</exception>
     /// <remarks>
-    /// A row can miss unit length by 1e-12, which allows for rounding. An exception leaves the destination unchanged.
+    /// A row can miss unit length by 1e-12, or by q × 2⁻⁵¹ if that is larger, which allows for rounding. An exception
+    /// leaves the destination unchanged.
     /// </remarks>
     public static void Unconstrain(ReadOnlyTensorSpan<double> lower, Span<double> t)
     {
@@ -128,6 +133,7 @@ public static class CorrelationCholesky
     /// <summary>Checks that a square matrix is the lower Cholesky factor of a correlation matrix.</summary>
     internal static void CheckFactor(in ReadOnlyTensorSpan<double> lower, int order)
     {
+        var tolerance = Math.Max(LeastLengthTolerance, order * LengthTolerancePerEntry);
         for (var i = 0; i < order; i++)
         {
             for (var j = i + 1; j < order; j++)
@@ -149,7 +155,7 @@ public static class CorrelationCholesky
                 length = double.Hypot(length, lower[i, j]);
             }
 
-            if (!(Math.Abs(length - 1.0) <= LengthTolerance))
+            if (!(Math.Abs(length - 1.0) <= tolerance))
             {
                 throw new NumericsArgumentException("Each row must have unit length.", nameof(lower));
             }
