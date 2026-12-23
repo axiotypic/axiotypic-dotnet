@@ -36,10 +36,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     public ListCollection(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-#pragma warning disable IDE0028 // Simplify collection initialization
         _items = new(count);
-#pragma warning restore IDE0028 // Simplify collection initialization
-
     }
 
     /// <summary>
@@ -48,12 +45,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="collection">The sequence whose elements are copied to the new collection.</param>
     public ListCollection(IEnumerable<T> collection)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
-#pragma warning disable IDE0306 // Simplify collection initialization
         _items = new(collection);
-#pragma warning restore IDE0306 // Simplify collection initialization
-#pragma warning restore IDE0028 // Simplify collection initialization
-
     }
 
     /// <summary>
@@ -284,9 +276,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public ListCollection<T> FindAll(Predicate<T> match)
     {
-#pragma warning disable IDE0028 // Simplify collection initialization
+        // The new collection wraps this list. A collection expression would copy it.
         return new(_items.FindAll(match));
-#pragma warning restore IDE0028 // Simplify collection initialization
     }
 
     /// <summary>
@@ -421,9 +412,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
-#pragma warning disable IDE0028 // Simplify collection initialization
+        // The new collection wraps this list. A collection expression would copy it.
         return new(_items.GetRange(start, length));
-#pragma warning restore IDE0028 // Simplify collection initialization
     }
 
     /// <summary>

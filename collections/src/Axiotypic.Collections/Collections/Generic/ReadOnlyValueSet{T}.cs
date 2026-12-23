@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
@@ -47,7 +46,6 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         _isReadOnly = isReadOnly;
     }
 
-    [EditorBrowsable(EditorBrowsableState.Never)]
     internal ReadOnlyValueSet(HashSet<T> set)
     {
         Debug.Assert(set is not null);
@@ -196,7 +194,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public override bool Equals(object? obj)
     {
-        return obj is ReadOnlyValueSet<T> readOnlyValueSet && Equals(readOnlyValueSet);
+        return obj is ReadOnlyValueSet<T> set && Equals(set);
     }
 
     /// <summary>

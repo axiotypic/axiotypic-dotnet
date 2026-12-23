@@ -66,13 +66,6 @@ public sealed class ValueCollection<T>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        var hash = new HashCode();
-
-        foreach (var i in AsSpan())
-        {
-            hash.Add(i);
-        }
-
-        return hash.ToHashCode();
+        return ReadOnlyValueCollection.ContentHashCode(AsSpan());
     }
 }

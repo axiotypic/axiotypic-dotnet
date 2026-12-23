@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Collections.Generic;
@@ -50,10 +49,9 @@ public static class ValueSet
 /// <remarks>
 /// Equality requires equal element comparers as well as equal contents.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
-/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization.
 /// </remarks>
 [CollectionBuilder(typeof(ValueSet), nameof(ValueSet.Create))]
-public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
+public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
 {
     /// <summary>
     /// An empty <see cref="ValueSet{T}"/>.
@@ -73,7 +71,6 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
         _set = [];
     }
 
-    [EditorBrowsable(EditorBrowsableState.Never)]
     internal ValueSet(HashSet<T> set)
     {
         _set = set;
@@ -234,7 +231,7 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>, ICollection<T>
     /// <inheritdoc/>
     public override bool Equals(object? obj)
     {
-        return obj is ValueSet<T> readOnlyValueSet && Equals(readOnlyValueSet);
+        return obj is ValueSet<T> set && Equals(set);
     }
 
     /// <summary>

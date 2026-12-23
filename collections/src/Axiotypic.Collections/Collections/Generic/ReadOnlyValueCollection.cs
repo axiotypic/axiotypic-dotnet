@@ -3,8 +3,6 @@
 
 namespace Axiotypic.Collections.Generic;
 
-#pragma warning disable CA1711 // Identifiers should not have incorrect suffix
-
 /// <summary>
 /// A set of initialization methods for instances of <see cref="ReadOnlyValueCollection{T}"/>.
 /// </summary>
@@ -64,4 +62,16 @@ public static class ReadOnlyValueCollection
         return new(items);
     }
 #pragma warning restore CA1002 // Do not expose generic lists
+
+    internal static int ContentHashCode<T>(ReadOnlySpan<T> items)
+    {
+        var hash = new HashCode();
+
+        foreach (var item in items)
+        {
+            hash.Add(item);
+        }
+
+        return hash.ToHashCode();
+    }
 }

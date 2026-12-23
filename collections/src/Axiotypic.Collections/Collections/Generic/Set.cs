@@ -97,22 +97,15 @@ public class Set<T> : ISet<T>
 
     internal ISet<T>? InnerSet => _inner;
 
-    private ISet<T> Inner
-    {
-        get
-        {
-            _inner ??= new HashSet<T>();
-            return _inner;
-        }
-    }
+    private ISet<T> Inner => _inner ??= new HashSet<T>();
 
     /// <summary>
     /// Gets a value indicating whether the set is empty.
     /// </summary>
-    public bool IsEmpty => _inner is null || Inner.Count == 0;
+    public bool IsEmpty => _inner is null || _inner.Count == 0;
 
     /// <inheritdoc/>
-    public int Count => _inner is null ? 0 : Inner.Count;
+    public int Count => _inner?.Count ?? 0;
 
     /// <inheritdoc/>
     public bool IsReadOnly => _inner?.IsReadOnly ?? false;
@@ -128,7 +121,7 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public bool Contains(T item)
     {
-        return _inner is not null && Inner.Contains(item);
+        return _inner is not null && _inner.Contains(item);
     }
 
     /// <inheritdoc/>
@@ -148,14 +141,14 @@ public class Set<T> : ISet<T>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is not null && Inner.IsProperSupersetOf(BackingSet.Unwrap(other));
+        return _inner is not null && _inner.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is null || Inner.IsSubsetOf(BackingSet.Unwrap(other));
+        return _inner is null || _inner.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -169,7 +162,7 @@ public class Set<T> : ISet<T>
     public bool Overlaps(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return _inner is not null && Inner.Overlaps(other);
+        return _inner is not null && _inner.Overlaps(other);
     }
 
     /// <inheritdoc/>
@@ -234,12 +227,7 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public void Clear()
     {
-        if (_inner is null)
-        {
-            return;
-        }
-
-        Inner.Clear();
+        _inner?.Clear();
     }
 
     /// <inheritdoc/>

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -60,7 +59,6 @@ public class ReadOnlyValueCollection<T>
     /// Unsafely creates a <see cref="ReadOnlyValueCollection{T}"/> using the provided list as its backing store.
     /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
     /// </summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
     internal ReadOnlyValueCollection(List<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -159,10 +157,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyValueCollection<T>? other)
     {
-        return other is not null
-            && (ReferenceEquals(this, other)
-                || (Count == other.Count
-                    && CollectionsMarshal.AsSpan(_items).SequenceEqual(CollectionsMarshal.AsSpan(other._items))));
+        return ReferenceEquals(this, other) || (other is not null && AsSpan().SequenceEqual(other.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -190,14 +185,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        var hash = new HashCode();
-
-        foreach (var i in this)
-        {
-            hash.Add(i);
-        }
-
-        return hash.ToHashCode();
+        return ReadOnlyValueCollection.ContentHashCode(AsSpan());
     }
 
     /// <summary>

@@ -18,7 +18,7 @@ namespace Axiotypic.Collections.Generic;
 /// </remarks>
 /// <typeparam name="TKey">The dictionary key type.</typeparam>
 /// <typeparam name="TValue">The dictionary value type.</typeparam>
-public class DictionaryEqualityComparer<TKey, TValue>
+public sealed class DictionaryEqualityComparer<TKey, TValue>
     : IEqualityComparer<IReadOnlyDictionary<TKey, TValue>>,
       IEqualityComparer<IDictionary<TKey, TValue>>
     where TKey : notnull
