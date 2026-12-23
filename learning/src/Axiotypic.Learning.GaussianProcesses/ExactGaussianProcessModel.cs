@@ -311,29 +311,9 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         return norm > 0 && Math.Abs(mean) <= _meanThreshold * norm;
     }
 
-    private static double ProjectionNorm(ReadOnlySpan<double> row, double squaredNorm)
-    {
-        if (double.IsNormal(squaredNorm))
-        {
-            return Math.Sqrt(squaredNorm);
-        }
-
-        // The norm itself may be representable even when its square is not.
-        var largest = Math.Abs(TensorPrimitives.MaxMagnitude(row));
-        if (largest == 0)
-        {
-            return 0;
-        }
-
-        double sum = 0;
-        foreach (var value in row)
-        {
-            var scaled = value / largest;
-            sum = Math.FusedMultiplyAdd(scaled, scaled, sum);
-        }
-
-        return largest * Math.Sqrt(sum);
-    }
+    // The norm itself may be representable even when its square is not.
+    private static double ProjectionNorm(ReadOnlySpan<double> row, double squaredNorm) =>
+        double.IsNormal(squaredNorm) ? Math.Sqrt(squaredNorm) : DenseMatrix.Norm(row);
 
     private double PosteriorCovariance(in ReadOnlyTensorSpan<double> queries, int i, int j, double prior,
         double reduction, QueryProjection?[]? projections, bool refine, double projectionBound = 0)
