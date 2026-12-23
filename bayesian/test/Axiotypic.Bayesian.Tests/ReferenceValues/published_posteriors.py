@@ -1,0 +1,91 @@
+"""Write published_posteriors.json from posteriordb with uv run --locked published_posteriors.py."""
+
+import io
+import json
+import math
+import zipfile
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+# The version to read, and the day it was read. Change both together.
+COMMIT = "91027f9cdd13b7e76283fec3f2898f59d4b83ec4"
+RETRIEVED = "2026-12-23"
+
+REPOSITORY = "https://github.com/stan-dev/posteriordb"
+RAW = f"https://raw.githubusercontent.com/stan-dev/posteriordb/{COMMIT}/posterior_database/"
+
+# Add a posterior only after tracing its data to a source that allows redistribution. README.md records each one.
+POSTERIORS = ("eight_schools-eight_schools_noncentered", "sblrc-blr")
+
+
+def read(path):
+    request = Request(RAW + path, headers={"User-Agent": "Axiotypic.Bayesian reference generator"})
+    with urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def read_json(path):
+    return json.loads(read(path))
+
+
+def read_zip(path):
+    with zipfile.ZipFile(io.BytesIO(read(path))) as archive:
+        (name,) = archive.namelist()
+        return json.loads(archive.read(name))
+
+
+def close(summary, values):
+    """Check a published average against the reference draws, to a small part of its Monte Carlo error."""
+    count = len(values)
+    average = math.fsum(values) / count
+    error = math.sqrt(math.fsum((v - average) ** 2 for v in values) / (count - 1) / count)
+    return abs(summary - average) < 0.01 * error
+
+
+def posterior_case(name):
+    info = read_json(f"posteriors/{name}.json")
+    # The posterior can point to the reference of an equivalent one.
+    reference = info["reference_posterior_name"]
+    run = read_json(f"reference_posteriors/draws/info/{reference}.info.json")
+    means = read_json(f"reference_posteriors/summary_statistics/mean_value/mean_value/{reference}.json")
+    squares = read_json(
+        f"reference_posteriors/summary_statistics/mean_squared_value/mean_squared_value/{reference}.json")
+    names = means["names"]
+    assert squares["names"] == names
+    assert sum(run["diagnostics"]["divergent_transitions"]) == 0
+
+    chains = read_zip(f"reference_posteriors/draws/draws/{reference}.json.zip")
+    for i, parameter in enumerate(names):
+        draws = [float(v) for chain in chains for v in chain[parameter]]
+        assert len(draws) == run["diagnostics"]["ndraws"]
+        assert close(means["mean_value"][i], draws), parameter
+        assert close(squares["mean_squared_value"][i], [v * v for v in draws]), parameter
+
+    return {
+        "name": name,
+        "model": f"{REPOSITORY}/blob/{COMMIT}/posterior_database/models/stan/{info['model_name']}.stan",
+        "data": read_zip(f"data/data/{info['data_name']}.json.zip"),
+        "referenceDraws": run["diagnostics"]["ndraws"],
+        "parameters": names,
+        "mean": means["mean_value"],
+        "meanError": means["mcse_mean"],
+        "meanSquare": squares["mean_squared_value"],
+        # The file of squared values gives this error the same name as the file of means does.
+        "meanSquareError": squares["mcse_mean"],
+    }
+
+
+def write(filename, cases, **metadata):
+    # Keep each vector on one line to make changes visible for each field.
+    lines = ["{"]
+    for key, value in metadata.items():
+        lines.append(f'  "{key}": {json.dumps(value)},')
+    blocks = [",\n".join(f'      "{key}": {json.dumps(value, allow_nan=False)}' for key, value in case.items())
+              for case in cases]
+    lines.append('  "cases": [\n    {\n' + "\n    },\n    {\n".join(blocks) + "\n    }\n  ]\n}")
+    Path(__file__).with_name(filename).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    write("published_posteriors.json", [posterior_case(name) for name in POSTERIORS],
+          source=REPOSITORY, commit=COMMIT, retrieved=RETRIEVED, license="BSD-3-Clause")
