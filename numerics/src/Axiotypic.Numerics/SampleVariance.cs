@@ -48,9 +48,10 @@ internal readonly struct SampleVariance
     {
         var mean = SpanPrimitives.Mean<T, double>(span);
 
-        if (!double.IsFinite(mean))
+        if (!double.IsFinite(mean) && NumericsNumberHelper.ConvertsExactlyToDouble<T>())
         {
-            // The mean of finite values is finite, so a value is missing or infinite.
+            // The mean of finite doubles is finite, so a value is missing or infinite. In another type it can also be
+            // too large for a double. SampleCenter tells the two apart.
             return new(double.NaN, 0);
         }
 

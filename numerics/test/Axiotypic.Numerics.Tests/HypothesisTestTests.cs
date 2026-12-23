@@ -249,6 +249,31 @@ public sealed class HypothesisTestTests
             TTest.TwoSample(numbers, halves), TTest.TwoSample(whole, decimals));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1_000_000)]
+    public void ValuesBeyondTheRangeOfADouble_KeepTheirStandardErrors(int unit)
+    {
+        // The mean does not fit in a double, so there is no statistic. The spread does fit.
+        var h = BigInteger.One << 1100;
+        int[] near = [0, 3 * unit, 4 * unit, 9 * unit];
+        var far = Array.ConvertAll(near, v => h + v);
+
+        var one = TTest.OneSample(far, 1.0);
+        Assert.Equal(TTest.OneSample(near, 1.0).StandardError, one.StandardError, 1e-14 * unit);
+        Assert.Equal((double.NaN, double.NaN), (one.Statistic, one.PValue));
+        Assert.Equal(double.PositiveInfinity, one.Estimate);
+
+        foreach (var equalVariances in new[] { false, true })
+        {
+            var expected = TTest.TwoSample(near, s_sample, equalVariances: equalVariances);
+            var two = TTest.TwoSample(far, s_sample, equalVariances: equalVariances);
+            Assert.Equal(expected.StandardError, two.StandardError, 1e-14 * unit);
+            Assert.Equal(expected.DegreesOfFreedom, two.DegreesOfFreedom, 1e-13);
+            Assert.Equal((double.NaN, double.NaN, double.NaN), (two.Statistic, two.PValue, two.Estimate));
+        }
+    }
+
     [Fact]
     public void MissingAndInfiniteValues_GiveNaN()
     {

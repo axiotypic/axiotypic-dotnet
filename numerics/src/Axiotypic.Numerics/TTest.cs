@@ -37,9 +37,12 @@ public static class TTest
             NumericsArgumentException.Throw("A one-sample t-test needs at least two values.");
         }
 
-        var exponent = GetExponent(GetMagnitude(sample));
+        // Values too large for a double have no magnitude here, but their standard deviation can be finite. In any
+        // other sample half of it is smaller than the largest magnitude, and so leaves the scale as it is.
+        var variance = SampleVariance.Create(sample, sample.Length - 1);
+        var exponent = GetExponent(double.MaxNumber(GetMagnitude(sample), variance.GetStandardDeviation(1)));
         var scale = double.ScaleB(1.0, -exponent);
-        var deviation = SampleVariance.Create(sample, sample.Length - 1).GetStandardDeviation(exponent);
+        var deviation = variance.GetStandardDeviation(exponent);
         var (mean, rest) = GetMean(sample, scale, deviation == 0.0);
 
         return CreateResult(

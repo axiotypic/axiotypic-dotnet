@@ -6,11 +6,32 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Fits a line to finite samples with nonzero sums of squares when rounding can hide their residuals.
-/// Each column has its own unit small enough to represent every observation as a whole number.
+/// Fits a line to finite samples whose predictor varies, when rounding can hide their residuals. Each column has its
+/// own unit small enough to represent every observation as a whole number.
 /// </summary>
 internal static class ExactLinearRegression
 {
+    /// <summary>
+    /// Gets whether every value of a finite sample can be read. A type that holds fractions is read through
+    /// <see cref="double"/>, and some of them have a wider range.
+    /// </summary>
+    internal static bool CanRead<T>(ReadOnlySpan<T> values)
+        where T : struct, INumberBase<T>
+    {
+        if (!Units<T>.IsIntegerType)
+        {
+            foreach (var item in values)
+            {
+                if (!double.IsFinite(double.CreateChecked(item)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     internal static LinearRegressionResult Fit<TX, TY>(
         ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, AlternativeHypothesis alternative, bool includeIntercept)
         where TX : struct, INumberBase<TX>
@@ -58,7 +79,8 @@ internal static class ExactLinearRegression
             Slope = slope,
             Intercept = intercept,
             HasIntercept = includeIntercept,
-            Correlation = determinant.IsZero ? xy.Sign : xy.Sign * Divide(xy * xy, xx * yy, squareRoot: true),
+            Correlation = yy.IsZero ? double.NaN
+                : determinant.IsZero ? xy.Sign : xy.Sign * Divide(xy * xy, xx * yy, squareRoot: true),
             ResidualStandardDeviation = degrees == 0 ? double.NaN
                 : Divide(determinant, n * denominator, squareRoot: true),
             SlopeStandardError = degrees == 0 ? double.NaN
@@ -116,7 +138,7 @@ internal static class ExactLinearRegression
 
         // An integer can have more digits than a double, so read it directly. An integer type cannot hold a half. This
         // needs no list of types, and the caller can bring its own.
-        private static bool IsIntegerType { get; } = T.IsInteger(T.One / (T.One + T.One));
+        public static bool IsIntegerType { get; } = T.IsInteger(T.One / (T.One + T.One));
 
         public BigInteger Count(T item)
         {
