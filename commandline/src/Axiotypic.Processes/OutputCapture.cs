@@ -13,9 +13,6 @@ internal abstract class OutputCapture<TResult>
 {
     public virtual bool IsCaptured => true;
 
-    /// <summary>Whether the reading waits for a function of the caller's.</summary>
-    public virtual bool IsCallerBusy => false;
-
     /// <summary>Ends when a function of the caller's throws, and gives the exception.</summary>
     public virtual Task<Exception> CallerFailure { get; } = new TaskCompletionSource<Exception>().Task;
 
@@ -38,9 +35,6 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
     private readonly List<ProcessOutputLine> _lines = [];
     private readonly TaskCompletionSource<Exception> _callerFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isClosed;
-    private volatile bool _isCallerBusy;
-
-    public override bool IsCallerBusy => _isCallerBusy;
 
     public override Task<Exception> CallerFailure => _callerFailure.Task;
 
@@ -55,7 +49,6 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
                 continue;
             }
 
-            _isCallerBusy = true;
             try
             {
                 var kept = command.Redact is { } redact ? new ProcessOutputLine(redact(line.Content), line.StandardError) : line;
@@ -70,11 +63,9 @@ internal sealed class LineCapture(ProcessCommand command) : OutputCapture<Proces
                 }
 
                 command.OnLine?.Invoke(kept);
-                _isCallerBusy = false;
             }
             catch (Exception exception)
             {
-                _isCallerBusy = false;
                 _callerFailure.SetResult(exception);
             }
         }

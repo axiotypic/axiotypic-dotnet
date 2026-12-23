@@ -122,6 +122,12 @@ internal sealed class RunningProgram : IDisposable
         return isKilled;
     }
 
+    /// <summary>
+    /// Whether something still has the captured output open. On Linux and macOS, only this shows a program that moved to a
+    /// session of its own and whose starter has ended. On Windows, nothing leaves the job.
+    /// </summary>
+    public bool IsOutputHeld() => _session is { } && (UnixPipe.HasWriter(Process.StandardOutput) || UnixPipe.HasWriter(Process.StandardError));
+
     public void Dispose()
     {
         if (OperatingSystem.IsWindows())

@@ -76,7 +76,7 @@ public sealed class ProcessRunner : IProcessRunner
         // The caller can also cancel while the program is being stopped for running too long.
         var isCanceled = cancellationToken.IsCancellationRequested;
         // The program can end between the limit and the lines above. What it started must be stopped all the same.
-        var isStopped = (isEnded && !limit.IsCancellationRequested) || await StopAsync(program, reading, capture, command.StopTimeout).ConfigureAwait(false);
+        var isStopped = (isEnded && !limit.IsCancellationRequested) || await StopAsync(program, reading, command.StopTimeout).ConfigureAwait(false);
 
         // Before the reading is canceled below, only a broken stream can have failed it.
         var failure = capture.CallerFailure.IsCompleted ? await capture.CallerFailure.ConfigureAwait(false) : reading.Exception?.InnerException;
@@ -112,15 +112,14 @@ public sealed class ProcessRunner : IProcessRunner
         await first.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private static async Task<bool> StopAsync<TResult>(RunningProgram program, Task reading, OutputCapture<TResult> capture, TimeSpan timeout)
-        where TResult : ProcessResult
+    private static async Task<bool> StopAsync(RunningProgram program, Task reading, TimeSpan timeout)
     {
         using var limit = new CancellationTokenSource(timeout);
         var isStopped = await program.StopAsync(limit.Token).ConfigureAwait(false);
         await reading.WaitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-        // Something that is still running holds an output that stays open, unless the caller's function is what the
-        // reading waits for.
-        return isStopped && (reading.IsCompleted || capture.IsCallerBusy);
+        // The end of the output shows that nothing holds it. A reading that goes on may be waiting only for the caller's
+        // function, so ask the system.
+        return isStopped && (reading.IsCompletedSuccessfully || !program.IsOutputHeld());
     }
 }
