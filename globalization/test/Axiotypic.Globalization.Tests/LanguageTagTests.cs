@@ -811,7 +811,7 @@ public class LanguageTagTests
     }
 
     [Theory]
-    [InlineData("de_phoneboo")] // the name that .NET gives de-u-co-phonebk on Linux, and a culture that Windows refuses
+    [InlineData("de_phoneboo")] // the name that .NET on Linux gives de-u-co-phonebk
     [InlineData("en_US")]
     [InlineData("en-x-abcdefgh-abcdefgh-abcdefgh-abcd")] // 36 characters
     public void FromCultureInfo_WhenTheNameIsNotATag_Throws(string name)
@@ -827,12 +827,18 @@ public class LanguageTagTests
 
     [Theory]
     [InlineData("en-gb", "en-GB")]
-    [InlineData("zh-hant-tw", "zh-Hant-TW")]
-    [InlineData("en-x-custom", "en")]
     [InlineData("und", "")]
-    public void GetCultureInfo_ReturnsTheCultureThatDotNetHas(string tag, string expected)
+    public void GetCultureInfo_ReturnsTheCulture(string tag, string expected)
     {
         Assert.Equal(expected, LanguageTag.FromString(tag).GetCultureInfo().Name);
+    }
+
+    [Theory]
+    [InlineData("zh-hant-tw")]
+    [InlineData("en-x-custom")]
+    public void GetCultureInfo_WhenTheNameDependsOnTheHost_ReturnsWhatDotNetHas(string tag)
+    {
+        Assert.Equal(CultureInfo.GetCultureInfo(tag), LanguageTag.FromString(tag).GetCultureInfo());
     }
 
     [Fact]

@@ -387,13 +387,14 @@ public readonly partial struct LanguageTag
     /// Gets the <see cref="CultureInfo"/> that .NET has for this tag.
     /// </summary>
     /// <remarks>
-    /// .NET ignores some subtags, so <c>en-x-custom</c> gives <c>en</c>. It also keeps each culture that this returns
-    /// until the process ends. Check a tag that comes from outside against the cultures you support before you call this, or many
-    /// different tags could use up memory.
+    /// The culture depends on the host. For example, <c>en-x-custom</c> gives <c>en</c> where .NET takes its cultures from
+    /// ICU, as it does by default, and keeps its whole name where .NET uses NLS on Windows. .NET keeps each culture that
+    /// this returns until the process ends. Check a tag that comes from outside against the cultures you support before
+    /// you call this, or many different tags could use up memory.
     /// </remarks>
     /// <exception cref="CultureNotFoundException">
-    /// The host does not have the culture. For example, Windows refuses <c>de-u-co-phonebk</c>, and .NET has only the
-    /// invariant culture in its invariant globalization mode.
+    /// The host does not have the culture. For example, Windows refuses <c>de-u-co-phonebk</c> unless .NET uses NLS, and
+    /// .NET has only the invariant culture in its invariant globalization mode.
     /// </exception>
     public CultureInfo GetCultureInfo()
     {
