@@ -36,6 +36,7 @@ internal sealed class Predictor
     internal string Name { get; }
     internal bool IsContinuous => _coding is null;
     internal bool UsesIndicators => _coding?.Kind == CodingKind.Indicators;
+    internal bool UsesDefaultCoding => _coding is { IsDefault: true };
 
     internal static Predictor Continuous<T>(string name, IReadOnlySeries<T>? series, Center center, Scale scale)
         where T : struct, INumberBase<T> =>
@@ -185,6 +186,12 @@ internal sealed class FormulaPlan
             {
                 throw new ArgumentException($"Include both main effects for '{left}:{right}'.", nameof(terms));
             }
+        }
+
+        if (Coding.FindMissingChoice(_intercept, _inputs.ConvertAll(input => (input.Name, input.UsesIndicators,
+            input.UsesDefaultCoding, _interactions.Any(pair => pair.Left == input.Name || pair.Right == input.Name)))) is { } error)
+        {
+            throw new ArgumentException(error, nameof(terms));
         }
 
         foreach (var position in productPositions)
