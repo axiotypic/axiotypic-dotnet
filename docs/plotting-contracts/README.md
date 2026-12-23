@@ -54,7 +54,7 @@ The geometry, transform and path types came with D1, in pull request
 request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
 [28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in pull
 request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
-[TBD-B1](https://github.com/axiotypic/axiotypic-dotnet/pull/TBD-B1). None of them has a stub here, and the check uses
+[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). None of them has a stub here, and the check uses
 the real libraries. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder`
 constructor, and the examples here use all three.
 
