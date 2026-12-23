@@ -299,6 +299,28 @@ public sealed class ProcessOutputTests
         Assert.Same(expected, actual);
     }
 
+    // The caller's function waits for the end of the program, which comes only once the run has seen that the other stream
+    // cannot be read.
+    [Fact]
+    public async Task A_stream_that_cannot_be_read_stops_the_program_while_the_caller_is_busy()
+    {
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var hasSeenTheEnd = false;
+        var command = new ProcessCommand(TestProgram.FullPath, ["id", "error-bytes:80", "wait"])
+        {
+            Encoding = strict,
+            OnLine = line =>
+            {
+                TestProgram.WaitUntilEnded(line.Content);
+                hasSeenTheEnd = true;
+            },
+        };
+
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => RunAsync(command));
+
+        Assert.True(hasSeenTheEnd);
+    }
+
     [Fact]
     public async Task Output_that_the_encoding_cannot_read_stops_the_program_and_ends_the_run()
     {

@@ -333,7 +333,7 @@ public sealed class ProcessEndingTests
         using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("wait"), isCaptured: true);
         var clock = new StopClock(program.Process);
 
-        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
+        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
 
         Assert.True(clock.HadEnded);
         Assert.True(isStopped);
