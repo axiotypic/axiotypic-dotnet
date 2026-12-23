@@ -421,6 +421,11 @@ This ridge model has one feature and has solved its coefficients exactly:
 | `ordinaryLeastSquares` | `coefficients`, the rounded public values. The model predicts from `weights`, `origins` and `exponents`, with one value for the intercept and then one for each feature, and from the numbers `responseOrigin` and `responseExponent`. Optional: `smallWeights`, a second part of the weights. |
 | `ridge` | `penalty` and `penalizeIntercept`, then the state below |
 
+**One target in ordinary least squares.** If the targets lie close together for their size, the fit measures them from
+the one nearest zero. `responseOrigin` × 2^`responseExponent` is then exactly that target. The model needs it to give the
+same bits. The file still says `none`, because the value serves as a fitted center. Do not share such a file if no single
+target may be known.
+
 **State of ridge.** If every feature is constant and the intercept is not penalized, ridge has only the field `mean`, and
 the file says `none`. Every other ridge file says `derived` and has these fields:
 

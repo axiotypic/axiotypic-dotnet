@@ -84,7 +84,8 @@ public sealed class FittedPipeline<TModel> : RegressionModel where TModel : IReg
 
     /// <summary>Gets what a saved file of this pipeline keeps from the training rows.</summary>
     /// <remarks>A ridge model normally gives <see cref="SavedTrainingData.Derived"/>, because it keeps sums made from
-    /// the rows, or exact results made from those sums. With few rows, these can reveal the rows.</remarks>
+    /// the rows, or exact results made from those sums. With few rows, these can reveal the rows. An ordinary least
+    /// squares model gives <see cref="SavedTrainingData.None"/>, but its file can hold one training target exactly.</remarks>
     /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
     public SavedTrainingData TrainingData => PipelineFormat.TrainingDataOf(Model);
 

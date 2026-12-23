@@ -696,10 +696,70 @@ public sealed class SavedPipelineTests
     [Fact]
     public void ASolutionTooLargeForACoefficientFails()
     {
-        // 2^1023 fits in a double. 2^1025 / 3 does too, but no quotient with a higher leading bit does.
+        // 2^1023 and 2^1025 / 3 round to a finite double. 2^1024 / 1 and 2^1026 / 3 do not.
         _ = Load<IRegressionModel>(SparseSolution(2, j => j == 0 ? 1023 : 1025).Bytes);
-        AssertWord("LimitExceeded", () => Load<IRegressionModel>(SparseSolution(2, j => j == 0 ? 1025 : 0).Bytes));
-        AssertWord("LimitExceeded", () => Load<IRegressionModel>(SparseSolution(2, j => j == 1 ? 1027 : 0).Bytes));
+        foreach (var (index, exponent) in new[] { (0, 1024), (0, 1025), (1, 1026), (1, 1027) })
+        {
+            AssertWord("LimitExceeded", () => Load<IRegressionModel>(SparseSolution(2, j => j == index ? exponent : 0).Bytes));
+        }
+
+        // The midpoint above the largest double, (2^54 - 1) 2^970, rounds to infinity. Anything below it does not.
+        var midpoint = (BigInteger.One << 54) - 1;
+        BigInteger[] denominators = [1, 3, (BigInteger.One << 200) + 1];
+        foreach (var denominator in denominators)
+        {
+            foreach (var sign in new[] { -1, 1 })
+            {
+                var bound = sign * midpoint * denominator;
+                AssertWord("LimitExceeded", () => Load<IRegressionModel>(File(bound, 970, denominator)));
+
+                // One unit less, and a smaller unit.
+                var below = (bound << 60) - sign;
+                Assert.Equal(sign * double.MaxValue, Load<RidgeRegressionModel>(File(below, 910, denominator)).Predict(Matrix(1, 0))[0]);
+                var above = (bound << 60) + sign;
+                AssertWord("LimitExceeded", () => Load<IRegressionModel>(File(above, 910, denominator)));
+            }
+        }
+
+        static byte[] File(BigInteger numerator, int exponent, BigInteger denominator) => SaveSolution(
+        [
+            (ExactProductSum.FromFixedPoint(numerator, -exponent), ExactProductSum.FromFixedPoint(denominator, 0)),
+            (default, ExactProductSum.FromFixedPoint(1, 0)),
+        ]);
+    }
+
+    [Fact]
+    public void ExactPredictionsShareOneWorkspace()
+    {
+        // Every slope is zero, so each row needs the exact sum but has no term to add.
+        const int features = 3000;
+        const int rows = 128;
+        var x = new double[2 * features];
+        x.AsSpan(0, features).Fill(-1);
+        x.AsSpan(features).Fill(1);
+        var model = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(1))
+            .Fit(Tensor.Create(x, [2, features]), [0, 0], cancellationToken: Token);
+        var query = new double[rows * features];
+        query.AsSpan().Fill(1);
+        var queries = Tensor.Create(query, [rows, features]);
+        var predictions = new double[rows];
+        model.Model.PredictInto(queries, predictions);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        model.Model.PredictInto(queries, predictions);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.All(predictions, value => Assert.Equal(0, value));
+        Assert.InRange(allocated, 0, 1_000_000); // One workspace for each row took 17 MB.
+    }
+
+    [Fact]
+    public void AnUnknownStepAfterTheOthersIsNamed()
+    {
+        var (manifest, arrays) = Parts(Save(SmallRidge()));
+        var steps = manifest["content"]!["steps"]!.AsArray();
+        steps.Add(new JsonObject { ["kind"] = "mean" });
+        AssertWord("UnsupportedContent", () => Load<IRegressionModel>(Raw(manifest.ToJsonString(), [.. arrays.Values])));
+        steps.Add(new JsonObject { ["kind"] = "lasso" });
+        AssertWord("UnknownStep", () => Load<IRegressionModel>(Raw(manifest.ToJsonString(), [.. arrays.Values])));
     }
 
     // Coefficient j has the exact value 2^exponent / (2j + 1).
@@ -713,9 +773,14 @@ public sealed class SavedPipelineTests
             solution[j] = (ExactProductSum.FromFixedPoint(1, -exponent(j)), ExactProductSum.FromFixedPoint(denominators[j], 0));
         }
 
-        var snapshot = new RidgeCoefficients.Snapshot(new double[features + 1], FastPath: false, InterceptResolved: false,
+        return (SaveSolution(solution), denominators);
+    }
+
+    private static byte[] SaveSolution((ExactProductSum Numerator, ExactProductSum Denominator)[] solution)
+    {
+        var snapshot = new RidgeCoefficients.Snapshot(new double[solution.Length], FastPath: false, InterceptResolved: false,
             solution, Statistics: null);
-        return (Save(WithoutScaling(new RidgeRegressionModel(new RidgeCoefficients(snapshot), 1, true))), denominators);
+        return Save(WithoutScaling(new RidgeRegressionModel(new RidgeCoefficients(snapshot), 1, true)));
     }
 
     private static void CheckRidge(FittedPipeline<RidgeRegressionModel> pipeline, Tensor<double> queries)

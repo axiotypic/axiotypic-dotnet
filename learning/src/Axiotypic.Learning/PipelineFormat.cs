@@ -87,9 +87,10 @@ internal static class PipelineFormat
 
         var steps = content.Required("steps");
         var count = steps.Count();
-        for (var i = 0; i < count; i++)
+        var position = 0;
+        foreach (var step in steps.Value.EnumerateArray())
         {
-            CheckKind(steps.At(i));
+            CheckKind(steps.At(step, position++));
         }
 
         if (count != 2 || KindOf(steps.At(0)) != StandardizerKind || KindOf(steps.At(1)) == StandardizerKind)

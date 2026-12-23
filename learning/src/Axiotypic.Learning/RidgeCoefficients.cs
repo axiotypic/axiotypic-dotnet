@@ -180,10 +180,11 @@ internal sealed class RidgeCoefficients
         {
             var row = workspace.AsSpan(0, columns);
             row[0] = 1;
+            ExactWorkspace? exact = null;
             for (var i = 0; i < destination.Length; i++)
             {
                 DenseData.CopyRow(features, i, row[1..]);
-                destination[i] = PredictExpanded(row);
+                destination[i] = PredictExpanded(row, ref exact);
             }
         }
         finally
@@ -192,7 +193,7 @@ internal sealed class RidgeCoefficients
         }
     }
 
-    private double PredictExpanded(ReadOnlySpan<double> row)
+    private double PredictExpanded(ReadOnlySpan<double> row, ref ExactWorkspace? workspace)
     {
         if (_fast is not null && _fast.TryDotFast(row, 1, out var result))
         {
@@ -208,18 +209,19 @@ internal sealed class RidgeCoefficients
 
         // A query can be the first place two estimates cancel. Recompute
         // from the exact statistics before forming the dot product.
-        return (_retry?.Value ?? this).PredictRefined(row);
+        return (_retry?.Value ?? this).PredictRefined(row, ref workspace);
     }
 
-    private double PredictRefined(ReadOnlySpan<double> row)
+    private double PredictRefined(ReadOnlySpan<double> row, ref ExactWorkspace? workspace)
     {
         if (_exactRetry is { Pending: null })
         {
-            return _exactRetry.Value.PredictRefined(row);
+            return _exactRetry.Value.PredictRefined(row, ref workspace);
         }
 
         // A slope can round to zero or opposing products can erase the intercept.
-        var (sum, divisor) = ExactTotal(row);
+        workspace ??= new ExactWorkspace(row.Length);
+        var (sum, divisor) = ExactTotal(row, workspace);
         var divisorSum = ExactProductSum.FromFixedPoint(divisor, 0);
         if (_exactRetry is null)
         {
@@ -227,16 +229,15 @@ internal sealed class RidgeCoefficients
         }
 
         return RidgeNormalEquations.TryRoundPrediction(sum, divisorSum, out var result)
-            ? result : _exactRetry.Value.PredictRefined(row);
+            ? result : _exactRetry.Value.PredictRefined(row, ref workspace);
     }
 
     // Adding one term after another would shift and copy a long sum for every term if the exponents lie far apart. Order
     // the terms by size and add neighbors in pairs instead. Terms that lie far apart then meet only in the last steps.
     // The total is exact, so the order cannot change it.
-    private (ExactProductSum Sum, BigInteger Divisor) ExactTotal(ReadOnlySpan<double> row)
+    private (ExactProductSum Sum, BigInteger Divisor) ExactTotal(ReadOnlySpan<double> row, ExactWorkspace workspace)
     {
-        var terms = new (ExactProductSum Sum, BigInteger Divisor)[row.Length];
-        var sizes = new int[row.Length];
+        var (terms, sizes) = (workspace.Terms, workspace.Sizes);
         var count = 0;
         for (var j = 0; j < row.Length; j++)
         {
@@ -275,6 +276,13 @@ internal sealed class RidgeCoefficients
         }
 
         return terms[0];
+    }
+
+    // One call to Predict makes at most one of these, on the first row that needs it.
+    private sealed class ExactWorkspace(int width)
+    {
+        internal (ExactProductSum Sum, BigInteger Divisor)[] Terms { get; } = new (ExactProductSum, BigInteger)[width];
+        internal int[] Sizes { get; } = new int[width];
     }
 
     // Concurrent queries share each solve. Only a solve that has not finished keeps the statistics.

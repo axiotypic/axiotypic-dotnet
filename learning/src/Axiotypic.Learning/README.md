@@ -146,6 +146,8 @@ your own.
 
 **Privacy.** `model.TrainingData` says what the file keeps from the training rows. It is `None` for ordinary least squares
 and the mean. That does not make a file anonymous, because the means, scales and coefficients come from the rows.
+An ordinary least squares file can also hold one training target exactly. If the targets lie close together for their size,
+the model measures them from the one nearest zero, and it needs that value to predict.
 It is `Derived` for ridge. The file then also holds the number of rows and exact sums made from the standardized
 columns and the targets, or exact results made from those sums. With few rows, these can reveal the rows. The one
 exception is a ridge fit in which every feature is constant and the intercept is not penalized. It keeps only the mean,

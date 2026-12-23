@@ -25,10 +25,11 @@ internal static class RidgeFormat
     // A shift is an int. No fit has enough features to reach this.
     private const int LargestSolutionBits = 1 << 30;
 
-    // A fit fails unless every quotient rounds to a finite double, so each one is below 2^1024. The leading bits of its
-    // two parts then differ by at most this. There is no such bound for small quotients: a valid system can have the
-    // solution 1, 2^-k, 2^-2k and so on for any number of features.
-    private const int LargestQuotientExponent = 1024;
+    // A fit fails unless every quotient rounds to a finite double. The first value that rounds to infinity is
+    // (2^54 - 1) 2^970, halfway between the largest double and 2^1024. There is no such bound for small quotients: a
+    // valid system can have the solution 1, 2^-k, 2^-2k and so on for any number of features.
+    private const long OverflowSignificand = (1L << 54) - 1;
+    private const int OverflowExponent = 970;
 
     public static void Write(StepWriter writer, RidgeRegressionModel model)
     {
@@ -144,11 +145,12 @@ internal static class RidgeFormat
             throw field.Required("denominators").Invalid("positive odd integers");
         }
 
+        var bounds = Array.ConvertAll(denominators, value => value * OverflowSignificand);
         var solution = new (ExactProductSum, ExactProductSum)[count];
         for (var i = 0; i < count; i++)
         {
             var (numerator, denominator) = (numerators[i], ExactProductSum.FromFixedPoint(denominators[positions[i]], 0));
-            if (numerator.Sign != 0 && numerator.MagnitudeExponent - denominator.MagnitudeExponent > LargestQuotientExponent)
+            if (Overflows(numerator, denominator, bounds[positions[i]]))
             {
                 throw SavedFileError.Load(SavedFileError.LimitExceeded, $"A quotient at {field.Path} is too large.");
             }
@@ -157,6 +159,22 @@ internal static class RidgeFormat
         }
 
         return solution;
+    }
+
+    // Compare n 2^e with b 2^970, where b is (2^54 - 1) d. Shift only b, which gives it about the length of n, so
+    // that many coefficients can share a long denominator at little cost. A right shift drops a nonzero part of the odd b.
+    private static bool Overflows(ExactProductSum numerator, ExactProductSum denominator, BigInteger bound)
+    {
+        var difference = numerator.Sign == 0 ? int.MinValue : numerator.MagnitudeExponent - denominator.MagnitudeExponent;
+        if (difference is < 1023 or > 1024)
+        {
+            return difference > 1024;
+        }
+
+        var (odd, exponent) = numerator.GetOddPart();
+        odd = BigInteger.Abs(odd);
+        var shift = exponent - OverflowExponent;
+        return shift > 0 ? odd > bound >> shift : odd >= bound << -shift;
     }
 
     // One list holds Σy, then Σx and the centered cross product with y for each group, then the products of the columns
