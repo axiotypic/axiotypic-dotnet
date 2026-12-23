@@ -27,11 +27,12 @@ computation expression.
 
 ## What exists and what remains
 
-Everything in the middle column runs from source. No project below has a package yet.
+Everything in the middle column runs from source. Releases after 0.20.0 include Modeling and Regression as packages.
+Bayesian and its F# companion have no package yet.
 
 | Project | Available | Remaining |
 | --- | --- | --- |
-| [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | Saved schemas |
+| [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, [saved schemas](../numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema), coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | None |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, and pairs bootstrap intervals | Estimable subsets of aliased designs and saved fits |
 | [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal and half-normal priors, [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors and likelihoods, approximate curves, saved draws and the [NetMC migration](#netmc-migration) |
 | [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |

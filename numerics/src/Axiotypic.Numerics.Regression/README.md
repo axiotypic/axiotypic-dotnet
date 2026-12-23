@@ -2,7 +2,12 @@
 
 Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
 [specification](../Axiotypic.Modeling/README.md), [QR solver](../../Least-squares.md)
-and [SVD](../../Linear-algebra.md). Packaging remains disabled.
+and [SVD](../../Linear-algebra.md).
+
+Releases after 0.20.0 include this package.
+
+A fit cannot be saved yet. To use one in a later run, keep the training data and fit the model again. You can
+[save its design schema](../Axiotypic.Modeling/README.md#save-and-load-a-schema), which gives new rows the same columns.
 
 `GeneralizedLinearModel.Fit(spec)` returns a `RegressionFit` with status, rank, coefficients,
 covariance, fitted means, residuals, likelihood, deviance, predictions, contrasts and Wald tests.
