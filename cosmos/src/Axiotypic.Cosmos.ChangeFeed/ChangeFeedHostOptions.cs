@@ -50,7 +50,8 @@ public sealed class ChangeFeedHostOptions
     /// The Cosmos SDK starts the id of each lease with it, so it identifies the processor's position in
     /// the feed. A processor with a new name starts again from its start position. Processors with
     /// different names can share a lease container. The name also appears in quarantine records and as a
-    /// metric tag.
+    /// metric tag. It cannot contain <c>/</c>, <c>\</c>, <c>?</c>, <c>#</c>, <c>%</c> or
+    /// <c>'</c>.
     /// </remarks>
     public string ProcessorName { get; set; } = string.Empty;
 
@@ -115,7 +116,7 @@ public sealed class ChangeFeedHostOptions
 
     /// <summary>
     /// Gets or sets the container that holds the quarantine records. It must already exist, with the
-    /// partition key path <c>/partition</c>, and cannot be the source container. A processor with an
+    /// partition key path <c>/partition</c>, and cannot be the source or lease container. A processor with an
     /// <see cref="IChangeFeedQuarantineStore"/> of its own does not use it.
     /// </summary>
     public string QuarantineContainerName { get; set; } = string.Empty;

@@ -151,7 +151,7 @@ the processor name. The processor then needs no quarantine container.
 ## Leases, names and start positions
 
 - **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed.
-  A processor with a new name starts again.
+  A processor with a new name starts again. The name cannot contain `/`, `\`, `?`, `#`, `%` or `'`.
 - **Endpoint.** The lease ID also contains the host name of the client's endpoint. Use the account's
   global endpoint, and choose a region with `ApplicationRegion` or `ApplicationPreferredRegions`.
 - **Instance name.** Instances with the same processor name share the work, and each needs an
