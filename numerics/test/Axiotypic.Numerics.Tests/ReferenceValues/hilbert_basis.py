@@ -44,7 +44,8 @@ def check_definitions():
     for omega in map(mpf, (0, 1, 4)):
         # The kernel is even, and it is below 1e-90 beyond 21 length scales.
         ends = [k * scale for k in range(22)]
-        close(2 * quad(lambda d, w=omega: kernel(d, scale, variance) * cos(w * d), ends), density(omega, scale, variance))
+        half = quad(lambda d, w=omega: kernel(d, scale, variance) * cos(w * d), ends)
+        close(2 * half, density(omega, scale, variance))
     for j in range(1, 6):
         lower, upper = center - half_width, center + half_width
         close(function(j, lower, center, half_width), 0)

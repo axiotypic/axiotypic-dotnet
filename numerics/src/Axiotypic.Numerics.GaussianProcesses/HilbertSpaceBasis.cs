@@ -34,8 +34,10 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 /// length scale is unknown, choose the half-width for the longest plausible value and the count for the shortest.
 /// </para>
 /// <para>
-/// Riutort-Mayol, Bürkner, Andersen, Solin and Vehtari (2023), Practical Hilbert space approximate Bayesian
-/// Gaussian processes for probabilistic programming, Statistics and Computing 33:17, arXiv:2004.11408.
+/// The functions and weights follow Riutort-Mayol, Bürkner, Andersen, Solin and Vehtari (2023), Practical Hilbert space approximate Bayesian
+/// Gaussian processes for probabilistic programming, Statistics and Computing 33:17, arXiv:2004.11408. The error
+/// bound adds two terms: the integral of the density above the last frequency, and the copies of the kernel reflected
+/// in the ends that the Poisson summation formula gives for an unlimited count.
 /// </para>
 /// </remarks>
 public sealed class HilbertSpaceBasis
