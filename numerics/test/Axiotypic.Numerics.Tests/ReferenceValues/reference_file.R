@@ -17,11 +17,26 @@ use_locked_packages <- function() {
            ". Restore the library as README.md describes.")
     }
   }
+  # A package can fall back to another method with only a warning. A user's profile can also change the contrasts.
+  options(warn = 2, contrasts = c("contr.treatment", "contr.poly"))
+}
+
+# Stop if a script or a user's profile loaded a package that renv.lock does not have in that version. renv itself can
+# differ, because it runs before it loads the library.
+check_loaded_packages <- function() {
+  locked <- vapply(renv::lockfile_read()$Packages, function(package) package$Version, "")
+  loaded <- setdiff(loadedNamespaces(), c(rownames(installed.packages(priority = "base")), "renv"))
+  versions <- vapply(loaded, getNamespaceVersion, "")
+  wrong <- !(loaded %in% names(locked)) | versions != locked[loaded]
+  if (any(wrong)) {
+    stop("renv.lock does not have these loaded packages: ", toString(paste(loaded, versions)[wrong]), ".")
+  }
 }
 
 # Write each number with the fewest digits, from 15 to 17, that give the same double.
 number_text <- function(values) {
-  stopifnot(is.finite(values))
+  # A result that R does not return is NULL, which has no values.
+  stopifnot(length(values) > 0, is.finite(values))
   text <- sprintf("%.15g", values)
   for (format in c("%.16g", "%.17g")) {
     changed <- jsonlite::fromJSON(paste0("[", toString(text), "]")) != values
@@ -30,8 +45,8 @@ number_text <- function(values) {
   text
 }
 
-# A named list is an object and a matrix is a list of its rows. One number or string is a scalar unless I() marks it as a
-# list. Only the top level and the cases have a line for each field, which keeps each vector on one line.
+# A named list is an object and a matrix is a list of its rows. One number or string is a scalar unless I() marks it as
+# a list. Only the top level and the cases have a line for each field, which keeps each vector on one line.
 json_text <- function(value, indent = NULL) {
   if (is.matrix(value)) {
     rows <- apply(value, 1, function(row) json_text(I(unname(row))))
@@ -58,26 +73,47 @@ json_text <- function(value, indent = NULL) {
   if (length(text) == 1 && !inherits(value, "AsIs")) text else paste0("[", toString(text), "]")
 }
 
-# List each number or string in a document under its path. A case has its name in its path.
+# List each value in a document under its path, and each object and list too. A case has its name in its path.
 flatten <- function(value, path = "") {
-  if (!is.list(value)) {
+  if (!is.list(value) || length(value) == 0) {
     return(setNames(list(value), path))
   }
   keys <- names(value)
   if (is.null(keys)) {
     keys <- vapply(seq_along(value), function(i) {
-      if (is.list(value[[i]]) && !is.null(value[[i]]$name)) value[[i]]$name else as.character(i - 1)
+      name <- if (is.list(value[[i]])) value[[i]][["name"]]
+      if (is.character(name)) name else as.character(i - 1)
     }, "")
   }
-  do.call(c, unname(Map(function(item, key) flatten(item, if (path == "") key else paste0(path, ".", key)),
-                        value, keys)))
+  children <- do.call(c, unname(Map(function(item, key) flatten(item, if (path == "") key else paste0(path, ".", key)),
+                                    value, keys)))
+  kind <- as.name(if (is.null(names(value))) "a list" else "an object")
+  if (path == "") children else c(setNames(list(kind), path), children)
 }
 
-# Describe each value that differs by more than its tolerance, and each path that the file has more than once.
+describe <- function(value) {
+  if (is.null(value)) {
+    "null"
+  } else if (is.list(value)) {
+    "an empty list or object"
+  } else if (is.character(value)) {
+    dQuote(value, FALSE)
+  } else {
+    format(value)
+  }
+}
+
+# Describe each value that differs by more than its tolerance, and each path that is missing, extra or repeated.
 differences <- function(saved, computed, tolerance) {
   saved <- flatten(saved)
   computed <- flatten(computed)
   found <- lapply(union(names(saved), names(computed)), function(path) {
+    if (!path %in% names(saved)) {
+      return(sprintf("%s: the file does not have this", path))
+    }
+    if (!path %in% names(computed)) {
+      return(sprintf("%s: only the file has this", path))
+    }
     old <- saved[[path]]
     new <- computed[[path]]
     if (is.numeric(old) && is.numeric(new)) {
@@ -87,7 +123,7 @@ differences <- function(saved, computed, tolerance) {
       return(sprintf("%s: the file has %.17g, this run gives %.17g, difference %.1e", path, old, new, new - old))
     }
     if (!identical(old, new)) {
-      sprintf("%s: the file has %s, this run gives %s", path, format(old), format(new))
+      sprintf("%s: the file has %s, this run gives %s", path, describe(old), describe(new))
     }
   })
   repeated <- unique(names(saved)[duplicated(names(saved))])
@@ -101,6 +137,10 @@ save_or_check <- function(filename, cases, packages, tolerance) {
   if (!all(arguments == "--check")) {
     stop("The only option is --check.")
   }
+  # Rscript takes an option before the name of the script as its own.
+  if ("--check" %in% setdiff(commandArgs(), arguments)) {
+    stop("Put --check after the name of the script.")
+  }
   repeated <- anyDuplicated(vapply(cases, function(case) case$name, ""))
   if (repeated > 0) {
     stop("Two cases have the name ", cases[[repeated]]$name, ".")
@@ -108,6 +148,7 @@ save_or_check <- function(filename, cases, packages, tolerance) {
   versions <- c(list(R = as.character(getRversion())),
                 sapply(packages, packageDescription, fields = "Version", simplify = FALSE))
   text <- json_text(list(versions = versions, cases = cases), "")
+  check_loaded_packages()
   if (length(arguments) == 0) {
     file <- file(filename, "wb")
     on.exit(close(file))

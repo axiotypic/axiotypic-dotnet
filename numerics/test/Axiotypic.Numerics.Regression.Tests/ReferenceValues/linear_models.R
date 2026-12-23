@@ -3,7 +3,11 @@
 source("../../Axiotypic.Numerics.Tests/ReferenceValues/reference_file.R")
 use_locked_packages()
 
+# glm takes the covariance, the leverage and the score test from the weights before its last step. Each case therefore
+# fits its models again from their final coefficients. It makes the smaller model first, or update() would copy the
+# start values of the larger model to it.
 precise <- glm.control(epsilon = 1e-13)
+
 estimates <- function(fit) {
   list(
     coefficients = coef(fit),
@@ -33,6 +37,8 @@ binomial_case <- function() {
   group <- gl(3, 3, labels = c("A", "B", "C"))
   large <- glm(cbind(hits, 10 - hits) ~ age * group, family = binomial(), control = precise)
   small <- update(large, . ~ . - age:group)
+  large <- update(large, start = coef(large))
+  small <- update(small, start = coef(small))
   c(
     list(name = "binomial"),
     estimates(large),
@@ -54,6 +60,8 @@ poisson_case <- function() {
   time <- c(1, 2, 1, 1, 1, 2, 2, 1)
   large <- glm(y ~ x + g + offset(log(time)), family = poisson(), control = precise)
   small <- update(large, . ~ . - g)
+  large <- update(large, start = coef(large))
+  small <- update(small, start = coef(small))
   c(
     list(name = "poisson"),
     estimates(large),

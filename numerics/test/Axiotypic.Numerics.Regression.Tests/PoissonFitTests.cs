@@ -45,7 +45,10 @@ public sealed class PoissonFitTests
         var wald = fit.WaldTest(Contrast.ForTerm(term).EqualTo());
         Assert.Equal(1, score.DegreesOfFreedom);
         reference.Check("score.statistic", score.Statistic, 5e-10);
+        reference.Check("score.pValue", score.PValue, 5e-11);
         reference.Check("likelihoodRatio.statistic", lr.Statistic, 5e-11);
+        reference.Check("likelihoodRatio.pValue", lr.PValue, 5e-12);
+        reference.Check("wald.statistic", wald.Statistic, 5e-10);
         reference.Check("wald.pValue", wald.PValue, 5e-9);
         Assert.Equal(fit.GetCoefficientTest(2).PValue, wald.PValue, 11);
         Assert.True(lr.PValue < score.PValue && score.PValue < wald.PValue);

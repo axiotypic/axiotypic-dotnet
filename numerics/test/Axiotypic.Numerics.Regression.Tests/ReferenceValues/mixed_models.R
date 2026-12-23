@@ -17,8 +17,16 @@ hits <- round(20 * plogis(eta - 0.3))
 events <- round(exp(eta + 1.2))
 keep <- i %% 7 != 0 & (x != 2 | g %% 3 != 0)
 
-linear <- lmerControl(optimizer = "bobyqa", optCtrl = list(rhoend = 1e-10))
-counts <- glmerControl(optimizer = "bobyqa", tolPwrss = 1e-13, calc.derivs = FALSE, optCtrl = list(rhoend = 1e-10))
+# bobyqa compares likelihoods, which rounding makes flat near the maximum. It stops within about 1e-7 of the best
+# parameters, at a point that depends on the platform. One Newton step then finds where the slope is zero.
+polished <- function(fn, par, lower, upper, control) {
+  par <- minqa::bobyqa(par, fn, lower, upper, control)$par
+  par <- par - solve(numDeriv::hessian(fn, par), numDeriv::grad(fn, par, method.args = list(d = 0.01)))
+  stopifnot(par > lower)
+  list(par = par, fval = fn(par), conv = 0, message = "")
+}
+linear <- lmerControl(optimizer = polished, optCtrl = list(rhoend = 1e-10))
+counts <- glmerControl(optimizer = polished, tolPwrss = 1e-13, calc.derivs = FALSE, optCtrl = list(rhoend = 1e-10))
 
 fit_case <- function(name, fit) {
   list(
@@ -104,10 +112,9 @@ inference <- list(
   crossed_case
 )
 
-# The likelihood of the count models is so flat at its maximum that the search stops within about 1e-7 of the best
-# estimates, at a point that depends on the platform. Every tolerance in the .NET tests is at least ten times larger.
+# Rounding moves the Satterthwaite degrees of freedom most. Every tolerance in the .NET tests is at least ten
+# times larger.
 save_or_check("mixed_models.json", c(fits, inference), packages = c("lme4", "lmerTest", "pbkrtest"),
               tolerance = function(path) {
-                count_estimate <- grepl("^cases[.](binomial|poisson)[.]", path) && !endsWith(path, "logLikelihood")
-                if (count_estimate) 1e-6 else 5e-10
+                if (grepl("^cases[.]satterthwaite.*[dD]egreesOfFreedom$", path)) 5e-7 else 5e-10
               })
