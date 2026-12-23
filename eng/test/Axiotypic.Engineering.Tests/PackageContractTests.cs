@@ -46,6 +46,8 @@ public sealed class PackageContractTests : IDisposable
     [InlineData("\"v1.0.0\"", "\"1.0.0\"", "The baseline of widgets, '1.0.0', is not a release tag.")]
     [InlineData("\"files\": { \"Axiotypic.Widgets\"", "\"files\": { \"Axiotypic.Widget\"", "files names packages with no contract: Axiotypic.Widget.")]
     [InlineData("\"consumer\": \"Labels.Tests\"", "\"consumer\": \"Label.Tests\"", "failingBuilds names no consumer Label.Tests.")]
+    [InlineData("\"trimmedConsumers\": [\"Labels.Tests\"]", "\"trimmedConsumers\": [\"Label.Tests\"]", "trimmedConsumers names no consumer Label.Tests.")]
+    [InlineData("\"trimmedConsumers\": ", "\"trimmedConsumer\": ", "widgets/eng/PackageContract.jsonc is not valid.")]
     [InlineData("\"property\": \"CheckCountType\"", "\"property\": \"\"", "Each of the failingBuilds of widgets must set property and error.")]
     [InlineData("\"error CS1503:.*'string' to 'int'\"", "\" \"", "Each of the failingBuilds of widgets must set property and error.")]
     [InlineData("[\"Axiotypic.Widgets\", \"Axiotypic.Widgets.Drafts\"]", "[]", "releaseOrder of widgets must name a package.")]

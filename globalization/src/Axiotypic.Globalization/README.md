@@ -83,8 +83,9 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
   currency, use `IsZero`, `IsPositive` and `IsNegative`.
 - **Minor units.** Many payment services count in cents. `Money.FromMinorUnits(1250, CurrencyCode.UsDollar)` is 12.50 US
   dollars, and `ToMinorUnits` turns it back into 1250. ISO 4217 gives the size of the unit, and the yen has no smaller
-  one, so 1250 units of yen are 1250 yen. If a service uses another size, pass the number of decimals. `ToMinorUnits`
-  throws if the amount has more decimals than the unit, so round it first.
+  one, so 1250 units of yen are 1250 yen. If a service uses another size, or ISO 4217 gives the currency no minor unit,
+  as for gold and `XXX`, pass the number of decimals. `ToMinorUnits` throws if the amount has more decimals than the
+  unit, so round it first.
 - **Splitting.** `Split` and `SplitByRatio` give shares in whole minor units that add up to the amount. `Split(3)` turns
   100 US dollars into 33.34, 33.33 and 33.33. `SplitByRatio(70, 30)` cuts each share to whole cents, then gives the cents
   left over to the shares that lost most, the earlier one first if two lost the same. To share a discount between the
@@ -95,10 +96,16 @@ Console.WriteLine(JsonSerializer.Serialize(price));                // {"amount":
   of them take midpoints away from zero, so 2.5 becomes 3, unless you name another mode. `Math.Round` gives 2.
 - **Text.** The default format and `C` round to the minor unit, or to two decimals if the currency has none. To store or
   exchange an amount as text, use `G` with the invariant culture, which keeps every digit. `N`, `F` and custom formats
-  also work.
+  are for display, and `Money.Parse` cannot always read them back.
 - **Parsing.** `Money.Parse` needs a currency code before the number. It accepts thousands separators only where the
-  culture writes them, so with the invariant culture it reads `EUR 1,250` as 1250 euros and refuses `EUR 12,50`. Text
-  such as `KWD 1,234` can mean either 1234 or 1.234, so give the culture that it was written in.
+  culture writes them, so with the invariant culture it reads `EUR 1,250` as 1250 euros and refuses `EUR 12,50`. A
+  number with separators cannot start with a zero, so it refuses `EUR 0,125` too. Text such as `KWD 1,234` can mean
+  either 1234 or 1.234, so give a culture that writes numbers in the same way. A minus sign goes before the number.
+  `USD 5-` and `USD (5)` are refused in every culture, because `EUR 5,-` is a usual way to write a whole price.
+- **Separators.** `Money` uses the separators that a culture has for numbers, in every format and when it parses. A few
+  cultures have others for currency. In `en-NL`, .NET writes 1250 euros as `€1,250`, but `Money` reads `EUR 1,250` as
+  1.25 euros. To read such text, copy the culture's `NumberFormatInfo` and set its number separators to its currency
+  ones.
 - **JSON.** The amount is a string, so that a reader that parses numbers as `double` cannot lose precision. To write
   `"GBP 12.345"` instead, put `JsonStringMoneyConverter` from `Axiotypic.Globalization.Text.Json` on the property. Both
   converters read both forms. They refuse thousands separators, and text far longer than any they write. The limit is

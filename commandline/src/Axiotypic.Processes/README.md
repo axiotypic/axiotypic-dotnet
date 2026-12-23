@@ -175,9 +175,11 @@ system for each one that it kills.
 
 What the run can reach depends on the system:
 
-- **Windows.** The program joins a job before it runs, and so does everything that it starts. Windows can refuse this if
-  your own program is in a job with limits on the user interface. The run then stops only the process tree. It always
-  reports that something may still be running, because it cannot tell.
+- **Windows.** The program joins a job before it runs, and so does everything that it starts. Windows closes a program's
+  files a little after it kills the program. A stopped run waits for that too, so none of these programs has a file open
+  once the run returns, unless `IsStopIncomplete` is `true`. Windows can refuse the job if your own program is in a job
+  with limits on the user interface. The run then stops only the process tree. It always reports that something may still
+  be running, because it cannot tell.
 - **Linux and macOS.** A program whose output is captured gets a session of its own. The run stops that session and the
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
   daemon does. It reports such a program only if the program still holds the output open. In the terminal there is no

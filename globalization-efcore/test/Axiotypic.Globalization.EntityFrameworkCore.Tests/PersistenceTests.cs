@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Axiotypic.Globalization.EntityFrameworkCore.Tests;
@@ -40,21 +41,57 @@ public sealed class PersistenceTests
         _ = Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 
-    [Fact]
-    public void Zero_and_missing_money_round_trip()
+    [Theory]
+    [InlineData("EUR")]
+    [InlineData("XXX")]
+    public void Zero_and_missing_money_round_trip(string currency)
     {
+        var zero = Money.Zero(CurrencyCode.ParseInvariant(currency));
+
         using var context = new PriceContext();
         context.Database.OpenConnection();
         context.Database.EnsureCreated();
 
-        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = Money.Zero(CurrencyCode.Euro) });
+        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = zero });
         context.SaveChanges();
         context.ChangeTracker.Clear();
 
         var read = context.Set<Price>().Single(price => price.Discount == null);
 
-        Assert.Equal(Money.Zero(CurrencyCode.Euro), read.Amount);
+        Assert.Equal(zero, read.Amount);
         Assert.Null(read.Discount);
+    }
+
+    [Fact]
+    public void Money_that_the_change_tracker_gave_no_currency_is_not_written_as_zero()
+    {
+        using var context = new PriceContext();
+        var price = new Price();
+
+        // This sets the field, not the property, so the constructor of Money cannot refuse it.
+        context.Entry(price).ComplexProperty(p => p.Amount).Property(m => m.Amount).CurrentValue = 5m;
+
+        Assert.Equal(5m, price.Amount.Amount);
+        Assert.False(price.Amount.IsDefault);
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(price.Amount));
+    }
+
+    [Fact]
+    public void A_row_that_has_an_amount_but_no_currency_cannot_be_read()
+    {
+        using var context = new PriceContext();
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+
+        var euros = Money.Euro(9m);
+        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = euros });
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        // The row has no discount, so this gives it an amount and leaves its currency null.
+        _ = context.Set<Price>().ExecuteUpdate(set => set.SetProperty(price => price.Discount!.Value.Amount, 5m));
+
+        _ = Assert.Throws<ArgumentException>("currencyCode", () => context.Set<Price>().ToList());
     }
 
     private sealed class Price

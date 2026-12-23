@@ -1,6 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Reflection;
+using System.Text.Json;
+using Axiotypic.Globalization.Text.Json;
+
 namespace Axiotypic.Globalization.Tests;
 
 public class MoneyTests
@@ -44,6 +48,11 @@ public class MoneyTests
         _ = Assert.Throws<ArgumentException>("currencyCode", () => new Money(5m, default));
         _ = Assert.Throws<ArgumentException>("currencyCode", () => new Money(5m, default, 2));
         _ = Assert.Throws<ArgumentException>("currencyCode", () => new Money(-5m, default, 2, MidpointRounding.ToEven));
+        _ = Assert.Throws<ArgumentException>("currencyCode", () => new Money(0.004m, default, 2)); // rounds to zero
+        _ = Assert.Throws<ArgumentException>("currencyCode", () => new Money(-0.4m, default, 0));
+        _ = Assert.Throws<ArgumentException>(
+            "currencyCode",
+            () => new Money(0.005m, default, 2, MidpointRounding.ToEven));
         _ = Assert.Throws<ArgumentException>("currencyCode", () => Money.FromMinorUnits(5, default, 2));
     }
 
@@ -166,12 +175,15 @@ public class MoneyTests
     {
         int[] pounds = [10, 20, 30];
 
-        Assert.Equal(Money.BritishPound(60m), pounds.Sum(value => Money.BritishPound(value), CurrencyCode.BritishPound));
+        Assert.Equal(
+            Money.BritishPound(60m),
+            pounds.Sum(value => Money.BritishPound(value), CurrencyCode.BritishPound));
         Assert.Equal(
             Money.BritishPound(0m),
             Array.Empty<int>().Sum(value => Money.BritishPound(value), CurrencyCode.BritishPound));
-        _ = Assert.Throws<CurrencyMismatchException>(
-            () => pounds.Sum(value => value == 30 ? Money.Euro(value) : Money.BritishPound(value), CurrencyCode.BritishPound));
+        _ = Assert.Throws<CurrencyMismatchException>(() => pounds.Sum(
+            value => value == 30 ? Money.Euro(value) : Money.BritishPound(value),
+            CurrencyCode.BritishPound));
     }
 
     [Fact]
@@ -245,6 +257,25 @@ public class MoneyTests
         Assert.False(new Money(0m, CurrencyCode.UsDollar).IsDefault);
         Assert.False(new Money(0m, CurrencyCode.NoCurrency).IsDefault);
         Assert.False(new Money(100m, CurrencyCode.NoCurrency).IsDefault);
+    }
+
+    [Fact]
+    public void AnAmountThatLostItsCurrency_IsNeverTakenForZero()
+    {
+        // The constructors refuse this value, but EF Core's change tracker sets the fields one at a time.
+        object boxed = default(Money);
+        typeof(Money)
+            .GetField("<Amount>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(boxed, 5m);
+        var money = (Money)boxed;
+        var asText = new JsonSerializerOptions { Converters = { JsonStringMoneyConverter.Default } };
+
+        Assert.False(money.IsDefault);
+        Assert.Equal("5", money.ToString("G", CultureInfo.InvariantCulture));
+        Assert.Equal("5.000", money.ToString("F3", CultureInfo.InvariantCulture));
+        Assert.Equal("5." + new string('0', 99), money.ToString("F99", CultureInfo.InvariantCulture));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(money));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(money, asText));
     }
 
     [Fact]
@@ -388,7 +419,8 @@ public class MoneyTests
         _ = Assert.Throws<InvalidOperationException>(() => Money.UsDollar(12.345m).ToMinorUnits());
         _ = Assert.Throws<InvalidOperationException>(() => Money.UsDollar(-0.001m).ToMinorUnits());
         _ = Assert.Throws<InvalidOperationException>(() => new Money(0.5m, yen).ToMinorUnits());
-        _ = Assert.Throws<InvalidOperationException>(() => Money.UsDollar(0.0099999999999999999999999999m).ToMinorUnits());
+        _ = Assert.Throws<InvalidOperationException>(
+            () => Money.UsDollar(0.0099999999999999999999999999m).ToMinorUnits());
         Assert.Equal(1235, Money.UsDollar(12.345m).RoundToCurrencyPrecision().ToMinorUnits());
     }
 
@@ -412,6 +444,15 @@ public class MoneyTests
             _ = Assert.Throws<InvalidOperationException>(() => Money.Zero(currency).ToMinorUnits());
         }
 
+        Assert.Contains(
+            "XAU no minor unit",
+            Assert.Throws<InvalidOperationException>(() => Money.FromMinorUnits(0, gold)).Message,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "no currency",
+            Assert.Throws<InvalidOperationException>(() => Money.FromMinorUnits(0, default)).Message,
+            StringComparison.Ordinal);
+
         Assert.Equal(new Money(1.25m, gold), Money.FromMinorUnits(1250, gold, 3));
         Assert.Equal(1250, new Money(1.25m, gold).ToMinorUnits(3));
     }
@@ -421,7 +462,8 @@ public class MoneyTests
     [InlineData(byte.MaxValue)]
     public void MinorUnits_WithMoreDecimalsThanADecimalHolds_Throws(byte decimals)
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Money.FromMinorUnits(100, CurrencyCode.UsDollar, decimals));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            () => Money.FromMinorUnits(100, CurrencyCode.UsDollar, decimals));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Money.UsDollar(1m).ToMinorUnits(decimals));
     }
 
@@ -567,6 +609,7 @@ public class MoneyTests
         Assert.Equal(Money.UsDollar(-505.12m), Money.Subtract(money, Money.UsDollar(648.57m)));
         Assert.Equal(Money.UsDollar(-505.12m), money - Money.UsDollar(648.57m));
         Assert.Equal(Money.UsDollar(-143.45m), Money.Negate(money));
+        Assert.Equal(money, Money.Negate(Money.UsDollar(-143.45m)));
         Assert.Equal(Money.UsDollar(-143.45m), -money);
         Assert.Equal(Money.UsDollar(286.90m), money * 2m);
         Assert.Equal(Money.UsDollar(71.725m), money / 2m);
@@ -579,7 +622,9 @@ public class MoneyTests
         _ = Assert.Throws<CurrencyMismatchException>(() => Money.Subtract(Money.UsDollar(1m), Money.Euro(1m)));
         _ = Assert.Throws<CurrencyMismatchException>(() => Money.UsDollar(1m) + Money.Euro(1m));
         _ = Assert.Throws<CurrencyMismatchException>(() => Money.UsDollar(1m) - Money.Euro(1m));
-        _ = Assert.Throws<CurrencyMismatchException>(() => Money.UsDollar(1m) + default(Money));
+
+        var error = Assert.Throws<CurrencyMismatchException>(() => Money.UsDollar(1m) + default(Money));
+        Assert.EndsWith("USD and no currency.", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -764,12 +809,94 @@ public class MoneyTests
     [InlineData("", "EUR 1,250")]
     [InlineData("", "EUR €-1,250.00")]
     [InlineData("", "EUR 1,250e0")]
+    [InlineData("", "EUR 1,250\0\0")] // .NET ignores NUL characters at the end, as in a buffer that is not full
+    [InlineData("", "EUR 1,250 \0")]
     [InlineData("de-DE", "EUR 1.250,00")]
     [InlineData("fr-FR", "EUR 1\u202F250,00")]
     [InlineData("fr-FR", "EUR 1 250,00")] // .NET reads a space as the culture's no-break space
     public void Parse_WithTheUsualSeparators_ReadsThem(string culture, string text)
     {
         Assert.Equal(1250m, Math.Abs(Money.Parse(text, CultureInfo.GetCultureInfo(culture)).Amount));
+    }
+
+    [Theory]
+    [InlineData("3", ",")]
+    [InlineData("3 2", ",")]
+    [InlineData("3 0", ",")]
+    [InlineData("0", ",")]
+    [InlineData("", ",")]
+    [InlineData("1", "'")]
+    [InlineData("2", " · ")] // the largest amount takes 71 characters
+    [InlineData("4 3", "\u00A0")]
+    [InlineData("3", "E")] // can also be the start of an exponent, as in 1E000
+    [InlineData("3", ".")] // the same as the decimal separator, which .NET reads first
+    public void Parse_WithAnyGroupSizes_ReadsWhatDecimalReads(string sizes, string separator)
+    {
+        ArgumentNullException.ThrowIfNull(sizes);
+
+        var format = new NumberFormatInfo
+        {
+            NumberGroupSeparator = separator,
+            NumberGroupSizes = [.. sizes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)],
+        };
+
+        for (var amount = 0m; amount < decimal.MaxValue / 20; amount = (amount * 10) + 7)
+        {
+            var text = amount.ToString("N0", format);
+
+            Assert.Equal(
+                decimal.TryParse(text, NumberStyles.Number, format, out var expected),
+                Money.TryParse($"JPY {text}", format, out var money));
+            Assert.Equal(expected, money.Amount);
+        }
+
+        var largest = Money.Euro(decimal.MaxValue).ToString("N", format);
+        Assert.Equal(decimal.TryParse(largest[4..], format, out _), Money.TryParse(largest, format, out _));
+    }
+
+    [Fact]
+    public void Parse_ChecksTheGroupsOfANumberThatFitsOnlyWithItsExponent()
+    {
+        const string groups = "000,000,000,000,000,000,000,000,000";
+
+        Assert.Equal(8m, Money.Parse($"USD 80,{groups}e-28", CultureInfo.InvariantCulture).Amount);
+        Assert.False(Money.TryParse($"USD 8,0{groups}e-28", CultureInfo.InvariantCulture, out _));
+        Assert.False(Money.TryParse($"USD 8000,{groups}e-30", CultureInfo.InvariantCulture, out _));
+    }
+
+    [Theory]
+    [InlineData("", "USD 5-")]
+    [InlineData("", "USD (5)")]
+    [InlineData("de-DE", "EUR 5,-")] // a usual way to write a price of 5 euros
+    [InlineData("de-DE", "EUR 1.250,-")]
+    [InlineData("de-CH", "CHF 5.-")]
+    public void Parse_WithASignAfterTheNumber_IsRefused(string culture, string text)
+    {
+        Assert.False(Money.TryParse(text, CultureInfo.GetCultureInfo(culture), out _));
+    }
+
+    [Fact]
+    public void Parse_UsesTheSeparatorsForNumbers_NotTheOnesForCurrency()
+    {
+        // The separators of en-NL, whatever version of the culture data this computer has.
+        var format = new NumberFormatInfo
+        {
+            NumberDecimalSeparator = ",",
+            NumberGroupSeparator = ".",
+            CurrencyDecimalSeparator = ".",
+            CurrencyGroupSeparator = ",",
+        };
+
+        Assert.Equal("EUR €1.250,00", Money.Euro(1250m).ToString("C", format));
+        Assert.Equal(1250m, Money.Parse("EUR 1.250,00", format).Amount);
+        Assert.Equal(1.25m, Money.Parse("EUR 1,250", format).Amount);
+        Assert.False(Money.TryParse("EUR 1,250.00", format, out _));
+
+        // The way to read currency text that the README gives.
+        format.NumberDecimalSeparator = format.CurrencyDecimalSeparator;
+        format.NumberGroupSeparator = format.CurrencyGroupSeparator;
+
+        Assert.Equal(1250m, Money.Parse("EUR 1,250", format).Amount);
     }
 
     [Theory]
@@ -784,9 +911,13 @@ public class MoneyTests
     [InlineData("", "EUR 1250,000")]
     [InlineData("", "EUR 1,250,.00")]
     [InlineData("", "EUR 12,50e2")]
+    [InlineData("", "EUR 12,50\0\0")]
+    [InlineData("", "EUR 1,250\0 \0")]
+    [InlineData("", "EUR 0,001.50")]
     [InlineData("de-DE", "EUR 12.50")]
     [InlineData("de-DE", "EUR 1.25,00")]
     [InlineData("fr-FR", "EUR 12 50")]
+    [InlineData("fr-FR", "EUR 1\u202F250\u202Fe1")]
     [InlineData("en-IN", "EUR 1,234,567")]
     public void Parse_WithSeparatorsInOtherPlaces_IsRefused(string culture, string text)
     {
@@ -818,8 +949,11 @@ public class MoneyTests
             foreach (var amount in amounts)
             {
                 // A Windows culture, mn-Mong-MN, has a comma for both separators, so decimal cannot read 1,234,567,25.
-                var canReadSeparators = decimal.TryParse(
-                    amount.ToString("N2", culture), NumberStyles.Number, culture, out var number) && number == amount;
+                // Money refuses a sign after the number, so this does not ask it to read one.
+                const NumberStyles style = NumberStyles.Number & ~NumberStyles.AllowTrailingSign;
+                var separated = amount.ToString("N2", culture);
+                var canReadSeparators =
+                    decimal.TryParse(separated, style, culture, out var number) && number == amount;
 
                 foreach (var format in canReadSeparators ? ["C", "N", "F", "G"] : new[] { "F", "G" })
                 {
