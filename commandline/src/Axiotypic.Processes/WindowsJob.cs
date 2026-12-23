@@ -20,8 +20,8 @@ internal sealed partial class WindowsJob : IDisposable
     private const int AccessDenied = 5;
     private const int MoreData = 234;
 
-    // SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION. Windows allows no more than these for a process that has more
-    // rights than this one.
+    // SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, the least that is needed. Windows can refuse more than that for a
+    // process that has more rights than this one.
     private const uint WaitAndQuery = 0x0010_1000;
 
     // The code that .NET also gives a program that it kills. It is never 0, which would look like success.
@@ -78,7 +78,8 @@ internal sealed partial class WindowsJob : IDisposable
 
         // The kill takes a process out of the job's count and list at once, before the process has ended. If a job inside this
         // one was killed just before, its processes were not in the list above either. So look for what belongs to the job
-        // among all the processes that there are. Nothing in the job can start another now.
+        // among all the processes that there are. Nothing in the job can start another now. Without an answer from Windows,
+        // the job is not known to be empty.
         _ending = (_ending ?? ReadAll())?.FindAll(IsEnding);
         return _ending is not [];
     }

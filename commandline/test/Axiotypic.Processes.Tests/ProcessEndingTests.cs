@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -115,6 +116,7 @@ public sealed class ProcessEndingTests
 
     // A program can use jobs too. Once its own job is killed, the job that it is in no longer lists what was in there.
     [Fact]
+    [SupportedOSPlatform("windows")]
     public async Task A_stop_waits_for_what_the_program_was_stopping_itself()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");

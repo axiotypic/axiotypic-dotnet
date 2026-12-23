@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Text;
 using Axiotypic.Processes;
 
@@ -39,7 +38,7 @@ for (var i = 0; i < args.Length; i++)
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);
             break;
-        // The same, but the file stays open until the program has ended.
+        // The same, but the file stays open until the program ends.
         case "hold-in":
             held.Add(File.Create(Path.Combine(value, $"{Environment.ProcessId}")));
             break;
@@ -56,15 +55,6 @@ for (var i = 0; i < args.Length; i++)
             var memory = new byte[int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) * 1024 * 1024];
             Array.Fill(memory, (byte)1);
             held.Add(memory);
-            break;
-        // Temporary. Starts programs without end, and each writes a file.
-        case "storm-in":
-            for (var thread = 0; thread < 4; thread++)
-            {
-                var first = thread * 1_000_000;
-                new Thread(() => Storm(value, first)) { IsBackground = true }.Start();
-            }
-
             break;
         // The arguments as they arrived, whatever they hold.
         case "arguments":
@@ -144,40 +134,13 @@ return 0;
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));
 
-static void Storm(string directory, int number)
-{
-    while (true)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c dir \"{Environment.SystemDirectory}\\drivers\" > \"{Path.Combine(directory, $"{number++}")}\"") { UseShellExecute = false })!.Dispose();
-            Thread.Sleep(20);
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-        }
-    }
-}
-
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-file sealed class ProcessPermissions(SafeHandle process) : NativeObjectSecurity(isContainer: false, ResourceType.KernelObject, process, AccessControlSections.Access)
+file sealed class ProcessPermissions(SafeHandle process) : ObjectSecurity<int>(isContainer: false, ResourceType.KernelObject, process, AccessControlSections.Access)
 {
-    public override Type AccessRightType => typeof(int);
-
-    public override Type AccessRuleType => typeof(AccessRule);
-
-    public override Type AuditRuleType => typeof(AuditRule);
-
     public void RemoveAll(SafeHandle process)
     {
-        // A list that has nothing in it, which allows nobody anything.
+        // A list with nothing in it, which allows nobody anything.
         SetSecurityDescriptorSddlForm("D:P", AccessControlSections.Access);
-        Persist(process, AccessControlSections.Access);
+        Persist(process);
     }
-
-    public override AccessRule AccessRuleFactory(IdentityReference identityReference, int accessMask, bool isInherited, InheritanceFlags inheritanceFlags, PropagationFlags propagationFlags, AccessControlType type) =>
-        throw new NotSupportedException();
-
-    public override AuditRule AuditRuleFactory(IdentityReference identityReference, int accessMask, bool isInherited, InheritanceFlags inheritanceFlags, PropagationFlags propagationFlags, AuditFlags flags) =>
-        throw new NotSupportedException();
 }

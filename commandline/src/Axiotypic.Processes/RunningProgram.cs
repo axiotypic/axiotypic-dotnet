@@ -122,28 +122,6 @@ internal sealed class RunningProgram : IDisposable
         return isKilled;
     }
 
-    // Temporary.
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public bool Lists(int id) => _job!.Lists(id);
-
-    // Temporary.
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public async Task<bool> StopAsBeforeAsync(CancellationToken limit)
-    {
-        _ = Process.HasExited;
-        while (_job!.KillAsBefore() || !HasEnded())
-        {
-            if (limit.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            await Task.Delay(s_pollInterval, CancellationToken.None).ConfigureAwait(false);
-        }
-
-        return true;
-    }
-
     public void Dispose()
     {
         if (OperatingSystem.IsWindows())
