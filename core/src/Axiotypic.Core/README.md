@@ -111,6 +111,9 @@ var options = new JsonSerializerOptions { Converters = { JsonStringRangeConverte
 Console.WriteLine(JsonSerializer.Serialize(new Range<double>(0.5, 2), options)); // "0.5:2"
 ```
 
+A range of `DateTime64` is written as the ISO 8601 text of both ends. Version 0.20.0 and earlier wrote two numbers of
+milliseconds, such as `"0:1000"`. Read those as a `Range<long>`, then make a `DateTime64` from each end.
+
 `Difference` uses checked subtraction. For a wide integer interval, widen the endpoints
 before subtracting, for example `(long)pages.End - pages.Start`.
 

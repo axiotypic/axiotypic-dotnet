@@ -119,6 +119,36 @@ public class RangeTests
         Assert.Equal(r, r2);
     }
 
+    [Fact]
+    public void Json_OfInstants_HoldsTheTextOfBothEnds()
+    {
+        var range = new Range<DateTime64>(new DateTime64(0), new DateTime64(1772353800123));
+        const string text = "1970-01-01T00:00:00.000Z:2026-03-01T08:30:00.123Z";
+        var options = new JsonSerializerOptions { Converters = { JsonStringRangeConverter<DateTime64>.Default } };
+
+        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(range, options));
+        Assert.Equal(range, JsonSerializer.Deserialize<Range<DateTime64>>($"\"{text}\"", options));
+
+        var keyed = new Dictionary<Range<DateTime64>, int> { [range] = 1 };
+        Assert.Equal($"{{\"{text}\":1}}", JsonSerializer.Serialize(keyed, options));
+        Assert.Equal(keyed, JsonSerializer.Deserialize<Dictionary<Range<DateTime64>, int>>($"{{\"{text}\":1}}", options));
+    }
+
+    // Version 0.20.0 and earlier wrote the two numbers of milliseconds.
+    [Fact]
+    public void Json_OfInstantsAsMilliseconds_ReadsOnlyAsARangeOfIntegers()
+    {
+        const string json = "\"-1000:1772353800123\"";
+        var options = new JsonSerializerOptions { Converters = { JsonStringRangeConverter<DateTime64>.Default } };
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Range<DateTime64>>(json, options));
+
+        var milliseconds = JsonSerializer.Deserialize<Range<long>>(json);
+        Assert.Equal(
+            new Range<DateTime64>(new DateTime64(-1000), new DateTime64(1772353800123)),
+            new Range<DateTime64>(new DateTime64(milliseconds.Start), new DateTime64(milliseconds.End)));
+    }
+
     [Theory]
     [InlineData(1, 2, "1:2")]
     [InlineData(-100, 200, "-100:200")]
