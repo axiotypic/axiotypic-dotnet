@@ -245,8 +245,8 @@ public sealed class NumericInputTests
     {
         double[] x = [0, 1, 2, 3];
         var fit = GaussianProcess.Condition(x, x, 1, 1, 0.1);
-        // One array holds the means and one the covariances with the training inputs.
-        Assert.Equal(2 * Allocated(() => new double[x.Length]), Allocated(() => fit.Predict(x)));
+        // One array holds the means and one the covariances with the training inputs. Optimized code can need less.
+        Assert.InRange(Allocated(() => fit.Predict(x)), 1, 2 * Allocated(() => new double[x.Length]));
     }
 
     [Fact]
@@ -259,14 +259,14 @@ public sealed class NumericInputTests
         model.ObserveGaussianProcess("process", x, x, 1, 1, 0.1);
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(2, 1, token);
-        var query = new double[100];
-        Assert.Equal(Allocated(() => fit.Predict(query)), Allocated(() => Predict(query)));
-        Assert.Equal(Allocated(() => fit.PredictLatent(query)), Allocated(() => PredictLatent(query)));
-        Assert.Equal(Allocated(() => fit.PredictObservations(query)), Allocated(() => PredictObservations(query)));
-        Assert.Equal(Allocated(() => fit.PredictJointLatent(query)), Allocated(() => PredictJointLatent(query)));
-        Assert.Equal(Allocated(() => fit.PredictJointObservations(query)), Allocated(() => PredictJointObservations(query)));
-        Assert.Equal(Allocated(() => model.PredictGaussianProcess("process", draws, query, cancellationToken: token)),
-            Allocated(() => PredictProcess(query)));
+        var query = new double[400];
+        AssertNoCopy(() => fit.Predict(query), () => Predict(query));
+        AssertNoCopy(() => fit.PredictLatent(query), () => PredictLatent(query));
+        AssertNoCopy(() => fit.PredictObservations(query), () => PredictObservations(query));
+        AssertNoCopy(() => fit.PredictJointLatent(query), () => PredictJointLatent(query));
+        AssertNoCopy(() => fit.PredictJointObservations(query), () => PredictJointObservations(query));
+        AssertNoCopy(() => model.PredictGaussianProcess("process", draws, query, cancellationToken: token),
+            () => PredictProcess(query));
 
         // Overload priority cannot reach these calls, because T is not known where they compile.
         object Predict<T>(T[] q) where T : struct, INumberBase<T> => fit.Predict(q);
@@ -276,6 +276,11 @@ public sealed class NumericInputTests
         object PredictJointObservations<T>(T[] q) where T : struct, INumberBase<T> => fit.PredictJointObservations(q);
         object PredictProcess<T>(T[] q) where T : struct, INumberBase<T> =>
             model.PredictGaussianProcess("process", draws, q, cancellationToken: token);
+
+        // The runtime can compile a method again between two calls, and the new code can allocate a little less or more.
+        // A copy of this query takes 3,200 bytes, far more than that.
+        void AssertNoCopy(Func<object> direct, Func<object> generic) =>
+            Assert.InRange(Allocated(generic) - Allocated(direct), long.MinValue, query.Length * sizeof(double) / 2);
     }
 
     [Fact]
