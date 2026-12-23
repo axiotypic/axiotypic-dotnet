@@ -59,7 +59,7 @@ public sealed class GaussLegendreRule
             var (value, derivative) = Evaluate(order, x);
             var step = value / derivative;
             x -= step;
-            if (Math.Abs(step) <= DenseMatrix.MachineEpsilon)
+            if (Math.Abs(step) <= DoubleConstants.MachineEpsilon)
             {
                 return x;
             }

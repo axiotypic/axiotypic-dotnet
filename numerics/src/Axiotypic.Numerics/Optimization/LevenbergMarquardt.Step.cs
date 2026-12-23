@@ -15,7 +15,7 @@ public static partial class LevenbergMarquardt
     {
         var n = step.Length;
         var rows = r.Length / n;
-        var threshold = n * DenseMatrix.MachineEpsilon * Math.Abs(r[0]);
+        var threshold = n * DoubleConstants.MachineEpsilon * Math.Abs(r[0]);
         var fullRank = rows == n && Math.Abs(r[^1]) > threshold;
         double norm;
 

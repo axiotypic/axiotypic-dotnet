@@ -4,7 +4,6 @@
 using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
-using static Axiotypic.Numerics.LeastSquares;
 
 namespace Axiotypic.Numerics;
 
@@ -116,7 +115,7 @@ public sealed class SvdFactorization
     public int GetRank(double? relativeTolerance = null)
     {
         ValidateTolerance(relativeTolerance);
-        var tolerance = relativeTolerance ?? Math.Max(RowCount, ColumnCount) * DenseMatrix.MachineEpsilon;
+        var tolerance = relativeTolerance ?? Math.Max(RowCount, ColumnCount) * DoubleConstants.MachineEpsilon;
         var cutoff = RankCutoff(_values[0], tolerance);
         var rank = 0;
         while (rank < _values.Length && _values[rank] > cutoff)
@@ -314,7 +313,7 @@ public sealed class SvdFactorization
 
         for (var j = 0; j < projections.Length; j++)
         {
-            if (direct && Math.Abs(quotients[j]) is >= 2 * SmallestNormal and <= double.MaxValue)
+            if (direct && Math.Abs(quotients[j]) is >= 2 * DoubleConstants.SmallestNormal and <= double.MaxValue)
             {
                 continue;
             }
@@ -324,8 +323,6 @@ public sealed class SvdFactorization
             scaled[j] |= quotient.Exponent != 0;
         }
     }
-
-    private const double SmallestNormal = 2.2250738585072014E-308;
 
     private static double SmallestNonzero(ReadOnlySpan<double> values)
     {

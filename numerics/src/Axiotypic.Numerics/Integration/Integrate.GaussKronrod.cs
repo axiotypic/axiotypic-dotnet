@@ -287,7 +287,7 @@ public static partial class Integrate
             difference = deviation * ratio * Math.Sqrt(ratio);
         }
 
-        var floor = 50 * DenseMatrix.MachineEpsilon * absolute;
+        var floor = 50 * DoubleConstants.MachineEpsilon * absolute;
         var error = Math.Max(difference, floor);
         nearRoundoff = error <= 100 * floor;
         panel = new(segment, ScaleByHalfWidth(segment.A, segment.B, result, exponent),

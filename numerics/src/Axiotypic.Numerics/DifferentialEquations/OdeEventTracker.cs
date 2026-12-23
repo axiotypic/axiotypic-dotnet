@@ -12,7 +12,7 @@ internal sealed class OdeEventTracker
     private static readonly ScalarSolverOptions s_rootOptions = new()
     {
         AbsoluteTolerance = double.Epsilon,
-        RelativeTolerance = DenseMatrix.MachineEpsilon,
+        RelativeTolerance = DoubleConstants.MachineEpsilon,
         // Close to time zero, a bracket can take over 1,000 bisections to become that narrow.
         MaxIterations = 5000,
         MaxEvaluations = 5000,

@@ -173,7 +173,7 @@ public sealed class SymmetricEigenDecomposition
                     var x = a[p * n + p];
                     var y = a[q * n + q];
                     if (off == 0 || Math.Abs(off)
-                        <= DenseMatrix.MachineEpsilon * Math.Sqrt(Math.Abs(x)) * Math.Sqrt(Math.Abs(y)))
+                        <= DoubleConstants.MachineEpsilon * Math.Sqrt(Math.Abs(x)) * Math.Sqrt(Math.Abs(y)))
                     {
                         continue;
                     }

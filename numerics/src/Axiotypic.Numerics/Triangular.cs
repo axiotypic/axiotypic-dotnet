@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -226,13 +225,7 @@ public static partial class Triangular
                     throw new UnreachableException("Every row of the matrix holds adjacent entries.");
                 }
 
-                ReadOnlySpan<double> entries;
-                // SAFETY: T is double here.
-                unsafe
-                {
-                    entries = MemoryMarshal.Cast<T, double>(row);
-                }
-
+                var entries = SpanViews.As<T, double>(row);
                 var remaining = numerators.Slice(start, length);
                 var component = -x[i];
                 if (length < ShortRow || !CompensatedLanes.IsHardwareAccelerated)
@@ -271,12 +264,7 @@ public static partial class Triangular
             return false;
         }
 
-        // SAFETY: T is double here.
-        unsafe
-        {
-            entries = MemoryMarshal.Cast<T, double>(row);
-        }
-
+        entries = SpanViews.As<T, double>(row);
         DenseMatrix.CheckEntries(entries, nameof(matrix));
         return true;
     }

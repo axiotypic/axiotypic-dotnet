@@ -91,7 +91,7 @@ internal static class CompensatedLanes
 
     // Twice the smallest normal double. A computed product at least this large comes from an exact
     // product above the normal threshold, so every product with a larger factor is normal too.
-    private const double SafeMinimum = 2 * 2.2250738585072014E-308;
+    private const double SafeMinimum = 2 * DoubleConstants.SmallestNormal;
 
     /// <summary>
     /// Adds a value in each lane as <see cref="FloatingPointSummation{T}"/> does with Kahan–Babuška–Neumaier

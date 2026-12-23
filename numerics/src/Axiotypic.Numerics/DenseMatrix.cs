@@ -4,16 +4,12 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>Validation and owned storage shared by the dense factorizations.</summary>
 internal static class DenseMatrix
 {
-    // The gap between 1 and the next double.
-    public const double MachineEpsilon = 2.2204460492503131e-16;
-
     private const string RangeExceeded = "The calculation exceeded the range of double precision.";
     private const string NonFiniteEntries = "All entries must be finite.";
 
@@ -63,11 +59,11 @@ internal static class DenseMatrix
         {
             if (columnMajor)
             {
-                Transpose(AsDoubles(all), rows, columns, result);
+                Transpose(SpanViews.As<T, double>(all), rows, columns, result);
             }
             else
             {
-                AsDoubles(all).CopyTo(result);
+                SpanViews.As<T, double>(all).CopyTo(result);
             }
         }
         else
@@ -87,7 +83,7 @@ internal static class DenseMatrix
 
                 if (isDouble && !columnMajor)
                 {
-                    AsDoubles(row).CopyTo(result.AsSpan(i * columns, columns));
+                    SpanViews.As<T, double>(row).CopyTo(result.AsSpan(i * columns, columns));
                     continue;
                 }
 
@@ -106,15 +102,6 @@ internal static class DenseMatrix
         }
 
         return true;
-
-        static ReadOnlySpan<double> AsDoubles(ReadOnlySpan<T> values)
-        {
-            // SAFETY: the caller checked that T is double.
-            unsafe
-            {
-                return MemoryMarshal.Cast<T, double>(values);
-            }
-        }
     }
 
     // Writes a row-major matrix in column-major order. A block of rows stays in cache

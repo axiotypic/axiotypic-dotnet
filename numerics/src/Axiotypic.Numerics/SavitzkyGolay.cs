@@ -38,7 +38,7 @@ public sealed class SavitzkyGolay
     private readonly double[] _weights;
     private readonly double[] _coefficients;
     private readonly double _radius;
-    private readonly LeastSquares.Scaled _derivativeScale;
+    private readonly Scaled _derivativeScale;
     // For samples between these limits, no product or sum in PairedDot overflows. Each one is also a multiple
     // of a normal number, so none loses bits below the normal range.
     private readonly double _pairedMinimum;
@@ -68,11 +68,11 @@ public sealed class SavitzkyGolay
 
         // Separate delta^(-derivative) from the weights so very large or
         // small sampling intervals never enter the polynomial design.
-        var spacing = new LeastSquares.Scaled(delta, 0).Normalize();
-        var scale = new LeastSquares.Scaled(1, 0);
+        var spacing = new Scaled(delta, 0).Normalize();
+        var scale = new Scaled(1, 0);
         for (var i = 0; i < derivative && derivative <= polynomialOrder; i++)
         {
-            scale = new LeastSquares.Scaled(scale.Value / spacing.Value, scale.Exponent - spacing.Exponent).Normalize();
+            scale = new Scaled(scale.Value / spacing.Value, scale.Exponent - spacing.Exponent).Normalize();
         }
 
         _derivativeScale = scale;

@@ -192,7 +192,7 @@ public sealed class LeastSquares
         using var rows = new MatrixLanes<TX>(design, reread: false);
         using var pooledRow = new PooledBuffer<double>(n);
         var row = pooledRow.Values;
-        var norm = new Norm();
+        var norm = new ScaledNorm();
         for (var i = 0; i < m; i++)
         {
             var entries = rows.Get(i);
@@ -254,81 +254,6 @@ public sealed class LeastSquares
     internal readonly record struct Solution(Estimates Estimates, double[] Fitted, double[] Residuals,
         Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm);
 
-    // A value times a power of two. Restore units only after all factors are accounted
-    // for, since an intermediate coefficient, norm or quotient may not fit in a double.
-    internal readonly record struct Scaled(double Value, int Exponent)
-    {
-        public double Restore(int adjustment = 0) => Math.ScaleB(Value, Exponent + adjustment);
-
-        public Scaled Normalize()
-        {
-            if (Value == 0)
-            {
-                return default;
-            }
-
-            var shift = Math.ILogB(Value);
-            return new Scaled(Math.ScaleB(Value, -shift), Exponent + shift);
-        }
-
-        public double Ratio(Scaled divisor)
-        {
-            var a = Normalize();
-            var b = divisor.Normalize();
-            return Math.ScaleB(a.Value / b.Value, a.Exponent - b.Exponent);
-        }
-
-        public Scaled AddSmall(double small)
-        {
-            if (small == 0)
-            {
-                return this;
-            }
-
-            var other = new Scaled(small, -SplitExponent);
-            if (Value == 0)
-            {
-                return other;
-            }
-
-            // Align the two parts only after any cancellation within each part.
-            var exponent = Math.Max(Exponent + Math.ILogB(Value), other.Exponent + Math.ILogB(small));
-            return new Scaled(Restore(-exponent) + other.Restore(-exponent), exponent);
-        }
-    }
-
-    internal struct Norm
-    {
-        public Scaled Length { get; private set; }
-
-        public void Add(Scaled term)
-        {
-            if (term.Value == 0)
-            {
-                return;
-            }
-
-            if (Length.Value == 0)
-            {
-                Length = new Scaled(Math.Abs(term.Value), term.Exponent);
-                return;
-            }
-
-            if (Length.Exponent == term.Exponent)
-            {
-                Length = new Scaled(double.Hypot(Length.Value, term.Value), term.Exponent);
-                return;
-            }
-
-            var exponent = Math.Max(Length.Exponent + Math.ILogB(Length.Value), term.Exponent + Math.ILogB(term.Value));
-            Length = new Scaled(double.Hypot(Length.Restore(-exponent), term.Restore(-exponent)), exponent);
-        }
-    }
-
-    // Splitting at magnitude one and shifting by half the normal exponent range
-    // leaves headroom for both QR projections and the subsequent triangular solves.
-    internal const int SplitExponent = 512;
-
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
         ReadOnlySpan<T> response) where T : struct, INumberBase<T>
     {
@@ -352,14 +277,14 @@ public sealed class LeastSquares
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
         var split = scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900;
-        var exponent = split ? SplitExponent : scale.Exponent;
+        var exponent = split ? Scaled.SplitExponent : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
         for (var i = 0; i < _observations; i++)
         {
             if (small is not null && Math.Abs(fitted[i]) < 1)
             {
-                small[i] = Math.ScaleB(fitted[i], SplitExponent);
+                small[i] = Math.ScaleB(fitted[i], Scaled.SplitExponent);
                 fitted[i] = 0;
             }
             else
@@ -411,7 +336,7 @@ public sealed class LeastSquares
             var models = evaluated.AsSpan(RowCount, RowCount);
             var done = LeastSquaresLanes.Evaluate(_design, ColumnCount, weights, fitted, origin, mean, mainFitted,
                 residuals, models);
-            Norm residualNorm = default, totalNorm = default, modelNorm = default;
+            ScaledNorm residualNorm = default, totalNorm = default, modelNorm = default;
             for (var i = 0; i < RowCount; i++)
             {
                 var row = _design.AsSpan(i * ColumnCount, ColumnCount);

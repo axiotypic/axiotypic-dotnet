@@ -152,7 +152,7 @@ public sealed class QrFactorization
             smallest = Math.Min(smallest, diagonal);
         }
 
-        if (smallest == 0 || smallest / largest <= RowCount * DenseMatrix.MachineEpsilon)
+        if (smallest == 0 || smallest / largest <= RowCount * DoubleConstants.MachineEpsilon)
         {
             throw new InvalidOperationException("The matrix is numerically rank deficient.");
         }

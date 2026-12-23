@@ -172,7 +172,7 @@ public abstract class ContinuousDistribution
     /// <param name="start">An estimate of the natural logarithm of the value.</param>
     private protected double SolvePositive(double probability, bool upper, double start)
     {
-        const double SmallestNormal = 2.2250738585072014E-308;
+        const double SmallestNormal = DoubleConstants.SmallestNormal;
         const double TwoToThe200 = 1.6069380442589903E+60;
 
         // The rounding in a tail at either end of the range, which can carry a quantile over it.
