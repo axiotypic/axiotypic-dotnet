@@ -54,6 +54,23 @@ public class ValuesRegressionTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => slugTail.Append(default, new UriSlug("ab")));
     }
 
+    [Theory]
+    [InlineData(null, typeof(ArgumentNullException), "code")]
+    [InlineData("", typeof(ArgumentOutOfRangeException), "code")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzabcdefg", typeof(ArgumentOutOfRangeException), "code")]
+    [InlineData("a-b", typeof(ArgumentOutOfRangeException), "value")]
+    [InlineData("caf\u00e9", typeof(FormatException), null)]
+    public void Alphabetic_code_constructors_reject_invalid_text(string? code, Type exceptionType, string? parameterName)
+    {
+        Exception[] errors =
+        [
+            Assert.Throws(exceptionType, () => new AlphaCode(code!)),
+            Assert.Throws(exceptionType, () => new AlphaNumericCode(code!)),
+        ];
+
+        Assert.All(errors, error => Assert.Equal(parameterName, (error as ArgumentException)?.ParamName));
+    }
+
     [Fact]
     public void UriAsciiPath_Subpath_RejectsExposedDotSegment()
     {
