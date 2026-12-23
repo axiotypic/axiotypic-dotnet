@@ -141,13 +141,13 @@ public sealed class NumericPredictionTests
         foreach (var fitted in Models())
         {
             fitted.Predict(features);
-            var before = GC.GetAllocatedBytesForCurrentThread();
+            var before = AllocationCounter.Start();
             var one = new double[1];
             var array = GC.GetAllocatedBytesForCurrentThread() - before;
-            before = GC.GetAllocatedBytesForCurrentThread();
+            before = AllocationCounter.Start();
             var prediction = fitted.Predict(features);
             Assert.Equal(array, GC.GetAllocatedBytesForCurrentThread() - before);
-            before = GC.GetAllocatedBytesForCurrentThread();
+            before = AllocationCounter.Start();
             fitted.PredictInto(features.AsReadOnlyTensorSpan(), one);
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
             Assert.Equal(prediction, one);
@@ -187,7 +187,7 @@ public sealed class NumericPredictionTests
         foreach (var model in Models())
         {
             Score(model, features, [2, 2], [2, 1], output);
-            var before = GC.GetAllocatedBytesForCurrentThread();
+            var before = AllocationCounter.Start();
             Score(model, features, [2, 2], [2, 1], output);
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         }

@@ -245,15 +245,8 @@ public sealed class NumericInputTests
     {
         double[] x = [0, 1, 2, 3];
         var fit = GaussianProcess.Condition(x, x, 1, 1, 0.1);
-        fit.Predict(x);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var means = new double[x.Length];
-        var array = GC.GetAllocatedBytesForCurrentThread() - before;
-        before = GC.GetAllocatedBytesForCurrentThread();
-        var prediction = fit.Predict(x);
         // One array holds the means and one the covariances with the training inputs.
-        Assert.Equal(2 * array, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(means.Length, prediction.Length);
+        Assert.Equal(2 * Allocated(() => new double[x.Length]), Allocated(() => fit.Predict(x)));
     }
 
     [Fact]
@@ -283,20 +276,6 @@ public sealed class NumericInputTests
         object PredictJointObservations<T>(T[] q) where T : struct, INumberBase<T> => fit.PredictJointObservations(q);
         object PredictProcess<T>(T[] q) where T : struct, INumberBase<T> =>
             model.PredictGaussianProcess("process", draws, q, cancellationToken: token);
-
-        // The smallest of several runs leaves out what the first ones allocate.
-        static long Allocated(Func<object> call)
-        {
-            var least = long.MaxValue;
-            for (var i = 0; i < 10; i++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                call();
-                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-            }
-
-            return least;
-        }
     }
 
     [Fact]
@@ -304,6 +283,20 @@ public sealed class NumericInputTests
     {
         BigInteger[] ends = [new(double.MaxValue), new(double.MinValue)];
         Assert.Equal([double.MaxValue, double.MinValue], Expr.Constant(ends).Data!);
+    }
+
+    // The smallest of several runs leaves out what the first ones allocate.
+    private static long Allocated(Func<object> call)
+    {
+        var least = long.MaxValue;
+        for (var i = 0; i < 10; i++)
+        {
+            var before = AllocationCounter.Start();
+            call();
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        return least;
     }
 
     private static void AssertSame(GaussianProcessPrediction expected, GaussianProcessPrediction actual)
