@@ -62,6 +62,14 @@ for (var i = 0; i < args.Length; i++)
         case "sleep":
             await Task.Delay(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
             break;
+        // Until the test has made the file.
+        case "wait-for":
+            for (var tries = 0; tries < 6000 && !File.Exists(value); tries++)
+            {
+                await Task.Delay(10).ConfigureAwait(false);
+            }
+
+            break;
         // Starts this program again with the steps that are left, and writes to the same output.
         case "start-and-wait":
             Process.Start(Environment.ProcessPath!, rest).Dispose();

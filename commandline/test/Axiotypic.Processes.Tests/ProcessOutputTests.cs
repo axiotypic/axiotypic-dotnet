@@ -306,12 +306,16 @@ public sealed class ProcessOutputTests
     public async Task A_stream_that_cannot_be_read_stops_the_program_while_the_caller_is_busy()
     {
         var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        using var directory = new TestDirectory();
+        // The two streams are read at the same time, so without this the function might never be called.
+        var isBusy = Path.Combine(directory.FullName, "busy");
         var hasSeenTheEnd = false;
-        var command = new ProcessCommand(TestProgram.FullPath, ["id", "error-bytes:80", "wait"])
+        var command = new ProcessCommand(TestProgram.FullPath, ["id", $"wait-for:{isBusy}", "error-bytes:80", "wait"])
         {
             Encoding = strict,
             OnLine = line =>
             {
+                File.Create(isBusy).Dispose();
                 TestProgram.WaitUntilEnded(line.Content);
                 hasSeenTheEnd = true;
             },
