@@ -298,6 +298,8 @@ without pushing.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.
+- **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
+  limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
   [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). Merge with a squash or a merge
   commit. Rebase merges are not allowed. No one can bypass this. A GitHub ruleset lists the checks by name, and a

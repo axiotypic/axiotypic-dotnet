@@ -52,8 +52,9 @@ git switch --create <branch> FETCH_HEAD
 
 1. Install the .NET SDK, then [build and test](README.md#build-and-test) the solution before you change anything. If it
    fails, you then know that your change is not the cause.
-2. Make the change. If you took a task, change only the directories that its issue names. While you work, run the
-   [fast tests](README.md#run-the-fast-tests-while-you-work) of the family.
+2. Make the change, and follow the [coding standards](docs/coding-standards.md). If you took a task, change only the
+   directories that its issue names. While you work, run the [fast tests](README.md#run-the-fast-tests-while-you-work)
+   of the family.
 3. If you change a public API, [record it](README.md#public-api-baselines).
 4. Build and test the whole solution again.
 

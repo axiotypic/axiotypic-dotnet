@@ -22,6 +22,7 @@ identifier, and never commit a secret.
   `requirements.txt`. The .NET build and tests must not need Python.
 - **Warnings are errors.** Fix the code rather than suppress a rule. Where a suppression is right, keep it
   narrow and say why.
+- **Coding standards:** follow [the standards](docs/coding-standards.md) for what the build cannot check.
 - **Formatting:** the build enforces `.editorconfig` for C#, and `pnpm lint` checks F#. Before you commit, run
   `dotnet build Axiotypic.slnx` in the default Debug configuration, then `dotnet format Axiotypic.slnx`,
   `dotnet tool restore` and `dotnet fantomas .`. Without the source generators that the build makes, `dotnet format`
