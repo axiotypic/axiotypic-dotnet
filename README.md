@@ -141,6 +141,30 @@ Add `--fix` to the Markdown, Python and R commands to correct what the tool can.
 documentation, comments and names. Put a correct word that the dictionaries lack in the `words` list in
 `cspell.config.yaml`.
 
+### Write a script
+
+Write a new script in C#, as a
+[file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps), and not in PowerShell. The SDK that
+`global.json` names builds the file and runs it. The [check of the plotting examples](docs/plotting-contracts/Check.cs)
+is one to copy.
+
+```shell
+dotnet run --file path/to/Script.cs -- <arguments>
+```
+
+- **Logic in a second file.** Keep the script short. Put the rest in a file that it names with `#:include`, and compile
+  that file into `eng/test/Axiotypic.Engineering.Tests` to test it. The SDK then keeps the built script and rebuilds it
+  when either file changes. With `#:project`, or a wildcard in `#:include`, it does more work on every run.
+- **`--` before the arguments.** Without it, a script that is already built takes longer to start.
+- **`#:property IsPackable=false`.** Otherwise the script gets the settings of a published library.
+- **Paths.** Find the script's own directory with `AppContext.GetData("EntryPointFileDirectoryPath")`. CI changes the
+  value of `[CallerFilePath]`.
+- **Secrets.** Build the script in an earlier step that has no secret. Then give the secret to
+  `dotnet run --no-build --file`, so that no build can read it.
+
+The SDK builds a script with the same rules as the rest of the C#, but only when the script runs. The solution holds the
+files that the tests compile, and not the script itself. To format the script, run `dotnet format path/to/Script.cs`.
+
 ### Validate packages
 
 Use PowerShell 7.2 or later, the .NET SDK and a checkout with release tags. The first two scripts test the package and
