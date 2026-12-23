@@ -208,6 +208,15 @@ public sealed class RandomGraphTests
                 Kind.Sum => Graph.Sum(x),
                 _ => Graph.GatherRows(x, picked),
             };
+            // The evaluation below takes its bounds from the result, so check its shape first.
+            var (rows, columns) = kind switch
+            {
+                Kind.MatMul => (x.Rows, right!.Variable.Columns),
+                Kind.Sum => (1, 1),
+                Kind.GatherRows => (picked!.Length, x.Columns),
+                _ => (Math.Max(x.Rows, right?.Variable.Rows ?? 1), Math.Max(x.Columns, right?.Variable.Columns ?? 1)),
+            };
+            Assert.Equal((rows, columns), (variable.Rows, variable.Columns));
             var node = new Node(kind, variable, left, right, picked);
             Evaluate(node);
             // The graph keeps an operation that is left out here. It is then one more unreachable branch.
