@@ -9,15 +9,16 @@ using System.Text.Unicode;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>A JSON value in a saved file and its place, with strict checks that name both in an error.</summary>
-internal readonly struct SavedField(JsonElement value, string path, int index = -1, string? member = null)
+internal readonly struct SavedField(JsonElement value, SavedPath path, int index = -1, string? member = null)
 {
     public JsonElement Value { get; } = value;
 
     /// <summary>Gets the place of the value, such as <c>$.content.inputs[1].name</c>.</summary>
-    /// <remarks>The text of an array item, or of a field in one, is built only when an error needs it.</remarks>
-    public string Path => index < 0 ? path : member is null
-        ? FormattableString.Invariant($"{path}[{index}]")
-        : FormattableString.Invariant($"{path}[{index}].{member}");
+    /// <remarks>Each call builds the text, so use it only for an error.</remarks>
+    public string Path => Place.ToString();
+
+    // An array item, or a field in one, needs no object of its own until something below it needs a place.
+    private SavedPath Place => index < 0 ? path : new SavedPath(path, index, member);
 
     /// <summary>Parses one strict UTF-8 JSON object. It checks the encoding and the depth before it stores any values.</summary>
     /// <param name="json">The text, which the result does not keep.</param>
@@ -49,7 +50,7 @@ internal readonly struct SavedField(JsonElement value, string path, int index = 
                 }
             }
 
-            return new SavedField(JsonElement.Parse(json, new JsonDocumentOptions { MaxDepth = maxDepth }), root);
+            return new SavedField(JsonElement.Parse(json, new JsonDocumentOptions { MaxDepth = maxDepth }), new SavedPath(root));
         }
         catch (JsonException ex)
         {
@@ -65,7 +66,7 @@ internal readonly struct SavedField(JsonElement value, string path, int index = 
     public SavedField At(int item) => At(Value[item], item);
 
     /// <summary>Wraps an item that the caller has already read, as when it enumerates a long array.</summary>
-    public SavedField At(JsonElement item, int position) => new(item, Path, position);
+    public SavedField At(JsonElement item, int position) => new(item, Place, position);
 
     public SavedField Required(string name) => Optional(name)
         ?? throw SavedFileError.Load(SavedFileError.MissingField, $"The field '{name}' is missing at {Path}.");
@@ -194,7 +195,7 @@ internal readonly struct SavedField(JsonElement value, string path, int index = 
 
     private SavedField Member(string name, JsonElement field) => index >= 0 && member is null
         ? new SavedField(field, path, index, name)
-        : new SavedField(field, Path + "." + name);
+        : new SavedField(field, new SavedPath(Place, -1, name));
 
     private void CheckKind(JsonValueKind kind, string expected)
     {

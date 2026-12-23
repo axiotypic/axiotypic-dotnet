@@ -466,6 +466,35 @@ public sealed class SavedFileTests
         Assert.Equal("UnknownField. Unknown field '?' at $.", error.Message);
     }
 
+    [Fact]
+    public void ErrorsNamePlacesInNestedValues()
+    {
+        var field = SavedField.Parse("""{"a":[0,[{"b":{"c":[1,2]}}]]}"""u8, 6, "$.content", "the test");
+        var item = field.Required("a").At(1).At(0);
+        Assert.Equal("$.content", field.Path);
+        Assert.Equal("$.content.a[1][0]", item.Path);
+        Assert.Equal("$.content.a[1][0].b", item.Required("b").Path);
+        Assert.Equal("$.content.a[1][0].b.c[1]", item.Required("b").Required("c").At(1).Path);
+        Assert.Equal("$.content.a[1][0].b", Assert.Single(item.Members()).Field.Path);
+    }
+
+    [Fact]
+    public void LongNamesDoNotMultiplyTheMemoryThatAManifestNeeds()
+    {
+        const int fields = 10_000;
+        const int levels = 13;
+        var names = string.Concat(Enumerable.Repeat($"{{\"{new string('a', 200)}\":", levels));
+        var values = string.Join(',', Enumerable.Repeat("\"b\":1", fields));
+        var manifest = Encoding.UTF8.GetBytes(
+            $$$"""{"trainingData":"none","content":{"format":"test.model","version":2,"x":{{{names}}}{{{{values}}}}{{{new string('}', levels)}}}}}""");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = SavedManifest.Parse(manifest, s_format, [], SavedFileLimits.Default);
+
+        // The parser needs up to about 25 times the text. A path for each field would need more than 800 times.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100L * manifest.Length);
+    }
+
     private static SavedArray Of<T>(string name, T[] values, params int[] shape) where T : unmanaged =>
         SavedArray.Create<T>(name, values, shape);
 
