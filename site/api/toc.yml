@@ -1,0 +1,3 @@
+# The top bar. The namespaces go into a directory of their own, or docfx would list them all here.
+- name: Namespaces
+  href: ../obj/api/

@@ -17,6 +17,14 @@ public enum ResamplingFrequency
     /// <summary>One bin per calendar month.</summary>
     Monthly,
 
-    /// <summary>One bin per calendar year.</summary>
+    /// <summary>
+    /// One bin per year, which starts in January unless <see cref="ResamplingOptions.FirstMonthOfYear"/> says otherwise.
+    /// </summary>
     Yearly,
+
+    /// <summary>
+    /// One bin per three months, counted from January unless <see cref="ResamplingOptions.FirstMonthOfYear"/> says
+    /// otherwise.
+    /// </summary>
+    Quarterly,
 }
