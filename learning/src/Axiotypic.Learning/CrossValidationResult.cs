@@ -36,7 +36,8 @@ public sealed class CrossValidationResult
     /// <summary>Gets the score on each held-out partition in fold order.</summary>
     public IReadOnlyList<double> FoldScores { get; }
 
-    /// <summary>Gets the unweighted mean of all fold scores, or NaN if any fold score is NaN.</summary>
+    /// <summary>Gets the unweighted mean of all fold scores.</summary>
+    /// <remarks>NaN if any score is NaN, or if the scores include infinities of opposite signs.</remarks>
     public double MeanFoldScore { get; }
 
     /// <summary>Gets the score computed once across all held-out predictions in source order.</summary>

@@ -122,9 +122,7 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
             "microliter" => "microlitre",
             _ => Name,
         };
-        var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseUnits);
-        var h1 = RepeatableHash64Provider.Default.GetRepeatableHashCode(Abbreviation);
-        var h2 = RepeatableHash64Provider.Default.GetRepeatableHashCode(name);
-        return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1, h2);
+
+        return UnitOfMeasureHash.Combine(this, name);
     }
 }

@@ -90,7 +90,12 @@ public sealed partial class CholeskyFactorization
     /// <param name="relativeTolerance">A finite threshold in [0, 1). Each selected ratio must exceed it.</param>
     /// <exception cref="NumericsArgumentException">The matrix is invalid or fails the pivot test.</exception>
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
-        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T>
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
+        CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
+
+    internal static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
+        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, CancellationToken cancellationToken)
+        where T : struct, INumberBase<T>
     {
         if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0 || relativeTolerance >= 1)
         {
@@ -112,37 +117,45 @@ public sealed partial class CholeskyFactorization
             lower[i * n + i] = diagonal;
         }
 
-        // Unfinished rows hold the computed prefix of L and their current residual diagonal.
-        // Read off-diagonal entries through the permutation as each new column is needed.
+        // Row k above the diagonal holds column k of L, so that each update reads and writes contiguous entries. The
+        // diagonal of an unfinished row holds its current residual. Read off-diagonal entries through the permutation
+        // as each new column is needed.
         for (var i = 0; i < n; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             factor.Pivot(matrix, permutation, i, relativeTolerance);
-            // Row i is now in its final position. Mirror its prefix for the upper solve.
+            // Row i is now in its final position. Mirror its prefix for the lower solve.
             for (var k = 0; k < i; k++)
             {
-                lower[k * n + i] = lower[i * n + k];
+                lower[i * n + k] = lower[k * n + i];
             }
 
             var column = permutation[i];
             var pivot = Math.Sqrt(lower[i * n + i]);
             lower[i * n + i] = pivot;
-            for (var j = i + 1; j < n; j++)
+            var entries = lower.AsSpan(i * n + i + 1, n - i - 1);
+            for (var j = 0; j < entries.Length; j++)
             {
-                var row = permutation[j];
-                var sum = DenseMatrix.Read(matrix[row, column], nameof(matrix));
-                if (sum != DenseMatrix.Read(matrix[column, row], nameof(matrix)))
+                var row = permutation[i + 1 + j];
+                entries[j] = DenseMatrix.Read(matrix[row, column], nameof(matrix));
+                if (entries[j] != DenseMatrix.Read(matrix[column, row], nameof(matrix)))
                 {
                     throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
                 }
+            }
 
-                for (var k = 0; k < i; k++)
-                {
-                    sum = Math.FusedMultiplyAdd(-lower[j * n + k], lower[i * n + k], sum);
-                }
+            for (var k = 0; k < i; k++)
+            {
+                TensorPrimitives.FusedMultiplyAdd(lower.AsSpan(k * n + i + 1, entries.Length), -lower[k * n + i],
+                    entries, entries);
+            }
 
-                var entry = DenseMatrix.CheckResult(sum / pivot);
-                lower[j * n + i] = entry;
-                lower[j * n + j] = Math.FusedMultiplyAdd(-entry, entry, lower[j * n + j]);
+            for (var j = 0; j < entries.Length; j++)
+            {
+                var entry = DenseMatrix.CheckResult(entries[j] / pivot);
+                entries[j] = entry;
+                ref var residual = ref lower[(i + 1 + j) * (n + 1)];
+                residual = Math.FusedMultiplyAdd(-entry, entry, residual);
             }
         }
 
@@ -174,14 +187,15 @@ public sealed partial class CholeskyFactorization
         if (pivot != start)
         {
             (permutation[start], permutation[pivot]) = (permutation[pivot], permutation[start]);
-            var first = start * Order;
-            var second = pivot * Order;
             for (var k = 0; k < start; k++)
             {
-                (_factor[first + k], _factor[second + k]) = (_factor[second + k], _factor[first + k]);
+                var row = k * Order;
+                (_factor[row + start], _factor[row + pivot]) = (_factor[row + pivot], _factor[row + start]);
             }
 
-            (_factor[first + start], _factor[second + pivot]) = (_factor[second + pivot], _factor[first + start]);
+            var first = start * (Order + 1);
+            var second = pivot * (Order + 1);
+            (_factor[first], _factor[second]) = (_factor[second], _factor[first]);
         }
     }
 

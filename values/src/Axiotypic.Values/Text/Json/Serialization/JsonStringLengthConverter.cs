@@ -9,7 +9,8 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="Length"/> as a JSON string
-/// using its parse/invariant string format.
+/// with a unit. It writes millimeters, such as <c>"1500 mm"</c>, and reads any unit that <see cref="UnitOfLength"/>
+/// can parse.
 /// </summary>
 public class JsonStringLengthConverter : JsonConverter<Length>
 {
