@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Axiotypic.Numerics.SignalProcessing;
 
@@ -31,10 +32,16 @@ public sealed class FourierPlan
             _reversed[i] = (_reversed[i >> 1] >> 1) | ((i & 1) * (size >> 1));
         }
 
-        _roots = new Complex[size / 2];
-        for (var i = 0; i < _roots.Length; i++)
+        // The stage that joins blocks of length half reads roots half to 2 half - 1, in order.
+        _roots = new Complex[size];
+        for (var i = size / 2; i < size; i++)
         {
-            _roots[i] = UnitPhase(-2.0 * i / size);
+            _roots[i] = UnitPhase(1 - 2.0 * i / size);
+        }
+
+        for (var i = size / 2 - 1; i > 0; i--)
+        {
+            _roots[i] = _roots[2 * i];
         }
 
         if (size == length)
@@ -353,8 +360,7 @@ public sealed class FourierPlan
         }
     }
 
-    // Iterative decimation in time with a single negative-exponent root table
-    // shared by all stages. The first stage uses only the unit root.
+    // Iterative decimation in time with negative-exponent roots. The first stage uses only the unit root.
     private void Radix2(Span<Complex> data)
     {
         for (var i = 0; i < data.Length; i++)
@@ -381,17 +387,44 @@ public sealed class FourierPlan
 
         for (var half = 2; half < data.Length; half <<= 1)
         {
-            var step = _roots.Length / half;
+            var roots = _roots.AsSpan(half, half);
             for (var start = 0; start < data.Length; start += 2 * half)
             {
-                for (var j = 0; j < half; j++)
-                {
-                    var even = data[start + j];
-                    var odd = data[start + half + j] * _roots[j * step];
-                    data[start + j] = even + odd;
-                    data[start + half + j] = even - odd;
-                }
+                Butterflies(data.Slice(start, half), data.Slice(start + half, half), roots);
             }
+        }
+    }
+
+    // Each pair of lanes holds one complex value. The vector loop repeats the operations of the Complex
+    // operators in the same order, without fused multiply-adds, so it gives the same bits as the scalar loop.
+    private static void Butterflies(Span<Complex> low, Span<Complex> high, ReadOnlySpan<Complex> roots)
+    {
+        var j = 0;
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var negateReal = Vector256.Create(-0.0, 0.0, -0.0, 0.0);
+            var evens = AsDoubles(low);
+            var odds = AsDoubles(high);
+            var phases = AsDoubles(roots);
+            for (; j <= low.Length - 2; j += 2)
+            {
+                var root = Vector256.Create(phases[(2 * j)..]);
+                var value = Vector256.Create(odds[(2 * j)..]);
+                var swapped = Vector256.Shuffle(value, Vector256.Create(1L, 0, 3, 2));
+                var odd = value * Vector256.Shuffle(root, Vector256.Create(0L, 0, 2, 2))
+                    + ((swapped * Vector256.Shuffle(root, Vector256.Create(1L, 1, 3, 3))) ^ negateReal);
+                var even = Vector256.Create(evens[(2 * j)..]);
+                (even + odd).CopyTo(evens[(2 * j)..]);
+                (even - odd).CopyTo(odds[(2 * j)..]);
+            }
+        }
+
+        for (; j < low.Length; j++)
+        {
+            var even = low[j];
+            var odd = high[j] * roots[j];
+            low[j] = even + odd;
+            high[j] = even - odd;
         }
     }
 }
