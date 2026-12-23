@@ -133,7 +133,7 @@ public sealed class OdeSolution
             throw new ArgumentException("Supply one destination element per component.", nameof(destination));
         }
 
-        CheckTime(time);
+        CheckTime(time, nameof(time));
         EvaluateCore(time, destination[.._final.Length]);
     }
 
@@ -147,7 +147,7 @@ public sealed class OdeSolution
 
         foreach (var time in times)
         {
-            CheckTime(time);
+            CheckTime(time, nameof(times));
         }
 
         foreach (var time in times)
@@ -157,11 +157,11 @@ public sealed class OdeSolution
         }
     }
 
-    private void CheckTime(double time)
+    private void CheckTime(double time, string name)
     {
         if (!double.IsFinite(time) || time < Math.Min(InitialTime, FinalTime) || time > Math.Max(InitialTime, FinalTime))
         {
-            throw new ArgumentOutOfRangeException(nameof(time), "The time is outside the interval reached.");
+            throw new ArgumentOutOfRangeException(name, "The time is outside the interval reached.");
         }
 
         if (_history is null && time != InitialTime && time != FinalTime)
