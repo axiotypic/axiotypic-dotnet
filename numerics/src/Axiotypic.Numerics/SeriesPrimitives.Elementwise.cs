@@ -93,12 +93,9 @@ public static partial class SeriesPrimitives
         var right = y.AsReadOnlySpan();
         var result = new bool[left.Length];
 
-        if (!ComparisonKernels.TryCompare<T, TOperation>(left, right, result))
+        for (var i = ComparisonKernels.Compare<T, TOperation>(left, right, result); i < result.Length; i++)
         {
-            for (var i = 0; i < result.Length; i++)
-            {
-                result[i] = TOperation.Invoke(left[i], right[i]);
-            }
+            result[i] = TOperation.Invoke(left[i], right[i]);
         }
 
         return new Series<bool>(result, x.Name);
@@ -112,19 +109,16 @@ public static partial class SeriesPrimitives
         var left = x.AsReadOnlySpan();
         var result = new bool[left.Length];
 
-        if (!ComparisonKernels.TryCompare<T, TOperation>(left, y, result))
+        for (var i = ComparisonKernels.Compare<T, TOperation>(left, y, result); i < result.Length; i++)
         {
-            for (var i = 0; i < result.Length; i++)
-            {
-                result[i] = TOperation.Invoke(left[i], y);
-            }
+            result[i] = TOperation.Invoke(left[i], y);
         }
 
         return new Series<bool>(result, x.Name);
     }
 
     // The kernels take a scalar only on the right, so they run the mirrored operation: x > y[i] is y[i] < x for
-    // every type that they accept. Another type can define its operators in any way, so its own operator is used.
+    // every type that they accept. Another type can define its operators in any way, so the rest use its own operator.
     private static Series<bool> Compare<T, TOperation, TMirrored>(T x, IReadOnlySeries<T> y)
         where T : IComparisonOperators<T, T, bool>, IEquatable<T>
         where TOperation : ComparisonKernels.IComparison
@@ -134,12 +128,9 @@ public static partial class SeriesPrimitives
         var right = y.AsReadOnlySpan();
         var result = new bool[right.Length];
 
-        if (!ComparisonKernels.TryCompare<T, TMirrored>(right, x, result))
+        for (var i = ComparisonKernels.Compare<T, TMirrored>(right, x, result); i < result.Length; i++)
         {
-            for (var i = 0; i < result.Length; i++)
-            {
-                result[i] = TOperation.Invoke(x, right[i]);
-            }
+            result[i] = TOperation.Invoke(x, right[i]);
         }
 
         return new Series<bool>(result, y.Name);

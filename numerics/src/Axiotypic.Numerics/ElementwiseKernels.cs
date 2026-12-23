@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -42,11 +41,13 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>))
         {
-            TOperation.Invoke(Values<T, double>(x), Values<T, double>(y), Values<T, double>(destination));
+            TOperation.Invoke(
+                SpanViews.As<T, double>(x), SpanViews.As<T, double>(y), SpanViews.As<T, double>(destination));
         }
         else if (typeof(T) == typeof(NaFloat<float>))
         {
-            TOperation.Invoke(Values<T, float>(x), Values<T, float>(y), Values<T, float>(destination));
+            TOperation.Invoke(
+                SpanViews.As<T, float>(x), SpanViews.As<T, float>(y), SpanViews.As<T, float>(destination));
         }
         else
         {
@@ -60,11 +61,11 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>))
         {
-            TOperation.Invoke(Values<T, double>(x), Value<T, double>(y), Values<T, double>(destination));
+            TOperation.Invoke(SpanViews.As<T, double>(x), Value<T, double>(y), SpanViews.As<T, double>(destination));
         }
         else if (typeof(T) == typeof(NaFloat<float>))
         {
-            TOperation.Invoke(Values<T, float>(x), Value<T, float>(y), Values<T, float>(destination));
+            TOperation.Invoke(SpanViews.As<T, float>(x), Value<T, float>(y), SpanViews.As<T, float>(destination));
         }
         else
         {
@@ -78,11 +79,11 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>))
         {
-            TOperation.Invoke(Values<T, double>(x), Values<T, double>(destination));
+            TOperation.Invoke(SpanViews.As<T, double>(x), SpanViews.As<T, double>(destination));
         }
         else if (typeof(T) == typeof(NaFloat<float>))
         {
-            TOperation.Invoke(Values<T, float>(x), Values<T, float>(destination));
+            TOperation.Invoke(SpanViews.As<T, float>(x), SpanViews.As<T, float>(destination));
         }
         else
         {
@@ -96,12 +97,18 @@ internal static class ElementwiseKernels
         if (typeof(T) == typeof(NaFloat<double>))
         {
             TensorPrimitives.Clamp(
-                Values<T, double>(x), Value<T, double>(min), Value<T, double>(max), Values<T, double>(destination));
+                SpanViews.As<T, double>(x),
+                Value<T, double>(min),
+                Value<T, double>(max),
+                SpanViews.As<T, double>(destination));
         }
         else if (typeof(T) == typeof(NaFloat<float>))
         {
             TensorPrimitives.Clamp(
-                Values<T, float>(x), Value<T, float>(min), Value<T, float>(max), Values<T, float>(destination));
+                SpanViews.As<T, float>(x),
+                Value<T, float>(min),
+                Value<T, float>(max),
+                SpanViews.As<T, float>(destination));
         }
         else
         {
@@ -114,12 +121,12 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>))
         {
-            return Wrap<T, double>(TensorPrimitives.Max(Values<T, double>(x)));
+            return Wrap<T, double>(TensorPrimitives.Max(SpanViews.As<T, double>(x)));
         }
 
         if (typeof(T) == typeof(NaFloat<float>))
         {
-            return Wrap<T, float>(TensorPrimitives.Max(Values<T, float>(x)));
+            return Wrap<T, float>(TensorPrimitives.Max(SpanViews.As<T, float>(x)));
         }
 
         return TensorPrimitives.Max(x);
@@ -130,12 +137,12 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>))
         {
-            return Wrap<T, double>(TensorPrimitives.Min(Values<T, double>(x)));
+            return Wrap<T, double>(TensorPrimitives.Min(SpanViews.As<T, double>(x)));
         }
 
         if (typeof(T) == typeof(NaFloat<float>))
         {
-            return Wrap<T, float>(TensorPrimitives.Min(Values<T, float>(x)));
+            return Wrap<T, float>(TensorPrimitives.Min(SpanViews.As<T, float>(x)));
         }
 
         return TensorPrimitives.Min(x);
@@ -147,12 +154,12 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(double))
         {
-            return Wrap<T, double>(SumValues(Values<T, double>(x)));
+            return Wrap<T, double>(SumValues(SpanViews.As<T, double>(x)));
         }
 
         if (typeof(T) == typeof(NaFloat<float>) || typeof(T) == typeof(float))
         {
-            return Wrap<T, float>(SumValues(Values<T, float>(x)));
+            return Wrap<T, float>(SumValues(SpanViews.As<T, float>(x)));
         }
 
         return TensorPrimitives.Sum(x);
@@ -178,43 +185,20 @@ internal static class ElementwiseKernels
         return sum;
     }
 
-    private static ReadOnlySpan<TValue> Values<T, TValue>(ReadOnlySpan<T> span)
-        where TValue : struct
-    {
-        Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
-        // SAFETY: T is TValue, or NaFloat<TValue>, a sequential struct whose one field is a TValue, so the two
-        // have the same size and layout. The view keeps the span's bounds and lifetime.
-        unsafe
-        {
-            return MemoryMarshal.CreateReadOnlySpan(
-                ref Unsafe.As<T, TValue>(ref MemoryMarshal.GetReference(span)), span.Length);
-        }
-    }
-
-    private static Span<TValue> Values<T, TValue>(Span<T> span)
-        where T : struct
-        where TValue : struct
-    {
-        Debug.Assert(typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
-        // SAFETY: as above, and any TValue written through the view is a valid NaFloat<TValue>.
-        unsafe
-        {
-            return MemoryMarshal.Cast<T, TValue>(span);
-        }
-    }
-
     private static TValue Value<T, TValue>(T value)
         where T : struct
         where TValue : struct
     {
-        return Values<T, TValue>(new ReadOnlySpan<T>(in value))[0];
+        return SpanViews.As<T, TValue>(new ReadOnlySpan<T>(in value))[0];
     }
 
     private static T Wrap<T, TValue>(TValue value)
         where TValue : struct
     {
-        Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>) || typeof(T) == typeof(NaFloat<float>));
-        // SAFETY: T is TValue or NaFloat<TValue>, as above, and any TValue is a valid NaFloat<TValue>.
+        Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>)
+            || typeof(T) == typeof(NaFloat<float>));
+        // SAFETY: T is TValue, or NaFloat<TValue>, a sequential struct whose one field is a TValue, so the two have the
+        // same size and layout, and any TValue is a valid T.
         unsafe
         {
             return Unsafe.BitCast<TValue, T>(value);

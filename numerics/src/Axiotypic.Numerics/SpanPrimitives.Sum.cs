@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -86,13 +85,7 @@ public static partial class SpanPrimitives
             return false;
         }
 
-        ReadOnlySpan<int> values;
-        // SAFETY: The type check above establishes that the span already contains Int32 values.
-        unsafe
-        {
-            values = MemoryMarshal.Cast<T, int>(span);
-        }
-
+        var values = SpanViews.As<T, int>(span);
         long total = 0;
         if (Vector.IsHardwareAccelerated && values.Length >= Vector<int>.Count)
         {

@@ -5,19 +5,14 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// SIMD-friendly element-wise primitives over <see cref="NaInt{T}"/> spans. Operations
-/// reinterpret the spans as raw underlying values via
-/// <see cref="MemoryMarshal.Cast{TFrom, TTo}(ReadOnlySpan{TFrom})"/> so that the
-/// underlying <see cref="TensorPrimitives"/> kernels run unchanged when no input is the
-/// NA sentinel (<see cref="NaInt{T}.Sentinel"/>). Results follow <see cref="NaInt{T}"/>'s
-/// own operators: NA in gives NA out, arithmetic wraps as the underlying type's does,
-/// and a result that would equal the sentinel throws <see cref="OverflowException"/>
-/// rather than read as NA.
+/// Element-wise operations over spans of <see cref="NaInt{T}"/> that use vectors. Each views its spans as spans of
+/// the wrapped integers, and calls <see cref="TensorPrimitives"/> when no input is NA. The results are those
+/// of the <see cref="NaInt{T}"/> operators: an NA input gives NA, arithmetic wraps as it does in the wrapped type, and a
+/// result equal to <see cref="NaInt{T}.Sentinel"/> throws <see cref="OverflowException"/>.
 /// </summary>
 public static class NaNumberPrimitives
 {
@@ -41,9 +36,9 @@ public static class NaNumberPrimitives
     {
         NumericsArgumentException.ThrowIfNotEqualLength(x, y, destination);
 
-        var xv = AsValues(x);
-        var yv = AsValues(y);
-        var dv = AsValues(destination);
+        var xv = SpanViews.As<NaInt<T>, T>(x);
+        var yv = SpanViews.As<NaInt<T>, T>(y);
+        var dv = SpanViews.As<NaInt<T>, T>(destination);
 
         ThrowIfPartlyOverlapping(xv, dv, nameof(x));
         ThrowIfPartlyOverlapping(yv, dv, nameof(y));
@@ -208,7 +203,7 @@ public static class NaNumberPrimitives
             return sequence[0];
         }
 
-        var values = AsValues(sequence);
+        var values = SpanViews.As<NaInt<T>, T>(sequence);
 
         if (values.Contains(NaInt<T>.Sentinel))
         {
@@ -221,28 +216,5 @@ public static class NaNumberPrimitives
             ? throw new OverflowException(
                 $"NaInt<{typeof(T).Name}> sum produced the NA sentinel value ({NaInt<T>.Sentinel}); the result is not representable.")
             : sum;
-    }
-
-    // NaInt<T> is a sequential struct whose one instance field is a T, so the two have the same size
-    // and layout, and every T is a valid NaInt<T>, with the sentinel standing for NA.
-
-    private static ReadOnlySpan<T> AsValues<T>(ReadOnlySpan<NaInt<T>> span)
-        where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
-    {
-        // SAFETY: NaInt<T> and T have the same layout (above). The view keeps the span's bounds and lifetime.
-        unsafe
-        {
-            return MemoryMarshal.Cast<NaInt<T>, T>(span);
-        }
-    }
-
-    private static Span<T> AsValues<T>(Span<NaInt<T>> span)
-        where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
-    {
-        // SAFETY: as above, and any T written through the view is a valid NaInt<T>.
-        unsafe
-        {
-            return MemoryMarshal.Cast<NaInt<T>, T>(span);
-        }
     }
 }
