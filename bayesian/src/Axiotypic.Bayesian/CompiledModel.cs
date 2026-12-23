@@ -324,6 +324,9 @@ public sealed partial class CompiledModel : ILogDensity
                 case Operation.BetaBinomial:
                     BetaKernels.LogProbability(Node.Data, x, y, output);
                     return;
+                case Operation.Binomial:
+                    BinomialKernels.LogProbability(Node.Data, x, output);
+                    return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
             }
@@ -472,6 +475,9 @@ public sealed partial class CompiledModel : ILogDensity
                     return;
                 case Operation.LogGamma:
                     BetaKernels.AccumulateLogGammaDerivative(dx, upstream, x);
+                    return;
+                case Operation.Binomial:
+                    BinomialKernels.AccumulateDerivatives(upstream, Node.Data, x, dx);
                     return;
                 case Operation.PartialCorrelation:
                     for (var i = 0; i < dx.Length; i++)
