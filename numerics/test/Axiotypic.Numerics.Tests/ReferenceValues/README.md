@@ -83,9 +83,9 @@ our results, and they add two relative errors:
 
 The allowance is an estimate that depends on the data, not a limit on the error of our method. It ignores terms that
 cancel. The PiDigits autocorrelation is a small sum of large terms of both signs, and its error is more than twice the
-allowance on some processors. The regression fit adds each term to the length of a vector, which rounds more often than a
-direct sum. Some results for SmLs02 and SmLs03 therefore exceed the allowance. All of them still have the digits that the
-tests require.
+allowance on some processors. The regression fit adds each term to the length of a vector, which rounds more often than
+a direct sum. Some results for SmLs02 and SmLs03 therefore exceed the allowance. All of them still have the digits that
+the tests require.
 
 The digits are −log10 of the sum, rounded down, and at most the 15 that NIST prints. A script stops if a certified
 value is not the exact result for NIST's decimal data, to the digits printed.
