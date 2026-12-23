@@ -15,6 +15,7 @@ namespace Axiotypic.Processes;
 internal sealed partial class WindowsJob : IDisposable
 {
     private const int BasicAccountingInformation = 1;
+    private const int BasicProcessIdList = 3;
 
     // The code that .NET also gives a program that it kills. It is never 0, which would look like success.
     private const uint KilledExitCode = uint.MaxValue;
@@ -46,15 +47,27 @@ internal sealed partial class WindowsJob : IDisposable
     }
 
     /// <summary>Kills what is left in the job.</summary>
-    /// <returns>Whether there was anything.</returns>
+    /// <returns>Whether there was anything, or Windows did not say.</returns>
     public bool Kill()
     {
         _ = TerminateJobObject(_handle, KilledExitCode);
         unsafe
         {
             // The size is that of the structure. Windows writes no size back to a null pointer.
-            return QueryInformationJobObject(_handle, BasicAccountingInformation, out var information, (uint)sizeof(JobAccounting), 0) &&
+            return !QueryInformationJobObject(_handle, BasicAccountingInformation, out JobAccounting information, (uint)sizeof(JobAccounting), 0) ||
                 information.ActiveProcesses > 0;
+        }
+    }
+
+    /// <summary>Whether the job has a program other than the one with this number, or Windows did not say.</summary>
+    public bool HasOther(int program)
+    {
+        unsafe
+        {
+            // There is room for one number. Windows fails or gives the full count if there are more.
+            return !QueryInformationJobObject(_handle, BasicProcessIdList, out JobProcessIds information, (uint)sizeof(JobProcessIds), 0) ||
+                information.AssignedProcesses > 1 ||
+                (information.ListedProcesses is 1 && information.FirstId != (nuint)program);
         }
     }
 
@@ -79,6 +92,11 @@ internal sealed partial class WindowsJob : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool QueryInformationJobObject(SafeJobHandle job, int kind, out JobAccounting information, uint size, nint returnedSize);
 
+    [LibraryImport("kernel32", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool QueryInformationJobObject(SafeJobHandle job, int kind, out JobProcessIds information, uint size, nint returnedSize);
+
     /// <summary>JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private readonly struct JobAccounting
@@ -91,6 +109,15 @@ internal sealed partial class WindowsJob : IDisposable
         public readonly uint TotalProcesses;
         public readonly uint ActiveProcesses;
         public readonly uint TotalTerminatedProcesses;
+    }
+
+    /// <summary>JOBOBJECT_BASIC_PROCESS_ID_LIST.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct JobProcessIds
+    {
+        public readonly uint AssignedProcesses;
+        public readonly uint ListedProcesses;
+        public readonly nuint FirstId;
     }
 
     private sealed partial class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid

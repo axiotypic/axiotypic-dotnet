@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Axiotypic.Processes.Tests;
@@ -44,9 +46,8 @@ public sealed class ProcessOutputTests
     public async Task A_working_directory_that_is_missing_is_named()
     {
         var missing = Path.Combine(Path.GetTempPath(), "axiotypic-no-such-directory");
-        var steps = TestProgram.Command("directory");
 
-        var exception = await Assert.ThrowsAsync<ProcessStartException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { WorkingDirectory = missing }));
+        var exception = await Assert.ThrowsAsync<ProcessStartException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["directory"]) { WorkingDirectory = missing }));
 
         Assert.IsNotType<ProgramNotFoundException>(exception);
         Assert.Contains(missing, exception.Message, StringComparison.Ordinal);
@@ -79,9 +80,7 @@ public sealed class ProcessOutputTests
     [InlineData("é 漢字 🙂")]
     public async Task The_input_reaches_the_program_without_a_byte_order_mark(string input)
     {
-        var steps = TestProgram.Command("input");
-
-        var result = await s_runner.RunForBytesAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = input }, TestContext.Current.CancellationToken).InTime();
+        var result = await s_runner.RunForBytesAsync(new ProcessCommand(TestProgram.FullPath, ["input"]) { Input = input }, TestContext.Current.CancellationToken).InTime();
 
         Assert.Equal(Encoding.UTF8.GetBytes(input), result.StandardOutput.ToArray());
     }
@@ -97,10 +96,8 @@ public sealed class ProcessOutputTests
     [Fact]
     public async Task Input_that_the_program_does_not_read_is_dropped()
     {
-        var steps = TestProgram.Command("out:done");
-
         // More than the operating system holds for a program that does not read.
-        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["out:done"]) { Input = new string('x', 4_000_000) });
 
         Assert.Equal("done", result.StandardOutput);
     }
@@ -109,9 +106,8 @@ public sealed class ProcessOutputTests
     public async Task Input_that_is_held_open_by_what_the_program_left_behind_does_not_hold_up_the_run()
     {
         using var directory = new TestDirectory();
-        var steps = TestProgram.Command("start-apart-and-exit:0", $"id-in:{directory.FullName}", "wait");
 
-        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Input = new string('x', 4_000_000) });
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["start-apart-and-exit:0", $"id-in:{directory.FullName}", "wait"]) { Input = new string('x', 4_000_000) });
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)));
@@ -124,10 +120,9 @@ public sealed class ProcessOutputTests
     [Fact]
     public async Task Input_that_the_encoding_cannot_write_is_an_error_before_the_program_starts()
     {
-        var steps = TestProgram.Command("input");
         var ascii = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
-        await Assert.ThrowsAsync<EncoderFallbackException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments) { Encoding = ascii, Input = "é" }));
+        await Assert.ThrowsAsync<EncoderFallbackException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["input"]) { Encoding = ascii, Input = "é" }));
     }
 
     [Fact]
@@ -151,14 +146,34 @@ public sealed class ProcessOutputTests
         Assert.Equal([0x80], result.StandardError.ToArray());
     }
 
+    // The length is a power of two, so the array is full when the output ends.
+    [Fact]
+    public async Task Bytes_do_not_take_twice_the_memory_that_they_need()
+    {
+        const int Length = 1 << 16;
+
+        var result = await s_runner.RunForBytesAsync(
+            new ProcessCommand(TestProgram.FullPath, ["input"]) { Input = new string('x', Length) }, TestContext.Current.CancellationToken).InTime();
+
+        Assert.Equal(Length, result.StandardOutput.Length);
+        Assert.InRange(ArrayLength(result.StandardOutput), Length, (2 * Length) - 1);
+    }
+
+    private static int ArrayLength(ReadOnlyMemory<byte> memory)
+    {
+        unsafe
+        {
+            // This only reads its length.
+            Assert.True(MemoryMarshal.TryGetArray(memory, out var array));
+            return array.Array!.Length;
+        }
+    }
+
     [Fact]
     public async Task The_encoding_applies_to_the_input_and_the_output()
     {
-        var latin = TestProgram.Command("bytes:E90A", "input");
-        var utf8 = TestProgram.Command("bytes:C3A90A");
-
-        var chosen = await RunAsync(new ProcessCommand(latin.Program, latin.Arguments) { Encoding = Encoding.Latin1, Input = "ü" });
-        var usual = await RunAsync(utf8);
+        var chosen = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["bytes:E90A", "input"]) { Encoding = Encoding.Latin1, Input = "ü" });
+        var usual = await RunAsync(TestProgram.Command("bytes:C3A90A"));
 
         Assert.Equal("é\nü", chosen.StandardOutput);
         Assert.Equal("é", usual.StandardOutput);
@@ -168,12 +183,11 @@ public sealed class ProcessOutputTests
     public async Task A_line_reaches_the_caller_before_the_program_ends()
     {
         using var cancellation = new CancellationTokenSource();
-        var steps = TestProgram.Command("out:ready", "wait");
         var lines = new List<ProcessOutputLine>();
 
         // The program would wait for a minute, so the run ends in time only because the line came first.
         await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
-            new ProcessCommand(steps.Program, steps.Arguments)
+            new ProcessCommand(TestProgram.FullPath, ["out:ready", "wait"])
             {
                 OnLine = line =>
                 {
@@ -187,12 +201,51 @@ public sealed class ProcessOutputTests
     }
 
     [Fact]
+    public async Task No_two_calls_to_the_caller_overlap()
+    {
+        string[] steps = [.. Enumerable.Range(0, 20).SelectMany(number => (string[])[$"out:{number}", $"error:{number}"])];
+        var (calls, overlaps, inside) = (0, 0, 0);
+
+        await RunAsync(new ProcessCommand(TestProgram.FullPath, steps)
+        {
+            OnLine = _ =>
+            {
+                overlaps += Interlocked.Increment(ref inside) - 1;
+                Thread.Sleep(2);
+                calls++;
+                Interlocked.Decrement(ref inside);
+            },
+        });
+
+        Assert.Equal(40, calls);
+        Assert.Equal(0, overlaps);
+    }
+
+    [Fact]
+    public async Task Nothing_is_passed_on_after_the_caller_throws()
+    {
+        var calls = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["out:one", "error:two", "wait"])
+        {
+            OnLine = _ =>
+            {
+                calls++;
+                // Long enough for a line from the other stream to wait for its turn.
+                Thread.Sleep(200);
+                throw new InvalidDataException("From the caller.");
+            },
+        }));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task A_secret_is_removed_before_a_line_is_kept_or_passed_on()
     {
-        var steps = TestProgram.Command("out:token=s3cret", "error:bad token s3cret", "exit:1");
         var passed = new List<string>();
 
-        var result = await RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["out:token=s3cret", "error:bad token s3cret", "exit:1"])
         {
             Redact = text => text.Replace("s3cret", "***", StringComparison.Ordinal),
             OnLine = line => passed.Add(line.Content),
@@ -212,7 +265,6 @@ public sealed class ProcessOutputTests
     [InlineData(false, "exit:0")]
     public async Task An_exception_from_the_caller_stops_the_program_and_ends_the_run(bool isRedacting, string lastStep)
     {
-        var steps = TestProgram.Command("id", "out:bad", lastStep);
         var expected = new InvalidDataException("From the caller.");
         var id = "";
         void Read(string text)
@@ -225,14 +277,71 @@ public sealed class ProcessOutputTests
             id = text;
         }
 
-        var actual = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(steps.Program, steps.Arguments)
+        var actual = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["id", "out:bad", lastStep])
         {
             Redact = isRedacting ? text => { Read(text); return text; } : null,
             OnLine = isRedacting ? null : line => Read(line.Content),
         }));
 
         Assert.Same(expected, actual);
-        await TestProgram.AssertEndedAsync(int.Parse(id[3..], System.Globalization.CultureInfo.InvariantCulture));
+        await TestProgram.AssertEndedAsync(TestProgram.Id(id));
+    }
+
+    // It is not from the run's own token, so the run was not canceled.
+    [Theory]
+    [InlineData("out:bad")]
+    [InlineData("error:bad")]
+    public async Task A_cancellation_that_the_caller_throws_is_passed_on(string step)
+    {
+        var expected = new OperationCanceledException("From the caller.");
+
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, [step, "wait"]) { OnLine = _ => throw expected }));
+
+        Assert.Same(expected, actual);
+    }
+
+    // The caller's function waits for the end of the program, which comes only once the run has seen that the other stream
+    // cannot be read.
+    [Fact]
+    public async Task A_stream_that_cannot_be_read_stops_the_program_while_the_caller_is_busy()
+    {
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var hasSeenTheEnd = false;
+        var command = new ProcessCommand(TestProgram.FullPath, ["id", "error-bytes:80", "wait"])
+        {
+            Encoding = strict,
+            OnLine = line =>
+            {
+                TestProgram.WaitUntilEnded(line.Content);
+                hasSeenTheEnd = true;
+            },
+        };
+
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => RunAsync(command));
+
+        Assert.True(hasSeenTheEnd);
+    }
+
+    [Fact]
+    public async Task Output_that_the_encoding_cannot_read_stops_the_program_and_ends_the_run()
+    {
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => RunAsync(new ProcessCommand(TestProgram.FullPath, ["error-bytes:80", "wait"]) { Encoding = strict }));
+    }
+
+    // The program would otherwise wait for ever for someone to read the rest of what it writes.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stream_that_cannot_be_read_stops_the_program_and_ends_the_run(bool isError)
+    {
+        var expected = new IOException("The stream broke.");
+
+        var actual = await Assert.ThrowsAsync<IOException>(() => ProcessRunner.RunAsync(
+            TestProgram.Command("wait"), new FailingCapture(isError, expected), TestContext.Current.CancellationToken).InTime());
+
+        Assert.Same(expected, actual);
     }
 
     // Leaving Redact out of account without a word would let a secret through.
@@ -254,10 +363,32 @@ public sealed class ProcessOutputTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
 
-        var result = await RunAsync(TestProgram.Command("leak:20"));
+        var result = await RunAsync(TestProgram.Command("leak:60"));
 
-        // Each run would leave two. Others come and go with the threads that .NET uses.
+        // One for each run would be 60. Others come and go with the threads that .NET uses.
         Assert.InRange(int.Parse(result.StandardOutput, System.Globalization.CultureInfo.InvariantCulture), -20, 20);
+    }
+
+    [Fact]
+    public async Task A_program_that_cannot_start_because_too_many_files_are_open_is_named()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "ulimit -n 200; exec \"$0\" run-with-few-files:200", TestProgram.FullPath]));
+
+        Assert.Equal(nameof(ProcessStartException), result.StandardOutput);
+    }
+
+    // A shell passes on a file that it has open, and so would this program. On an older Linux, or in a container that forbids
+    // the system call, .NET cannot start a program without them.
+    [Fact]
+    public async Task A_program_does_not_get_the_other_files_that_this_one_has_open()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux lists the files that a program has open.");
+
+        var result = await RunAsync(new ProcessCommand("/bin/sh", ["-c", "exec 9</dev/null \"$0\" has-file:9", TestProgram.FullPath]));
+
+        Assert.Equal(CanKeepFilesBack() ? "True False False" : "True True True", result.StandardOutput);
     }
 
     [Fact]
@@ -272,4 +403,34 @@ public sealed class ProcessOutputTests
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+
+    private static bool CanKeepFilesBack()
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("true") { InheritedHandles = [] })!;
+            process.WaitForExit();
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Cannot read one stream, and reads the other to its end.</summary>
+    private sealed class FailingCapture(bool failsOnError, Exception failure) : OutputCapture<ProcessResult>
+    {
+        public override ProcessResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) => new("test", exitCode);
+
+        protected override async Task ReadAsync(StreamReader reader, bool isError, CancellationToken cancellationToken)
+        {
+            if (isError == failsOnError)
+            {
+                throw failure;
+            }
+
+            await reader.ReadToEndAsync(cancellationToken);
+        }
+    }
 }
