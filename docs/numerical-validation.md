@@ -190,12 +190,15 @@ groups.
 
 ### 4. Reproducible R and ArviZ fixtures
 
-Several expected values are constants in C# files. The R scripts print values for someone to copy, and the ArviZ
-values have only a comment naming the call. Follow the Python pattern instead:
+Several expected values from ArviZ are constants in C# files, with only a comment naming the call. Follow the Python
+pattern instead:
 
 - Write JSON from committed scripts and record package versions in it.
 - Lock R packages with [renv](https://rstudio.github.io/renv/). Add ArviZ to a uv project.
 - Keep the .NET build and tests free of R and Python.
+
+The values from R follow this pattern. The Regression guide says how to
+[check them](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values).
 
 Do this before part 5, which adds the most R output.
 
