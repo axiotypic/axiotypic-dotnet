@@ -69,25 +69,28 @@ public sealed class Coding
 
     // The builder and the formulas share this rule. Without an intercept, the default coding would hold the first level
     // at zero, which few callers expect. It returns the text of the error, or null if the design is valid.
+    // The interactions are read only for an error, so a valid design does not scan them.
     internal static string? FindMissingChoice(bool intercept,
-        IReadOnlyCollection<(string Name, bool UsesIndicators, bool UsesDefaultCoding, bool Interacts)> inputs)
+        IReadOnlyCollection<(string Name, bool UsesIndicators, bool UsesDefaultCoding)> inputs,
+        IEnumerable<(string Left, string Right)> interactions)
     {
         if (intercept || inputs.Any(input => input.UsesIndicators))
         {
             return null;
         }
 
-        var missing = inputs.Where(input => input.UsesDefaultCoding).ToArray();
+        var missing = inputs.Where(input => input.UsesDefaultCoding).Select(input => input.Name).ToArray();
         if (missing.Length == 0)
         {
             return null;
         }
 
-        var names = List(missing.Select(input => input.Name), "and");
+        var names = List(missing, "and");
         var one = missing.Length == 1;
 
         // Full indicators are not valid in an interaction, and only one category can use them.
-        var alone = missing.Where(input => !input.Interacts).Select(input => input.Name).ToArray();
+        var interacting = interactions.SelectMany(pair => new[] { pair.Left, pair.Right }).ToHashSet(StringComparer.Ordinal);
+        var alone = missing.Where(name => !interacting.Contains(name)).ToArray();
         var indicators = alone.Length == 0 ? "Or choose a"
             : $"Or use Coding.Indicators() for {List(alone, "or")} to give each of its levels a column. Or choose another";
         return $"The model has no intercept, and no coding was chosen for the {(one ? "category" : "categories")} {names}. " +

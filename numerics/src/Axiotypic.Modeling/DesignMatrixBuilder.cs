@@ -140,9 +140,9 @@ public sealed class DesignMatrixBuilder
     public DesignMatrix Build()
     {
         // Intercept can follow Categorical, so this check has to wait until now.
-        var error = Coding.FindMissingChoice(_intercept, _inputs.ConvertAll(input => (input.Name, input.UsesIndicators,
-            input.UsesDefaultCoding, _terms.Any(term => term.Right >= 0
-                && (_inputs[term.Left] == input || _inputs[term.Right] == input)))));
+        var error = Coding.FindMissingChoice(_intercept,
+            _inputs.ConvertAll(input => (input.Name, input.UsesIndicators, input.UsesDefaultCoding)),
+            _terms.Where(term => term.Right >= 0).Select(term => (_inputs[term.Left].Name, _inputs[term.Right].Name)));
         return error is null ? BuildInOrder(null) : throw new InvalidOperationException(error);
     }
 

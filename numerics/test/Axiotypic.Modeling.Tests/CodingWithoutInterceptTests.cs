@@ -166,6 +166,46 @@ public sealed class CodingWithoutInterceptTests
             Assert.Contains(text, Assert.Throws<ArgumentException>("levels", build).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALevelErrorComesBeforeAMissingCodingOfAnotherCategory(bool last)
+    {
+        var one = Series.Create(["A", "A", "A", "A", "A", "A"], name: "g", categories: new CategorySet<string>(["A"]));
+        DataFrame frame = [s_y, one, s_h];
+        foreach (var coding in new Coding?[] { null, Coding.Treatment("A"), Coding.Sum() })
+        {
+            AssertLevels(() => Named(coding, null));
+            AssertLevels(() => Direct(coding, null));
+            AssertLevels(() => last ? new DesignMatrixBuilder().Categorical(s_h).Categorical(one, coding).Build()
+                : new DesignMatrixBuilder().Categorical(one, coding).Categorical(s_h).Build());
+
+            // A change to the other category cannot help.
+            AssertLevels(() => Named(coding, Coding.Indicators()));
+            AssertLevels(() => Direct(coding, Coding.Indicators()));
+        }
+
+        Assert.Equal(2, Named(Coding.Indicators(), null).Design.ColumnCount);
+        Assert.Equal(2, Direct(Coding.Indicators(), null).Design.ColumnCount);
+
+        RegressionSpec Named(Coding? g, Coding? h)
+        {
+            var first = Formula.Categorical<string>("g", g, ["A"]);
+            var second = Formula.Categorical<string>("h", h, ["X", "Y"]);
+            return Formula.Gaussian("y").On(last ? second + first : first + second).Bind(frame);
+        }
+
+        RegressionSpec Direct(Coding? g, Coding? h)
+        {
+            var first = SeriesFormula.Categorical(one, g);
+            var second = SeriesFormula.Categorical(s_h, h);
+            return SeriesFormula.Gaussian(s_y).On(last ? second + first : first + second);
+        }
+
+        static void AssertLevels(Func<object> build) => Assert.Contains("'g' requires more levels",
+            Assert.Throws<ArgumentException>("levels", build).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AVaryingInterceptIsNotAnInterceptOfTheModel()
     {

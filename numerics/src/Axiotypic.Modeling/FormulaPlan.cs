@@ -39,7 +39,8 @@ internal sealed class Predictor
     internal string Name { get; }
     internal bool IsContinuous => _coding is null;
     internal bool UsesIndicators => _coding?.Kind == CodingKind.Indicators;
-    internal bool UsesDefaultCoding => _coding is { IsDefault: true } && !_lacksLevels();
+    internal bool UsesDefaultCoding => _coding is { IsDefault: true };
+    internal bool LacksLevels => _lacksLevels();
 
     internal static Predictor Continuous<T>(string name, IReadOnlySeries<T>? series, Center center, Scale scale)
         where T : struct, INumberBase<T> =>
@@ -53,11 +54,10 @@ internal sealed class Predictor
         var keys = levels?.ToArray();
         return new Predictor(name, typeof(T), series,
             (builder, frame) => builder.Categorical(name, series ?? frame!.RequireUniqueSeries<T>(name), coding, keys),
-            coding: coding ?? Coding.Default, levels: keys, lacksLevels: LacksLevels);
+            coding: coding ?? Coding.Default, levels: keys, lacksLevels: TooFewLevels);
 
-        // The default coding needs two levels. When this declaration already shows fewer, let the builder report that,
-        // because adding an intercept or choosing a coding does not help. The levels in a frame are not known yet.
-        bool LacksLevels() => keys is not null ? keys.Length < 2
+        // Treatment and sum coding need two levels. The levels in a frame are not known yet.
+        bool TooFewLevels() => keys is not null ? keys.Length < 2
             : series is not null && !(series.IsCategorical && series.Categories is IReadOnlyCategorySet<T> { Count: >= 2 });
     }
 
@@ -196,8 +196,10 @@ internal sealed class FormulaPlan
             }
         }
 
-        if (Coding.FindMissingChoice(_intercept, _inputs.ConvertAll(input => (input.Name, input.UsesIndicators,
-            input.UsesDefaultCoding, _interactions.Any(pair => pair.Left == input.Name || pair.Right == input.Name)))) is { } error)
+        // If a declaration already shows too few levels, let the builder report that. Until it is corrected, no change to
+        // the intercept or to another category's coding gives a valid model.
+        if (!_inputs.Any(input => input.LacksLevels) && Coding.FindMissingChoice(_intercept,
+            _inputs.ConvertAll(input => (input.Name, input.UsesIndicators, input.UsesDefaultCoding)), _interactions) is { } error)
         {
             throw new ArgumentException(error, nameof(terms));
         }
