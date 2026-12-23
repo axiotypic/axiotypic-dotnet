@@ -23,8 +23,7 @@ public sealed class BinomialFitTests
         // R 4.6.2, glm(cbind(hits, 10-hits) ~ I(age-10)*group, family=binomial(),
         //             control=glm.control(epsilon=1e-13)). See the regression README.
         var spec = Example();
-        var fit = GeneralizedLinearModel.Fit(spec);
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         var binomial = Assert.IsType<BinomialFit>(fit);
         Assert.Equal(9, fit.ObservationCount);
         Assert.Equal(6, fit.Rank);
@@ -52,7 +51,7 @@ public sealed class BinomialFitTests
         Assert.Null(joint.DenominatorDegreesOfFreedom);
         Assert.Equal(0.3874093594408039, joint.Statistic, 9);
         Assert.Equal(0.8239011830719726, joint.PValue, 9);
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(interaction));
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow();
         Assert.Equal(4, reduced.Rank);
         Assert.Equal(0.3965262411520067, reduced.Deviance, 11);
         var comparison = LikelihoodRatioTest.Compare(reduced, fit);
@@ -71,7 +70,7 @@ public sealed class BinomialFitTests
         Assert.Equal(estimateChange.PValue, fit.WaldTest(change.EqualTo()).PValue, 12);
         Assert.Equal(1, fit.WaldTest(change.EqualTo([estimateChange.Estimate])).PValue, 12);
         Assert.Throws<ArgumentException>(() => LikelihoodRatioTest.Compare(fit, reduced));
-        Assert.Throws<ArgumentException>(() => LikelihoodRatioTest.Compare(reduced, GeneralizedLinearModel.Fit(Example())));
+        Assert.Throws<ArgumentException>(() => LikelihoodRatioTest.Compare(reduced, GeneralizedLinearModel.Fit(Example()).GetFitOrThrow()));
     }
 
     [Fact]
@@ -81,8 +80,8 @@ public sealed class BinomialFitTests
         var beta = spec.Design.Schema.BindCoefficients([0, 0.25, 1, -0.5, 0.5, -0.25]);
         var fixedMeans = spec.PredictMean(beta);
         Assert.Equal(0.30168248877690196, fixedMeans[5] - fixedMeans[2], 12);
-        var fit = GeneralizedLinearModel.FitBinomial(spec);
-        var recoded = GeneralizedLinearModel.FitBinomial(Example(Coding.Sum()));
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        var recoded = GeneralizedLinearModel.FitBinomial(Example(Coding.Sum())).GetFitOrThrow();
         Assert.NotEqual(fit.Coefficients[0], recoded.Coefficients[0]);
         Close(fit.FittedValues, recoded.FittedValues);
         Assert.Equal(fit.Deviance, recoded.Deviance, 12);
@@ -124,25 +123,17 @@ public sealed class BinomialFitTests
     }
 
     [Fact]
-    public void SeparationAndIncompleteFitsDoNotExposeEstimates()
+    public void SeparationAndIncompleteFitsGiveTheReason()
     {
-        Assert.Equal(FitStatus.Separated, Fit(Response.Bernoulli([1, 1])).Status);
+        Assert.IsType<Separated>(TryFit(Response.Bernoulli([1, 1])).Value);
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
-        var quasi = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Binomial([0, 1, 2], 2), Link.Logit));
-        Assert.Equal(FitStatus.Separated, quasi.Status);
-        var complete = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Bernoulli([0, 1, 1]), Link.Logit));
-        Assert.Equal(FitStatus.Separated, complete.Status);
-        var missing = Fit(Response.Binomial<double>([0, double.NaN], 1));
-        Assert.Equal(FitStatus.MissingData, missing.Status);
-        var limit = GeneralizedLinearModel.FitBinomial(Example(), maxIterations: 1);
-        Assert.Equal(FitStatus.NotConverged, limit.Status);
-        Assert.Equal(1, limit.Iterations);
-        foreach (var failure in new[] { quasi, complete, missing, limit })
-        {
-            Assert.Throws<InvalidOperationException>(() => failure.Coefficients);
-            Assert.Throws<InvalidOperationException>(() => failure.LogLikelihood);
-            Assert.Throws<InvalidOperationException>(() => failure.Estimate(Contrast.ForColumn(failure.Schema.Columns[0])));
-        }
+        var quasi = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Binomial([0, 1, 2], 2), Link.Logit)).Value;
+        Assert.IsType<Separated>(quasi);
+        var complete = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Bernoulli([0, 1, 1]), Link.Logit)).Value;
+        Assert.IsType<Separated>(complete);
+        var missing = Assert.IsType<MissingData>(TryFit(Response.Binomial<double>([0, double.NaN], 1)).Value);
+        Assert.Equal(1, Assert.Single(missing.Observations).Row);
+        Assert.Equal(new NotConverged(1), GeneralizedLinearModel.FitBinomial(Example(), maxIterations: 1).Value);
     }
 
     [Fact]
@@ -151,13 +142,13 @@ public sealed class BinomialFitTests
         var x = new[] { -1e-120, 1e-120 };
         var small = new DesignMatrixBuilder().Continuous("x", x).Build();
         var y = Response.Binomial([1, 3], 4);
-        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(small, y, Link.Logit));
+        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(small, y, Link.Logit)).GetFitOrThrow();
         Assert.Equal(Math.Log(3), fit.Coefficients[0] * 1e-120, 12);
         var aliased = new DesignMatrixBuilder().Continuous("x", x).Continuous<double>("z", [-1, 1]).Build();
         var wide = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous<double>("z", [-1, 1]).Build();
         foreach (var design in new[] { aliased, wide })
         {
-            Assert.Equal(FitStatus.RankDeficient, GeneralizedLinearModel.Fit(new RegressionSpec(design, y, Link.Logit)).Status);
+            Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(new RegressionSpec(design, y, Link.Logit)).Value);
         }
     }
 
@@ -166,8 +157,7 @@ public sealed class BinomialFitTests
     {
         var design = new DesignMatrixBuilder().Continuous<double>("x", [-1, 1e-16, 1]).Build();
         var spec = new RegressionSpec(design, Response.Bernoulli([0, 0, 1]), Link.Logit);
-        var fit = GeneralizedLinearModel.Fit(spec);
-        Assert.Equal(FitStatus.Success, fit.Status);
+        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
         Assert.Equal(Math.Log(4e16), fit.Coefficients[0], 10);
     }
 
@@ -175,7 +165,6 @@ public sealed class BinomialFitTests
     public void ExtremeMisclassifiedRowsStillContributeToTheScore()
     {
         var fit = Fit(Response.Binomial([0, 2, 1], [1, 2, 10]), Offset.Fixed([1000d, -1000, 0]));
-        Assert.Equal(FitStatus.Success, fit.Status);
         // -1 + 2 + 1 - 10 * p = 0 in the representable range.
         Assert.Equal(Math.Log(0.25), fit.Coefficients[0], 10);
         Assert.True(double.IsFinite(fit.Deviance));
@@ -187,14 +176,17 @@ public sealed class BinomialFitTests
     {
         var spec = Example();
         var gaussian = new RegressionSpec(spec.Design, Response.Gaussian(new double[9]), Link.Identity);
-        Assert.IsType<GaussianFit>(GeneralizedLinearModel.Fit(gaussian));
-        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitGaussian(spec));
-        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitBinomial(gaussian));
-        Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitBinomial(spec, maxIterations: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitBinomial(spec, tolerance: double.NaN));
+        Assert.IsType<GaussianFit>(GeneralizedLinearModel.Fit(gaussian).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitBinomial(gaussian).GetFitOrThrow());
+        Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitBinomial(spec, maxIterations: 0).GetFitOrThrow());
+        Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitBinomial(spec, tolerance: double.NaN).GetFitOrThrow());
     }
 
     private static BinomialFit Fit(BinomialResponse response, Offset? offset = null)
+        => TryFit(response, offset).GetFitOrThrow();
+
+    private static FitResult<BinomialFit> TryFit(BinomialResponse response, Offset? offset = null)
         => GeneralizedLinearModel.FitBinomial(new RegressionSpec(
             new DesignMatrixBuilder(response.Count).Intercept().Build(), response, Link.Logit, offset));
 

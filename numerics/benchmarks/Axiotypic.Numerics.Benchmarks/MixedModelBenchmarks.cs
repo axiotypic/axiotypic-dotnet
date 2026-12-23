@@ -55,22 +55,21 @@ public class MixedModelBenchmarks
         _gaussian = new RegressionSpec(design, Response.Gaussian(values), Link.Identity).WithVarying(groups, design);
         _binomial = new RegressionSpec(design, Response.Binomial(successes, 10), Link.Logit).WithVarying(groups, design);
         _poisson = new RegressionSpec(design, Response.Poisson(counts), Link.Log).WithVarying(groups, design);
-        foreach (var fit in new[] { Restricted(), Maximum(), Binomial(), Poisson() })
-        {
-            if (fit.Status != FitStatus.Success)
-            {
-                throw new InvalidOperationException($"A mixed model returned {fit.Status}.");
-            }
-        }
+        // Every mixed model must succeed.
+        _ = Restricted();
+        _ = Maximum();
+        _ = Binomial();
+        _ = Poisson();
     }
 
     [Benchmark]
     public MixedModelFit Restricted() =>
-        GeneralizedLinearMixedModel.Fit(_gaussian, MixedModelMethod.RestrictedMaximumLikelihood);
+        GeneralizedLinearMixedModel.Fit(_gaussian, MixedModelMethod.RestrictedMaximumLikelihood).GetFitOrThrow();
 
     [Benchmark]
-    public MixedModelFit Maximum() => GeneralizedLinearMixedModel.Fit(_gaussian, MixedModelMethod.MaximumLikelihood);
+    public MixedModelFit Maximum() =>
+        GeneralizedLinearMixedModel.Fit(_gaussian, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
 
-    [Benchmark] public MixedModelFit Binomial() => GeneralizedLinearMixedModel.Fit(_binomial);
-    [Benchmark] public MixedModelFit Poisson() => GeneralizedLinearMixedModel.Fit(_poisson);
+    [Benchmark] public MixedModelFit Binomial() => GeneralizedLinearMixedModel.Fit(_binomial).GetFitOrThrow();
+    [Benchmark] public MixedModelFit Poisson() => GeneralizedLinearMixedModel.Fit(_poisson).GetFitOrThrow();
 }

@@ -74,11 +74,6 @@ public sealed partial class ParametricBootstrapTest
             CancellationToken = cancellationToken,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        if (reduced.Status != FitStatus.Success || full.Status != FitStatus.Success)
-        {
-            throw new ArgumentException("Both observed fits must have succeeded.");
-        }
-
         var observed = CompareStatistic(reduced, full);
         if (!double.IsFinite(observed) || (reduced is GaussianFit gaussian &&
             (!(gaussian.ResidualStandardDeviation > 0) || !double.IsFinite(gaussian.ResidualStandardDeviation))))
@@ -117,11 +112,11 @@ public sealed partial class ParametricBootstrapTest
             small = a.Status;
             var b = GeneralizedLinearModel.Fit(full.WithResponse(response));
             large = b.Status;
-            if (small == FitStatus.Success && large == FitStatus.Success)
+            if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {
                 try
                 {
-                    return new(small, large, CompareStatistic(a, b));
+                    return new(small, large, CompareStatistic(first, second));
                 }
                 catch (InvalidOperationException)
                 {

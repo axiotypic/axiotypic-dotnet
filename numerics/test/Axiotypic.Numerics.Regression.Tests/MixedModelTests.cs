@@ -22,7 +22,7 @@ public sealed partial class MixedModelTests
         var design = new DesignMatrixBuilder(12).Intercept().Build();
         var response = Response.Gaussian([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8]);
         var spec = new RegressionSpec(design, response, Link.Identity).WithVarying(school, design);
-        var fit = Fit(spec, method, tolerance: 1e-9);
+        var fit = Fit(spec, method, tolerance: 1e-9).GetFitOrThrow();
 
         Success(fit);
         Assert.Same(spec, fit.Specification);
@@ -72,7 +72,7 @@ public sealed partial class MixedModelTests
         var spec = Schools(Family.Gaussian, covariance == 0 ? Covariance.Diagonal : Covariance.Unstructured);
         foreach (var factorization in s_factorizations)
         {
-            var fit = Fit(spec, method, factorization: factorization);
+            var fit = Fit(spec, method, factorization: factorization).GetFitOrThrow();
             Success(fit);
             Assert.False(fit.IsSingular);
             Assert.Equal(likelihood, fit.LogLikelihood, 8);
@@ -105,7 +105,7 @@ public sealed partial class MixedModelTests
     {
         // ReferenceValues/mixed_models.R fits the same model in the original units.
         var spec = Schools(Family.Gaussian, predictorScale: scale);
-        var fit = Fit(spec, MixedModelMethod.MaximumLikelihood);
+        var fit = Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
         Success(fit);
         Assert.Equal(-72.9183777704434, fit.LogLikelihood, 8);
         Assert.False(fit.IsSingular);
@@ -128,8 +128,8 @@ public sealed partial class MixedModelTests
     public void PredictorUnitsPreserveMixedFits(Family family, bool varyingSlope)
     {
         const double scale = 1e-9;
-        var original = Fit(Schools(family, varyingSlope: varyingSlope));
-        var scaled = Fit(Schools(family, predictorScale: scale, varyingSlope: varyingSlope));
+        var original = Fit(Schools(family, varyingSlope: varyingSlope)).GetFitOrThrow();
+        var scaled = Fit(Schools(family, predictorScale: scale, varyingSlope: varyingSlope)).GetFitOrThrow();
         Success(original);
         Success(scaled);
         // REML includes the log determinant of the population design factor.
@@ -162,7 +162,7 @@ public sealed partial class MixedModelTests
         var spec = Schools(family);
         foreach (var factorization in s_factorizations)
         {
-            var fit = Fit(spec, factorization: factorization);
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
             Success(fit);
             Assert.Equal(MixedModelMethod.Laplace, fit.Method);
             Assert.Equal(1, fit.Dispersion);
@@ -183,7 +183,7 @@ public sealed partial class MixedModelTests
             Assert.Equal(observed - fit.FittedValues[0], fit.Residuals[0]);
         }
 
-        Assert.Throws<ArgumentException>(() => Fit(spec, MixedModelMethod.MaximumLikelihood));
+        Assert.Throws<ArgumentException>(() => Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow());
 
         static void Close(double expected, double actual) => Assert.InRange(actual, expected - 2e-5, expected + 2e-5);
     }
@@ -194,7 +194,7 @@ public sealed partial class MixedModelTests
         var design = new DesignMatrixBuilder(9).Intercept().Build();
         var groups = Groups([1, 1, 1, 2, 2, 2, 3, 3, 3]);
         var y = Response.Gaussian([1d, 2, 3, 2, 3, 1, 3, 2, 1]);
-        var fit = Fit(new RegressionSpec(design, y, Link.Identity).WithVarying(groups, design));
+        var fit = Fit(new RegressionSpec(design, y, Link.Identity).WithVarying(groups, design)).GetFitOrThrow();
         Success(fit);
         Assert.Equal(MixedModelMethod.RestrictedMaximumLikelihood, fit.Method);
         Assert.True(fit.IsSingular);
@@ -217,7 +217,7 @@ public sealed partial class MixedModelTests
         var design = new DesignMatrixBuilder(24).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
             .WithVarying(school, design).WithVarying(reader, design);
-        var fit = Fit(spec, tolerance: 1e-8);
+        var fit = Fit(spec, tolerance: 1e-8).GetFitOrThrow();
         Success(fit);
         Assert.Equal(10, fit.Coefficients[0], 8);
         Assert.Equal(4.0 / 3, fit.Dispersion, 7);
@@ -234,26 +234,23 @@ public sealed partial class MixedModelTests
     }
 
     [Fact]
-    public void SeparatedMissingAndRankDeficientInputsWithholdEstimates()
+    public void SeparatedMissingAndRankDeficientInputsGiveTheReason()
     {
         var design = new DesignMatrixBuilder(4).Intercept().Build();
         var groups = Groups([1, 1, 2, 2]);
         var spec = new RegressionSpec(design, Response.Gaussian([1d, 2, 5, 7]), Link.Identity);
         var missing = new DesignMatrixBuilder().Continuous<double>("x", [1, double.NaN, 2, 3]).Build();
         var deficient = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [1, 1, 1, 1]).Build();
-        Assert.Equal(FitStatus.MissingData, Fit(spec.WithVarying(groups, missing)).Status);
-        Assert.Equal(FitStatus.RankDeficient, Fit(spec.WithVarying(groups, deficient)).Status);
+        Assert.IsType<MissingData>(Fit(spec.WithVarying(groups, missing)).Value);
+        Assert.IsType<RankDeficient>(Fit(spec.WithVarying(groups, deficient)).Value);
         var aliased = new RegressionSpec(deficient, spec.Response, Link.Identity).WithVarying(groups, design);
-        Assert.Equal(FitStatus.RankDeficient, Fit(aliased).Status);
+        Assert.IsType<RankDeficient>(Fit(aliased).Value);
 
         var separated = new RegressionSpec(design, Response.Bernoulli([1, 1, 1, 1]), Link.Logit);
-        Assert.Equal(FitStatus.Separated, Fit(separated.WithVarying(groups, design)).Status);
-        var limited = Fit(Schools(Family.Poisson), maxIterations: 1);
-        Assert.Equal(FitStatus.NotConverged, limited.Status);
+        Assert.IsType<Separated>(Fit(separated.WithVarying(groups, design)).Value);
+        var limited = Assert.IsType<NotConverged>(Fit(Schools(Family.Poisson), maxIterations: 1).Value);
         Assert.Equal(1, limited.Iterations);
-        Assert.Throws<InvalidOperationException>(() => limited.Coefficients);
-        Assert.Throws<InvalidOperationException>(() => limited.Varying);
-        Assert.Throws<InvalidOperationException>(() => limited.LogLikelihood);
+        Assert.True(limited.ProjectedGradientNorm > 0);
     }
 
     [Fact]
@@ -261,14 +258,14 @@ public sealed partial class MixedModelTests
     {
         var design = new DesignMatrixBuilder(4).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Gaussian([1d, 2, 3, 4]), Link.Identity);
-        Assert.Throws<ArgumentException>(() => Fit(spec));
-        Assert.Throws<ArgumentException>(() => Fit(spec.WithVarying(Groups([1, 1, 1, 1]), design)));
-        Assert.Throws<ArgumentException>(() => Fit(spec.WithVarying(Groups([1, 2, 3, 4]), design)));
+        Assert.Throws<ArgumentException>(() => Fit(spec).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(() => Fit(spec.WithVarying(Groups([1, 1, 1, 1]), design)).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(() => Fit(spec.WithVarying(Groups([1, 2, 3, 4]), design)).GetFitOrThrow());
         var mixed = spec.WithVarying(Groups([1, 1, 2, 2]), design);
-        Assert.Throws<ArgumentException>(() => Fit(mixed, MixedModelMethod.Laplace));
-        Assert.Throws<ArgumentException>(() => Fit(mixed, (MixedModelMethod)100));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Fit(mixed, maxIterations: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Fit(mixed, tolerance: double.NaN));
+        Assert.Throws<ArgumentException>(() => Fit(mixed, MixedModelMethod.Laplace).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(() => Fit(mixed, (MixedModelMethod)100).GetFitOrThrow());
+        Assert.Throws<ArgumentOutOfRangeException>(() => Fit(mixed, maxIterations: 0).GetFitOrThrow());
+        Assert.Throws<ArgumentOutOfRangeException>(() => Fit(mixed, tolerance: double.NaN).GetFitOrThrow());
     }
 
     [Fact]
@@ -278,7 +275,7 @@ public sealed partial class MixedModelTests
         var keys = new CategorySet<int>(Enumerable.Range(1, 50000).ToArray());
         var school = Series.Create([4, 4, 4, 100, 100, 100, 3, 3, 3, 50000, 50000, 50000], name: "school", categories: keys);
         var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-        var fit = Fit(spec, tolerance: 1e-9);
+        var fit = Fit(spec, tolerance: 1e-9).GetFitOrThrow();
         Success(fit);
         var effects = fit.Varying[0];
         Assert.Equal(50000, effects.Block.Groups.Count);
@@ -300,8 +297,8 @@ public sealed partial class MixedModelTests
         var outcomes = rows.Select(i => i % 10 < successes[i / 10] ? 1 : 0).ToArray();
         var binarySpec = new RegressionSpec(individual, Response.Bernoulli(outcomes), Link.Logit)
             .WithVarying(Groups(rows.Select(i => i / 10 + 1).ToArray()), individual);
-        var a = Fit(groupSpec);
-        var b = Fit(binarySpec);
+        var a = Fit(groupSpec).GetFitOrThrow();
+        var b = Fit(binarySpec).GetFitOrThrow();
         Success(a);
         Success(b);
         Assert.False(a.IsSingular);
@@ -327,7 +324,7 @@ public sealed partial class MixedModelTests
         var population = new DesignMatrixBuilder(12).Intercept().Build();
         var local = new DesignMatrixBuilder().Continuous("x", Enumerable.Repeat(scale, 12).ToArray()).Build();
         var spec = new RegressionSpec(population, Response.Gaussian(y), Link.Identity).WithVarying(groups, local);
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
 
         Success(fit);
         Assert.False(fit.IsSingular);
@@ -350,12 +347,10 @@ public sealed partial class MixedModelTests
         var local = new DesignMatrixBuilder().Continuous("x", Enumerable.Repeat(x, 12).ToArray()).Build();
         double[] scores = [0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8];
         var spec = new RegressionSpec(population, Response.Gaussian(scores), Link.Identity).WithVarying(groups, local);
-        var overflow = Fit(spec);
-        Assert.Equal(FitStatus.NotConverged, overflow.Status);
-        Assert.Throws<InvalidOperationException>(() => overflow.Varying);
+        Assert.IsType<NotConverged>(Fit(spec).Value);
 
         const double scale = 1e-10;
-        var fit = Fit(spec.WithResponse(Response.Gaussian(scores.Select(y => y * scale).ToArray())));
+        var fit = Fit(spec.WithResponse(Response.Gaussian(scores.Select(y => y * scale).ToArray()))).GetFitOrThrow();
         Success(fit);
         var variance = fit.Varying[0].Covariance[0, 0];
         Assert.Equal(19.0 / 3, variance * (x / scale) * (x / scale), 6);
@@ -370,7 +365,7 @@ public sealed partial class MixedModelTests
         var design = new DesignMatrixBuilder(12).Intercept().Build();
         var y = Response.Poisson(rows.Select(i => counts[i / 3]).ToArray());
         var spec = new RegressionSpec(design, y, Link.Log).WithVarying(groups, design);
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
 
         Success(fit);
         // With this much information in each group the marginal estimates approach
@@ -409,7 +404,7 @@ public sealed partial class MixedModelTests
         var design = varyingSlopes ? intercept : slopes;
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity, Offset.Fixed(new double[16]))
             .WithVarying(groups, local, Covariance.Diagonal);
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         var block = fit.Varying[0];
         var a = varyingSlopes ? block.Modes[0, 0] : fit.Coefficients[0];
@@ -451,7 +446,7 @@ public sealed partial class MixedModelTests
         var spec = Schools(Family.Gaussian, structure);
         var keep = Enumerable.Range(0, 96)
             .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 || (i / 6 + 1) % 3 != 0)).ToArray();
-        var fit = Fit(spec.SelectRows(keep), method);
+        var fit = Fit(spec.SelectRows(keep), method).GetFitOrThrow();
         Success(fit);
         var atAge = Contrast.Linear(fit.Schema, [1, 0.7]);
         var hypothesis = atAge.EqualTo([3]);
@@ -500,7 +495,7 @@ public sealed partial class MixedModelTests
         var local = new DesignMatrixBuilder().Continuous<double>("sign", [-1, 1, -1, 1, -1, 1]).Build();
         var spec = new RegressionSpec(rows, Response.Gaussian([1d, 2, 3, 4, 5, 6]), Link.Identity)
             .WithVarying(Groups([1, 2, 3, 4, 5, 6]), local);
-        var fit = Fit(spec, method);
+        var fit = Fit(spec, method).GetFitOrThrow();
         Success(fit);
         Assert.False(fit.IsSingular);
         Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
@@ -527,7 +522,7 @@ public sealed partial class MixedModelTests
             var intercepts = Enumerable.Range(0, groups).Select(_ => 4 * random.NextDouble()).ToArray();
             var slopes = Enumerable.Range(0, groups).Select(_ => 2 * random.NextDouble()).ToArray();
             var y = keys.Select((g, i) => intercepts[g] + slopes[g] * design[i, 1] + noise * (random.NextDouble() - 0.5)).ToArray();
-            var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design), method);
+            var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design), method).GetFitOrThrow();
             Success(fit);
             var expected = method == MixedModelMethod.MaximumLikelihood ? groups : groups - 1;
             Assert.Equal(expected, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
@@ -594,8 +589,7 @@ public sealed partial class MixedModelTests
         for (ulong seed = 1; seed <= 20; seed++)
         {
             var spec = new RegressionSpec(design, ResponseByGroup(keys, seed, 0.01, design), Link.Identity).WithVarying(Groups(keys), design);
-            var fit = Fit(spec, method, tolerance: 0.1);
-            Assert.Equal(FitStatus.Success, fit.Status);
+            var fit = Fit(spec, method, tolerance: 0.1).GetFitOrThrow();
             Assert.Equal(method == MixedModelMethod.MaximumLikelihood ? 8 : 7, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
         }
     }
@@ -605,9 +599,9 @@ public sealed partial class MixedModelTests
     {
         // The information is indefinite at the loose fit, although the model is identified.
         var spec = NestedParts(2, 1e-4);
-        var error = Assert.Throws<InvalidOperationException>(() => Fit(spec, tolerance: 0.1).GetCoefficientTest(0));
+        var error = Assert.Throws<InvalidOperationException>(() => Fit(spec, tolerance: 0.1).GetFitOrThrow().GetCoefficientTest(0));
         Assert.Contains("smaller tolerance", error.Message, StringComparison.Ordinal);
-        Assert.Equal(7, Fit(spec).GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
+        Assert.Equal(7, Fit(spec).GetFitOrThrow().GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
     }
 
     [Theory]
@@ -623,8 +617,7 @@ public sealed partial class MixedModelTests
         // below its maximum.
         foreach (var seed in seeds)
         {
-            var fit = Fit(NestedParts((ulong)seed, 0.01), method, tolerance: tolerance);
-            Assert.Equal(FitStatus.Success, fit.Status);
+            var fit = Fit(NestedParts((ulong)seed, 0.01), method, tolerance: tolerance).GetFitOrThrow();
             Assert.Equal(method == MixedModelMethod.MaximumLikelihood ? 8 : 7, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-3);
         }
     }
@@ -640,8 +633,7 @@ public sealed partial class MixedModelTests
         // The maximum has no variance between groups. The fit can stop before it reaches zero and is then not singular.
         foreach (var seed in seeds)
         {
-            var fit = Fit(NestedParts((ulong)seed, noise), method, tolerance: tolerance);
-            Assert.Equal(FitStatus.Success, fit.Status);
+            var fit = Fit(NestedParts((ulong)seed, noise), method, tolerance: tolerance).GetFitOrThrow();
             Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
         }
     }
@@ -671,7 +663,7 @@ public sealed partial class MixedModelTests
         var interior = 0;
         for (ulong seed = 1; seed <= 40; seed++)
         {
-            var fit = Fit(specification(response(seed)), method);
+            var fit = Fit(specification(response(seed)), method).GetFitOrThrow();
             Success(fit);
             if (!fit.IsSingular)
             {
@@ -697,7 +689,7 @@ public sealed partial class MixedModelTests
             .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 * scale || (i / 6 + 1) % 3 != 0)).ToArray();
         foreach (var factorization in s_factorizations)
         {
-            var fit = Fit(spec.SelectRows(keep), factorization: factorization);
+            var fit = Fit(spec.SelectRows(keep), factorization: factorization).GetFitOrThrow();
             Success(fit);
             var original = fit.Covariance[0, 0];
             var kr = fit.KenwardRoger;
@@ -765,7 +757,7 @@ public sealed partial class MixedModelTests
         var spec = new RegressionSpec(design, Response.Gaussian(score), Link.Identity, school.Offset)
             .WithVarying(school.Varying[0].Groups, school.Design, Covariance.Unstructured)
             .WithVarying(groups, new DesignMatrixBuilder(96).Intercept().Build());
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         var kr = fit.KenwardRoger;
         Assert.Equal(0.1735923079149, kr.Covariance[0, 0], 6);
@@ -803,7 +795,7 @@ public sealed partial class MixedModelTests
             .Continuous("third", groups.Select(g => g == 4 ? 1.0 : 0.0).ToArray()).Build();
         var y = rows.Select(i => means[groups[i]] + (i % 2 == 0 ? -0.5 : 0.5)).ToArray();
         var local = new DesignMatrixBuilder(rows.Length).Intercept().Build();
-        var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(groups), local));
+        var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(groups), local)).GetFitOrThrow();
         Success(fit);
         var arms = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[1]), Contrast.ForColumn(fit.Schema.Columns[2]));
         var test = fit.KenwardRoger.WaldTest(arms.EqualTo());
@@ -833,7 +825,7 @@ public sealed partial class MixedModelTests
             + (i % 6 - 2.5) * (0.4 + (groups[i] % 4 < 2 ? 0.5 : -0.5)) + residual[i % 6]).ToArray();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
             .WithVarying(Groups(groups), local, Covariance.Unstructured);
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         Assert.False(fit.IsSingular);
         var test = fit.KenwardRoger.GetCoefficientTest(1);
@@ -841,34 +833,32 @@ public sealed partial class MixedModelTests
     }
 
     [Fact]
-    public void KenwardRogerRejectsInvalidHypothesesAndUnavailableFits()
+    public void KenwardRogerRejectsInvalidHypothesesAndOtherMethods()
     {
         var spec = Schools(Family.Gaussian);
-        var kr = Fit(spec).KenwardRoger;
+        var kr = Fit(spec).GetFitOrThrow().KenwardRoger;
         var column = Contrast.ForColumn(spec.Design.Schema.Columns[0]);
         var repeated = Contrast.Stack(column, column).EqualTo();
         Assert.Throws<ArgumentException>(() => kr.TTest(repeated));
         Assert.Throws<ArgumentException>(() => kr.WaldTest(repeated));
         Assert.Throws<ArgumentException>(() => kr.TTest(Contrast.Linear(Schools(Family.Gaussian).Design.Schema, [1, 0]).EqualTo()));
         Assert.Throws<ArgumentOutOfRangeException>(() => kr.GetCoefficientTest(0).GetConfidenceInterval(1));
-        Assert.Throws<InvalidOperationException>(() => Fit(spec, maxIterations: 1).KenwardRoger);
-        Assert.Throws<InvalidOperationException>(() => Fit(spec, MixedModelMethod.MaximumLikelihood).KenwardRoger);
-        Assert.Throws<InvalidOperationException>(() => Fit(Schools(Family.Binomial)).KenwardRoger);
+        Assert.Throws<InvalidOperationException>(() => Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow().KenwardRoger);
+        Assert.Throws<InvalidOperationException>(() => Fit(Schools(Family.Binomial)).GetFitOrThrow().KenwardRoger);
     }
 
     [Fact]
-    public void SmallSampleInferenceRejectsInvalidHypothesesAndUnavailableFits()
+    public void SmallSampleInferenceRejectsInvalidHypothesesAndOtherMethods()
     {
         var spec = Schools(Family.Gaussian);
-        var fit = Fit(spec);
+        var fit = Fit(spec).GetFitOrThrow();
         var column = Contrast.ForColumn(fit.Schema.Columns[0]);
         var repeated = Contrast.Stack(column, column).EqualTo();
         Assert.Throws<ArgumentException>(() => fit.TTest(repeated));
         Assert.Throws<ArgumentException>(() => fit.WaldTest(repeated));
         Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.Linear(Schools(Family.Gaussian).Design.Schema, [1, 0])));
         Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetCoefficientTest(0).GetConfidenceInterval(double.NaN));
-        Assert.Throws<InvalidOperationException>(() => Fit(spec, maxIterations: 1).GetCoefficientTest(0));
-        Assert.Throws<InvalidOperationException>(() => Fit(Schools(Family.Binomial)).GetCoefficientTest(0));
+        Assert.Throws<InvalidOperationException>(() => Fit(Schools(Family.Binomial)).GetFitOrThrow().GetCoefficientTest(0));
     }
 
     [Theory]
@@ -880,8 +870,8 @@ public sealed partial class MixedModelTests
         var spec = Schools(family, Covariance.Diagonal);
         var reduced = spec.Without(spec.Design.Schema.Term("x"));
         var method = family == Family.Gaussian ? MixedModelMethod.MaximumLikelihood : MixedModelMethod.Laplace;
-        var small = Fit(reduced, method);
-        var large = Fit(spec, method);
+        var small = Fit(reduced, method).GetFitOrThrow();
+        var large = Fit(spec, method).GetFitOrThrow();
         Success(small);
         Success(large);
         var token = TestContext.Current.CancellationToken;
@@ -896,7 +886,7 @@ public sealed partial class MixedModelTests
         Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(large, small, 1, 123, cancellationToken: token));
         if (family == Family.Gaussian)
         {
-            Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(Fit(reduced), Fit(spec), 1, 321,
+            Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(Fit(reduced).GetFitOrThrow(), Fit(spec).GetFitOrThrow(), 1, 321,
                 cancellationToken: token));
         }
     }
@@ -910,7 +900,7 @@ public sealed partial class MixedModelTests
         var rows = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
         var y = Response.Gaussian([6.8, 9.3, 12.6, 15.1, 6.4, 9.85, 12.2, 15.75,
             5.85, 8.85, 11.7, 13.6, 6.3, 8.35, 11.35, 14]);
-        var fit = Fit(new RegressionSpec(rows, y, Link.Identity).WithVarying(groups, rows, Covariance.Diagonal));
+        var fit = Fit(new RegressionSpec(rows, y, Link.Identity).WithVarying(groups, rows, Covariance.Diagonal)).GetFitOrThrow();
         Success(fit);
         var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1]));
         var test = fit.WaldTest(both.EqualTo([8, 2]));
@@ -927,8 +917,8 @@ public sealed partial class MixedModelTests
         var y = Response.Bernoulli([1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0,
             1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0]);
         var spec = new RegressionSpec(design, y, Link.Logit).WithVarying(groups, new DesignMatrixBuilder(36).Intercept().Build());
-        var small = Fit(spec.Without(design.Schema.Term("x")));
-        var large = Fit(spec);
+        var small = Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var large = Fit(spec).GetFitOrThrow();
         Success(small);
         Success(large);
         var test = ParametricBootstrapTest.Compare(small, large, 8, 123, cancellationToken: TestContext.Current.CancellationToken);
@@ -949,8 +939,8 @@ public sealed partial class MixedModelTests
         var spec = Schools(family);
         foreach (var factorization in s_factorizations)
         {
-            var small = Fit(spec.Without(spec.Design.Schema.Term("x")), factorization: factorization);
-            var large = Fit(spec, factorization: factorization);
+            var small = Fit(spec.Without(spec.Design.Schema.Term("x")), factorization: factorization).GetFitOrThrow();
+            var large = Fit(spec, factorization: factorization).GetFitOrThrow();
             var test = ParametricBootstrapTest.Compare(small, large, 2, seed,
                 cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(0, test.Failed);
@@ -988,7 +978,7 @@ public sealed partial class MixedModelTests
 
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(Groups(keys), design);
-        Success(Fit(spec, method));
+        Success(Fit(spec, method).GetFitOrThrow());
     }
 
     // A search stops at any gradient once a factor is within the tolerance of its zero bound. The solver then
@@ -1018,7 +1008,7 @@ public sealed partial class MixedModelTests
                 : new RegressionSpec(design, Response.Poisson(
                     keys.Select(g => random.NextPoisson(300 * Math.Exp(effects[g]))).ToArray()), Link.Log))
                 .WithVarying(Groups(keys), design);
-            var expected = Fit(spec, method);
+            var expected = Fit(spec, method).GetFitOrThrow();
             Success(expected);
             foreach (var tolerance in new[] { 0.05, 0.1, 0.2, 0.22, 0.23, 0.3, 0.5, 1, 10, double.MaxValue })
             {
@@ -1026,12 +1016,18 @@ public sealed partial class MixedModelTests
                 {
                     // Nothing can cancel a fit that never returns. Leave it on a background thread, so that the
                     // test fails and the run can end.
-                    var fit = await Task.Factory.StartNew(() => Fit(spec, method, limit, tolerance), token,
+                    var result = await Task.Factory.StartNew(() => Fit(spec, method, limit, tolerance), token,
                         TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(10), token);
+                    if (limit == 1 && result.Value is NotConverged stopped)
+                    {
+                        Assert.InRange(stopped.Iterations, 0, limit);
+                        continue;
+                    }
+
+                    var fit = result.GetFitOrThrow();
                     Assert.InRange(fit.Iterations, 0, limit);
                     if (limit > 1)
                     {
-                        Assert.Equal(FitStatus.Success, fit.Status);
                         Assert.Equal(1, Math.Sqrt(fit.Covariance[0, 0] / expected.Covariance[0, 0]), 0.05);
                     }
                 }
@@ -1072,21 +1068,22 @@ public sealed partial class MixedModelTests
                         ? random.NextPoisson(Math.Exp(eta)) : random.NextBinomial(8, 1 / (1 + Math.Exp(-eta)));
                 }
 
-                var expected = Model(difference);
-                var actual = Model(near);
+                var expected = Model(difference).GetFitOrThrow();
+                var close = Model(near);
                 Success(expected);
                 if (bits > 44)
                 {
-                    Assert.NotEqual(FitStatus.Success, actual.Status);
+                    Assert.IsNotType<MixedModelFit>(close.Value);
                     continue;
                 }
 
+                var actual = close.GetFitOrThrow();
                 Success(actual);
                 var error = Math.Sqrt(expected.Covariance[2, 2]);
                 Assert.Equal(1, Math.ScaleB(Math.Sqrt(actual.Covariance[2, 2]), -bits) / error, precision);
                 Assert.Equal(expected.Coefficients[2] / error, Math.ScaleB(actual.Coefficients[2], -bits) / error, precision);
 
-                MixedModelFit Model(double[] third)
+                FitResult<MixedModelFit> Model(double[] third)
                 {
                     var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("copy", third).Build();
                     var spec = family switch
@@ -1119,8 +1116,8 @@ public sealed partial class MixedModelTests
         ParametricBootstrapTest Compare(double scale)
         {
             var spec = Schools(Family.Gaussian, predictorScale: scale);
-            var small = Fit(spec.Without(spec.Design.Schema.Term("x")), MixedModelMethod.MaximumLikelihood);
-            var large = Fit(spec, MixedModelMethod.MaximumLikelihood);
+            var small = Fit(spec.Without(spec.Design.Schema.Term("x")), MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
+            var large = Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
             return ParametricBootstrapTest.Compare(small, large, 8, 123, cancellationToken: token);
         }
     }
@@ -1143,8 +1140,8 @@ public sealed partial class MixedModelTests
         var full = new RegressionSpec(design, y, Link.Identity).WithVarying(school, local);
         var small = full.Without(design.Schema.Term("x"));
         const MixedModelMethod method = MixedModelMethod.MaximumLikelihood;
-        var reduced = Fit(small, method, factorization: reducedStrategy);
-        var large = Fit(full, method, factorization: fullStrategy);
+        var reduced = Fit(small, method, factorization: reducedStrategy).GetFitOrThrow();
+        var large = Fit(full, method, factorization: fullStrategy).GetFitOrThrow();
         var test = ParametricBootstrapTest.Compare(reduced, large, 1, 132, cancellationToken: token);
 
         var rng = new Philox(((UInt128)0x4D495842 << 96) | 132, 0);
@@ -1162,8 +1159,8 @@ public sealed partial class MixedModelTests
         }
 
         var simulated = Response.Gaussian(values);
-        var a = Fit(small.WithResponse(simulated), method, factorization: reducedStrategy);
-        var b = Fit(full.WithResponse(simulated), method, factorization: fullStrategy);
+        var a = Fit(small.WithResponse(simulated), method, factorization: reducedStrategy).GetFitOrThrow();
+        var b = Fit(full.WithResponse(simulated), method, factorization: fullStrategy).GetFitOrThrow();
         Assert.Equal(reduced.Factorization, a.Factorization);
         Assert.Equal(large.Factorization, b.Factorization);
         Assert.Equal(2 * (b.LogLikelihood - a.LogLikelihood), test.Replicates[0].Statistic, 9);
@@ -1171,14 +1168,12 @@ public sealed partial class MixedModelTests
         Assert.Throws<OperationCanceledException>(() => ParametricBootstrapTest.Compare(reduced, large, 1, 132,
             cancellationToken: new CancellationToken(true)));
         var other = new RegressionSpec(design, y, Link.Identity).WithVarying(Groups(school.Codes.ToArray()), local);
-        Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(reduced, Fit(other, method), 1, 132,
+        Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(reduced, Fit(other, method).GetFitOrThrow(), 1, 132,
             cancellationToken: token));
     }
 
     private static void Success(MixedModelFit fit)
     {
-        Assert.True(fit.Status == FitStatus.Success,
-            $"{fit.Status} after {fit.Iterations} iterations, projected gradient {fit.ProjectedGradientNorm}");
         Assert.InRange(fit.ProjectedGradientNorm, 0, 1e-6);
     }
 

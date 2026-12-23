@@ -125,8 +125,8 @@ var probabilityDifference = means[1] - means[0];    // About 0.30168
 ```csharp
 // Also import Axiotypic.Numerics.Regression.
 
-var full = GeneralizedLinearModel.Fit(spec);
-var smaller = GeneralizedLinearModel.Fit(spec.Without(interaction));
+var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+var smaller = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow();
 
 var joint = full.WaldTest(equalSlopes.EqualTo());
 var comparison = LikelihoodRatioTest.Compare(smaller, full);
@@ -209,7 +209,7 @@ using static Axiotypic.Modeling.Formulas.SeriesFormula;
 var spec = Binomial(successes, trials)
     .On(Intercept + age * group, link: Link.Logit);
 
-var fit = GeneralizedLinearModel.Fit(spec);
+var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
 ```
 
 The series supply their names, element types, category keys and observations. The expression supplies
@@ -279,7 +279,7 @@ var outcome = Binomial("successes", "trials");
 
 var formula = outcome.On(Intercept + age * group, link: Link.Logit);
 var spec = formula.Bind(observations);
-var fit = GeneralizedLinearModel.Fit(spec);
+var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
 ```
 
 This matches the predictors in R's `age + group + age:group`, with an explicit intercept, A as the
@@ -737,7 +737,8 @@ statistical issue. Report it separately from malformed data.
 
 ### Regression
 
-`GeneralizedLinearModel.Fit(spec)` returns a `RegressionFit`.
+`GeneralizedLinearModel.Fit(spec)` returns a `FitResult<RegressionFit>`. It holds the fit, or the reason why the data
+gave no estimates.
 Use `FitGaussian` for residual variance, nested Gaussian F tests and prediction intervals.
 Use `FitBinomial` or `FitPoisson` for iteration controls. The [working examples](../numerics/src/Axiotypic.Numerics.Regression/README.md)
 cover all three distributions and the shared prediction and contrast methods.
@@ -745,7 +746,7 @@ cover all three distributions and the shared prediction and contrast methods.
 The fit estimates coefficients and, for Gaussian data, residual variance. It rejects a specification
 with varying blocks. Pass that to the
 [mixed-effects solver](hierarchical-formulas.md#consume-the-same-specification).
-Expose the schema, coefficient estimates and covariance, rank, convergence status, residual degrees of freedom,
+Expose the schema, coefficient estimates and covariance, rank, residual degrees of freedom,
 deviance and log likelihood where defined. Preserve declared column order even when a factorization pivots.
 Report aliasing or separation before supplying tests that rely on finite, identifiable estimates.
 
