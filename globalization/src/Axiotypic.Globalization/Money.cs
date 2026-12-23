@@ -250,7 +250,7 @@ public readonly struct Money
     /// </param>
     /// <remarks>
     /// Each exact share is cut to whole units. The units left over go one each to the shares that lost most, the
-    /// earlier one first if two lost the same. In the ratio 3 to 3 to 1, ten cents is 4, 4 and 2. A negative amount
+    /// earlier one first if two lost the same. In the ratio 3 to 3 to 1, ten units is 4, 4 and 2. A negative amount
     /// gives the same shares with the sign changed.
     /// </remarks>
     /// <exception cref="ArgumentException">
