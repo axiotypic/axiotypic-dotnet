@@ -188,6 +188,7 @@ words:
   - KaTeX
   - keepdims
   - kenward
+  - kidiq
   - Kleene
   - krmodcomp
   - kronrod
@@ -220,6 +221,7 @@ words:
   - maxiter
   - maxls
   - mcmc
+  - mcse
   - meziantou
   - minibatch
   - minibatches
@@ -235,6 +237,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - ndraws
   - nedev
   - netstandard
   - neumaier
@@ -242,6 +245,7 @@ words:
   - nfkc
   - nologo
   - nonblank
+  - noncentered
   - nonconstant
   - nonconvergence
   - nonconvex
@@ -329,6 +333,7 @@ words:
   - satterthwaite
   - savgol
   - savitzky
+  - sblrc
   - scanline
   - Schittkowski
   - sdcb
