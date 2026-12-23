@@ -298,6 +298,16 @@ public class TokenTests
         Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _));
     }
 
+    [Fact]
+    public void ToStringRefusesTextThatDiffersFromTheFormOfItsOnlyWord()
+    {
+        var token = Token.ParseInvariant("1\tcannot\tcannot\tAUX\t_\t_\t0\troot\t_\t_") with { Text = (TokenText)"Cannot" };
+
+        Assert.Throws<FormatException>(() => token.ToString());
+        Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _));
+        AssertJson.Roundtrip(token);
+    }
+
     [Theory]
     [InlineData("1\tgo\tgo\tVERB\t_\tVerbForm=Inf\t0\troot\t_\tSpaceAfter=No")]
     [InlineData("1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tNOUN\t_\t_\t0\troot\t_\t_\n2\tb\tb\tNOUN\t_\t_\t1\tdep\t_\t_")]

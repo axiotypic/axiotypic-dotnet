@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Values;
+
 namespace Axiotypic.Language.Annotations;
 
 public class WordFeatureTests
@@ -127,5 +129,16 @@ public class WordFeatureTests
     {
         var name = WordFeature.ParseInvariant("Number=Sing").Name;
         Assert.Throws<ArgumentException>("values", () => new WordFeature(name, null, []));
+    }
+
+    [Fact]
+    public void Constructor_WithAnEmptyPart_NamesTheParameter()
+    {
+        var code = new AlphaNumericCode("Case");
+        AlphaNumericCode[] values = [code];
+
+        Assert.Throws<ArgumentException>("name", () => new WordFeature(default, values));
+        Assert.Throws<ArgumentException>("layer", () => new WordFeature(code, default(AlphaNumericCode), values));
+        Assert.Throws<ArgumentException>("values", () => new WordFeature(code, [code, default]));
     }
 }

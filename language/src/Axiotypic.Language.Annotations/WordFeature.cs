@@ -67,6 +67,7 @@ public sealed record WordFeature
     /// <summary>
     /// Initializes a new <see cref="WordFeature"/> with the specified name, layer and values.
     /// </summary>
+    /// <exception cref="ArgumentException">There are no values, or the name, the layer or a value is empty.</exception>
     public WordFeature(
         AlphaNumericCode name,
         AlphaNumericCode? layer,
@@ -74,15 +75,25 @@ public sealed record WordFeature
     {
         ArgumentNullException.ThrowIfNull(values);
 
+        // The default value of a code is empty.
+        if (name.Length == 0)
+        {
+            ThrowHelper.ThrowArgumentException(nameof(name), "A feature name cannot be empty.");
+        }
+
+        if (layer is { Length: 0 })
+        {
+            ThrowHelper.ThrowArgumentException(nameof(layer), "A feature layer cannot be empty.");
+        }
+
+        if (values.Count == 0 || values.Any(v => v.Length == 0))
+        {
+            ThrowHelper.ThrowArgumentException(nameof(values), "A feature must have at least one value, and no value can be empty.");
+        }
+
         Name = name;
         Layer = layer;
-
         _values = values;
-
-        if (_values.Count == 0)
-        {
-            ThrowHelper.ThrowArgumentException(nameof(values), "Must have at least one value.");
-        }
     }
 
     /// <summary>

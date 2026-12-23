@@ -339,11 +339,16 @@ public record Token
         };
     }
 
-    private void ThrowIfNotConsecutiveWords()
+    private void ThrowIfNotRepresentable()
     {
         if (Words.Count == 0)
         {
             throw new FormatException("CoNLL-U cannot represent a token without words.");
+        }
+
+        if (Words.Count == 1 && Text != Words[0].Form)
+        {
+            throw new FormatException("CoNLL-U cannot represent a token of one word whose text differs from the form of the word.");
         }
 
         for (var i = 1; i < Words.Count; i++)
@@ -357,7 +362,7 @@ public record Token
 
     internal int GetCharCount()
     {
-        ThrowIfNotConsecutiveWords();
+        ThrowIfNotRepresentable();
 
         if (Words.Count == 1)
         {
@@ -420,7 +425,7 @@ public record Token
         IFormatProvider? provider)
     {
         charsWritten = 0;
-        ThrowIfNotConsecutiveWords();
+        ThrowIfNotRepresentable();
 
         if (Words.Count == 1)
         {

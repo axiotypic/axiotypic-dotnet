@@ -451,12 +451,12 @@ public class SentenceTests
         var word = Word.Parse(Row("1", "a"), CultureInfo.InvariantCulture);
         var next = word with { Index = 2 };
         var text = "a" + terminator;
+        const string message = "A CoNLL-U field cannot contain a tab or a line break.";
 
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Form = (TokenText)text }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = (TokenText)text }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = (PosTag)text }] });
-        AssertCannotBeWritten(new Token { Text = (TokenText)text, Words = [word, next] });
-
+        AssertCannotBeWritten(new Token { Text = (TokenText)text, Words = [word with { Form = (TokenText)text }] }, message);
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = (TokenText)text }] }, message);
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = (PosTag)text }] }, message);
+        AssertCannotBeWritten(new Token { Text = (TokenText)text, Words = [word, next] }, message);
     }
 
     [Theory]
@@ -526,14 +526,17 @@ public class SentenceTests
     public void ToStringRefusesAnEmptyFieldOrANegativeHead()
     {
         var word = Word.Parse(Row("1", "a"), CultureInfo.InvariantCulture);
+        const string message = "A CoNLL-U field cannot be empty.";
 
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Form = default }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = default(TokenText) }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Pos = default }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = default(PosTag) }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { HeadIndex = -5 }] });
-        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Relation = default(UniversalRelationTag) }] });
-        AssertCannotBeWritten(new Token { Text = default, Words = [word, word with { Index = 2 }] });
+        AssertCannotBeWritten(new Token { Text = default, Words = [word with { Form = default }] }, message);
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Lemma = default(TokenText) }] }, message);
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { Pos = default }] }, message);
+        AssertCannotBeWritten(new Token { Text = word.Form, Words = [word with { AltPos = default(PosTag) }] }, message);
+        AssertCannotBeWritten(
+            new Token { Text = word.Form, Words = [word with { HeadIndex = -5 }] }, "CoNLL-U cannot represent a negative head.");
+        AssertCannotBeWritten(
+            new Token { Text = word.Form, Words = [word with { Relation = default(UniversalRelationTag) }] }, message);
+        AssertCannotBeWritten(new Token { Text = default, Words = [word, word with { Index = 2 }] }, message);
     }
 
     // The rows have the form that UD Japanese-GSD and UD Classical Chinese-Kyoto use.
@@ -565,11 +568,13 @@ public class SentenceTests
         Assert.Equal(sentence, JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence)));
     }
 
-    private static void AssertCannotBeWritten(Token token)
+    private static void AssertCannotBeWritten(Token token, string message)
     {
-        Assert.Throws<FormatException>(() => token.ToString());
-        Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _));
-        Assert.Throws<FormatException>(() => new Sentence { Text = "a", Tokens = [token], Comments = [] }.ToString());
+        Assert.Equal(message, Assert.Throws<FormatException>(() => token.ToString()).Message);
+        Assert.Equal(message, Assert.Throws<FormatException>(() => token.TryFormat(new char[1000], out _)).Message);
+        Assert.Equal(
+            message,
+            Assert.Throws<FormatException>(() => new Sentence { Text = "a", Tokens = [token], Comments = [] }.ToString()).Message);
     }
 
     [Theory]
