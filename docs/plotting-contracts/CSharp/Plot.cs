@@ -11,29 +11,17 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Plot
 {
-    public sealed class Column<T>
-        where T : notnull
+    /// <summary>The factories that the real <see cref="Column"/> does not have yet.</summary>
+    public static class ColumnStubs
     {
-        private Column() { }
-    }
+        extension(Column)
+        {
+            public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
+                where T : notnull => throw null!;
 
-    public static class Column
-    {
-        public static Column<T> Copy<T>(ReadOnlySpan<T> values)
-            where T : notnull => throw null!;
-
-        /// <summary>Keeps the caller's storage. Every other factory copies.</summary>
-        public static Column<T> Share<T>(ImmutableArray<T> values)
-            where T : notnull => throw null!;
-
-        public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
-            where T : notnull => throw null!;
-
-        public static Column<T> FromSeries<T>(IReadOnlySeries<T> values)
-            where T : IEquatable<T> => throw null!;
-
-        public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
-            where T : struct => throw null!;
+            public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
+                where T : struct => throw null!;
+        }
     }
 
     public sealed class Source
