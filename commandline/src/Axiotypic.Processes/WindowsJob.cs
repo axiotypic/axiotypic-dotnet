@@ -76,9 +76,9 @@ internal sealed partial class WindowsJob : IDisposable
             }
         }
 
-        // Windows takes a process out of the job's count and list before it closes the files of the process. That is so for
-        // one that ended by itself just before the kill, too. So look for the job's processes among all that there are.
-        // Nothing is running in the job now that could start another.
+        // The kill takes a process out of the job's count and list at once, before the process has ended. If a job inside this
+        // one was killed just before, its processes were not in the list above either. So look for what belongs to the job
+        // among all the processes that there are. Nothing in the job can start another now.
         _ending = (_ending ?? ReadAll())?.FindAll(IsEnding);
         return _ending is not [];
     }

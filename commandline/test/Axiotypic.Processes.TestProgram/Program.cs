@@ -2,6 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Axiotypic.Processes;
 
@@ -40,37 +43,26 @@ for (var i = 0; i < args.Length; i++)
         case "hold-in":
             held.Add(File.Create(Path.Combine(value, $"{Environment.ProcessId}")));
             break;
+        // Lets no other program open this one.
+        case "deny" when OperatingSystem.IsWindows():
+            using (var self = Process.GetCurrentProcess())
+            {
+                new ProcessPermissions(self.SafeHandle).RemoveAll(self.SafeHandle);
+            }
+
+            break;
         // Takes this many megabytes, which Windows needs time to take back once the program is killed.
         case "fill":
             var memory = new byte[int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) * 1024 * 1024];
             Array.Fill(memory, (byte)1);
             held.Add(memory);
             break;
-        // Temporary. This many open files.
-        case "open":
-            for (var file = 0; file < int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); file++)
+        // Temporary. Starts programs without end, and each writes a file.
+        case "storm-in":
+            for (var thread = 0; thread < 4; thread++)
             {
-                held.Add(File.OpenHandle(Environment.ProcessPath!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
-            }
-
-            break;
-        // Temporary. Starts programs without end on this many threads.
-        case "storm":
-            for (var thread = 0; thread < int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); thread++)
-            {
-                new Thread(() =>
-                {
-                    while (true)
-                    {
-                        try
-                        {
-                            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c exit") { UseShellExecute = false })!.Dispose();
-                        }
-                        catch (System.ComponentModel.Win32Exception)
-                        {
-                        }
-                    }
-                }) { IsBackground = true }.Start();
+                var first = thread * 1_000_000;
+                new Thread(() => Storm(value, first)) { IsBackground = true }.Start();
             }
 
             break;
@@ -151,3 +143,41 @@ return 0;
 
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));
+
+static void Storm(string directory, int number)
+{
+    while (true)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c dir \"{Environment.SystemDirectory}\\drivers\" > \"{Path.Combine(directory, $"{number++}")}\"") { UseShellExecute = false })!.Dispose();
+            Thread.Sleep(20);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+}
+
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+file sealed class ProcessPermissions(SafeHandle process) : NativeObjectSecurity(isContainer: false, ResourceType.KernelObject, process, AccessControlSections.Access)
+{
+    public override Type AccessRightType => typeof(int);
+
+    public override Type AccessRuleType => typeof(AccessRule);
+
+    public override Type AuditRuleType => typeof(AuditRule);
+
+    public void RemoveAll(SafeHandle process)
+    {
+        // A list that has nothing in it, which allows nobody anything.
+        SetSecurityDescriptorSddlForm("D:P", AccessControlSections.Access);
+        Persist(process, AccessControlSections.Access);
+    }
+
+    public override AccessRule AccessRuleFactory(IdentityReference identityReference, int accessMask, bool isInherited, InheritanceFlags inheritanceFlags, PropagationFlags propagationFlags, AccessControlType type) =>
+        throw new NotSupportedException();
+
+    public override AuditRule AuditRuleFactory(IdentityReference identityReference, int accessMask, bool isInherited, InheritanceFlags inheritanceFlags, PropagationFlags propagationFlags, AuditFlags flags) =>
+        throw new NotSupportedException();
+}

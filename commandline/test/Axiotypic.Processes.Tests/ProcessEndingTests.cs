@@ -103,8 +103,7 @@ public sealed class ProcessEndingTests
         using var cancellation = new CancellationTokenSource();
 
         var run = s_runner.RunInTerminalAsync(TestProgram.Command("start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"), cancellation.Token);
-        Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)), "The programs did not start.");
-        var file = Assert.Single(Directory.GetFiles(directory.FullName));
+        var file = await WaitForFileAsync(directory);
         using var child = SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture));
         await cancellation.CancelAsync();
         var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
@@ -114,21 +113,41 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
-    // Windows takes a program out of the job as soon as it begins to end.
+    // A program can use jobs too. Once its own job is killed, the job that it is in no longer lists what was in there.
     [Fact]
-    public async Task A_stop_waits_for_what_had_begun_to_end_before_it()
+    public async Task A_stop_waits_for_what_the_program_was_stopping_itself()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
         using var directory = new TestDirectory();
-        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"), isCaptured: false);
-        Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(directory.FullName).Length is 1, TimeSpan.FromSeconds(20)), "The programs did not start.");
-        var file = Assert.Single(Directory.GetFiles(directory.FullName));
+        var process = Process.Start(new ProcessStartInfo(TestProgram.FullPath, ["start-and-wait", "fill:512", $"hold-in:{directory.FullName}", "wait"]) { StartSuspended = true })!;
+        using var program = new RunningProgram(process, WindowsJob.TryCreate(process.SafeHandle), session: null);
+        using var inner = WindowsJob.TryCreate(process.SafeHandle);
+        process.SafeHandle.Resume();
+        var file = await WaitForFileAsync(directory);
         using var child = SafeProcessHandle.Open(int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture));
 
-        child.Kill();
+        _ = inner!.Kill();
         var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.True(child.TryWaitForExit(TimeSpan.Zero, out _));
+        File.Delete(file);
+        Assert.True(isStopped);
+    }
+
+    [Fact]
+    public async Task A_stop_waits_for_what_it_may_not_open()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
+        using var directory = new TestDirectory();
+        using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("start-and-wait", "deny", "fill:512", $"hold-in:{directory.FullName}", "wait"), isCaptured: false);
+        var file = await WaitForFileAsync(directory);
+        var id = int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture);
+        Assert.Throws<UnauthorizedAccessException>(() => SafeProcessHandle.TryOpen(id, out _));
+
+        var isStopped = await program.StopAsync(TestContext.Current.CancellationToken);
+
+        // Its number is free once it has ended.
+        Assert.False(SafeProcessHandle.TryOpen(id, out _));
         File.Delete(file);
         Assert.True(isStopped);
     }
@@ -393,6 +412,22 @@ public sealed class ProcessEndingTests
 
         Assert.NotEqual(own, captured);
         Assert.Equal(own, inTerminal);
+    }
+
+    /// <summary>Waits for the file that shows that a program is ready.</summary>
+    private static async Task<string> WaitForFileAsync(TestDirectory directory)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            if (Directory.GetFiles(directory.FullName) is [var file])
+            {
+                return file;
+            }
+
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "The program did not start.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
