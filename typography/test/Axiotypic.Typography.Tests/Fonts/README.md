@@ -1,6 +1,8 @@
 # Test fonts
 
-The typography tests read these six fonts. They are exact copies of published files, and no package contains them.
+The typography tests read these six fonts. They are exact copies of published files.
+`DejaVuSans.ttf` is in the [library that ships it](../../../src/Axiotypic.Typography.Fonts.DejaVuSans/README.md), so that
+the repository has one copy. The build puts it beside the others. No package contains the other five.
 
 | File | Version | Source | License |
 | --- | --- | --- | --- |
@@ -11,8 +13,8 @@ The typography tests read these six fonts. They are exact copies of published fi
 | `NotoSansDevanagari-Regular.ttf` | 2.002 | As above | As above |
 | `NotoSansHebrew-Regular.ttf` | 3.000 | As above | As above |
 
-[fonts.json](fonts.json) records the SHA-256, the number of glyphs and the download address of each file. A test checks
-every hash.
+[fonts.json](fonts.json) records the SHA-256, the number of glyphs and the download address of each file, and the path of
+a font that is not in this directory. A test checks every hash.
 
 ## Add or replace a font
 

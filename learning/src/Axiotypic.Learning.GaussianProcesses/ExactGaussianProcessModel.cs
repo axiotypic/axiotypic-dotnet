@@ -20,11 +20,8 @@ namespace Axiotypic.Learning.GaussianProcesses;
 /// </remarks>
 public sealed class ExactGaussianProcessModel : RegressionModel
 {
-    private readonly double[] _training;
-    private readonly TrainingCovariances _covariances;
-    private readonly CholeskyFactorization _factor;
+    private readonly TrainingSystem _system;
     private readonly ScaledLinearSolution _weights;
-    private readonly AffinePosterior? _affine;
     private readonly double[] _targets;
     private readonly int _targetNormPower;
     private readonly double _refinementThreshold;
@@ -32,59 +29,101 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private readonly double _meanThreshold;
     private readonly bool _forceMeanRefinement;
     private readonly bool _constant;
+    private readonly (ExactProductSum Linear, ExactProductSum Constant)? _affine;
 
-    private readonly record struct ProjectionCache(ExactProductSum[]?[]? Affine, KernelProjection?[]? General);
+    // An affine function is known everywhere after as many noiseless observations as it has coefficients.
+    private readonly bool _determined;
 
-    internal ExactGaussianProcessModel(ExactGaussianProcessRegressor estimator, int featureCount, double[] training,
-        TrainingCovariances covariances, CholeskyFactorization factor, ScaledLinearSolution weights,
+    // Bounds on ‖L⁻¹b‖ for a row of covariances b, and ‖L⁻¹y‖ for the responses y.
+    private readonly double _projectionGain; // Per unit of the largest |bᵢ| / √Aᵢᵢ.
+    private readonly double _crossGain; // Per unit of the largest |bᵢ|.
+    private readonly double _lostProjection; // From range lost in b or the solve.
+    private readonly double _targetNorm;
+
+    // The variance of a query that the training data hardly inform, if the prior variance is the same everywhere.
+    // It applies while ‖L⁻¹b‖ is below _negligibleProjection, which is zero if it never does.
+    private readonly double _distantVariance;
+    private readonly double _negligibleProjection;
+
+    // Whether the prior variance itself rounds to a different double. A covariance above _visibleCovariance, in
+    // units of 2^-512, reduces the variance by more than 2^-3200, which the exact calculation can detect.
+    private readonly bool _roundsUp;
+    private readonly double _visibleCovariance;
+
+    // A row of covariances below the normal range is evaluated times 2^512. It then keeps every
+    // covariance above 2^-1534, and one below MinimumCrossMagnitude leaves room for the solve.
+    private const int DistantPower = CompensatedSum.ScaledPower;
+
+    internal ExactGaussianProcessModel(int featureCount, TrainingSystem system, ScaledLinearSolution weights,
         double logMarginalLikelihood, GaussianProcessCondition condition, double[] targets, double halfQuadratic)
         : base(featureCount)
     {
-        Kernel = estimator.Kernel;
-        NoiseVariance = estimator.NoiseVariance;
-        _training = training;
-        _covariances = covariances;
-        _factor = factor;
+        _system = system;
         _weights = weights;
         _targets = targets;
         _targetNormPower = halfQuadratic == 0 ? -1074 : Math.ILogB(halfQuadratic) + 1;
         _refinementThreshold = condition.RefinementThreshold;
         _minimumCrossMagnitude = condition.MinimumCrossMagnitude;
+        _projectionGain = condition.ProjectionGain;
+        _crossGain = condition.ProjectionGain / condition.SmallestScale;
+        // A scaled covariance loses at most a few units of 2^-1074 × max(1, √Aᵢᵢ) for each kernel in a sum, and
+        // each step of the solve loses at most one. Another 34 bits allow for more rows and kernels than fit in memory.
+        _lostProjection = _crossGain * Math.ScaleB(Math.Max(1, condition.LargestScale), -1074 + 34);
+        if (TensorPrimitives.MaxMagnitude<double>(targets) != 0)
+        {
+            // The norm of L⁻¹y is sqrt(2 * halfQuadratic). Take square roots
+            // before multiplying to keep the bound finite at extreme scales.
+            _targetNorm = Math.Sqrt(Math.Max(halfQuadratic, double.Epsilon)) * Math.Sqrt(2);
+        }
+
         if (condition.RequiresRefinement)
         {
             // Poor conditioning affects both the weights and the bound
             // used to screen queries. A mean exceeding that bound can itself
             // be a symptom of the error.
-            _forceMeanRefinement = TensorPrimitives.MaxMagnitude<double>(targets) != 0;
+            _forceMeanRefinement = _targetNorm != 0;
         }
-        else if (factor.Order > 1 && (halfQuadratic > 0 || TensorPrimitives.MaxMagnitude<double>(targets) != 0))
+        else if (system.Order > 1)
         {
-            // The norm of L⁻¹y is sqrt(2 * halfQuadratic). Take square roots
-            // before multiplying to keep the bound finite at extreme scales.
-            _meanThreshold = Math.Sqrt(Math.Max(halfQuadratic, double.Epsilon)) * Math.Sqrt(2) * _refinementThreshold;
+            _meanThreshold = _targetNorm * _refinementThreshold;
         }
 
         LogMarginalLikelihood = logMarginalLikelihood;
-        if (Kernel.TryGetAffineParameters(out var linear, out var constant))
+        if (Kernel.TryGetVariance(out var variance))
         {
-            _constant = linear == 0;
+            (_distantVariance, _negligibleProjection, _roundsUp) = RoundBelow(variance);
+            // The reduction ‖L⁻¹b‖² is at least bᵢ² / Aᵢᵢ.
+            _visibleCovariance = Math.ScaleB(condition.LargestScale, DistantPower - 1600);
+        }
+
+        if (Kernel.TryGetExactAffineParameters(out var linear, out var constant))
+        {
+            _constant = linear.Sign == 0;
             if (!_constant)
             {
-                _affine = new AffinePosterior(training, featureCount, factor, linear, constant, NoiseVariance);
+                _affine = (Shorten(linear), Shorten(constant));
+                _determined = NoiseVariance == 0 && system.Order == featureCount + constant.Sign;
             }
+        }
+
+        // Drops trailing zeros, which every product with the variance would otherwise carry.
+        static ExactProductSum Shorten(in ExactProductSum sum)
+        {
+            var (odd, exponent) = sum.GetOddPart();
+            return ExactProductSum.FromFixedPoint(odd, -exponent);
         }
     }
 
     /// <summary>Latent covariance function used for the fit.</summary>
-    public Kernel Kernel { get; }
+    public Kernel Kernel => _system.Kernel;
 
     /// <summary>Variance of independent noise in each observation.</summary>
-    public double NoiseVariance { get; }
+    public double NoiseVariance => _system.NoiseVariance;
 
     /// <summary>Natural log probability density of the training responses under the fixed parameters.</summary>
     public double LogMarginalLikelihood { get; }
 
-    internal TrainingCovariances Covariances => _covariances;
+    internal TrainingCovariances Covariances => _system.Covariances;
 
     /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
     public GaussianMarginals PredictLatent(Tensor<double> features) => PredictMarginals(features, 0);
@@ -101,7 +140,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         ArgumentNullException.ThrowIfNull(features);
         var queries = features.AsReadOnlyTensorSpan();
         var count = ValidateFeatures(queries);
-        var n = _factor.Order;
+        var n = _system.Order;
         var square = checked(count * count);
         var rectangle = checked(count * n);
         if (square > Array.MaxLength || rectangle > Array.MaxLength)
@@ -117,16 +156,14 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         PredictBlock(queries, means, solved, refine, covariance, count + 1);
         var clamped = 0;
         // Cache only within this prediction. A query can occur in many pairs.
-        var projections = _affine is null
-            ? new ProjectionCache(null, new KernelProjection[count])
-            : new ProjectionCache(new ExactProductSum[count][], null);
+        var projections = new QueryProjection?[count];
         var projectionNorms = new double[count];
         for (var i = 0; i < count; i++)
         {
             var row = solved.AsSpan(i * n, n);
             var diagonal = i * count + i;
             covariance[diagonal] = LatentVariance(queries, i, covariance[diagonal], row,
-                refine[i] == CrossRefinement.Projection, ref clamped, out var reduction, projections);
+                refine[i], ref clamped, out var reduction, projections);
             projectionNorms[i] = ProjectionNorm(row, reduction);
         }
 
@@ -139,14 +176,16 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                 var value = covariance[i * count + i] == 0 || covariance[j * count + j] == 0
                     ? 0 : PosteriorCovariance(queries, i, j, covariance[i * count + j],
                         TensorPrimitives.Dot(row, solved.AsSpan(j * n, n)), projections,
-                        refine[i] == CrossRefinement.Projection || refine[j] == CrossRefinement.Projection,
-                        projectionNorms[i] * projectionNorms[j],
-                        Math.Sqrt(covariance[i * count + i]) * Math.Sqrt(covariance[j * count + j]));
+                        LostRange(refine[i]) || LostRange(refine[j]),
+                        projectionNorms[i] * projectionNorms[j]);
                 covariance[i * count + j] = covariance[j * count + i] = value;
             }
         }
 
         return new JointGaussianPrediction(means, covariance, clamped);
+
+        // Another query can lift a lost covariance back into range, even one that is negligible here.
+        static bool LostRange(CrossRefinement refine) => refine is CrossRefinement.Projection or CrossRefinement.Covariance;
     }
 
     /// <inheritdoc/>
@@ -170,7 +209,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private int PredictBlocks(in ReadOnlyTensorSpan<double> queries, Span<double> means,
         Span<double> variances, double queryNoise)
     {
-        var n = _factor.Order;
+        var n = _system.Order;
         var blockSize = Math.Min(64, means.Length);
         Span<CrossRefinement> refine = stackalloc CrossRefinement[blockSize];
         var workspace = ArrayPool<double>.Shared.Rent(checked(n * blockSize));
@@ -189,14 +228,14 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                     {
                         var row = workspace.AsSpan(i * n, n);
                         var variance = LatentVariance(block, i, variances[start + i], row,
-                            refine[i] == CrossRefinement.Projection, ref clamped, out _);
+                            refine[i], ref clamped, out _);
                         var total = variance + queryNoise;
                         if (queryNoise > 0 && total >= double.MaxValue / 2)
                         {
                             // Rounding the latent variance before adding noise can
                             // move the observation to either side of overflow.
-                            total = KernelProjection.RefineCovariance(Kernel, new(_training, [n, FeatureCount]),
-                                _covariances, _factor, NoiseVariance, block, i, i, queryNoise);
+                            var projection = Project(block, i);
+                            total = QueryProjection.Covariance(projection, projection, queryNoise);
                         }
 
                         variances[start + i] = CheckResult(total);
@@ -218,9 +257,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private void PredictBlock(in ReadOnlyTensorSpan<double> queries, Span<double> means, Span<double> cross,
         Span<CrossRefinement> refine, ReadOnlySpan<double> prior, int diagonalStride = 1)
     {
-        var n = _factor.Order;
-        var training = new ReadOnlyTensorSpan<double>(_training, [n, FeatureCount]);
-        Kernel.CrossForPrediction(queries, training, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
+        var n = _system.Order;
+        Kernel.CrossForPrediction(queries, _system.Rows, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
         if (!prior.IsEmpty)
         {
             ProjectBlock(cross, refine);
@@ -229,25 +267,140 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         for (var i = 0; i < means.Length; i++)
         {
             var row = cross.Slice(i * n, n);
-            if (refine[i] != CrossRefinement.None || NeedsMeanRefinement(queries, i, means[i], prior, diagonalStride, row))
+            if (refine[i] == CrossRefinement.None)
+            {
+                refine[i] = CheckMean(queries, i, means[i], prior, diagonalStride, row);
+            }
+
+            if (refine[i] == CrossRefinement.Projection && CanScale
+                && TryPredictDistant(queries, i, row, !prior.IsEmpty, ref refine[i], out var mean))
+            {
+                means[i] = mean;
+            }
+            else if (refine[i] != CrossRefinement.None)
             {
                 // Rebuild the cross terms from the original features. A flagged
                 // mean-only row can contain an unrepresentable covariance.
-                means[i] = CheckResult(KernelProjection.RefineMean(Kernel, training, _covariances, _factor,
-                    NoiseVariance, queries, i, _targets, _targetNormPower));
+                means[i] = CheckResult(_system.RefineMean(queries, i, _targets, _targetNormPower));
             }
         }
     }
 
+    // False when a pivot is too small to bound the effect of a lost covariance.
+    private bool CanScale => double.IsFinite(_crossGain);
+
+    // Far from every training row the covariances b lose range, but that rarely matters. Evaluate them times
+    // 2^512 and use two bounds to decide whether the prediction needs exact arithmetic:
+    // |mean| ≤ ‖L⁻¹b‖ ‖L⁻¹y‖, and variance = prior - ‖L⁻¹b‖². Returns false if the mean needs refinement.
+    // If the variance is wanted and the reduction is negligible, clears the row and changes refine to Covariance.
+    // Otherwise the row is left as scratch.
+    private bool TryPredictDistant(in ReadOnlyTensorSpan<double> queries, int index, Span<double> row,
+        bool needsVariance, ref CrossRefinement refine, out double mean)
+    {
+        mean = 0;
+        if (!Kernel.TryCrossScaled(queries, index, _system.Rows, row, out var canceled))
+        {
+            return false;
+        }
+
+        // Below this limit the solve cannot overflow.
+        var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+        var bound = _crossGain * largest + _lostProjection;
+        if (!(bound < double.MaxValue / 4))
+        {
+            return false;
+        }
+
+        var accurate = TryScaledMean(row, bound, canceled, out mean);
+        if (needsVariance && IsReductionNegligible(Math.ScaleB(bound, -DistantPower), largest > _visibleCovariance))
+        {
+            row.Clear();
+            refine = CrossRefinement.Covariance;
+        }
+
+        return accurate;
+    }
+
+    private bool TryScaledMean(Span<double> scaledRow, double bound, bool canceled, out double mean)
+    {
+        mean = 0;
+        // The mean rounds to zero below 2^-1075. Leave a factor of four for rounding in the bound.
+        if (bound * _targetNorm <= Math.ScaleB(1, DistantPower - 1077))
+        {
+            return true;
+        }
+
+        // The test below compares the mean with the covariances, so it cannot detect digits that they have already
+        // lost. The lost range must also change the mean by less than a thousandth of the smallest double.
+        if (_forceMeanRefinement || canceled || _lostProjection * _targetNorm > Math.ScaleB(1, DistantPower - 1084)
+            || !_weights.TryDotFast(scaledRow, 1, out var scaledMean))
+        {
+            return false;
+        }
+
+        // Apply the test for an ordinary mean, first with the bound and then with the projection itself.
+        var magnitude = Math.Abs(scaledMean);
+        if (magnitude <= _meanThreshold * bound)
+        {
+            _system.Factor.SolveLower(scaledRow, scaledRow, out _);
+            var norm = ProjectionNorm(scaledRow, TensorPrimitives.Dot<double>(scaledRow, scaledRow));
+            if (magnitude <= _meanThreshold * (norm + _lostProjection))
+            {
+                return false;
+            }
+        }
+
+        mean = Math.ScaleB(scaledMean, -DistantPower);
+        return true;
+    }
+
+    // Whether the exact calculation rounds the variance to _distantVariance. Set reduced if it can tell that the
+    // training data reduce the variance at all. Otherwise it rounds the prior.
+    private bool IsReductionNegligible(double projectionBound, bool reduced) =>
+        projectionBound < _negligibleProjection && (reduced || !_roundsUp);
+
+    // Rounds the exact prior variance less a positive amount too small to matter. Rounding the prior alone differs
+    // if it lies halfway between two doubles, as the sum of two variances can. A joint prediction rounds the
+    // exact covariance of such a query with itself, so the two must agree. Also returns the largest ‖L⁻¹b‖ that
+    // leaves the result unchanged, with a factor of two for rounding in its bound.
+    private static (double Variance, double Projection, bool RoundsUp) RoundBelow(in ExactProductSum prior)
+    {
+        var below = prior;
+        below.AddProduct(-double.Epsilon, double.Epsilon);
+        var variance = below.GetSum();
+        if (!double.IsNormal(variance))
+        {
+            return default;
+        }
+
+        // The result changes halfway to the next double down.
+        var margin = prior;
+        margin.AddProduct(-0.5, variance);
+        margin.AddProduct(-0.5, Math.BitDecrement(variance));
+        return (variance, 0.5 * Math.Sqrt(margin.GetSum()), prior.GetSum() != variance);
+    }
+
     private void ProjectBlock(Span<double> cross, Span<CrossRefinement> refine)
     {
-        var n = _factor.Order;
+        var n = _system.Order;
         var count = refine.Length;
+        if (CanScale)
+        {
+            // These rows are evaluated again, so leave nothing for this solve to do.
+            for (var i = 0; i < count; i++)
+            {
+                if (refine[i] == CrossRefinement.Projection)
+                {
+                    cross.Slice(i * n, n).Clear();
+                }
+            }
+        }
+
         Span<bool> underflowed = count <= 64 ? stackalloc bool[count] : new bool[count];
         if (count == 1)
         {
             // This solve sums in the same order as the batched one.
-            _factor.SolveLower(cross, cross, out underflowed[0]);
+            _system.Factor.SolveLower(cross, cross, out underflowed[0]);
         }
         else
         {
@@ -256,7 +409,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             var columns = n == 1
                 ? new TensorSpan<double>(cross, [1, count])
                 : new TensorSpan<double>(cross, [n, count], [1, n]);
-            _factor.SolveLowerMany(columns, underflowed);
+            _system.Factor.SolveLowerMany(columns, underflowed);
         }
 
         for (var i = 0; i < count; i++)
@@ -276,19 +429,22 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         return Math.Abs(TensorPrimitives.MaxMagnitude(row)) < GaussianProcessCondition.MinimumProjectionMagnitude;
     }
 
-    private bool NeedsMeanRefinement(in ReadOnlyTensorSpan<double> queries, int row, double mean,
+    // Whether a mean computed from the rounded weights needs refinement. Returns None or Mean, or
+    // Projection if the projection solved for this test lost range.
+    private CrossRefinement CheckMean(in ReadOnlyTensorSpan<double> queries, int row, double mean,
         ReadOnlySpan<double> prior, int diagonalStride, Span<double> workspace)
     {
         // Even an exact dot product uses rounded training weights. Close to
         // overflow, let the original observations decide whether the mean fits.
         if (Math.Abs(mean) >= double.MaxValue / 2)
         {
-            return true;
+            return CrossRefinement.Mean;
         }
 
         if (_meanThreshold == 0)
         {
-            return _forceMeanRefinement;
+            // With no covariance at all the mean is zero, whatever the weights.
+            return _forceMeanRefinement && workspace.ContainsAnyExcept(0.0) ? CrossRefinement.Mean : CrossRefinement.None;
         }
 
         // The dot product alone cannot detect a weight rounded away from zero.
@@ -297,12 +453,12 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         var variance = prior.IsEmpty ? Kernel.Evaluate(queries, row, queries, row) : prior[row * diagonalStride];
         if (!double.IsFinite(variance))
         {
-            return true;
+            return CrossRefinement.Mean;
         }
 
         if (Math.Abs(mean) > _meanThreshold * Math.Sqrt(Math.Max(variance, double.Epsilon)))
         {
-            return false;
+            return CrossRefinement.None;
         }
 
         // The query may simply be far from all training points. Tighten the
@@ -310,43 +466,23 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // Marginal and joint predictions already have this projection.
         if (prior.IsEmpty)
         {
-            _factor.SolveLower(workspace, workspace, out var underflowed);
+            _system.Factor.SolveLower(workspace, workspace, out var underflowed);
             if (underflowed && NeedsProjectionRefinement(workspace))
             {
-                return true;
+                return CrossRefinement.Projection;
             }
         }
 
         var norm = ProjectionNorm(workspace, TensorPrimitives.Dot(workspace, workspace));
-        return norm > 0 && Math.Abs(mean) <= _meanThreshold * norm;
+        return norm > 0 && Math.Abs(mean) <= _meanThreshold * norm ? CrossRefinement.Mean : CrossRefinement.None;
     }
 
-    private static double ProjectionNorm(ReadOnlySpan<double> row, double squaredNorm)
-    {
-        if (double.IsNormal(squaredNorm))
-        {
-            return Math.Sqrt(squaredNorm);
-        }
-
-        // The norm itself may be representable even when its square is not.
-        var largest = Math.Abs(TensorPrimitives.MaxMagnitude(row));
-        if (largest == 0)
-        {
-            return 0;
-        }
-
-        double sum = 0;
-        foreach (var value in row)
-        {
-            var scaled = value / largest;
-            sum = Math.FusedMultiplyAdd(scaled, scaled, sum);
-        }
-
-        return largest * Math.Sqrt(sum);
-    }
+    // The norm itself may be representable even when its square is not.
+    private static double ProjectionNorm(ReadOnlySpan<double> row, double squaredNorm) =>
+        double.IsNormal(squaredNorm) ? Math.Sqrt(squaredNorm) : DenseMatrix.Norm(row);
 
     private double PosteriorCovariance(in ReadOnlyTensorSpan<double> queries, int i, int j, double prior,
-        double reduction, ProjectionCache projections, bool refine, double projectionBound = 0, double posteriorBound = 0)
+        double reduction, QueryProjection?[]? projections, bool refine, double projectionBound = 0)
     {
         var residual = prior - reduction;
         // Errors in the triangular solves can rotate nearly orthogonal projections.
@@ -360,39 +496,26 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             return residual;
         }
 
-        double refined;
-        if (_affine is not null)
+        if (_determined)
         {
-            refined = _affine.Covariance(queries, i, j, projections.Affine);
-        }
-        else
-        {
-            var first = Project(queries, i, projections.General);
-            var second = i == j ? first : Project(queries, j, projections.General);
-            var exactPrior = Kernel.ExactCovariance(queries, i, queries, j);
-            refined = first.InnerProduct(exactPrior, second).GetSum();
+            return 0;
         }
 
-        // The remaining features can themselves be nearly orthogonal. Only
-        // after projection can we compare this term to their joint scale.
-        if (i != j && Math.Abs(refined) <= Math.ScaleB(posteriorBound, -26))
-        {
-            refined = KernelProjection.RefineCovariance(Kernel, new(_training, [_factor.Order, FeatureCount]),
-                _covariances, _factor, NoiseVariance, queries, i, j);
-        }
-
-        return CheckResult(refined);
+        var first = Project(queries, i, projections);
+        var second = i == j ? first : Project(queries, j, projections);
+        return CheckResult(QueryProjection.Covariance(first, second));
     }
 
-    private KernelProjection Project(in ReadOnlyTensorSpan<double> queries, int row, KernelProjection?[]? cache)
+    private QueryProjection Project(in ReadOnlyTensorSpan<double> queries, int row, QueryProjection?[]? cache = null)
     {
         if (cache?[row] is { } cached)
         {
             return cached;
         }
 
-        var projection = new KernelProjection(Kernel, new(_training, [_factor.Order, FeatureCount]), _covariances,
-            _factor, NoiseVariance, queries, row);
+        QueryProjection projection = _affine is var (linear, constant)
+            ? new AffineProjection(_system, linear, constant, queries, row)
+            : new KernelProjection(_system, queries, row);
         if (cache is not null)
         {
             cache[row] = projection;
@@ -402,7 +525,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     }
 
     private double LatentVariance(in ReadOnlyTensorSpan<double> queries, int index, double prior,
-        ReadOnlySpan<double> solved, bool refine, ref int clamped, out double reduction, ProjectionCache projections = default)
+        ReadOnlySpan<double> solved, CrossRefinement refine, ref int clamped, out double reduction,
+        QueryProjection?[]? projections = null)
     {
         reduction = TensorPrimitives.Dot(solved, solved);
         if (NoiseVariance == 0)
@@ -425,7 +549,25 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             }
         }
 
-        var variance = PosteriorCovariance(queries, index, index, prior, reduction, projections, refine);
+        // An ill-conditioned fit refines every variance, unless the reduction is too small to matter. The rounded
+        // projection z can show that. It solves L z = b closely even when it is far from L⁻¹b, so |bᵢ| / √Aᵢᵢ ≤ ‖z‖.
+        if (refine != CrossRefinement.Projection && _refinementThreshold == 1)
+        {
+            var norm = ProjectionNorm(solved, reduction);
+            // A norm above zero is at least 2^-1074, so the exact calculation can detect the reduction.
+            if (IsReductionNegligible(_projectionGain * norm + _lostProjection, norm > 0))
+            {
+                refine = CrossRefinement.Covariance;
+            }
+        }
+
+        if (refine == CrossRefinement.Covariance)
+        {
+            return _distantVariance;
+        }
+
+        var variance = PosteriorCovariance(queries, index, index, prior, reduction, projections,
+            refine == CrossRefinement.Projection);
         if (variance >= 0)
         {
             return variance;
@@ -447,15 +589,16 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     private bool IsTrainingRow(in ReadOnlyTensorSpan<double> queries, int row)
     {
-        for (var i = 0; i < _training.Length; i += FeatureCount)
+        for (var i = 0; i < _system.Order; i++)
         {
+            var training = _system.Row(i);
             var j = 0;
-            while (j < FeatureCount && _training[i + j] == queries[row, j])
+            while (j < training.Length && training[j] == queries[row, j])
             {
                 j++;
             }
 
-            if (j == FeatureCount)
+            if (j == training.Length)
             {
                 return true;
             }

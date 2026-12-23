@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Scaled = Axiotypic.Numerics.LeastSquares.Scaled;
 
 namespace Axiotypic.Numerics;
 
@@ -14,16 +13,12 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     private readonly double[] _covariance;
     private readonly double[]? _factor;
     private readonly Scaled _sigma;
-    private readonly double[] _origins;
-    private readonly int[] _exponents;
     private readonly MultipleLinearRegressionPredictor _predictor;
 
     internal MultipleLinearRegressionResult(LeastSquares.Solution fit, bool intercept,
         double[] origins, int[] exponents, QrFactorization qr) : base(fit)
     {
         _predictor = new MultipleLinearRegressionPredictor(fit.Estimates, intercept, origins, exponents);
-        _origins = origins;
-        _exponents = exponents;
         _standardErrors = new double[Rank];
         _statistics = new double[Rank];
         _covariance = new double[checked(Rank * Rank)];
@@ -93,6 +88,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     public double FProbability { get; }
 
     /// <summary>Tests a coefficient against zero. Index zero selects the intercept when fitted.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no coefficient with this index.</exception>
     public TTestResult GetCoefficientTest(int index)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Rank, nameof(index));
@@ -104,14 +100,17 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             DegreesOfFreedom = DegreesOfFreedom,
             Alternative = AlternativeHypothesis.TwoSided,
             Statistic = t,
-            PValue = TTest.GetPValue(t, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
+            PValue = StudentTInference.GetPValue(t, DegreesOfFreedom, AlternativeHypothesis.TwoSided),
         };
     }
 
     /// <summary>Predicts one response given one finite value per predictor, excluding any intercept.</summary>
+    /// <remarks>A prediction outside the range of a double is infinite.</remarks>
+    /// <exception cref="NumericsArgumentException">There is not one finite value per predictor.</exception>
     public double Predict(ReadOnlySpan<double> predictors) => _predictor.Predict(predictors);
 
     /// <summary>Evaluates a linear combination in fitted coordinates, including any intercept weight.</summary>
+    /// <exception cref="NumericsArgumentException">There is not one finite weight per coefficient.</exception>
     public double EstimateLinearCombination(ReadOnlySpan<double> weights)
     {
         if (weights.Length != Rank)
@@ -132,8 +131,11 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     /// Include the intercept weight when fitted. Both spans must have length Rank and may overlap.
     /// The dot product of two outputs is the estimated covariance of their linear combinations.
     /// Use the output norm for a standard error. Applying the weights in the QR coordinates avoids
-    /// cancellation when predictors have large common origins. Requires residual degrees of freedom.
+    /// cancellation when predictors have large common origins.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">There is not one finite weight and one destination element per
+    /// coefficient.</exception>
+    /// <exception cref="InvalidOperationException">The fit has no residual degrees of freedom.</exception>
     public void ApplyCovarianceFactor(ReadOnlySpan<double> weights, Span<double> destination)
     {
         if (weights.Length != Rank)
@@ -162,11 +164,11 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 
             // Combine the predictor and residual exponents before restoring units. For example,
             // an inverse predictor scale of 2^1074 can cancel a subnormal residual scale.
-            var term = new Scaled(weights[i], -_exponents[i]).Normalize();
-            if (intercept != 0 && _origins[i] != 0)
+            var term = new Scaled(weights[i], -_predictor.Exponents[i]).Normalize();
+            if (intercept != 0 && _predictor.Origins[i] != 0)
             {
                 var constant = new Scaled(intercept, 0).Normalize();
-                var origin = new Scaled(_origins[i], 0).Normalize();
+                var origin = new Scaled(_predictor.Origins[i], 0).Normalize();
                 var shift = constant.Exponent + origin.Exponent;
                 var common = term.Value == 0 ? shift : Math.Max(term.Exponent, shift);
                 term = new Scaled(Math.FusedMultiplyAdd(-constant.Value, Math.ScaleB(origin.Value, shift - common),
@@ -210,7 +212,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
                     column[k] = factor[k * Rank + j];
                 }
 
-                intercept[j] = LeastSquares.Difference(column[0], _origins, column);
+                intercept[j] = LeastSquares.Difference(column[0], _predictor.Origins, column);
             }
         }
 
@@ -221,7 +223,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         {
             var row = i == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(i * Rank, Rank);
             var error = new Scaled(sigma * Math.Sqrt(TensorPrimitives.Dot<double>(row, row)), sigmaExponent);
-            _standardErrors[i] = error.Restore(-_exponents[i]);
+            _standardErrors[i] = error.Restore(-_predictor.Exponents[i]);
             var estimate = HasIntercept && i == 0 ? new Scaled(Intercept, 0)
                 : new Scaled(estimates.Weights[i], estimates.ResponseExponent)
                     .AddSmall(estimates.SmallWeights?[i] ?? 0);
@@ -230,7 +232,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             {
                 var other = j == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(j * Rank, Rank);
                 var product = TensorPrimitives.Dot<double>(row, other);
-                var covariance = Math.ScaleB(product * sigma * sigma, 2 * sigmaExponent - _exponents[i] - _exponents[j]);
+                var covariance = Math.ScaleB(product * sigma * sigma, 2 * sigmaExponent - _predictor.Exponents[i] - _predictor.Exponents[j]);
                 _covariance[i * Rank + j] = _covariance[j * Rank + i] = covariance;
             }
         }

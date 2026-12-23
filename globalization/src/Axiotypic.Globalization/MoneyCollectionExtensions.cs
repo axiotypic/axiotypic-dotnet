@@ -9,38 +9,35 @@ namespace Axiotypic.Globalization;
 public static class MoneyCollectionExtensions
 {
     /// <summary>
-    /// Computes the sum of a sequence of <see cref="Money"/> values projected from each element.
+    /// Adds the <see cref="Money"/> value that each element gives. All of them must be in one currency.
     /// </summary>
-    /// <typeparam name="TSource">The element type.</typeparam>
-    /// <param name="source">The source sequence.</param>
-    /// <param name="selector">A function that projects a <see cref="Money"/> value from each element.</param>
-    /// <returns>The summed amount, with the currency of the first projected value.</returns>
+    /// <typeparam name="TSource">The type of the elements.</typeparam>
+    /// <param name="source">The elements.</param>
+    /// <param name="selector">Gets the value to add from an element.</param>
+    /// <param name="currencyCode">
+    /// The currency of the values and of the total. If it was never set, the sum of no values is the default value.
+    /// </param>
+    /// <returns>The total, which is zero in the currency if there are no elements.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is <see langword="null"/>.</exception>
-    /// <exception cref="CurrencyMismatchException">Projected values have differing currencies.</exception>
-    public static Money Sum<TSource>(this IEnumerable<TSource> source, Func<TSource, Money> selector)
+    /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
+    public static Money Sum<TSource>(
+        this IEnumerable<TSource> source,
+        Func<TSource, Money> selector,
+        CurrencyCode currencyCode)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(selector);
 
-        CurrencyCode? currencyCode = default;
-        decimal amount = 0;
+        var amount = decimal.Zero;
 
         foreach (var item in source)
         {
-            var val = selector(item);
+            var money = selector(item);
 
-            if (!currencyCode.HasValue)
-            {
-                currencyCode = val.CurrencyCode;
-            }
-            else
-            {
-                Money.EnsureCurrenciesMatch(currencyCode.Value, val.CurrencyCode);
-            }
-
-            amount += val.Amount;
+            Money.EnsureCurrenciesMatch(currencyCode, money.CurrencyCode);
+            amount += money.Amount;
         }
 
-        return new Money(amount, currencyCode ?? CurrencyCode.NoCurrency);
+        return new Money(amount, currencyCode);
     }
 }

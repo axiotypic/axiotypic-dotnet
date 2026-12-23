@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Numerics;
 
@@ -11,6 +10,10 @@ namespace Axiotypic.Numerics;
 /// a type-erased <see cref="SeriesValue"/>. Constructed via
 /// <see cref="DataFrame.Rows"/>; the row keeps a reference to the parent frame.
 /// </summary>
+/// <remarks>
+/// The view shows later changes to the frame. Reading a cell throws <see cref="IndexOutOfRangeException"/> if
+/// shorter columns have replaced the ones that held the row.
+/// </remarks>
 public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
 {
     private readonly DataFrame _df;
@@ -49,7 +52,7 @@ public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
         return GetEnumerator();
     }
 
-    /// <summary>Zero-allocation struct enumerator over a row's cells.</summary>
+    /// <summary>A struct enumerator over a row's cells.</summary>
     public struct Enumerator : IEnumerator<SeriesValue>
     {
         private readonly DataFrameRow _row;
@@ -75,7 +78,7 @@ public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
                 // greater than any positive Count.
                 if ((uint)_index >= (uint)_row.Count)
                 {
-                    ThrowEnumeratorInvalid();
+                    RowEnumeration.ThrowInvalid();
                 }
 
                 return _row[_index];
@@ -106,13 +109,6 @@ public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
         /// <summary>No-op. The struct enumerator owns no resources.</summary>
         public readonly void Dispose()
         {
-        }
-
-        [DoesNotReturn]
-        private static void ThrowEnumeratorInvalid()
-        {
-            throw new InvalidOperationException(
-                "Enumeration has not started or has already finished.");
         }
     }
 }

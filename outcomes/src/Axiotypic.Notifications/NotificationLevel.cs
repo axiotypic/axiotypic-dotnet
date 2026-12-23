@@ -7,9 +7,8 @@ using Axiotypic.Notifications.Text.Json.Serialization;
 namespace Axiotypic.Notifications;
 
 /// <summary>
-/// Indicates the severity of a <see cref="Notification"/>. Levels are ordered so that a
-/// higher numeric value indicates a higher severity — <see cref="Trace"/> is the lowest and
-/// <see cref="Critical"/> is the highest.
+/// Indicates the severity of a <see cref="Notification"/>. A more severe level has a higher value, from
+/// <see cref="Trace"/> to <see cref="Critical"/>.
 /// </summary>
 [JsonConverter(typeof(JsonStringNotificationLevelConverter))]
 public enum NotificationLevel

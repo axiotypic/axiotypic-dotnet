@@ -2,24 +2,18 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
 public static partial class SpanPrimitives
 {
     /// <summary>
-    /// Computes the sum of the elements in the span of numbers, accumulating the sum
-    /// in a value of type <typeparamref name="TResult"/> using the <c>+=</c> operator
-    /// provided by the type <typeparamref name="TResult"/> and checking for overflow.
+    /// Gets the sum of a span of numbers in <typeparamref name="TResult"/>, checking each conversion and
+    /// addition for overflow. The sum of an empty span is zero.
     /// </summary>
-    /// <remarks>
-    /// ⚠️ If <typeparamref name="TResult"/> is a floating-point type and any element equals
-    /// <see cref="IFloatingPointIeee754{TSelf}.NaN"/>, the result propagates as NaN.
-    /// If <typeparamref name="TResult"/> has no NaN or NA, as with an integer type, a missing input throws
-    /// <see cref="OverflowException"/> with a message that says a value was missing.
-    /// </remarks>
+    /// <remarks>If an element is NaN or NA, so is the sum.</remarks>
+    /// <exception cref="OverflowException">A conversion or addition overflows, or an element is missing and
+    /// <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult SumChecked<T, TResult>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
@@ -87,13 +81,7 @@ public static partial class SpanPrimitives
             return false;
         }
 
-        ReadOnlySpan<int> values;
-        // SAFETY: The type check above establishes that the span already contains Int32 values.
-        unsafe
-        {
-            values = MemoryMarshal.Cast<T, int>(span);
-        }
-
+        var values = SpanViews.As<T, int>(span);
         long total = 0;
         if (Vector.IsHardwareAccelerated && values.Length >= Vector<int>.Count)
         {
@@ -120,7 +108,8 @@ public static partial class SpanPrimitives
         return true;
     }
 
-    /// <summary>Returns the overflow-checked sum of all elements.</summary>
+    /// <summary>Gets the sum of a span of numbers, checking each addition for overflow.</summary>
+    /// <exception cref="OverflowException">An addition overflows.</exception>
     public static T SumChecked<T>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
     {
@@ -128,6 +117,9 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>Sums floating-point elements using the selected compensation method.</summary>
+    /// <param name="span">The elements to add.</param>
+    /// <param name="summation">The method used to control accumulated rounding error.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="summation"/> is unknown.</exception>
     public static T SumChecked<T>(
         ReadOnlySpan<T> span,
         SummationCompensation summation = SummationCompensation.None)
@@ -137,6 +129,9 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>Sums floating-point elements using the selected accumulator type and compensation method.</summary>
+    /// <param name="span">The elements to add.</param>
+    /// <param name="summation">The method used to control accumulated rounding error.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="summation"/> is unknown.</exception>
     public static TResult SumChecked<T, TResult>(
         ReadOnlySpan<T> span,
         SummationCompensation summation = SummationCompensation.None)
@@ -145,7 +140,7 @@ public static partial class SpanPrimitives
     {
         if (summation == SummationCompensation.None && typeof(T) == typeof(TResult))
         {
-            return TResult.CreateChecked(TensorPrimitives.Sum(span));
+            return TResult.CreateChecked(ElementwiseKernels.Sum(span));
         }
         var accumulator = new FloatingPointSummation<TResult>(summation);
         foreach (var value in span)

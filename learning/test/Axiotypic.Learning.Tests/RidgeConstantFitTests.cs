@@ -64,6 +64,30 @@ public sealed class RidgeConstantFitTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConstantFeaturesNeedNoWorkingMemoryPerRow(bool penalizeIntercept)
+    {
+        // No other test uses as many rows, so a pool of arrays has none of this size to reuse.
+        const int rows = 1_100_000;
+        var features = Tensor.CreateFromShape<double>([rows, 1]);
+        var targets = new double[rows];
+        features.Fill(1);
+        targets.AsSpan().Fill(1);
+        var regressor = Regressors.Ridge(1, penalizeIntercept);
+        regressor.Fit(Tensor.Create(new double[] { 1, 1 }, [2, 1]), [1, 1],
+            cancellationToken: TestContext.Current.CancellationToken);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var model = regressor.Fit(features, targets, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000);
+
+        // A penalized intercept shares the effect equally with the constant feature.
+        var effect = rows / (2.0 * rows + 1);
+        Assert.Equal(penalizeIntercept ? effect : 1, model.Intercept);
+        Assert.Equal(penalizeIntercept ? effect : 0, model.Slopes[0]);
+    }
+
+    [Theory]
     [InlineData(false, 1e20)]
     [InlineData(true, 1e20)]
     [InlineData(false, double.MaxValue)]

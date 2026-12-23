@@ -102,27 +102,27 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     public int Year => _kind == KindEmpty ? 0 : _date.Year;
 
     /// <summary>
-    /// Gets the month component, or <see langword="null"/> if the value carries only a year.
+    /// Gets the month component, or <see langword="null"/> if the value has only a year or is <see cref="Empty"/>.
     /// </summary>
     public int? Month => HasDayAndMonth ? _date.Month : null;
 
     /// <summary>
-    /// Gets the day component, or <see langword="null"/> if the value carries only a year.
+    /// Gets the day component, or <see langword="null"/> if the value has only a year or is <see cref="Empty"/>.
     /// </summary>
     public int? Day => HasDayAndMonth ? _date.Day : null;
 
     /// <summary>
-    /// Gets the day number (days since 0001-01-01), or <see langword="null"/> if the value carries only a year.
+    /// Gets the day number (days since 0001-01-01), or <see langword="null"/> if the value has only a year or is <see cref="Empty"/>.
     /// </summary>
     public int? DayNumber => HasDayAndMonth ? _date.DayNumber : null;
 
     /// <summary>
-    /// Gets the day of the week, or <see langword="null"/> if the value carries only a year.
+    /// Gets the day of the week, or <see langword="null"/> if the value has only a year or is <see cref="Empty"/>.
     /// </summary>
     public DayOfWeek? DayOfWeek => HasDayAndMonth ? _date.DayOfWeek : null;
 
     /// <summary>
-    /// Gets the day of the year, or <see langword="null"/> if the value carries only a year.
+    /// Gets the day of the year, or <see langword="null"/> if the value has only a year or is <see cref="Empty"/>.
     /// </summary>
     public int? DayOfYear => HasDayAndMonth ? _date.DayOfYear : null;
 
@@ -151,6 +151,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
 
     /// <summary>
     /// Returns the underlying date as a <see cref="DateOnly"/>. When the value has only a year, the day and month are <c>1</c>.
+    /// <see cref="Empty"/> gives 0001-01-01.
     /// </summary>
     public DateOnly ToDateOnly()
     {
@@ -159,6 +160,7 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
 
     /// <summary>
     /// Returns the underlying date as a <see cref="DateTime"/> at midnight. When the value has only a year, the day and month are <c>1</c>.
+    /// <see cref="Empty"/> gives 0001-01-01.
     /// </summary>
     public DateTime ToDateTime()
     {

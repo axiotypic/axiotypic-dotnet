@@ -31,8 +31,7 @@ public sealed class Standardizer
     /// <summary>Learns the column means and scales from a borrowed matrix.</summary>
     public FittedStandardizer FitSpan(in ReadOnlyTensorSpan<double> features)
     {
-        var (rows, _) = DenseData.Shape(features);
-        ArgumentOutOfRangeException.ThrowIfZero(rows, nameof(features));
+        _ = DenseData.TrainingShape(features.Lengths);
         DenseData.CheckFeatures(features);
         return FitValidated(features);
     }
@@ -54,16 +53,7 @@ public sealed class Standardizer
             var scratch = buffer.AsSpan(0, rows);
             for (var j = 0; j < columns; j++)
             {
-                if (features.Strides[0] != 1 || !features.TryGetSpan([0, j], rows, out var column))
-                {
-                    for (var i = 0; i < rows; i++)
-                    {
-                        scratch[i] = features[i, j];
-                    }
-
-                    column = scratch;
-                }
-
+                var column = DenseData.ReadColumn(features, j, scratch);
                 scales[j] = SpanPrimitives.PopulationStandardDeviation(column);
                 if (scales[j] == 0)
                 {

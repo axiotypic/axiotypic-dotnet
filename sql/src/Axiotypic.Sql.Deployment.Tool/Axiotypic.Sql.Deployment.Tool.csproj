@@ -12,10 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Sql.Deployment.Tests" />
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../commandline/src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
     <ProjectReference Include="../Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj" />
   </ItemGroup>
 

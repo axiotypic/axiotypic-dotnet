@@ -4,8 +4,8 @@
 accepts series.
 
 `SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes
-to a caller's span or returns a scalar. Median and quantiles rent scratch buffers and mode builds
-a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.
+to a caller's span or returns a value. Median, quantiles, `Describe` and Spearman correlation rent scratch buffers,
+and mode builds a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.
 
 `SeriesPrimitives` adds the series forms of those statistics, and element-wise operations that
 allocate a new series for the result, carry the name across and drop categories and value labels.
@@ -61,8 +61,10 @@ the element type reports as `IsNaN`, which covers floating NaN and the NA of `Na
 `NaValue<T>` is not a numeric type, so it has no mode here. Other values are compared with
 `EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins.
 The result is converted only after the mode is chosen. The input is read at most once, stopping at the
-first missing value, and the count map uses memory proportional to its distinct values. The map uses the
-type's own hash codes, so many distinct values chosen to collide make mode take quadratic time.
+first missing value, and the count map uses memory proportional to its distinct values. Above 1,000
+distinct values the map uses hash codes with random keys, so values chosen to share a hash code cannot make mode take
+quadratic time. That does not hold for `BigInteger`, `Complex` or a number type of your own, which keep their own hash
+codes.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
 Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
@@ -73,7 +75,8 @@ differences and squares. IEEE NaN and infinity follow the arithmetic of the sele
 A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
 is computed in `double`. The arithmetic mean of finite values stays finite in `double` even when their sum overflows.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
-combine in a fixed order, and the values after the last whole block of eight follow from left to right.
+combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
+their own, which is added last.
 Variance and standard deviation add the squared deviations in the same way. The results have the same bits on
 every processor and for a span, series, tensor or sequence of the same values. Fewer than eight values, and
 other element types, add from left to right.
@@ -93,15 +96,18 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 
 | Method | Evaluation |
 | --- | --- |
-| `None` | Tensor sum for a span of the result type, otherwise left to right |
+| `None` | Tensor sum for a span of the result type. Otherwise left to right |
 | `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
-opposite infinities produce NaN. IEEE overflow remains infinity. An unknown method is rejected
-even for empty input.
+opposite infinities produce NaN. An unknown method is rejected even for empty input. Finite values never give NaN.
+
+A sum can overflow on the way although the final sum fits. A sum from left to right then stays infinite, and it is NaN
+if an infinity of the other sign follows. A tensor sum and a pairwise sum are added again at a smaller scale instead,
+so they are infinite only if the final sum does not fit or a value is infinite.
 
 ## Quantiles
 
@@ -167,7 +173,8 @@ between output and input elements before writing. Output can use padding between
 distances must be finite and nonnegative. Remove incomplete observations explicitly before
 clustering. Single and complete linkage use the minimum and maximum cross-cluster distance.
 Average gives equal weight to each observation, weighted gives equal weight to each child.
-Ward requires `Fit` with Euclidean distance. The nearest-neighbor chain takes quadratic time
+Ward requires `Fit` with Euclidean distance, and its merge distance is the square root of twice the increase in the
+within-cluster sum of squares. The nearest-neighbor chain takes quadratic time
 and stores n(n − 1)/2 distances plus linear workspace.
 
 `tree.Merges[i]` records the two child IDs, distance and observation count for node n + i.
@@ -185,7 +192,9 @@ the cut height together and can return fewer than k clusters. For k ≥ n every 
 `TensorStatistics` reduces one dimension of a tensor of any positive rank. It provides
 `SumChecked`, `Mean` and sample and population forms of variance, standard deviation,
 skewness and excess kurtosis. Each result follows the corresponding span kernel's
-missing-value and sample-size rules.
+missing-value and sample-size rules. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Tensor-reductions.md) describes output shapes,
+precision and errors.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -196,10 +205,6 @@ var samples = new ReadOnlyTensorSpan<int>(data, [2, 3, 2]);
 Span<double> means = stackalloc double[4];
 TensorStatistics.Mean(samples, 1, means); // [2, 20, 5, 50]
 ```
-
-Remove the selected dimension to get the output shape. Results fill a separate span of
-doubles in row-major order. For a matrix, dimension 0 gives column statistics and dimension
-1 gives row statistics. Reducing a vector writes one value.
 
 ## Dense linear algebra
 
@@ -390,7 +395,7 @@ double[] means = Bootstrap.Mean(sample, iterations: 10_000, rng: rng);
 
 `Bootstrap.Mean` returns one mean per replicate. It draws the original sample size with
 replacement. A replicate containing a missing value produces NaN and still consumes all
-its draws. You can supply a numeric span or a series.
+its draws. You can supply a numeric span, a rank-one tensor or a series.
 
 For parallel simulations, assign a stable child index to each replicate. Workers can then
 run in any order. Each generator is mutable and should be used by one caller at a time.
@@ -439,6 +444,7 @@ Distribution sampling applies `Quantile` to uniform draws, redrawing zero to avo
 lower endpoint. Scalar, array and span calls consume the same sequence. NumPy's specialized
 distribution samplers can consume different draws. To compare in Python, apply SciPy's
 `ppf` to the same uniforms. Floating-point quantiles can differ slightly across platforms.
+`NextBinomial` uses a different method from NumPy, so its draws differ too.
 
 ## Bootstrap, jackknife and permutation tests
 
@@ -464,7 +470,7 @@ jackknife adjustment. Use `AlternativeHypothesis.Greater` for a lower bound and
 
 With precomputed estimates, use `Bootstrap.ConfidenceIntervalFromReplicates(estimate, replicates)`.
 It keeps the input order intact and applies the same interval rules. For BCa also pass
-`jackknife` with one estimate per omitted observation. A nonfinite bootstrap replicate makes
+`jackknife` with one estimate per omitted observation. A nonfinite estimate or replicate makes
 the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
 
 ```csharp
@@ -539,8 +545,8 @@ is zero once the probability is below about 1e-16. NaN gives NaN, and a probabil
 `ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
 or infinite. These few exist only for very small degrees of freedom or probabilities.
 
-Compared with exact values, the normal distribution is right to within two units in the 16th digit. For the others,
-the largest relative error found is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
+Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the
+others it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
 
@@ -666,27 +672,65 @@ At least three values are required. The p-value is exact for three values. Large
 approximation (AS R94). Above 5,000 observations the p-value can be unreliable. A constant sample gives NaN
 for both W and its probability because the sample has no spread.
 
-Both regression and Shapiro–Wilk calculate in `double`. A missing or infinite observation gives NaN for the
-estimated quantities. Remove unwanted observations before calling either method, keeping pairs together.
+`LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
+NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
+one. Remove unwanted observations before calling any of them, keeping pairs together.
 
 ## Resampling
 
 `Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday.
 Supply one timestamp per value in nondecreasing order. Equal times retain their input order.
-`DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times.
-The result has `period` and `value` columns and skips periods that contain no observations.
+`DateTimeOffset` and `DateTime64` use UTC periods. `DateTime` uses the supplied wall-clock times. Local times repeat
+an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
+The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
 drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
 integers first.
+
+When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
+April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
+
+```csharp
+DateTime[] dates = [new(2024, 1, 10), new(2024, 2, 20), new(2024, 4, 3)];
+double[] income = [10, 20, 40];
+var options = new ResamplingOptions { EmptyPeriods = EmptyPeriods.Missing, DataThrough = new(2024, 4, 15) };
+var months = Resampler.Resample<double>(
+    dates, income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options);
+// value: 10, 20, NaN, 40
+// complete: true, true, true, false
+```
+
+```fsharp
+let dates = [| DateTime(2024, 1, 10); DateTime(2024, 2, 20); DateTime(2024, 4, 3) |]
+let income = [| 10.0; 20.0; 40.0 |]
+let options = ResamplingOptions(EmptyPeriods = EmptyPeriods.Missing, DataThrough = DateOnly(2024, 4, 15))
+let months =
+    Resampler.Resample<float>(
+        ReadOnlySpan dates, ReadOnlySpan income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options)
+```
+
+- **Empty periods.** `EmptyPeriods.Missing` gives a period without observations NaN or NA. `EmptyPeriods.Zero` gives it
+  zero, which suits a sum of payments and rarely suits a mean or a balance. A `decimal` or plain integer cannot be
+  missing, so `Missing` throws `OverflowException` for one if a period is empty. Use `double` or `NaInt<T>` instead.
+- **Start of the year.** `FirstMonthOfYear` moves the years and quarters. A period is known by its first day, so with 4,
+  March 2024 is in the year that starts on 1 April 2023.
+- **How far the data runs.** A half-finished month looks like a fall in income. `DataThrough` is the last day that the
+  data covers in full. It adds a `complete` column, which is false for each period that ends after that day. With
+  `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
+  completeness, because a last entry on 3 April can belong to a complete month.
 
 ## Missing values
 
 `NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA, and `NaValue<T>` is for
 types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean` and `DateTime64` come from
-[Axiotypic.Core](../../../core/src/Axiotypic.Core/README.md), in the `Axiotypic` namespace.
+[Axiotypic.Core](https://github.com/axiotypic/axiotypic-dotnet/blob/main/core/src/Axiotypic.Core/README.md),
+in the `Axiotypic` namespace.
 
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
-`ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`.
+`ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`. A
+saturating or truncating conversion gives `T.MaxValue - 1` instead. Division and remainder by zero give NA.
+
+`default` is 0 for `NaInt<T>` and `NaFloat<T>`, and NA for `NaValue<T>`.
 
 `CopySign` returns NA when the value or the sign is NA. With a plain `double`, it copies the sign bit of a NaN.
 
@@ -716,9 +760,10 @@ bool comesFirst = stages.Compare("not_yet", "achieved") < 0; // true
 
 Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
 unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
-category the highest, and removing a category moves the higher ones down. A collection expression and the other
-constructors give an unordered set, as before. A set or view made over an ordered category set, of this library or
-another, shares its order.
+category the highest, and removing a category moves the higher ones down. A collection expression gives an
+unordered set, as does a constructor that takes only a plain sequence. A set or view made over an ordered category
+set, of this library or another, shares its order. To copy an ordered read-only set, call `ToCategorySet`, because
+the `CategorySet<T>` constructor reads it as a plain sequence.
 
 `CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
 lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`
@@ -773,8 +818,8 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modeling builder](../Axiotypic.Modeling/README.md) uses this distinction to
-preserve missing rows and reject previously unseen levels.
+the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md)
+uses this distinction to preserve missing rows and reject previously unseen levels.
 
 ## Series storage
 
@@ -800,7 +845,7 @@ floating-point result such as `amounts.Quantile<decimal, double>(0.25)`. Convers
 round distinct decimals to the same value. The same rules apply to tensor reductions.
 For F# arrays with units of measure, use `Axiotypic.Numerics.FSharp` and `Measured.meanDecimal`.
 
-Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, collection
+Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, tensor, collection
 expression, length, scalar or JSON input gives the series its own array. `AsReadOnly`, all slices
 and the `With` methods share element storage. For a slice, `copy: true` copies only categories and
 value labels. Use `ToSeries` or `ToArray` for an independent copy of the elements. Writes through
@@ -819,13 +864,17 @@ A categorical series stores its category set in `cat`, with the `d` data-type ta
 values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
 set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
 as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
-they refuse an ordinal series instead of reading it as unordered. JSON does not store custom comparers.
+they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
+categories, so an ordered set that is empty reads back unordered. JSON does not store custom comparers.
 For a round trip, use categories and elements that also match under default equality.
 
 The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
-`v`. Each metadata property may occur only once. Both reflected and source-generated options support
-the same JSON types. Read-only label collections are snapshots.
+`v`. Each metadata property may occur only once. Read-only label collections are snapshots.
+
+`NumericsJsonSharedOptions.SourceGenerated`, which is also `Default`, knows only the types that
+`NumericsJsonSerializationContext` lists. For another type, such as a `NaInt<int>` or a `CategorySet<int>` on
+its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of your own to a copy of the options.
 
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain
 array when it stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and
@@ -837,13 +886,19 @@ decimal values, including exponent notation. The reader keeps the scale after ap
 exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when
 needed to fit the 28-place scale limit or the 96-bit coefficient.
 An out-of-range coefficient, a required scale above 28, a string or a null raises
-`JsonException`. Use a decimal-aware reader when exchanging these numbers with other systems.
+`JsonException`. Use a decimal-aware reader when exchanging these numbers with other systems. A `decimal`
+coordinate of a data point need not be exact. The reader rounds it to fit.
 
 Every reader rejects a number outside the declared type's range with `JsonException`. For a
 whole-number type it also rejects a number with a fractional part. A whole number written as `1.0` or
 `1e3` is accepted and is read from its digits, so none is rounded away. A floating-point type takes
 the nearest value it can hold, which must be finite. For example, `1e39` is out of range for `float32`, and an
 infinity is written as the string `"Infinity"`.
+
+A series element of a binary floating-point type can also be `"NaN"`, `"NA"`, `"Infinity"` or `"-Infinity"`, in any
+case. `"NA"` reads as NaN. In a series of `NaInt<T>` or `NaFloat<T>`, `null`, `"NaN"`, `"NA"` and `"NULL"` all read as
+NA, which is written as `null`. The data-type tags also match in any case.
+
 Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the
 type for missing text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`,
 text, label or name.

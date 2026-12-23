@@ -12,7 +12,7 @@ namespace Axiotypic.Globalization.Text.Json;
 /// </summary>
 /// <remarks>
 /// Reads also accept the object form that <see cref="JsonObjectMoneyConverter"/> writes. An amount with thousands
-/// separators is refused.
+/// separators is refused, and so is a string of more than 256 characters.
 /// </remarks>
 public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConverter<Money>
 {
@@ -34,6 +34,9 @@ public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConver
     protected override string FormatString => "G";
 
     /// <inheritdoc/>
+    protected override int MaxCharCountToRead => JsonObjectMoneyConverter.MaxTextLength;
+
+    /// <inheritdoc/>
     protected override int GetMaxCharCountToWrite(Money value)
     {
         if (value.IsDefault)
@@ -41,11 +44,7 @@ public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConver
             return 0;
         }
 
-        if (value.CurrencyCode == default)
-        {
-            throw new JsonException("Cannot serialize a non-zero Money value with an uninitialized CurrencyCode.");
-        }
-
+        JsonObjectMoneyConverter.ThrowIfNoCurrency(value);
         return Money.MaxLengthAsString;
     }
 

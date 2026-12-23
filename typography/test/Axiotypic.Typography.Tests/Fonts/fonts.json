@@ -2,6 +2,7 @@
   "fonts": [
     {
       "file": "DejaVuSans.ttf",
+      "path": "../../../src/Axiotypic.Typography.Fonts.DejaVuSans/DejaVuSans.ttf",
       "version": "2.35",
       "glyphs": 6241,
       "sha256": "3FDF69CABF06049EA70A00B5919340E2CE1E6D02B0CC3C4B44FB6801BD1E0D22",

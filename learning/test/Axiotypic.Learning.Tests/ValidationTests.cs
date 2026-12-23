@@ -23,6 +23,17 @@ public sealed class ValidationTests
         Assert.True(double.IsNaN(Metrics.RSquared([3, 3], [3, 3])));
     }
 
+    [Fact]
+    public void ErrorsDoNotDriftWithTheNumberOfRows()
+    {
+        // Every term rounds in the same direction, so the error of a plain sum grows with the count.
+        var targets = new double[1_000_000];
+        var predictions = Enumerable.Repeat(0.1, targets.Length).ToArray();
+        var tolerance = 4 * (Math.BitIncrement(0.1) - 0.1);
+        Assert.Equal(0.1, Metrics.MeanAbsoluteError(targets, predictions), tolerance);
+        Assert.Equal(0.1, Metrics.RootMeanSquaredError(targets, predictions), tolerance);
+    }
+
     [Theory]
     [InlineData(1e-200)]
     [InlineData(1e200)]
@@ -125,7 +136,7 @@ public sealed class ValidationTests
         var features = Tensor.Create(values, [7, 2], [1, 8]);
         double[] targets = [6, 5, 2, -3, -10, -19, -30];
         var report = Validation.CrossValidate(Regressors.OrdinaryLeastSquares(), features, targets, Splits.KFold(3),
-            new FitOptions(seed: 12), TestContext.Current.CancellationToken);
+            new FitOptions { Seed = 12 }, TestContext.Current.CancellationToken);
         for (var row = 0; row < targets.Length; row++)
         {
             Assert.Equal(targets[row], report.Predictions[row], 1e-10);
@@ -139,7 +150,7 @@ public sealed class ValidationTests
         var features = Column([1, 3, 7, -1, 5, 2, 8, 4, 10, 9, 6]);
         var split = Splits.KFold(4);
         var plan = Regressors.Ridge(0.75);
-        var options = new FitOptions(seed: 42);
+        var options = new FitOptions { Seed = 42 };
         var token = TestContext.Current.CancellationToken;
         var serial = Validation.CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, token);
         var parallel = Validation.CrossValidate(plan, features, targets, split,
@@ -165,9 +176,9 @@ public sealed class ValidationTests
         var split = Splits.KFold(3);
         var plan = new RecordingRegressor<MeanRegressionModel>(Regressors.Mean());
         var report = Validation.CrossValidate(plan, features, targets, split,
-            new FitOptions(maxDegreeOfParallelism: 2), token);
+            new FitOptions { MaxDegreeOfParallelism = 2 }, token);
         var replay = Validation.CrossValidate(Regressors.Mean(), features, targets, split,
-            new FitOptions(report.Seed), token);
+            new FitOptions { Seed = report.Seed }, token);
 
         Assert.Equal(report.FoldAssignments, replay.FoldAssignments);
         Assert.Equal(report.Predictions, replay.Predictions);
@@ -200,7 +211,7 @@ public sealed class ValidationTests
 
         var exception = Assert.ThrowsAny<OperationCanceledException>(() => Validation.CrossValidate(Regressors.Mean(),
             Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4), Cancel,
-            new FitOptions(maxDegreeOfParallelism: workers), cancellation.Token));
+            new FitOptions { MaxDegreeOfParallelism = workers }, cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
@@ -212,7 +223,7 @@ public sealed class ValidationTests
         // The second training partition has a constant predictor and cannot identify a slope.
         _ = Assert.Throws<InvalidOperationException>(() => Validation.CrossValidate(Regressors.OrdinaryLeastSquares(),
             Column([0, 0, 1, 2]), [1, 2, 3, 4], Splits.KFold(2, shuffle: false),
-            new FitOptions(maxDegreeOfParallelism: workers), TestContext.Current.CancellationToken));
+            new FitOptions { MaxDegreeOfParallelism = workers }, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -240,7 +251,7 @@ public sealed class ValidationTests
             laterFailure.Reset();
             var error = Assert.Throws<ArithmeticException>(() => Validation.CrossValidate(Regressors.Mean(),
                 Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4, shuffle: false), Fail,
-                new FitOptions(maxDegreeOfParallelism: workers), TestContext.Current.CancellationToken));
+                new FitOptions { MaxDegreeOfParallelism = workers }, TestContext.Current.CancellationToken));
             Assert.Equal("The second fold failed.", error.Message);
             Assert.Contains(nameof(Fail), error.StackTrace, StringComparison.Ordinal);
         }
@@ -274,7 +285,7 @@ public sealed class ValidationTests
 
         var error = Assert.Throws<ArithmeticException>(() => Validation.CrossValidate(Regressors.Mean(),
             Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4, shuffle: false), Fail,
-            new FitOptions(maxDegreeOfParallelism: workers), cancellation.Token));
+            new FitOptions { MaxDegreeOfParallelism = workers }, cancellation.Token));
         Assert.Equal("The first fold failed.", error.Message);
     }
 
@@ -290,7 +301,7 @@ public sealed class ValidationTests
 
         var error = Assert.Throws<OperationCanceledException>(() => Validation.CrossValidate(Regressors.Mean(),
             Column([1, 2, 3, 4]), [1, 2, 3, 4], Splits.KFold(4, shuffle: false), Fail,
-            new FitOptions(maxDegreeOfParallelism: workers), TestContext.Current.CancellationToken));
+            new FitOptions { MaxDegreeOfParallelism = workers }, TestContext.Current.CancellationToken));
         Assert.Equal(own.Token, error.CancellationToken);
     }
 
@@ -308,7 +319,7 @@ public sealed class ValidationTests
         _ = Assert.Throws<ArgumentException>(() =>
             Validation.CrossValidate(plan, features, [1, double.NaN], Splits.KFold(2), cancellationToken: token));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Validation.CrossValidate(plan, features, [1, 2], Splits.KFold(2), new FitOptions(maxDegreeOfParallelism: 0), token));
+            Validation.CrossValidate(plan, features, [1, 2], Splits.KFold(2), new FitOptions { MaxDegreeOfParallelism = 0 }, token));
         Assert.Empty(plan.Fits);
     }
 

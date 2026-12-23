@@ -6,6 +6,8 @@ identifier, and never commit a secret.
 - **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the
   SDK that `global.json` names. While you work, run the [fast tests](README.md#run-the-fast-tests-while-you-work) of a
   family, and mark a test that is slow or needs a server or another program.
+- **Allocation tests:** to assert that code allocates nothing, start the measurement with `AllocationCounter.Start()`
+  from `eng/test`. A background garbage collection can change a count that starts any other way.
 - **Spelling and lint:** use US English in documentation, comments and names. Run `pnpm install`, then `pnpm lint`,
   for F# formatting, Markdown, Python, R, YAML and PowerShell. Add a correct word to `cspell.config.yaml` rather than
   reword to avoid it.
@@ -20,14 +22,15 @@ identifier, and never commit a secret.
   `requirements.txt`. The .NET build and tests must not need Python.
 - **Warnings are errors.** Fix the code rather than suppress a rule. Where a suppression is right, keep it
   narrow and say why.
+- **Coding standards:** follow [the standards](docs/coding-standards.md) for what the build cannot check.
 - **Formatting:** the build enforces `.editorconfig` for C#, and `pnpm lint` checks F#. Before you commit, run
   `dotnet build Axiotypic.slnx` in the default Debug configuration, then `dotnet format Axiotypic.slnx`,
   `dotnet tool restore` and `dotnet fantomas .`. Without the source generators that the build makes, `dotnet format`
   adds methods that throw.
 - **Tasks:** the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds tasks, order and
-  status. Do not record progress in `docs/`.
+  status. To take one, follow [the contributor guide](CONTRIBUTING.md). Do not record progress in `docs/`.
 - **Workflows:** pin each action to a full commit SHA, with its release in a comment:
   `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more.
 - **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
-  the scope. Open pull requests as drafts.
+  the scope. Open pull requests as drafts, and fill in the [template](.github/pull_request_template.md).
 - **AI authorship:** disclose it in pull requests and issues, never in files.

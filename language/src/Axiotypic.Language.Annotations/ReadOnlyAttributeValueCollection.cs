@@ -20,15 +20,19 @@ public sealed class ReadOnlyAttributeValueCollection
       ISpanFormattable
 {
     /// <summary>
-    /// A shared empty <see cref="ReadOnlyAttributeValueCollection"/>. Use <c>[]</c> for one to edit through
-    /// <see cref="ICollection{T}"/>.
+    /// A shared empty <see cref="ReadOnlyAttributeValueCollection"/> that rejects changes. Use <c>[]</c> for one to edit
+    /// through <see cref="ICollection{T}"/>.
     /// </summary>
-    public static readonly ReadOnlyAttributeValueCollection Empty = new();
+    public static readonly ReadOnlyAttributeValueCollection Empty = new(isReadOnly: true);
 
     /// <summary>
     /// Initializes a new empty <see cref="ReadOnlyAttributeValueCollection"/>.
     /// </summary>
     public ReadOnlyAttributeValueCollection()
+    {
+    }
+
+    private ReadOnlyAttributeValueCollection(bool isReadOnly) : base(isReadOnly)
     {
     }
 
@@ -97,21 +101,7 @@ public sealed class ReadOnlyAttributeValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyAttributeValueCollection result)
     {
-        if (AttributeValueSerializer.TryDeserialize(s, out var features)
-            && !HasRepeatedKey(features))
-        {
-            result = [.. features];
-            return true;
-        }
-
-        result = default;
-        return false;
-    }
-
-    private static bool HasRepeatedKey(IEnumerable<AttributeValue> features)
-    {
-        var keys = new HashSet<CharSequence>();
-        return !features.All(f => keys.Add(f.Name));
+        return ConlluText.TryReadKeyedItems(s, trimEnd: false, (AttributeValue a) => a.Name, out result);
     }
 
     /// <summary>
@@ -143,6 +133,12 @@ public sealed class ReadOnlyAttributeValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyAttributeValueCollection result)
     {
+        if (s is null)
+        {
+            result = default;
+            return false;
+        }
+
         return TryParse(s.AsSpan(), provider, out result);
     }
 

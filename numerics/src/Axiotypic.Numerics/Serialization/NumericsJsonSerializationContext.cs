@@ -9,6 +9,10 @@ namespace Axiotypic.Numerics.Serialization;
 /// Source-generated <see cref="JsonSerializerContext"/> for the Numerics types.
 /// <see cref="NumericsJsonSharedOptions.SourceGenerated"/> uses it.
 /// </summary>
+/// <remarks>
+/// To exchange files, use those options and not <c>Default</c>. The context alone has neither their converters for
+/// data points, so it writes a point as an object and not as an array, nor their encoder, so it escapes more characters.
+/// </remarks>
 // Add an entry here for each new type.
 [JsonSourceGenerationOptions(
     UseStringEnumConverter = true,

@@ -37,6 +37,18 @@ optional declaration. Symbolic expressions belong to one graph.
 `bayes` body this happens at build time. Copy mutable data before creating the program
 if subsequent builds should see the same values. Sampling is always explicit.
 
+`observeValues` takes an array of floats. Use `observeNumeric` for an array of another number type, such as `int` or
+`decimal`. It converts each value to a float when the program is built, which can round. See
+[other number types](../Axiotypic.Bayesian/README.md#pass-other-number-types).
+
+```fsharp
+let counts =
+    bayes {
+        let! mean = parameter "mean" (Normal(0., 10.))
+        do! observeNumeric "counts" (Normal(mean, Expr.FromDouble 1.)) [| 3; 5; 4 |]
+    }
+```
+
 ## Estimated half-normal scales
 
 `halfNormal` takes a fixed scale and declares one value. Use `halfNormalExpr` to estimate the scale of one

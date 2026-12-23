@@ -43,6 +43,111 @@ public sealed class ChangeFeedItemProvenanceTests
         Assert.Equal(expectedType, provenance.DocumentType);
     }
 
+    [Theory]
+    [InlineData("/customer-id")]
+    [InlineData("/\"customer-id\"")]
+    [InlineData("/'customer-id'")]
+    [InlineData("/details/\"customer-id\"")]
+    [InlineData("/\"details\"/customer-id")]
+    public void ReadsThePartitionAtAPathWithQuotes(string path)
+    {
+        var provenance = Read(
+            """{ "id": "order-1", "customer-id": "p", "details": { "customer-id": "p" } }""", path);
+
+        Assert.NotNull(provenance);
+        Assert.Equal("p", provenance.Partition);
+    }
+
+    [Theory]
+    [InlineData("/\"customer/id\"")]
+    [InlineData("/'customer/id'")]
+    [InlineData("/\"de/tails\"/\"customer/id\"")]
+    [InlineData("/\"de/tails\"/id")]
+    [InlineData("/\"cust'omer/id\"")]
+    public void ReadsThePartitionAtAPathWithASeparatorInQuotes(string path)
+    {
+        var provenance = Read(
+            """
+            {
+              "id": "order-1",
+              "customer/id": "p",
+              "cust'omer/id": "p",
+              "de/tails": { "customer/id": "p", "id": "p" }
+            }
+            """,
+            path);
+
+        Assert.NotNull(provenance);
+        Assert.Equal("p", provenance.Partition);
+    }
+
+    // Cosmos refuses such a path, so no container has one.
+    [Theory]
+    [InlineData("/\"")]
+    [InlineData("/\"partition")]
+    [InlineData("/partition\"")]
+    public void DoesNotFindAPartitionAtAPathWithAQuoteThatIsNotClosed(string path)
+    {
+        Assert.Equal(
+            ChangeFeedItemProvenance.UnknownPartition, Read("""{ "id": "order-1", "partition": "p" }""", path)?.Partition);
+    }
+
+    // Finding a property by name decodes the names it passes, and an escaped surrogate without its pair cannot be
+    // decoded.
+    [Theory]
+    [InlineData("""{ "id": "order-1", "customer": { "region": "north" }, "_etag": "e", "_t": "t", "v": 2, "_ts": 1, "\uD800": 0 }""")]
+    [InlineData("""{ "id": "order-1", "customer": { "region": "north", "\uD800-----": 0 }, "_etag": "e", "_t": "t", "v": 2, "_ts": 1 }""")]
+    public void ReadsADocumentWithAPropertyNameThatCannotBeDecoded(string json)
+    {
+        var provenance = Read(json, "/customer/region");
+
+        Assert.NotNull(provenance);
+        Assert.Equal("order-1", provenance.Id);
+        Assert.Equal("north", provenance.Partition);
+        Assert.Equal("e", provenance.ETag);
+        Assert.Equal("t", provenance.DocumentType);
+        Assert.Equal(2, provenance.DocumentVersion);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1), provenance.Timestamp);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "first", "id": "last" }""")]
+    [InlineData("""{ "id": "first", "id": "last", "\uD800": 0 }""")]
+    [InlineData("""{ "id": "first", "i\u0064": "last", "\uD800": 0 }""")]
+    [InlineData("""{ "i\u0064": "first", "id": "last", "\uD800": 0 }""")]
+    public void ReadsTheLastOfTwoPropertiesWithOneName(string json)
+    {
+        Assert.Equal("last", Read(json)?.Id);
+    }
+
+    [Theory]
+    [InlineData("\\uD800")]
+    [InlineData("\\uDC00")]
+    [InlineData("\\uD800-")]
+    [InlineData("\\uD800\\n")]
+    [InlineData("\\uD800\\uD800")]
+    [InlineData("\\uD800\\uD83D\\uDE00")]
+    [InlineData("\\uD83D\\uDE00\\uDE00")]
+    [InlineData("\\\\\\ud800")]
+    public void FindsAnEscapedNameBesideOneThatCannotBeDecoded(string name)
+    {
+        var json = $$"""
+            { "{{name}}": 0, "i\u0064": "order-1", "\uD83D\uDE00": { "\\ud800\/\t": "p", "{{name}}": 0 }, "{{name}}": 0 }
+            """;
+
+        var provenance = Read(json, "/\U0001F600/\"\\ud800/\t\"");
+
+        Assert.NotNull(provenance);
+        Assert.Equal("order-1", provenance.Id);
+        Assert.Equal("p", provenance.Partition);
+    }
+
+    [Fact]
+    public void ReturnsNullWithoutAnIdWhenAPropertyNameCannotBeDecoded()
+    {
+        Assert.Null(Read("""{ "partition": "p", "\uD800": 0 }"""));
+    }
+
     [Fact]
     public void FollowsANestedPartitionKeyPath()
     {

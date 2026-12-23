@@ -157,7 +157,7 @@ public class NumericsArgumentException : ArgumentException
         {
             if (!set.Contains(value))
             {
-                Throw($"Value {value} is not in the set.");
+                CategoryValidation.ThrowNotCategory(value);
             }
         }
     }
@@ -170,7 +170,7 @@ public class NumericsArgumentException : ArgumentException
 
         if (!set.Contains(value))
         {
-            Throw($"Value {value} is not in the set.");
+            CategoryValidation.ThrowNotCategory(value);
         }
     }
 

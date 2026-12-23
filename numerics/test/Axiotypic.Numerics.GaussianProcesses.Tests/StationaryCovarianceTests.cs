@@ -38,12 +38,101 @@ public sealed class StationaryCovarianceTests
         AssertRejects("first", () => kernel.Cross(inputs, finite, Matrix()));
         AssertRejects("second", () => kernel.Cross(finite, inputs, Matrix()));
         AssertRejects("inputs", () => kernel.Diagonal(inputs, destination));
-        _ = Assert.Throws<ArgumentException>("destination", () => kernel.Fill([0, 1], Matrix()));
+        _ = Assert.Throws<NumericsArgumentException>("destination", () => kernel.Fill([0, 1], Matrix()));
         Assert.All(destination, entry => Assert.Equal(7, entry));
 
         TensorSpan<double> Matrix() => new(destination, [3, 3]);
 
         static void AssertRejects(string parameter, Action action) =>
             Assert.Throws<ArgumentOutOfRangeException>(parameter, action);
+    }
+
+    // The expected values come from the formulas, worked out to 60 digits outside .NET.
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential, 1e300, 40, 3.66787458417768740604e-48)]
+    [InlineData(GaussianProcessKernel.SquaredExponential, 1e308, 37.5, 4.33203953851440114805e+2)]
+    [InlineData(GaussianProcessKernel.SquaredExponential, double.MaxValue, 45, 3.40057715469895941175e-132)]
+    [InlineData(GaussianProcessKernel.Matern32, 1e308, 500, 6.72942211176095424961e-66)]
+    [InlineData(GaussianProcessKernel.Matern32, double.MaxValue, 810, 1.26993966443618662597e-298)]
+    [InlineData(GaussianProcessKernel.Matern52, 1e300, 320, 3.00700019657146370813e-6)]
+    [InlineData(GaussianProcessKernel.Matern52, 1e308, 334, 8.31155804978083941431e-12)]
+    public void ALargeVarianceKeepsTheCovarianceOfDistantInputs(GaussianProcessKernel family, double variance,
+        double distance, double expected)
+    {
+        // Rounding an exponent of up to about 1,400 can change its exponential by a few parts in 10^13.
+        const double Tolerance = 1e-12;
+        var kernel = new StationaryCovariance(lengthScale: 1, variance, family);
+        double[] inputs = [0, distance];
+        var filled = new double[4];
+        var cross = new double[4];
+        kernel.Fill(inputs, new TensorSpan<double>(filled, [2, 2]));
+        kernel.Cross(inputs, inputs, new TensorSpan<double>(cross, [2, 2]));
+        double[] actual = [kernel.Evaluate(0, distance), kernel.Evaluate(distance, 0), filled[1], filled[2], cross[1], cross[2]];
+        Assert.All(actual, value => Assert.InRange(value / expected, 1 - Tolerance, 1 + Tolerance));
+    }
+
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void AnUnlimitedScaledDistanceHasNoCovariance(GaussianProcessKernel family) =>
+        Assert.Equal(0, new StationaryCovariance(lengthScale: 1e-300, variance: double.MaxValue, family).Evaluate(0, 1e10));
+
+    [Fact]
+    public void AnOutputThatOverlapsAnInputIsRejectedBeforeWriting()
+    {
+        var kernel = new StationaryCovariance(lengthScale: 1, variance: 1);
+        double[] storage = [0, 1, 7, 7, 7, 7];
+        AssertRejects(() => kernel.Fill(storage.AsSpan(0, 2), new TensorSpan<double>(storage.AsSpan(1), [2, 2])));
+        AssertRejects(() => kernel.Cross(storage.AsSpan(0, 2), [3], new TensorSpan<double>(storage, [2, 1])));
+        AssertRejects(() => kernel.Diagonal(storage.AsSpan(0, 2), storage));
+        AssertRejects(() => kernel.Diagonal(storage.AsSpan(0, 2), storage.AsSpan(1)));
+        AssertRejects(() => kernel.Cross([3], storage.AsSpan(0, 2), new TensorSpan<double>(storage, [1, 2])));
+        Assert.Equal<double[]>([0, 1, 7, 7, 7, 7], storage);
+
+        kernel.Fill(storage.AsSpan(0, 2), new TensorSpan<double>(storage.AsSpan(2), [2, 2]));
+        Assert.Equal<double[]>([0, 1, 1, Math.Exp(-0.5), Math.Exp(-0.5), 1], storage);
+
+        static void AssertRejects(Action action) =>
+            Assert.Throws<NumericsArgumentException>("destination", action);
+    }
+
+    [Fact]
+    public void EmptyInputsWriteNothing()
+    {
+        var kernel = new StationaryCovariance(lengthScale: 1, variance: 1);
+        double[] none = [];
+        kernel.Fill([], new TensorSpan<double>(none, [0, 0]));
+        kernel.Cross([], [1], new TensorSpan<double>(none, [0, 1]));
+        kernel.Cross([1], [], new TensorSpan<double>(none, [1, 0]));
+        kernel.Diagonal([], none);
+    }
+
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void ACovarianceNeverExceedsTheVariance(GaussianProcessKernel family)
+    {
+        var kernel = new StationaryCovariance(lengthScale: 1, variance: double.MaxValue, family);
+        for (var i = 0; i < 100_000; i++)
+        {
+            // Rounding matters only at distances this small.
+            Assert.InRange(kernel.Evaluate(0, 1e-13 * i), 0, double.MaxValue);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1, GaussianProcessKernel.Matern32, "lengthScale", 0.0)]
+    [InlineData(double.PositiveInfinity, 1, GaussianProcessKernel.Matern32, "lengthScale", double.PositiveInfinity)]
+    [InlineData(1, -1, GaussianProcessKernel.Matern32, "variance", -1.0)]
+    [InlineData(1, double.NaN, GaussianProcessKernel.Matern32, "variance", double.NaN)]
+    [InlineData(1, 1, (GaussianProcessKernel)3, "kernel", (GaussianProcessKernel)3)]
+    public void AnInvalidParameterIsNamedInTheError(double lengthScale, double variance,
+        GaussianProcessKernel family, string parameter, object actual)
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(parameter,
+            () => new StationaryCovariance(lengthScale, variance, family));
+        Assert.Equal(actual, error.ActualValue);
     }
 }

@@ -49,6 +49,15 @@ internal struct ExactProductSum
             return;
         }
 
+        if (divisor.IsOne)
+        {
+            // Keep the digits of the denominator, which many sums can share, rather than a product with one.
+            _sum *= odd;
+            Add(numerator._sum, exponent);
+            divisor = odd;
+            return;
+        }
+
         var gcd = BigInteger.GreatestCommonDivisor(divisor, odd);
         var term = numerator._sum * (divisor / gcd);
         var scale = odd / gcd;
@@ -194,7 +203,8 @@ internal struct ExactProductSum
     }
 
     private readonly (double Value, int Exponent) Round(double divisor, bool allowSubnormals)
-        => Round(Significand(divisor, out var exponent), exponent, allowSubnormals);
+        // Zero needs no divisor, and converting one to a BigInteger allocates.
+        => _sum.IsZero ? default : Round(Significand(divisor, out var exponent), exponent, allowSubnormals);
 
     private readonly (double Value, int Exponent) Round(BigInteger divisor, int divisorExponent, bool allowSubnormals)
     {

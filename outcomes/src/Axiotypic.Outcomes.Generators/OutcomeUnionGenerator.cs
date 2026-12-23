@@ -31,6 +31,9 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
         "Case '{0}' in '{1}' must be a concrete sealed record inheriting {2} or {3}",
         "Axiotypic.Outcomes", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly SymbolDisplayFormat s_outcomeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var targets = context.AnalyzerConfigOptionsProvider.Select(
@@ -58,7 +61,19 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
     {
         var declaration = (UnionDeclarationSyntax)context.Node;
         var model = context.SemanticModel;
-        if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol symbol || symbol.AllInterfaces.IsEmpty)
+        if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol symbol)
+        {
+            return null;
+        }
+
+        // Most unions implement only the runtime's IUnion, so look for a contract before anything else.
+        var contracts = symbol.AllInterfaces
+            .Select(static type => (Type: type, Properties: FindOutcomes(type)))
+            .Where(static contract => !contract.Properties.IsEmpty)
+            .Select(contract => (Name: TypeFormat.GetMetadataName(contract.Type),
+                Missing: FindMissingType(symbol, contract.Properties)))
+            .ToImmutableArray();
+        if (contracts.IsEmpty)
         {
             return null;
         }
@@ -80,10 +95,6 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
                 }
             }
         }
-
-        var interfaces = symbol.AllInterfaces
-            .Select(static type => new KeyValuePair<string, string?>(TypeFormat.GetMetadataName(type), FindOutcome(type)))
-            .ToImmutableArray();
 
         var scope = declaration.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Reverse().ToArray();
         Diagnostic? partialRequired = null;
@@ -119,21 +130,21 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
         var digest = HintDigest.Compute(DocumentationCommentId.CreateDeclarationId(symbol)!);
         var (opening, indent) = Open(symbol.ContainingNamespace, scope);
-        return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, interfaces,
+        return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, contracts,
             cases.ToImmutable());
     }
 
     private static (string? HintName, string? Source, ImmutableArray<Diagnostic> Diagnostics) Inspect(
         UnionFacts union, OutcomeUnionTargets targets)
     {
-        var outcome = union.Interfaces
-            .FirstOrDefault(contract => string.Equals(contract.Key, targets.Contract, StringComparison.Ordinal)).Value;
-        if (outcome is null)
+        var (contract, missing) = union.Contracts
+            .FirstOrDefault(contract => string.Equals(contract.Name, targets.Contract, StringComparison.Ordinal));
+        if (contract is null)
         {
             return (null, null, []);
         }
 
-        if (union.PartialRequired is { } partialRequired)
+        if (missing is not null && union.PartialRequired is { } partialRequired)
         {
             return (null, null, [partialRequired]);
         }
@@ -148,21 +159,34 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             }
         }
 
-        return (union.HintName, Close(union.Opening, union.Indent, outcome), diagnostics.ToImmutable());
+        var source = missing is null ? null : Close(union.Opening, union.Indent, missing);
+        return (union.HintName, source, diagnostics.ToImmutable());
     }
 
-    // The type of the contract's AsOutcome property, which the contract may inherit from another interface.
-    private static string? FindOutcome(INamedTypeSymbol contract)
+    // The AsOutcome properties that a contract declares or inherits. It has two if, say, it joins two other contracts.
+    private static ImmutableArray<IPropertySymbol> FindOutcomes(INamedTypeSymbol contract)
     {
-        foreach (var type in contract.AllInterfaces.Insert(0, contract))
+        return contract.AllInterfaces.Insert(0, contract)
+            .SelectMany(static type => type.GetMembers("AsOutcome").OfType<IPropertySymbol>())
+            .ToImmutableArray();
+    }
+
+    // The type of the property to generate, or null if the union implements every property itself. The type arguments
+    // keep their nullability, or the generated property would not match the contract. The type itself does not, because
+    // a type pattern cannot be nullable.
+    private static string? FindMissingType(INamedTypeSymbol union, ImmutableArray<IPropertySymbol> properties)
+    {
+        // A union cannot have a second member of this name.
+        if (!union.GetMembers("AsOutcome").IsEmpty)
         {
-            if (type.GetMembers("AsOutcome").OfType<IPropertySymbol>().FirstOrDefault() is { } property)
-            {
-                return property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            }
+            return null;
         }
 
-        return null;
+        // An implementation in another type is the default one of an interface, which the union should replace.
+        return properties
+            .FirstOrDefault(property => !SymbolEqualityComparer.Default.Equals(
+                union.FindImplementationForInterfaceMember(property)?.ContainingType, union))?
+            .Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(s_outcomeFormat);
     }
 
     private static string SimpleName(string metadataName)
@@ -210,7 +234,7 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
     // What the generator needs from a union declaration, whatever the targets.
     private sealed class UnionFacts(string name, string hintName, string opening, int indent, Diagnostic? partialRequired,
-        ImmutableArray<KeyValuePair<string, string?>> interfaces, ImmutableArray<CaseFacts> cases)
+        ImmutableArray<(string Name, string? Missing)> contracts, ImmutableArray<CaseFacts> cases)
     {
         public string Name { get; } = name;
 
@@ -222,8 +246,9 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
 
         public Diagnostic? PartialRequired { get; } = partialRequired;
 
-        // Each implemented interface's metadata name, with the type of its AsOutcome property if it has one.
-        public ImmutableArray<KeyValuePair<string, string?>> Interfaces { get; } = interfaces;
+        // The metadata name of each implemented interface that has an AsOutcome property, with the type of the property
+        // to generate, or null if the union needs none.
+        public ImmutableArray<(string Name, string? Missing)> Contracts { get; } = contracts;
 
         public ImmutableArray<CaseFacts> Cases { get; } = cases;
     }

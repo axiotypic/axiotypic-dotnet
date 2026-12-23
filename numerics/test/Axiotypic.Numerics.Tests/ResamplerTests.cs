@@ -106,6 +106,18 @@ public sealed class ResamplerTests
     }
 
     [Fact]
+    public void Resample_SumOfFiniteValues_IsNeverMissing()
+    {
+        // A running sum for each vector lane would overflow in both directions, and their total would be NaN.
+        double[] values = [.. Enumerable.Range(0, 64).Select(i => i % 2 == 0 ? 1e308 : -1e308)];
+        var dates = Enumerable.Repeat(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), values.Length).ToArray();
+
+        var frame = Resampler.Resample<double>(dates, values, ResamplingFrequency.Daily, ResamplingMethod.Sum);
+
+        Assert.Equal([0.0], Assert.IsType<ReadOnlySeries<double>>(frame[Resampler.ValueSeriesName]).ToArray());
+    }
+
+    [Fact]
     public void Resample_MeanOfManyNarrowValues_IsNotLimitedByTheirPrecision()
     {
         // The total is 500,000, and the largest Half is 65,504.

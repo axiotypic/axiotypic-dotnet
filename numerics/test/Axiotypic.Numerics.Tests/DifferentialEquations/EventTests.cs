@@ -93,6 +93,30 @@ public sealed class EventTests
         Assert.True(solution.StepTimes.IsEmpty);
     }
 
+    [Theory]
+    [InlineData(OdeMethod.Euler)]
+    [InlineData(OdeMethod.Midpoint)]
+    [InlineData(OdeMethod.RK4)]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void EventsDoNotDependOnDenseOutput(OdeMethod method)
+    {
+        var options = new OdeOptions
+        {
+            Method = method,
+            InitialStep = 0.25,
+            Events = [new((_, y) => y[0] - 0.1), new((_, y) => y[0]), new((_, y) => y[1] + 0.5)],
+        };
+        var dense = Solve(options);
+        var sparse = Solve(options with { DenseOutput = false });
+        Assert.InRange(dense.Events.Count, 9, 30);
+        Assert.Equal(dense.Events.Select(static hit => (hit.EventIndex, hit.Time, hit.State[0], hit.State[1])),
+            sparse.Events.Select(static hit => (hit.EventIndex, hit.Time, hit.State[0], hit.State[1])));
+
+        static OdeSolution Solve(OdeOptions options) =>
+            Ode.Solve(static (_, y, dy) => (dy[0], dy[1]) = (y[1], -y[0]), 0, [1, 0], 10, options);
+    }
+
     [Fact]
     public void BracketRefinementReusesEndpointValuesWithoutCallingTheDerivative()
     {
@@ -114,6 +138,32 @@ public sealed class EventTests
             Assert.True(times.Add(t));
             Assert.Equal(t, y[0]);
             return y[0] * y[0] - 2;
+        }
+    }
+
+    [Theory]
+    [InlineData(OdeMethod.RK4)]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void ASimpleCrossingTakesFewEventCallsToTheNearestTime(OdeMethod method)
+    {
+        var calls = 0;
+        var result = Ode.Solve(static (_, y, dy) => (dy[0], dy[1]) = (y[1], -y[0]), 0, [1, 0], 40, new()
+        {
+            Method = method,
+            InitialStep = method == OdeMethod.RK4 ? 0.0625 : 0,
+            Events = [new((_, y) =>
+            {
+                calls++;
+                return y[0];
+            })],
+        });
+        Assert.Equal(13, result.Events.Count);
+        Assert.InRange(calls - 1 - result.AcceptedSteps, 13, 13 * 8);
+        foreach (var hit in result.Events)
+        {
+            // The slope is at most one, so one spacing of doubles in time bounds the residual.
+            Assert.Equal(0, hit.State[0], Math.BitIncrement(hit.Time) - hit.Time + 1e-16);
         }
     }
 

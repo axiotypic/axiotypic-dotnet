@@ -10,7 +10,10 @@
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>
   <Folder Name="/Command line/">
+    <Project Path="commandline/src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
     <Project Path="commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Project Path="commandline/test/Axiotypic.CommandLine.TestProgram/Axiotypic.CommandLine.TestProgram.csproj" />
+    <Project Path="commandline/test/Axiotypic.CommandLine.Tests/Axiotypic.CommandLine.Tests.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
   </Folder>
@@ -116,6 +119,7 @@
   </Folder>
   <Folder Name="/Typography/">
     <Project Path="typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <Project Path="typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.FSharp.Tests/Axiotypic.Typography.FSharp.Tests.fsproj" />
   </Folder>

@@ -8,7 +8,7 @@ General-purpose .NET libraries.
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
-| `commandline/` | [Finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
+| `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
@@ -16,15 +16,15 @@ General-purpose .NET libraries.
 | `globalization-efcore/` | [EF Core value converters for language tags and ISO codes](globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
-| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian processes](docs/gaussian-processes.md) (in development, no package yet) |
+| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) (in releases after 0.20.0). [Exact Gaussian processes](docs/gaussian-processes.md) (in development, no package yet) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md), [design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md) and [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) (in development, no packages yet) |
+| `numerics/` | [Labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md), [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) and [Gaussian process kernels](numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) (in releases after 0.20.0). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) (in development, no package yet) |
 | `openapi/` | [OpenAPI schemas for value types in ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) (in development, no package yet) |
 | `sql/` | [Reviewed SQL Server DACPAC deployment](sql/src/Axiotypic.Sql.Deployment/README.md), [a command-line tool for it](sql/src/Axiotypic.Sql.Deployment.Tool/README.md) and [tests that an EF Core model matches a SQL project](sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/README.md) |
-| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) (in development, no package yet) |
+| `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) and [the DejaVu Sans font](typography/src/Axiotypic.Typography.Fonts.DejaVuSans/README.md) (in development, no package yet) |
 | `values/` | [Value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md) and [source generators](values/src/Axiotypic.Values.Generators/README.md) |
 | `values-efcore/` | [EF Core value converters for value types and quantities](values-efcore/src/Axiotypic.Values.EntityFrameworkCore/README.md) |
 
@@ -62,6 +62,7 @@ rules that the streams share.
 | --- | --- | --- |
 | Statistical models | [Common API for regression and Bayesian models](docs/statistical-modelling.md) and [F# guide](docs/statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](docs/statistical-modelling-plan.md), Bayesian models in [C#](docs/bayesian-csharp-api.md) and [F#](docs/bayesian-fsharp-api.md), [hierarchical formulas](docs/hierarchical-formulas.md), [correlated effects](docs/bayesian-correlated-effects.md) and [multiple slopes](docs/multiple-varying-slopes.md) |
 | Machine learning | [Plan](docs/machine-learning-plan.md) | [C# and F# API](docs/machine-learning-api.md), [CPU execution, ML.NET and ONNX](docs/machine-learning-execution.md) and [Gaussian processes](docs/gaussian-processes.md) |
+| Forecasting and financial planning | [Plan](docs/forecasting-plan.md) | |
 | Validation | [Datasets and reference software](docs/numerical-validation.md) | |
 | Drawing and typography | [Plan for both families](docs/drawing-typography-plan.md) | [Drawing](docs/drawing.md), [typography](docs/typography.md), [typography production plan](docs/typography-production-plan.md), [shaping work](docs/typography-shaping-work.md) and [owning the forked source](docs/typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](docs/typography-evaluation.md) | [Shaping and reader comparison](docs/typography-shaping-comparison.md), [hybrid prototype](docs/typography-hybrid/README.md) and [Skia and HarfBuzz review](docs/typography-skia-review.md) |
@@ -149,7 +150,8 @@ both properties when you publish the library.
 
 The .NET build checks C#, including its formatting, and compiles F#. Separate tools check the spelling of
 documentation, scripts and workflows and the formatting of F#, and lint Markdown, Python, R, YAML and PowerShell.
-Install [pnpm](https://pnpm.io/), [uv](https://docs.astral.sh/uv/) and PowerShell 7.4 or later, then run:
+Install [Node.js](https://nodejs.org/) 22.18 or later, [pnpm](https://pnpm.io/), [uv](https://docs.astral.sh/uv/) and
+PowerShell 7.4 or later, then run:
 
 ```shell
 pnpm install
@@ -292,10 +294,12 @@ without pushing.
 - **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
   preferences. To apply them to C#, run `dotnet build Axiotypic.slnx` in the default Debug configuration, then
   `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
-  that throw `NotImplementedException`. Run `dotnet fantomas .` to format F#.
+  that throw `NotImplementedException`. To format F#, run `dotnet tool restore`, then `dotnet fantomas .`.
   `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
   `dotnet-tools.json`.
+- **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
+  limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
   [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). Merge with a squash or a merge
   commit. Rebase merges are not allowed. No one can bypass this. A GitHub ruleset lists the checks by name, and a
@@ -303,6 +307,11 @@ without pushing.
   can merge.
 - **Prose does not start a build.** If a change touches only Markdown and `cspell.config.yaml`, CI skips the five
   builds, and GitHub counts them as passed. Lint still runs. It also compiles the examples on the plotting pages.
+
+## Contributing
+
+To take a task from an issue to a merged pull request, follow the [contributor guide](CONTRIBUTING.md). To report a
+security problem, follow the [security policy](SECURITY.md).
 
 ## License
 

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private readonly string _optionsName;
     private readonly IServiceProvider _serviceProvider;
     private readonly IOptionsMonitor<ChangeFeedHostOptions> _optionsMonitor;
-    private readonly IChangeFeedMetrics _metrics;
+    private readonly GuardedChangeFeedMetrics _metrics;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChangeFeedProcessorHost> _logger;
@@ -37,7 +38,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         _optionsName = optionsName;
         _serviceProvider = serviceProvider;
         _optionsMonitor = optionsMonitor;
-        _metrics = metrics;
+        _metrics = new GuardedChangeFeedMetrics(metrics, logger);
         _hostEnvironment = hostEnvironment;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -60,49 +61,13 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         var sourceContainer = database.GetContainer(options.SourceContainerName);
         var leaseContainer = database.GetContainer(options.LeaseContainerName);
 
-        var batchProcessor = new ChangeFeedBatchProcessor(
+        var processor = BuildProcessor(
+            sourceContainer,
+            leaseContainer,
+            CreateBatchProcessor(processorName, database, options),
             processorName,
-            options,
-            ResolveQuarantineStore(database, options),
-            ResolveClassifier(),
-            _metrics,
-            _timeProvider,
-            _logger);
-
-        var builder = sourceContainer
-            .GetChangeFeedProcessorBuilder(
-                processorName,
-                (ChangeFeedProcessorContext context, Stream changes, CancellationToken cancellationToken)
-                    => HandleChangesAsync(batchProcessor, processorName, context, changes, cancellationToken))
-            .WithInstanceName(instanceName)
-            .WithLeaseContainer(leaseContainer)
-            .WithErrorNotification((leaseToken, exception) =>
-            {
-                ChangeFeedLog.ProcessorErrorNotification(_logger, processorName, leaseToken, exception);
-                return Task.CompletedTask;
-            });
-
-        if (options.StartFromBeginning)
-        {
-            // This value, in UTC, is how the SDK is told to start from the beginning.
-            builder = builder.WithStartTime(DateTime.MinValue.ToUniversalTime());
-        }
-        else if (options.StartTime is { } startTime)
-        {
-            builder = builder.WithStartTime(startTime.UtcDateTime);
-        }
-
-        if (options.MaxItemsPerBatch is { } maxItems)
-        {
-            builder = builder.WithMaxItems(maxItems);
-        }
-
-        if (options.PollInterval is { } pollInterval)
-        {
-            builder = builder.WithPollInterval(pollInterval);
-        }
-
-        var processor = builder.Build();
+            instanceName,
+            options);
 
         ChangeFeedLog.StartingProcessor(
             _logger, processorName, instanceName, options.DatabaseName, options.SourceContainerName);
@@ -136,6 +101,65 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         }
     }
 
+    private ChangeFeedBatchProcessor CreateBatchProcessor(
+        string processorName,
+        Database database,
+        ChangeFeedHostOptions options)
+    {
+        return new ChangeFeedBatchProcessor(
+            processorName,
+            options,
+            ResolveQuarantineStore(database, options),
+            ResolveClassifier(),
+            _metrics,
+            _timeProvider,
+            _logger);
+    }
+
+    private ChangeFeedProcessor BuildProcessor(
+        Container sourceContainer,
+        Container leaseContainer,
+        ChangeFeedBatchProcessor batchProcessor,
+        string processorName,
+        string instanceName,
+        ChangeFeedHostOptions options)
+    {
+        var builder = sourceContainer
+            .GetChangeFeedProcessorBuilder(
+                processorName,
+                (ChangeFeedProcessorContext context, Stream changes, CancellationToken cancellationToken)
+                    => HandleChangesAsync(batchProcessor, processorName, context, changes, cancellationToken))
+            .WithInstanceName(instanceName)
+            .WithLeaseContainer(leaseContainer)
+            .WithErrorNotification((leaseToken, exception) =>
+            {
+                LogProcessorError(processorName, leaseToken, exception);
+                return Task.CompletedTask;
+            });
+
+        if (options.StartFromBeginning)
+        {
+            // This value, in UTC, is how the SDK is told to start from the beginning.
+            builder = builder.WithStartTime(DateTime.MinValue.ToUniversalTime());
+        }
+        else if (options.StartTime is { } startTime)
+        {
+            builder = builder.WithStartTime(startTime.UtcDateTime);
+        }
+
+        if (options.MaxItemsPerBatch is { } maxItems)
+        {
+            builder = builder.WithMaxItems(maxItems);
+        }
+
+        if (options.PollInterval is { } pollInterval)
+        {
+            builder = builder.WithPollInterval(pollInterval);
+        }
+
+        return builder.Build();
+    }
+
     private async Task HandleChangesAsync(
         ChangeFeedBatchProcessor batchProcessor,
         string processorName,
@@ -143,29 +167,85 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         Stream changes,
         CancellationToken cancellationToken)
     {
-        var page = await JsonSerializer
-            .DeserializeAsync(changes, ChangeFeedJsonContext.Shared.ChangeFeedPage, cancellationToken)
-            .ConfigureAwait(false);
-
-        var documents = page?.Documents
-            ?? throw new InvalidDataException("The change feed response has no array of documents.");
-
-        if (documents.Count == 0)
+        try
         {
-            return;
+            await ProcessChangesAsync(batchProcessor, processorName, context, changes, cancellationToken)
+                .ConfigureAwait(false);
         }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // The SDK reports anything that this throws as an error, and it must throw, or the SDK would save the
+            // position after the batch.
+            throw new BatchCanceledException(exception);
+        }
+    }
 
-        ChangeFeedLog.HandlingChanges(
-            _logger, processorName, documents.Count, context.LeaseToken, context.Headers.RequestCharge);
+    private async Task ProcessChangesAsync(
+        ChangeFeedBatchProcessor batchProcessor,
+        string processorName,
+        ChangeFeedProcessorContext context,
+        Stream changes,
+        CancellationToken cancellationToken)
+    {
+        // The batch processor counts the failures inside it, so this counts only those before and after.
+        var insideBatchProcessor = false;
 
-        // Each batch has a scope of its own, so an item processor can use scoped services such as a DbContext.
-        var scope = _serviceProvider.CreateAsyncScope();
-        await using var scopeDisposal = scope.ConfigureAwait(false);
+        try
+        {
+            var page = await JsonSerializer
+                .DeserializeAsync(changes, ChangeFeedJsonContext.Shared.ChangeFeedPage, cancellationToken)
+                .ConfigureAwait(false);
 
-        var itemProcessor = scope.ServiceProvider.GetRequiredKeyedService<IChangeFeedItemProcessor>(_optionsName);
+            var documents = page?.Documents
+                ?? throw new InvalidDataException("The change feed response has no array of documents.");
 
-        await batchProcessor.ProcessBatchAsync(
-            itemProcessor, context.LeaseToken, documents, cancellationToken).ConfigureAwait(false);
+            if (documents.Count == 0)
+            {
+                return;
+            }
+
+            ChangeFeedLog.HandlingChanges(
+                _logger, processorName, documents.Count, context.LeaseToken, context.Headers.RequestCharge);
+
+            // Each batch has a scope of its own, so an item processor can use scoped services such as a DbContext.
+            var scope = _serviceProvider.CreateAsyncScope();
+            await using var scopeDisposal = scope.ConfigureAwait(false);
+
+            var itemProcessor = scope.ServiceProvider.GetRequiredKeyedService<IChangeFeedItemProcessor>(_optionsName);
+
+            insideBatchProcessor = true;
+
+            await batchProcessor.ProcessBatchAsync(
+                itemProcessor, context.LeaseToken, documents, cancellationToken).ConfigureAwait(false);
+
+            insideBatchProcessor = false;
+        }
+        catch (Exception) when (!insideBatchProcessor && !cancellationToken.IsCancellationRequested)
+        {
+            _metrics.RecordBatchFailed(processorName);
+            throw;
+        }
+    }
+
+    // The SDK reports a canceled batch and a lost lease as errors, although both are routine. What the handler throws
+    // arrives inside a ChangeFeedProcessorUserException, so a CosmosException that is not in one comes from the SDK. It
+    // uses this status only for a lease that has another owner.
+    private void LogProcessorError(string processorName, string leaseToken, Exception exception)
+    {
+        switch (exception)
+        {
+            case ChangeFeedProcessorUserException { InnerException: BatchCanceledException }:
+                ChangeFeedLog.BatchCanceled(_logger, processorName, leaseToken);
+                break;
+
+            case CosmosException { StatusCode: HttpStatusCode.PreconditionFailed }:
+                ChangeFeedLog.LeaseLost(_logger, processorName, leaseToken);
+                break;
+
+            default:
+                ChangeFeedLog.ProcessorErrorNotification(_logger, processorName, leaseToken, exception);
+                break;
+        }
     }
 
     private async Task EstimateLagPeriodicallyAsync(
@@ -252,4 +332,10 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     {
         return string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}/{Environment.ProcessId}");
     }
+
+    /// <summary>
+    /// Tells the error callback that a batch stopped because the host is shutting down or has lost the lease.
+    /// </summary>
+    private sealed class BatchCanceledException(Exception innerException)
+        : OperationCanceledException("The batch was canceled.", innerException);
 }

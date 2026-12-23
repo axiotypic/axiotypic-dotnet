@@ -3,39 +3,36 @@
 
 namespace Axiotypic.Numerics;
 
-/// <summary>
-/// The aggregation applied to the source values that fall into each bin
-/// when resampling a series.
-/// </summary>
+/// <summary>How <see cref="Resampler"/> combines the values in one period.</summary>
 public enum ResamplingMethod
 {
     /// <summary>
-    /// Take the arithmetic mean. Integer accumulation is checked and division truncates.
+    /// The arithmetic mean. The sum of integers is checked, and their mean drops its fraction.
     /// </summary>
     Mean,
 
     /// <summary>
-    /// Sum the values in each bin using unchecked addition.
+    /// The sum. A sum of integers wraps around if it overflows.
     /// </summary>
     Sum,
 
     /// <summary>
-    /// Resample by taking the first value in each new bin.
+    /// The first value in the period.
     /// </summary>
     First,
 
     /// <summary>
-    /// Resample by taking the last value in each new bin.
+    /// The last value in the period.
     /// </summary>
     Last,
 
     /// <summary>
-    /// Resample by taking the minimum value in each new bin.
+    /// The smallest value in the period.
     /// </summary>
     Min,
 
     /// <summary>
-    /// Resample by taking the maximum value in each new bin.
+    /// The largest value in the period.
     /// </summary>
     Max,
 }

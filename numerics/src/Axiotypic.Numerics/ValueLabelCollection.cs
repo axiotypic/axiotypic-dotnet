@@ -34,14 +34,9 @@ public abstract class ValueLabelCollection : IReadOnlyValueLabelCollection
 /// display labels.
 /// </summary>
 /// <remarks>
-/// A <see cref="ValueLabelCollection{T}"/> is attached to a <see cref="Series{T}"/>
-/// by reference; later mutation of the collection is visible to every series it was
-/// attached to. The series does not subscribe to changes, so removing labels,
-/// clearing the collection, or replacing a label via remove-and-add does not
-/// invalidate any series that still references the collection. (The collection
-/// does not support in-place relabeling of an existing value; setting the
-/// indexer for a value that already has a label throws.) Pass <c>copy: true</c>
-/// to <see cref="Series{T}.Slice(int, int, bool)"/> to take an isolated copy.
+/// A series keeps a reference to the collection, so a later change shows in every series it is attached to. The label of
+/// a value cannot be changed in place: remove the pair and add a new one. Pass <c>copy: true</c> to
+/// <see cref="Series{T}.Slice(int, int, bool)"/> for an independent copy.
 /// </remarks>
 public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelCollection<T>
     where T : IEquatable<T>
@@ -65,7 +60,9 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         }
     }
 
-    /// <summary>Creates a collection seeded from <paramref name="dataLabels"/>.</summary>
+    /// <summary>Creates a collection with a copy of the pairs in <paramref name="dataLabels"/>.</summary>
+    /// <exception cref="ArgumentNullException">The collection, a value or a label is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public ValueLabelCollection(IEnumerable<ValueLabel<T>> dataLabels)
         : this(ToCollection(dataLabels))
     {
@@ -98,8 +95,7 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         for (var i = 0; i < valueLabels.Length; i++)
         {
             var entry = valueLabels[i];
-            ArgumentNullException.ThrowIfNull(entry.Value, nameof(valueLabels));
-            ArgumentNullException.ThrowIfNull(entry.Label, nameof(valueLabels));
+            ThrowIfNull(entry, nameof(valueLabels));
 
             if (!values.TryAdd(entry.Value, i))
             {
@@ -116,12 +112,11 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     }
 
     /// <summary>
-    /// Gets or sets the label for <paramref name="data"/>. Get throws when no label
-    /// is registered for the value; set adds a new label (cannot rename an existing
-    /// label — use <see cref="Remove(ValueLabel{T})"/> first to replace).
+    /// Gets the label for <paramref name="data"/>, or adds one. Setting cannot replace a label. Call
+    /// <see cref="Remove(ValueLabel{T})"/> first.
     /// </summary>
     /// <exception cref="KeyNotFoundException">No label is registered for <paramref name="data"/> on get.</exception>
-    /// <exception cref="ArgumentException">A label is already registered for the value on set.</exception>
+    /// <exception cref="ArgumentException">The value or the label is already registered on set.</exception>
     public string this[T data]
     {
         get => TryGetLabel(data, out var label) ? label : throw new KeyNotFoundException($"Data {data} not found.");
@@ -146,18 +141,30 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
 
     internal bool TryAdd(ValueLabel<T> label)
     {
-        ArgumentNullException.ThrowIfNull(label.Value, nameof(label));
-        ArgumentNullException.ThrowIfNull(label.Label, nameof(label));
+        ThrowIfNull(label, nameof(label));
 
-        if (ValueIndexLookup.ContainsKey(label.Value) || LabelIndexLookup.ContainsKey(label.Label))
+        if (!ValueIndexLookup.TryAdd(label.Value, _valueLabels.Count))
         {
             return false;
         }
 
-        ValueIndexLookup.Add(label.Value, _valueLabels.Count);
-        LabelIndexLookup.Add(label.Label, _valueLabels.Count);
+        if (!LabelIndexLookup.TryAdd(label.Label, _valueLabels.Count))
+        {
+            _ = ValueIndexLookup.Remove(label.Value);
+            return false;
+        }
+
         _valueLabels.Add(label);
         return true;
+    }
+
+    // ArgumentNullException.ThrowIfNull would box the value.
+    private static void ThrowIfNull(ValueLabel<T> label, string parameterName)
+    {
+        if (label.Value is null || label.Label is null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
     }
 
     /// <summary>Adds <paramref name="data"/> with the given <paramref name="label"/>.</summary>
@@ -165,7 +172,11 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <exception cref="ArgumentException"><paramref name="data"/> or <paramref name="label"/> is already registered.</exception>
     public void Add(T data, string label)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        if (data is null)
+        {
+            throw new ArgumentNullException(nameof(data));
+        }
+
         ArgumentNullException.ThrowIfNull(label);
         Add((data, label));
     }

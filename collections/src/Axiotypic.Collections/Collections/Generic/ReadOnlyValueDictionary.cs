@@ -12,7 +12,9 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
-/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization.
+/// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
+/// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
+/// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 /// </remarks>
 [SuppressMessage("Design", "CA1033:Interface methods should be callable by child types", Justification = "Required")]
 public class ReadOnlyValueDictionary<TKey, TValue>
@@ -22,7 +24,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
+    /// An empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ReadOnlyValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
 
@@ -55,22 +57,13 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     public ReadOnlyValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IEqualityComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
+
         if (collection is ReadOnlyValueDictionary<TKey, TValue> other)
         {
             comparer ??= other._inner.Comparer;
-            // A subclass may expose different entries through its enumerator.
-            if (other.GetType() == typeof(ReadOnlyValueDictionary<TKey, TValue>))
-            {
-                collection = other._inner;
-            }
-        }
-        else if (collection is ValueDictionary<TKey, TValue> dictionary)
-        {
-            // Dictionary<TKey, TValue> copies another one without rehashing each key.
-            collection = dictionary.InnerDictionary;
         }
 
-        _inner = new(collection, comparer);
+        _inner = new(BackingDictionary.Find(collection) ?? collection, comparer);
     }
 
     /// <summary>
@@ -93,7 +86,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         get => _inner[key];
         set
         {
-            EnsureMutable();
+            ReadOnlyGuard.ThrowIf(_isReadOnly);
             _inner[key] = value;
         }
     }
@@ -142,7 +135,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator ==(ReadOnlyValueDictionary<TKey, TValue>? left, ReadOnlyValueDictionary<TKey, TValue>? right)
     {
-        return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(left, right);
+        return left?.Equals(right) ?? right is null;
     }
 
     /// <summary>
@@ -150,7 +143,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static bool operator !=(ReadOnlyValueDictionary<TKey, TValue>? left, ReadOnlyValueDictionary<TKey, TValue>? right)
     {
-        return !DictionaryEqualityComparer<TKey, TValue>.Default.Equals(left, right);
+        return !(left == right);
     }
 
     /// <inheritdoc/>
@@ -179,29 +172,21 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         return _inner.TryGetValue(key, out value);
     }
 
-    private void EnsureMutable()
-    {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only dictionary.");
-        }
-    }
-
     void IDictionary<TKey, TValue>.Add(TKey key, TValue value)
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Add(item);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Clear()
     {
-        EnsureMutable();
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Clear();
     }
 
@@ -222,14 +207,18 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     bool IDictionary<TKey, TValue>.Remove(TKey key)
     {
-        EnsureMutable();
-        return _inner.Remove(key);
+        throw ReadOnlyGuard.Error();
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        EnsureMutable();
-        return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
+        throw ReadOnlyGuard.Error();
+    }
+
+    private static ReadOnlyValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(value);
     }
 
 #pragma warning disable CA2225 // Operator overloads have named alternates
@@ -239,7 +228,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -247,7 +236,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
@@ -255,15 +244,16 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary.
+    /// Lookups use the default comparer, whatever comparer the source has.
     /// </summary>
     public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
     {
-        return new(value);
+        return Copy(value);
     }
 
 #pragma warning restore CA2225 // Operator overloads have named alternates

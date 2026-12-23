@@ -1,7 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
@@ -90,6 +91,13 @@ public sealed partial class UpdateModel
 
     /// <summary>Adds new Gaussian observations.</summary>
     public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
+        _graph.Observe(name, likelihood, observed);
+
+    /// <summary>Converts new observations of any number type to doubles and adds them.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe<T>(string name, Normal likelihood, ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
         _graph.Observe(name, likelihood, observed);
 
     /// <summary>Adds new beta-binomial counts.</summary>

@@ -62,6 +62,17 @@ public sealed class ValueConverterTests
         });
     }
 
+    [Fact]
+    public void StoredTextWithHalfOfASurrogatePairFails()
+    {
+        const string half = "a\uD83D";
+
+        Assert.Throws<FormatException>(() => PosTagToStringConverter.Default.ConvertFromProvider(half));
+        Assert.Throws<FormatException>(() => TokenTextToStringConverter.Default.ConvertFromProvider(half));
+        Assert.Throws<FormatException>(
+            () => ReadOnlyAttributeValueCollectionToStringConverter.Default.ConvertFromProvider("Gloss=" + half));
+    }
+
     [Theory]
     [InlineData("Gloss=a,b|SpaceAfter=No")]
     [InlineData("start_char=0|Gloss=|Compound")]
@@ -107,6 +118,15 @@ public sealed class ValueConverterTests
         ((ICollection<string>)sentence.Comments).Add("# extra comment");
         Assert.False(comparer.Equals(sentence, snapshot));
         Assert.Single(snapshot.Comments);
+    }
+
+    [Fact]
+    public void ASentenceWithHalfOfASurrogatePairInAnAddedCommentIsNotStored()
+    {
+        var sentence = new Sentence { Text = "a", Tokens = [], Comments = ["# a"] };
+        ((ICollection<string>)sentence.Comments).Add("# \uD83D");
+
+        Assert.Throws<FormatException>(() => SentenceToJsonStringConverter.Default.ConvertToProvider(sentence));
     }
 
     [Fact]

@@ -28,7 +28,7 @@ let ``the fitted pipeline owns its scaling and has a typed final model`` () =
 
 [<Fact>]
 let ``cross validation accepts the plan and a seed`` () =
-    let options = FitOptions(seed = Nullable 42UL, maxDegreeOfParallelism = 2)
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
     let report =
         Validation.CrossValidate(plan, column [| -1.; 0.; 1. |], [| 1.; 4.; 4. |], Splits.KFold(folds = 3), options)
     Assert.Equal(42UL, report.Seed)
@@ -77,3 +77,27 @@ let ``the linear GP and penalized ridge agree on the predictive mean`` () =
     Assert.Equal(ridge.Predict(query)[0], latent.Mean[0], 12)
     Assert.Equal(19. / 12., latent.Variance[0], 12)
     Assert.Equal(31. / 12., gp.PredictObservations(query).Variance[0], 12)
+
+[<Fact>]
+let ``predictions accept floats and other numbers`` () =
+    let matrix (data: 'T array) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+    let model = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])
+    let expected = model.Predict(matrix [| 2.; 0.5 |])
+    Assert.Equal<float>(expected, model.Predict(matrix [| 2.f; 0.5f |]))
+    Assert.Equal<float>(expected, model.Predict(matrix [| 2m; 0.5m |]))
+    Assert.Equal<float>(model.Predict(matrix [| 2. |]), model.Predict(matrix [| 2 |]))
+
+    let output = Array.zeroCreate<float> 2
+    let doubles = (matrix [| 2.; 0.5 |]).AsReadOnlyTensorSpan()
+    model.PredictInto(&doubles, Span<float>(output))
+    Assert.Equal<float>(expected, output)
+    Array.Clear(output)
+    let singles = (matrix [| 2.f; 0.5f |]).AsReadOnlyTensorSpan()
+    model.PredictInto(&singles, Span<float>(output))
+    Assert.Equal<float>(expected, output)
+
+    // The interface has the same methods.
+    let contract = model :> IRegressionModel
+    Assert.Equal<float>(expected, contract.Predict(matrix [| 2.; 0.5 |]))
+    Assert.Equal<float>(expected, contract.Predict(matrix [| 2.f; 0.5f |]))
+    Assert.Throws<ArgumentException>("features", fun () -> model.Predict(matrix [| nanf |]) |> ignore)

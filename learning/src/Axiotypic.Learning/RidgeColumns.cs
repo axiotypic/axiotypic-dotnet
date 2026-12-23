@@ -23,6 +23,7 @@ internal sealed class RidgeColumns
         var width = (int)features.Lengths[1];
         _groups = new int[width];
         var representatives = new int[width];
+        var firstNonzeroRows = new int[width];
         for (var j = 0; j < width; j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -46,8 +47,8 @@ internal sealed class RidgeColumns
                 continue;
             }
 
-            // Proportional columns have the same first nonzero row. Choose the
-            // largest representative so Q/r² stays between one and the group size.
+            // Proportional columns have the same first nonzero row, which rules out most pairs at once.
+            // Choose the largest representative so Q/r² stays between one and the group size.
             var referenceRow = first == 0 ? i : 0;
             var right = features[referenceRow, j];
             var group = 0;
@@ -55,7 +56,8 @@ internal sealed class RidgeColumns
             {
                 var representative = representatives[group];
                 var left = features[referenceRow, representative];
-                if (left != 0 && Proportional(features, representative, j, left, right, cancellationToken))
+                if (firstNonzeroRows[group] == referenceRow
+                    && Proportional(features, representative, j, left, right, cancellationToken))
                 {
                     _references ??= new double[width];
                     _references[representative] = left;
@@ -73,6 +75,7 @@ internal sealed class RidgeColumns
 
             if (group == Count)
             {
+                firstNonzeroRows[Count] = referenceRow;
                 representatives[Count++] = j;
             }
 

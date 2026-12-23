@@ -2,12 +2,12 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Covariance kernels and numerical operations for Gaussian processes.</Description>
-    <!-- The GP API is for source evaluation pending the first core release. -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Benchmarks" />
     <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses.Tests" />
   </ItemGroup>
 </Project>

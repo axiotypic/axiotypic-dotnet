@@ -71,21 +71,26 @@ Axiotypic.Globalization.LanguageTag.GetLanguagePartSpan() -> System.ReadOnlySpan
 Axiotypic.Globalization.LanguageTag.LanguagePartEquals(System.ReadOnlySpan<Axiotypic.AsciiChar> otherLangPart) -> bool
 Axiotypic.Globalization.Money
 Axiotypic.Globalization.Money.Amount.get -> decimal
-Axiotypic.Globalization.Money.CompareTo(Axiotypic.Globalization.Money obj) -> int
+Axiotypic.Globalization.Money.CompareTo(Axiotypic.Globalization.Money other) -> int
 Axiotypic.Globalization.Money.CurrencyCode.get -> Axiotypic.Globalization.CurrencyCode
 Axiotypic.Globalization.Money.Equals(Axiotypic.Globalization.Money other) -> bool
 Axiotypic.Globalization.Money.GetCurrencyInfo() -> Axiotypic.Globalization.CurrencyInfo!
 Axiotypic.Globalization.Money.IsDefault.get -> bool
+Axiotypic.Globalization.Money.IsNegative.get -> bool
+Axiotypic.Globalization.Money.IsPositive.get -> bool
+Axiotypic.Globalization.Money.IsZero.get -> bool
 Axiotypic.Globalization.Money.Money() -> void
-Axiotypic.Globalization.Money.Money(decimal amount) -> void
 Axiotypic.Globalization.Money.Money(decimal amount, Axiotypic.Globalization.CurrencyCode currencyCode) -> void
 Axiotypic.Globalization.Money.Money(decimal amount, Axiotypic.Globalization.CurrencyCode currencyCode, byte decimals) -> void
 Axiotypic.Globalization.Money.Money(decimal amount, Axiotypic.Globalization.CurrencyCode currencyCode, byte decimals, System.MidpointRounding mode) -> void
-Axiotypic.Globalization.Money.Money(decimal amount, byte decimals) -> void
-Axiotypic.Globalization.Money.Money(decimal amount, byte decimals, System.MidpointRounding mode) -> void
-Axiotypic.Globalization.Money.Money(long units, byte decimals, Axiotypic.Globalization.CurrencyCode currency) -> void
 Axiotypic.Globalization.Money.RoundToCurrencyPrecision() -> Axiotypic.Globalization.Money
 Axiotypic.Globalization.Money.RoundToCurrencyPrecision(System.MidpointRounding mode) -> Axiotypic.Globalization.Money
+Axiotypic.Globalization.Money.Split(int count) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.Split(int count, byte decimals) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.SplitByRatio(System.ReadOnlySpan<decimal> ratio) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.SplitByRatio(System.ReadOnlySpan<decimal> ratio, byte decimals) -> Axiotypic.Globalization.Money[]!
+Axiotypic.Globalization.Money.ToMinorUnits() -> long
+Axiotypic.Globalization.Money.ToMinorUnits(byte decimals) -> long
 Axiotypic.Globalization.Money.ToString(string? format, System.IFormatProvider? formatProvider = null) -> string!
 Axiotypic.Globalization.Money.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Globalization.MoneyCollectionExtensions
@@ -145,9 +150,6 @@ static Axiotypic.Globalization.CurrencyCode.TryParseInvariant(string? s, out Axi
 static Axiotypic.Globalization.CurrencyCode.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Globalization.CurrencyCode result) -> bool
 static Axiotypic.Globalization.CurrencyInfo.GetInfo(Axiotypic.Globalization.CurrencyCode currencyCode) -> Axiotypic.Globalization.CurrencyInfo!
 static Axiotypic.Globalization.CurrencyInfo.TryGetInfo(Axiotypic.Globalization.CurrencyCode currencyCode, out Axiotypic.Globalization.CurrencyInfo? currencyInfo) -> bool
-static Axiotypic.Globalization.CurrencyMismatchException.Throw() -> void
-static Axiotypic.Globalization.CurrencyMismatchException.Throw(string! message) -> void
-static Axiotypic.Globalization.CurrencyMismatchException.Throw(string! message, System.Exception! innerException) -> void
 static Axiotypic.Globalization.LanguageCode2.explicit operator Axiotypic.Globalization.LanguageCode2(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
 static Axiotypic.Globalization.LanguageCode2.FromAsciiChar2(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
 static Axiotypic.Globalization.LanguageCode2.FromValue(Axiotypic.AsciiChar2 value) -> Axiotypic.Globalization.LanguageCode2
@@ -160,38 +162,39 @@ static Axiotypic.Globalization.LanguageTag.implicit operator Axiotypic.AsciiStri
 static Axiotypic.Globalization.LanguageTag.IsValidValue(Axiotypic.AsciiString value) -> bool
 static Axiotypic.Globalization.LanguageTag.IsValidValue(System.ReadOnlySpan<Axiotypic.AsciiChar> value) -> bool
 static Axiotypic.Globalization.LanguageTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Globalization.LanguageTag result) -> bool
-static Axiotypic.Globalization.Money.Add(in Axiotypic.Globalization.Money baseValue, in Axiotypic.Globalization.Money m2) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Add(in Axiotypic.Globalization.Money money, decimal amount) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.Add(in Axiotypic.Globalization.Money left, in Axiotypic.Globalization.Money right) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.BritishPound(decimal amount) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Compare(in Axiotypic.Globalization.Money baseValue, in Axiotypic.Globalization.Money comparison) -> int
+static Axiotypic.Globalization.Money.Compare(in Axiotypic.Globalization.Money left, in Axiotypic.Globalization.Money right) -> int
 static Axiotypic.Globalization.Money.Divide(in Axiotypic.Globalization.Money dividend, decimal divisor) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Equals(in Axiotypic.Globalization.Money m1, in Axiotypic.Globalization.Money m2) -> bool
+static Axiotypic.Globalization.Money.Equals(in Axiotypic.Globalization.Money left, in Axiotypic.Globalization.Money right) -> bool
 static Axiotypic.Globalization.Money.Euro(decimal amount) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Multiply(in Axiotypic.Globalization.Money money, decimal multiple) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.operator !=(Axiotypic.Globalization.Money m1, Axiotypic.Globalization.Money m2) -> bool
-static Axiotypic.Globalization.Money.operator *(Axiotypic.Globalization.Money money, decimal multiple) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.operator +(Axiotypic.Globalization.Money money, decimal amount) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.operator -(Axiotypic.Globalization.Money money, decimal amount) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.FromMinorUnits(long units, Axiotypic.Globalization.CurrencyCode currencyCode) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.FromMinorUnits(long units, Axiotypic.Globalization.CurrencyCode currencyCode, byte decimals) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.Multiply(in Axiotypic.Globalization.Money money, decimal multiplier) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.Negate(in Axiotypic.Globalization.Money value) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.operator !=(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> bool
+static Axiotypic.Globalization.Money.operator *(Axiotypic.Globalization.Money money, decimal multiplier) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.operator +(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.operator -(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.operator -(Axiotypic.Globalization.Money value) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.operator /(Axiotypic.Globalization.Money dividend, decimal divisor) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.operator <(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> bool
 static Axiotypic.Globalization.Money.operator <=(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> bool
-static Axiotypic.Globalization.Money.operator ==(Axiotypic.Globalization.Money m1, Axiotypic.Globalization.Money m2) -> bool
+static Axiotypic.Globalization.Money.operator ==(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> bool
 static Axiotypic.Globalization.Money.operator >(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> bool
 static Axiotypic.Globalization.Money.operator >=(Axiotypic.Globalization.Money left, Axiotypic.Globalization.Money right) -> bool
 static Axiotypic.Globalization.Money.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.Round(in Axiotypic.Globalization.Money value, byte decimals) -> Axiotypic.Globalization.Money
 static Axiotypic.Globalization.Money.Round(in Axiotypic.Globalization.Money value, byte decimals, System.MidpointRounding mode) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Subtract(in Axiotypic.Globalization.Money baseValue, in Axiotypic.Globalization.Money subtractionValue) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Subtract(in Axiotypic.Globalization.Money money, decimal amount) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Sum(Axiotypic.Globalization.Money[]! values) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Sum(System.Collections.Generic.IEnumerable<Axiotypic.Globalization.Money>! values) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.Sum(System.Collections.Generic.IList<Axiotypic.Globalization.Money>! values) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.Money.TryCompare(in Axiotypic.Globalization.Money m1, in Axiotypic.Globalization.Money m2, out int result) -> bool
+static Axiotypic.Globalization.Money.Subtract(in Axiotypic.Globalization.Money left, in Axiotypic.Globalization.Money right) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.Sum(System.Collections.Generic.IEnumerable<Axiotypic.Globalization.Money>! values, Axiotypic.Globalization.CurrencyCode currencyCode) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.TryCompare(in Axiotypic.Globalization.Money left, in Axiotypic.Globalization.Money right, out int result) -> bool
 static Axiotypic.Globalization.Money.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Globalization.Money result) -> bool
 static Axiotypic.Globalization.Money.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Globalization.Money result) -> bool
 static Axiotypic.Globalization.Money.UsDollar(decimal amount) -> Axiotypic.Globalization.Money
-static Axiotypic.Globalization.MoneyCollectionExtensions.Sum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, Axiotypic.Globalization.Money>! selector) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.Money.Zero(Axiotypic.Globalization.CurrencyCode currencyCode) -> Axiotypic.Globalization.Money
+static Axiotypic.Globalization.MoneyCollectionExtensions.Sum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, Axiotypic.Globalization.Money>! selector, Axiotypic.Globalization.CurrencyCode currencyCode) -> Axiotypic.Globalization.Money
 static readonly Axiotypic.Globalization.CurrencyCode.AustralianDollar -> Axiotypic.Globalization.CurrencyCode
 static readonly Axiotypic.Globalization.CurrencyCode.BritishPound -> Axiotypic.Globalization.CurrencyCode
 static readonly Axiotypic.Globalization.CurrencyCode.CanadianDollar -> Axiotypic.Globalization.CurrencyCode
@@ -211,6 +214,5 @@ static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha2
 static readonly Axiotypic.Globalization.IsoCountryCodes.OfficiallyAssignedAlpha3Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar3>!
 static readonly Axiotypic.Globalization.IsoCountryCodes.UserAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar2>!
 static readonly Axiotypic.Globalization.IsoLanguageCodes.OfficiallyAssignedAlpha2Ascii -> System.Collections.Frozen.FrozenSet<Axiotypic.AsciiChar2>!
-static readonly Axiotypic.Globalization.Money.Zero -> Axiotypic.Globalization.Money
 static readonly Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter.Default -> Axiotypic.Globalization.Text.Json.JsonObjectMoneyConverter!
 static readonly Axiotypic.Globalization.Text.Json.JsonStringMoneyConverter.Default -> Axiotypic.Globalization.Text.Json.JsonStringMoneyConverter!

@@ -8,9 +8,7 @@ namespace Axiotypic.Globalization.Tests;
 
 public class JsonStringMoneyConverterTests
 {
-    // The default Money JSON shape is now the object form (see JsonObjectMoneyConverter).
-    // These tests cover the legacy single-token form, which remains available as an
-    // opt-in by registering JsonStringMoneyConverter explicitly via JsonSerializerOptions.
+    // Money uses JsonObjectMoneyConverter unless the options or the property name this converter.
     private static readonly JsonSerializerOptions s_options = new()
     {
         Converters = { JsonStringMoneyConverter.Default }
@@ -31,8 +29,8 @@ public class JsonStringMoneyConverterTests
     {
         { @"""GBP 123.45""", "GBP", 123.45m },
         { @"""USD 1456.89""", "USD", 1456.89m },
-        { @$"""USD {decimal.MaxValue}""", "USD", decimal.MaxValue },
-        { @$"""USD {decimal.MinValue}""", "USD", decimal.MinValue }
+        { string.Create(CultureInfo.InvariantCulture, @$"""USD {decimal.MaxValue}"""), "USD", decimal.MaxValue },
+        { string.Create(CultureInfo.InvariantCulture, @$"""USD {decimal.MinValue}"""), "USD", decimal.MinValue }
     };
 
     public static TheoryData<string, decimal> MoneyData2 => new()
@@ -88,6 +86,18 @@ public class JsonStringMoneyConverterTests
     }
 
     [Theory]
+    [InlineData("12.50")]
+    [InlineData("0")]
+    [InlineData("$12.50")]
+    public void Deserialize_WithNoCurrency_Throws(string text)
+    {
+        var json = JsonSerializer.Serialize(text);
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json, s_options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json));
+    }
+
+    [Theory]
     [InlineData("12")]
     [InlineData("[]")]
     [InlineData("null")]
@@ -100,52 +110,45 @@ public class JsonStringMoneyConverterTests
     [Fact]
     public void Serialize_ShouldNotLosePrecision()
     {
-        // Arrange
         var money = new Money(123456789.123456789m, CurrencyCode.UsDollar);
 
-        // Act
         var json = JsonSerializer.Serialize(money, s_options);
-        var deserialized = JsonSerializer.Deserialize<Money>(json, s_options);
 
-        // Assert
-        Assert.Equal(money, deserialized);
+        Assert.Equal(money, JsonSerializer.Deserialize<Money>(json, s_options));
     }
 
     [Fact]
     public void Serialize_ShouldFormatUsingInvariant()
     {
-        // Arrange
         var money = new Money(123456789.123456789m, CurrencyCode.UsDollar);
-        var russianCulture = CultureInfo.GetCultureInfo("ru-RU"); // Russian uses comma as decimal separator
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU"); // Russian has a decimal comma.
 
-        var tmp = CultureInfo.CurrentCulture;
-        var tmp2 = CultureInfo.CurrentUICulture;
-
-        CultureInfo.CurrentCulture = russianCulture;
-        CultureInfo.CurrentUICulture = russianCulture;
-
-        // Act
-        var json = JsonSerializer.Serialize(money, s_options);
-
-        // Assert
-        Assert.Equal(@"""USD 123456789.123456789""", json);
-
-        // Cleanup
-        CultureInfo.CurrentCulture = tmp;
-        CultureInfo.CurrentUICulture = tmp2;
+        try
+        {
+            Assert.Equal(@"""USD 123456789.123456789""", JsonSerializer.Serialize(money, s_options));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [Fact]
     public void Deserialize_WithNumberTooLarge_Throws()
     {
-        void Act() => JsonSerializer.Deserialize<Money>(@$"""USD {decimal.MaxValue}0""", s_options);
+        void Act() => JsonSerializer.Deserialize<Money>(
+            string.Create(CultureInfo.InvariantCulture, @$"""USD {decimal.MaxValue}0"""),
+            s_options);
         _ = Assert.Throws<JsonException>(Act);
     }
 
     [Fact]
     public void Deserialize_WithNumberTooSmall_Throws()
     {
-        void Act() => JsonSerializer.Deserialize<Money>(@$"""USD {decimal.MinValue}0""", s_options);
+        void Act() => JsonSerializer.Deserialize<Money>(
+            string.Create(CultureInfo.InvariantCulture, @$"""USD {decimal.MinValue}0"""),
+            s_options);
         _ = Assert.Throws<JsonException>(Act);
     }
 }

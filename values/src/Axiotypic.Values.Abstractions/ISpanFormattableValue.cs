@@ -8,6 +8,12 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type.</typeparam>
+/// <remarks>
+/// The method here hides the one of <see cref="ISpanFormattable"/> and does not implement it, so a type must supply
+/// its own. The value generator supplies this method when the struct has a value attribute and implements the
+/// interface that the attribute needs, such as <see cref="EquatableValueAttribute"/> and
+/// <see cref="IEquatableValue{TSelf, T}"/>.
+/// </remarks>
 public interface ISpanFormattableValue<TSelf, T> : IFormattableValue<TSelf, T>, ISpanFormattable
     where T : IEquatable<T>, ISpanFormattable
     where TSelf : struct, ISpanFormattableValue<TSelf, T>

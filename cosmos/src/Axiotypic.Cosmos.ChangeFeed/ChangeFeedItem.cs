@@ -36,6 +36,12 @@ public sealed class ChangeFeedItem
     /// <summary>
     /// Gets the raw source document as the feed delivered it, including Cosmos system properties.
     /// </summary>
+    /// <remarks>
+    /// JSON can escape half of a surrogate pair, such as <c>\uD800</c>, which is not text. A
+    /// <see cref="JsonElement"/> throws an <see cref="InvalidOperationException"/> when it has to decode one, and
+    /// the default classifier retries that. <see cref="Deserialize{T}(JsonTypeInfo{T})"/> throws a permanent
+    /// failure instead.
+    /// </remarks>
     public JsonElement Document { get; }
 
     /// <summary>
@@ -44,9 +50,24 @@ public sealed class ChangeFeedItem
     public ChangeFeedItemProvenance Provenance { get; }
 
     /// <summary>
-    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a
-    /// permanent failure, so the item is quarantined.
+    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a permanent
+    /// failure, so the item is quarantined.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A document does not fit if the serializer throws a <see cref="JsonException"/>, if it is <c>null</c>, or if
+    /// <typeparamref name="T"/> is an abstract type that needs a type discriminator and the document has none.
+    /// </para>
+    /// <para>
+    /// Any other exception is thrown as it is, for the <see cref="IChangeFeedFailureClassifier"/> to classify. It can
+    /// be temporary, or a mistake in the type that would quarantine every item. To refuse a value in a constructor or
+    /// converter, throw a <see cref="JsonException"/> or <see cref="ChangeFeedItemException.Permanent"/>.
+    /// </para>
+    /// <para>
+    /// The serializer looks for a type discriminator only at the start of a document, unless
+    /// <see cref="JsonSerializerOptions.AllowOutOfOrderMetadataProperties"/> is set.
+    /// </para>
+    /// </remarks>
     /// <typeparam name="T">The type to deserialize the document as.</typeparam>
     /// <param name="jsonTypeInfo">The metadata of the type.</param>
     /// <returns>The deserialized document.</returns>
@@ -56,20 +77,31 @@ public sealed class ChangeFeedItem
     {
         ArgumentNullException.ThrowIfNull(jsonTypeInfo);
 
+        T? value;
+
         try
         {
-            return Document.Deserialize(jsonTypeInfo) ?? throw CreateUnreadable<T>(null);
+            value = Document.Deserialize(jsonTypeInfo);
         }
         catch (JsonException exception)
         {
             throw CreateUnreadable<T>(exception);
         }
+        catch (NotSupportedException exception) when (LacksTypeDiscriminator(jsonTypeInfo))
+        {
+            throw CreateUnreadable<T>(exception);
+        }
+
+        return value ?? throw CreateUnreadable<T>(null);
     }
 
     /// <summary>
-    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a
-    /// permanent failure, so the item is quarantined.
+    /// Deserializes <see cref="Document"/>. A document that does not fit <typeparamref name="T"/> is a permanent
+    /// failure, so the item is quarantined.
     /// </summary>
+    /// <remarks>
+    /// It treats exceptions as <see cref="Deserialize{T}(JsonTypeInfo{T})"/> does.
+    /// </remarks>
     /// <typeparam name="T">The type to deserialize the document as.</typeparam>
     /// <param name="options">The serializer options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The deserialized document.</returns>
@@ -79,17 +111,24 @@ public sealed class ChangeFeedItem
     public T Deserialize<T>(JsonSerializerOptions? options)
         where T : notnull
     {
-        try
-        {
-            return Document.Deserialize<T>(options) ?? throw CreateUnreadable<T>(null);
-        }
-        catch (JsonException exception)
-        {
-            throw CreateUnreadable<T>(exception);
-        }
+        options ??= JsonSerializerOptions.Default;
+        options.MakeReadOnly(populateMissingResolver: true);
+
+        return Deserialize(options.GetTypeInfo<T>());
     }
 
-    private static ChangeFeedItemException CreateUnreadable<T>(JsonException? exception)
+    // The serializer throws the same exception for a discriminator that is there but not first, and for a type that it
+    // does not support. Those are not the document's failure, so this looks for the discriminator.
+    private bool LacksTypeDiscriminator<T>(JsonTypeInfo<T> jsonTypeInfo)
+    {
+        return typeof(T).IsAbstract
+            && jsonTypeInfo.PolymorphismOptions is { } polymorphism
+            && polymorphism.DerivedTypes.Any(static derived => derived.TypeDiscriminator is not null)
+            && Document.ValueKind == JsonValueKind.Object
+            && !Document.TryFindProperty(polymorphism.TypeDiscriminatorPropertyName, out _);
+    }
+
+    private static ChangeFeedItemException CreateUnreadable<T>(Exception? exception)
     {
         return ChangeFeedItemException.Permanent(
             string.Create(

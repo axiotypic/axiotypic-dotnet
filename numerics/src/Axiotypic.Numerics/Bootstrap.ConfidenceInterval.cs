@@ -87,7 +87,7 @@ public static partial class Bootstrap
         }
 
         var estimate = statistic(sample);
-        using var buffer = new ResampleBuffer<double>(iterations);
+        using var buffer = new PooledBuffer<double>(iterations);
         var values = buffer.Values;
         Fill(sample, statistic, values, rng);
 
@@ -95,7 +95,7 @@ public static partial class Bootstrap
         var acceleration = double.NaN;
         if (double.IsFinite(bias))
         {
-            using var jackknife = new ResampleBuffer<double>(sample.Length);
+            using var jackknife = new PooledBuffer<double>(sample.Length);
             Jackknife.Fill(sample, statistic, jackknife.Values);
             acceleration = Acceleration(jackknife.Values);
         }
@@ -105,8 +105,8 @@ public static partial class Bootstrap
 
     /// <summary>Computes an interval from existing replicates without modifying their order.</summary>
     /// <remarks>
-    /// Supply one delete-one estimate per original observation for BCa. A nonfinite bootstrap
-    /// estimate invalidates both limits and the standard error. A failed jackknife invalidates BCa limits.
+    /// Supply one delete-one estimate per original observation for BCa. A nonfinite estimate or replicate
+    /// gives NaN limits and standard error. A nonfinite delete-one estimate gives NaN BCa limits.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">BCa requires at least two delete-one estimates in <paramref name="jackknife"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -123,7 +123,7 @@ public static partial class Bootstrap
             throw new NumericsArgumentException("BCa requires at least two delete-one estimates.", nameof(jackknife));
         }
 
-        using var buffer = new ResampleBuffer<double>(replicates.Length);
+        using var buffer = new PooledBuffer<double>(replicates.Length);
         replicates.CopyTo(buffer.Values);
         var bias = Bias(estimate, replicates, method);
         return Summarize(estimate, buffer.Values, level, method, alternative, bias,
@@ -142,7 +142,7 @@ public static partial class Bootstrap
             throw new ArgumentOutOfRangeException(nameof(method), method, "The interval method is unknown.");
         }
 
-        TTest.Validate(alternative);
+        StudentTInference.Validate(alternative);
     }
 
     private static BootstrapResult Summarize(double estimate, Span<double> values, double level,
@@ -265,7 +265,7 @@ public static partial class Bootstrap
     private static void Fill<T>(
         ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic, Span<double> values, IRandomSource rng)
     {
-        using var buffer = new ResampleBuffer<T>(sample.Length);
+        using var buffer = new PooledBuffer<T>(sample.Length);
         var resample = buffer.Values;
         for (var i = 0; i < values.Length; i++)
         {

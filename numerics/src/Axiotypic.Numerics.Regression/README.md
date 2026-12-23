@@ -1,14 +1,24 @@
 # Axiotypic.Numerics.Regression
 
 Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
-[specification](../Axiotypic.Modeling/README.md), [QR solver](../../Least-squares.md)
-and [SVD](../../Linear-algebra.md). Packaging remains disabled.
+[specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md),
+[QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
+and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-`GeneralizedLinearModel.Fit(spec)` returns a `RegressionFit` with status, rank, coefficients,
+Releases after 0.20.0 include this package.
+
+A fit cannot be saved yet. To use one in a later run, keep the training data and fit the model again. Then encode new
+rows with `fit.Schema.Transform(frame)`. You can
+[save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
+on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
+schema.
+
+`GeneralizedLinearModel.Fit(spec)` returns a `FitResult<RegressionFit>`. It holds either the fit or the
+[reason why there is none](#handle-a-failed-fit). A `RegressionFit` has the rank, coefficients,
 covariance, fitted means, residuals, likelihood, deviance, predictions, contrasts and Wald tests.
 For Gaussian-only members such as residual variance, prediction intervals and nested F tests,
-switch calls from `Fit` to `FitGaussian`. Use `FitBinomial` or `FitPoisson` for iteration controls. Check the
-status before accessing estimates. An indexed contrast returns a `MarginalEstimate` with a
+switch calls from `Fit` to `FitGaussian`. Use `FitBinomial` or `FitPoisson` for iteration controls.
+An indexed contrast returns a `MarginalEstimate` with a
 two-sided test and interval. Its degrees of freedom are absent for a normal reference.
 `WaldTestResult` has denominator degrees of freedom only for an F reference.
 
@@ -17,7 +27,7 @@ For varying intercepts or slopes, see [mixed-effects models](#fit-a-mixed-effect
 ## Fit a Gaussian model
 
 The builder, series formula and named frame formula all return a `RegressionSpec`.
-The same specification can be used in the [Bayesian graph](../../../bayesian/src/Axiotypic.Bayesian/README.md).
+The same specification can be used in the [Bayesian graph](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md).
 
 ```csharp
 using Axiotypic.Modeling;
@@ -28,11 +38,7 @@ using static Axiotypic.Modeling.Formulas.SeriesFormula;
 var x = Series.Create([-1d, 0, 1], name: "x");
 var y = Series.Create([2d, 3, 6], name: "score");
 var spec = Gaussian(y).On(Intercept + x, offset: Offset.Fixed([1d, -1, 2]));
-var fit = GeneralizedLinearModel.FitGaussian(spec);
-if (fit.Status != FitStatus.Success)
-{
-    throw new InvalidOperationException($"Fit returned {fit.Status}.");
-}
+var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
 
 double intercept = fit.Coefficients[0];  // 3
 double slope = fit.Coefficients[1];      // 1.5
@@ -82,7 +88,7 @@ var estimate = fit.Estimate(contrast);
 var interval = estimate[0].GetConfidenceInterval(level: 0.95);
 var test = fit.TTest(contrast.EqualTo([1d]));
 var joint = fit.WaldTest(contrast.EqualTo());
-var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term));
+var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term)).GetFitOrThrow();
 var comparison = fit.CompareNested(reduced);
 ```
 
@@ -116,15 +122,11 @@ var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
     name: "group", categories: new CategorySet<string>(["A", "B", "C"]));
 var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
 var counts = Binomial(hits, 10).On(Intercept + Continuous(age, Center.Mean) * Categorical(group));
-var full = GeneralizedLinearModel.Fit(counts);
-if (full.Status != FitStatus.Success)
-{
-    throw new InvalidOperationException($"Fit returned {full.Status} after {full.Iterations} iterations.");
-}
+var full = GeneralizedLinearModel.Fit(counts).GetFitOrThrow();
 
 var slopes = full.Schema.Interaction("age", "group");
 var wald = full.WaldTest(Contrast.ForTerm(slopes).EqualTo());
-var smaller = GeneralizedLinearModel.Fit(counts.Without(slopes));
+var smaller = GeneralizedLinearModel.Fit(counts.Without(slopes)).GetFitOrThrow();
 var lr = LikelihoodRatioTest.Compare(smaller, full);
 var logOddsRatio = full.Estimate(Contrast.Difference(counts.Design, 5, 2))[0];
 var oddsRatio = Math.Exp(logOddsRatio.Estimate);
@@ -137,11 +139,11 @@ gives the observed proportion less that probability. Multiply predictions by fre
 for expected counts. The estimated probability for B at 12 is 0.7. Use the two predicted
 probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
 
-The [solver](CountSolver.cs) uses iteratively reweighted least squares. It scales columns by
-their maximum absolute entries, factors the design by SVD and iterates on coefficients of the
-orthonormal left factor. This preserves precision when predictors have large origins, such as
-calendar years, or are strongly correlated. The start is a projection of finite empirical logits
-after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
+The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs)
+uses iteratively reweighted least squares. It scales columns by their maximum absolute entries, factors
+the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
+predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
+finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
 for a change in coefficients and halves the step if deviance increases. The default relative rank
 threshold is the larger matrix dimension times machine epsilon. A singular original design fails
 before iteration. Loss of numerical rank during iteration prevents inference.
@@ -166,9 +168,10 @@ log binomial coefficients, so expanding counts to binary observations changes it
 
 ### Check against R
 
-The [C# tests](../../test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs) and
-[F# consumer](../../../docs/logistic-regression.fsx) run without R. Reproduce the reference numbers
-with [R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html).
+The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs)
+and [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/logistic-regression.fsx)
+run without R. Reproduce the reference numbers with
+[R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html).
 
 ```r
 age <- rep(c(-2, 0, 2), 3)
@@ -196,9 +199,9 @@ var g = Series.Create([0d, 0, 0, 0, 1, 1, 1, 1], name: "g");
 var time = Offset.LogExposure([1d, 2, 1, 1, 1, 2, 2, 1]);
 var spec = Poisson(events).On(Intercept + x + g, offset: time);
 var group = spec.Design.Schema.Term("g");
-var reduced = GeneralizedLinearModel.Fit(spec.Without(group));
+var reduced = GeneralizedLinearModel.Fit(spec.Without(group)).GetFitOrThrow();
 var score = ScoreTest.Compare(reduced, spec);
-var fit = GeneralizedLinearModel.FitPoisson(spec);
+var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
 var ratio = LikelihoodRatioTest.Compare(reduced, fit);
 var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 ```
@@ -207,7 +210,7 @@ The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, ex
 is the rate ratio. Supply new positive exposures when predicting. The log link uses
 the same iteration and convergence controls as logistic regression. A separating direction
 can send fitted counts for some zero rows toward zero while keeping all positive rows fixed.
-Inspect `Status` before using estimates. Poisson dispersion is fixed at one.
+Poisson dispersion is fixed at one.
 
 Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use
 count residuals divided by the fitted standard deviation. Squaring and summing the signed
@@ -221,7 +224,7 @@ rank difference. For 3/10 and 7/10 successes, the binomial score test gives 3.2,
 uncorrected Pearson statistic. The Poisson example gives score 3.57855 and likelihood
 ratio 3.74234 on one degree of freedom. The two-sided Wald p-value is 0.06422.
 
-Reproduce the [reference checks](../../test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
+Reproduce the [reference checks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
 with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and
 [analysis of deviance](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.glm.html).
 
@@ -284,7 +287,7 @@ var groupCounts = Series.Create([2, 1, 3, 4, 2, 1, 5, 2, 3, 4, 2, 1,
                             4, 5, 3, 6, 4, 3, 2, 7, 5, 4, 3, 6], name: "events");
 var treated = Series.Create([0d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                              1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], name: "treated");
-var rates = GeneralizedLinearModel.FitPoisson(Poisson(groupCounts).On(Intercept + treated));
+var rates = GeneralizedLinearModel.FitPoisson(Poisson(groupCounts).On(Intercept + treated)).GetFitOrThrow();
 var pairs = PairsBootstrap.ConfidenceIntervals(rates, replicates: 1999, seed: 173,
     contrast: Contrast.ForTerm(rates.Schema.Term("treated")));
 var interval = pairs.Intervals[0];
@@ -304,8 +307,8 @@ The original centers, scales, category levels and coding stay fixed, so the cont
 same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
 
 The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
-[Numerics](../Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests). The basic
-interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
+[Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests).
+The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
 have undefined limits if the acceleration cannot be estimated.
 
 The earlier eight-row Poisson example illustrates a limitation. With the same seed and 1,999
@@ -331,7 +334,7 @@ to two equal groups and the outcome is binary.
 var assignment = new DesignMatrixBuilder().Intercept()
     .Continuous("treated", [0d, 0, 0, 1, 1, 1]).Build();
 var binary = new RegressionSpec(assignment, Response.Bernoulli([0, 0, 0, 1, 1, 1]), Link.Logit);
-var control = GeneralizedLinearModel.Fit(binary.Without(assignment.Schema.Term("treated")));
+var control = GeneralizedLinearModel.Fit(binary.Without(assignment.Schema.Term("treated"))).GetFitOrThrow();
 var test = RegressionPermutationTest.Compare(control, binary, permutations: 999, seed: 17);
 Console.WriteLine($"{test.Extreme} of {test.Permutations}, p = {test.PValue:F3}");
 ```
@@ -379,23 +382,49 @@ Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
 in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
 
-## Availability
+## Handle a failed fit
 
-| Outcome | Meaning |
+A failed fit has no estimates, so there is no fit object to read them from. `FitResult<TFit>` is a C# union of the fit
+and the reasons for a failure. The compiler warns if a `switch` misses one.
+
+```csharp
+var message = GeneralizedLinearModel.Fit(spec) switch
+{
+    RegressionFit success => $"{success.Rank} coefficients",
+    MissingData missing => $"Missing input values: {missing.Observations.Count}",
+    RankDeficient => "The columns are linearly dependent, or there are too few rows",
+    Separated => "There is no finite estimate",
+    NotConverged stopped => $"The solver stopped after {stopped.Iterations} iterations",
+    null => "The result is empty",
+};
+```
+
+If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
+`InvalidOperationException` that gives the reason. F# has no patterns for a C# union, so match its `Value`:
+
+```fsharp
+match GeneralizedLinearModel.Fit(spec).Value with
+| :? RegressionFit as fit -> $"{fit.Rank} coefficients"
+| :? Separated -> "There is no finite estimate"
+| other -> $"No fit: {other}"
+```
+
+| Case | Meaning |
 | --- | --- |
-| `MissingData` | Check `fit.Specification.Missing` for input names and original row indices. No rows are discarded, even in a reduced fit. |
+| `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
 | `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
-| Gaussian `Success` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
+| `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
 
-Accessing unavailable estimates or requesting Gaussian variance-based inference without residual degrees of freedom
-throws `InvalidOperationException`. Use the [F# example](../../../docs/gaussian-regression.fsx)
-or [C# tests](../../test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs) for executable checks.
+Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
+Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
+or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
+for executable checks.
 
 ## Fit a mixed-effects model
 
-Pass a [varying specification](../../../docs/hierarchical-formulas.md) to
+Pass a [varying specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md) to
 `GeneralizedLinearMixedModel.Fit`. Each block describes a local design, a group lookup and
 a diagonal or unstructured covariance. Blocks can be crossed. For nested groups, use a key
 that identifies each nested group uniquely. This example fits a random intercept.
@@ -410,8 +439,7 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-var fit = GeneralizedLinearMixedModel.Fit(spec);
-if (fit.Status == FitStatus.Success)
+if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
 {
     var population = fit.Coefficients[0];             // 4
     var schools = fit.Varying[0];
@@ -509,7 +537,7 @@ and Satterthwaite tests remain available. The t test uses the adjusted standard 
 A single restriction gives its squared t statistic with scaling one. For independent
 joint restrictions the reported F statistic includes the moment-matched multiplier.
 Degrees of freedom depend on the restrictions. ML and count models require a different
-method. A failed fit, a singular covariance or unidentifiable variance components
+method. A singular covariance or unidentifiable variance components
 cannot supply the adjustment.
 
 The implementation uses the linear covariance components of the Gaussian model and
@@ -519,7 +547,7 @@ and unstructured blocks and crossed groups. See
 [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
 [Halekoh and Højsgaard (2014)](https://doi.org/10.18637/jss.v059.i09).
 
-The [reference script](../../test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
+The [reference script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
 checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.i13) and
 [pbkrtest](https://hojsgaard.github.io/pbkrtest/reference/kr-modcomp.html).
 
@@ -531,8 +559,8 @@ Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Lap
 
 ```csharp
 var reduced = spec.Without(spec.Design.Schema.Term("x"));
-var small = GeneralizedLinearMixedModel.Fit(reduced, MixedModelMethod.MaximumLikelihood);
-var large = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood);
+var small = GeneralizedLinearMixedModel.Fit(reduced, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
+var large = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikelihood).GetFitOrThrow();
 var comparison = ParametricBootstrapTest.Compare(small, large, replicates: 999, seed: 123);
 ```
 
@@ -578,9 +606,9 @@ accounts for changes in the mode. This approximation can be inaccurate with few 
 per group, especially for binary data.
 
 The solver factors the population design as `X = QR`, works with the
-[orthonormal columns](PopulationColumns.cs) of `Q` and transforms the estimates and their
-covariance back. This preserves precision when predictors lie far from zero, such as a calendar
-year and its square, or are strongly correlated.
+[orthonormal columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/PopulationColumns.cs)
+of `Q` and transforms the estimates and their covariance back. This preserves precision when
+predictors lie far from zero, such as a calendar year and its square, or are strongly correlated.
 
 Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column,
 the optimizer multiplies the corresponding row of the covariance factor by the column's
@@ -601,7 +629,8 @@ solver applies the same check there and searches again in smaller units if the p
 
 Rounding error in the likelihood can hide its last improvements and stop the line search. The
 solver then continues from the same point and
-[takes the change in value from the gradient](../../Optimization.md#l-bfgs), which is more accurate.
+[takes the change in value from the gradient](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#l-bfgs),
+which is more accurate.
 
 ### Sparse mixed-model factorization
 
@@ -611,26 +640,26 @@ intercept and a slope contributes two coordinates. Override this choice to compa
 account for the structure of a crossed design.
 
 ```csharp
-var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse);
-var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense);
+var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
+var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
 ```
 
-On success `fit.Factorization` reports the resolved choice. Both strategies support Gaussian ML
+`Factorization` reports the resolved choice. Both strategies support Gaussian ML
 and REML, binomial and Poisson Laplace fits, and preserve the fitted group order. Bootstrap
 refits use each original fit's strategy.
 
 Both strategies factor the system of the group coordinates alone and then project the population
 columns off the group effects. The sparse path orders group coordinates by minimum degree, breaking
 ties by fitted coordinate. It reuses the symbolic pattern throughout optimization.
-The [selected inverse](SparseMixedSystem.cs) supplies the entries needed for each active row's
-gradient and leverage. Storage follows the nonzeros in the factor, including fill introduced
-by elimination. A single random intercept with a fixed population width uses linear storage
-in the number of groups. Densely crossed designs can still require quadratic storage.
+The [selected inverse](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/SparseMixedSystem.cs)
+supplies the entries needed for each active row's gradient and leverage. Storage follows the nonzeros
+in the factor, including fill introduced by elimination. A single random intercept with a fixed
+population width uses linear storage in the number of groups. Densely crossed designs can still require quadratic storage.
 The optional Kenward-Roger adjustment separately forms dense group projections.
 
 Extremely large or small values can still overflow or underflow
 when forming cross products or expressing variances in the original units. If a group mode or
-covariance overflows, the fit returns `NotConverged` and withholds the estimates.
+covariance overflows, the fit returns `NotConverged`.
 
 It does the same when rounding error in nearly collinear predictors could dominate a standard error.
 With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
@@ -645,15 +674,16 @@ of the ratio between the standard deviations of the group effects and the residu
 with 60 crossed with 16 groups converged at a ratio of 100,000. More than half returned
 `NotConverged` at a ratio of a million.
 
-- Inspect `Status` before accessing estimates. Missing rows, rank failures, separation and
-  non-convergence withhold estimates. The solver requires at least two observed groups per block.
+- Missing rows, rank failures, separation and non-convergence give
+  [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.
 - Check `Iterations` and `ProjectedGradientNorm` against the chosen work limit and tolerance.
   Convergence is a local criterion. It cannot establish that all variance components are identifiable.
 - `IsSingular` flags a factor diagonal whose product with the largest absolute local
   predictor value is below `1e-4`, relative to residual scale for Gaussian models.
   Zero variance is a valid boundary estimate.
-- The [tests](../../test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs) include closed-form
-  balanced designs and independent [R fixtures](../../test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
+- The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+  include closed-form balanced designs and independent
+  [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
   from [lmer](https://lme4.github.io/lme4/reference/lmer.html) and
   [glmer](https://lme4.github.io/lme4/reference/glmer.html) with one quadrature point.
   Running the .NET tests requires no R installation.

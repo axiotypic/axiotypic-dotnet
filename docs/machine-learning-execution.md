@@ -8,9 +8,10 @@ Keep CPU training, scoring and model loading usable in a .NET process without a 
 native BLAS, a device runtime or an ML.NET context. Use the [pinned SDK](../global.json),
 [net11.0 and AOT checks](../Directory.Build.props) and
 [central tensor package](../Directory.Packages.props). Treat these as proposed boundaries.
-Create an assembly when it has a tested consumer or isolates an optional dependency.
+Create an assembly when it has a tested consumer or isolates an optional dependency. The first five components
+in this table exist, though not with every feature named here. The others are proposals.
 
-| Proposed component | Direct dependencies and responsibility |
+| Component | Direct dependencies and responsibility |
 | --- | --- |
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
 | `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
@@ -150,7 +151,8 @@ optimizer state. Exact GP conditioning at fixed parameters needs no graph.
    interprets fixed-shape operations with precomputed workspace offsets. A compiled plan can
    serve multiple batches and reverse passes. Tied weights share one parameter slot.
 3. [Tests](../numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests) cover repeated gathers,
-   broadcasting, shared parameters, invalid inputs, parallel execution and directional derivatives.
+   broadcasting, shared parameters, random graphs, invalid inputs, parallel execution and directional
+   derivatives.
    The [dense benchmark](../numerics/benchmarks/Differentiation-performance.md) checks
    `dX = dY Wᵀ`, `dW = Xᵀ dY` and the bias gradient against a direct implementation.
    Use analytic GP gradients before adding general solve and Cholesky reverse rules.
@@ -166,7 +168,7 @@ integer class labels `[B]`. The network infers input widths once. The last layer
 
 ```csharp
 var network = Networks.Sequential<float>(4, Layers.Dense(8), Layers.Relu(), Layers.Dense(2));
-var options = new FitOptions(seed: 7);
+var options = new FitOptions { Seed = 7 };
 var training = network.Train(Losses.CrossEntropyFromLogits(), Optimizers.Adam(0.001), options);
 foreach (var batch in batches)
     training.Step(batch);
@@ -176,7 +178,7 @@ var predictor = training.Snapshot();
 ```fsharp
 let layers = [| Layers.Dense(8); Layers.Relu(); Layers.Dense(2) |]
 let network = Networks.Sequential<float32>(4, layers)
-let options = FitOptions(seed = 7)
+let options = FitOptions(Seed = 7UL)
 let training = network.Train(Losses.CrossEntropyFromLogits(), Optimizers.Adam(0.001), options)
 for batch in batches do
     training.Step(batch) |> ignore
@@ -200,10 +202,8 @@ let predictor = training.Snapshot()
 
 ## Persistence
 
-Version a data-only native format. Store schema, transform order, learned constants, class order,
-dtype, shapes and model state. Start with an explicit manifest and named tensor payloads. Reject
-unsupported versions, unknown steps, inconsistent dimensions, excessive lengths and arbitrary
-type activation. Load only registered implementations. Test truncation and forward incompatibility.
+Pipelines use the format in [Rules for saved files](saved-files.md). It stores data only, and `Load` creates only the
+types that it knows. Training checkpoints and posterior archives are proposals.
 
 Separate scoring snapshots, resumable training checkpoints and posterior archives. Checkpoints add
 optimizer moments, scheduler and step state, RNG state, data ordering and batch position. Score-only

@@ -763,13 +763,86 @@ public sealed class SeriesStatisticsCoverageTests
             SpanPrimitives.SumChecked<double>([double.PositiveInfinity, double.NegativeInfinity], summation)));
     }
 
+    [Theory]
+    [InlineData(SummationCompensation.None)]
+    [InlineData(SummationCompensation.Pairwise)]
+    [InlineData(SummationCompensation.KahanBabushka)]
+    [InlineData(SummationCompensation.KahanBabushkaNeumaier)]
+    public void SumChecked_EveryCompensation_NeverMakesNaNFromFiniteValues(SummationCompensation summation)
+    {
+        // One running sum for each vector lane overflows in both directions here.
+        double[] alternating = [.. Enumerable.Range(0, 64).Select(i => i % 2 == 0 ? 1e308 : -1e308)];
+        float[] narrow = [.. alternating.Select(value => value > 0 ? 3e38f : -3e38f)];
+
+        Assert.Equal(0.0, SpanPrimitives.SumChecked<double>(alternating, summation));
+        Assert.Equal(0.0f, SpanPrimitives.SumChecked<float>(narrow, summation));
+        Assert.Equal(0.0, Series.Create(alternating).SumChecked<double, double>(summation));
+        Assert.Equal(0.0, Sequence.SumChecked<double>(alternating, summation));
+        Assert.Equal(0.0, Sequence.SumChecked<double>(alternating.Select(value => value), summation));
+
+        // Two blocks of a pairwise sum overflow in opposite directions, although the running sum does not.
+        Assert.Equal(
+            0.0,
+            SpanPrimitives.SumChecked<double>([-1e308, 0, 1e308, 1e308, 0, 0, -1e308, -1e308, 1e308, 0, 0, 0], summation));
+
+        // The sum from left to right overflows here and stays infinite. The other two are added again.
+        var sum = SpanPrimitives.SumChecked<double>([1e308, 1e308, -1e308, -1e308], summation);
+        Assert.Equal(summation is SummationCompensation.None or SummationCompensation.Pairwise ? 0.0 : double.PositiveInfinity, sum);
+    }
+
+    [Fact]
+    public void Sum_ThatOverflowsOnTheWay_HasTheValueOrSignOfTheExactSum()
+    {
+        const double M = double.MaxValue;
+
+        // The sum from left to right stays at -infinity, but the exact sums are 3M and 2e308.
+        AssertSum(double.PositiveInfinity, [-M, 0, -M, M, M, M, M, M]);
+        AssertSum(double.NegativeInfinity, [M, 0, M, -M, -M, -M, -M, -M]);
+        AssertSum(double.PositiveInfinity, [0, 0, 0, -1e308, -1e308, 0, 1e308, 1e308, 1e308, 1e308]);
+
+        // Some blocks overflow, but the sum fits.
+        AssertSum(1e308, [-1e308, 0, 1e308, 1e308]);
+        AssertSum(-1e308, [1e308, 1e308, 1e308, -1e308, -1e308, -1e308, -1e308, 0]);
+
+        AssertSum(double.NaN, [M, M, double.PositiveInfinity, double.NegativeInfinity]);
+        AssertSum(double.NaN, [M, M, double.NaN, -M]);
+
+        // The sum from left to right passes the largest double before it meets the infinity. Which parts a tensor sum
+        // adds depends on the hardware, so try the infinity at each position.
+        for (var i = 2; i < 64; i++)
+        {
+            var values = new double[64];
+            values[0] = values[1] = M;
+            values[i] = double.NegativeInfinity;
+            AssertSum(double.NegativeInfinity, values);
+        }
+
+        static void AssertSum(double expected, double[] values)
+        {
+            Assert.Equal(expected, Series.Create(values).Sum());
+            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.None));
+            Assert.Equal(expected, SpanPrimitives.SumChecked<double>(values, SummationCompensation.Pairwise));
+            Assert.Equal(expected, Sequence.SumChecked<double>(values.Select(x => x), SummationCompensation.Pairwise));
+
+            float[] narrow = [.. values.Select(x => (float)(x / (M / float.MaxValue)))];
+            Assert.Equal((float)(expected / (M / float.MaxValue)), Series.Create(narrow).Sum(), 1e32f);
+            Assert.Equal(
+                (float)(expected / (M / float.MaxValue)),
+                SpanPrimitives.SumChecked<float>(narrow, SummationCompensation.Pairwise),
+                1e32f);
+        }
+    }
+
     [Fact]
     public void SumChecked_RejectsAnUndefinedCompensation()
     {
         var undefined = (SummationCompensation)99;
         double[] values = [1.0, 2.0];
 
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.SumChecked<double>(values, undefined));
+        var error = Assert.Throws<ArgumentOutOfRangeException>(
+            () => SpanPrimitives.SumChecked<double>(values, undefined));
+        Assert.Equal("summation", error.ParamName);
+        Assert.Equal(undefined, error.ActualValue);
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => SpanPrimitives.SumChecked<double, float>(values, undefined));
         _ = Assert.Throws<ArgumentOutOfRangeException>(
             () => Series.Create(values).SumChecked<double, double>(undefined));

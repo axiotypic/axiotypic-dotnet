@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
@@ -25,11 +24,13 @@ namespace Axiotypic.Collections.Generic;
 public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<T>>, ICollection<T>, ISet<T>
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueSet{T}"/>.
+    /// An empty <see cref="ReadOnlyValueSet{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     public static readonly ReadOnlyValueSet<T> Empty = new(isReadOnly: true);
     private readonly HashSet<T> _set;
     private readonly bool _isReadOnly;
+
+    internal HashSet<T> InnerSet => _set;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueSet{T}"/>.
@@ -45,7 +46,6 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         _isReadOnly = isReadOnly;
     }
 
-    [EditorBrowsable(EditorBrowsableState.Never)]
     internal ReadOnlyValueSet(HashSet<T> set)
     {
         Debug.Assert(set is not null);
@@ -77,9 +77,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     {
         ArgumentNullException.ThrowIfNull(set);
 
-        _set = set is ReadOnlyValueSet<T> other
-            ? new(other._set, other._set.Comparer)
-            : new(set, comparer: null);
+        _set = new(BackingSet.Unwrap(set), (set as ReadOnlyValueSet<T>)?._set.Comparer);
     }
 
     /// <inheritdoc/>
@@ -91,58 +89,48 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
 
     void ICollection<T>.Add(T item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _ = _set.Add(item); // JsonSerialization
     }
 
     void ICollection<T>.Clear()
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         _set.Clear(); // JsonSerialization
     }
 
     bool ICollection<T>.Remove(T item)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot remove items from a read-only collection.");
-        return false;
+        throw ReadOnlyGuard.Error();
     }
 
     bool ISet<T>.Add(T item)
     {
-        if (_isReadOnly)
-        {
-            ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
-        }
+        ReadOnlyGuard.ThrowIf(_isReadOnly);
 
         return _set.Add(item); // JsonSerialization
     }
 
     void ISet<T>.ExceptWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.IntersectWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.SymmetricExceptWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
     void ISet<T>.UnionWith(IEnumerable<T> other)
     {
-        ThrowHelper.ThrowNotSupportedException("Cannot modify a read-only set.");
+        throw ReadOnlyGuard.Error();
     }
 
 #pragma warning restore CA1033 // Interface methods should be callable by child types
@@ -168,25 +156,25 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public bool IsProperSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSubsetOf(other);
+        return _set.IsProperSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsProperSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsProperSupersetOf(other);
+        return _set.IsProperSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSubsetOf(IEnumerable<T> other)
     {
-        return _set.IsSubsetOf(other);
+        return _set.IsSubsetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public bool IsSupersetOf(IEnumerable<T> other)
     {
-        return _set.IsSupersetOf(other);
+        return _set.IsSupersetOf(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
@@ -198,13 +186,13 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public bool SetEquals(IEnumerable<T> other)
     {
-        return _set.SetEquals(other);
+        return _set.SetEquals(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj)
     {
-        return obj is ReadOnlyValueSet<T> readOnlyValueSet && Equals(readOnlyValueSet);
+        return obj is ReadOnlyValueSet<T> set && Equals(set);
     }
 
     /// <summary>
@@ -216,7 +204,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     }
 
     /// <summary>
-    /// Indicates whether the two sets do not have equal comparers and contain the same elements.
+    /// Indicates whether the two sets have different comparers or different elements.
     /// </summary>
     public static bool operator !=(ReadOnlyValueSet<T>? left, ReadOnlyValueSet<T>? right)
     {
@@ -297,7 +285,8 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     }
 
     /// <summary>
-    /// Creates a <see cref="ReadOnlyValueSet{T}"/> containing the elements of the specified hash set.
+    /// Creates a <see cref="ReadOnlyValueSet{T}"/> containing the elements of the specified hash set that are distinct
+    /// under the default comparer, which the new set uses.
     /// </summary>
     public static explicit operator ReadOnlyValueSet<T>(HashSet<T> collection)
     {

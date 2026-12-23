@@ -4,10 +4,13 @@
 using System.Diagnostics;
 using System.Text;
 using Axiotypic.Processes;
+using Microsoft.Win32.SafeHandles;
 
 // Each argument is a step, and the steps run in order.
 using var output = Console.OpenStandardOutput();
 using var error = Console.OpenStandardError();
+// What the program keeps until it ends.
+List<object> held = [];
 for (var i = 0; i < args.Length; i++)
 {
     var separator = args[i].IndexOf(':', StringComparison.Ordinal);
@@ -33,6 +36,20 @@ for (var i = 0; i < args.Length; i++)
         // For a run whose output is not read. The name of the file is the number.
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);
+            break;
+        // The same, but the file stays open until the program ends.
+        case "hold-in":
+            held.Add(File.Create(Path.Combine(value, $"{Environment.ProcessId}")));
+            break;
+        // Lets no other program open this one.
+        case "deny" when OperatingSystem.IsWindows():
+            WindowsRights.DenyOthers();
+            break;
+        // Takes this many megabytes, which Windows needs time to take back once the program is killed.
+        case "fill":
+            var memory = new byte[int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) * 1024 * 1024];
+            Array.Fill(memory, (byte)1);
+            held.Add(memory);
             break;
         // The arguments as they arrived, whatever they hold.
         case "arguments":
@@ -61,6 +78,20 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "sleep":
             await Task.Delay(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            break;
+        // Until the test has made the file. This gives up before the test does, so that it does not go on without the test.
+        case "wait-for":
+            var watch = Stopwatch.StartNew();
+            while (!File.Exists(value))
+            {
+                if (watch.Elapsed > TimeSpan.FromSeconds(25))
+                {
+                    return 1;
+                }
+
+                await Task.Delay(10).ConfigureAwait(false);
+            }
+
             break;
         // Starts this program again with the steps that are left, and writes to the same output.
         case "start-and-wait":
@@ -96,6 +127,144 @@ for (var i = 0; i < args.Length; i++)
 
             WriteLine(output, $"{Directory.GetFileSystemEntries("/proc/self/fd").Length - before}");
             break;
+        // What a run throws when this program can open only three more files. The value is its limit, and Linux shows how
+        // many it has. The first run loads what the second needs.
+        case "run-with-few-files":
+            var start = new ProcessCommand("true");
+            await new ProcessRunner().RunAsync(start).ConfigureAwait(false);
+            var count = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) - Directory.GetFileSystemEntries("/proc/self/fd").Length - 3;
+            List<FileStream> files = [.. Enumerable.Range(0, count).Select(_ => File.OpenRead("/dev/null"))];
+            var thrown = "(none)";
+            try
+            {
+                await new ProcessRunner().RunAsync(start).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is ProcessStartException or IOException)
+            {
+                thrown = exception.GetType().Name;
+            }
+
+            files.ForEach(file => file.Dispose());
+            WriteLine(output, thrown);
+            break;
+        // Whether a file with this number is open in this program, in one whose output it reads and in one in the terminal.
+        // Only Linux shows it.
+        case "has-file":
+            var look = new ProcessCommand("sh", ["-c", $"test -e /proc/$$/fd/{value}"]);
+            var captured = await new ProcessRunner().RunAsync(look).ConfigureAwait(false);
+            var inTerminal = await new ProcessRunner().RunInTerminalAsync(look).ConfigureAwait(false);
+            WriteLine(output, $"{Path.Exists($"/proc/self/fd/{value}")} {captured.ExitCode is 0} {inTerminal.ExitCode is 0}");
+            break;
+        // Stops a run of two programs that this one may not open. The second has a file open in this directory.
+        case "stop-denied" when OperatingSystem.IsWindows():
+            WindowsRights.GiveUpPrivileges();
+            using (var cancellation = new CancellationTokenSource())
+            {
+                string[] steps = ["deny", "start-and-wait", "deny", "fill:1024", $"hold-in:{value}", "wait"];
+                var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, steps), cancellation.Token);
+                while (!run.IsCompleted && Directory.GetFiles(value).Length is 0)
+                {
+                    await Task.Delay(20).ConfigureAwait(false);
+                }
+
+                var file = Directory.GetFiles(value)[0];
+                var id = int.Parse(Path.GetFileName(file), System.Globalization.CultureInfo.InvariantCulture);
+                try
+                {
+                    SafeProcessHandle.Open(id).Dispose();
+                    WriteLine(output, "opened");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    WriteLine(output, "denied");
+                }
+
+                await cancellation.CancelAsync().ConfigureAwait(false);
+                try
+                {
+                    await run.ConfigureAwait(false);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    var isListed = Array.Exists(Process.GetProcesses(), process => process.Id == id);
+                    WriteLine(output, $"{(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}, {(isListed ? "still ending" : "ended")}");
+                }
+
+                File.Delete(file);
+            }
+
+            break;
+        // Stops a run while this program can open no more files, and gives them back once the stop has killed the program.
+        // The value is a script for bash, which is stopped when it writes a line. Without one, a program in the terminal is
+        // stopped at once.
+        case "stop-with-no-files":
+            // .NET needs files to load its parts and to start threads, and ends this program if there are none. So stop a run
+            // and start all threads of the pool while there still are.
+            try
+            {
+                await new ProcessRunner().RunAsync(new ProcessCommand("sleep", ["30"]) { Timeout = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+            }
+            catch (ProcessTimeoutException)
+            {
+            }
+
+            await StartAllPoolThreadsAsync().ConfigureAwait(false);
+            using (var cancellation = new CancellationTokenSource())
+            {
+                List<FileStream> taken = [];
+                void Stop()
+                {
+                    var programs = FindStarted();
+                    TakeFiles(taken);
+                    _ = GiveBackAsync(programs);
+                    cancellation.Cancel();
+                }
+
+                // On a busy machine, the stop can take any time to start. It kills the program only after it has looked for
+                // what the program started, so the files must be gone until then. A script that has ended by itself is not
+                // killed, and then the delay gives the stop time to look.
+                async Task GiveBackAsync(List<Process> programs)
+                {
+                    await Task.Delay(300).ConfigureAwait(false);
+                    while (!programs.TrueForAll(program => program.HasExited))
+                    {
+                        await Task.Delay(10).ConfigureAwait(false);
+                    }
+
+                    taken.ForEach(file => file.Dispose());
+                }
+
+                try
+                {
+                    if (value.Length is 0)
+                    {
+                        var run = new ProcessRunner().RunInTerminalAsync(new ProcessCommand("sleep", ["30"]), cancellation.Token);
+                        Stop();
+                        await run.ConfigureAwait(false);
+                    }
+
+                    await new ProcessRunner().RunAsync(
+                        new ProcessCommand("bash", ["-c", value])
+                        {
+                            OnLine = line =>
+                            {
+                                WriteLine(output, line.Content);
+                                Stop();
+                            },
+                        },
+                        cancellation.Token).ConfigureAwait(false);
+                }
+                catch (IOException exception)
+                {
+                    WriteLine(output, exception.Message);
+                }
+                catch (ProcessCanceledException exception)
+                {
+                    WriteLine(output, $"exit code {exception.Result.ExitCode}, {(exception.Result.IsStopIncomplete ? "incomplete" : "complete")}");
+                }
+            }
+
+            break;
         case "run-in-terminal":
             return (await new ProcessRunner().RunInTerminalAsync(new ProcessCommand(Environment.ProcessPath!, rest)).ConfigureAwait(false)).ExitCode;
         case "exit":
@@ -106,7 +275,45 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
+GC.KeepAlive(held);
 return 0;
+
+// The pool starts another thread when it expects that to help, at any time. So set how many it can have, and have them all
+// run at once. None ends before it has had nothing to do for 20 seconds.
+static async Task StartAllPoolThreadsAsync()
+{
+    var count = Math.Max(Environment.ProcessorCount, 4);
+    ThreadPool.GetMinThreads(out _, out var minPorts);
+    ThreadPool.GetMaxThreads(out _, out var maxPorts);
+    if (!ThreadPool.SetMinThreads(count, minPorts) || !ThreadPool.SetMaxThreads(count, maxPorts))
+    {
+        throw new InvalidOperationException("The number of threads could not be set.");
+    }
+
+    using var all = new Barrier(count);
+    await Task.WhenAll(Enumerable.Range(0, count).Select(_ => Task.Run(() => all.SignalAndWait()))).ConfigureAwait(false);
+}
+
+// The programs that this one started and that are still running. Only Linux shows them as files.
+static List<Process> FindStarted() =>
+    [.. LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>()
+        .Where(process => process.IsRunning && process.Parent == Environment.ProcessId)
+        .Select(process => Process.TryGetProcessById(process.Id, out var program) ? program : null).OfType<Process>()];
+
+static void TakeFiles(List<FileStream> files)
+{
+    try
+    {
+        while (true)
+        {
+            files.Add(File.OpenRead("/dev/null"));
+        }
+    }
+    catch (IOException)
+    {
+        // That was the last one.
+    }
+}
 
 // Console would write in the console's code page on Windows.
 static void WriteLine(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text + Environment.NewLine));

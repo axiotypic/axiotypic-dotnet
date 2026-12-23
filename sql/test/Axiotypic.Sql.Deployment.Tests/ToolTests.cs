@@ -45,6 +45,19 @@ public sealed class ToolTests(SqlProjects projects)
         Assert.All(["report", "publish", "upgrade-check", "status"], command => Assert.Contains($"  {command} ", output, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_response_file_stands_for_its_arguments()
+    {
+        using var directory = new TestDirectory();
+        var file = Path.Combine(directory.FullName, "arguments.txt");
+        await File.WriteAllTextAsync(file, "status\n--help\n", TestContext.Current.CancellationToken);
+
+        var (exitCode, output, _) = await RunAsync($"@{file}");
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("--database-name", output, StringComparison.Ordinal);
+    }
+
     [SqlServerFact]
     public async Task A_release_is_reported_published_and_listed()
     {
@@ -69,6 +82,7 @@ public sealed class ToolTests(SqlProjects projects)
         Assert.True(report.ExitCode is 0, report.Output + report.Error);
         Assert.True(publish.ExitCode is 0, publish.Output + publish.Error);
         Assert.Contains($"v1.2.0 of {Deployment.Repository}", status.Output, StringComparison.Ordinal);
+        Assert.Equal((await deployment.StatusAsync()).ToJson() + Environment.NewLine, json.Output);
         using var document = JsonDocument.Parse(json.Output);
         Assert.Equal("v1.2.0", document.RootElement.GetProperty("releases")[0].GetProperty("release").GetString());
         using var verdict = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(published, "verdict.json"), TestContext.Current.CancellationToken));

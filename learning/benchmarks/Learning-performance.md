@@ -1,9 +1,11 @@
 # Dense regression and Gaussian process benchmarks
 
-These are short, single-worker measurements on Windows 11 x64, Intel Core Ultra 9 285H,
-.NET SDK 11.0.101 and .NET 11.0.1. Each case used one launch, three warmup iterations and
-three measurement iterations targeting 200 ms each. These baseline measurements predate the
-vectorized least-squares refinement and batched GP projection. Timing varied between iterations.
+Unless a section says otherwise, these are single-worker measurements from 23 December 2026 on a shared
+virtual machine (four cores of an Intel Xeon at 2.1 GHz, Linux, .NET SDK 11.0.101 and .NET 11.0.1). Each case used
+three launches, each with five warmup iterations and ten measurement iterations targeting 200 ms each. No build or
+test ran at the same time, but the host is shared, and some cases varied a lot between iterations. Compare the
+medians, because a few slow iterations raise some of the means.
+
 Use longer runs on the target hardware before deciding when to parallelize.
 
 ## Standardized ridge
@@ -12,31 +14,31 @@ Use longer runs on the target hardware before deciding when to parallelize.
 contiguous double-precision features per row using Philox seed 42. FitRidge uses the raw features.
 FitPipeline learns the column means and population scales, transforms the matrix and fits ridge.
 Both use penalty 3. Prediction reuses the fitted pipeline and scores the full input batch.
-The scaler uses compensated summation. Ridge scores the intercept and features together
+The scaler uses compensated summation for the means. Ridge scores the intercept and features together
 with a tensor dot product and a single scratch row reused across the batch.
 
-| Method | Training rows | Mean (µs) | StdDev (µs) | Allocated (bytes) |
-| --- | ---: | ---: | ---: | ---: |
-| FitStandardizer | 32 | 1.776 | 0.3511 | 248 |
-| FitRidge | 32 | 40.123 | 0.3528 | 16056 |
-| FitPipeline | 32 | 33.169 | 0.0976 | 18960 |
-| Predict | 32 | 1.533 | 0.0218 | 280 |
-| PredictInto | 32 | 1.615 | 0.2102 | 0 |
-| FitStandardizer | 1024 | 55.496 | 1.5858 | 248 |
-| FitRidge | 1024 | 704.473 | 29.5203 | 175112 |
-| FitPipeline | 1024 | 906.021 | 33.6736 | 241296 |
-| Predict | 1024 | 49.618 | 5.6203 | 8216 |
-| PredictInto | 1024 | 52.446 | 2.3791 | 0 |
+| Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FitStandardizer | 32 | 1.5 | 1.5 | 0.2 | 248 |
+| FitRidge | 32 | 38.9 | 37.6 | 7.8 | 15552 |
+| FitPipeline | 32 | 38.8 | 39.2 | 4.6 | 18456 |
+| Predict | 32 | 3.4 | 3.3 | 0.9 | 280 |
+| PredictInto | 32 | 2.4 | 2.5 | 0.4 | 0 |
+| FitStandardizer | 1024 | 34.6 | 34.7 | 5.4 | 248 |
+| FitRidge | 1024 | 520.3 | 505.4 | 68.0 | 166672 |
+| FitPipeline | 1024 | 678.3 | 659.0 | 109.4 | 232856 |
+| Predict | 1024 | 77.8 | 79.0 | 12.5 | 8216 |
+| PredictInto | 1024 | 79.2 | 74.5 | 19.9 | 0 |
 
-At 1,024 rows, `PredictInto` took about 52 µs and allocated no managed memory
+At 1,024 rows, `PredictInto` took about 75 µs and allocated no managed memory
 after warmup. All eight columns here vary and are distinct, and the intercept is
 unpenalized. The fit writes the observation and penalty rows into the scaled
 QR design. It checks the provisional coefficients and fitted training rows for
-cancellation. These timings are indicative only. Other .NET processes were
-active during part of the run.
+cancellation.
 
-For `n` rows and `p` varying groups, the fit gathers the representative columns
-in a rented buffer of `np` doubles. Computing exact products adds O(np²) work.
+For `n` rows and `p` varying groups, the fit splits the representative columns and
+the targets into significands and exponents. They occupy rented buffers of 10 bytes
+per value. Computing exact products adds O(np²) work.
 A model with unrefined slopes retains O(p²) sums and products for predictions
 that need higher precision. It caches the refined coefficients and releases
 the products once every block is solved exactly. This benchmark does not
@@ -58,14 +60,14 @@ noise variance 0.01. Fitting uses scaled diagonal pivoting. Prediction reuses th
 factor and evaluates 64 queries. PredictInto computes only the mean. PredictLatent
 also solves for the marginal variances.
 
-| Method | Training rows | Mean (µs) | StdDev (µs) | Allocated (bytes) |
-| --- | ---: | ---: | ---: | ---: |
-| Fit | 32 | 16.16 | 0.129 | 17616 |
-| PredictInto | 32 | 25.62 | 0.573 | 0 |
-| PredictLatent | 32 | 105.44 | 3.651 | 1112 |
-| Fit | 256 | 2,784.91 | 21.968 | 1056283 |
-| PredictInto | 256 | 188.17 | 2.328 | 0 |
-| PredictLatent | 256 | 4,495.74 | 264.816 | 1112 |
+| Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fit | 32 | 35.7 | 37.3 | 10.1 | 20392 |
+| PredictInto | 32 | 34.4 | 32.0 | 9.0 | 0 |
+| PredictLatent | 32 | 81.3 | 73.9 | 21.1 | 1112 |
+| Fit | 256 | 2,068.5 | 2,041.0 | 375.1 | 1059061 |
+| PredictInto | 256 | 227.9 | 225.9 | 47.0 | 0 |
+| PredictLatent | 256 | 1,235.0 | 1,154.0 | 402.0 | 1112 |
 
 In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented
 scratch storage. These measurements exclude the first rental. Extreme scales and severe
@@ -114,10 +116,41 @@ the square of the number of rows. One query took 2.8 s at 300 rows for the first
 training covariances. Beyond about 750 rows it evaluates the rest again for each prediction,
 so at 900 rows the second query still took 13 s.
 
+`PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are
+almost independent. The pairs of one query share its corrections. With 100 rows of five uniform random
+features, length scale 0.2 and noise variance 0.01, one joint prediction at 100 queries took about 4 s
+and allocated 2 GiB on another shared machine.
+
+### Covariance matrices
+
+[CovarianceKernelBenchmarks](Axiotypic.Learning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a
+100 × 100 matrix from one feature on an even grid, with length scale 0.2. Over a range of 1 all the
+covariances are ordinary numbers. Over a range of 40 most of the squared exponentials round to zero
+or lose digits near the smallest double. Exact arithmetic would allocate memory and take hundreds of
+milliseconds, so any allocation here shows that a case has started to use it. CrossAndMultiply also
+multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
+pair, to keep the digits that its terms would lose separately.
+
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
+Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement
+iterations.
+
+| Method | Range | Mean (µs) | StdDev (µs) | Allocated (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| SquaredExponential | 1 | 64 | 3.5 | 0 |
+| ConstantPlusSquaredExponential | 1 | 114 | 9.5 | 0 |
+| ConstantPlusLinear | 1 | 67 | 5.3 | 0 |
+| CrossAndMultiply | 1 | 103 | 18.5 | 0 |
+| SquaredExponential | 40 | 76 | 8.4 | 0 |
+| ConstantPlusSquaredExponential | 40 | 230 | 69.8 | 0 |
+| ConstantPlusLinear | 40 | 65 | 2.1 | 0 |
+| CrossAndMultiply | 40 | 160 | 28.0 | 0 |
+
 ## Reproduce
 
-Run from the repository root, changing the filter to `"*GaussianProcessBenchmarks*"` for the GP cases.
+Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*"` or
+`"*CovarianceKernelBenchmarks*"` for the GP cases.
 
 ```shell
-dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 3 --warmupCount 3 --launchCount 1 --iterationTime 200
+dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 10 --warmupCount 5 --launchCount 3 --iterationTime 200
 ```

@@ -4,6 +4,7 @@
 namespace Axiotypic.Bayesian.FSharp
 
 open System
+open System.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
@@ -67,6 +68,12 @@ module ModelProgram =
     val deterministic: name: string -> value: Expr -> Step<Expr>
     /// Register a Gaussian likelihood for a snapshot of an array.
     val observeValues: name: string -> likelihood: Normal -> observed: float array -> Step<unit>
+
+    /// Register a Gaussian likelihood for a snapshot of an array of any number type.
+    /// The values become floats, which can round, for example a large int64 or a decimal.
+    val observeNumeric:
+        name: string -> likelihood: Normal -> observed: 'T array -> Step<unit>
+            when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> INumberBase<'T>
 
     /// Register a beta-binomial likelihood for counts of successes and trials.
     val observeBetaBinomial: name: string -> likelihood: BetaBinomial -> counts: BinomialResponse -> Step<unit>

@@ -6,8 +6,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning.GaussianProcesses;
 
-internal readonly record struct GaussianProcessCondition(double RefinementThreshold, double MinimumCrossMagnitude)
+// The scales are the square roots of the smallest and largest training variances.
+internal readonly record struct GaussianProcessCondition(double RefinementThreshold, double MinimumCrossMagnitude,
+    double SmallestScale, double LargestScale)
 {
+    // Bounds a projection by its covariances: ‖L⁻¹b‖ ≤ ProjectionGain × max(|bᵢ| / √Aᵢᵢ).
+    internal double ProjectionGain { get; private init; }
+
     // At this scale, errors in the training covariance can cost half the significand.
     private static readonly double RefinementLimit = Math.ScaleB(1, -26);
 
@@ -20,24 +25,29 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
     private const int MinimumProjectionPower = -1022 + 24 + 80;
     internal static readonly double MinimumProjectionMagnitude = Math.ScaleB(1, MinimumProjectionPower);
 
-    // A small pivot amplifies errors in the rounded Gram matrix. Widen the
-    // usual half-significand cancellation test by the inverse pivot fraction.
-    // Compare each pivot to its own original variance, in permutation order.
+    // Rounding the training covariance changes the explained variance of a query by a relative error
+    // of about 2^-52 / λ_min(C), where C is the correlation matrix. Widen the usual half-significand
+    // cancellation test by 1 / λ_min(C). No pivot is a smaller fraction of its variance than λ_min(C),
+    // so the smallest fraction gives a first estimate. Compare each pivot to its own original variance,
+    // in permutation order.
     private static GaussianProcessCondition FromPivots(ReadOnlySpan<double> matrix, CholeskyFactorization factor,
         ReadOnlySpan<int> permutation)
     {
         var smallest = 1.0;
+        var smallestScale = double.PositiveInfinity;
         var largestScale = 0.0;
         for (var i = 0; i < factor.Order; i++)
         {
             var pivot = factor.GetLDiagonal(i);
             if (pivot < Math.ScaleB(1, -511)) // Subnormal squared pivot.
             {
-                return new GaussianProcessCondition(1, double.PositiveInfinity);
+                // No scale bounds the effect of a lost covariance.
+                return new GaussianProcessCondition(1, double.PositiveInfinity, 0, double.PositiveInfinity);
             }
 
             var row = permutation[i];
             var scale = Math.Sqrt(matrix[row * factor.Order + row]);
+            smallestScale = Math.Min(smallestScale, scale);
             largestScale = Math.Max(largestScale, scale);
             var fraction = pivot / scale;
             smallest = Math.Min(smallest, fraction * fraction);
@@ -47,7 +57,8 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         // cross entry can therefore amplify it by another 2^511. The full
         // projection norm is at least max|bᵢ| / largestScale.
         var minimumCrossMagnitude = Math.ScaleB(largestScale, MinimumProjectionPower + 511);
-        return new GaussianProcessCondition(Math.Min(1, RefinementLimit / smallest), minimumCrossMagnitude);
+        return new GaussianProcessCondition(Math.Min(1, RefinementLimit / smallest), minimumCrossMagnitude,
+            smallestScale, largestScale);
     }
 
     // A positive final pivot can overstate the smallest eigenvalue by orders of magnitude.
@@ -59,9 +70,6 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
     {
         var condition = FromPivots(matrix, factor, permutation);
         var n = factor.Order;
-        // First try to certify both numerical rank and accuracy with a single
-        // shift. If the pivots already require refinement, only rank matters.
-        var shift = condition.RequiresRefinement ? tolerance : Math.Max(tolerance, RefinementLimit);
         var largestVariance = 0.0;
         for (var i = 0; i < n; i++)
         {
@@ -71,11 +79,22 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         }
 
         // For a positive semidefinite kernel the smallest normalized noise variance
-        // bounds the eigenvalues from below. Allow another tolerance for round-off.
+        // bounds the eigenvalues from below. The pivots are close enough if they
+        // come within a factor of two of that bound.
         var noiseBound = noiseVariance / largestVariance;
+        if (!condition.RequiresRefinement && RefinementLimit > 2 * condition.RefinementThreshold * noiseBound)
+        {
+            var threshold = RefinementLimit * EstimateInverseNorm(matrix, factor, permutation);
+            condition = condition with { RefinementThreshold = Math.Clamp(threshold, condition.RefinementThreshold, 1) };
+        }
+
+        // First try to certify both numerical rank and accuracy with a single
+        // shift. If the estimate already requires refinement, only rank matters.
+        // Allow another tolerance for round-off.
+        var shift = condition.RequiresRefinement ? tolerance : Math.Max(tolerance, RefinementLimit);
         if (noiseBound > 2 * shift)
         {
-            return condition;
+            return condition with { ProjectionGain = Gain(n, noiseBound) };
         }
 
         // Keep the correlations in the upper triangle. Both shifted tests can
@@ -96,7 +115,7 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         var offDiagonalBound = (n - 1) * largestCorrelation;
         if (ExceedsShift(matrix, n, offDiagonalBound, shift, cancellationToken))
         {
-            return condition;
+            return condition with { ProjectionGain = Gain(n, shift) };
         }
 
         // Collective near-dependence can leave every individual pivot large.
@@ -104,10 +123,52 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         if (shift > tolerance && (noiseBound > 2 * tolerance
             || ExceedsShift(matrix, n, offDiagonalBound, tolerance, cancellationToken)))
         {
-            return condition with { RefinementThreshold = 1 };
+            return condition with { RefinementThreshold = 1, ProjectionGain = Gain(n, tolerance) };
         }
 
         throw new NumericsArgumentException("The smallest correlation eigenvalue must exceed the tolerance.");
+    }
+
+    // With D = diag(A) and the correlation matrix C, ‖L⁻¹b‖² = (D^-½ b)ᵀ C⁻¹ (D^-½ b). That is at most
+    // n × max(bᵢ² / Aᵢᵢ) divided by the smallest eigenvalue of C. Halve the eigenvalue for the rounding
+    // errors in A and in the test that bounds it.
+    private static double Gain(int n, double smallestEigenvalue) => Math.Sqrt(2 * n / smallestEigenvalue);
+
+    // Estimates 1 / λ_min(C) by inverse iteration, given the square roots of the variances on the diagonal of the
+    // matrix. Each growth factor of the vector is a lower bound, and they never decrease. If v is the unit eigenvector
+    // for λ_min(C) and x the unit start, the last of k factors is at least |vᵀx|^(1/k) / λ_min(C). A random start makes
+    // vᵀx about 1/√n, so four solves give a good part of the true value.
+    private static double EstimateInverseNorm(ReadOnlySpan<double> matrix, CholeskyFactorization factor,
+        ReadOnlySpan<int> permutation)
+    {
+        var n = factor.Order;
+        var random = new Philox(seed: 1);
+        var vector = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            vector[i] = random.NextDouble() - 0.5;
+        }
+
+        var growth = 0.0;
+        for (var step = 0; step < 4; step++)
+        {
+            // With A = D C D for the diagonal D of square roots, C⁻¹ x = D A⁻¹ D x.
+            var norm = DenseMatrix.Norm(vector);
+            for (var i = 0; i < n; i++)
+            {
+                vector[i] = vector[i] / norm * matrix[permutation[i] * (n + 1)];
+            }
+
+            factor.Solve(vector, vector);
+            for (var i = 0; i < n; i++)
+            {
+                vector[i] *= matrix[permutation[i] * (n + 1)];
+            }
+
+            growth = DenseMatrix.Norm(vector);
+        }
+
+        return growth;
     }
 
     private static bool ExceedsShift(Span<double> matrix, int n, double offDiagonalBound, double shift,

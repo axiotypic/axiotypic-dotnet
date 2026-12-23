@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -85,6 +86,93 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal(["order-1"], recorder.Ids);
     }
 
+    [Theory]
+    [InlineData("cancellation")]
+    [InlineData("another exception")]
+    [InlineData("nothing")]
+    public async Task DoesNotReportABatchThatAShutdownStopsAsAnError(string throws)
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var logs = new RecordingLoggerProvider();
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddSingleton<ILoggerProvider>(logs));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = async (_, cancellationToken) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (throws is not "cancellation")
+            {
+                if (throws is "another exception")
+                {
+                    throw new IOException("Operation cancelled by user.");
+                }
+            }
+        };
+
+        var recorder = await RunUntilAsync(host, r => r.Items.Count == 1);
+
+        _ = Assert.Single(recorder.Items);
+        Assert.Equal(0, metrics.BatchesFailed);
+        Assert.Null(Lease()["ContinuationToken"]);
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level >= LogLevel.Warning);
+        _ = Assert.Single(logs.Entries, entry => entry.Message.Contains("stopped partway", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DoesNotReportALeaseThatAnotherInstanceTakesAsAnError()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using var logs = new RecordingLoggerProvider();
+        using var host = TestHost.Create(
+            _client, configureServices: services => services.AddSingleton<ILoggerProvider>(logs));
+
+        // The SDK finds out when it stores the position after the batch.
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) =>
+        {
+            var lease = Lease();
+            lease["Owner"] = "another-instance";
+            _gateway.Write("leases", lease.ToJsonString());
+            return Task.CompletedTask;
+        };
+
+        _ = await RunUntilAsync(
+            host, _ => logs.Entries.Any(entry => entry.Message.Contains("lease 0", StringComparison.Ordinal)));
+
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level >= LogLevel.Warning);
+        _ = Assert.Single(logs.Entries, entry => entry.Message.Contains("lost lease 0", StringComparison.Ordinal));
+        Assert.Equal("another-instance", LeaseOwner());
+    }
+
+    [Fact]
+    public async Task ReportsATimeoutThatLooksLikeACancellationAsAnError()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var logs = new RecordingLoggerProvider();
+
+        // HttpClient reports a timeout like this.
+        var store = new FakeQuarantineStore { Throws = new TaskCanceledException("The request timed out.") };
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddSingleton<ILoggerProvider>(logs)
+            .AddKeyedSingleton<IChangeFeedQuarantineStore>(TestHost.ProcessorName, store));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle =
+            (_, _) => throw ChangeFeedItemException.Permanent("Unknown type.");
+
+        _ = await RunUntilAsync(host, _ => logs.Entries.Any(ReportsAnError));
+
+        Assert.Equal(1, metrics.BatchesFailed);
+        Assert.Same(store.Throws, Assert.Single(logs.Entries, ReportsAnError).Exception!.InnerException);
+    }
+
     [Fact]
     public async Task StoresAQuarantineRecordAndContinues()
     {
@@ -146,10 +234,60 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             ? WithPosition(InMemoryCosmosGateway.Respond(HttpStatusCode.OK, json), "\"5\"")
             : null;
 
-        using var host = TestHost.Create(_client);
-        var recorder = await RunUntilAsync(host, _ => FeedReads() > 0);
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(
+            _client, configureServices: services => services.AddSingleton<IChangeFeedMetrics>(metrics));
+
+        var recorder = await RunUntilAsync(host, _ => metrics.BatchesFailed > 0);
 
         Assert.Empty(recorder.Items);
+        Assert.Null(Lease()["ContinuationToken"]);
+    }
+
+    [Fact]
+    public async Task CountsABatchAsFailedWhenItsProcessorCannotBeCreated()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddKeyedScoped<IChangeFeedItemProcessor>(
+                TestHost.ProcessorName, (_, _) => throw new InvalidOperationException("A dependency is missing.")));
+
+        _ = await RunUntilAsync(host, _ => metrics.BatchesFailed > 0);
+
+        Assert.Equal(1, metrics.BatchesFailed);
+        Assert.Null(Lease()["ContinuationToken"]);
+    }
+
+    [Fact]
+    public async Task CountsABatchAsFailedOnce()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(
+            _client, configureServices: services => services.AddSingleton<IChangeFeedMetrics>(metrics));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) => throw new TimeoutException();
+
+        // The SDK gives the lease up once it has dealt with the failure.
+        _ = await RunUntilAsync(host, r => r.Items.Count == 2 && LeaseOwner() is null);
+
+        Assert.Equal(1, metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public async Task CountsABatchAsFailedWhenItsServicesCannotBeDisposed()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        var metrics = new RecordingChangeFeedMetrics();
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedMetrics>(metrics)
+            .AddKeyedScoped<IChangeFeedItemProcessor, CannotBeDisposed>(TestHost.ProcessorName));
+
+        _ = await RunUntilAsync(host, _ => metrics.BatchesFailed > 0);
+
+        Assert.Equal(1, metrics.BatchesFailed);
         Assert.Null(Lease()["ContinuationToken"]);
     }
 
@@ -164,8 +302,9 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal("north/worker-1", owner);
         Assert.StartsWith("orders-searchcosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
 
-        // Stopping gives the lease up, so that another instance can take it at once.
-        Assert.Null(LeaseOwner());
+        // Stopping gives the lease up, so that another instance can take it without waiting for it to expire. The SDK
+        // does not always wait for the release when it stops.
+        await TestHost.WaitUntilAsync(() => Lease()["Owner"] is null);
     }
 
     [Fact]
@@ -220,6 +359,28 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         });
 
         Assert.Equal(["after"], recorder.Ids);
+    }
+
+    [Fact]
+    public async Task StartsFromTheBeginning()
+    {
+        _gateway.Write("orders", """{ "id": "before", "partition": "customer-1", "_ts": 1700000000 }""");
+
+        using var host = TestHost.Create(_client, options => options.StartFromBeginning = true);
+
+        Assert.Equal(["before"], (await RunUntilAsync(host, r => !r.Items.IsEmpty)).Ids);
+    }
+
+    [Fact]
+    public async Task ReadsAnIdleFeedAtThePollInterval()
+    {
+        using var host = TestHost.Create(_client, options => options.PollInterval = TimeSpan.FromMilliseconds(20));
+        var started = TimeProvider.System.GetTimestamp();
+
+        _ = await RunUntilAsync(host, _ => FeedReads() > 6);
+
+        // The SDK's default is five seconds, which would make this at least 30.
+        Assert.InRange(TimeProvider.System.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(25));
     }
 
     [Fact]
@@ -338,6 +499,22 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
     }
 
     [Fact]
+    public async Task UsesTheClassifierRegisteredForEveryProcessor()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IChangeFeedFailureClassifier, EverythingIsPermanent>());
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle = (_, _) => throw new TimeoutException();
+
+        var recorder = await RunUntilAsync(host, r => _gateway.Read("quarantine").Count == 1 || r.Items.Count > 1);
+
+        _ = Assert.Single(recorder.Items);
+        _ = Assert.Single(_gateway.Read("quarantine"));
+    }
+
+    [Fact]
     public async Task UsesTheKeyedClient()
     {
         _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
@@ -373,6 +550,21 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
     }
 
     [Fact]
+    public void RefusesTwoProcessorsWithTheSameName()
+    {
+        var services = new ServiceCollection()
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("orders-search", _ => { })
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("orders-mail", _ => { });
+
+        var exception = Assert.Throws<ArgumentException>(
+            () => services.AddCosmosChangeFeedProcessor<ScriptedItemProcessor>("orders-search", _ => { }));
+
+        Assert.Equal("processorName", exception.ParamName);
+        Assert.Contains("'orders-search'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(2, services.Count(service => service.ServiceType == typeof(IHostedService)));
+    }
+
+    [Fact]
     public void KeepsTheProcessorNameItWasRegisteredWith()
     {
         using var host = TestHost.Create(_client, options => options.ProcessorName = "something else");
@@ -398,6 +590,11 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         await host.StopAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         return recorder;
+    }
+
+    private static bool ReportsAnError(LogEntry entry)
+    {
+        return entry.Level is LogLevel.Error && entry.Message.Contains("reported an error", StringComparison.Ordinal);
     }
 
     private static bool IsFeedRead(HttpRequestMessage request)
@@ -428,6 +625,19 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             .Where(document => document.ContainsKey("LeaseToken"))
             .Select(document => (string?)document["Owner"])
             .SingleOrDefault();
+    }
+
+    private sealed class CannotBeDisposed : IChangeFeedItemProcessor, IAsyncDisposable
+    {
+        public ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            return ValueTask.FromException(new InvalidOperationException("The transaction cannot be ended."));
+        }
     }
 
     private sealed class EverythingIsPermanent : IChangeFeedFailureClassifier

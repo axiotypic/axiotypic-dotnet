@@ -30,7 +30,10 @@ public abstract record Outcome : IHasNotifications
     /// <summary>Indicates whether the operation succeeded.</summary>
     public abstract bool IsSuccess { get; }
 
-    /// <summary>Gets an ordered snapshot. Successful cases can carry warnings and information.</summary>
+    /// <summary>Gets an ordered snapshot. A successful case can hold warnings but not errors.</summary>
+    /// <exception cref="ArgumentNullException">The list is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The list is a default array or holds <see langword="null"/>, or a
+    /// successful case is given an error.</exception>
     public IReadOnlyList<Notification> Notifications
     {
         get;
@@ -51,9 +54,10 @@ public abstract record Outcome : IHasNotifications
                 }
             }
 
-            field = snapshot;
+            // Converting an immutable array to the interface allocates, and an empty list of the interface does not.
+            field = snapshot.IsEmpty ? (IReadOnlyList<Notification>)[] : snapshot;
         }
-    } = ImmutableArray<Notification>.Empty;
+    } = [];
 
     /// <summary>
     /// Determines whether two outcomes are the same case, with the same identifier and equal notifications in the

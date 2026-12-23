@@ -11,7 +11,9 @@ public static class ReadOnlySeriesExtensions
     /// </summary>
     /// <param name="series">The series.</param>
     /// <typeparam name="T">The element type.</typeparam>
-    /// <exception cref="InvalidDataException">The <paramref name="series"/> does not have elements of type <typeparamref name="T"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidDataException">The elements of <paramref name="series"/> are not of type
+    /// <typeparamref name="T"/>.</exception>
     public static ReadOnlySeries<T> CastToSeriesWithElementType<T>(this ReadOnlySeries series)
         where T : IEquatable<T>
     {

@@ -37,15 +37,51 @@ internal ref struct ConlluWriter(Span<char> destination)
     }
 
     // CoNLL-U has one form in every culture.
-    public bool TryWrite<T>(T value)
+    public bool TryWrite<T>(T value, ReadOnlySpan<char> format = default)
         where T : ISpanFormattable
     {
-        if (!value.TryFormat(_destination[Length..], out var charsWritten, default, CultureInfo.InvariantCulture))
+        if (!value.TryFormat(_destination[Length..], out var charsWritten, format, CultureInfo.InvariantCulture))
         {
             return false;
         }
 
         Length += charsWritten;
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the items with <paramref name="separator"/> between them.
+    /// </summary>
+    public bool TryWriteItems<T>(IReadOnlyList<T> items, char separator, ReadOnlySpan<char> format = default)
+        where T : ISpanFormattable
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if ((i > 0 && !TryWrite(separator)) || !TryWrite(items[i], format))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc cref="TryWriteItems{T}(IReadOnlyList{T}, char, ReadOnlySpan{char})"/>
+    public bool TryWriteItems<T>(IEnumerable<T> items, char separator, ReadOnlySpan<char> format = default)
+        where T : ISpanFormattable
+    {
+        var isFirst = true;
+
+        foreach (var item in items)
+        {
+            if ((!isFirst && !TryWrite(separator)) || !TryWrite(item, format))
+            {
+                return false;
+            }
+
+            isFirst = false;
+        }
+
         return true;
     }
 
@@ -58,15 +94,12 @@ internal ref struct ConlluWriter(Span<char> destination)
         return value is { } present ? TryWrite(present) : TryWrite('_');
     }
 
-    /// <inheritdoc cref="TryWriteField{T}(T?)"/>
-    public bool TryWriteField(ReadOnlyWordFeatureValueCollection features)
+    /// <summary>
+    /// Writes the items with <c>|</c> between them, or <c>_</c> if there are none.
+    /// </summary>
+    public bool TryWriteField<T>(IReadOnlyCollection<T> items)
+        where T : ISpanFormattable
     {
-        return features.Count > 0 ? TryWrite(features) : TryWrite('_');
-    }
-
-    /// <inheritdoc cref="TryWriteField{T}(T?)"/>
-    public bool TryWriteField(ReadOnlyAttributeValueCollection attributes)
-    {
-        return attributes.Count > 0 ? TryWrite(attributes) : TryWrite('_');
+        return items.Count > 0 ? TryWriteItems(items, '|') : TryWrite('_');
     }
 }

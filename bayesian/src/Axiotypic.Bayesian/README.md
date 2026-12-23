@@ -39,6 +39,39 @@ declaration order. Inspect `target.Parameters` for each block's offset, length, 
 and whether the position is on the log scale. A compiled model captures the graph as it stands.
 Adding another factor later leaves earlier compilations unchanged.
 
+## Pass other number types
+
+Observations, constants, and the inputs and query points of a Gaussian process can have any number type that implements
+`INumberBase<T>`, such as `int`, `float` or `decimal`. The library converts each value to `double` once and then
+calculates as before. Every result is a `double`.
+
+```csharp
+using Axiotypic.Bayesian;
+
+int[] days = [0, 1, 2, 3];
+float[] change = [1f, 0.2f, -0.7f, -0.4f];
+
+var model = new Model();
+var mean = model.Parameter("mean", new Normal(0, 1));
+model.Observe("change", new Normal(mean, 1), change);
+model.ObserveGaussianProcess("trend", days, change, lengthScale: 1, variance: 1, noiseVariance: 0.1);
+```
+
+The conversion can round. A `double` has 53 bits of precision, so a `long` beyond 2⁵³ or a `decimal` such as `0.1m` can
+change slightly. A value that is missing, not finite or out of range for a `double` raises `ArgumentException` with the
+name of the argument. The failed call adds nothing to the model.
+
+These calls accept other types:
+
+- `Observe` with a `Normal` likelihood on `Model`, `ModelScope` and `UpdateModel`
+- `Expr.Constant` with a vector
+- `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
+- `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
+
+In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another
+type in a span, as in `model.Observe("change", likelihood, ReadOnlySpan change)`. An array of floats needs no span. F#
+calls `GaussianProcessExtensions.Condition` for other types, because it cannot see a static extension member from C#.
+
 ## Compile logistic regression
 
 ```csharp
