@@ -6,9 +6,7 @@ using System.Collections;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// A row-wise view over a <see cref="DataFrame"/>. Constructed via
-/// <see cref="DataFrame.Rows"/>; iterating yields <see cref="DataFrameRow"/>
-/// instances zero-allocation via the public struct enumerator.
+/// The rows of a <see cref="DataFrame"/>, from <see cref="DataFrame.Rows"/>.
 /// </summary>
 public readonly record struct DataFrameRowCollection : IReadOnlyList<DataFrameRow>
 {
@@ -52,7 +50,7 @@ public readonly record struct DataFrameRowCollection : IReadOnlyList<DataFrameRo
         return GetEnumerator();
     }
 
-    /// <summary>Zero-allocation struct enumerator over the rows of a frame.</summary>
+    /// <summary>A struct enumerator over the rows of a frame.</summary>
     public struct Enumerator : IEnumerator<DataFrameRow>
     {
         private readonly DataFrameRowCollection _rows;

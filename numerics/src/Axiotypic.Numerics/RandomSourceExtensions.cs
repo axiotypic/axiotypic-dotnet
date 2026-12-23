@@ -38,6 +38,7 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is zero.</exception>
     public static uint NextUInt32(this IRandomSource rng, uint maxExclusive)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -63,6 +64,7 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is zero.</exception>
     public static ulong NextUInt64(this IRandomSource rng, ulong maxExclusive)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -91,9 +93,11 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is not positive.</exception>
     public static int NextInt32(this IRandomSource rng, int maxExclusive) => rng.NextInt32(0, maxExclusive);
 
     /// <summary>Returns a uniform integer in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is not above <paramref name="minInclusive"/>.</exception>
     public static int NextInt32(this IRandomSource rng, int minInclusive, int maxExclusive)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxExclusive, minInclusive);
@@ -102,9 +106,11 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is not positive.</exception>
     public static long NextInt64(this IRandomSource rng, long maxExclusive) => rng.NextInt64(0, maxExclusive);
 
     /// <summary>Returns a uniform integer in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is not above <paramref name="minInclusive"/>.</exception>
     public static long NextInt64(this IRandomSource rng, long minInclusive, long maxExclusive)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxExclusive, minInclusive);

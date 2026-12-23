@@ -48,7 +48,7 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
         return GetEnumerator();
     }
 
-    /// <summary>Zero-allocation struct enumerator over a row's cells.</summary>
+    /// <summary>A struct enumerator over a row's cells.</summary>
     public struct Enumerator : IEnumerator<SeriesValue>
     {
         private readonly ReadOnlyDataFrameRow _row;

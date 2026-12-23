@@ -105,8 +105,8 @@ public static partial class Bootstrap
 
     /// <summary>Computes an interval from existing replicates without modifying their order.</summary>
     /// <remarks>
-    /// Supply one delete-one estimate per original observation for BCa. A nonfinite bootstrap
-    /// estimate invalidates both limits and the standard error. A failed jackknife invalidates BCa limits.
+    /// Supply one delete-one estimate per original observation for BCa. A nonfinite estimate or replicate
+    /// gives NaN limits and standard error. A nonfinite delete-one estimate gives NaN BCa limits.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">BCa requires at least two delete-one estimates in <paramref name="jackknife"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">

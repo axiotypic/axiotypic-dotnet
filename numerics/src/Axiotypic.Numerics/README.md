@@ -390,7 +390,7 @@ double[] means = Bootstrap.Mean(sample, iterations: 10_000, rng: rng);
 
 `Bootstrap.Mean` returns one mean per replicate. It draws the original sample size with
 replacement. A replicate containing a missing value produces NaN and still consumes all
-its draws. You can supply a numeric span or a series.
+its draws. You can supply a numeric span, a rank-one tensor or a series.
 
 For parallel simulations, assign a stable child index to each replicate. Workers can then
 run in any order. Each generator is mutable and should be used by one caller at a time.
@@ -439,6 +439,7 @@ Distribution sampling applies `Quantile` to uniform draws, redrawing zero to avo
 lower endpoint. Scalar, array and span calls consume the same sequence. NumPy's specialized
 distribution samplers can consume different draws. To compare in Python, apply SciPy's
 `ppf` to the same uniforms. Floating-point quantiles can differ slightly across platforms.
+`NextBinomial` uses a different method from NumPy, so its draws differ too.
 
 ## Bootstrap, jackknife and permutation tests
 
@@ -464,7 +465,7 @@ jackknife adjustment. Use `AlternativeHypothesis.Greater` for a lower bound and
 
 With precomputed estimates, use `Bootstrap.ConfidenceIntervalFromReplicates(estimate, replicates)`.
 It keeps the input order intact and applies the same interval rules. For BCa also pass
-`jackknife` with one estimate per omitted observation. A nonfinite bootstrap replicate makes
+`jackknife` with one estimate per omitted observation. A nonfinite estimate or replicate makes
 the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
 
 ```csharp

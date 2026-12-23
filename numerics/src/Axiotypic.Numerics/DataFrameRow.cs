@@ -10,6 +10,10 @@ namespace Axiotypic.Numerics;
 /// a type-erased <see cref="SeriesValue"/>. Constructed via
 /// <see cref="DataFrame.Rows"/>; the row keeps a reference to the parent frame.
 /// </summary>
+/// <remarks>
+/// The view shows later changes to the frame. Reading a cell throws <see cref="IndexOutOfRangeException"/> if
+/// shorter columns have replaced the ones that held the row.
+/// </remarks>
 public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
 {
     private readonly DataFrame _df;
@@ -48,7 +52,7 @@ public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
         return GetEnumerator();
     }
 
-    /// <summary>Zero-allocation struct enumerator over a row's cells.</summary>
+    /// <summary>A struct enumerator over a row's cells.</summary>
     public struct Enumerator : IEnumerator<SeriesValue>
     {
         private readonly DataFrameRow _row;
