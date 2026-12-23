@@ -149,11 +149,13 @@ link each API page back to its method. One list then maintains both directions.
 
 Generate the reference from Release assemblies and their XML files. This avoids a second compilation inside docfx and
 is the approach docfx [recommends for F# projects](https://github.com/dotnet/docfx/blob/main/docs/docs/dotnet-api-docs.md).
-Pin docfx in `dotnet-tools.json` and treat its warnings as errors.
+Pin docfx in `dotnet-tools.json` and treat its warnings as errors. docfx exits with code 0 after a broken reference, so
+the build script must search its output.
 
 | Limit in docfx | Effect here | Response |
 | --- | --- | --- |
 | [F# appears in C# syntax](https://github.com/dotnet/docfx/issues/8375) | Four F# libraries, including the `bayes` computation expression | Document F# use in the guides |
+| F# units of measure are lost. The XML file counts a unit as a type parameter and the compiled method does not, so docfx also drops the text without a warning | Functions in Numerics.FSharp and Values.FSharp | Correct the IDs in the XML file before docfx reads it, and fail if any text is still lost |
 | [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Modeling/SeriesFormula.cs) | Document the operators in the Modeling guide |
 | [Unions have no special display](https://github.com/dotnet/docfx/pull/11224) | Outcome types that callers declare | Explain the pattern in the Outcomes guide |
 

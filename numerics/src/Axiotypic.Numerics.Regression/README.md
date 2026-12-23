@@ -1,8 +1,9 @@
 # Axiotypic.Numerics.Regression
 
 Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
-[specification](../Axiotypic.Modeling/README.md), [QR solver](../../Least-squares.md)
-and [SVD](../../Linear-algebra.md).
+[specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md),
+[QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
+and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
 Releases after 0.20.0 include this package.
 
@@ -26,7 +27,7 @@ For varying intercepts or slopes, see [mixed-effects models](#fit-a-mixed-effect
 ## Fit a Gaussian model
 
 The builder, series formula and named frame formula all return a `RegressionSpec`.
-The same specification can be used in the [Bayesian graph](../../../bayesian/src/Axiotypic.Bayesian/README.md).
+The same specification can be used in the [Bayesian graph](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md).
 
 ```csharp
 using Axiotypic.Modeling;
@@ -138,11 +139,11 @@ gives the observed proportion less that probability. Multiply predictions by fre
 for expected counts. The estimated probability for B at 12 is 0.7. Use the two predicted
 probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
 
-The [solver](CountSolver.cs) uses iteratively reweighted least squares. It scales columns by
-their maximum absolute entries, factors the design by SVD and iterates on coefficients of the
-orthonormal left factor. This preserves precision when predictors have large origins, such as
-calendar years, or are strongly correlated. The start is a projection of finite empirical logits
-after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
+The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs)
+uses iteratively reweighted least squares. It scales columns by their maximum absolute entries, factors
+the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
+predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
+finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
 for a change in coefficients and halves the step if deviance increases. The default relative rank
 threshold is the larger matrix dimension times machine epsilon. A singular original design fails
 before iteration. Loss of numerical rank during iteration prevents inference.
@@ -167,9 +168,10 @@ log binomial coefficients, so expanding counts to binary observations changes it
 
 ### Check against R
 
-The [C# tests](../../test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs) and
-[F# consumer](../../../docs/logistic-regression.fsx) run without R. Reproduce the reference numbers
-with [R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html).
+The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs)
+and [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/logistic-regression.fsx)
+run without R. Reproduce the reference numbers with
+[R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html).
 
 ```r
 age <- rep(c(-2, 0, 2), 3)
@@ -222,7 +224,7 @@ rank difference. For 3/10 and 7/10 successes, the binomial score test gives 3.2,
 uncorrected Pearson statistic. The Poisson example gives score 3.57855 and likelihood
 ratio 3.74234 on one degree of freedom. The two-sided Wald p-value is 0.06422.
 
-Reproduce the [reference checks](../../test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
+Reproduce the [reference checks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
 with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and
 [analysis of deviance](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.glm.html).
 
@@ -305,8 +307,8 @@ The original centers, scales, category levels and coding stay fixed, so the cont
 same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
 
 The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
-[Numerics](../Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests). The basic
-interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
+[Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests).
+The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
 have undefined limits if the acceleration cannot be estimated.
 
 The earlier eight-row Poisson example illustrates a limitation. With the same seed and 1,999
@@ -416,8 +418,9 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
-Use the [F# example](../../../docs/gaussian-regression.fsx)
-or [C# tests](../../test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs) for executable checks.
+Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
+or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
+for executable checks.
 
 ## Save and load a fit
 
@@ -476,7 +479,7 @@ The [saved fit tests](../../test/Axiotypic.Numerics.Regression.Tests/SavedFitTes
 
 ## Fit a mixed-effects model
 
-Pass a [varying specification](../../../docs/hierarchical-formulas.md) to
+Pass a [varying specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md) to
 `GeneralizedLinearMixedModel.Fit`. Each block describes a local design, a group lookup and
 a diagonal or unstructured covariance. Blocks can be crossed. For nested groups, use a key
 that identifies each nested group uniquely. This example fits a random intercept.
@@ -599,7 +602,7 @@ and unstructured blocks and crossed groups. See
 [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
 [Halekoh and Højsgaard (2014)](https://doi.org/10.18637/jss.v059.i09).
 
-The [reference script](../../test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
+The [reference script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
 checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.i13) and
 [pbkrtest](https://hojsgaard.github.io/pbkrtest/reference/kr-modcomp.html).
 
@@ -658,9 +661,9 @@ accounts for changes in the mode. This approximation can be inaccurate with few 
 per group, especially for binary data.
 
 The solver factors the population design as `X = QR`, works with the
-[orthonormal columns](PopulationColumns.cs) of `Q` and transforms the estimates and their
-covariance back. This preserves precision when predictors lie far from zero, such as a calendar
-year and its square, or are strongly correlated.
+[orthonormal columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/PopulationColumns.cs)
+of `Q` and transforms the estimates and their covariance back. This preserves precision when
+predictors lie far from zero, such as a calendar year and its square, or are strongly correlated.
 
 Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column,
 the optimizer multiplies the corresponding row of the covariance factor by the column's
@@ -681,7 +684,8 @@ solver applies the same check there and searches again in smaller units if the p
 
 Rounding error in the likelihood can hide its last improvements and stop the line search. The
 solver then continues from the same point and
-[takes the change in value from the gradient](../../Optimization.md#l-bfgs), which is more accurate.
+[takes the change in value from the gradient](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#l-bfgs),
+which is more accurate.
 
 ### Sparse mixed-model factorization
 
@@ -702,10 +706,10 @@ refits use each original fit's strategy.
 Both strategies factor the system of the group coordinates alone and then project the population
 columns off the group effects. The sparse path orders group coordinates by minimum degree, breaking
 ties by fitted coordinate. It reuses the symbolic pattern throughout optimization.
-The [selected inverse](SparseMixedSystem.cs) supplies the entries needed for each active row's
-gradient and leverage. Storage follows the nonzeros in the factor, including fill introduced
-by elimination. A single random intercept with a fixed population width uses linear storage
-in the number of groups. Densely crossed designs can still require quadratic storage.
+The [selected inverse](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/SparseMixedSystem.cs)
+supplies the entries needed for each active row's gradient and leverage. Storage follows the nonzeros
+in the factor, including fill introduced by elimination. A single random intercept with a fixed
+population width uses linear storage in the number of groups. Densely crossed designs can still require quadratic storage.
 The optional Kenward-Roger adjustment separately forms dense group projections.
 
 Extremely large or small values can still overflow or underflow
@@ -732,8 +736,9 @@ with 60 crossed with 16 groups converged at a ratio of 100,000. More than half r
 - `IsSingular` flags a factor diagonal whose product with the largest absolute local
   predictor value is below `1e-4`, relative to residual scale for Gaussian models.
   Zero variance is a valid boundary estimate.
-- The [tests](../../test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs) include closed-form
-  balanced designs and independent [R fixtures](../../test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
+- The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+  include closed-form balanced designs and independent
+  [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
   from [lmer](https://lme4.github.io/lme4/reference/lmer.html) and
   [glmer](https://lme4.github.io/lme4/reference/glmer.html) with one quadrature point.
   Running the .NET tests requires no R installation.

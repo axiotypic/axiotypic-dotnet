@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using Axiotypic.CommandLine;
 
 namespace Axiotypic.Sql.Deployment.Tool;
 
@@ -9,13 +10,27 @@ namespace Axiotypic.Sql.Deployment.Tool;
 /// Writes a verdict for a person to read. The exit code is the verdict's even when nobody reads it: a pipeline must not
 /// take a publish that landed for one that failed because its log was closed.
 /// </summary>
+/// <remarks>
+/// Messages quote the names of objects, which can hold line breaks and other control characters. No name can add a line that
+/// looks like one of the summary's.
+/// </remarks>
 internal static class Summary
 {
+    private static readonly ResultWriter<DeploymentVerdict> s_verdict = new() { Text = WriteVerdict };
+    private static readonly ResultWriter<string> s_failure = new() { Text = WriteFailure };
+    private static readonly ResultWriter<string> s_path = new() { Text = (path, text) => text.WriteLine($"Verdict: {path}") };
+
     public static async Task<int> WriteAsync(DeploymentVerdict verdict, string directory, InvocationConfiguration console)
     {
         try
         {
-            await WriteTextAsync(verdict, directory, console.Output, console.Error).ConfigureAwait(false);
+            await s_verdict.WriteAsync(verdict, OutputFormat.Text, console.Output).ConfigureAwait(false);
+            if (verdict.Failure is { } failure)
+            {
+                await s_failure.WriteAsync(failure, OutputFormat.Text, console.Error).ConfigureAwait(false);
+            }
+
+            await s_path.WriteAsync(Path.Combine(directory, "verdict.json"), OutputFormat.Text, console.Output).ConfigureAwait(false);
         }
         catch (IOException)
         {
@@ -25,34 +40,42 @@ internal static class Summary
         return ExitCodes.For(verdict.Outcome);
     }
 
-    private static async Task WriteTextAsync(DeploymentVerdict verdict, string directory, TextWriter output, TextWriter error)
+    private static void WriteVerdict(DeploymentVerdict verdict, LineWriter text)
     {
-        await output.WriteLineAsync($"{verdict.Database} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}").ConfigureAwait(false);
+        text.WriteLine($"{verdict.Database} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}");
         foreach (var gate in verdict.Gates)
         {
-            await WriteLineAsync(output, gate.Name, gate.Outcome is GateOutcome.Passed ? "passed" : "refused", gate.Message).ConfigureAwait(false);
+            WriteCheck(text, gate.Name, gate.Outcome is GateOutcome.Passed ? "passed" : "refused", gate.Message);
         }
 
         foreach (var stage in verdict.UpgradeCheck?.Stages ?? [])
         {
-            await WriteLineAsync(output, stage.Name, stage.Outcome is DeploymentOutcome.Permitted ? "passed" : Name(stage.Outcome), stage.Message).ConfigureAwait(false);
+            WriteCheck(text, stage.Name, stage.Outcome is DeploymentOutcome.Permitted ? "passed" : Name(stage.Outcome), stage.Message);
         }
 
         foreach (var note in verdict.UpgradeCheck?.Notes ?? [])
         {
-            await output.WriteLineAsync($"  Note: {note}").ConfigureAwait(false);
+            text.WriteLine($"  Note: {note}");
         }
-
-        if (verdict.Failure is { } failure)
-        {
-            await error.WriteLineAsync(failure).ConfigureAwait(false);
-        }
-
-        await output.WriteLineAsync($"Verdict: {Path.Combine(directory, "verdict.json")}").ConfigureAwait(false);
     }
 
-    private static Task WriteLineAsync(TextWriter output, string name, string outcome, string message) =>
-        output.WriteLineAsync($"  {name}: {outcome}{(message.Length > 0 ? $". {message}" : "")}");
+    private static void WriteCheck(LineWriter text, string name, string outcome, string message) =>
+        text.WriteLine($"  {name}: {outcome}{(message.Length > 0 ? $". {message}" : "")}");
+
+    /// <summary>
+    /// Some failures list what is wrong on lines of their own. A failure can start with the name of a file, and any of its
+    /// lines can come from a name. So the first line has a prefix, and each other has a deeper indent than a line of the
+    /// summary.
+    /// </summary>
+    private static void WriteFailure(string failure, LineWriter text)
+    {
+        var lines = failure.Split(["\r\n", "\n"], StringSplitOptions.None);
+        text.WriteLine($"Failure: {lines[0]}");
+        foreach (var line in lines.Skip(1))
+        {
+            text.WriteLine($"    {line}");
+        }
+    }
 
     private static string Name(DeploymentOutcome outcome) => outcome switch
     {
