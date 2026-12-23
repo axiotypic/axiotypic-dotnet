@@ -895,6 +895,55 @@ public sealed class KernelTests
     }
 
     [Fact]
+    public void CrossProductsAllocateNothingWhenDistantTermsRoundToZero()
+    {
+        // Most pairs are over 40 length scales apart. Exact arithmetic allocates, and
+        // terms this small cannot change the product.
+        const int count = 32;
+        var values = new double[count];
+        var identity = new double[count * count];
+        var targets = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            values[i] = 10 * i;
+            identity[i * count + i] = 1;
+            targets[i] = i + 1;
+        }
+
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [count, count]))
+            .SolveScaled(targets);
+        var kernel = Kernels.SquaredExponential(1, 1);
+        var features = new ReadOnlyTensorSpan<double>(values, [count, 1]);
+        var cross = new double[count * count];
+        var product = new double[count];
+        kernel.CrossAndMultiply(features, features, weights, cross, product);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        kernel.CrossAndMultiply(features, features, weights, cross, product);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, cross[count - 1]);
+        // The nearest neighbors contribute exp(-50), which is below the rounding error.
+        Assert.Equal(targets, product);
+    }
+
+    [Fact]
+    public void CrossProductRestoresTheBitsOfSubnormalTermsUnderLargeWeights()
+    {
+        // The first entry, 1.25 × 2^-1074, rounds to 2^-1074. Weights of 2^900 make the lost
+        // quarter visible beside the second term, although the rounded dot product is normal.
+        var scale = Math.ScaleB(1, 900);
+        var weights = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]))
+            .SolveScaled([scale, scale]);
+        var x = new ReadOnlyTensorSpan<double>([Math.ScaleB(1.25, -537)], [1, 1]);
+        var y = new ReadOnlyTensorSpan<double>([Math.ScaleB(1, -537), Math.ScaleB(1, -493)], [2, 1]);
+        var cross = new double[2];
+        var product = new double[1];
+        Kernels.Linear(1).CrossAndMultiply(x, y, weights, cross, product);
+        Assert.Equal<double[]>([double.Epsilon, Math.ScaleB(1.25, -1030)], cross);
+        Assert.Equal(Math.ScaleB(1.25 + Math.ScaleB(1.25, -44), -130), product[0]);
+    }
+
+    [Fact]
     public void CrossProductCombinesBothExponentsAndPreservesTheStoredCovariance()
     {
         var scale = Math.ScaleB(1, -1060);

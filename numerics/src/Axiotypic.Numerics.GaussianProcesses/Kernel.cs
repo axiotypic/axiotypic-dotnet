@@ -67,13 +67,25 @@ public abstract class Kernel
     /// Writes the rectangular covariance matrix with one row per row of <paramref name="x"/>
     /// and one column per row of <paramref name="y"/>. Both inputs must have the same feature count.
     /// </summary>
-    public void Cross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y, Span<double> destination) =>
-        CrossCore(x, y, destination, null, default);
+    public void Cross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y, Span<double> destination)
+    {
+        ValidateCross(x, y, destination);
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: true);
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!TryFill(left.Get(i), right, destination.Slice(i * right.Count, right.Count)))
+            {
+                throw CovarianceOverflow();
+            }
+        }
+    }
 
     /// <summary>
     /// Writes the cross-covariance matrix and its product with a solution in the row order of
-    /// <paramref name="y"/>. For tiny covariances or severe cancellation, the product
-    /// uses the original covariance terms before rounding to <paramref name="destination"/>.
+    /// <paramref name="y"/>. After severe cancellation, or when covariances too small for a
+    /// double could change the product, it uses the terms before rounding to
+    /// <paramref name="destination"/>.
     /// </summary>
     /// <remarks>
     /// Supply one product element per row of <paramref name="x"/>. Both output buffers must
@@ -85,7 +97,31 @@ public abstract class Kernel
         ScaledLinearSolution weights, Span<double> destination, Span<double> product)
     {
         ArgumentNullException.ThrowIfNull(weights);
-        CrossCore(x, y, destination, weights, product);
+        ValidateProduct(x, y, weights, destination, product);
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: true);
+        // Rounding an entry below the normal range costs up to about 2^-1073, for a sum of a few
+        // kernels. The weighted losses can change only a product smaller than this limit.
+        var weightPower = WeightPower(weights);
+        var limit = Math.ScaleB(right.Count, weightPower - 1019);
+        for (var i = 0; i < left.Count; i++)
+        {
+            var features = left.Get(i);
+            var row = destination.Slice(i * right.Count, right.Count);
+            if (!TryFill(features, right, row))
+            {
+                throw CovarianceOverflow();
+            }
+
+            if (!weights.TryDotFast(row, 1, out product[i]) || Math.Abs(product[i]) < limit)
+            {
+                product[i] = MultiplyExact(features, right, weights, weightPower, out _);
+                if (!double.IsFinite(product[i]))
+                {
+                    throw new OverflowException("The covariance product exceeded the range of double precision.");
+                }
+            }
+        }
     }
 
     // The fitted model replaces every flagged product by refining the solve.
@@ -96,104 +132,92 @@ public abstract class Kernel
         Span<CrossRefinement> refine, bool meanOnly, double minimumCrossMagnitude)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(refine.Length, product.Length, nameof(refine));
-        CrossCore(x, y, workspace, weights, product, refine, meanOnly, minimumCrossMagnitude);
-    }
-
-    private void CrossCore(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
-        Span<double> destination, ScaledLinearSolution? weights, Span<double> product,
-        Span<CrossRefinement> refine = default, bool meanOnly = false, double minimumCrossMagnitude = 0)
-    {
-        var rows = RowCount(x, nameof(x));
-        var columns = RowCount(y, nameof(y));
-        if (x.Lengths[1] != y.Lengths[1])
-        {
-            throw new ArgumentException("Both inputs must have the same feature count.", nameof(y));
-        }
-
-        CheckLength(destination, checked(rows * columns));
-        if (weights is not null)
-        {
-            if (weights.Length != columns)
-            {
-                throw new ArgumentException("Supply one weight per row of y.", nameof(weights));
-            }
-
-            if (product.Length != rows || product.Overlaps(destination))
-            {
-                throw new ArgumentException("Supply a disjoint output with one element per row of x.", nameof(product));
-            }
-        }
-
-        Validate(x, nameof(x), destination, product);
-        Validate(y, nameof(y), destination, product);
+        ValidateProduct(x, y, weights, workspace, product);
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
-        for (var i = 0; i < rows; i++)
+        var weightPower = WeightPower(weights);
+        for (var i = 0; i < left.Count; i++)
         {
             var features = left.Get(i);
-            var row = destination.Slice(i * columns, columns);
-            var needsScaling = false;
-            var overflow = false;
-            for (var j = 0; j < columns; j++)
+            var row = workspace.Slice(i * right.Count, right.Count);
+            if (!TryFill(features, right, row))
             {
-                var covariance = Evaluate(features, right.Get(j));
-                if (meanOnly && !double.IsFinite(covariance))
-                {
-                    overflow = true;
-                    break;
-                }
-
-                row[j] = CheckResult(covariance);
-                if (weights is not null && !needsScaling && !double.IsNormal(row[j]))
-                {
-                    // A true zero, common with sparse features, requires no special dot product.
-                    needsScaling = row[j] != 0 || ExactCovariance(features, right.Get(j)).Sign != 0;
-                }
+                (product[i], refine[i]) = meanOnly ? (0, CrossRefinement.Mean) : throw CovarianceOverflow();
             }
-
-            if (weights is not null)
+            else if (Math.Abs(TensorPrimitives.MaxMagnitude<double>(row)) < minimumCrossMagnitude &&
+                LosesRange(features, right, row))
             {
                 // Even one lost term can dominate the projection after the
                 // triangular solve. A normal entry elsewhere in the row may
                 // belong to an independent direction with zero weight.
-                if (!refine.IsEmpty && (overflow || (needsScaling &&
-                    Math.Abs(TensorPrimitives.MaxMagnitude<double>(row)) < minimumCrossMagnitude)))
-                {
-                    refine[i] = overflow ? CrossRefinement.Mean : CrossRefinement.Projection;
-                    product[i] = 0;
-                    continue;
-                }
-
-                var canceled = false;
-                if ((needsScaling && refine.IsEmpty) || !weights.TryDotFast(row, 1, out var value))
-                {
-                    value = MultiplyExact(features, right, weights, !refine.IsEmpty, out canceled);
-                }
-
-                product[i] = value;
-                if (!refine.IsEmpty)
-                {
-                    refine[i] = canceled ? CrossRefinement.Mean : CrossRefinement.None;
-                }
+                (product[i], refine[i]) = (0, CrossRefinement.Projection);
+            }
+            else if (weights.TryDotFast(row, 1, out product[i]))
+            {
+                refine[i] = CrossRefinement.None;
+            }
+            else
+            {
+                // A weight rounded away from zero can make even a single term
+                // overflow. Let the fitted model retry before reporting overflow.
+                var value = MultiplyExact(features, right, weights, weightPower, out var canceled);
+                (product[i], refine[i]) = !double.IsFinite(value) ? (0, CrossRefinement.Mean)
+                    : (value, canceled ? CrossRefinement.Mean : CrossRefinement.None);
             }
         }
     }
 
-    private double MultiplyExact(ReadOnlySpan<double> x, in MatrixLanes<double> y,
-        ScaledLinearSolution weights, bool detectCancellation, out bool canceled)
+    // Writes one row of the cross-covariance matrix. Stops at the first entry that is not finite.
+    private bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
-        // Use one precision for the row. Differently rounded copies of the same
-        // correlation could otherwise leave a spurious residual after cancellation.
-        var weightPower = 0;
+        for (var j = 0; j < row.Length; j++)
+        {
+            row[j] = Evaluate(x, y.Get(j));
+            if (!double.IsFinite(row[j]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Whether an entry is subnormal or has rounded to zero. A true zero, common with
+    // sparse features, loses nothing.
+    private bool LosesRange(ReadOnlySpan<double> x, in MatrixLanes<double> y, ReadOnlySpan<double> row)
+    {
+        for (var j = 0; j < row.Length; j++)
+        {
+            if (!double.IsNormal(row[j]) && (row[j] != 0 || ExactCovariance(x, y.Get(j)).Sign != 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The least power p ≥ 0 with every weight below 2^(p + 1). One precision for a whole
+    // row keeps differently rounded copies of the same correlation from leaving a
+    // spurious residual after cancellation.
+    private static int WeightPower(ScaledLinearSolution weights)
+    {
+        var power = 0;
         for (var j = 0; j < weights.Length; j++)
         {
             var (weight, exponent) = weights.GetComponent(j);
             if (weight != 0)
             {
-                weightPower = Math.Max(weightPower, Math.ILogB(weight) + exponent);
+                power = Math.Max(power, Math.ILogB(weight) + exponent);
             }
         }
 
+        return power;
+    }
+
+    private double MultiplyExact(ReadOnlySpan<double> x, in MatrixLanes<double> y,
+        ScaledLinearSolution weights, int weightPower, out bool canceled)
+    {
         // Opposing terms can leave a mean smaller than the rounding error in
         // one covariance. Accumulate each expansion with its weight before rounding.
         var sum = new ExactProductSum();
@@ -201,16 +225,11 @@ public abstract class Kernel
         for (var j = 0; j < weights.Length; j++)
         {
             var (weight, exponent) = weights.GetComponent(j);
-            if (weight == 0)
+            if (weight != 0)
             {
-                continue;
-            }
-
-            var term = ExactCovariance(x, y.Get(j), weightPower);
-            term.Multiply(weight, exponent);
-            sum.Add(term);
-            if (detectCancellation)
-            {
+                var term = ExactCovariance(x, y.Get(j), weightPower);
+                term.Multiply(weight, exponent);
+                sum.Add(term);
                 magnitude.AddMagnitude(term);
             }
         }
@@ -219,21 +238,7 @@ public abstract class Kernel
         // cancellation test, even when the magnitudes would overflow.
         var power = magnitude.MagnitudeExponent;
         canceled = power != int.MinValue && sum.MagnitudeExponent <= power - 26;
-        var result = sum.GetSum();
-        if (double.IsFinite(result))
-        {
-            return result;
-        }
-
-        if (detectCancellation)
-        {
-            // A weight rounded away from zero can make even a single term
-            // overflow. Let the fitted model retry before reporting overflow.
-            canceled = true;
-            return 0;
-        }
-
-        throw new OverflowException("The covariance product exceeded the range of double precision.");
+        return sum.GetSum();
     }
 
     /// <summary>Writes one prior variance per row without constructing a square matrix.</summary>
@@ -331,12 +336,42 @@ public abstract class Kernel
         return checked((int)input.Lengths[0]);
     }
 
-    private static void CheckLength(Span<double> destination, int length)
+    private static void CheckLength(ReadOnlySpan<double> destination, int length)
     {
         if (destination.Length != length)
         {
             throw new ArgumentException($"Expected {length} destination elements.", nameof(destination));
         }
+    }
+
+    private static void ValidateCross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
+        ReadOnlySpan<double> destination, ReadOnlySpan<double> product = default)
+    {
+        var length = checked(RowCount(x, nameof(x)) * RowCount(y, nameof(y)));
+        if (x.Lengths[1] != y.Lengths[1])
+        {
+            throw new ArgumentException("Both inputs must have the same feature count.", nameof(y));
+        }
+
+        CheckLength(destination, length);
+        Validate(x, nameof(x), destination, product);
+        Validate(y, nameof(y), destination, product);
+    }
+
+    private static void ValidateProduct(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
+        ScaledLinearSolution weights, ReadOnlySpan<double> destination, ReadOnlySpan<double> product)
+    {
+        if (weights.Length != RowCount(y, nameof(y)))
+        {
+            throw new ArgumentException("Supply one weight per row of y.", nameof(weights));
+        }
+
+        if (product.Length != RowCount(x, nameof(x)) || product.Overlaps(destination))
+        {
+            throw new ArgumentException("Supply a disjoint output with one element per row of x.", nameof(product));
+        }
+
+        ValidateCross(x, y, destination, product);
     }
 
     private static void Validate(in ReadOnlyTensorSpan<double> input, string name, ReadOnlySpan<double> destination,
@@ -376,6 +411,8 @@ public abstract class Kernel
         throw new ArgumentException($"Feature [{index}, {column}] must be finite.", name);
     }
 
-    private static double CheckResult(double value) => double.IsFinite(value)
-        ? value : throw new OverflowException("The covariance exceeded the range of double precision.");
+    private static double CheckResult(double value) => double.IsFinite(value) ? value : throw CovarianceOverflow();
+
+    private static OverflowException CovarianceOverflow() =>
+        new("The covariance exceeded the range of double precision.");
 }
