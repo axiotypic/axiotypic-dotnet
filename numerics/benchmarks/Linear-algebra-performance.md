@@ -117,8 +117,11 @@ entries about 5.6e-309. Each time is the median of three runs.
 | 512 | 236,224 | 14,907 | 207,924 | 16,446 |
 
 The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
-work on them. It costs `Create` up to 18 ns at orders 1 and 2. If no diagonal entry is
-below 1e-302, the times did not change by more than the noise.
+work on them. It costs `Create` up to 18 ns at orders 1 and 2.
+
+If no diagonal entry is below 1e-302, both methods only check the diagonal. In six runs of
+each version at orders 1 to 64, the median time of `Create` fell by 2% to 6%. That of
+`CreatePivoted` changed by -1% to +7%. The rise of 7% was at order 4, from 235 ns to 252 ns.
 
 ## Sparse right-hand sides
 
