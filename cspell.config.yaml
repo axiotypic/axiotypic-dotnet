@@ -267,6 +267,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - nextafter
   - nfev
   - nfkc
   - nocedal
