@@ -22,7 +22,7 @@ internal enum ScaleKind
 
 /// <summary>One side of a panel.</summary>
 /// <param name="Kind">How a value becomes a position.</param>
-/// <param name="Title">The caller's title, or null.</param>
+/// <param name="Title">The caller's title, or else the name that the columns share, or null.</param>
 /// <param name="Domain">
 /// The limits, or null when the axis has none and no row is drawn. Preparation never makes up limits for a panel with no data.
 /// </param>
