@@ -44,6 +44,8 @@ public sealed class VariableCatalog
     }
 
     /// <summary>Returns a catalog containing the supplied definitions.</summary>
+    /// <exception cref="ArgumentException">A definition is null or was not created by <see cref="Variable"/>.</exception>
+    /// <exception cref="DefinitionConflictException">Two definitions share an ID but differ in representation.</exception>
     public static VariableCatalog Create(params IVariableDefinition[] definitions) => new(null, definitions);
 
     /// <summary>Registered definitions, retaining the first presentation of each identifier.</summary>
@@ -54,9 +56,12 @@ public sealed class VariableCatalog
         index.TryGetValue(id, out definition);
 
     /// <summary>Returns a new snapshot with all compatible additions. A conflict rejects the entire addition.</summary>
+    /// <exception cref="ArgumentException">A definition is null or was not created by <see cref="Variable"/>.</exception>
+    /// <exception cref="DefinitionConflictException">Two definitions share an ID but differ in representation.</exception>
     public VariableCatalog WithDefinitions(params IVariableDefinition[] additions) => new(this, additions);
 
     /// <summary>Resolves a definition by exact ID and stored type.</summary>
+    /// <exception cref="ArgumentException">The ID is the default value.</exception>
     /// <exception cref="KeyNotFoundException">The requested revision is absent.</exception>
     /// <exception cref="InvalidOperationException">The stored type differs from the requested type.</exception>
     public VariableDefinition<T> Resolve<T>(DefinitionId id) where T : notnull
@@ -72,6 +77,7 @@ public sealed class VariableCatalog
     }
 
     /// <summary>Resolves a definition or reports UnknownDefinition or ValueTypeMismatch.</summary>
+    /// <exception cref="ArgumentException">The ID is the default value.</exception>
     public bool TryResolve<T>(DefinitionId id, [NotNullWhen(true)] out VariableDefinition<T>? value,
         [NotNullWhen(false)] out ValidationIssue? issue) where T : notnull
     {

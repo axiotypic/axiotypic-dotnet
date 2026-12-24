@@ -10,6 +10,7 @@ namespace Axiotypic.Measurements.Numerics;
 public static class ProjectedStatistics
 {
     /// <summary>Counts present values in declaration order, including zero counts for unused categories.</summary>
+    /// <exception cref="InvalidOperationException">The definition is not categorical.</exception>
     public static int[] CategoryCounts<T>(this ColumnProjection<T> column) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -31,7 +32,12 @@ public static class ProjectedStatistics
     }
 
     /// <summary>Gets an observed order statistic without interpolation. At 0.5 this gives the lower median.</summary>
+    /// <remarks>
+    /// Its rank, counted from 1 for the lowest value, is the probability times the number of values, rounded up. A
+    /// probability of 0 gives the lowest value.
+    /// </remarks>
     /// <returns>False for an empty input or any retained missing row. Omitted rows do not contribute.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is not from 0 to 1.</exception>
     /// <exception cref="InvalidOperationException">The definition does not declare an applicable order.</exception>
     public static bool TryQuantile<T>(this ColumnProjection<T> column, double probability,
         [MaybeNullWhen(false)] out T value) where T : notnull, IEquatable<T>

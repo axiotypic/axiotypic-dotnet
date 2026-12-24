@@ -28,7 +28,11 @@ public static partial class CatalogJson
     }
 
     /// <summary>Reads a version 1 definitions array from a containing JSON document.</summary>
-    /// <remarks>The caller bounds bytes and depth when parsing the document. Both counts cover the entire array.</remarks>
+    /// <remarks>
+    /// The caller bounds bytes and depth when parsing the document. Both counts cover the entire array. The path of an error
+    /// starts with <c>$.definitions</c>, whatever the containing document calls the array.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A count limit is negative.</exception>
     /// <exception cref="JsonException">The definitions are invalid, conflicting or exceed a count limit.</exception>
     public static VariableCatalog ReadDefinitions(JsonElement element, int maxDefinitions, int maxCategories)
     {

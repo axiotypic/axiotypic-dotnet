@@ -106,6 +106,8 @@ public static partial class CatalogJson
 
     /// <summary>Writes a version 1 array of definitions as a JSON value, leaving the writer open.</summary>
     /// <remarks>The caller supplies the property name when embedding the array in an object.</remarks>
+    /// <exception cref="NotSupportedException">A definition has no portable codec.</exception>
+    /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void WriteDefinitions(Utf8JsonWriter writer, VariableCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(writer);

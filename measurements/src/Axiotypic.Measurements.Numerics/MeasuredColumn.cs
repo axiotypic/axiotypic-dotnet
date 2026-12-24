@@ -10,6 +10,10 @@ namespace Axiotypic.Measurements.Numerics;
 public static class MeasuredColumn
 {
     /// <summary>Binds a complete array without sharing its storage.</summary>
+    /// <exception cref="ArgumentException">The name is blank.</exception>
+    /// <exception cref="ProjectionException">A value is outside the domain or is NaN.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, T[] values, string name)
         where T : notnull, IEquatable<T>
     {
@@ -18,6 +22,10 @@ public static class MeasuredColumn
     }
 
     /// <summary>Binds a complete span, preserving the declared categories, including unused levels.</summary>
+    /// <exception cref="ArgumentException">The name is blank.</exception>
+    /// <exception cref="ProjectionException">A value is outside the domain or is NaN.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, ReadOnlySpan<T> values, string name)
         where T : notnull, IEquatable<T>
     {
@@ -32,12 +40,24 @@ public static class MeasuredColumn
     }
 
     /// <summary>Projects aligned buffers. Values at false positions are never read.</summary>
+    /// <exception cref="ArgumentException">The name is blank or the arrays differ in length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static ColumnProjection<T> Project<T>(VariableDefinition<T> definition, T[] values, bool[] present,
         string name, MissingPolicy policy) where T : notnull, IEquatable<T> =>
         Project(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
     /// <remarks>An optional selection is applied before the missing policy. Apply the same selection to aligned sources.</remarks>
+    /// <exception cref="ArgumentException">The name is blank or the selection has another length than the source.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static ColumnProjection<T> Project<T>(IMeasuredValues<T> source, string name, MissingPolicy policy,
         bool[]? selection = null) where T : notnull, IEquatable<T>
     {
@@ -49,12 +69,22 @@ public static class MeasuredColumn
     }
 
     /// <summary>Explicitly converts a numeric decimal column to approximate double values after validation.</summary>
+    /// <exception cref="ArgumentException">The name is blank or the arrays differ in length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(VariableDefinition<decimal> definition, decimal[] values,
         bool[] present, string name, MissingPolicy policy) =>
         ProjectDouble(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
     /// <remarks>The storage unit is unchanged. Rounding can collapse distinct decimals, so category codes are excluded.</remarks>
+    /// <exception cref="ArgumentException">The name is blank or the selection has another length than the source.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(IMeasuredValues<decimal> source, string name,
         MissingPolicy policy, bool[]? selection = null)
     {
