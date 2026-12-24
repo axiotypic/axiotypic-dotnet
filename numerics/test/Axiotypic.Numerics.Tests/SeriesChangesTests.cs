@@ -255,6 +255,30 @@ public sealed class SeriesChangesTests
         Assert.Equal(expected, series.RelativeChange<Decimal128, float>(1)[1]);
     }
 
+    [Fact]
+    public void RelativeChange_NextToAHalfwayPointOfASubnormalDouble_RoundsOnce()
+    {
+        // From 2ⁿ, a change of one is 2⁻ⁿ. The smallest double is 2⁻¹⁰⁷⁴, and half of it rounds to the even zero.
+        Check(BigInteger.One << 1075, 1, 0);
+        Check((BigInteger.One << 1075) - 1, 1, double.Epsilon);
+        Check((BigInteger.One << 1075) - 1, -1, -double.Epsilon);
+        Check((BigInteger.One << 1075) + 1, 1, 0);
+        Check(BigInteger.One << 1075, 3, 2 * double.Epsilon);
+        Check((BigInteger.One << 1075) + 1, 3, double.Epsilon);
+        Check(BigInteger.One << 3000, 1, 0);
+
+        // The smallest normal double is 2⁻¹⁰²². The changes are halfway from it to the double below, and just less.
+        const double SmallestNormal = 2.2250738585072014e-308;
+        Check(BigInteger.One << 1075, (BigInteger.One << 53) - 1, SmallestNormal);
+        Check((BigInteger.One << 1075) + 1, (BigInteger.One << 53) - 1, double.BitDecrement(SmallestNormal));
+
+        static void Check(BigInteger earlier, BigInteger difference, double expected)
+        {
+            Assert.Equal(expected, CreateCustom(earlier, earlier + difference).RelativeChange<BigInteger, double>(1)[1]);
+            Assert.Equal(-expected, CreateCustom(-earlier, difference - earlier).RelativeChange<BigInteger, double>(1)[1]);
+        }
+    }
+
     [Theory]
     [InlineData("0", "1e-400", double.PositiveInfinity)]
     [InlineData("0", "-1e-400", double.NegativeInfinity)]

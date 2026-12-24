@@ -42,8 +42,8 @@ internal static class NarrowingChange
     }
 
     /// <summary>
-    /// Divides the change from one value to another by the earlier one, in whole numbers. The values can be outside the
-    /// range of a <see cref="double"/>. They must be finite, the earlier one not zero, and
+    /// Divides the change from one value to another by the earlier one, in whole numbers, and rounds the result once. The
+    /// values can be outside the range of a <see cref="double"/>. They must be finite, the earlier one not zero, and
     /// <see cref="ExactUnits{T}.IsExact"/> true.
     /// </summary>
     public static TResult DivideExact<T, TResult>(T value, T earlier)
@@ -56,7 +56,7 @@ internal static class NarrowingChange
 
         return TResult.CreateChecked(NumericsNumberHelper.IsNarrowerThanDouble<TResult>()
             ? DivideToOdd(difference, from)
-            : ExactUnits.Divide(from.Sign * difference, BigInteger.Abs(from)));
+            : ExactProductSum.FromFixedPoint(difference, 0).GetSum(ExactProductSum.FromFixedPoint(from, 0)));
     }
 
     /// <summary>

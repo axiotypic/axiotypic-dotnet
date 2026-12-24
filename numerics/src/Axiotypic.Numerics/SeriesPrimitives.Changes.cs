@@ -94,9 +94,9 @@ public static partial class SeriesPrimitives
     /// From an infinite value to a finite one, it is -1.
     /// <para>
     /// The values can be outside the range of a <see cref="double"/>, as those of <see cref="Decimal128"/> and
-    /// <see cref="BigInteger"/> can. A number type of the caller's own that holds fractions or does not convert to
-    /// <see cref="BigInteger"/> is the exception. If one of its values, or the difference of two, is outside the normal
-    /// range of a <see cref="double"/>, the result can be wrong or NaN.
+    /// <see cref="BigInteger"/> can. A number type of the caller's own must always convert to <see cref="double"/>. If it
+    /// holds fractions, or does not convert to <see cref="BigInteger"/> as well, its values and the differences between
+    /// them must also be in the normal range of a <see cref="double"/>. Otherwise the result can be wrong or NaN.
     /// </para>
     /// <para>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
