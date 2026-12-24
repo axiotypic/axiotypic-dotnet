@@ -36,6 +36,7 @@ public sealed partial class Model
         => Compile().SamplePrior(draws, seed, cancellationToken);
 
     /// <summary>Evaluates named calculations and expected responses, including expected success counts.</summary>
+    /// <remarks>It leaves out a response whose mean the model does not know. See <see cref="CustomDistribution"/>.</remarks>
     public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
         => Compile().Predict(source, cancellationToken);
 

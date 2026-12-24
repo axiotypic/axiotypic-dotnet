@@ -52,6 +52,7 @@ public sealed partial class CompiledModel
     }
 
     /// <summary>Returns named calculations and conditional response means in the original joint draw order.</summary>
+    /// <remarks>It leaves out a response whose mean the model does not know. See <see cref="CustomDistribution"/>.</remarks>
     public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
