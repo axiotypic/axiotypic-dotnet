@@ -26,8 +26,9 @@ public static class Backtest
     /// <param name="level">The probability that a range should hold the outcome.</param>
     /// <remarks>
     /// At each starting point the method is fitted again, and receives the values before that point and no others. The
-    /// starting points run from the earliest to the latest, so a method that remembers an earlier fit still learns
-    /// nothing about the future.
+    /// starting points run from the earliest to the latest, so a method that remembers an earlier fit in this test still
+    /// learns nothing about the future. If a method remembers what it was fitted to before the test, it may already know
+    /// the outcomes. Use a new instance of such a method for each test.
     /// <para>
     /// A missing outcome is not scored, and neither is a total that includes one. An exception from the method ends the
     /// test.
@@ -59,7 +60,7 @@ public static class Backtest
                 nameof(series));
         }
 
-        var values = History.Read(series);
+        var values = History.Read(series, nameof(series));
         var firstLength = values.Length - horizon - origins + 1;
         if (!values.AsSpan(firstLength).ContainsAnyExcept(double.NaN))
         {
@@ -67,6 +68,24 @@ public static class Backtest
         }
 
         Forecaster[] methods = [method, Forecasters.LastValue(), Forecasters.LastSeason(season)];
+
+        // Each later history holds the first one, so if the simple forecasts can be fitted here, they always can.
+        foreach (var simple in methods.AsSpan(1))
+        {
+            try
+            {
+                simple.Fit(values.AsSpan(0, firstLength));
+            }
+            catch (ArgumentException exception)
+            {
+                throw new ArgumentException(
+                    $"The first starting point, after {firstLength} periods, has too few known values before it for "
+                        + $"{simple.Name}. Use fewer starting points, or a series with fewer missing values.",
+                    nameof(series),
+                    exception);
+            }
+        }
+
         var periods = new BacktestPrediction[methods.Length][][];
         var totals = new BacktestPrediction[methods.Length][];
         for (var m = 0; m < methods.Length; m++)
@@ -88,11 +107,7 @@ public static class Backtest
             var change = History.MeanAbsoluteChange(history);
 
             // NaN if any of them is missing.
-            var outcomeOfTotal = 0.0;
-            foreach (var outcome in outcomes)
-            {
-                outcomeOfTotal += outcome;
-            }
+            var outcomeOfTotal = History.Sum(outcomes);
 
             for (var m = 0; m < methods.Length; m++)
             {

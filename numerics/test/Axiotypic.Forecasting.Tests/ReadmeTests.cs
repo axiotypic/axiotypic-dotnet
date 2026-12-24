@@ -40,20 +40,20 @@ public sealed class ReadmeTests
         const string start = """
             Test on past data: 24 starting points, 12 periods ahead, season of 12.
 
-            Single periods  Error  Scaled error  Held by 90% range
-            Straight line   46.34        0.9517                  -
-            Last value      65.79         1.352                98%
-            Last season     13.66        0.2789                77%
+            Single periods    Error  Scaled error  Held by 90% range
+            Straight line     46.34        0.9517                  -
+            Last value        65.79         1.352                98%
+            Last season (12)  13.66        0.2789                77%
 
-            Total of 12    Error  Scaled error  Held by 90% range
-            Straight line  138.4         2.857                  -
-            Last value     558.7         11.48               100%
-            Last season    116.7         2.369                38%
+            Total of 12       Error  Scaled error  Held by 90% range
+            Straight line     138.4         2.857                  -
+            Last value        558.7         11.48               100%
+            Last season (12)  116.7         2.369                38%
 
             """;
         var text = report.ToString(CultureInfo.InvariantCulture);
         Assert.StartsWith(start.ReplaceLineEndings("\n"), text, StringComparison.Ordinal);
-        Assert.Contains("For the total, Straight line did not beat Last season.", text, StringComparison.Ordinal);
+        Assert.Contains("For the total, Straight line did not beat Last season (12).", text, StringComparison.Ordinal);
     }
 
     private sealed class StraightLine() : Forecaster("Straight line")

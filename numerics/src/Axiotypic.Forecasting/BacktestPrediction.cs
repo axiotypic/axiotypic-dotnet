@@ -39,9 +39,9 @@ public readonly record struct BacktestPrediction
 
     /// <summary>
     /// Gets the size of the error divided by <see cref="PastChange"/>, or NaN if the outcome is missing or
-    /// <see cref="PastChange"/> is zero or NaN.
+    /// <see cref="PastChange"/> is zero, infinite or NaN.
     /// </summary>
-    public double ScaledError => PastChange > 0.0 ? Math.Abs(Error) / PastChange : double.NaN;
+    public double ScaledError => PastChange > 0.0 && double.IsFinite(PastChange) ? Math.Abs(Error) / PastChange : double.NaN;
 
     /// <summary>
     /// Gets whether the range held the outcome. An outcome at an end of the range counts. <see langword="null"/> if there

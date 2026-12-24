@@ -142,15 +142,15 @@ The C# program prints this, and then a table of the error for each number of mon
 ```text
 Test on past data: 24 starting points, 12 periods ahead, season of 12.
 
-Single periods  Error  Scaled error  Held by 90% range
-Straight line   46.34        0.9517                  -
-Last value      65.79         1.352                98%
-Last season     13.66        0.2789                77%
+Single periods    Error  Scaled error  Held by 90% range
+Straight line     46.34        0.9517                  -
+Last value        65.79         1.352                98%
+Last season (12)  13.66        0.2789                77%
 
-Total of 12    Error  Scaled error  Held by 90% range
-Straight line  138.4         2.857                  -
-Last value     558.7         11.48               100%
-Last season    116.7         2.369                38%
+Total of 12       Error  Scaled error  Held by 90% range
+Straight line     138.4         2.857                  -
+Last value        558.7         11.48               100%
+Last season (12)  116.7         2.369                38%
 ```
 
 It ends by comparing the errors in words. Here the straight line does not beat repeating last year, for single months or
@@ -162,7 +162,7 @@ as the method, it ties with itself, so the answer is false.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
   unit, so you can compare a large department with a small one. Compare it between the rows, and not with 1, because
   forecasts further ahead miss by more. Percentage errors are left out: they fail when a month is near zero.
-- **Held by 90% range** should be close to 90%. The ranges for the total of `Last season` held it only 38% of the time,
+- **Held by 90% range** should be close to 90%. The ranges for the total of `Last season (12)` held it only 38% of the time,
   so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
 
 **Do not read too much into one test.** The 24 starting points share most of their months. Only two of them forecast

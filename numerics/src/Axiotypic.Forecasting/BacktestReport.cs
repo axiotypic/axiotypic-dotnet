@@ -123,7 +123,8 @@ public sealed class BacktestReport
             text.Append(
                 provider,
                 $"The scaled error leaves out {Method.Overall.Count - Method.Overall.ScaledCount} of ")
-                .Append(provider, $"{Method.Overall.Count} forecasts, because their history shows no change.\n");
+                .Append(provider, $"{Method.Overall.Count} forecasts, because their history shows no change ")
+                .Append("from one period to the next.\n");
         }
 
         text.Append(

@@ -48,8 +48,8 @@ public sealed class BacktestScore
     public double MeanAbsoluteScaledError { get; }
 
     /// <summary>
-    /// Gets the number of forecasts in <see cref="MeanAbsoluteScaledError"/>. It leaves out a forecast whose history never
-    /// changed, because that would divide by zero.
+    /// Gets the number of forecasts in <see cref="MeanAbsoluteScaledError"/>. It leaves out a forecast if its
+    /// <see cref="BacktestPrediction.PastChange"/> is zero, infinite or NaN, because there is then nothing to divide by.
     /// </summary>
     public int ScaledCount { get; }
 

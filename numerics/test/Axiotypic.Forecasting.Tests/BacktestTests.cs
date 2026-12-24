@@ -97,7 +97,7 @@ public sealed class BacktestTests
         Assert.True(report.Method.Overall.MeanAbsoluteError < report.LastValue.Overall.MeanAbsoluteError);
         Assert.False(report.BeatsSimpleForecasts);
         Assert.Contains(
-            "For single periods, Last season had the same error as Last season.",
+            "For single periods, Last season (3) had the same error as Last season (3).",
             report.ToString(CultureInfo.InvariantCulture),
             StringComparison.Ordinal);
     }
@@ -115,7 +115,7 @@ public sealed class BacktestTests
         Assert.True(report.BeatsSimpleForecasts);
         Assert.False(report.BeatsSimpleForecastsOnTotal);
         Assert.Contains(
-            "For the total, Bad total did not beat Last value or Last season.",
+            "For the total, Bad total did not beat Last value or Last season (4).",
             report.ToString(CultureInfo.InvariantCulture),
             StringComparison.Ordinal);
     }
@@ -203,6 +203,70 @@ public sealed class BacktestTests
             "leaves out 6 of 6 forecasts",
             report.ToString(CultureInfo.InvariantCulture),
             StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void ATotalThatRepeatsExactlyHasNoError(int season)
+    {
+        // Twelve times 0.1 and 0.1 added twelve times differ in the last bit, which a range of no width does not forgive.
+        double[] values = [.. Enumerable.Range(0, 48).Select(i => 0.1 + (i % season))];
+
+        var report = Backtest.Run(Forecasters.LastSeason(season), Series.Create(values), 12, 24, season);
+
+        Assert.Equal(0.0, report.Method.Total.MeanAbsoluteError);
+        Assert.Equal(1.0, report.Method.Total.Coverage);
+    }
+
+    [Fact]
+    public void ATotalThatFitsIsFiniteEvenIfPartOfItsSumIsNot()
+    {
+        double[] values = [0, 1, 1.5e308, 1.5e308, -1.5e308];
+        var method = new FunctionForecaster(
+            "Zero", (_, horizon) => new Forecast(
+                Enumerable.Repeat(ForecastValue.FromPoint(0), horizon), ForecastValue.FromPoint(0)));
+
+        var report = Backtest.Run(method, Series.Create(values), 3, 1, season: 1);
+
+        Assert.Equal(1.5e308, report.Method.Total.MeanAbsoluteError, 1e293);
+    }
+
+    [Fact]
+    public void APastChangeTooLargeForADoubleIsLeftOutOfTheScaledError()
+    {
+        // The only change between neighbors is 2.4e308. Dividing by infinity would give a scaled error of zero, which
+        // looks perfect. The values after gaps add steps of zero, so that the ranges still fit.
+        const double large = 1.2e308;
+        double[] values = [-large, large, Missing, large, Missing, large, Missing, large, 0];
+
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), 1, 1, season: 1);
+
+        Assert.Equal(large, report.Method.Overall.MeanAbsoluteError);
+        Assert.Equal(double.NaN, report.Method.Overall.MeanAbsoluteScaledError);
+        Assert.Equal(0, report.Method.Overall.ScaledCount);
+    }
+
+    [Fact]
+    public void TooFewKnownValuesBeforeTheFirstStartingPointAreRefused()
+    {
+        var error = Assert.Throws<ArgumentException>(
+            "series", () => Backtest.Run(Forecasters.LastValue(), Series.Create([1, Missing, 3, 4, Missing, 6, 7]), 1, 1, 3));
+
+        Assert.Contains("after 6 periods", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Last season (3)", error.Message, StringComparison.Ordinal);
+        Assert.NotNull(error.InnerException);
+    }
+
+    [Fact]
+    public void ALastSeasonOfAnotherLengthHasItsOwnName()
+    {
+        double[] values = [.. Enumerable.Range(0, 30).Select(i => (double)(i * i % 11))];
+
+        var report = Backtest.Run(Forecasters.LastSeason(4), Series.Create(values), 2, 3, season: 12);
+
+        Assert.Equal("Last season (4)", report.Method.Name);
+        Assert.Equal("Last season (12)", report.LastSeason.Name);
     }
 
     [Fact]
@@ -299,7 +363,7 @@ public sealed class BacktestTests
         Assert.Throws<ArgumentOutOfRangeException>("level", () => Backtest.Run(method, series, 1, 1, 1, 90));
         Assert.Throws<ArgumentException>("series", () => Backtest.Run(method, series, int.MaxValue, int.MaxValue, 12));
         Assert.Throws<ArgumentException>(
-            () => Backtest.Run(method, Series.Create([1, 2, 3, double.PositiveInfinity]), 1, 1, 1));
+            "series", () => Backtest.Run(method, Series.Create([1, 2, 3, double.PositiveInfinity]), 1, 1, 1));
         Assert.Throws<ArgumentException>(
             "series", () => Backtest.Run(method, Series.Create([1, 2, 3, Missing]), 1, 1, 1));
     }
