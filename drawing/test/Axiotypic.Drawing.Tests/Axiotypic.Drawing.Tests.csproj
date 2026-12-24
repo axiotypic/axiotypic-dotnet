@@ -3,6 +3,15 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/DejaVuSans.ttf"
+             Link="Fonts/DejaVuSans.ttf"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../typography/test/Axiotypic.Typography.Tests/Fonts/NotoSans-Regular.ttf"
+             Link="Fonts/NotoSans-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>
