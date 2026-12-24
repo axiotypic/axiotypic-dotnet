@@ -113,6 +113,24 @@ public sealed class RobustErrorTests
         Assert.True(double.IsFinite(slope.StandardError) && slope.StandardError > 0);
     }
 
+    [Theory]
+    [InlineData(1e6, true)]
+    [InlineData(1e3, false)]
+    public void ALeverageWithinRoundingOfOneIsRefused(double distance, bool refused)
+    {
+        // One row lies far from the others, so its leverage is close to 1 and not equal to it.
+        var fit = FitGaussian([1, 3, 2, 5, 9], builder => builder.Continuous("x", [0d, 1, 2, 3, distance]));
+        if (refused)
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => fit.WithErrors(ErrorMethod.UnequalVariance()));
+            Assert.Contains("at row 4", error.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.True(fit.WithErrors(ErrorMethod.UnequalVariance()).GetCoefficientTest(1).StandardError > 0);
+        }
+    }
+
     [Fact]
     public void ACoefficientThatOneRowSettlesHasNoError()
     {

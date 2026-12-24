@@ -30,35 +30,49 @@ public sealed class RobustErrorSimulationTests
     [Fact]
     public void SharedErrorsNeedGroupsAndFewGroupsAreNotEnough()
     {
-        var many = Groups(40);
-        var few = Groups(6);
+        var many = Groups([.. Enumerable.Repeat(10, 40)]);
+        var few = Groups([.. Enumerable.Repeat(10, 6)]);
 
         // Ten rows with a correlation of 0.5 make the usual variance about 5.5 times too small.
         Assert.True(many[0] < 0.70, $"The usual intervals held {many[0]:P1}.");
         Assert.InRange(many[1], 0.92, 0.96);
         Assert.True(few[1] < many[1], $"Six groups held {few[1]:P1}, and 40 held {many[1]:P1}.");
         Assert.True(few[1] > few[0] + 0.1, $"Six groups held {few[1]:P1}, and the usual intervals {few[0]:P1}.");
-
-        static double[] Groups(int count) => CoverageSimulation.Run(Cases, 2, random =>
-        {
-            const int Size = 10;
-            var keys = new int[count * Size];
-            var driver = new double[keys.Length];
-            var errors = new double[keys.Length];
-            for (var group = 0; group < count; group++)
-            {
-                var (x, shared) = (CoverageSimulation.Normal(random), CoverageSimulation.Normal(random));
-                for (var i = group * Size; i < (group + 1) * Size; i++)
-                {
-                    (keys[i], driver[i], errors[i]) = (group, x, shared + CoverageSimulation.Normal(random));
-                }
-            }
-
-            var fit = CoverageSimulation.FitLine(driver, errors);
-            return [fit.GetCoefficientTest(1).GetConfidenceInterval(),
-                fit.WithErrors(ErrorMethod.Groups(Series.Create(keys))).GetCoefficientTest(1).GetConfidenceInterval()];
-        });
     }
+
+    [Fact]
+    public void GroupsOfVeryUnequalSizesHoldTheSlopeLessOftenThanEqualOnes()
+    {
+        // Both have ten groups and 100 rows. In the second, one group has 55 of them.
+        var equal = Groups([.. Enumerable.Repeat(10, 10)]);
+        var unequal = Groups([55, .. Enumerable.Repeat(5, 9)]);
+
+        // Four standard errors of a difference between shares near 80% are 2.3 points.
+        Assert.True(unequal[1] < equal[1] - 0.023, $"Unequal groups held {unequal[1]:P1}, and equal ones {equal[1]:P1}.");
+        Assert.True(unequal[1] > unequal[0], $"Groups held {unequal[1]:P1}, and the usual intervals {unequal[0]:P1}.");
+    }
+
+    // The driver varies only between groups. Two rows of a group have errors with a correlation of 0.5.
+    private static double[] Groups(int[] sizes) => CoverageSimulation.Run(Cases, 2, random =>
+    {
+        var keys = new List<int>();
+        var driver = new List<double>();
+        var errors = new List<double>();
+        for (var group = 0; group < sizes.Length; group++)
+        {
+            var (x, shared) = (CoverageSimulation.Normal(random), CoverageSimulation.Normal(random));
+            for (var i = 0; i < sizes[group]; i++)
+            {
+                keys.Add(group);
+                driver.Add(x);
+                errors.Add(shared + CoverageSimulation.Normal(random));
+            }
+        }
+
+        var fit = CoverageSimulation.FitLine([.. driver], [.. errors]);
+        return [fit.GetCoefficientTest(1).GetConfidenceInterval(),
+            fit.WithErrors(ErrorMethod.Groups(Series.Create(keys.ToArray()))).GetCoefficientTest(1).GetConfidenceInterval()];
+    });
 
     private static double[] Draw(IRandomSource random, int count)
     {

@@ -117,6 +117,32 @@ public sealed class CosineErrorTests
         () => FitMean([1, 5, 3, 7]).WithErrors(ErrorMethod.NearbyPeriods(Months(5))));
 
     [Fact]
+    public void AMonthDroppedForAMissingValueIsNamed()
+    {
+        // The library never drops a row. A missing value gives no fit, so the caller has to drop March.
+        var token = TestContext.Current.CancellationToken;
+        double[] y = [1, 5, double.NaN, 3, 7, 4, 6, 2];
+        DateTime[] dates = [.. Enumerable.Range(1, 8).Select(month => new DateTime(2024, month, 1))];
+        var full = new RegressionSpec(new DesignMatrixBuilder(8).Intercept().Build(), Response.Gaussian(y), Link.Identity);
+        var missing = Assert.IsType<MissingData>(GeneralizedLinearModel.Fit(full).Value);
+        Assert.Equal(2, Assert.Single(missing.Observations).Row);
+
+        int[] kept = [0, 1, 3, 4, 5, 6, 7];
+        var fit = FitMean([.. kept.Select(row => y[row])]);
+        var error = Assert.Throws<ArgumentException>("dates", () => PeriodSequence.Create(
+            [.. kept.Select(row => dates[row])], ResamplingFrequency.Monthly));
+        Assert.StartsWith("Row 2 skips a period. Its period starts on 2024-04-01,", error.Message, StringComparison.Ordinal);
+
+        // Periods or groups that still have March do not line up with the rows of the fit.
+        var all = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+        Assert.Throws<ArgumentException>("method", () => fit.WithErrors(ErrorMethod.NearbyPeriods(all)));
+        Assert.Throws<ArgumentException>("method",
+            () => fit.WithErrors(ErrorMethod.Groups(Series.Create([1, 1, 1, 1, 2, 2, 2, 2]))));
+        Assert.Throws<ArgumentException>("periods",
+            () => BlockBootstrap.ConfidenceIntervals(fit, all, 2, 9, 1, cancellationToken: token));
+    }
+
+    [Fact]
     public void ALoadedFitSaysThatItNeedsItsRows()
     {
         using var stream = new MemoryStream();

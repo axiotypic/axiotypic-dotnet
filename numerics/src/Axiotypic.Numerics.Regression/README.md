@@ -164,6 +164,8 @@ for months:
 | --- | ---: | ---: |
 | 50 rows whose standard deviation grows with the square of the predictor | 88% | 94% with `HC3` |
 | 40 groups of 10 rows, with a correlation of 0.5 in a group | 60% | 93% with `Groups` |
+| 10 groups of 10 rows, with the same correlation | 58% | 88% with `Groups` |
+| 10 groups, one of 55 rows and nine of 5, with the same correlation | 53% | 81% with `Groups` |
 | 6 groups of 10 rows, with the same correlation | 56% | 84% with `Groups` |
 | 120 months, with a correlation of 0.8 between neighboring months in the predictor and in the errors | 65% | 90% with `Equal-weighted cosine` |
 
@@ -176,7 +178,8 @@ for months:
   default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). Stata's `vce(robust)` is `HC1`. With
   many rows and no large leverage, all four agree.
 - **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
-  zero, so they throw `InvalidOperationException` and name the row. `HC0` and `HC1` still give a number, but the row adds
+  zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
+  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a number, but the row adds
   nothing to it, so do not trust the error of a coefficient that depends on this row alone.
 - **Reference.** Tests use a t distribution with n − p degrees of freedom for a Gaussian fit, and a normal distribution
   for a logistic or Poisson fit.
@@ -189,8 +192,11 @@ for months:
   test uses an F distribution with the same number. Stata also uses G − 1 for `regress`, but a normal distribution for
   `logit` and `poisson`. In R, `coeftest` uses n − p or a normal distribution unless you pass `df`. Both give shorter
   intervals than ours with few groups.
-- **Few groups.** The intervals are still too short, as the table shows for six groups. Groups of very different sizes
-  make it worse. Read `DegreesOfFreedom` to see how many groups there were.
+- **Few groups.** The intervals are still too short, as the table shows for six and for ten groups. Groups of very
+  different sizes make it worse. Read `DegreesOfFreedom` to see how many groups there were.
+- **A predictor that changes only between groups,** such as the size of a school. More rows in each group add little,
+  and one large group can settle most of the estimate. It then rests on fewer groups than G − 1 suggests. Every group in
+  the table is of this kind.
 - **A category that one group has.** If one school alone had a treatment, its rows cannot show how much schools vary.
   An error that rests on it alone is refused. The difference from the other schools still has an error, but it is
   far too small.
@@ -216,8 +222,9 @@ let drift = line.WithErrors(ErrorMethod.NearbyPeriods months).GetCoefficientTest
 
 - **Order.** The method depends on the order of the rows. With the months of the simulation in a random order, the
   interval held the slope in only 67% of cases. `PeriodSequence.Create` therefore throws `ArgumentException` if a row is
-  out of order, or skips or repeats a period, and names the row. A fit needs complete rows, so you may have dropped an
-  empty March. February and April are then neighbors, and the method is not valid. The periods are those of
+  out of order, or skips or repeats a period, and names the row. A fit needs complete rows and never drops one itself, so
+  you may have dropped an empty March. February and April are then neighbors, and the method is not valid. Drop the same
+  row from the dates, and the gap is found. The periods are those of
   [Resampler](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#resampling).
 - **Method.** It compares the residuals with slow waves, one for each of v cosine terms, and gives each wave the same
   weight. For n rows, v is 0.4 n^(2/3) rounded down, and tests use a t distribution with v degrees of freedom. For 120
@@ -228,8 +235,9 @@ let drift = line.WithErrors(ErrorMethod.NearbyPeriods months).GetCoefficientTest
   and independent months, this test kept the true values in 95% of simulated cases, and 93% without the correction. A
   test of more than v restrictions is refused.
 - **Short series.** Fewer than 4 rows are refused. From 4 to 11 rows give one term, and a 95% interval is then 12.7
-  standard errors on each side. From 12 to 20 rows give two terms and 4.3 standard errors. These intervals are honest
-  about how little a short history says, and are seldom useful.
+  standard errors on each side. A slope of 2 with a standard error of 0.5 gets an interval from −4.4 to 8.4. From 12 to
+  20 rows give two terms and 4.3 standard errors. `DegreesOfFreedom` is the number of terms, in each result and in the
+  table. These intervals are honest about how little a short history says, and are seldom useful.
 - **Still too short.** Even with 120 months, the interval held the slope in 90% of cases and not 95%. Stronger
   dependence or fewer months make it worse. Treat a result near the limit as unsettled.
 
