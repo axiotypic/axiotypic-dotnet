@@ -50,8 +50,9 @@ internal readonly record struct TickStep(int Digits, int Exponent)
 /// </remarks>
 internal static class Ticks
 {
-    // With this many intervals, the step is less than half of the domain, so the domain holds at least two ticks.
-    private const int SafeIntervals = 4;
+    // The next step is at most twice as large. A step found for this many intervals is therefore at most a quarter of the
+    // domain, and the list below then starts before the largest step that still gives two ticks.
+    private const int SparseIntervals = 8;
 
     // Plain digits up to this length are easy to read. Longer ones use an exponent if that is shorter.
     private const int MaxPlainLength = 10;
@@ -68,18 +69,27 @@ internal static class Ticks
     /// <summary>Returns the ticks of the largest step that gives at least two.</summary>
     public static ImmutableArray<Tick> ChooseFewest(PreparedDomain domain)
     {
+        return ListSparse(domain)[0];
+    }
+
+    /// <summary>Returns the ticks of each step that gives from two to nine, with the largest step first.</summary>
+    public static ImmutableArray<ImmutableArray<Tick>> ListSparse(PreparedDomain domain)
+    {
         var width = domain.End - domain.Start;
-        var best = TickStep.AtLeast(width / ExactNumber.FromInteger(SafeIntervals));
-        for (var step = best.Next(); step.Value.CompareTo(width) <= 0; step = step.Next())
+        var found = new List<ImmutableArray<Tick>>();
+        for (var step = TickStep.AtLeast(width / ExactNumber.FromInteger(SparseIntervals));
+            step.Value.CompareTo(width) <= 0;
+            step = step.Next())
         {
-            if (Find(domain, step).Count >= 2)
+            var (first, count) = Find(domain, step);
+            if (count >= 2)
             {
-                best = step;
+                found.Add(Create(domain, step, first, count));
             }
         }
 
-        var (first, count) = Find(domain, best);
-        return Create(domain, best, first, count);
+        found.Reverse();
+        return [.. found];
     }
 
     /// <summary>Writes whole numbers that each stand for that many times ten to a power.</summary>

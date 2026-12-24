@@ -74,11 +74,11 @@ internal sealed class FigureLayout
         var xLabelOffset = Math.Max(TickLength + Gap, overhang);
         var bottom = Padding + _xTitleStrip + (_panel.X.Domain is null ? overhang : xLabelOffset + _lineHeight);
         var height = _size.Height - top - bottom;
-        var y = Fit(_panel.Y.Domain, height, ticks => new(ticks, 0, height, Room(ticks, _ => _lineHeight, 0)));
+        var y = Fit(_panel.Y.Domain, height, ticks => new(ticks, 0, height, RoomY(ticks)), RoomY);
 
         var yLabels = y.Ticks.IsEmpty ? 0 : y.Ticks.Max(tick => _text.Measure(tick.Label)) + Gap + TickLength;
         var left = Padding + _yTitleStrip + yLabels;
-        var x = Fit(_panel.X.Domain, _size.Width - Padding - left, ticks => FitX(ticks, left));
+        var x = Fit(_panel.X.Domain, _size.Width - Padding - left, ticks => FitX(ticks, left), ticks => WidthFor(ticks, left));
         return new(top, xLabelOffset, x, y);
     }
 
@@ -87,12 +87,12 @@ internal sealed class FigureLayout
     {
         if (ticks.IsEmpty)
         {
-            return new(ticks, left, _size.Width - Padding - left, Room(ticks, _ => 0, 0));
+            return new(ticks, left, _size.Width - Padding - left, RoomX(ticks));
         }
 
-        // Keep the first label out of the strip of the vertical title, wherever its tick is. Keep every label off the edge of
-        // the page. A label at a share f of the plot area ends at left + f × width + half of its own length.
-        left = Math.Max(left, Padding + _yTitleStrip + (_text.Measure(ticks[0].Label) / 2));
+        // Keep every label off the edge of the page. A label at a share f of the plot area ends at left + f × width + half of
+        // its own length.
+        left = StartX(ticks, left);
         var room = _size.Width - Padding - left;
         var width = room;
         foreach (var tick in ticks.Where(tick => tick.Fraction > 0))
@@ -100,15 +100,44 @@ internal sealed class FigureLayout
             width = Math.Min(width, (room - (_text.Measure(tick.Label) / 2)) / tick.Fraction);
         }
 
-        // Half a line between labels stops two numbers from looking like one.
-        return new(ticks, left, width, Room(ticks, tick => _text.Measure(tick.Label), _lineHeight / 2));
+        return new(ticks, left, width, RoomX(ticks));
     }
 
-    /// <summary>Lays an axis out with fewer ticks each time, until the labels fit or there are only enough to show a scale.</summary>
+    /// <summary>Finds how wide the page must be for some ticks, apart from the margin on the right. It is how FitX turns out.</summary>
+    private double WidthFor(ImmutableArray<Tick> ticks, double left)
+    {
+        var room = RoomX(ticks);
+        return StartX(ticks, left)
+            + Math.Max(room, ticks.Max(tick => (room * tick.Fraction) + (_text.Measure(tick.Label) / 2)));
+    }
+
+    /// <summary>Keeps the first label out of the strip of the vertical title, wherever its tick is.</summary>
+    private double StartX(ImmutableArray<Tick> ticks, double left)
+    {
+        return Math.Max(left, Padding + _yTitleStrip + (_text.Measure(ticks[0].Label) / 2));
+    }
+
+    private double RoomX(ImmutableArray<Tick> ticks)
+    {
+        // Half a line between labels stops two numbers from looking like one.
+        return Room(ticks, tick => _text.Measure(tick.Label), _lineHeight / 2);
+    }
+
+    private double RoomY(ImmutableArray<Tick> ticks)
+    {
+        return Room(ticks, _ => _lineHeight, 0);
+    }
+
+    /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third needs the least room.</summary>
     /// <param name="domain">The limits, or null for an axis with no ticks.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
-    private AxisFit Fit(PreparedDomain? domain, double length, Func<ImmutableArray<Tick>, AxisFit> arrange)
+    /// <param name="measure">Finds how much of the page some ticks need, without a layout.</param>
+    private AxisFit Fit(
+        PreparedDomain? domain,
+        double length,
+        Func<ImmutableArray<Tick>, AxisFit> arrange,
+        Func<ImmutableArray<Tick>, double> measure)
     {
         if (domain is null)
         {
@@ -125,7 +154,8 @@ internal sealed class FigureLayout
             fit = arrange(Ticks.Choose(domain, intervals));
         }
 
-        return fit.Fits ? fit : arrange(Ticks.ChooseFewest(domain));
+        // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
+        return fit.Fits ? fit : arrange(Ticks.ListSparse(domain).MinBy(measure));
     }
 
     /// <summary>Finds the shortest axis on which the labels do not touch. It is at least 1 unit long.</summary>
