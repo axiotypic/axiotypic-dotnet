@@ -144,6 +144,7 @@ public sealed class DesignRankTests
                 Assert.Equal(names, Names(result));
                 Assert.All(estimable, weights => Assert.True(IsEstimable(weights)));
                 Assert.All(others, weights => Assert.False(IsEstimable(weights)));
+                Assert.All(Enumerable.Range(1, 9), i => Assert.True(result.IsEstimable(Contrast.Difference(scaled, i, i - 1))));
 
                 bool IsEstimable(double[] weights) => result.IsEstimable(Contrast.Linear(scaled.Schema,
                     Fill(weights.Length, k => weights[k] * (k == j ? factor : 1))));
@@ -268,28 +269,96 @@ public sealed class DesignRankTests
         }
     }
 
-    [Fact]
-    public void RoundingCanHideTheDifferenceBetweenRowsThatAreAlmostEqual()
+    [Theory]
+    [InlineData(1e-13)]
+    [InlineData(1e-14)]
+    public void ALargeStandardErrorDoesNotHideASingleCoefficient(double tolerance)
     {
-        // The documented limit: two rows about 10 minutes apart in a year. The seconds are stored to about 2.4e-7, and
-        // the extra millisecond makes them round differently.
+        // w = x + 200 z, so x, z and w have no single coefficient. The column u nearly repeats x, which makes the standard
+        // error of x very large, and x is small next to w.
+        var design = new DesignMatrixBuilder().Continuous<double>("x", [1, 0, 0, 0]).Continuous<double>("z", [0, 0, 1, 1])
+            .Continuous<double>("w", [1, 0, 200, 200]).Continuous<double>("u", [1e12, 1, 0, 0]).Build();
+        var result = DesignRank.Find(design, tolerance);
+        Assert.Equal(["w"], Names(result));
+        Assert.Equal([false, false, false, true], design.Schema.Columns.Select(column => result.IsEstimable(Contrast.ForColumn(column))));
+        Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, [1, 0, 1, 0])));
+        Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, [1, 0, 0.9, 0])));
+    }
+
+    [Theory]
+    [InlineData(1e-12, 30)]
+    [InlineData(1e-12, 200)]
+    [InlineData(1e-10, 30)]
+    [InlineData(1e-10, 200)]
+    [InlineData(1e-8, 10_000)]
+    public void ACombinationWithOneOfTwoCloseColumnsLeavesTheOtherEstimable(double spread, double factor)
+    {
+        // The columns x and near differ by the spread. Each combination uses x and z, and near takes no part in it.
+        const int Rows = 200;
+        var random = new Philox(9);
+        var x = Fill(Rows, _ => random.NextDouble());
+        var near = Fill(Rows, i => x[i] + 4 * spread * random.NextDouble());
+        var z = Fill(Rows, _ => random.NextDouble());
+        var w = Fill(Rows, i => x[i] + factor * z[i]);
+        var twice = Fill(Rows, i => 2 * w[i] - 1);
+        foreach (var design in new[]
+        {
+            Build(("x", x), ("near", near), ("z", z), ("w", w), ("twice", twice)),
+            Build(("near", near), ("x", x), ("z", z), ("w", w), ("twice", twice)),
+            Build(("z", z), ("x", x), ("w", w), ("twice", twice), ("near", near)),
+        })
+        {
+            var result = DesignRank.Find(design);
+            Assert.Equal(["w", "twice"], Names(result));
+            foreach (var column in design.Schema.Columns)
+            {
+                // The intercept takes part in the last column.
+                Assert.Equal(column.DisplayName == "near", result.IsEstimable(Contrast.ForColumn(column)));
+            }
+
+            Assert.All(Enumerable.Range(1, 9), i => Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, design.RowSpan(i)))));
+        }
+    }
+
+    [Fact]
+    public void ADifferenceBetweenRowsThatAreAlmostEqualIsEstimable()
+    {
+        // Two rows about 10 minutes apart in a year. The seconds are stored to about 2.4e-7, and the extra millisecond makes
+        // them round differently.
         var random = new Philox(8);
         var time = Fill(200, _ => UnixMilliseconds + Math.Floor(3.15e10 * random.NextDouble()));
         time[0] = UnixMilliseconds + 1;
         time[1] = time[0] + 600_001;
-        time[2] = time[0] + 86_400_001;
         var design = Build(("ms", time), ("s", Fill(200, i => time[i] / 1000)));
         var result = DesignRank.Find(design);
         Assert.Equal(["s"], Names(result));
-        Assert.False(result.IsEstimable(Contrast.Difference(design, 1, 0)));
-        Assert.True(result.IsEstimable(Contrast.Difference(design, 2, 0)));
+        var difference = Contrast.Difference(design, 1, 0);
+        Assert.True(result.IsEstimable(difference));
+        Assert.True(result.IsEstimable(Contrast.Stack(Contrast.Difference(design, 2, 0), difference), 1));
 
-        // Exact weights or a larger tolerance avoid it, and a single coefficient is still refused.
+        // The documented limit: weights alone do not say how large the rounding is. Exact weights do not need it.
+        Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, difference.RowSpan(0))));
         Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, [0, 600_001, 600.001])));
-        var larger = DesignRank.Find(design, 1e-10);
-        Assert.Equal(["s"], Names(larger));
-        Assert.True(larger.IsEstimable(Contrast.Difference(design, 1, 0)));
-        Assert.False(larger.IsEstimable(Contrast.ForColumn(design.Schema.Columns[1])));
+
+        // The seconds of a new row are 1% of the difference too large.
+        var row = design.Schema.Transform(new DataFrame([Series.Create([time[0], time[1]], name: "ms"),
+            Series.Create([time[0] / 1000, (time[1] + 6_000) / 1000], name: "s")]));
+        Assert.False(result.IsEstimable(Contrast.Difference(row, 1, 0)));
+    }
+
+    [Fact]
+    public void ADifferenceCanBeEstimableWhenItsRowsAreNot()
+    {
+        // No row is high in C, so the data cannot estimate the mean of that cell. Two new rows in it differ only in x.
+        var cells = EmptyCell(60);
+        var random = new Philox(10);
+        var design = Build([.. Enumerable.Range(1, 5).Select(k => (cells.Schema.Columns[k].DisplayName, Fill(60, i => cells[i, k]))),
+            ("x", Fill(60, _ => random.NextDouble()))]);
+        var result = DesignRank.Find(design);
+        var rows = design.Schema.Transform(new DataFrame([.. design.Schema.Inputs.Select(input => Series.Create(
+            input.Name switch { "x" => [0.25, 0.75], "high" or "C" or "high in C" => new[] { 1d, 1 }, _ => [0, 0] }, name: input.Name))]));
+        Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, rows.RowSpan(0))));
+        Assert.True(result.IsEstimable(Contrast.Difference(rows, 1, 0)));
     }
 
     [Fact]

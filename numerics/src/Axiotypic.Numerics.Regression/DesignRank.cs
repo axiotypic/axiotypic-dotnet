@@ -21,8 +21,9 @@ namespace Axiotypic.Numerics.Regression;
 /// instead of the end time, or a smaller tolerance.
 /// </para>
 /// <para>
-/// If an independent column is only just above the limit, <see cref="IsEstimable(Contrast)"/> can accept a contrast with a
-/// small part that the data cannot estimate, up to 1% of its largest entry. The same two changes prevent this.
+/// If two independent columns nearly repeat each other, <see cref="IsEstimable(Contrast)"/> can accept a contrast with a
+/// small part that the data cannot estimate, up to 1% of its terms. It can also name the wrong one of the two if a
+/// combination uses them so little that rounding hides which one it is. Use their difference instead of one of them.
 /// </para>
 /// </remarks>
 public sealed class DesignRank
@@ -30,25 +31,28 @@ public sealed class DesignRank
     /// <summary>The tolerance that applies unless the caller supplies one.</summary>
     public const double DefaultTolerance = 1e-13;
 
-    // The largest mismatch in a contrast, relative to its largest entry. See the remarks on IsEstimable.
+    // The largest mismatch in a contrast, relative to the terms of the combination. See the remarks on IsEstimable.
     private const double LargestMismatch = 0.01;
+
+    // A combination does not need a column if what is left without it is at most this share of the limit for a combination,
+    // or at most this many times what was left with it. Both only allow for rounding.
+    private const double RoundingShare = 3e-3;
+    private const double RoundingGrowth = 10;
 
     // Each column is divided by a power of two, so that no size leaves the range of a double.
     private readonly int[] _exponents;
-    private readonly double[] _sizes;
     private readonly int[] _independent;
     private readonly Combination[] _combinations;
 
     // Column k of R has k + 1 entries, where the independent columns are Q R.
     private readonly double[][] _triangle;
 
-    private DesignRank(DesignSchema schema, double tolerance, int[] exponents, double[] sizes, int[] independent,
-        Combination[] combinations, double[][] triangle)
+    private DesignRank(DesignSchema schema, double tolerance, int[] exponents, int[] independent, Combination[] combinations,
+        double[][] triangle)
     {
         Schema = schema;
         Tolerance = tolerance;
         _exponents = exponents;
-        _sizes = sizes;
         _independent = independent;
         _combinations = combinations;
         _triangle = triangle;
@@ -107,15 +111,7 @@ public sealed class DesignRank
 
             // Solve R b = Qᵀx for the coefficients of the combination.
             var weights = projection.ToArray();
-            for (var k = weights.Length - 1; k >= 0; k--)
-            {
-                weights[k] /= triangle[k][k];
-                for (var i = 0; i < k; i++)
-                {
-                    weights[i] = Math.FusedMultiplyAdd(-triangle[k][i], weights[k], weights[i]);
-                }
-            }
-
+            SolveUpper(triangle, weights);
             for (var k = 0; k < weights.Length; k++)
             {
                 size += Math.Abs(weights[k]) * sizes[independent[k]];
@@ -123,7 +119,7 @@ public sealed class DesignRank
 
             if (basis.Count == design.RowCount || left <= tolerance * size)
             {
-                combinations.Add(new Combination(j, weights, size));
+                combinations.Add(new Combination(j, weights, size, projection, left));
                 continue;
             }
 
@@ -133,8 +129,17 @@ public sealed class DesignRank
             basis.Add(column);
         }
 
-        return new DesignRank(design.Schema, tolerance, exponents, sizes, [.. independent], [.. combinations],
-            [.. triangle]);
+        if (combinations.Count != 0)
+        {
+            var inverse = InvertUpper(triangle);
+            var kept = independent.ConvertAll(j => sizes[j]);
+            for (var i = 0; i < combinations.Count; i++)
+            {
+                combinations[i] = FindNeeded(combinations[i], triangle, inverse, kept, sizes[combinations[i].Column], tolerance);
+            }
+        }
+
+        return new DesignRank(design.Schema, tolerance, exponents, [.. independent], [.. combinations], [.. triangle]);
     }
 
     /// <summary>Whether the data can estimate every row of a contrast.</summary>
@@ -144,7 +149,7 @@ public sealed class DesignRank
         CheckSchema(contrast);
         for (var i = 0; i < contrast.RowCount; i++)
         {
-            if (FindConflict(contrast.RowSpan(i)) >= 0)
+            if (FindConflict(contrast, i) >= 0)
             {
                 return false;
             }
@@ -162,14 +167,14 @@ public sealed class DesignRank
     /// <para>
     /// Two limits apply. The first is <see cref="Tolerance"/> times the sum of two sizes: the size of the entry and of the
     /// terms of the sum, and the size of the aliased column and its pieces times the standard error of the row for errors
-    /// of unit variance. The second is 1% of the largest entry in the row. For this limit, each entry and the difference
-    /// are divided by the size of their column. It matters if two independent columns are very close together, because the
-    /// standard error can then be large enough for the first limit to accept anything.
+    /// of unit variance. The second is 1% of the size of the entry and of the terms alone. For this limit, the combination
+    /// has only the columns that it needs to rebuild the aliased column. It matters if two independent columns nearly
+    /// repeat each other, because the standard error can then be large enough for the first limit to accept anything.
     /// </para>
     /// <para>
-    /// The first limit can refuse the difference between two rows that are almost equal, although the data can estimate it.
-    /// The limit is then smaller than the rounding in the values of the aliased column. Pass exact weights to
-    /// <see cref="Contrast.Linear"/> instead of using <see cref="Contrast.Difference"/>, or use a larger tolerance.
+    /// A row from <see cref="Contrast.Difference"/> is also estimable if both of the rows that it subtracts are. If two rows
+    /// are almost equal, their difference can be smaller than the rounding in an aliased column, and only the rows show
+    /// that. If you subtract them yourself for <see cref="Contrast.Linear"/>, the check can refuse the result.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The contrast belongs to another schema.</exception>
@@ -177,7 +182,7 @@ public sealed class DesignRank
     public bool IsEstimable(Contrast contrast, int row)
     {
         CheckSchema(contrast);
-        return FindConflict(contrast.RowSpan(row)) < 0;
+        return FindConflict(contrast, row) < 0;
     }
 
     /// <summary>Writes the contrast on the columns of the reduced specification, or refuses the first row that is not estimable.</summary>
@@ -196,7 +201,7 @@ public sealed class DesignRank
         for (var i = 0; i < rows.Length; i++)
         {
             var row = contrast.RowSpan(i);
-            var conflict = FindConflict(row);
+            var conflict = FindConflict(contrast, i);
             if (conflict >= 0)
             {
                 throw new ArgumentException($"The contrast '{contrast.Labels[i]}' is not estimable, because the column " +
@@ -262,6 +267,15 @@ public sealed class DesignRank
         }
     }
 
+    // If the data can estimate the means of two rows, they can estimate the difference. Each row shows how large its own
+    // rounding is, which the difference does not.
+    private int FindConflict(Contrast contrast, int row)
+    {
+        var conflict = FindConflict(contrast.RowSpan(row));
+        return conflict >= 0 && contrast.TryGetSourceRows(row, out var first, out var second) &&
+            FindConflict(first) < 0 && FindConflict(second) < 0 ? -1 : conflict;
+    }
+
     // Returns an aliased column whose entry differs from the value that the independent columns imply, or -1.
     private int FindConflict(ReadOnlySpan<double> row)
     {
@@ -275,14 +289,9 @@ public sealed class DesignRank
         var shift = Math.Max(LargestExponent(row, _independent),
             LargestExponent(row, Array.ConvertAll(_combinations, item => item.Column)));
         var entries = new double[row.Length];
-        var largest = 0.0;
         for (var j = 0; j < entries.Length; j++)
         {
             entries[j] = Math.ScaleB(row[j], _exponents[j] - shift);
-            if (_sizes[j] != 0)
-            {
-                largest = Math.Max(largest, Math.Abs(entries[j]) / _sizes[j]);
-            }
         }
 
         // With Rᵀz = c, the standard error for errors of unit variance is the size of z.
@@ -299,28 +308,145 @@ public sealed class DesignRank
         }
 
         var error = solution.Length == 0 ? 0 : TensorPrimitives.Norm<double>(solution);
-        foreach (var (column, weights, size) in _combinations)
+        foreach (var combination in _combinations)
         {
-            var difference = entries[column];
-            var terms = Math.Abs(difference);
-            for (var k = 0; k < weights.Length; k++)
-            {
-                var term = weights[k] * entries[_independent[k]];
-                difference -= term;
-                terms += Math.Abs(term);
-            }
+            var (column, size) = (combination.Column, combination.Size);
+            var (difference, terms) = Compare(entries[column], combination.Weights, null);
+            var (needed, neededTerms) = Compare(entries[column], combination.NeededWeights, combination.Needed);
 
             // A column of zeros allows only an entry of zero. Scaling can round a small entry to zero, so test the original.
             // The other tests are written so that a difference that is not a number is a conflict.
-            difference = Math.Abs(difference);
             if ((size == 0 && row[column] != 0) || !(difference <= Tolerance * (terms + size * error)) ||
-                !(difference <= LargestMismatch * _sizes[column] * largest))
+                !(needed <= LargestMismatch * neededTerms))
             {
                 return column;
             }
         }
 
         return -1;
+
+        // Compares an entry with the value that the columns imply. Without positions, the weights are for the first columns.
+        (double Difference, double Terms) Compare(double entry, double[] weights, int[]? positions)
+        {
+            var (difference, terms) = (entry, Math.Abs(entry));
+            for (var k = 0; k < weights.Length; k++)
+            {
+                var term = weights[k] * entries[_independent[positions is null ? k : positions[k]]];
+                difference -= term;
+                terms += Math.Abs(term);
+            }
+
+            return (Math.Abs(difference), terms);
+        }
+    }
+
+    // Leaves out the independent columns that a combination does not need. Two columns that nearly repeat each other can
+    // share a weight in any proportion, or take weights that are only rounding.
+    private static Combination FindNeeded(Combination full, List<double[]> triangle, double[][] inverse, List<double> sizes,
+        double own, double tolerance)
+    {
+        // Without column k, what is left grows by its weight divided by the size of row k in the inverse of R. Leaving out
+        // more columns only adds to that, so a column that fails here is needed.
+        var count = full.Weights.Length;
+        var added = new double[count];
+        for (var k = 0; k < count; k++)
+        {
+            added[k] = Math.Abs(full.Weights[k]) / TensorPrimitives.Norm<double>(inverse[k].AsSpan(0, count - k));
+        }
+
+        var candidates = Enumerable.Range(0, count).Where(k => IsRounding(added[k], full.Size)).OrderBy(k => added[k]).ToArray();
+        var needed = Enumerable.Range(0, count).ToArray();
+        var weights = full.Weights;
+        LeaveOut(candidates);
+        return full with { Needed = needed, NeededWeights = weights };
+
+        bool IsRounding(double rest, double size) => double.Hypot(full.Left, rest) <=
+            Math.Min(tolerance * size, Math.Max(RoundingGrowth * full.Left, RoundingShare * tolerance * size));
+
+        // Tries all of the columns at once, then each half.
+        void LeaveOut(ReadOnlySpan<int> columns)
+        {
+            if (columns.Length == 0)
+            {
+                return;
+            }
+
+            var remaining = needed.Except(columns.ToArray()).ToArray();
+            var (rest, solution) = Solve(remaining, triangle, full.Projection);
+            var size = own;
+            for (var k = 0; k < remaining.Length; k++)
+            {
+                size += Math.Abs(solution[k]) * sizes[remaining[k]];
+            }
+
+            if (IsRounding(rest, size))
+            {
+                (needed, weights) = (remaining, solution);
+            }
+            else if (columns.Length > 1)
+            {
+                LeaveOut(columns[..(columns.Length / 2)]);
+                LeaveOut(columns[(columns.Length / 2)..]);
+            }
+        }
+    }
+
+    // Rebuilds a column from some of the independent ones, in the coordinates of Q. Returns the size of what is left there.
+    private static (double Left, double[] Weights) Solve(int[] columns, List<double[]> triangle, double[] projection)
+    {
+        var basis = new List<double[]>(columns.Length);
+        var factor = new List<double[]>(columns.Length);
+        foreach (var k in columns)
+        {
+            var column = new double[projection.Length];
+            triangle[k].CopyTo(column, 0);
+            var coefficients = Project(basis, column);
+            var left = TensorPrimitives.Norm<double>(column);
+            factor.Add([.. coefficients, left]);
+            TensorPrimitives.Divide<double>(column, left, column);
+            basis.Add(column);
+        }
+
+        var rest = projection.ToArray();
+        var weights = Project(basis, rest);
+        SolveUpper(factor, weights);
+        return (rest.Length == 0 ? 0 : TensorPrimitives.Norm<double>(rest), weights);
+    }
+
+    // Solves R b = c in place. Column k of R has k + 1 entries.
+    private static void SolveUpper(List<double[]> triangle, double[] values)
+    {
+        for (var k = values.Length - 1; k >= 0; k--)
+        {
+            values[k] /= triangle[k][k];
+            TensorPrimitives.FusedMultiplyAdd(triangle[k].AsSpan(0, k), -values[k], values.AsSpan(0, k), values.AsSpan(0, k));
+        }
+    }
+
+    // Returns the inverse of R by rows. Row k starts at column k.
+    private static double[][] InvertUpper(List<double[]> triangle)
+    {
+        var inverse = new double[triangle.Count][];
+        for (var k = 0; k < inverse.Length; k++)
+        {
+            inverse[k] = new double[inverse.Length - k];
+        }
+
+        var column = new double[inverse.Length];
+        for (var j = 0; j < inverse.Length; j++)
+        {
+            column.AsSpan(0, j).Clear();
+            column[j] = 1;
+            var values = column.AsSpan(0, j + 1);
+            for (var k = j; k >= 0; k--)
+            {
+                values[k] /= triangle[k][k];
+                TensorPrimitives.FusedMultiplyAdd(triangle[k].AsSpan(0, k), -values[k], values[..k], values[..k]);
+                inverse[k][j - k] = values[k];
+            }
+        }
+
+        return inverse;
     }
 
     // Returns the power of two of the largest scaled entry in these columns, or a very small one if every entry is zero.
@@ -381,5 +507,14 @@ public sealed class DesignRank
     /// <param name="Column">The position in the schema.</param>
     /// <param name="Weights">The coefficients of the independent columns before it, in scaled units.</param>
     /// <param name="Size">The size of the column plus the sizes of its pieces, in scaled units.</param>
-    private readonly record struct Combination(int Column, double[] Weights, double Size);
+    /// <param name="Projection">The column in the coordinates of Q.</param>
+    /// <param name="Left">The size of what is left of the column.</param>
+    private sealed record Combination(int Column, double[] Weights, double Size, double[] Projection, double Left)
+    {
+        /// <summary>The independent columns that the combination needs, by their position among them.</summary>
+        internal int[] Needed { get; init; } = [];
+
+        /// <summary>The coefficients of the needed columns alone.</summary>
+        internal double[] NeededWeights { get; init; } = [];
+    }
 }

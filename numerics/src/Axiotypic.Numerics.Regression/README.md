@@ -406,8 +406,8 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   them if the size of what is left is at most the tolerance times the size of the column plus the sizes of the pieces.
   Size is the square root of the sum of squares. The answer does not depend on units or on the number of rows.
 - **Rule for a contrast.** Each aliased column implies a value for its entry: the sum of the other entries times their
-  coefficients in the combination. The contrast is estimable if each entry is close enough to that value. It
-  is never estimable if the difference is more than 1% of the largest entry, relative to the sizes of their columns.
+  coefficients in the combination. The contrast is estimable if each entry is close enough to that value. If the
+  difference is more than 1% of the terms in that sum, it is not.
   [The API documentation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/DesignRank.cs)
   gives both limits.
 - **Tolerance.** The default is 1e-13, and `DesignRank.Tolerance` reports the value used. It assumes that the data have
@@ -415,14 +415,12 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   unless you pass a larger `rankTolerance`.
 - **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
   microseconds about 100 µs apart. Use the duration instead of the end time, or a smaller tolerance.
-- **Columns that are only just independent.** The check can then accept a contrast with a small part that the data cannot
-  estimate, up to 1% of its largest entry. For example, take a start, an end and their midpoint in Unix microseconds,
+- **Columns that nearly repeat each other.** If the design keeps two such columns, the check can accept a contrast with
+  a small part that the data cannot estimate. For example, take a start, an end and their midpoint in Unix microseconds,
   with durations spread over 2,000 µs. The check refuses the coefficient of the start alone. It can accept that
   coefficient beside an entry 100 times as large. Use the duration instead of the end time, or a tolerance of 1e-14.
-- **Rows that are almost equal.** The check can refuse the difference between them, although the data can estimate it. For
-  example, take a time in Unix milliseconds spread over a year, and the same time in seconds. `Contrast.Difference` of two
-  rows about 10 minutes apart is usually refused, because rounding in the seconds is larger than the limit. Write the exact
-  weights with `Contrast.Linear` instead, here 600,000 and 600, or use a tolerance of 1e-10.
+- **Rows that are almost equal.** Use `Contrast.Difference` to compare them. It keeps both rows, so the check can allow
+  for their rounding. If you subtract the rows yourself and pass the result to `Contrast.Linear`, the check can refuse it.
 - **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
   number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
   `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.
