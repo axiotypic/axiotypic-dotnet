@@ -326,7 +326,8 @@ public class ExactScaleTests
         Assert.Equal(PlotDiagnosticCode.PrecisionLoss, loss.Code);
         Assert.Equal(("panel-1", "near", "x", 1), (loss.Panel, loss.Layer, loss.Channel, loss.Row));
         Assert.Equal(
-            "Rows 0 and 1 of layer 'near' have different values in the x channel, but share a position on the x axis.",
+            "Rows 0 and 1 of layer 'near' have the values 1 and 2 in the x channel. The difference is too small to show on this x axis, " +
+            "so they share a position.",
             loss.Message);
 
         // The figure is drawn all the same.
@@ -350,10 +351,66 @@ public class ExactScaleTests
         Assert.Equal([1, 1, 1, 1, null, null], losses.Select(loss => loss.Row));
         Assert.Equal(100, losses[0].Layer!.Length);
         Assert.Equal(
-            $"Rows 0 and 1 of layer '{new string('k', 64)}…' have different values in the x channel, but share a position on the x axis. " +
-            "This happens at 2 positions.",
+            $"Rows 0 and 1 of layer '{new string('k', 64)}…' have the values 0 and 1 in the x channel. The difference is too small to show " +
+            "on this x axis, so they share a position. This happens at 2 positions.",
             losses[0].Message);
-        Assert.StartsWith("The two ends of layer 'fit' have different values", losses[4].Message, StringComparison.Ordinal);
+        Assert.StartsWith("The two ends of layer 'fit' have the values 0 and 1 in the x channel.", losses[4].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMessageOfALossShowsValuesAsTheCallerWroteThem()
+    {
+        // Nothing is wrong with these data. The message says how small the difference is, and does not depend on the culture.
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+            var small = Assert.Single(Layout(Plot.Points([0.5, 0.0, 1e-30, 1.0], [0, 1, 2, 3]), _page).Diagnostics);
+            Assert.StartsWith("Rows 1 and 2 of layer 'layer-1' have the values 0 and 1E-30 in the x channel.", small.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+
+        // A long integer is cut.
+        var large = BigInteger.Pow(10, 5000);
+        BigInteger[] integers = [large, large + 1, 3 * large];
+        var message = Assert.Single(Layout(Plot.Points(integers, [0, 1, 2]), _page).Diagnostics).Message;
+        Assert.Contains($"the values 1{new string('0', 63)}… and 1", message, StringComparison.Ordinal);
+        Assert.InRange(message.Length, 1, 400);
+    }
+
+    [Fact]
+    public void APositionOutsideThePlotAreaGivesAValueOutsideTheLimits()
+    {
+        var plain = Layout(Plot.Points([0, 10], [0, 1]), _page).Panels[0];
+        var turned = Layout(Plot.Points([0, 10], [0, 1]).WithX(Axis.Linear().Reversed()), _page).Panels[0];
+
+        Assert.Equal(-1, plain.X!.ToValue<double>(plain.PlotArea.X - (plain.PlotArea.Width / 10)), Tolerance);
+        Assert.Equal(11, plain.X.ToValue<double>(plain.PlotArea.Right + (plain.PlotArea.Width / 10)), Tolerance);
+        Assert.Equal(11, turned.X!.ToValue<double>(turned.PlotArea.X - (turned.PlotArea.Width / 10)), Tolerance);
+        Assert.Equal(-1, turned.X.ToValue<double>(turned.PlotArea.Right + (turned.PlotArea.Width / 10)), Tolerance);
+    }
+
+    [Fact]
+    public void ConstantDataMapBothWays()
+    {
+        // Integers get limits one step to each side, so 5 is in the middle of 4 to 6. Decimals get a tenth of the value.
+        foreach (var axis in new[] { Axis.Linear(), Axis.Linear().Reversed() })
+        {
+            var layout = Layout(Plot.Points([5, 5], [1.5m, 1.5m]).WithX(axis).WithY(axis), _page);
+            var (panel, area) = (layout.Panels[0], layout.Panels[0].PlotArea);
+
+            Assert.Equal(5, panel.X!.ToValue<int>(area.X + (area.Width / 2)));
+            Assert.Equal(area.X + (area.Width / 2), panel.X.ToPosition(5), Tolerance);
+            Assert.Equal(5, (panel.X.ToValue<int>(area.X) + panel.X.ToValue<int>(area.Right)) / 2);
+            Assert.Equal(1.5m, Math.Round(panel.Y!.ToValue<decimal>(area.Y + (area.Height / 2)), 12));
+            Assert.Equal(axis == Axis.Linear() ? 1.65m : 1.35m, Math.Round(panel.Y.ToValue<decimal>(area.Y), 12));
+
+            // The two rows are equal, so nothing is lost.
+            Assert.Empty(layout.Diagnostics);
+        }
     }
 
     [Fact]

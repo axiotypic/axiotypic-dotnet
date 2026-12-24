@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
@@ -63,6 +64,12 @@ internal abstract record PreparedColumn(string Name)
 {
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
+
+    /// <summary>Writes the value of a row that is in a run, for a message.</summary>
+    public virtual string Describe(int row)
+    {
+        return ReadExact(row).ToString();
+    }
 }
 
 /// <summary>A named column in the caller's own type, with its missing rows still in place.</summary>
@@ -77,6 +84,13 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
         return _reader is null
             ? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.")
             : _reader.ToExact(Values.Values[row]);
+    }
+
+    /// <inheritdoc/>
+    public override string Describe(int row)
+    {
+        // The exact digits of a small double can be hundreds long. Write it as the caller would see it.
+        return string.Create(CultureInfo.InvariantCulture, $"{Values.Values[row]}");
     }
 }
 

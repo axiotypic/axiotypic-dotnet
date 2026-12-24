@@ -66,14 +66,22 @@ internal sealed class DrawnPositions
             ? $"The two ends of layer '{Preparation.Shorten(layer.Key)}'"
             : string.Create(
                 CultureInfo.InvariantCulture, $"Rows {first.Earlier} and {first.Later} of layer '{Preparation.Shorten(layer.Key)}'");
+        var (one, other) = (Describe(column, first.Earlier), Describe(column, first.Later));
         var others = count == 1 ? "" : string.Create(CultureInfo.InvariantCulture, $" This happens at {count} positions.");
         losses.Add(new(
             PlotDiagnosticCode.PrecisionLoss,
-            $"{subject} have different values in the {column.Name} channel, but share a position on the {column.Name} axis.{others}",
+            $"{subject} have the values {one} and {other} in the {column.Name} channel. The difference is too small to show on this " +
+            $"{column.Name} axis, so they share a position.{others}",
             panel.Key,
             layer.Key,
             column.Name,
             isFit ? null : first.Later));
+    }
+
+    // An integer can have any number of digits.
+    private static string Describe(PreparedColumn column, int row)
+    {
+        return Preparation.Shorten(column.Describe(row));
     }
 
     /// <summary>Finds the first of some rows, and the next one with another value. Returns null when all values are equal.</summary>

@@ -27,7 +27,7 @@ internal static class Preparation
         return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable()) : null;
     }
 
-    /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>
+    /// <summary>Shortens a long key, title or value for a message. A fault can repeat in every row, and each has its own message.</summary>
     public static string Shorten(string text)
     {
         if (text.Length <= MaxShown)

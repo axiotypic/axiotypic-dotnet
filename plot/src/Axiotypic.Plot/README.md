@@ -314,9 +314,11 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) (TextStyle(DejaVuSans.Reg
 - **Accuracy.** The value is calculated without rounding and then rounded to the nearest one of the type. On a page of up
   to 100,000 units, its own position is within 0.000000001 units of the one that you gave, or as close as the type
   allows.
-- **Values that share a position.** A position is a `double`. If the values of a layer differ by far less than the axis
-  is long, two of them can get one position. The figure is still drawn, and `PlotLayout.Diagnostics` has one
-  `PrecisionLoss` for each channel of a layer, with the first row that it affects.
+- **Values that share a position.** A position is a `double`. If two values of a layer differ by far less than the axis
+  is long, such as 0 and 1e-30 on an axis from 0 to 1, they can get one position. The figure is still drawn, and
+  `PlotLayout.Diagnostics` has one `PrecisionLoss` for each channel of a layer. It names the first two such rows and
+  their values.
+- **Outside the plot area.** A position there gives a value outside the limits.
 
 ## Hold the data in columns
 
