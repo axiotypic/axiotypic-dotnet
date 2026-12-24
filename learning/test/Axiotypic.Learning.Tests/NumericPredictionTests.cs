@@ -141,12 +141,13 @@ public sealed class NumericPredictionTests
         foreach (var fitted in Models())
         {
             var one = new double[1];
-            Assert.Equal(LeastAllocated(() => new double[1]), LeastAllocated(() => fitted.Predict(features)));
-            var prediction = fitted.Predict(features);
-            var before = AllocationCounter.Start();
-            fitted.PredictInto(features.AsReadOnlyTensorSpan(), one);
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-            Assert.Equal(prediction, one);
+            Assert.Equal(Allocated(() => new double[1]), Allocated(() => fitted.Predict(features)));
+            Assert.Equal(0, Allocated(() =>
+            {
+                fitted.PredictInto(features.AsReadOnlyTensorSpan(), one);
+                return one;
+            }));
+            Assert.Equal(fitted.Predict(features), one);
         }
     }
 
@@ -182,27 +183,30 @@ public sealed class NumericPredictionTests
         var output = new double[2];
         foreach (var model in Models())
         {
-            Score(model, features, [2, 2], [2, 1], output);
-            var before = AllocationCounter.Start();
-            Score(model, features, [2, 2], [2, 1], output);
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(0, Allocated(() =>
+            {
+                Score(model, features, [2, 2], [2, 1], output);
+                return output;
+            }));
         }
     }
 
-    // AllocationCounter protects a count only until the thread allocates. After that, a background collection can add the
-    // unused part of the thread's block to it. A copy would add to every run, so the smallest count still shows one.
-    // KeepAlive stops the compiler from removing an array that nothing uses.
-    private static long LeastAllocated(Func<object> call)
+    // Returns the median, because AllocationCounter cannot prevent every wrong count. A parallel test can take an array
+    // that the code under test left in the shared pool, so that it allocates another. A spare array in the pool can
+    // instead hide one that is never returned. After the thread allocates, a background collection can also add the
+    // unused part of its block. KeepAlive stops the compiler from removing a result that nothing uses.
+    private static long Allocated(Func<object> call)
     {
-        var least = long.MaxValue;
-        for (var i = 0; i < 10; i++)
+        var counts = new long[9];
+        for (var i = 0; i < counts.Length; i++)
         {
             var before = AllocationCounter.Start();
             GC.KeepAlive(call());
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            counts[i] = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        return least;
+        Array.Sort(counts);
+        return counts[counts.Length / 2];
     }
 
     private static Span<double> AsDoubles(Span<long> values)
