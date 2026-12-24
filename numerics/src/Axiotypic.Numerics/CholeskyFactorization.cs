@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -47,18 +48,7 @@ public sealed partial class CholeskyFactorization
                 // A vectorized product has a fixed cost that short rows do not repay.
                 var x = row[start..j];
                 var y = matrix.AsSpan(j * order + start, j - start);
-                if (x.Length < 32)
-                {
-                    for (var k = 0; k < x.Length; k++)
-                    {
-                        sum = Math.FusedMultiplyAdd(-x[k], y[k], sum);
-                    }
-                }
-                else
-                {
-                    sum -= TensorPrimitives.Dot<double>(x, y);
-                }
-
+                sum = x.Length < 32 ? SubtractProducts(sum, x, y) : sum - TensorPrimitives.Dot<double>(x, y);
                 if (i == j)
                 {
                     // The sum can be NaN if an earlier block has an entry that is not finite.
@@ -77,6 +67,19 @@ public sealed partial class CholeskyFactorization
         }
 
         return end;
+    }
+
+    // Written directly in FactorRows, this loop can store the sum in memory at each step, which makes Create up to 60%
+    // slower. In a method of its own, the sum stays in a register, even after the compiler inlines the method.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double SubtractProducts(double sum, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        for (var i = 0; i < x.Length; i++)
+        {
+            sum = Math.FusedMultiplyAdd(-x[i], y[i], sum);
+        }
+
+        return sum;
     }
 
     // For a positive definite A, Lᵢⱼ² < Aᵢᵢ, so an entry that is not finite shows that A is not one.
