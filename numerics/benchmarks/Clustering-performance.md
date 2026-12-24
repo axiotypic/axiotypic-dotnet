@@ -40,6 +40,13 @@ Clustering allocated about 21,160 bytes per call at 64 rows, 281,000 at 256 and 
 1,024. At 1,024 rows, the 523,776 condensed distances alone require 4,190,208 bytes. The chain,
 merge records, node identifiers and leaf order use space linear in the observation count.
 
+The distance times come from earlier code, which summed one pair of rows at a time. With at least
+eight rows on each side and 256 pairs, the current code copies up to 256 rows at a time to a pooled
+buffer, and then each vector lane sums a pair of its own. Every sum still takes its terms in the
+order of the columns, so the distances do not depend on the vector width. Smaller calls, rows too
+long to copy, number types that `double` cannot represent exactly, and processors without vectors
+use the earlier loop.
+
 The linkage times come from an earlier loop, which looked at every observation in each step and
 skipped the clusters that had already been joined. The current loop keeps a list of the clusters
 that remain and reads only their distances. The list takes eight more bytes per observation.
