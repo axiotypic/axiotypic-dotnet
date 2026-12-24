@@ -166,7 +166,8 @@ let sensors =
 let north = sensors.Simulate(sensors.Sample(NutsOptions(1UL)), 2UL).["north.next"].Summary()
 ```
 
-For new rows of a regression, use `outcome`, `outcomeGaussian`, `outcomeMixed` or `outcomeGaussianMixed`. Put the design
+For new rows of a regression, use `outcome`, `outcomeGaussian`, `outcomeMixed` or `outcomeGaussianMixed`. For groups that
+the data do not have, use `outcomeWithNewGroups` or `outcomeGaussianWithNewGroups`. Put the design
 of the rows, their trials and their offset in a `PredictionRows`, such as `PredictionRows(rows, trials = [| 20 |])`.
 
 If no distribution fits, declare a value with `freeParameter` and add its log density yourself.

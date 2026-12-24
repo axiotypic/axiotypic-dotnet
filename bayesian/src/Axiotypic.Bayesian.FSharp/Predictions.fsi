@@ -64,6 +64,25 @@ module PredictionProgram =
         varying: GroupEffect array ->
             Step<unit>
 
+    /// Predict binomial or Poisson rows for fitted and new groups. Map each effect to the rows with ForPrediction first.
+    /// Each new group gets one deviation per draw. Simulate, or call PredictWithNewGroups on the model for the means.
+    val outcomeWithNewGroups:
+        name: string ->
+        spec: RegressionSpec ->
+        rows: PredictionRows ->
+        beta: CoefficientExpr ->
+        varying: PredictiveGroup array ->
+            Step<unit>
+    /// Predict Gaussian rows for fitted and new groups. Map each effect to the rows with ForPrediction first.
+    val outcomeGaussianWithNewGroups:
+        name: string ->
+        spec: RegressionSpec ->
+        rows: PredictionRows ->
+        beta: CoefficientExpr ->
+        sd: Expr ->
+        varying: PredictiveGroup array ->
+            Step<unit>
+
     /// Register a Gaussian likelihood for a design matrix, without a regression specification.
     val observeDesign:
         name: string -> design: DesignMatrix -> beta: CoefficientExpr -> sd: Expr -> observed: float array -> Step<unit>

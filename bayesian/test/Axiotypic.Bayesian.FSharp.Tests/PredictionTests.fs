@@ -275,3 +275,63 @@ let ``A scope takes an argument without a type for a prior and not for a dimensi
         [ "x", ParameterTransform.Identity; "part.x", ParameterTransform.Log ],
         blocks
     )
+
+[<Fact>]
+let ``Predictions for new groups match the core and keep a copy of the groups`` () =
+    let groups = GroupIndex.Create(Series.Create([| "a"; "b"; "a" |], name = "school"), [| "a"; "b" |])
+    let x = Series.Create([| -1.; 0.; 1. |], name = "x")
+    let design = DesignMatrixBuilder().Intercept().Continuous(x).Build()
+    let hits = Response.Binomial(ReadOnlySpan<int>([| 1; 2; 3 |]), 5)
+    let scores = Response.Gaussian(ReadOnlySpan<float>([| 1.; 2.; 4. |]))
+    let offset = Offset.Fixed(ReadOnlySpan<float>([| 0.5; 0.; 1. |]))
+    let later = Offset.Fixed(ReadOnlySpan<float>([| 3.; 2.; 1. |]))
+    let counts = RegressionSpec(design, hits, Link.Logit).WithVarying(groups, design, Covariance.Diagonal)
+    let gaussian =
+        RegressionSpec(design, scores, Link.Identity, offset).WithVarying(groups, design, Covariance.Diagonal)
+    let spreads = GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)
+    let sd = Expr.FromDouble 0.7
+    let trials = [| 4; 5; 6 |]
+    let mapped (effect: GroupEffect) = effect.ForPrediction(design, ReadOnlySpan<string>([| "new"; "a"; "new" |]))
+    let actual =
+        build (
+            bayes {
+                let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
+                let! u = groupEffects "u" counts.Varying[0] spreads
+                do! observeMixed "y" counts beta [| u |]
+                let effects = [| mapped u |]
+                let step = outcomeWithNewGroups "counts" counts (PredictionRows(design, trials = trials)) beta effects
+                effects[0] <- u.ForPrediction(design, ReadOnlySpan<string>([| "a"; "a"; "a" |]))
+                do! step
+                let! v = groupEffects "v" gaussian.Varying[0] spreads
+                do! observeGaussianMixed "z" gaussian beta sd [| v |]
+                let rows = PredictionRows(design, offset = later)
+                do! outcomeGaussianWithNewGroups "scores" gaussian rows beta sd [| mapped v |]
+            }
+        )
+
+    let expected = Model()
+    let beta = expected.Coefficients("beta", design.Schema, Normal(0., 1.))
+    let u = expected.GroupEffects("u", counts.Varying[0], spreads)
+    expected.Observe("y", counts, beta, ReadOnlySpan<GroupEffect>([| u |]))
+    let first = [| mapped u |]
+    expected.OutcomeWithNewGroups(
+        "counts",
+        counts,
+        design,
+        beta,
+        ReadOnlySpan<PredictiveGroup>(first),
+        trials = ReadOnlySpan<int>(trials)
+    )
+    let v = expected.GroupEffects("v", gaussian.Varying[0], spreads)
+    expected.Observe("z", gaussian, beta, ReadOnlySpan<GroupEffect>([| v |]), sd)
+    let second = [| mapped v |]
+    expected.OutcomeWithNewGroups(
+        "scores",
+        gaussian,
+        design,
+        beta,
+        ReadOnlySpan<PredictiveGroup>(second),
+        offset = later,
+        standardDeviation = sd
+    )
+    same expected actual

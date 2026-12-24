@@ -316,8 +316,8 @@ Missing keys remain invalid and the fitted comparer determines which keys are eq
 
 Prediction adds no parameters or evidence. To learn from observed counts at D, use
 [an update model](#update-a-posterior-with-new-evidence) or refit. The
-[F# test](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) registers the same
-kind of outcome in a named scope using `Step.ofFunc`.
+[F# tests](../../test/Axiotypic.Bayesian.FSharp.Tests/PredictionTests.fs) register the same
+kind of outcome with `outcomeWithNewGroups`.
 
 ## Compose a varying intercept
 

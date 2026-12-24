@@ -189,15 +189,19 @@ public sealed class ModelScopeTests
             GaussianProcessKernel.Matern52, 1e-3);
     }
 
-    // The public members of the type and its base types, and the extension methods for it without the extended argument.
+    // The public methods, properties and fields of the type and its base types, and the extension methods for them. It does
+    // not see extension properties, or an extension method whose first type is a generic parameter.
     private static IEnumerable<(string Signature, string Details)> Members(Type type)
     {
+        const BindingFlags Any =
+            BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
         var extensions = type.Assembly.GetExportedTypes()
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
-            .Where(m => m.IsDefined(typeof(ExtensionAttribute), false) && m.GetParameters()[0].ParameterType == type);
-        return type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Where(m => m.GetBaseDefinition().DeclaringType != typeof(object))
-            .Select(m => Describe(m, 0)).Concat(extensions.Select(m => Describe(m, 1)));
+            .Where(m => m.IsDefined(typeof(ExtensionAttribute), false)
+                && m.GetParameters()[0].ParameterType.IsAssignableFrom(type));
+        return type.GetMethods(Any).Where(m => m.GetBaseDefinition().DeclaringType != typeof(object))
+            .Select(m => Describe(m, 0)).Concat(extensions.Select(m => Describe(m, 1)))
+            .Concat(type.GetFields(Any).Select(f => (f.Name, Name(f.FieldType))));
     }
 
     private static (string Signature, string Details) Describe(MethodInfo method, int skip)

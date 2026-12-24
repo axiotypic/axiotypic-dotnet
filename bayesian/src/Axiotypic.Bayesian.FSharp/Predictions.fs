@@ -65,6 +65,23 @@ module PredictionProgram =
     let outcomeMixed name spec rows beta varying = mixed name spec rows beta null varying
     let outcomeGaussianMixed name spec rows beta sd varying = mixed name spec rows beta sd varying
 
+    let private withNewGroups name spec (rows: PredictionRows) beta (sd: Expr | null) (varying: PredictiveGroup array) =
+        let effects = Array.copy varying
+        step (fun context ->
+            context.OutcomeWithNewGroups(
+                name,
+                spec,
+                rows.Design,
+                beta,
+                ReadOnlySpan<PredictiveGroup>(effects),
+                rows.Offset,
+                ReadOnlySpan<int>(rows.Trials),
+                sd
+            ))
+
+    let outcomeWithNewGroups name spec rows beta varying = withNewGroups name spec rows beta null varying
+    let outcomeGaussianWithNewGroups name spec rows beta sd varying = withNewGroups name spec rows beta sd varying
+
     let observeDesign name (design: DesignMatrix) beta sd (observed: float array) =
         let data = Array.copy observed
         step (fun context -> context.Observe(name, design, beta, ReadOnlySpan<float>(data), sd))

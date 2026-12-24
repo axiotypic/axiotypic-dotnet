@@ -279,6 +279,8 @@ outcome                   : string -> RegressionSpec -> PredictionRows -> Coeffi
 outcomeGaussian           : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> Step<unit>
 outcomeMixed              : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> GroupEffect[] -> Step<unit>
 outcomeGaussianMixed      : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> GroupEffect[] -> Step<unit>
+outcomeWithNewGroups      : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> PredictiveGroup[] -> Step<unit>
+outcomeGaussianWithNewGroups : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> PredictiveGroup[] -> Step<unit>
 
 CurvePrior                : lengthScale: Expr * variance: Expr * ?mean: Expr * ?kernel: GaussianProcessKernel * ?jitter: float -> CurvePrior
 gaussianProcess           : string -> float array -> CurvePrior -> Step<GaussianProcess>
@@ -316,7 +318,8 @@ observeGaussianProcess    : string -> float array -> float array -> CurvePrior -
   inapplicable scale. An additional predictor must have one value per observation.
 - The `outcome` functions declare predictions and add no evidence. Their names and arguments follow the `observe`
   functions. `PredictionRows` holds the design of the new rows, the trials of each row for binomial data, and an offset
-  if the training data have one. Map group effects to the new rows with `ForRows` first.
+  if the training data have one. Map group effects to the new rows with `ForRows` first, or with `ForPrediction`
+  for `outcomeWithNewGroups`, which also accepts groups that the data do not have.
 - `freeParameter` declares a value without a prior. Give its density with `addLogDensity`. The core then cannot draw
   from the prior of the model.
 - `gaussianProcess` and `observeGaussianProcess` take the length scale, variance, mean, kernel and jitter in a
@@ -413,8 +416,8 @@ reconstruct arbitrary F# computations.
 1. Transform predictors with the training schema. Map school keys to the saved dimension, even for a subset
    in a different order. Use the same posterior draw for `beta` and both sets of school deviations.
 2. Reject unknown keys by default. A declared but unused level already has a coordinate. For a genuinely
-   new school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups`
-   via `Step.ofFunc`. [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
+   new school, use `GroupEffect.ForPrediction` with `outcomeWithNewGroups`, or `outcomeGaussianWithNewGroups` for
+   Gaussian data. [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
    reuses the same pair of deviations for each distinct new key and joint draw, using that draw's
    scales and correlation factor.
 3. Return probabilities for expected proportions. Multiply by the new trial counts for expected counts.
