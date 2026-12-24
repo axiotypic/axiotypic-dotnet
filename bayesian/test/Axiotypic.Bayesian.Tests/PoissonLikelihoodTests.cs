@@ -429,6 +429,28 @@ public sealed class PoissonLikelihoodTests
     }
 
     [Fact]
+    public void AScopeDeclaresTheSameCountsAndPredictions()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var direct = new Model();
+        var scoped = new Model();
+        var scope = scoped.Scope("site");
+        var rates = Expr.Constant([1, 2.5]);
+        var counts = Response.Poisson([4, 0]);
+        var first = PoissonLikelihood.FromRate(direct.Parameter("site.rate", new LogNormal(1, 0.5)) * rates);
+        direct.Observe("site.events", first, counts);
+        direct.Outcome("site.next", first, 2);
+        var second = PoissonLikelihood.FromRate(scope.Parameter("rate", new LogNormal(1, 0.5)) * rates);
+        scope.Observe("events", second, counts);
+        scope.Outcome("next", second, 2);
+        Assert.Equal(Evaluate(direct, [0.7]), Evaluate(scoped, [0.7]));
+        var expected = direct.Simulate(direct.SamplePrior(20, 3, token), 4, token);
+        var actual = scoped.Simulate(scoped.SamplePrior(20, 3, token), 4, token);
+        Assert.Equal(expected["site.events"].Draws(1), actual["site.events"].Draws(1));
+        Assert.Equal(expected["site.next"].Draws(1), actual["site.next"].Draws(1));
+    }
+
+    [Fact]
     public void AnUpdateWeightsDrawsByTheNewCountsAndPredictsMore()
     {
         var token = TestContext.Current.CancellationToken;

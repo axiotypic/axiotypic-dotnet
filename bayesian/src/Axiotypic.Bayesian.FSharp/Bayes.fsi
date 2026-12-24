@@ -66,6 +66,9 @@ module ModelProgram =
     /// Register a Poisson likelihood whose rate, or its logarithm, is any expression.
     val observePoisson: name: string -> likelihood: PoissonLikelihood -> counts: PoissonResponse -> Step<unit>
 
+    /// Predict a number of new Poisson counts.
+    val outcomePoisson: name: string -> distribution: PoissonLikelihood -> count: int -> Step<unit>
+
     /// Population coefficients in schema order.
     val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.

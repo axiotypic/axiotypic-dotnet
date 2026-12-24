@@ -252,6 +252,7 @@ observeValues             : string -> RealDistribution -> float array -> Step<un
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
 observePoisson            : string -> PoissonLikelihood -> PoissonResponse -> Step<unit>
+outcomePoisson            : string -> PoissonLikelihood -> int -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -286,6 +287,7 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 - `observePoisson` adds a Poisson likelihood whose rate, or its logarithm, is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-events-with-any-rate).
+  `outcomePoisson` declares a number of new counts and adds no evidence.
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).

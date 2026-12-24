@@ -118,7 +118,7 @@ Use `BinomialLikelihood.FromProbability` for a probability. The core README expl
 ## Poisson counts with any rate
 
 `observePoisson` takes the expected count from any expression, such as a constant background plus a signal. Use
-`PoissonLikelihood.FromLogRate` if you have the logarithm of the rate.
+`PoissonLikelihood.FromLogRate` if you have the logarithm of the rate. `outcomePoisson` predicts new counts.
 
 ```fsharp
 let detections (doses: Expr) (hours: Expr) (counts: PoissonResponse) =

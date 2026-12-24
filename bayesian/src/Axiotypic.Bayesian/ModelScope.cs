@@ -75,6 +75,10 @@ public sealed class ModelScope
     public void Observe(string name, PoissonLikelihood likelihood, PoissonResponse counts) =>
         _model.Observe(Qualify(name), likelihood, counts);
 
+    /// <summary>Declares Poisson prediction rows in this scope without adding evidence to the model.</summary>
+    public void Outcome(string name, PoissonLikelihood distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
     /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
         Expr? additionalPredictor = null) =>

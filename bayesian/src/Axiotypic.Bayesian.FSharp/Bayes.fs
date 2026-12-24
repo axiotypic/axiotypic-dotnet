@@ -70,6 +70,9 @@ module ModelProgram =
     let observePoisson name (likelihood: PoissonLikelihood) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
+    let outcomePoisson name (distribution: PoissonLikelihood) (count: int) =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)
     let byRow groups effect = Functions.ByRow(groups, effect)

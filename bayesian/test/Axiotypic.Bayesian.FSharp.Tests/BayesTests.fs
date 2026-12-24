@@ -430,6 +430,7 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
             let! shift = parameter "shift" prior
             do! observePoisson "sum" (PoissonLikelihood.FromRate(background + slope * x)) events
             do! observePoisson "log" (PoissonLikelihood.FromLogRate(shift * x)) events
+            do! outcomePoisson "future" (PoissonLikelihood.FromRate(background * Expr.FromDouble 3.)) 2
         }
     let actual = build program
     let expected = Model()
@@ -438,6 +439,7 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     let shift = expected.Parameter("shift", prior)
     expected.Observe("sum", PoissonLikelihood.FromRate(background + slope * x), events)
     expected.Observe("log", PoissonLikelihood.FromLogRate(shift * x), events)
+    expected.Outcome("future", PoissonLikelihood.FromRate(background * Expr.FromDouble 3.), 2)
     let point = [| 0.4; -0.2; 0.3 |]
     Assert.Equal<float * float array>(evaluate expected point, evaluate actual point)
 
@@ -445,6 +447,9 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     let likelihood = actual.LogLikelihood(fit, "sum")
     Assert.Equal("Poisson", likelihood.Distribution)
     Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    let predictions = actual.Predict(fit).["future"]
+    Assert.Equal(2, predictions.Length)
+    Assert.Equal(3. * fit["background"].Draws()[5], predictions.Draws(1).[5], 12)
     Assert.All(actual.Simulate(fit, 12UL).["sum"].Draws(1), (fun k -> Assert.True(k >= 0. && k = floor k)))
 
     let batch = fit.BeginUpdate()

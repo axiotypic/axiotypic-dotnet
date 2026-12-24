@@ -580,6 +580,8 @@ let detector =
         let hours = Expr.Constant(ReadOnlySpan<float>([| 2.; 2.; 1. |]))
         let events = Response.Poisson(ReadOnlySpan<int>([| 3; 9; 14 |]))
         do! observePoisson "events" (PoissonLikelihood.FromRate(perHour * hours)) events
+        let nextDay = (background + perDose * Expr.FromDouble 2.) * Expr.FromDouble 24.
+        do! outcomePoisson "next" (PoissonLikelihood.FromRate nextDay) 1
 
         let! growth = parameter "growth" (Normal(0., 1.))
         let logRate = growth * Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |]))
