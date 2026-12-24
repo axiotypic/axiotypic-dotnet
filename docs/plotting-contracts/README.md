@@ -34,7 +34,7 @@ later change to the types that leave it.
 
 | From | To | Types |
 | --- | --- | --- |
-| Typography | The text bridge | `TextLine`, `TextBounds`, `GlyphRun`, `PositionedGlyph`, `GlyphOutline`, `OutlineSegment`, `OutlineSegmentKind`, `FontFace` |
+| Typography | The text bridge | `TextLine`, `TextBounds`, `GlyphRun`, `TextRange`, `PositionedGlyph`, `GlyphOutline`, `OutlineSegment`, `OutlineSegmentKind`, `FontFace` |
 | Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
@@ -52,11 +52,12 @@ Writing the signatures raised the points below, which no page had settled. All n
 The geometry, transform and path types came with D1, in pull request
 [11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
 request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
-[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in pull
-request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
-[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). The style and feature types came with T7. None of them
-has a stub here, and the check uses the real libraries. D1 chose `first.Then(second)`, angles in degrees and a fill
-rule given to the `PathBuilder` constructor, and the examples here use all three.
+[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in
+pull request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
+[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). The style and feature types came with T7, and the line
+with its runs, glyphs and bounds with T8. None of them has a stub here, and the check uses the real libraries. D1 chose
+`first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor, and the examples here
+use all three.
 
 D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
@@ -69,6 +70,15 @@ stays until P8 adds it, as an extension of the real `Column`.
 T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
 feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
 `UnsupportedLookup` to `TextDiagnosticCode`.
+
+T8 kept the approved signatures of `TextLayout`, `TextLine`, `TextBounds`, `GlyphRun` and `PositionedGlyph`. It added
+three members that they lacked:
+
+| Addition | Reason |
+| --- | --- |
+| `GlyphRun.TextRanges` and the record `TextRange` | A caller could not find the text of a glyph, such as the three letters of a ligature. The ranges are beside the glyphs, so `PositionedGlyph` keeps its six values. |
+| `TextDiagnostic.Faces` | The error for a script or a character must give the faces tried, and a `FontFace` has no name to put in the message. |
+| The code `LineBreak` | No code fitted a line break. `InvalidText` means text that is not valid UTF-16. |
 
 `Layer`, `Mark`, `Axis`, `Panel`, `Figure` and `Plot` came with P2, with their F# modules. The members that later changes
 add stay here as extensions of the real types. P2 also added to the approved signatures:
