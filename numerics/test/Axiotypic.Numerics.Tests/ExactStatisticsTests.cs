@@ -287,6 +287,7 @@ public sealed class ExactStatisticsTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void Statistics_OfNarrowTypes_AreRoundedOnce()
     {
         for (var seed = 0; seed < Samples; seed++)
@@ -295,10 +296,12 @@ public sealed class ExactStatisticsTests
             var halves = Array.ConvertAll(ordinary, v => (Half)(v * 600));
             var bfloats = Array.ConvertAll(ordinary, v => (BFloat16)(v * 1e36));
             var floats = Array.ConvertAll(ordinary, v => (float)(v * 1e36));
+            var decimals = Array.ConvertAll(ordinary, v => (Decimal32)(v * 1e90));
 
             AssertNarrow(halves, $"Half {seed}");
             AssertNarrow(bfloats, $"BFloat16 {seed}");
             AssertNarrow(floats, $"float {seed}");
+            AssertNarrow(decimals, $"Decimal32 {seed}");
         }
     }
 

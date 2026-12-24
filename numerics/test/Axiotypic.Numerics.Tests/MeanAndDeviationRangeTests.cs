@@ -83,6 +83,28 @@ public sealed class MeanAndDeviationRangeTests
         Assert.Equal(150.2f, (float)SpanPrimitives.Mean<NaFloat<float>>(missing), 1e-5f);
     }
 
+    [Fact]
+    public void Statistics_OfDecimal32_DoNotOverflowOrStopGrowing()
+    {
+        // Seven digits are not enough for a running total of so many values.
+        var value = Decimal32.Parse("1.234567", CultureInfo.InvariantCulture);
+        var values = Enumerable.Repeat(value, 100_000).ToArray();
+        var missing = Array.ConvertAll(values, v => (NaFloat<Decimal32>)v);
+
+        Assert.Equal(value, SpanPrimitives.Mean<Decimal32>(values));
+        Assert.Equal(value, Sequence.Mean(Stream(values)));
+        Assert.Equal(new NaFloat<Decimal32>(value), SpanPrimitives.Mean<NaFloat<Decimal32>>(missing));
+        Assert.Equal(value, SpanPrimitives.HarmonicMean<Decimal32>(values));
+        Assert.Equal(value, Sequence.HarmonicMean(Stream(values)));
+        Assert.Equal(value, SpanPrimitives.GeometricMean<Decimal32>(values));
+        Assert.Equal(value, Sequence.GeometricMean(Stream(values)));
+        Assert.Equal(Decimal32.Zero, SpanPrimitives.StandardDeviation<Decimal32>(values));
+        Assert.Equal(Decimal32.Zero, SpanPrimitives.PopulationVariance<Decimal32>(values));
+
+        Assert.Equal(
+            Decimal32.MaxValue, SpanPrimitives.Mean<Decimal32>([Decimal32.MaxValue, Decimal32.MaxValue]));
+    }
+
     [Theory]
     [InlineData(1e200)]
     [InlineData(1e-200)]

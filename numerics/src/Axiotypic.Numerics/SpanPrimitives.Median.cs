@@ -31,8 +31,8 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// The mean of the middle two is computed in <see cref="double"/> for a <see cref="double"/>,
-    /// <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or without NA.
+    /// The mean of the middle two is computed in <see cref="double"/> for a <see cref="double"/>, <see cref="float"/>,
+    /// <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="Decimal32"/> result, with or without NA.
     /// </remarks>
     /// <exception cref="OverflowException">A middle value is outside the range of <typeparamref name="TResult"/>,
     /// or a value is missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
@@ -121,7 +121,7 @@ public static partial class SpanPrimitives
             MedianMethod.LargerOfMiddleTwo => TResult.CreateChecked(span[mid]),
 
             // A value can be outside a narrow type that the mean fits, and rounding it first would round twice.
-            _ when NumericsNumberHelper.IsComputedInDouble<TResult>() => TResult.CreateChecked(
+            _ when NumericsNumberHelper.IsStatisticComputedInDouble<TResult>() => TResult.CreateChecked(
                 MeanOfTwo(double.CreateChecked(span[mid - 1]), double.CreateChecked(span[mid]))),
             _ => MeanOfTwo(TResult.CreateChecked(span[mid - 1]), TResult.CreateChecked(span[mid])),
         };

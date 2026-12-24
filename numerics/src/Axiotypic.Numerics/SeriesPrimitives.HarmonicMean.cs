@@ -21,8 +21,8 @@ public static partial class SeriesPrimitives
     /// Gets the harmonic mean <c>n / Σ(1/xᵢ)</c> of a non-empty series.
     /// </summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/>.
     /// </remarks>
     /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
     /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>

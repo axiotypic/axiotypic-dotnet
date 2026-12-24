@@ -36,19 +36,22 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> for <see cref="Half"/>, <see cref="BFloat16"/> and <see cref="float"/>. A total
-    /// of many values overflows or stops growing in them, so a statistic with such a result is computed in
-    /// <see cref="double"/>.
+    /// Returns <see langword="true"/> for <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> and
+    /// <see cref="Decimal32"/>. A total of many values overflows or stops growing in them, so a statistic with such a
+    /// result is computed in <see cref="double"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsNarrowerThanDouble<T>()
     {
-        return typeof(T) == typeof(Half) || typeof(T) == typeof(BFloat16) || typeof(T) == typeof(float);
+        return typeof(T) == typeof(Half)
+            || typeof(T) == typeof(BFloat16)
+            || typeof(T) == typeof(float)
+            || typeof(T) == typeof(Decimal32);
     }
 
     /// <summary>
     /// Returns <see langword="true"/> for the types whose values all fit in <see cref="double"/>, with or without
-    /// NA. A mean or variance with such a result is computed in <see cref="double"/> and converted.
+    /// NA. For the result of a statistic, use <see cref="IsStatisticComputedInDouble{TResult}"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsComputedInDouble<T>()
@@ -61,6 +64,17 @@ internal static partial class NumericsNumberHelper
             || typeof(T) == typeof(NaFloat<float>)
             || typeof(T) == typeof(NaFloat<Half>)
             || typeof(T) == typeof(NaFloat<BFloat16>);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> if a mean, median or variance with this type of result, with or without NA, is
+    /// computed in <see cref="double"/> and converted. These are the types of <see cref="IsComputedInDouble{T}"/> and
+    /// <see cref="Decimal32"/>, whose values a <see cref="double"/> rounds, so it does not count as such an input.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsStatisticComputedInDouble<TResult>()
+    {
+        return IsComputedInDouble<TResult>() || IsDecimal32<TResult>();
     }
 
     /// <summary>

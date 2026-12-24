@@ -22,8 +22,8 @@ public static partial class SeriesPrimitives
     /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty series.
     /// </summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/>.
     /// </remarks>
     public static TResult GeometricMean<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
