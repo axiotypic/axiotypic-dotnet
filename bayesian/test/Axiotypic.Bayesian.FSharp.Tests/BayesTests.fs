@@ -449,3 +449,16 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         expected.Parameter("share", Beta(2., 8.), site) |> ignore
         let q = [| 0.4; -0.7; 1.1 |]
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
+
+[<Fact>]
+let ``sums of logarithms take terms whose exponentials round to zero`` () =
+    let model = Model()
+    let x = model.Parameter "x"
+    let terms = x - Expr.Constant [| 800.; 801. |]
+    model.AddLogDensity(Functions.LogSumExp terms + Functions.Sum(Functions.LogAddExp(terms, x - Expr.FromDouble 800.)))
+    let gradient = Array.zeroCreate<float> 1
+    let value = model.Compile().Evaluate(ReadOnlySpan [| 0. |], Span gradient)
+    // The first total is that of 1 and 1/e. The pairs have the totals 1 + 1 and 1/e + 1.
+    let expected = -2400. + 2. * log (1. + exp -1.) + log 2.
+    Assert.Equal(expected, value, 11)
+    Assert.Equal(3., gradient[0], 12)

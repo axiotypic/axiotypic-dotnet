@@ -170,7 +170,7 @@ internal static class FitFormat
         }
 
         var iterations = content.Required("iterations").Integer<int>();
-        var schema = SchemaFormat.Read(content.Required("schema"), limits);
+        var schema = SchemaFormat.Read(content.Required("schema"), limits.MaxColumns);
         return schema.Population is { } population
             ? (new FitSummary(population, link, exposure, observations, iterations), schema)
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent, "A fit has population columns.");

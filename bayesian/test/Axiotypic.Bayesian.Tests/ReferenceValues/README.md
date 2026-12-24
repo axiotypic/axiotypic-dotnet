@@ -87,6 +87,35 @@ these symbols:
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 
+## Sums of logarithms
+
+`log_sum_exp.py` writes `log_sum_exp.json`, which [`LogSumExpTests`](../LogSumExpTests.cs) reads. Run it with
+`uv run --locked log_sum_exp.py`. It adds up the exponentials directly. mpmath has exponents of any size, so none of them
+rounds to zero or overflows, and 60 digits are enough. The script stops if SciPy's `logsumexp` disagrees.
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `vectors` | The logarithm of one total, and its derivatives | One term, equal terms, and terms from -1e6 to 1e6 |
+| `pairs` | The same for two operands, element by element | Both orders, ties, and terms from -1e6 to 1e6 |
+| `ties` | The same for two terms of 0 and up to 200,000 small ones | Each small term alone rounds away beside a 0 |
+| `scales` | A factor times the logarithm of a total of two probabilities | The first share rounds to zero, and its derivative does not |
+| `spreads` | The same for 3,000 to 10,000 terms | The test repeats the arithmetic that makes the terms. The JSON holds some of the derivatives |
+
+Each tolerance is `16 × ε` times a scale, as above. `M` is the largest term, `R` is the result and `w` is the
+derivative, which is the share of a term in the total. `d` is the distance of a term from `M`, and `D` is the average of
+`d` with the shares as weights. An exponential carries the rounding of its own distance, which is where `d` and `D` come
+from.
+
+| Result | Scale |
+| --- | --- |
+| Logarithm of the total | `1 + \|M\| + \|R\| + D` |
+| Derivative for a term | `w (1 + d + D)` |
+| Factor `F` times the logarithm of the total `P` | `\|F\| (1 + \|R\|)` plus `\|F\|` times the larger `\|ln p\|` |
+| Its derivative for a probability `p` | `\|F\| / P` times `1` plus the sizes of both `ln p` |
+
+A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
+rounding error of about 1e-10.
+
 ## Pareto smoothing
 
 The inputs come from a formula in the script. ArviZ has its own dependency group, and uv installs that group only for a

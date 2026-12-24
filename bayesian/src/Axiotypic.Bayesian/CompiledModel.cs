@@ -95,6 +95,47 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         return order;
     }
 
+    // Finds the nodes that can be minus infinity, the log of zero, without rejecting the position. Every use of such a
+    // node ends in a log-sum, which gives it no weight and so a derivative of exactly zero. The operations are the ones
+    // whose reverse pass keeps that zero. The order lists every operand before the nodes that use it.
+    private static HashSet<Expr> LogsOfZero(List<Expr> order, Expr[] roots)
+    {
+        var allowed = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        if (!order.Exists(node => node.Operation is Operation.LogSumExp or Operation.LogAddExp))
+        {
+            return allowed;
+        }
+
+        var refused = new HashSet<Expr>(roots, ReferenceEqualityComparer.Instance);
+        for (var i = order.Count - 1; i >= 0; i--)
+        {
+            var node = order[i];
+            var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
+            var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather;
+            if (!refused.Contains(node)
+                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Binomial or Operation.BinomialOfLog))
+            {
+                allowed.Add(node);
+            }
+
+            if (isLogSum || (passesOn && allowed.Contains(node)))
+            {
+                // Subtracting minus infinity gives plus infinity or NaN, which IsAccepted refuses.
+                continue;
+            }
+
+            foreach (var operand in (ReadOnlySpan<Expr?>)[node.Left, node.Right])
+            {
+                if (operand is not null)
+                {
+                    refused.Add(operand);
+                }
+            }
+        }
+
+        return allowed;
+    }
+
     // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks.
     private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
         bool useBlocks = false)
@@ -106,6 +147,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         // Only nodes that depend on a parameter need derivatives in the reverse pass.
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var zeros = LogsOfZero(order, roots);
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -133,7 +175,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 continue;
             }
 
-            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active) : null;
+            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active, zeros) : null;
             var left = node.Left is null || blocks is not null ? 0 : positions[node.Left];
             var right = node.Right is null ? 0 : positions[node.Right];
 
@@ -146,7 +188,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Weights?.WorkspaceLength ?? 0));
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate));
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
+                zeros.Contains(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)
@@ -225,7 +268,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// <remarks>
     /// The three regions must be disjoint. A non-finite graph value or final gradient rejects the
     /// position, returning negative infinity and filling the gradient with NaN. The value and the gradient of
-    /// some of the rows count as graph values.
+    /// some of the rows count as graph values. <see cref="Functions.LogAddExp"/> says where negative infinity is allowed.
     /// </remarks>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace)
         => EvaluateCore(position, gradient, workspace, null, 1, out _);
@@ -323,12 +366,36 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         return values[^1];
     }
 
-    // Evaluates one step and returns whether every value is finite.
+    // Evaluates one step and returns whether every value is finite, or a log of zero where the step allows one.
     private static bool TryForward(in Step step, ReadOnlySpan<double> position, Span<double> values)
     {
         var output = values.Slice(step.Start, step.Node.Length);
         step.Forward(position, values, output);
-        return VectorKernels.AllFinite(output);
+        return IsAccepted(output, step.AllowsLogOfZero);
+    }
+
+    private static bool IsAccepted(ReadOnlySpan<double> values, bool allowsLogOfZero)
+    {
+        if (VectorKernels.AllFinite(values))
+        {
+            return true;
+        }
+
+        if (!allowsLogOfZero)
+        {
+            return false;
+        }
+
+        foreach (var value in values)
+        {
+            // This is false for NaN too.
+            if (!(value < double.PositiveInfinity))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static double Reject(Span<double> gradient)
@@ -342,12 +409,11 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
-            var width = Node.Left?.Length ?? 0;
-            var x = values.Slice(Left, width);
+            var x = values.Slice(Left, Node.Left?.Length ?? 0);
             var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
             {
@@ -364,7 +430,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Concat:
                     x.CopyTo(output);
-                    y.CopyTo(output[width..]);
+                    y.CopyTo(output[x.Length..]);
                     return;
                 case Operation.Sum:
                     var sum = 0.0;
@@ -374,10 +440,53 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     }
 
                     output[0] = sum;
+                    break;
+                case Operation.LogSumExp:
+                    output[0] = LogSumKernels.LogSumExp(x);
                     return;
                 default:
                     ForwardRows(Node, 0, x, y, output);
-                    return;
+                    break;
+            }
+
+            if (AllowsLogOfZero)
+            {
+                RefuseOverflow(Node, x, y, output);
+            }
+        }
+
+        // Replaces each minus infinity that no log of zero caused with NaN. A finite calculation that overflows has a
+        // logarithm too small for a double, and a log-sum must not take it for a probability of zero. An operand with one
+        // value per row holds the same rows as the output.
+        internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output)
+        {
+            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Sum or Operation.BinomialOfLog)
+                || VectorKernels.AllFinite(output))
+            {
+                return;
+            }
+
+            for (var i = 0; i < output.Length; i++)
+            {
+                if (output[i] != double.NegativeInfinity)
+                {
+                    continue;
+                }
+
+                var left = x[x.Length == 1 ? 0 : i];
+                var isLogOfZero = node.Operation switch
+                {
+                    Operation.Add => double.IsNegativeInfinity(left) || double.IsNegativeInfinity(y[y.Length == 1 ? 0 : i]),
+                    Operation.Subtract => double.IsNegativeInfinity(left),
+                    Operation.Sum => x.Contains(double.NegativeInfinity),
+                    // The operand is the log of a probability. Below 0 the log probability of every count is finite.
+                    Operation.BinomialOfLog => !(double.IsFinite(left) && left < 0),
+                    _ => true,
+                };
+                if (!isLogOfZero)
+                {
+                    output[i] = double.NaN;
+                }
             }
         }
 
@@ -413,6 +522,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Divide:
                     VectorKernels.Divide(x, y, output);
+                    return;
+                case Operation.LogAddExp:
+                    LogSumKernels.LogAddExp(x, y, output);
                     return;
                 case Operation.Negate:
                     VectorKernels.Negate(x, output);
@@ -518,6 +630,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Sum:
                     VectorKernels.Add(dx, upstream, dx);
                     return;
+                case Operation.LogSumExp:
+                    LogSumKernels.AccumulateLogSumExpDerivative(dx, upstream[0], x);
+                    return;
                 default:
                     ReverseRows(Node, 0, upstream, values.Slice(Start, Node.Length), x, y, LeftActive ? dx : default, dy);
                     return;
@@ -597,6 +712,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     }
 
                     return;
+                case Operation.LogAddExp:
+                    LogSumKernels.AccumulateLogAddExpDerivatives(upstream, x, y, dx, dy);
+                    return;
                 case Operation.BetaLogit:
                     var split = node.Right!.Left!.Length;
                     BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], dx,
@@ -623,7 +741,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Log:
                     for (var i = 0; i < dx.Length; i++)
                     {
-                        dx[i] += upstream[i] / x[i];
+                        // The log of zero reaches this pass only where a log-sum gave it no weight. A slope that
+                        // overflowed further up makes the upstream value NaN, which must still reject the position.
+                        dx[i] += x[i] == 0 && upstream[i] == 0 ? 0 : upstream[i] / x[i];
                     }
 
                     return;
