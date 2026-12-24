@@ -53,7 +53,7 @@ public sealed class HalfNormalTests
     [Fact]
     public void OneFixedValueKeepsTheOriginalDensityAndDrawsExactly()
     {
-        // The hand-built factor is the graph that the scalar declaration has always produced.
+        // The same prior, written by hand.
         var original = new Model();
         var u = original.Parameter("s");
         original.AddLogDensity(Functions.Sum(new Normal(0, 0.7).LogTerms(Functions.Exp(u))) + Math.Log(2) + u);

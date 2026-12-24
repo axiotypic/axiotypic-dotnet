@@ -348,21 +348,25 @@ public sealed class GraphTests
         return model.Compile();
     }
 
-    internal static void CheckGradient(CompiledModel target, double[] point)
+    /// <summary>Compares each derivative with a central difference of the density.</summary>
+    internal static void CheckGradient(CompiledModel target, double[] point, double tolerance = 1e-7)
     {
         const double Step = 1e-5;
-        var expected = new double[point.Length];
+
+        // NaN shows any value that an evaluation reads before it writes one.
+        var workspace = Enumerable.Repeat(double.NaN, target.WorkspaceLength).ToArray();
+        var gradient = new double[point.Length];
         var scratch = new double[point.Length];
-        target.Evaluate(point, expected);
+        Assert.True(double.IsFinite(target.Evaluate(point, gradient, workspace)));
         for (var j = 0; j < point.Length; j++)
         {
             var x = point[j];
             point[j] = x + Step;
-            var above = target.Evaluate(point, scratch);
+            var above = target.Evaluate(point, scratch, workspace);
             point[j] = x - Step;
-            var below = target.Evaluate(point, scratch);
+            var below = target.Evaluate(point, scratch, workspace);
             point[j] = x;
-            Assert.InRange(Math.Abs(((above - below) / (2 * Step)) - expected[j]), 0, 1e-7);
+            Assert.InRange(Math.Abs(((above - below) / (2 * Step)) - gradient[j]), 0, tolerance);
         }
     }
 }

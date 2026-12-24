@@ -4,6 +4,8 @@
     <Description>Variable definitions, measurement scales, validation and portable catalogs of numeric and categorical domains.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <!-- This package does not depend on Numerics, so it compiles its own copy of the seeded hash. -->
+    <Compile Include="../../../numerics/src/Axiotypic.Numerics/SeededHash.cs" Link="SeededHash.cs" />
     <ProjectReference Include="../../../values/src/Axiotypic.Values/Axiotypic.Values.csproj" />
   </ItemGroup>
 </Project>

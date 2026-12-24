@@ -36,8 +36,7 @@ public sealed class MeasuredFrame
                 throw new ArgumentException("A projected column is missing.", nameof(columns));
             }
 
-            if (column.SourceCount != snapshot[0].SourceCount ||
-                !column.SourceIndices.SequenceEqual(snapshot[0].SourceIndices))
+            if (!column.HasSameRowsAs(snapshot[0]))
             {
                 throw new ArgumentException("Columns must select the same source rows in the same order.", nameof(columns));
             }

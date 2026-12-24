@@ -131,6 +131,8 @@ public sealed class HierarchicalTests
         double[] q = [0.25, 0.5, -0.25, Math.Log(0.5), Math.Log(0.25), Math.Log(0.4), Math.Log(4), -Math.Log(9),
             Math.Log(4), 1, -1, 0, -1, 0, 1, 0.5, -1, 1];
         var gradient = new double[q.Length];
+
+        // docs/lkj-reference.fsx calculates this value and the logits.
         Assert.Equal(-36.06529188216334, model.Evaluate(q, gradient), 11);
         var outputs = At(model, q);
         double[] expected = [-0.478, -0.318, 0.336, -0.022, 0.864, 1.368];
@@ -143,9 +145,9 @@ public sealed class HierarchicalTests
         Assert.Equal(0.6, correlations[0], 12);
         Assert.Equal(-0.8, correlations[1], 12);
         Assert.Equal(-0.192, correlations[2], 12);
-        CheckDerivatives(model, q);
-        CheckDerivatives(model, new double[18]);
-        CheckDerivatives(model, Enumerable.Range(0, 18).Select(i => 0.6 * Math.Cos(i)).ToArray());
+        GraphTests.CheckGradient(model, q);
+        GraphTests.CheckGradient(model, new double[18]);
+        GraphTests.CheckGradient(model, Enumerable.Range(0, 18).Select(i => 0.6 * Math.Cos(i)).ToArray());
     }
 
     [Fact]
@@ -193,22 +195,5 @@ public sealed class HierarchicalTests
         Assert.Throws<ArgumentException>(() => graph.Scope("school.slope"));
         Assert.Throws<ArgumentException>(() => graph.Scope("school").Parameter("bad\nname", new HalfNormal(1)));
         Assert.Throws<ArgumentException>(() => graph.Scope(" "));
-    }
-
-    private static void CheckDerivatives(CompiledModel model, double[] q)
-    {
-        var gradient = new double[q.Length];
-        var scratch = new double[q.Length];
-        Assert.True(double.IsFinite(model.Evaluate(q, gradient)));
-        for (var i = 0; i < q.Length; i++)
-        {
-            var saved = q[i];
-            q[i] = saved + 1e-5;
-            var above = model.Evaluate(q, scratch);
-            q[i] = saved - 1e-5;
-            var below = model.Evaluate(q, scratch);
-            q[i] = saved;
-            Assert.InRange(Math.Abs(gradient[i] - ((above - below) / 2e-5)), 0, 1e-7);
-        }
     }
 }

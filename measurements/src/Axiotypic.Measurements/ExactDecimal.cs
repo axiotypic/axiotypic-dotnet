@@ -9,7 +9,9 @@ namespace Axiotypic.Measurements;
 // so excess precision cannot round into a domain or collapse two category codes.
 internal static class ExactDecimal
 {
-    internal static bool TryParse(ReadOnlySpan<char> token, out decimal value)
+    private static readonly UInt128 MaxCoefficient = (UInt128)decimal.MaxValue;
+
+    internal static bool TryParse(ReadOnlySpan<byte> token, out decimal value)
     {
         value = default;
         bool negative = token[0] == '-';
@@ -18,10 +20,10 @@ internal static class ExactDecimal
             token = token[1..];
         }
 
-        int exponentAt = token.IndexOfAny('e', 'E');
+        int exponentAt = token.IndexOfAny((byte)'e', (byte)'E');
         var digits = exponentAt < 0 ? token : token[..exponentAt];
         int last = digits.Length - 1;
-        while (last >= 0 && digits[last] is '0' or '.')
+        while (last >= 0 && digits[last] is (byte)'0' or (byte)'.')
         {
             last--;
         }
@@ -38,7 +40,7 @@ internal static class ExactDecimal
             return false;
         }
 
-        int point = digits.IndexOf('.');
+        int point = digits.IndexOf((byte)'.');
         int fractionalDigits = point < 0 ? 0 : digits.Length - point - 1;
         // The discarded suffix can include the decimal point, as in 1200.00.
         int trailingZeros = digits.Length - last - 1 - (point > last ? 1 : 0);
@@ -55,7 +57,7 @@ internal static class ExactDecimal
             if (digits[i] != '.')
             {
                 coefficient = coefficient * 10 + (uint)(digits[i] - '0');
-                if (coefficient > (UInt128)decimal.MaxValue)
+                if (coefficient > MaxCoefficient)
                 {
                     return false;
                 }
@@ -65,7 +67,7 @@ internal static class ExactDecimal
         while (scale < 0)
         {
             coefficient *= 10;
-            if (coefficient > (UInt128)decimal.MaxValue)
+            if (coefficient > MaxCoefficient)
             {
                 return false;
             }

@@ -173,7 +173,7 @@ internal static class BinomialKernels
 
     // Neither double.ExpM1 nor a plain subtraction keeps the digits of a small x. Here the error of the rounded exponential
     // is in both the difference and its logarithm, and it cancels.
-    private static double ExpMinusOne(double x)
+    internal static double ExpMinusOne(double x)
     {
         var exp = Math.Exp(x);
         return Math.Abs(x) > 1 ? exp - 1 : exp == 1 ? x : (exp - 1) * x / Math.Log(exp);

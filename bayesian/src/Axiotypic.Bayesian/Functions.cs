@@ -134,7 +134,7 @@ public static class Functions
             throw new ArgumentException("The coefficients belong to a different schema.", nameof(coefficients));
         }
 
-        CheckMissing(design);
+        CheckMissing(design.Missing, nameof(design));
         return Dot(design.AsTensorSpan(), coefficients.Values);
     }
 
@@ -179,7 +179,7 @@ public static class Functions
             throw new ArgumentException("The column belongs to a different schema.", nameof(column));
         }
 
-        CheckMissing(design);
+        CheckMissing(design.Missing, nameof(design));
         var values = new double[design.RowCount];
         for (var i = 0; i < values.Length; i++)
         {
@@ -189,12 +189,11 @@ public static class Functions
         return Expr.Constant(values);
     }
 
-    private static void CheckMissing(DesignMatrix design)
+    internal static void CheckMissing(IReadOnlyList<MissingObservation> missing, string parameterName)
     {
-        if (design.Missing.Count != 0)
+        if (missing.Count != 0)
         {
-            var missing = design.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(design));
+            throw new ArgumentException($"Missing '{missing[0].Input}' at row {missing[0].Row}.", parameterName);
         }
     }
 }

@@ -366,11 +366,7 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        if (spec.Missing.Count != 0)
-        {
-            var missing = spec.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(spec));
-        }
+        Functions.CheckMissing(spec.Missing, nameof(spec));
 
         var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
@@ -414,11 +410,7 @@ public sealed partial class Model
             return;
         }
 
-        if (spec.Missing.Count != 0)
-        {
-            var missing = spec.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(spec));
-        }
+        Functions.CheckMissing(spec.Missing, nameof(spec));
 
         ArgumentNullException.ThrowIfNull(standardDeviation);
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));

@@ -23,5 +23,6 @@ public interface IValueDomain<in T> where T : notnull
     DomainKind Kind { get; }
 
     /// <summary>Whether the stored value belongs to the domain.</summary>
+    /// <remarks>Return false for a value outside the domain. Validation does not catch an exception.</remarks>
     bool Contains(T value);
 }
