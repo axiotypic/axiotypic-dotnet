@@ -230,9 +230,11 @@ to share the effects, or reuse only the bound scales and factor to share a popul
 
 The posterior has the correlations on their natural scale as `school.correlation`, besides the `scale`, `z` and `effect`
 variables of each coefficient. For two coefficients, `posterior["school.correlation"].Draws(0)` gives the draws of ρ. For
-larger blocks it holds the strict lower triangle of Ω in row order. Each `.effect` variable keeps its column in
-`EffectColumn` and the local design in `EffectSchema`, also in a saved file. The columns of `EffectSchema` give the order
-of the pairs.
+larger blocks it holds the strict lower triangle of Ω in row order.
+
+An `.effect` variable from `GroupEffects` keeps its column in `EffectColumn` and the local design in `EffectSchema`, also
+in a saved file. The columns of `EffectSchema` give the order of the pairs. In a component written by hand, `Deterministic`
+creates the variable and both properties are null. Save the local design separately if you need it later.
 
 For each draw compute `ρ σₐ σᵦ` using all three values from that draw. Preserve weights. For existing
 schools use their joint posterior deviations. For a [new school](bayesian-fsharp-api.md#prediction-and-persistence)

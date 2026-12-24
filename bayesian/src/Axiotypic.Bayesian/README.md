@@ -1252,7 +1252,8 @@ uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
 ```
 
 The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
-would ignore the weights. Call `Resample()` first and save the result. The
+would ignore the weights. Call `Resample()` first and save the result. The script does not read draws that began with an
+import from NetMC, even after `Resample()`. The
 [guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
 tree in Python, and explains why some diagnostics differ from those of .NET.
 
