@@ -25,7 +25,9 @@ public static partial class Column
     {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(present);
-        return Copy(values.AsSpan(), present);
+
+        // AsSpan rejects an array whose own type is more derived, such as a string[] passed as an object[].
+        return Copy(new ReadOnlySpan<T>(values), present);
     }
 
     /// <summary>Copies a span, with a flag for each value that says whether it is present.</summary>
@@ -40,7 +42,7 @@ public static partial class Column
         return values.Length == present.Length
             ? new([.. values], present: present)
             : throw new ArgumentException(
-                $"There are {values.Length} values and {present.Length} flags. Give one flag for each value.", nameof(present));
+                $"Give one flag for each value. The number of values is {values.Length}, and the number of flags is {present.Length}.", nameof(present));
     }
 
     /// <summary>Copies an array of values that can be null. A null is a missing value.</summary>

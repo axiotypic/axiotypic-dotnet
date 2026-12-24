@@ -87,7 +87,10 @@ public class MissingDataTests
         int[] two = [1, 2];
 
         var error = Assert.Throws<ArgumentException>("present", () => Column.Copy([1, 2, 3], [true, true]));
-        Assert.StartsWith("There are 3 values and 2 flags. Give one flag for each value.", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Give one flag for each value. The number of values is 3, and the number of flags is 2.",
+            error.Message,
+            StringComparison.Ordinal);
         Assert.Throws<ArgumentException>("present", () => Column.Copy([1], [true, true]));
         Assert.Throws<ArgumentException>("present", () => Column.Copy([1], none));
         Assert.Throws<ArgumentException>("present", () => Column.Copy(Array.Empty<int>(), one));
@@ -97,6 +100,14 @@ public class MissingDataTests
         Assert.Throws<ArgumentNullException>("values", () => Column.FromNullable((int?[])null!));
         Assert.Empty(Column.Copy(Array.Empty<int>(), none).Values);
         Assert.Empty(Column.FromNullable(Array.Empty<int?>()).Values);
+    }
+
+    [Fact]
+    public void FlagsWorkWithAnArrayOfAMoreDerivedType()
+    {
+        object[] values = new string[] { "a", "b" };
+
+        Assert.Equal(Column.Copy<object>(["a", "b"], [true, false]), Column.Copy(values, [true, false]));
     }
 
     [Fact]
