@@ -77,6 +77,7 @@ words:
   - bfgs
   - bidi
   - binom
+  - Biometrika
   - biserial
   - bitgen
   - bitstream
@@ -103,6 +104,7 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Crombie
   - crossref
   - csljson
   - cutoff
@@ -176,6 +178,7 @@ words:
   - gpos
   - gsub
   - gtol
+  - haemacytometer
   - halekoh
   - harfbuzz
   - harfbuzzjs
@@ -251,6 +254,7 @@ words:
   - mcmc
   - meziantou
   - michelso
+  - Milnes
   - minibatch
   - minibatches
   - minqa

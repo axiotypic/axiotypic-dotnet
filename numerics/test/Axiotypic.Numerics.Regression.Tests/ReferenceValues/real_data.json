@@ -1,0 +1,71 @@
+{
+  "versions": {"R": "4.6.2"},
+  "cases": [
+    {
+      "name": "smallpoxHampstead",
+      "source": {"citation": "Review of R. Grieve, The Influence of Vaccination, Age, Sex, and Occupation on the Mortality in Smallpox. American Journal of the Medical Sciences, January 1873, pages 222-224.", "doi": "10.1097/00000441-187301000-00038", "scan": "https://zenodo.org/records/1679615", "retrieved": "2026-12-24", "license": "Published before 1929. Zenodo marks the scan CC0 1.0."},
+      "data": {"sex": ["male", "male", "female", "female", "male", "male", "female", "female"], "age": ["younger", "younger", "younger", "younger", "older", "older", "older", "older"], "vaccinated": ["yes", "no", "yes", "no", "yes", "no", "yes", "no"], "cases": [1210, 491, 1103, 410, 1506, 170, 1154, 177], "deaths": [87, 251, 79, 225, 248, 94, 153, 68]},
+      "formula": "cbind(deaths, cases - deaths) ~ sex + vaccinated * age",
+      "terms": ["(Intercept)", "sexfemale", "vaccinatedyes", "ageolder", "vaccinatedyes:ageolder"],
+      "coefficients": [0.1761686958481859, -0.13781231409074246, -2.672314103664817, -0.23878825918273144, 1.064379724022944],
+      "standardErrors": [0.07426414221741029, 0.07113109844037552, 0.10464871236248878, 0.12674413604812848, 0.1597509346942656],
+      "deviance": 12.775152013512068,
+      "logLikelihood": -31.6516510651784
+    },
+    {
+      "name": "typhoidOfficers",
+      "source": {"citation": "A. Crombie, Some further statistics regarding the effect of inoculation against typhoid fever in South Africa. The Lancet, 16 August 1902, pages 426-427, Tables II, III and V.", "doi": "10.1016/s0140-6736(01)41591-1", "scan": "https://zenodo.org/records/1974790", "retrieved": "2026-12-24", "license": "Published before 1929. Zenodo marks the scan CC0 1.0."},
+      "data": {"inoculated": ["never", "never", "never", "never", "never", "never", "once", "once", "once", "once", "once", "once", "twice", "twice", "twice", "twice", "twice"], "age": [18.5, 23, 28, 33, 38, 43, 18.5, 23, 28, 33, 38, 43, 18.5, 23, 28, 33, 38], "officers": [10, 9, 24, 18, 15, 9, 28, 26, 16, 11, 5, 3, 5, 2, 3, 2, 1], "cases": [5, 7, 10, 3, 1, 2, 5, 10, 4, 2, 1, 2, 4, 1, 2, 2, 1]},
+      "formula": "attacked ~ inoculated + age",
+      "terms": ["(Intercept)", "inoculatedonce", "inoculatedtwice", "age"],
+      "coefficients": [0.6552735119501518, -0.5374012756624235, 1.7010007763482138, -0.04498535006852818],
+      "standardErrors": [0.7672193070570589, 0.3627739389143935, 0.7097212623388135, 0.024376700890080132],
+      "deviance": 221.9953509028938,
+      "logLikelihood": -110.9976754514469
+    },
+    {
+      "name": "smallpoxIndia",
+      "source": {"citation": "A. Milnes, Statistics of Small-Pox and Vaccination. Journal of the Royal Statistical Society, September 1897, page 566, Table VII.", "doi": "10.2307/2979712", "scan": "https://zenodo.org/records/2213683", "retrieved": "2026-12-24", "license": "Published before 1929. Zenodo marks the scan CC0 1.0."},
+      "data": {"year": [1880, 1881, 1882, 1883, 1884, 1885, 1886, 1887, 1888, 1889, 1890, 1891, 1892, 1893, 1894], "cases": [17, 17, 44, 105, 78, 12, 22, 40, 111, 153, 36, 14, 18, 33, 13], "deaths": [4, 1, 4, 9, 8, 0, 1, 2, 10, 17, 4, 1, 3, 4, 3]},
+      "formula": "cbind(deaths, cases - deaths) ~ year",
+      "terms": ["(Intercept)", "year"],
+      "coefficients": [-59.35667978726791, 0.030290454591820563],
+      "standardErrors": [68.58421163009811, 0.03634490781499569],
+      "deviance": 10.642601238713393,
+      "logLikelihood": -26.724054234003475
+    },
+    {
+      "name": "smallpoxEgypt",
+      "source": {"citation": "A. Milnes, Statistics of Small-Pox and Vaccination. Journal of the Royal Statistical Society, September 1897, page 567, Table VIII.", "doi": "10.2307/2979712", "scan": "https://zenodo.org/records/2213683", "retrieved": "2026-12-24", "license": "Published before 1929. Zenodo marks the scan CC0 1.0."},
+      "data": {"year": [1882, 1883, 1884, 1885, 1886, 1887, 1888, 1889], "strength": [6198, 7897, 6468, 9593, 11062, 5272, 3346, 3431], "admissions": [3, 8, 25, 52, 51, 26, 14, 42]},
+      "formula": "admissions ~ I(year - 1882) + offset(log(strength))",
+      "terms": ["(Intercept)", "I(year - 1882)"],
+      "coefficients": [-6.495984405344168, 0.27776781200116635],
+      "standardErrors": [0.15872821643702142, 0.03431223455700588],
+      "deviance": 32.15140747131877,
+      "logLikelihood": -35.4404225342786
+    },
+    {
+      "name": "yeastCells",
+      "source": {"citation": "Student, On the error of counting with a haemacytometer. Biometrika, February 1907, pages 356-357.", "doi": "10.2307/2331633", "scan": "https://zenodo.org/records/1620891", "retrieved": "2026-12-24", "license": "Published before 1929. Zenodo marks the scan CC0 1.0."},
+      "data": {"distribution": ["I", "I", "I", "I", "I", "I", "II", "II", "II", "II", "II", "II", "II", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV"], "cells": [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "squares": [213, 128, 37, 18, 3, 1, 103, 143, 98, 42, 8, 4, 2, 75, 103, 121, 54, 30, 13, 2, 1, 0, 1, 0, 20, 43, 53, 86, 70, 54, 37, 18, 10, 5, 2, 2]},
+      "formula": "cells ~ distribution",
+      "terms": ["(Intercept)", "distributionII", "distributionIII", "distributionIV"],
+      "coefficients": [-0.38199275192302184, 0.6615166366733405, 0.9697794168251412, 1.925290861852577],
+      "standardErrors": [0.06052275326688033, 0.07452088855646878, 0.07107666671906163, 0.06478573683452019],
+      "deviance": 1814.1646671726594,
+      "logLikelihood": -2557.299137987763
+    },
+    {
+      "name": "alphaParticles",
+      "source": {"citation": "E. Rutherford and H. Geiger, The probability variations in the distribution of alpha particles. Philosophical Magazine, October 1910, page 701.", "doi": "10.1080/14786441008636955", "scan": "https://zenodo.org/records/1430880", "retrieved": "2026-12-24", "license": "Published before 1929. Zenodo marks the scan CC0 1.0."},
+      "data": {"experiment": ["I", "I", "I", "I", "I", "I", "I", "I", "I", "I", "I", "I", "I", "I", "I", "II", "II", "II", "II", "II", "II", "II", "II", "II", "II", "II", "II", "II", "II", "II", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "III", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV", "IV"], "particles": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "intervals": [15, 56, 106, 152, 170, 122, 88, 50, 17, 12, 3, 0, 0, 1, 0, 17, 39, 88, 116, 120, 98, 63, 37, 4, 9, 4, 1, 0, 0, 0, 15, 56, 97, 139, 118, 96, 60, 26, 18, 3, 3, 1, 0, 0, 0, 10, 52, 92, 118, 124, 92, 62, 26, 6, 3, 0, 2, 0, 0, 1]},
+      "formula": "intervals ~ experiment * particles + offset(-lfactorial(particles))",
+      "terms": ["(Intercept)", "experimentII", "experimentIII", "experimentIV", "particles", "experimentII:particles", "experimentIII:particles", "experimentIV:particles"],
+      "coefficients": [2.6604587418350416, -0.18648838595829098, 0.03358186006933404, -0.04403950713559856, 1.3898189904695788, -0.024675237999084745, -0.06676839796940952, -0.06531558158415089],
+      "standardErrors": [0.07958408326187352, 0.12076900216244432, 0.11772327762304638, 0.12012988020398192, 0.017741137462393013, 0.02726525460853335, 0.027134551010366367, 0.027697866195685896],
+      "deviance": 61.09205465605675,
+      "logLikelihood": -151.703609970439
+    }
+  ]
+}
