@@ -23,6 +23,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `generate.py` | `statistics.json`, `categories.json`, `resampling.json`, `hypothesis_tests.json`, `regression_normality.json` | NumPy, SciPy and pandas results for statistics, categories, calendar periods, hypothesis tests, simple regression and the Shapiro–Wilk test. |
+| `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values that mpmath calculates to at least 50 digits. It stops if SciPy disagrees. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
 | `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, and NumPy's jackknife estimates. |

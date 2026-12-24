@@ -1,1 +1,11 @@
 #nullable enable
+static Axiotypic.Numerics.SeriesPrimitives.Difference<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.Difference<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.Lag<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.Lag<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y, int window) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y, int window) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<T>!
