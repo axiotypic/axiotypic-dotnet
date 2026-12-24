@@ -75,6 +75,50 @@ public sealed class ExponentialKernelsTests
         }
     }
 
+    [Fact]
+    public void EachOfSeveralExtremeValuesIsCorrected()
+    {
+        Assert.Equal([0, 0, 0.5], Series.Create([-1000.0, -1000, 0]).Sigmoid());
+        Assert.Equal([0, 0, 1], Series.Create([-1000.0, -1000, 0]).SoftMax());
+
+        // Extreme values that share a vector, that do not, and that are in different blocks of 256 values.
+        int[] extremes = [0, 1, 7, 40, 41, 255, 256, 299];
+        var x = new double[300];
+        foreach (var i in extremes)
+        {
+            x[i] = -1000;
+        }
+
+        Assert.Equal(x.Select(value => value == 0 ? 0.5 : 0), Series.Create(x).Sigmoid());
+        Assert.Equal(x.Select(value => value == 0 ? 1.0 / (300 - extremes.Length) : 0), Series.Create(x).SoftMax());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1000)]
+    public void OnlyTheResultsAreWritten(double first)
+    {
+        // More than one block of 256 values.
+        var x = new double[300];
+        x[0] = first;
+        AssertWrites(ExponentialKernels.Exp);
+        AssertWrites(ExponentialKernels.Sigmoid);
+
+        void AssertWrites(Action<ReadOnlySpan<double>, Span<double>> kernel)
+        {
+            var longer = new double[310];
+            Array.Fill(longer, 7);
+            kernel(x, longer);
+            Assert.DoesNotContain(7, longer[..300]);
+            Assert.All(longer[300..], value => Assert.Equal(7, value));
+
+            var shorter = new double[299];
+            Array.Fill(shorter, 7);
+            Assert.ThrowsAny<ArgumentException>(() => kernel(x, shorter));
+            Assert.All(shorter, value => Assert.Equal(7, value));
+        }
+    }
+
     private static void AssertSameAtEveryOffset<T>(string kernel)
         where T : struct, IFloatingPointIeee754<T>
     {
