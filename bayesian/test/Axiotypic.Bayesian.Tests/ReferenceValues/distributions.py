@@ -46,6 +46,21 @@ BETA_BINOMIAL = [
     (0, 1, 1e-20, 1e-40), (4, 9, 1e-20, 1e-40), (0, LARGEST_COUNT, 1e-300, 1e-305), (3, 10, 2.0, 1e305),
 ]  # fmt: skip
 
+# Successes, trials and the probability.
+BINOMIAL_PROBABILITY = [
+    (3, 10, 0.3), (0, 10, 0.3), (10, 10, 0.3), (0, 1, 0.5), (1, 1, 0.5), (3, 10, 1e-300), (0, 10, 1e-300),
+    (7, 10, 1 - 2**-53), (10, 10, 1 - 2**-53), (300, 1000, 0.29), (1_000_000, 4_000_000, 0.25),
+    (LARGEST_COUNT // 3, LARGEST_COUNT, 0.3334), (1, LARGEST_COUNT, 1e-9), (0, LARGEST_COUNT, 1e-20),
+    (LARGEST_COUNT - 1, LARGEST_COUNT, 1 - 1e-9), (LARGEST_COUNT, LARGEST_COUNT, 1 - 1e-9),
+]  # fmt: skip
+
+# Successes, trials and the log odds.
+BINOMIAL_LOGIT = [
+    (3, 10, -0.8), (0, 10, -0.8), (10, 10, -0.8), (0, 1, 0.0), (1, 1, 0.0), (3, 10, -700.0), (3, 10, 700.0),
+    (0, 10, -700.0), (10, 10, 1000.0), (9, 10, 40.0), (300, 1000, -0.9), (1_000_000, 4_000_000, -1.0986),
+    (LARGEST_COUNT // 3, LARGEST_COUNT, -0.693), (0, LARGEST_COUNT, -50.0), (LARGEST_COUNT, LARGEST_COUNT, 37.0),
+]  # fmt: skip
+
 # Log mean, log standard deviation, then the logarithm of the value.
 LOG_NORMAL = [
     (0.0, 1.0, 0.0), (0.3, 0.5, 1.7), (-2.0, 3.0, -9.0), (0.0, 1e-8, 3e-8), (5.0, 1e-3, 5.01), (0.0, 1e6, 600.0),
@@ -151,6 +166,27 @@ def beta_binomial_case(successes, trials, alpha, beta):
     )
 
 
+def binomial_case(successes, trials, parameter, is_logit):
+    k, m, z = mpf(successes), mpf(trials - successes), mpf(parameter)
+    log_p = -log1p(exp(-z)) if is_logit else log(z)
+    log_q = -log1p(exp(z)) if is_logit else log1p(-z)
+    p, q = exp(log_p), exp(log_q)
+    combinations = loggamma(k + m + 1) - loggamma(k + 1) - loggamma(m + 1)
+    value = combinations + k * log_p + m * log_q
+    gains, losses = (k * q, m * p) if is_logit else (k / p, m / q)
+    name = f"successes={successes} trials={trials} {'logit' if is_logit else 'probability'}={parameter!r}"
+    if trials <= 1e4 and min(p, q) > 1e-10:
+        check(name, value, stats.binom.logpmf(successes, trials, float(p)))
+    return case(
+        name,
+        [successes, trials, parameter],
+        value,
+        1 + combinations + k * fabs(log_p) + m * fabs(log_q),
+        [gains - losses],
+        [gains + losses],
+    )
+
+
 def log_normal_case(log_mean, log_sd, log_value):
     mu, sigma, u = mpf(log_mean), mpf(log_sd), mpf(log_value)
     x = exp(u)
@@ -178,6 +214,8 @@ def main():
         "logGamma": [gamma_case(z) for z in GAMMA],
         "beta": [beta_case(*c) for c in BETA],
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
+        "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
+        "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
         "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
     }
     path = Path(__file__).with_name("distributions.json")

@@ -6,7 +6,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Plot;
 
 /// <summary>What a layer draws. It holds the caller's values, and nothing worked out from them.</summary>
-internal abstract record MarkData;
+internal abstract record MarkData
+{
+    /// <summary>Checks the data for a panel, and works out what to draw.</summary>
+    public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
+}
 
 /// <summary>How a layer draws a pair of columns.</summary>
 internal enum MarkKind
@@ -18,7 +22,19 @@ internal enum MarkKind
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>
 internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> Y) : MarkData
     where TX : notnull
-    where TY : notnull;
+    where TY : notnull
+{
+    public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
+    {
+        return panel.PreparePair(layer, this);
+    }
+}
 
 /// <summary>A straight line from an existing fit.</summary>
-internal sealed record FittedLineData(LinearRegressionResult Fit, Domain Domain) : MarkData;
+internal sealed record FittedLineData(LinearRegressionResult Fit, Domain Domain) : MarkData
+{
+    public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
+    {
+        return Domain.PrepareFittedLine(layer, this, panel);
+    }
+}
