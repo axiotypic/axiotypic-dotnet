@@ -224,6 +224,20 @@ public class BarLayoutTests
     }
 
     [Fact]
+    public void OneCategoryOnTheVerticalAxisNeedsOneLine()
+    {
+        // The row has no x, so the other axis has no labels. A line is 10 high, and a margin of 8 is above and below it.
+        var figure = Figure.Single(Panel.Create(Mark.Points(Column.Copy([double.NaN]), Column.Copy(["a"]))).WithY(Axis.Category()));
+
+        Assert.Equal(8, Labels(Layout(figure, new(400, 26)), LabelRole.YTick).Single().Box.Y, Tolerance);
+        Assert.Null(FigureLayout.Create(figure.Prepare(), new(400, 25.5), _text, out var faults));
+        Assert.StartsWith(
+            "The y axis of panel 'panel-1' needs 10 units of height to show 1 tick label, but the page of 400 by 25.5 leaves 9.",
+            Assert.Single(faults).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheTallestBarEndsExactlyAtTheTopOfThePlotArea()
     {
         var prepared = Named("a", "b", "c").Prepare();

@@ -90,7 +90,7 @@ internal sealed record CountData<T>(Column<T> Values) : MarkData
             ]))
         {
             // Numerics skips a missing value too, unless the categories list it.
-            Excluded = [.. Enumerable.Range(0, Values.Values.Length).Where(row => !Values.IsValid(row) && categories.IndexOf(Values.Values[row]) < 0)],
+            Excluded = [.. Enumerable.Range(0, Values.Values.Length).Where(row => !Values.IsValid(row) && categories.IndexOf(Values, row) < 0)],
         };
     }
 
@@ -115,12 +115,11 @@ internal sealed record CountData<T>(Column<T> Values) : MarkData
     private (ImmutableArray<int> Counts, RowSetSource Source) Count(
         PreparedCategories<T> categories, string layer, PanelPreparation panel)
     {
-        var values = Values.Values;
         var counts = new int[categories.Values.Length];
-        var places = new int[values.Length];
+        var places = new int[Values.Values.Length];
         for (var row = 0; row < places.Length; row++)
         {
-            places[row] = categories.IndexOf(values[row]);
+            places[row] = categories.IndexOf(Values, row);
             if (places[row] >= 0)
             {
                 counts[places[row]]++;

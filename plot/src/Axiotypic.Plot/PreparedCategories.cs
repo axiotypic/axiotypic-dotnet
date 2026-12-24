@@ -47,6 +47,14 @@ internal sealed class PreparedCategories<T> : PreparedCategories
         return column.Categories is IEnumerable<T> declared ? CreateDeclared(column, [.. declared]) : CreateFound(column);
     }
 
+    /// <summary>Returns the position of the category of a row, or -1 when it has none. Use this for every row of a column.</summary>
+    /// <remarks>A column can treat a value as missing for a reason that the value itself does not show.</remarks>
+    public int IndexOf(Column<T> column, int row)
+    {
+        var value = column.Values[row];
+        return column.IsValid(row) || Column<T>.IsMissing(value) ? IndexOf(value) : -1;
+    }
+
     /// <summary>Returns the position of a category, or -1 for a value that is not one.</summary>
     public int IndexOf(T value)
     {

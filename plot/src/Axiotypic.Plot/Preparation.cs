@@ -225,7 +225,7 @@ internal sealed class ScalePreparation(
         var positions = ImmutableArray.CreateBuilder<int>(column.Values.Length);
         for (var row = 0; row < column.Values.Length; row++)
         {
-            var index = categories.IndexOf(column.Values[row]);
+            var index = categories.IndexOf(column, row);
             positions.Add(index < 0 ? -1 : places[index]);
             if (index < 0 && column.IsValid(row))
             {
