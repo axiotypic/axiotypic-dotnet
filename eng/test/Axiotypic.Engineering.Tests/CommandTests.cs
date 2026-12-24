@@ -31,13 +31,16 @@ public sealed class CommandTests : IDisposable
         Assert.Equal(isPackable, Command.IsPackable(TemporaryDirectory.Source, project));
     }
 
-    /// <summary>No machine starts dotnet within a millisecond.</summary>
+    /// <summary>
+    /// No machine starts dotnet within a millisecond. The program runs in the checkout, because Windows may refuse to
+    /// delete a temporary directory just after a program in it was stopped.
+    /// </summary>
     [Fact]
     [Trait("Tier", "Functional")]
     public void StopsAProgramAtTheLimit()
     {
         Assert.Throws<TimeoutException>(
-            () => Command.Capture(_directory.Path, TimeSpan.FromMilliseconds(1), "dotnet", "--info"));
+            () => Command.Capture(TemporaryDirectory.Source.Root, TimeSpan.FromMilliseconds(1), "dotnet", "--info"));
     }
 
     /// <summary>One command holds the feed's token, so no package from nuget.org can be part of its build.</summary>
