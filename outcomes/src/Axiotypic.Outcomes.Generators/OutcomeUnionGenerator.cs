@@ -128,8 +128,10 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             cases.Add(new CaseFacts(syntax.GetLocation(), member.ToDisplayString(), bases.ToImmutable()));
         }
 
-        var digest = HintDigest.Compute(DocumentationCommentId.CreateDeclarationId(symbol)!);
+        // While code is being edited, a class and a struct can share a name, and unions inside them a documentation ID.
+        // The declarations also hold the kind of each type, so no two unions share a hint name.
         var (opening, indent) = Open(symbol.ContainingNamespace, scope);
+        var digest = HintDigest.Compute(opening);
         return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, contracts,
             cases.ToImmutable());
     }

@@ -171,13 +171,21 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    [Fact]
-    public void Duplicate_case_lists_do_not_break_other_unions()
+    // The compiler rejects each pair of declarations, which can occur while the code is being edited.
+    [Theory]
+    [InlineData("""
+        public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
+        public partial union Choice(AccessDeniedOutcome);
+        """)]
+    [InlineData("""
+        public partial class Outer { public partial union Choice(NotFoundOutcome) : IOutcomeUnion; }
+        public partial struct Outer { public partial union Choice(NotFoundOutcome) : IOutcomeUnion; }
+        """)]
+    public void Conflicting_declarations_do_not_break_other_unions(string declarations)
     {
-        var (output, generator) = Compile("""
+        var (output, generator) = Compile($"""
             using Axiotypic.Outcomes;
-            public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
-            public partial union Choice(AccessDeniedOutcome);
+            {declarations}
             public partial union Valid(NotFoundOutcome) : IOutcomeUnion;
             """);
 
