@@ -24,17 +24,23 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is the statistic of Székely, Rizzo and Bakirov (2007). It measures dependence of any shape, including a
-    /// curve that rises and then falls, which can leave the Pearson and Spearman correlations at zero. The result is
-    /// from 0 to 1 and has no sign. It compares how far apart each two values of x are with how far apart the same
-    /// two values of y are. It is not <see cref="DistanceMetric.Correlation"/>, which is one minus the Pearson
-    /// correlation.
+    /// This is the statistic of
+    /// <see href="https://doi.org/10.1214/009053607000000505">Székely, Rizzo and Bakirov (2007)</see>. It measures
+    /// dependence of any shape, including a curve that rises and then falls, which can leave the Pearson and Spearman
+    /// correlations at zero. The result is from 0 to 1 and has no sign. It compares how far apart each two values of x
+    /// are with how far apart the same two values of y are. It is not <see cref="DistanceMetric.Correlation"/>, which
+    /// is one minus the Pearson correlation.
     /// </para>
     /// <para>
     /// A small sample gives a result well above zero even when nothing connects x and y. To compare samples of
     /// different sizes use
-    /// <see cref="BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>,
-    /// and for a p-value use <see cref="PermutationTest"/>.
+    /// <see cref="BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>.
+    /// </para>
+    /// <para>
+    /// For a p-value use <c>Pairings</c> of <see cref="PermutationTest"/> with
+    /// <see cref="AlternativeHypothesis.Greater"/>, because only a large result shows a connection. If values repeat,
+    /// round the result to six digits in the callback. Rounding error can otherwise hide ties near zero, and the
+    /// p-value is then too small.
     /// </para>
     /// <para>
     /// The result is NaN if a value is missing, infinite or beyond the range of a <see cref="double"/>, or if every
@@ -73,11 +79,12 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is the statistic of Székely and Rizzo (2013). It estimates the square of the
-    /// <see cref="DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})">distance
-    /// correlation</see>, and is near zero on average when nothing connects x and y, whatever the size of the sample.
-    /// The result is from -1 to 1. A negative one is not a sign of opposite movement. It is an estimate that fell
-    /// below zero by chance, so do not take its root.
+    /// This is the statistic of <see href="https://doi.org/10.1016/j.jmva.2013.02.012">Székely and Rizzo (2013)</see>.
+    /// It estimates the square of
+    /// <see cref="DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>, and is near zero on
+    /// average when nothing connects x and y, whatever the size of the sample. The result is from -1 to 1. A negative
+    /// one is not a sign of opposite movement. It is an estimate that fell below zero by chance, so do not take its
+    /// root. A p-value needs the same two steps as for the distance correlation.
     /// </para>
     /// <para>
     /// The result is NaN if a value is missing or infinite, or if one other than the smallest and the largest is beyond

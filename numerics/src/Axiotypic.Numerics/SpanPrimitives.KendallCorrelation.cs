@@ -34,6 +34,11 @@ public static partial class SpanPrimitives
     /// missing, or if every value of either sequence is the same. The counts are exact, and the time grows as a sort
     /// does. Ranks are kept in buffers rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
+    /// <para>
+    /// Dividing by that mean allows for equal values, as
+    /// <see href="https://doi.org/10.1093/biomet/33.3.239">Kendall (1945)</see> proposed. The pairs are counted by the
+    /// method of <see href="https://doi.org/10.1080/01621459.1966.10480879">Knight (1966)</see>.
+    /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>

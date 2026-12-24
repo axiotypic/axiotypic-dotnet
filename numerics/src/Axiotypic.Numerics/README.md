@@ -183,8 +183,10 @@ let ratio = classes.CorrelationRatio<string, float> marks // 0.894
 ```
 
 All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
-a side whose numbers are all the same. An infinity gives NaN too, except in the Spearman and Kendall correlations,
-which use only the order. To correlate two element types, name them and the result:
+a side whose numbers are all the same. The bias-corrected one also gives NaN if all but the smallest and the largest
+are the same, as in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which
+use only the order. The groups of a correlation ratio are labels, even if they are written as numbers, so only a
+missing one gives NaN. To correlate two element types, name them and the result:
 `ages.PearsonCorrelation<int, double, double>(scores)`.
 
 **Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
@@ -200,9 +202,24 @@ pairs take four times as long. `DistanceMetric.Correlation` is something else: o
 **Correlation ratio.** This is η. Its square is the share of the variation in the numbers that lies between the means
 of the groups. The groups come first and the numbers second, and exchanging them gives a different answer. It has no
 sign, and with few numbers in each group it is well above zero even for unrelated ones. For two groups it is the size
-of the point-biserial correlation.
+of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
+group. A set that ignores case makes one group of "A" and "a".
 
-None of these gives a p-value. `PermutationTest.Pairings` does, for any of those that take two sequences of numbers.
+**P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
+numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman and
+Kendall correlations. For the distance correlations and the correlation ratio, only a large result shows a
+connection, so pass `AlternativeHypothesis.Greater`. If values repeat, also round the result to six digits. Spearman
+and Kendall do not need that. In the others, rounding error can hide ties near zero, and the p-value is then too
+small.
+
+```csharp
+double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
+double[] effect = [1, 2, 2, 3, 5, 4, 6, 6];
+var test = PermutationTest.Pairings(dose, effect,
+    (a, b) => Math.Round(SpanPrimitives.DistanceCorrelation(a, b), 6),
+    iterations: 50_000, rng: new Philox(1), alternative: AlternativeHypothesis.Greater);
+// The statistic is 0.957 and the p-value 0.0016, from all 40,320 orders of the effects.
+```
 
 ## Pairwise distances and hierarchical clustering
 
@@ -844,7 +861,8 @@ the elements in the order the set lists its categories. It skips missing element
 explicitly lists the missing value. Even if a comparer treats NaN as equal to zero, NaN has no rank
 and does not count toward zero. Counts and copies preserve the comparers of the built-in hash,
 frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
-`Median`, `Quantile` and the other numeric statistics ignore categories.
+`Median`, `Quantile` and the other numeric statistics ignore categories. The one exception is `CorrelationRatio`. It
+uses the categories of the groups, and ignores those of the numbers.
 
 ### Custom category equality
 
