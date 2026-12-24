@@ -163,8 +163,10 @@ internal static class PanelPainter
 
             if (run.Length == 1 && isFromInside)
             {
-                path.MoveTo(Place(from));
-                path.LineTo(Place(from));
+                var point = Place(from);
+                path.MoveTo(point);
+                path.LineTo(point);
+                drawn.Add(run.Start, point);
             }
         }
 

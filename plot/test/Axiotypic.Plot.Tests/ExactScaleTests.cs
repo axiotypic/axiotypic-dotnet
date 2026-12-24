@@ -7,6 +7,8 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -413,6 +415,64 @@ public class ExactScaleTests
 
             // The two rows are equal, so nothing is lost.
             Assert.Empty(layout.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void ARowBetweenTwoGapsIsReported()
+    {
+        // Rows 0 and 2 are drawn as dots, and next to 1e20 they are too close together.
+        double[] x = [0, 1, 1, 2, 1e20];
+        double[] y = [0, double.NaN, 1, double.NaN, 2];
+
+        var loss = Assert.Single(Layout(Plot.Line(x, y), _page).Diagnostics);
+
+        Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "x", 2), (loss.Code, loss.Channel, loss.Row));
+    }
+
+    [Fact]
+    public void AReportNamesTheFirstRowsEvenWhenManyShareAPosition()
+    {
+        // A sort does not keep the order of so many equal positions. Every row but the last has its own value.
+        var x = Enumerable.Range(0, 1000).Select(row => (double)row).Append(1e30).ToArray();
+
+        var loss = Assert.Single(Layout(Plot.Points(x, x.Select((_, row) => row).ToArray()), _page).Diagnostics);
+
+        Assert.Equal(1, loss.Row);
+        Assert.StartsWith("Rows 0 and 1 of layer 'layer-1' have the values 0 and 1 in the x channel.", loss.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEdgeOfThePlotAreaHasAValueWhenTheAxisEndsAtTheLargestOne()
+    {
+        // No type here has a value past the end of its axis, so a share just above 1 would fail.
+        var style = new TextStyle(DejaVuSans.Regular, 11.3);
+        Assert.All(Enumerable.Range(0, 100), i =>
+        {
+            var page = new SizeD(300 + (i * 1.1), 200 + (i * 0.7));
+            AssertEdges(0L, long.MaxValue, page);
+            AssertEdges(long.MinValue, long.MaxValue, page);
+            AssertEdges(0m, decimal.MaxValue, page);
+            AssertEdges(0.0, double.MaxValue, page);
+        });
+        AssertEdges(0L, long.MaxValue, new(1e18, 1e18));
+
+        void AssertEdges<T>(T smallest, T largest, SizeD page)
+            where T : struct, INumber<T>
+        {
+            var values = Column.Copy([smallest, largest]);
+            foreach (var axis in new[] { Axis.Linear(), Axis.Linear().Reversed() })
+            {
+                var figure = Figure.Single(Panel.Create(Mark.Points(values, values)).WithX(axis).WithY(axis));
+                var panel = figure.Prepare().Layout(page, style).Panels[0];
+                var (left, bottom) = axis == Axis.Linear() ? (smallest, smallest) : (largest, largest);
+                var (right, top) = axis == Axis.Linear() ? (largest, largest) : (smallest, smallest);
+
+                Assert.Equal((panel.PlotArea.X, panel.PlotArea.Right), (panel.X!.ToPosition(left), panel.X.ToPosition(right)));
+                Assert.Equal((panel.PlotArea.Bottom, panel.PlotArea.Y), (panel.Y!.ToPosition(bottom), panel.Y.ToPosition(top)));
+                Assert.Equal((left, right), (panel.X.ToValue<T>(panel.PlotArea.X), panel.X.ToValue<T>(panel.PlotArea.Right)));
+                Assert.Equal((bottom, top), (panel.Y.ToValue<T>(panel.PlotArea.Bottom), panel.Y.ToValue<T>(panel.PlotArea.Y)));
+            }
         }
     }
 

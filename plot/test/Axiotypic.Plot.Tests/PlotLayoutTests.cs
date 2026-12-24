@@ -345,6 +345,7 @@ public class PlotLayoutTests
             var scale = Math.Max(1, line / 10);
             var (width, height) = (Pick(60, 400) * scale, Pick(60, 400) * scale);
             var (title, xTitle, yTitle) = (Pick(0, 3) == 0, Pick(0, 3) == 0, Pick(0, 3) == 0);
+            var (isXReversed, isYReversed) = (Pick(0, 2) == 0, Pick(0, 2) == 0);
             var figure = MakeFigure();
             var isDrawn = Try(width, height);
 
@@ -370,15 +371,20 @@ public class PlotLayoutTests
             string Describe(decimal pageWidth, decimal pageHeight)
             {
                 return string.Create(
-                    CultureInfo.InvariantCulture, $"Case {i}: x {x}, y {y}, page {pageWidth} by {pageHeight}, lines {line} high, titles {title} {xTitle} {yTitle}.");
+                    CultureInfo.InvariantCulture, $"Case {i}: x {x}, y {y}, page {pageWidth} by {pageHeight}, lines {line} high, titles {title} {xTitle} {yTitle}, reversed {isXReversed} {isYReversed}.");
             }
 
             PreparedFigure MakeFigure()
             {
                 var panel = Plot.Points([x.Start, x.End], [y.Start, y.End]);
-                panel = xTitle ? panel.WithX(Axis.Linear().WithTitle("T")) : panel;
-                var single = Figure.Single(yTitle ? panel.WithY(Axis.Linear().WithTitle("T")) : panel);
+                var single = Figure.Single(panel.WithX(MakeAxis(xTitle, isXReversed)).WithY(MakeAxis(yTitle, isYReversed)));
                 return (title ? single.WithTitle("T") : single).Prepare();
+            }
+
+            static Axis MakeAxis(bool hasTitle, bool isReversed)
+            {
+                var axis = hasTitle ? Axis.Linear().WithTitle("T") : Axis.Linear();
+                return isReversed ? axis.Reversed() : axis;
             }
 
             bool Try(decimal pageWidth, decimal pageHeight)
@@ -399,11 +405,11 @@ public class PlotLayoutTests
                 var strip = line + 4;
                 var top = 8 + (title ? strip : 0);
                 var bottom = pageHeight - 8 - (xTitle ? strip : 0) - line;
-                var rows = ListLabels(y).Where(labels => FitsInside(
+                var rows = ListLabels(y, isYReversed).Where(labels => FitsInside(
                     [.. labels.Select(label => (1 - label.Share, line / 2))], line, top, top, bottom + slack, 9));
                 var left = 8 + (yTitle ? strip : 0);
                 return rows.Select(labels => labels.Max(label => label.Length)).Distinct().ToArray().Any(longest =>
-                    ListLabels(x).Any(labels =>
+                    ListLabels(x, isXReversed).Any(labels =>
                     {
                         (decimal Share, decimal Half)[] halves = [.. labels.Select(label => (label.Share, label.Length * (decimal)text.Measure("0") / 2))];
                         var needed = halves.Skip(1).Zip(halves).Max(pair => pair.First.Half + pair.Second.Half) + (line / 2);
@@ -446,7 +452,8 @@ public class PlotLayoutTests
     }
 
     /// <summary>Lists the labels that each step gives, as a share of the axis and a number of characters.</summary>
-    private static IEnumerable<(decimal Share, int Length)[]> ListLabels((decimal Start, decimal End) limits)
+    private static IEnumerable<(decimal Share, int Length)[]> ListLabels(
+        (decimal Start, decimal End) limits, bool isReversed)
     {
         var width = limits.End - limits.Start;
         foreach (var power in new[] { 0.001m, 0.01m, 0.1m, 1, 10, 100, 1000 })
@@ -466,7 +473,7 @@ public class PlotLayoutTests
                 if (values.Length >= 2)
                 {
                     yield return [.. values.Select(value => (
-                        (value - limits.Start) / width,
+                        (isReversed ? limits.End - value : value - limits.Start) / width,
                         (value == 0 ? 0 : value).ToString($"F{decimals}", CultureInfo.InvariantCulture).Length))];
                 }
             }
