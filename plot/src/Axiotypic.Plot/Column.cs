@@ -14,7 +14,7 @@ namespace Axiotypic.Plot;
 /// column. If the values are objects, the column holds the same objects as the source, so do not change them while the
 /// column is in use.
 /// </remarks>
-public static class Column
+public static partial class Column
 {
     /// <summary>Copies an array.</summary>
     /// <typeparam name="T">The type of the values.</typeparam>
