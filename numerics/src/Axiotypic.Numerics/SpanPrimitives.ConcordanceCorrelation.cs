@@ -25,9 +25,9 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The result is from -1 to 1 and measures how close the pairs lie to the line y = x. It is 1 only if both values of
-    /// every pair are the same. The Pearson correlation is also 1 if one sequence is higher than the other by the same
-    /// amount in every pair, or is twice the other. This one is never further from zero than that.
+    /// The result is from -1 to 1 and measures how close the pairs lie to the line y = x. It is 1 only if both values
+    /// of every pair are the same. The Pearson correlation is also 1 if one sequence is higher than the other by the
+    /// same amount in every pair, or is twice the other. This one is never further from zero than that.
     /// </para>
     /// <para>
     /// The variances and the covariance have the number of pairs n as their divisor, as in
@@ -78,8 +78,8 @@ public static partial class SpanPrimitives
         var sumX = ExactDotProduct.Sum(valuesX, CancellationToken.None);
         var sumY = ExactDotProduct.Sum(valuesY, CancellationToken.None);
 
-        // Each sequence has its own origin and scale, so give the sums their units back. For n pairs, these are n² times
-        // the covariance and the variances, and n times the distance between the means.
+        // Each sequence has its own origin and scale, so give the sums their units back. For n pairs, these are n²
+        // times the covariance and the variances, and n times the distance between the means.
         var covariance = GetSpread(valuesX, valuesY, sumX, sumY, centerX.Exponent + centerY.Exponent);
         var spread = GetSpread(valuesX, valuesX, sumX, sumX, 2 * centerX.Exponent);
         spread.Add(GetSpread(valuesY, valuesY, sumY, sumY, 2 * centerY.Exponent));
@@ -135,7 +135,7 @@ public static partial class SpanPrimitives
             return ExactUnits.GetDistance(x, y, 0.0);
         }
 
-        // A caller's own type may have more digits than a double, but values of opposite sign lose nothing that matters.
+        // A caller's own type may have more digits than a double. Values of opposite sign lose nothing that matters.
         if (typeof(TX) == typeof(TY) && (TX)(object)y is var other && TX.IsNegative(x) == TX.IsNegative(other))
         {
             return (NumericsNumberHelper.SubtractSameSign(x, other), 0);

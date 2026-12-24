@@ -105,6 +105,7 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Cronbach
   - crossref
   - csljson
   - cutoff
@@ -202,6 +203,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - intraclass
   - irank
   - irfft
   - isneginf
@@ -218,6 +220,7 @@ words:
   - kidscore
   - Kleene
   - krmodcomp
+  - kron
   - kronrod
   - Kurowicka
   - lanczos
@@ -375,6 +378,7 @@ words:
   - roszman
   - roundings
   - roundoff
+  - rowvar
   - royston
   - Rscript
   - rstv

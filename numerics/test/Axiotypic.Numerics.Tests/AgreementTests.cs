@@ -40,7 +40,8 @@ public sealed class AgreementTests
         Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y));
         Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(y, x));
         Assert.Equal(4.0 / 7.0, Series.Create(x).ConcordanceCorrelation(Series.Create(y)));
-        Assert.Equal((float)(4.0 / 7.0), SpanPrimitives.ConcordanceCorrelation<int, decimal, float>([1, 2, 3], [2, 3, 4]));
+        Assert.Equal(
+            (float)(4.0 / 7.0), SpanPrimitives.ConcordanceCorrelation<int, decimal, float>([1, 2, 3], [2, 3, 4]));
     }
 
     [Fact]
@@ -105,6 +106,14 @@ public sealed class AgreementTests
         BigInteger[] hugeX = [huge + 1, huge + 2, huge + 3];
         BigInteger[] hugeY = [huge + 2, huge + 3, huge + 4];
         Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<BigInteger, BigInteger, double>(hugeX, hugeY));
+
+        // A caller's own number may convert to nothing but a double, which cannot tell these apart.
+        var own = Array.ConvertAll(x, v => new OneWayNumber<long, double>(v));
+        var ownNext = Array.ConvertAll(y, v => new OneWayNumber<long, double>(v));
+        Assert.Equal(
+            4.0 / 7.0,
+            SpanPrimitives.ConcordanceCorrelation<
+                OneWayNumber<long, double>, OneWayNumber<long, double>, double>(own, ownNext));
     }
 
     [Theory]
@@ -174,12 +183,14 @@ public sealed class AgreementTests
     [Fact]
     public void Concordance_RejectsSequencesThatDoNotPair()
     {
-        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation<double>([1, 2], [1, 2, 3]));
+        Assert.Throws<NumericsArgumentException>(
+            () => SpanPrimitives.ConcordanceCorrelation<double>([1, 2], [1, 2, 3]));
         Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation<double>([1], [1]));
         Assert.Throws<ArgumentNullException>(
             () => Series.Create([1.0, 2.0]).ConcordanceCorrelation<double>(null!));
         Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation(
-            new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2]), new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2])));
+            new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2]),
+            new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2])));
     }
 
     // -------- Intraclass correlation --------

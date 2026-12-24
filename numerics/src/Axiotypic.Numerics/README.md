@@ -222,9 +222,9 @@ connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
 distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
-correlations, round the result itself. Spearman, Kendall and concordance need neither. The test compares the rounded numbers, so two
-that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that close, so do not
-keep fewer digits.
+correlations, round the result itself. Spearman, Kendall and concordance need neither. The test compares the rounded
+numbers, so two that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that
+close, so do not keep fewer digits.
 
 ```csharp
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];

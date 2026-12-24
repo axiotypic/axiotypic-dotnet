@@ -31,8 +31,8 @@ public static partial class ColumnStatistics
     /// it is read.
     /// </para>
     /// </remarks>
-    /// <param name="ratings">The table, with one subject in each row and one rater in each column. It needs at least two
-    /// of each.</param>
+    /// <param name="ratings">The table, with one subject in each row and one rater in each column. It needs at least
+    /// two of each.</param>
     /// <param name="form">The kind of intraclass correlation. The kinds can differ widely, so report which one you
     /// used.</param>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
@@ -63,8 +63,8 @@ public static partial class ColumnStatistics
     /// <see cref="IntraclassCorrelation{T}(in ReadOnlyTensorSpan{T}, IntraclassCorrelationForm)"/> for a table with
     /// these columns.
     /// </remarks>
-    /// <param name="raters">The scores of each of at least two raters. All must score the same subjects, at least two, in
-    /// the same order.</param>
+    /// <param name="raters">The scores of each of at least two raters. All must score the same subjects, at least two,
+    /// in the same order.</param>
     /// <param name="form">The kind of intraclass correlation. The kinds can differ widely, so report which one you
     /// used.</param>
     /// <exception cref="ArgumentNullException"><paramref name="raters"/> or one of them is
@@ -168,8 +168,8 @@ public static partial class ColumnStatistics
         var withinRows = Subtract(Multiply(Multiply(squares, rows), columns), scaledRowSquares);
         var residual = Subtract(withinRows, betweenColumns);
 
-        // The mean squares, all times the same number, which cancels. Between is the mean square of the rows, and noise is
-        // that of the rows' own differences. Shift is what differences between the raters add to the mean of a row.
+        // The mean squares, all times the same number, which cancels. Between is the mean square of the rows, and noise
+        // is that of the rows' own differences. Shift is what differences between the raters add to the mean of a row.
         var between = Multiply(Multiply(betweenRows, rows), columns - 1);
         var noise = form is IntraclassCorrelationForm.OneWaySingle or IntraclassCorrelationForm.OneWayAverage
             ? Multiply(withinRows, rows - 1)

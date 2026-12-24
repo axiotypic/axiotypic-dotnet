@@ -10,9 +10,9 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// <para>
 /// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
-/// for each column. All results are in double precision. An intraclass correlation is one number for the whole table. For
-/// p columns, the other methods return a symmetric p by p matrix. The value for columns i and j is at <c>[i, j]</c>, and
-/// also at <c>[j, i]</c>.
+/// for each column. All results are in double precision. An intraclass correlation is one number for the whole table.
+/// For p columns, the other methods return a symmetric p by p matrix. The value for columns i and j is at
+/// <c>[i, j]</c>, and also at <c>[j, i]</c>.
 /// </para>
 /// <para>
 /// A finite value can be too large for a <see cref="double"/>, as a <see cref="BigInteger"/> can. Except for ranks, it
