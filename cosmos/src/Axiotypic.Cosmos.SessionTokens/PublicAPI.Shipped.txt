@@ -1,1 +1,11 @@
 #nullable enable
+Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions
+Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenHandler
+Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenHandler.CosmosSessionTokenHandler() -> void
+Axiotypic.Cosmos.SessionTokens.CosmosSessionTokens
+override Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenHandler.SendAsync(Microsoft.Azure.Cosmos.RequestMessage! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Microsoft.Azure.Cosmos.ResponseMessage!>!
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.AddSessionTokenMerging(this Microsoft.Azure.Cosmos.CosmosClientOptions! options) -> Microsoft.Azure.Cosmos.CosmosClientOptions!
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.GetSessionTokenOwner(this Microsoft.Azure.Cosmos.Headers! headers) -> string?
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.MergeSessionToken(this Microsoft.Azure.Cosmos.RequestOptions! options, string? token, Microsoft.Azure.Cosmos.Headers! responseHeaders) -> string?
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.SetSessionTokenOwner(this Microsoft.Azure.Cosmos.RequestOptions! options, string? ownerId) -> void
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokens.TryMerge(string? first, string? second, out string? merged) -> bool

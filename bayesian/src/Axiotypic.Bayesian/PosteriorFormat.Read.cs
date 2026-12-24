@@ -40,7 +40,7 @@ internal static partial class PosteriorFormat
         {
             _content.CheckObject("format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
                 "schemas", "dimensions", "parameters", "variables", "sampler", "update", "weightCheck", "weights",
-                "resampling", "moves", "sources", "rowIds");
+                "resampling", "moves", "sources", "rowIds", "logLikelihoods");
             var kindField = _content.Required("kind");
             var kind = kindField.Text();
             if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind))
@@ -78,7 +78,7 @@ internal static partial class PosteriorFormat
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
-                PosteriorKind => new Posterior(saved),
+                PosteriorKind => ReadLogLikelihoods(new Posterior(saved)),
                 UpdatedKind => new UpdatedPosterior(saved, update!),
                 _ => ReadResampled(saved, update!, moves),
             };
@@ -94,6 +94,7 @@ internal static partial class PosteriorFormat
             Part("weightCheck", updated, updated);
             Part("weights", kind == UpdatedKind, kind == UpdatedKind);
             Part("resampling", kind == ResampledKind, kind == ResampledKind);
+            Part("logLikelihoods", false, kind == PosteriorKind);
             Part("moves", false, kind == ResampledKind);
             Part("sources", kind == ResampledKind, updated);
 
@@ -445,6 +446,39 @@ internal static partial class PosteriorFormat
                 .Concat(variables.Where(variable => variable.IsDeterministic).Select(variable => variable.Name));
             CheckNames(field, names, parameters.Length + derived);
             return variables.Length != 0 ? variables : throw field.Invalid("at least one variable");
+        }
+
+        private Posterior ReadLogLikelihoods(Posterior source)
+        {
+            if (_content.Optional("logLikelihoods") is not { } field)
+            {
+                return source;
+            }
+
+            var items = ReadItems(field, item =>
+            {
+                item.CheckObject("name", "distribution", "kind", "length", "groups", "values");
+                var kindField = item.Required("kind");
+                var kind = kindField.Text() switch
+                {
+                    Probability => LikelihoodKind.Probability,
+                    Density => LikelihoodKind.Density,
+                    _ => throw Unknown(kindField, "kind of likelihood"),
+                };
+                var length = Whole(item.Required("length"), 1);
+                var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]) : null;
+                if (groups is not null && groups.Distinct().Count() != length)
+                {
+                    throw item.Required("groups").Invalid("a different key for each group");
+                }
+
+                var values = Values<double>(item.Required("values"), [_chains, _draws, length], double.IsFinite, "finite numbers");
+                return new PointwiseLogLikelihood(source, item.Required("name").NonblankText(),
+                    item.Required("distribution").NonblankText(), kind, values, length, groups);
+            });
+            return items.DistinctBy(item => item.Name, StringComparer.Ordinal).Count() == items.Length
+                ? source.WithLogLikelihoods(items)
+                : throw field.Invalid("a different name for each log likelihood");
         }
 
         // A group effect names the column of its varying block that it multiplies.

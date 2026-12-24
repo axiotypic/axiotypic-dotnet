@@ -9,37 +9,3 @@ Axiotypic.Numerics.LkjCorrelationDistribution.Order.get -> int
 Axiotypic.Numerics.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
 static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
 static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
-static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
-static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
-static Axiotypic.Numerics.SeriesPrimitives.CorrelationRatio<TGroup, T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TGroup>! groups, Axiotypic.Numerics.IReadOnlySeries<T>! values) -> TResult
-static Axiotypic.Numerics.SeriesPrimitives.CorrelationRatio<TGroup, T>(this Axiotypic.Numerics.IReadOnlySeries<TGroup>! groups, Axiotypic.Numerics.IReadOnlySeries<T>! values) -> T
-static Axiotypic.Numerics.SeriesPrimitives.Difference<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.Difference<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.DistanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
-static Axiotypic.Numerics.SeriesPrimitives.DistanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
-static Axiotypic.Numerics.SeriesPrimitives.KendallCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
-static Axiotypic.Numerics.SeriesPrimitives.KendallCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
-static Axiotypic.Numerics.SeriesPrimitives.Lag<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.Lag<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y, int window) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y, int window) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
-static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
-static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T>(System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> T
-static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T>(System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> T
-static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
-static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
-static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
-static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
-static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
-static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult

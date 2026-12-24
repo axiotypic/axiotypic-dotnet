@@ -28,6 +28,13 @@
     <Features>$(Features);updated-memory-safety-rules</Features>
   </PropertyGroup>
 
+  <!-- Libraries for the browser. The compiler reports a C# library that calls a .NET API marked as not working in a
+       browser (CA1416). A library that cannot run there sets CheckBrowserCalls to false, with a comment saying
+       why. Programs, such as tests and benchmarks, are not checked. -->
+  <ItemGroup Condition=" '$(OutputType)' == 'Library' and '$(CheckBrowserCalls)' != 'false' ">
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
   <!-- CS1591: tests, benchmarks and test helpers are public for their runners, not as an API, so they need
        no XML documentation. Packages still need it. A library in development sets RequireDocumentation to
        true, so its API is documented before it ships. -->

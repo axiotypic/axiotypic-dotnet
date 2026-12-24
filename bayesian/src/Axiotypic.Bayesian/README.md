@@ -1096,7 +1096,8 @@ Keep the code that declares the model with the file.
 
 **What a file does not hold:**
 
-- **The model and its data.** `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
+- **The model and its data.** `Model.LogLikelihood` throws an exception that starts with `TrainingDataRequired`. To use
+  LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
 - **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,
@@ -1106,6 +1107,34 @@ Keep the code that declares the model with the file.
 anonymous, because group keys can be names. The library cannot check your own calculations. If one has a value for each
 training row, leave it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the
 model that you use for `SamplePrior`.
+
+### Save log likelihoods for LOO and WAIC
+
+[LOO and WAIC](#compare-predictive-accuracy) need the log likelihood of each observation, which needs the training data.
+Add the values to the draws before you save them:
+
+```csharp
+var scored = fit.WithLogLikelihoods(model.LogLikelihood(fit, "y"));
+using (var file = File.Create("scored.axiotypic"))
+{
+    scored.Save(file);
+}
+
+using var saved = File.OpenRead("scored.axiotypic");
+var score = ParameterDraws.Load<Posterior>(saved).LogLikelihood("y").Loo();
+```
+
+The scores are the same as before the save. Add one log likelihood for each response that you need. `ByGroup` also works
+after a reload. The draws need no other change, so you can leave variables out with `Keep` first. `Keep` leaves the log
+likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave them out.
+
+**The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
+response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,
+the file holds one total for each group, and the group keys.
+
+**A reloaded score cannot be compared.** `ModelComparison.Compare` checks that both models have the same responses. The
+file does not hold them, so it throws an exception that starts with `TrainingDataRequired`. Compare the models before you
+save. If you know that both files have the same rows in the same order, `Pointwise` gives the values to compare yourself.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The

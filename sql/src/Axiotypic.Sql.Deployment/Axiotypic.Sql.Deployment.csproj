@@ -4,6 +4,8 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Reviews and publishes SQL Server DACPACs. Refuses data loss, dropped tables, older releases and unreviewed scripts, records each release in the database and checks upgrades.</Description>
     <PackageTags>sql-server;dacpac;sqlpackage;deployment;migrations</PackageTags>
+    <!-- It runs SqlPackage, and a browser cannot start another program. -->
+    <CheckBrowserCalls>false</CheckBrowserCalls>
   </PropertyGroup>
 
   <ItemGroup>
