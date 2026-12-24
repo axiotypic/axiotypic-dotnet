@@ -19,7 +19,7 @@ internal enum RowOrder
 }
 
 /// <summary>Named variables with a common set of joint chain and draw indices.</summary>
-public abstract class DrawSet
+public closed class DrawSet
 {
     private readonly Dictionary<string, PosteriorVariable> _lookup;
 
@@ -29,6 +29,7 @@ public abstract class DrawSet
 
     internal bool ParticleRows => Order != RowOrder.Steps;
 
+    // F# ignores closed, so only the constructor keeps other assemblies from deriving there.
     private protected DrawSet(PosteriorVariable[] variables, ImportanceWeights? importance = null, RowOrder order = RowOrder.Steps)
     {
         Importance = importance;
@@ -125,8 +126,9 @@ public abstract class DrawSet
 }
 
 /// <summary>Joint parameter draws accepted as a source for prediction.</summary>
-public abstract partial class ParameterDraws : DrawSet
+public closed partial class ParameterDraws : DrawSet
 {
+    // F# ignores closed, so only the constructors keep other assemblies from deriving there.
     private protected ParameterDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
         ImportanceWeights? importance = null, ParameterDraws? source = null, bool resampled = false, int moves = 0)
         : base(variables, importance, resampled ? RowOrder.SelectedAcrossChains : source?.Order ?? RowOrder.Steps)
