@@ -8,7 +8,7 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Bayesian;
 
 /// <summary>A named positive vector length.</summary>
-public sealed class Dimension
+public sealed partial class Dimension
 {
     /// <summary>Creates a named dimension.</summary>
     public Dimension(string name, int length)

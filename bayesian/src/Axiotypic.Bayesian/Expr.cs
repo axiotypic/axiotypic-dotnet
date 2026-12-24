@@ -10,7 +10,7 @@ internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
-    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog,
+    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog, SpectralWeights,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -42,6 +42,7 @@ public sealed class Expr
     internal Dimension? GroupDimension { get; }
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
+    internal SpectralWeightsNode? Weights { get; init; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }
     internal double[]? Data { get; }
