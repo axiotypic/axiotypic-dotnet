@@ -61,6 +61,25 @@ BINOMIAL_LOGIT = [
     (LARGEST_COUNT // 3, LARGEST_COUNT, -0.693), (0, LARGEST_COUNT, -50.0), (LARGEST_COUNT, LARGEST_COUNT, 37.0),
 ]  # fmt: skip
 
+# A count, then the rate.
+POISSON_RATE = [
+    (3, 2.5), (0, 2.5), (1, 1.0), (7, 7.0), (0, 0.0), (0, 1e-300), (1, 1e-300), (3, 1e300), (0, 1e308), (31, 40.0),
+    (32, 40.0), (300, 290.0), (10_000, 9990.0), (10_001, 9990.0), (1_000_000, 1_000_500.0), (1, 2147483647.0),
+    (LARGEST_COUNT, 2147483647.0), (LARGEST_COUNT, 2147400000.0), (LARGEST_COUNT, 4e9), (LARGEST_COUNT, 1.1e9),
+    (LARGEST_COUNT, 1e9), (LARGEST_COUNT, 1.0), (LARGEST_COUNT, 1e-290), (LARGEST_COUNT, 1e308),
+]  # fmt: skip
+
+# A count, then the logarithm of the rate.
+POISSON_LOG_RATE = [
+    (3, 0.9), (0, 0.9), (1, 0.0), (0, -800.0), (3, -800.0), (20_000, -800.0), (LARGEST_COUNT, -800.0),
+    (0, 700.0), (3, 700.0), (3, 709.7), (LARGEST_COUNT, 709.7), (40, 3.7), (300, 5.7), (10_000, 9.2), (10_001, 9.2),
+    (1_000_000, 13.8165), (LARGEST_COUNT, 21.487), (LARGEST_COUNT, 21.4875626), (LARGEST_COUNT, 22.0),
+    (LARGEST_COUNT, 20.0), (LARGEST_COUNT, 0.0),
+]  # fmt: skip
+
+# The largest count for which a log rate uses the same formula as a regression.
+LARGEST_DIRECT_COUNT = 10_000
+
 # Log mean, log standard deviation, then the logarithm of the value.
 LOG_NORMAL = [
     (0.0, 1.0, 0.0), (0.3, 0.5, 1.7), (-2.0, 3.0, -9.0), (0.0, 1e-8, 3e-8), (5.0, 1e-3, 5.01), (0.0, 1e6, 600.0),
@@ -210,6 +229,29 @@ def binomial_case(successes, trials, parameter, is_logit):
     )
 
 
+def poisson_case(count, parameter, is_log):
+    y, z = mpf(count), mpf(parameter)
+    rate = exp(z) if is_log else z
+    gradient = y - rate if is_log else (y / rate if y else mpf(0)) - 1
+    name = f"count={count} {'logRate' if is_log else 'rate'}={parameter!r}"
+    if y == 0:
+        value, scale = -rate, rate
+    else:
+        log_rate = z if is_log else log(z)
+        value = y * log_rate - rate - loggamma(y + 1)
+        if is_log and count <= LARGEST_DIRECT_COUNT:
+            scale = 1 + y * fabs(log_rate) + rate + loggamma(y + 1)
+        else:
+            # The log probability at the peak, then the two terms that measure the distance from it.
+            scale = fabs(y * log(y) - y - loggamma(y + 1)) + fabs(rate - y) + y * fabs(log(rate / y))
+            if count < 32:
+                scale += 1 + fabs(y * (log(y) - 1)) + loggamma(y + 1)
+    if count <= 1e4 and 1e-3 < rate < 1e5:
+        check(name, value, stats.poisson.logpmf(count, float(rate)))
+    gradient_scale = fabs(y - rate) + rate if is_log else (fabs(y - rate) / rate if y else mpf(1))
+    return case(name, [count, parameter], value, scale, [gradient], [gradient_scale])
+
+
 def log_normal_case(log_mean, log_sd, log_value):
     mu, sigma, u = mpf(log_mean), mpf(log_sd), mpf(log_value)
     x = exp(u)
@@ -301,6 +343,8 @@ def main():
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
+        "poissonRate": [poisson_case(*c, is_log=False) for c in POISSON_RATE],
+        "poissonLogRate": [poisson_case(*c, is_log=True) for c in POISSON_LOG_RATE],
         "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
         "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
         "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],

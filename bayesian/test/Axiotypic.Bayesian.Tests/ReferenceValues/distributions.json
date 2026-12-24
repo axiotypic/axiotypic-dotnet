@@ -2178,6 +2178,685 @@
       ]
     }
   ],
+  "poissonRate": [
+    {
+      "name": "count=3 rate=2.5",
+      "inputs": [
+        3,
+        2.5
+      ],
+      "value": -1.5428872736055899,
+      "tolerance": 2.0003496135380678e-14,
+      "gradient": [
+        0.2
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-16
+      ]
+    },
+    {
+      "name": "count=0 rate=2.5",
+      "inputs": [
+        0,
+        2.5
+      ],
+      "value": -2.5,
+      "tolerance": 8.881784197001252e-15,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "count=1 rate=1.0",
+      "inputs": [
+        1,
+        1.0
+      ],
+      "value": -1.0,
+      "tolerance": 1.0658141036401503e-14,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        0.0
+      ]
+    },
+    {
+      "name": "count=7 rate=7.0",
+      "inputs": [
+        7,
+        7.0
+      ],
+      "value": -1.9037903176782212,
+      "tolerance": 6.412762844167769e-14,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        0.0
+      ]
+    },
+    {
+      "name": "count=0 rate=0.0",
+      "inputs": [
+        0,
+        0.0
+      ],
+      "value": 0.0,
+      "tolerance": 0.0,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "count=0 rate=1e-300",
+      "inputs": [
+        0,
+        1e-300
+      ],
+      "value": -1e-300,
+      "tolerance": 3.55271368e-315,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "count=1 rate=1e-300",
+      "inputs": [
+        1,
+        1e-300
+      ],
+      "value": -690.7755278982137,
+      "tolerance": 2.4683385216598228e-12,
+      "gradient": [
+        9.999999999999999e+299
+      ],
+      "gradientTolerance": [
+        3.5527136788005006e+285
+      ]
+    },
+    {
+      "name": "count=3 rate=1e+300",
+      "inputs": [
+        3,
+        1e+300
+      ],
+      "value": -1e+300,
+      "tolerance": 3.552713678800501e+285,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "count=0 rate=1e+308",
+      "inputs": [
+        0,
+        1e+308
+      ],
+      "value": -1e+308,
+      "tolerance": 3.552713678800501e+293,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "count=31 rate=40.0",
+      "inputs": [
+        31,
+        40.0
+      ],
+      "value": -3.736960475783285,
+      "tolerance": 6.184780930777944e-13,
+      "gradient": [
+        -0.225
+      ],
+      "gradientTolerance": [
+        7.993605777301127e-16
+      ]
+    },
+    {
+      "name": "count=32 rate=40.0",
+      "inputs": [
+        32,
+        40.0
+      ],
+      "value": -3.5138169244690753,
+      "tolerance": 6.322055486612932e-14,
+      "gradient": [
+        -0.2
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-16
+      ]
+    },
+    {
+      "name": "count=300 rate=290.0",
+      "inputs": [
+        300,
+        290.0
+      ],
+      "value": -3.941573050912075,
+      "tolerance": 8.505755406997678e-14,
+      "gradient": [
+        0.034482758620689655
+      ],
+      "gradientTolerance": [
+        1.2250736823450003e-16
+      ]
+    },
+    {
+      "name": "count=10000 rate=9990.0",
+      "inputs": [
+        10000,
+        9990.0
+      ],
+      "value": -5.52912038836143,
+      "tolerance": 9.069765521147641e-14,
+      "gradient": [
+        0.001001001001001001
+      ],
+      "gradientTolerance": [
+        3.55626994874925e-18
+      ]
+    },
+    {
+      "name": "count=10001 rate=9990.0",
+      "inputs": [
+        10001,
+        9990.0
+      ],
+      "value": -5.530220883695346,
+      "tolerance": 9.780699231390367e-14,
+      "gradient": [
+        0.0011011011011011012
+      ],
+      "gradientTolerance": [
+        3.9118969436241755e-18
+      ]
+    },
+    {
+      "name": "count=1000000 rate=1000500.0",
+      "inputs": [
+        1000000,
+        1000500.0
+      ],
+      "value": -7.951652244472229,
+      "tolerance": 3.5800757400272975e-12,
+      "gradient": [
+        -0.0004997501249375312
+      ],
+      "gradientTolerance": [
+        1.7754691048478265e-18
+      ]
+    },
+    {
+      "name": "count=1 rate=2147483647.0",
+      "inputs": [
+        1,
+        2147483647.0
+      ],
+      "value": -2147483625.5124373,
+      "tolerance": 7.629394611141871e-06,
+      "gradient": [
+        -0.9999999995343387
+      ],
+      "gradientTolerance": [
+        3.5527136771461397e-15
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=2147483647.0",
+      "inputs": [
+        2147483647,
+        2147483647.0
+      ],
+      "value": -11.662719831689799,
+      "tolerance": 4.1434304278062224e-14,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        0.0
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=2147400000.0",
+      "inputs": [
+        2147483647,
+        2147400000.0
+      ],
+      "value": -13.291836382506686,
+      "tolerance": 5.943949042701835e-10,
+      "gradient": [
+        3.895268697028965e-05
+      ],
+      "gradientTolerance": [
+        1.3838774382538208e-19
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=4000000000.0",
+      "inputs": [
+        2147483647,
+        4000000000.0
+      ],
+      "value": -516786687.66906023,
+      "tolerance": 1.132692532357417e-05,
+      "gradient": [
+        -0.46312908825
+      ],
+      "gradientTolerance": [
+        1.6453650468761793e-15
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=1100000000.0",
+      "inputs": [
+        2147483647,
+        1100000000.0
+      ],
+      "value": -389154105.57992065,
+      "tolerance": 8.82537207608863e-06,
+      "gradient": [
+        0.9522578609090909
+      ],
+      "gradientTolerance": [
+        3.383099528197032e-15
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=1000000000.0",
+      "inputs": [
+        2147483647,
+        1000000000.0
+      ],
+      "value": -493831158.10233796,
+      "tolerance": 9.90780240820164e-06,
+      "gradient": [
+        1.147483647
+      ],
+      "gradientTolerance": [
+        4.0766808488967856e-15
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=1.0",
+      "inputs": [
+        2147483647,
+        1.0
+      ],
+      "value": -43996705656.378525,
+      "tolerance": 0.0001715664870558645,
+      "gradient": [
+        2147483646.0
+      ],
+      "gradientTolerance": [
+        7.629394524144573e-06
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=1e-290",
+      "inputs": [
+        2147483647,
+        1e-290
+      ],
+      "value": -1477978217234.2778,
+      "tolerance": 0.005266092218392792,
+      "gradient": [
+        2.147483647e+299
+      ],
+      "gradientTolerance": [
+        7.629394527697286e+284
+      ]
+    },
+    {
+      "name": "count=2147483647 rate=1e+308",
+      "inputs": [
+        2147483647,
+        1e+308
+      ],
+      "value": -1e+308,
+      "tolerance": 3.552713678800501e+293,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    }
+  ],
+  "poissonLogRate": [
+    {
+      "name": "count=3 logRate=0.9",
+      "inputs": [
+        3,
+        0.9
+      ],
+      "value": -1.5513625803850046,
+      "tolerance": 2.8248914604436253e-14,
+      "gradient": [
+        0.5403968888430503
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e-14
+      ]
+    },
+    {
+      "name": "count=0 logRate=0.9",
+      "inputs": [
+        0,
+        0.9
+      ],
+      "value": -2.45960311115695,
+      "tolerance": 8.738265617427565e-15,
+      "gradient": [
+        -2.45960311115695
+      ],
+      "gradientTolerance": [
+        1.747653123485513e-14
+      ]
+    },
+    {
+      "name": "count=1 logRate=0.0",
+      "inputs": [
+        1,
+        0.0
+      ],
+      "value": -1.0,
+      "tolerance": 7.105427357601002e-15,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "count=0 logRate=-800.0",
+      "inputs": [
+        0,
+        -800.0
+      ],
+      "value": -0.0,
+      "tolerance": 0.0,
+      "gradient": [
+        -0.0
+      ],
+      "gradientTolerance": [
+        0.0
+      ]
+    },
+    {
+      "name": "count=3 logRate=-800.0",
+      "inputs": [
+        3,
+        -800.0
+      ],
+      "value": -2401.791759469228,
+      "tolerance": 8.53643115117545e-12,
+      "gradient": [
+        3.0
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e-14
+      ]
+    },
+    {
+      "name": "count=20000 logRate=-800.0",
+      "inputs": [
+        20000,
+        -800.0
+      ],
+      "value": -16178075.621737199,
+      "tolerance": 5.7618179105166685e-08,
+      "gradient": [
+        20000.0
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-11
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=-800.0",
+      "inputs": [
+        2147483647,
+        -800.0
+      ],
+      "value": -1761983623255.3784,
+      "tolerance": 0.006275082109217246,
+      "gradient": [
+        2147483647.0
+      ],
+      "gradientTolerance": [
+        7.629394527697286e-06
+      ]
+    },
+    {
+      "name": "count=0 logRate=700.0",
+      "inputs": [
+        0,
+        700.0
+      ],
+      "value": -1.0142320547350045e+304,
+      "tolerance": 3.603276094334989e+289,
+      "gradient": [
+        -1.0142320547350045e+304
+      ],
+      "gradientTolerance": [
+        7.206552188669978e+289
+      ]
+    },
+    {
+      "name": "count=3 logRate=700.0",
+      "inputs": [
+        3,
+        700.0
+      ],
+      "value": -1.0142320547350045e+304,
+      "tolerance": 3.603276094334989e+289,
+      "gradient": [
+        -1.0142320547350045e+304
+      ],
+      "gradientTolerance": [
+        7.206552188669978e+289
+      ]
+    },
+    {
+      "name": "count=3 logRate=709.7",
+      "inputs": [
+        3,
+        709.7
+      ],
+      "value": -1.6549840276802644e+308,
+      "tolerance": 5.879684393336022e+293,
+      "gradient": [
+        -1.6549840276802644e+308
+      ],
+      "gradientTolerance": [
+        1.1759368786672045e+294
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=709.7",
+      "inputs": [
+        2147483647,
+        709.7
+      ],
+      "value": -1.6549840276802644e+308,
+      "tolerance": 5.879684393336022e+293,
+      "gradient": [
+        -1.6549840276802644e+308
+      ],
+      "gradientTolerance": [
+        1.1759368786672045e+294
+      ]
+    },
+    {
+      "name": "count=40 logRate=3.7",
+      "inputs": [
+        40,
+        3.7
+      ],
+      "value": -2.767944074824786,
+      "tolerance": 1.0649896753805337e-12,
+      "gradient": [
+        -0.4473043600673977
+      ],
+      "gradientTolerance": [
+        1.4528683578921714e-13
+      ]
+    },
+    {
+      "name": "count=300 logRate=5.7",
+      "inputs": [
+        300,
+        5.7
+      ],
+      "value": -3.773250912128221,
+      "tolerance": 1.2167238775305578e-11,
+      "gradient": [
+        1.1325990329397142
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e-12
+      ]
+    },
+    {
+      "name": "count=10000 logRate=9.2",
+      "inputs": [
+        10000,
+        9.2
+      ],
+      "value": -6.0568955582694155,
+      "tolerance": 6.537243880286719e-10,
+      "gradient": [
+        102.87094125609114
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-11
+      ]
+    },
+    {
+      "name": "count=10001 logRate=9.2",
+      "inputs": [
+        10001,
+        9.2
+      ],
+      "value": -6.067335925245932,
+      "tolerance": 7.596029349962955e-13,
+      "gradient": [
+        103.87094125609114
+      ],
+      "gradientTolerance": [
+        3.553068950168381e-11
+      ]
+    },
+    {
+      "name": "count=1000000 logRate=13.8165",
+      "inputs": [
+        1000000,
+        13.8165
+      ],
+      "value": -8.316353149716676,
+      "tolerance": 7.059954130996813e-12,
+      "gradient": [
+        -989.9316949796519
+      ],
+      "gradientTolerance": [
+        3.5597475665481658e-09
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=21.487",
+      "inputs": [
+        2147483647,
+        21.487
+      ],
+      "value": -351.4546711972449,
+      "tolerance": 8.583381558880953e-09,
+      "gradient": [
+        1207827.8348567465
+      ],
+      "gradientTolerance": [
+        7.629394527697286e-06
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=21.4875626",
+      "inputs": [
+        2147483647,
+        21.4875626
+      ],
+      "value": -11.662719842057495,
+      "tolerance": 8.8848810773309e-14,
+      "gradient": [
+        -6.672998560932264
+      ],
+      "gradientTolerance": [
+        7.629394575111794e-06
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=22.0",
+      "inputs": [
+        2147483647,
+        22.0
+      ],
+      "value": -336978267.5101159,
+      "tolerance": 9.016361538551035e-06,
+      "gradient": [
+        -1437429199.1315916
+      ],
+      "gradientTolerance": [
+        1.7842943283821397e-05
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=20.0",
+      "inputs": [
+        2147483647,
+        20.0
+      ],
+      "value": -1532197910.7883146,
+      "tolerance": 1.7254943479261207e-05,
+      "gradient": [
+        1662318451.5902097
+      ],
+      "gradientTolerance": [
+        7.629394527697286e-06
+      ]
+    },
+    {
+      "name": "count=2147483647 logRate=0.0",
+      "inputs": [
+        2147483647,
+        0.0
+      ],
+      "value": -43996705656.378525,
+      "tolerance": 0.0001715664870558645,
+      "gradient": [
+        2147483646.0
+      ],
+      "gradientTolerance": [
+        7.629394527697286e-06
+      ]
+    }
+  ],
   "logNormal": [
     {
       "name": "logMean=0.0 logSd=1.0 logValue=0.0",

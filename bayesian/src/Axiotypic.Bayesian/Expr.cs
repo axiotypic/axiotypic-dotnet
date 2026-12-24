@@ -10,7 +10,7 @@ internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
-    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog,
+    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog, Poisson, PoissonOfLog,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>

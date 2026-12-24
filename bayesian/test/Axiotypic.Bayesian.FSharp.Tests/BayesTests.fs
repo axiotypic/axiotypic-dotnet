@@ -414,6 +414,75 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)
 
 [<Fact>]
+let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
+    let events = Response.Poisson(ReadOnlySpan<int>([| 3; 8 |]))
+    let x = Expr.Constant(ReadOnlySpan<float>([| 0.; 2. |]))
+    let program =
+        bayes {
+            let! background = parameter "background" (HalfNormal 2.)
+            let! slope = parameter "slope" (LogNormal(0., 1.))
+            let! shift = parameter "shift" prior
+            do! observePoisson "sum" (PoissonLikelihood.FromRate(background + slope * x)) events
+            do! observePoisson "log" (PoissonLikelihood.FromLogRate(shift * x)) events
+        }
+    let actual = build program
+    let expected = Model()
+    let background = expected.Parameter("background", HalfNormal 2.)
+    let slope = expected.Parameter("slope", LogNormal(0., 1.))
+    let shift = expected.Parameter("shift", prior)
+    expected.Observe("sum", PoissonLikelihood.FromRate(background + slope * x), events)
+    expected.Observe("log", PoissonLikelihood.FromLogRate(shift * x), events)
+    let point = [| 0.4; -0.2; 0.3 |]
+    Assert.Equal<float * float array>(evaluate expected point, evaluate actual point)
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    let likelihood = actual.LogLikelihood(fit, "sum")
+    Assert.Equal("Poisson", likelihood.Distribution)
+    Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    Assert.All(actual.Simulate(fit, 12UL).["sum"].Draws(1), (fun k -> Assert.True(k >= 0. && k = floor k)))
+
+    let batch = fit.BeginUpdate()
+    let known = batch.Retain "background"
+    batch.Observe(
+        "more",
+        PoissonLikelihood.FromRate(known + batch.Retain "slope"),
+        Response.Poisson(ReadOnlySpan<int>([| 4 |]))
+    )
+    batch.Outcome("next", PoissonLikelihood.FromRate(known * Expr.FromDouble 20.), 1)
+    let updated = batch.Update()
+    Assert.True(Double.IsFinite(updated["background"].Summary().Mean))
+    let means = batch.Predict(updated).["next"].Draws()
+    Assert.Equal(20. * updated["background"].Draws()[3], means[3], 12)
+
+let private events = Series.Create([| 3; 4; 5; 7; 8; 5 |], name = "events")
+
+module FormulasLast =
+    open Axiotypic.Numerics
+    open Axiotypic.Modeling
+    open Axiotypic.Bayesian
+    open type Axiotypic.Modeling.Formulas.SeriesFormula
+
+    let spec = Poisson(events).On(line)
+    let likelihood = PoissonLikelihood.FromLogRate(Expr.FromDouble 1.)
+
+module FormulasFirst =
+    open type Axiotypic.Modeling.Formulas.SeriesFormula
+    open Axiotypic.Bayesian
+    open Axiotypic.Modeling
+    open Axiotypic.Numerics
+
+    let spec = Poisson(events).On(line)
+    let likelihood = PoissonLikelihood.FromRate(Expr.FromDouble 1.)
+
+[<Fact>]
+let ``The formula and the likelihood have separate names, whichever is opened last`` () =
+    for spec, likelihood in [ FormulasLast.spec, FormulasLast.likelihood; FormulasFirst.spec, FormulasFirst.likelihood ] do
+        let model = Model()
+        model.Observe("regression", spec, model.Coefficients("beta", spec.Design.Schema, prior))
+        model.Observe("likelihood", likelihood, spec.Response :?> PoissonResponse)
+        Assert.True(Double.IsFinite(fst (evaluate model [| 0.; 0. |])))
+
+[<Fact>]
 let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
     let site = Dimension("site", 2)
     let declare wide =

@@ -299,7 +299,7 @@ public sealed partial class Model
         likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         CheckComplete(counts);
         var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
-        AddCounts(likelihood, likelihood.LogTerms(counts), counts, outcome);
+        AddCounts(likelihood, likelihood.LogTerms(counts), counts.Successes, outcome);
     }
 
     /// <summary>Copies counts and adds their independent binomial log likelihoods, with every constant.</summary>
@@ -316,6 +316,25 @@ public sealed partial class Model
         AddBinomial(name, likelihood, counts);
     }
 
+    /// <summary>Copies counts and adds their independent Poisson log likelihoods, with every constant.</summary>
+    /// <remarks>
+    /// With the log rate of a Poisson regression this gives the same density as the overload that takes a
+    /// <see cref="RegressionSpec"/>, except that it keeps more digits if a count is above 10,000.
+    /// </remarks>
+    public void Observe(string name, PoissonLikelihood likelihood, PoissonResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(likelihood);
+        ArgumentNullException.ThrowIfNull(counts);
+        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
+        var missing = counts.Missing.IndexOf(true);
+        if (missing >= 0)
+        {
+            throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
+        }
+
+        AddCounts(likelihood, likelihood.LogTerms(counts), counts.Counts, OutcomeSpec.Counts(name, likelihood, counts.Count));
+    }
+
     private static void CheckComplete(BinomialResponse counts)
     {
         for (var i = 0; i < counts.Count; i++)
@@ -328,15 +347,15 @@ public sealed partial class Model
     }
 
     private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
-        AddCounts(likelihood, likelihood.LogTerms(counts), counts,
+        AddCounts(likelihood, likelihood.LogTerms(counts), counts.Successes,
             OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));
 
-    private void AddCounts(CountDistribution likelihood, Expr terms, BinomialResponse counts, OutcomeSpec outcome)
+    private void AddCounts(CountDistribution likelihood, Expr terms, ReadOnlySpan<int> counts, OutcomeSpec outcome)
     {
         Reserve(outcome.Name);
-        var hits = Array.ConvertAll(counts.Successes.ToArray(), x => (double)x);
+        var observed = Array.ConvertAll(counts.ToArray(), x => (double)x);
         _outcomes.Add(outcome);
-        _observations.Add(new(outcome.Name, likelihood.Name, LikelihoodKind.Probability, terms, hits, outcome.Trials));
+        _observations.Add(new(outcome.Name, likelihood.Name, LikelihoodKind.Probability, terms, observed, outcome.Trials));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -381,19 +400,9 @@ public sealed partial class Model
         var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
         {
-            var y = new double[events.Count];
-            var factorials = new double[events.Count];
-            for (var i = 0; i < events.Count; i++)
-            {
-                y[i] = events.Counts[i];
-                factorials[i] = events.LogFactorial(i);
-            }
-
-            var terms = Expr.Constant(y) * eta - Functions.Exp(eta) - Expr.Constant(factorials);
-            Reserve(name);
-            _outcomes.Add(new(name, events.Count, Functions.Exp(eta), null));
-            _observations.Add(new(name, "Poisson", LikelihoodKind.Probability, terms, y, null));
-            AddFactor(Functions.Sum(terms));
+            var likelihood = PoissonLikelihood.FromLogRate(eta);
+            AddCounts(likelihood, PoissonLikelihood.RegressionTerms(eta, events), events.Counts,
+                OutcomeSpec.Counts(name, likelihood, events.Count));
             return;
         }
 

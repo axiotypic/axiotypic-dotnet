@@ -88,14 +88,6 @@ public sealed class BinomialLikelihood : CountDistribution
         Operation.Gather when LogOdds(probability.Left!) is { } logit => Functions.Gather(logit, probability.Indices),
         _ => null,
     };
-
-    // Finds the argument of an exponential or of a lookup of one.
-    private static Expr? Logarithm(Expr probability) => probability.Operation switch
-    {
-        Operation.Exp => probability.Left,
-        Operation.Gather when Logarithm(probability.Left!) is { } log => Functions.Gather(log, probability.Indices),
-        _ => null,
-    };
 }
 
 /// <summary>

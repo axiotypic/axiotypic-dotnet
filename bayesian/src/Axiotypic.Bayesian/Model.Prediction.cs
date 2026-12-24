@@ -17,6 +17,9 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Tr
 
     internal static OutcomeSpec Counts(string name, BinomialLikelihood distribution, int[] trials) =>
         new(name, trials.Length, distribution.Probability, trials);
+
+    internal static OutcomeSpec Counts(string name, PoissonLikelihood distribution, int count) =>
+        new(name, count, distribution.Rate, null);
 }
 
 public sealed partial class Model
@@ -64,6 +67,19 @@ public sealed partial class Model
         distribution.Validate(_owner, trials.Length, nameof(distribution));
         Reserve(name);
         _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
+    }
+
+    /// <summary>Declares Poisson prediction rows without adding evidence to the model.</summary>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="distribution">The rate or its logarithm, common to all rows or with one value per row.</param>
+    /// <param name="count">The positive number of rows.</param>
+    public void Outcome(string name, PoissonLikelihood distribution, int count)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        distribution.Validate(_owner, count, nameof(distribution));
+        Reserve(name);
+        _outcomes.Add(OutcomeSpec.Counts(name, distribution, count));
     }
 
     private static void CheckTrials(ReadOnlySpan<int> trials)

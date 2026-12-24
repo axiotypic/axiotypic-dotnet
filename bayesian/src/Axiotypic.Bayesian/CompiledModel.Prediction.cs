@@ -456,6 +456,11 @@ public sealed partial class CompiledModel
                 }
                 else
                 {
+                    if (!PoissonKernels.IsRate(mean))
+                    {
+                        throw new ArithmeticException($"Invalid rate for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
+                    }
+
                     if (rng is not null && mean > int.MaxValue)
                     {
                         throw new OverflowException($"Poisson mean too large for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");

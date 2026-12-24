@@ -32,6 +32,8 @@ run `uv lock` first. Commit `uv.lock` and the JSON together, and check any value
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-300 to 1e300, and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
+| `poissonRate` | Log probability, and the derivative for the rate | Counts from 0 to 2,147,483,647, and rates from 0 to 1e308 |
+| `poissonLogRate` | Log probability, and the derivative for the log rate | The same counts, and log rates from -800 to 709.7 |
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
 | `halfNormalData` | Density of an observed value, and the derivative for the scale | Values of 0, of the smallest and the largest `double`, and up to 30 scales |
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
@@ -60,6 +62,9 @@ these symbols:
   or `n / ((α + β) N)` without successes.
 - For the binomial, `p` is the probability, `q` is `1 - p`, and `k`, `m` and `n` are as above. `C` is the log of the
   number of ways to choose `k` of `n`.
+- For the Poisson, `y` is the count, `r` is the rate and `P` is the log probability of `y` at a rate of `y`. For a count
+  below 32 the library finds `P` from `y ln y - y` and `ln y!`, so `P` stands for the size of those terms too. Every scale
+  is `r` for a count of 0.
 - For the log-normal, `z` is `(ln x - μ) / σ`. For the half-normal, `s` is its scale and `z` is `x / s`.
 - For an observed value, `v` is its logarithm or, for the beta, its log odds. A `double` holds `v` with a relative
   error, and the terms with `v` allow for it.
@@ -75,6 +80,9 @@ these symbols:
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
 | Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
+| Poisson | `\|P\| + \|r - y\| + y \|ln(r / y)\|` |
+| Poisson, log rate with a count up to 10,000 | `1 + y \|ln r\| + r + ln y!`, because it uses the formula of a regression |
+| Poisson, derivatives | `\|y - r\| / r` for the rate, or 1 for a count of 0, and `\|y - r\| + r` for the log rate |
 | Log-normal | `1 + \|ln σ\| + z²` |
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 | Half-normal value | `1 + \|ln s\| + z²` |

@@ -68,6 +68,11 @@ public sealed class RowBlockTests
     [InlineData("counts, one expression for both shapes")]
     [InlineData("counts, fixed first shape")]
     [InlineData("counts, fixed second shape")]
+    [InlineData("events, rate by row")]
+    [InlineData("events, common rate")]
+    [InlineData("events, log rate by row")]
+    [InlineData("events, large counts by row")]
+    [InlineData("events, large counts and a common log rate")]
     [InlineData("beta, common shapes")]
     [InlineData("beta, one shape by row")]
     [InlineData("half-normal data")]
@@ -82,6 +87,9 @@ public sealed class RowBlockTests
         var data = Expr.Constant(Uniform(random, Rows));
         var shares = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => (i + 0.5) / Rows)]);
         var counts = Response.Binomial([.. Enumerable.Range(0, Rows).Select(i => i % 7)], 9);
+        var events = Response.Poisson([.. Enumerable.Range(0, Rows).Select(i => i % 7)]);
+        // The log rate is near the logarithm of these counts, so that the terms stay near one.
+        var large = Response.Poisson([.. Enumerable.Range(0, Rows).Select(i => 20_000 + (i % 7))]);
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));
@@ -99,6 +107,13 @@ public sealed class RowBlockTests
                 "counts, one expression for both shapes" => new BetaBinomial(positive, positive).LogTerms(counts),
                 "counts, fixed first shape" => new BetaBinomial(2, positive).LogTerms(counts),
                 "counts, fixed second shape" => new BetaBinomial(positive, 2).LogTerms(counts),
+                "events, rate by row" => PoissonLikelihood.FromRate(positive + Exp(a)).LogTerms(events),
+                "events, common rate" => PoissonLikelihood.FromRate(Exp(a) + 1).LogTerms(events),
+                "events, log rate by row" => PoissonLikelihood.FromLogRate(row + a).LogTerms(events),
+                "events, large counts by row" =>
+                    PoissonLikelihood.FromLogRate(Math.Log(20_000) + (0.001 * (row + a))).LogTerms(large),
+                "events, large counts and a common log rate" =>
+                    PoissonLikelihood.FromLogRate(Math.Log(20_000) + (0.001 * a)).LogTerms(large),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),
