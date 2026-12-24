@@ -136,15 +136,18 @@ internal sealed class LineBuilder(string text, TextStyle style)
             return;
         }
 
-        // Check the features first, because the text can have no part to shape.
-        if (_replaces)
+        // Shape the clusters between two problems together, because the glyph of a character can depend on the others.
+        var mapped = MappedRun.Create(source, run, style.Face.ShapingFont);
+        var characters = mapped.Characters;
+
+        // Check the features first, because the text can have no part to shape. They do not matter for a run of only
+        // characters whose script or direction the library lacks, such as an Arabic question mark.
+        if (_replaces && !characters.All(character => UnicodeLookup.IsRightToLeft(character.Scalar)
+            || UnicodeLookup.IsForOtherScripts(character.Scalar, s_scripts, out _)))
         {
             _ = PlanFor(run);
         }
 
-        // Shape the clusters between two problems together, because the glyph of a character can depend on the others.
-        var mapped = MappedRun.Create(source, run, style.Face.ShapingFont);
-        var characters = mapped.Characters;
         var shapedTo = 0;
         for (var first = 0; first < characters.Length;)
         {
