@@ -146,7 +146,8 @@ public sealed partial class DesignRankTests
 
             var expectedRank = ExactRank(rows);
             var result = DesignRank.Create(Without([.. Enumerable.Range(0, p).Select(j => ($"x{j}", rows.Select(row => (double)row[j]).ToArray()))]));
-            Assert.Equal(expectedRank, result.Rank);
+            var name = $"Seed 63, trial {trial}, rows {string.Join("; ", rows.Select(row => string.Join(" ", row)))}";
+            Assert.True(expectedRank == result.Rank, $"{name}. Expected rank {expectedRank}, got {result.Rank}.");
             for (var k = 0; k < 12; k++)
             {
                 // A combination of the rows, one with a single entry changed by 1, or a contrast at random.
@@ -154,7 +155,8 @@ public sealed partial class DesignRankTests
                 int[] contrast = [.. Enumerable.Range(0, p).Select(j => k % 3 == 2 ? Draw(-3, 3) : weights.Select((weight, i) => weight * rows[i][j]).Sum())];
                 contrast[Draw(0, p - 1)] += k % 3 == 1 ? 1 : 0;
                 var expected = ExactRank([.. rows, contrast]) == expectedRank;
-                Assert.Equal(expected, IsEstimable(result, Array.ConvertAll(contrast, value => (double)value)));
+                var actual = IsEstimable(result, Array.ConvertAll(contrast, value => (double)value));
+                Assert.True(expected == actual, $"{name}, contrast {string.Join(" ", contrast)}. Expected {expected}, got {actual}.");
                 _ = expected ? accepted++ : refused++;
             }
         }
@@ -208,13 +210,50 @@ public sealed partial class DesignRankTests
         Assert.True(IsEstimable(rank, [1, 0]));
         Assert.False(IsEstimable(rank, [0, 1]));
 
-        // The second entry is 10^600 times smaller than the first on the scale of the columns.
+        // The second entry is 10^600 times smaller than the first. On one scale for both, it rounds to zero.
         Assert.False(IsEstimable(rank, [1e300, 1e-300]));
 
         var empty = DesignRank.Create(Without(("zero", [0, 0, 0])));
         Assert.Equal(0, empty.Rank);
         Assert.True(IsEstimable(empty, [0]));
         Assert.False(IsEstimable(empty, [1]));
+    }
+
+    [Fact]
+    public void EachCombinationHasItsOwnAllowance()
+    {
+        // The column of zeros comes first and allows for no rounding. Seconds since 1970 need the allowance of their own.
+        var time = Milliseconds(200, 60);
+        var rank = DesignRank.Create(WithIntercept(("zero", new double[200]), ("ms", time), ("s", Map(time, x => x / 1000))));
+        Assert.Equal(["zero", "s"], rank.AliasedColumns.Select(column => column.DisplayName));
+
+        // The change over 1 ms and over a minute, and the value at the start of 1970.
+        Assert.True(IsEstimable(rank, [0, 0, 1, 0.001]));
+        Assert.True(IsEstimable(rank, [0, 0, 60_000, 60]));
+        Assert.True(IsEstimable(rank, [1, 0, 0, 0]));
+        Assert.False(IsEstimable(rank, [0, 0, 1, 0]));
+        Assert.False(IsEstimable(rank, [0, 1, 1, 0.001]));
+    }
+
+    [Fact]
+    public void LargeWeightsOfSmallColumnsStayInRange()
+    {
+        // On the scale of the columns the weights are near 1e410. The scale of a column alone is out of range too.
+        double[] small = [Math.ScaleB(1, -1040), Math.ScaleB(1, -1039), Math.ScaleB(1, -1038)];
+        var rank = DesignRank.Create(Without(("a", small), ("twice a", Map(small, x => 2 * x))));
+        Assert.True(IsEstimable(rank, [1e100, 2e100]));
+        Assert.False(IsEstimable(rank, [1e100, 1e100]));
+        Assert.False(IsEstimable(rank, [1e100, 0]));
+    }
+
+    [Fact]
+    public void AStandardErrorOutOfRangeRefusesTheContrast()
+    {
+        // The third column repeats the first, so the data cannot estimate its coefficient. The second differs from the
+        // first by so little that the standard error of its coefficient is out of range.
+        var rank = DesignRank.Create(Without(("a", [1, 0, 0]), ("b", [1, Math.ScaleB(1, -1028), 0]), ("c", [1, 0, 0])), Math.ScaleB(1, -1030));
+        Assert.Equal(["c"], rank.AliasedColumns.Select(column => column.DisplayName));
+        Assert.False(IsEstimable(rank, [0, 1, 5]));
     }
 
     [Fact]

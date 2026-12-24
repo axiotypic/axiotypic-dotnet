@@ -134,7 +134,8 @@ public sealed partial class DesignRankTests
         Assert.Throws<ArgumentException>("contrast", () => fit.Estimate(Rows(fit, [0, 1, 0, 0])));
     }
 
-    // The fit leaves out the later columns, so another order leaves out others. The answers must not depend on that.
+    // The fit leaves out the later columns, so another order leaves out others. If the solver accepts the columns that
+    // are left in both orders, the answers must not depend on that.
     [Theory]
     [MemberData(nameof(ContrastDesigns))]
     public void TheOrderOfTheColumnsDoesNotChangeTheEstimates(string name)
@@ -168,7 +169,7 @@ public sealed partial class DesignRankTests
         // Every set of coefficients that fits these data gives an estimable contrast the same value. This set made them.
         var (design, estimable, _) = s_contrasts[name](60);
         double[] sizes = [.. Enumerable.Range(0, design.ColumnCount).Select(j => Column(design, j).Max(Math.Abs))];
-        double[] coefficients = [.. sizes.Select((size, j) => (j % 3 + 1) / size)];
+        double[] coefficients = [.. sizes.Select((size, j) => (j * j + 1) / size)];
         double[] response = [.. Enumerable.Range(0, 60).Select(i => coefficients.Select((value, j) => value * design[i, j]).Sum())];
         var fit = Estimable(design, Response.Gaussian(response));
 
@@ -178,11 +179,13 @@ public sealed partial class DesignRankTests
             var terms = coefficients.Zip(weights, (value, weight) => Math.Abs(value * weight)).Sum();
             var estimate = fit.Estimate(Rows(fit, weights));
 
-            // The rounding of the response, near 1e-15 of its size, moves the estimate by that times the standard error
+            // The rounding of the response, about 2e-16 of its size, moves the estimate by that times the standard error
             // of the contrast when σ is 1. A noisy response gives that standard error.
             var noisy = Estimable(design, Response.Gaussian(Uniform(9, 60)));
             var unit = noisy.Estimate(Rows(noisy, weights))[0].StandardError / 0.3;
-            Assert.Equal(expected, estimate.Values[0], 1e-12 * terms + 1e-12 * unit);
+            var tolerance = 1e-12 * terms + 1e-12 * unit;
+            Assert.True(Math.Abs(expected) > 10 * tolerance, "An estimate of zero would pass.");
+            Assert.Equal(expected, estimate.Values[0], tolerance);
         });
     }
 
@@ -241,8 +244,8 @@ public sealed partial class DesignRankTests
     [Fact]
     public void TheSolverCanRefuseColumnsThatTheRuleKeeps()
     {
-        // .NET ticks that span 0.1 s. What an intercept leaves of them is about 3 times the limit of the rule, but the
-        // solver for counts compares it with a limit that grows with the number of rows.
+        // .NET ticks that span 0.1 s. What an intercept leaves of them is about 2.25 times the limit of the rule, but
+        // the solver for counts compares it with a limit that grows with the number of rows.
         const int Rows = 4000;
         var design = WithIntercept(("ticks", Uniform(1, Rows, x => 6.39e17 + Math.Round(1e6 * x / 128) * 128)));
         Assert.Empty(DesignRank.Create(design).AliasedColumns);

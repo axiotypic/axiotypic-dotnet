@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics.Regression;
 /// </remarks>
 internal static class AliasedColumnSearch
 {
-    /// <summary>Returns the index of each column that is a combination of the columns kept before it.</summary>
+    /// <summary>Finds each column that is a combination of the columns kept before it, and how they rebuild it.</summary>
     /// <param name="design">Finite values, one row for each observation.</param>
     /// <param name="tolerance">The largest share that can be left over in a combination.</param>
     internal static ColumnCombinations Find(in ReadOnlyTensorSpan<double> design, double tolerance)
@@ -51,8 +51,8 @@ internal static class AliasedColumnSearch
                 continue;
             }
 
-            // Neither side of the rule depends on the scale of a column. A power of two does not round, and it keeps
-            // the squares in range. TensorPrimitives.ScaleB overflows for a column of subnormal values.
+            // The answer does not depend on the scale of a column. A power of two does not round, and it keeps the
+            // squares in range. TensorPrimitives.ScaleB overflows for a column of subnormal values.
             exponents[j] = -Math.ILogB(largest);
             for (var i = 0; i < n; i++)
             {
@@ -77,7 +77,7 @@ internal static class AliasedColumnSearch
             }
 
             // As many independent columns as rows can rebuild any other column. The second condition is written so that
-            // a coefficient out of range, which gives NaN here, counts as a combination.
+            // a coefficient out of range, which gives infinity or NaN here, counts as a combination.
             if (rank == n || !(left > allowance))
             {
                 aliased.Add(j);
@@ -112,7 +112,7 @@ internal static class AliasedColumnSearch
     }
 
     // Modified Gram-Schmidt. The rounding errors that one pass leaves grow with the number of rows. In trials with a
-    // million rows they reached 7e-15 of a column and its pieces, against 3e-17 after a second pass. For why two are
+    // million rows they reached 3e-12 of a column and its pieces, against 3e-17 after a second pass. For why two are
     // enough, see https://doi.org/10.1016/j.camwa.2005.08.009.
     private static void Subtract(ReadOnlySpan<double> q, Span<double> column, Span<double> weights)
     {

@@ -23,9 +23,9 @@ internal sealed class ColumnCombinations(int[] kept, int[] aliased, int[] expone
     // An estimable contrast treats an aliased column as the kept columns do that rebuild it. So its entry there is the
     // sum of its other entries times the coefficients of the combination, apart from rounding. The rounding of the
     // contrast is in proportion to the terms of that sum. The coefficients of the combination have errors too. They
-    // move the column by about the tolerance times its size, and so move the sum by up to that times the standard
-    // error of the contrast when the residuals have a standard deviation of 1. The origin of the rule is
-    // https://github.com/axiotypic/axiotypic-dotnet/issues/50#issuecomment-8039321147.
+    // move the column by up to about the tolerance times the sizes of the column and its pieces, and so move the sum
+    // by up to that times the standard error of the contrast when the residuals have a standard deviation of 1. The
+    // origin of the rule is https://github.com/axiotypic/axiotypic-dotnet/issues/50#issuecomment-8039321147.
     public bool IsEstimable(ReadOnlySpan<double> contrast, double tolerance)
     {
         if (aliased.Length == 0 || contrast.IndexOfAnyExcept(0d) < 0)
@@ -86,7 +86,7 @@ internal sealed class ColumnCombinations(int[] kept, int[] aliased, int[] expone
 
             // Written so that a value out of range, which gives infinity or NaN here, refuses the contrast.
             var mismatch = Math.Abs(entry - implied);
-            if (!(mismatch <= limit) || double.IsInfinity(mismatch))
+            if (!(mismatch <= limit) || double.IsInfinity(limit))
             {
                 return false;
             }

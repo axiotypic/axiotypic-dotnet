@@ -395,7 +395,7 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To see which column to change, use [`DesignRank`](#find-dependent-columns). To keep every column, use [`FitEstimable`](#estimate-those-contrasts). |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To see which column to change, use [`DesignRank`](#find-dependent-columns). To estimate what the data can without a change to the design, use [`FitEstimable`](#estimate-those-contrasts). That section says what to do if it fails too. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
@@ -471,7 +471,7 @@ The rule assumes that the data have about 15 correct digits. It has these limits
 
 If a column is a combination of others, many sets of coefficients fit the data equally well. A contrast is estimable if
 they all give it the same value. `AreEstimable` answers this for each row of a contrast. Here every group has a column,
-and there is an intercept too:
+and there is an intercept too. `Categorical` does not build such a design, so each column is added by itself:
 
 ```csharp
 var groups = new DesignMatrixBuilder().Intercept()
@@ -498,13 +498,16 @@ let estimable = (DesignRank.Create groups).AreEstimable(Contrast.Stack(single, d
 - **Tolerance.** The rule uses the tolerance that `DesignRank.Create` was given. It allows for the rounding of the
   contrast and of the design. The remarks on `AreEstimable` state it in full.
 - **Limit.** The rule can refuse `Contrast.Difference` for two rows that are almost equal, although it is estimable. An
-  example is two time stamps 1 ms apart within one minute, in a design that has the time in milliseconds and in seconds.
-  The rounding of the seconds is then too large a part of the difference. Write the weights with `Contrast.Linear`.
+  example is a design with the time in milliseconds and in seconds. If the times spread over one minute, it can refuse
+  two that are 1 ms apart. If they spread over one day, it can refuse two that are about 1 second apart. The rounding of
+  the seconds is then too large a part of the difference. Do not subtract the rows yourself, because that rounds in the
+  same way. Write weights that follow from the units with `Contrast.Linear`, such as 1 for the milliseconds and 0.001 for
+  the seconds.
 
 ### Estimate those contrasts
 
-`Fit` refuses a design with dependent columns. `FitEstimable` accepts one, and estimates only the contrasts that the
-data can. This continues the example above:
+`Fit` refuses a design if it finds dependent columns, but it [can miss them](#handle-a-failed-fit). `FitEstimable`
+accepts such a design, and estimates only the contrasts that the data can. This continues the example above:
 
 ```csharp
 var measured = new RegressionSpec(groups, Response.Gaussian([3d, 5, 8, 10]), Link.Identity);
@@ -524,17 +527,25 @@ let joint = groupFit.WaldTest(difference.EqualTo())
 let alias = groupFit.DesignRank.AliasedColumns[0].DisplayName // b
 ```
 
-- **No coefficients.** An `EstimableFit` has no `Coefficients`, because the data do not determine all of them. To ask for
-  one, use `Contrast.ForColumn`.
+- **Only contrasts.** An `EstimableFit` has no `Coefficients`, because the data do not determine all of them. To ask for
+  one, use `Contrast.ForColumn`. It also has no fitted values, residuals, predictions, deviance or likelihood. You cannot
+  save it or compare it with another fit.
 - **Refusals.** `Estimate` and `WaldTest` throw an `ArgumentException` if the data cannot estimate a row of the contrast.
-  The message gives the label of each such row. Call `DesignRank.AreEstimable` first if you do not know the answer.
-- **Models.** It fits Gaussian, binomial and Poisson models, with offsets. It does not fit mixed-effects models.
+  The message gives the label of each such row, so label the rows that you make with `Contrast.Linear`. Call
+  `DesignRank.AreEstimable` first if you do not know the answer.
+- **Degrees of freedom.** A Gaussian fit needs more rows than `DesignRank.Rank`. If it has no more, both methods throw an
+  `InvalidOperationException` for every contrast that the data can estimate. A design with more columns than rows often
+  has no more.
+- **Models.** It fits Gaussian, binomial and Poisson models, with offsets. It does not fit mixed-effects models. Binomial
+  and Poisson models use the default iteration limit and tolerance. To change them, leave out the columns in
+  `AliasedColumns`, and call `FitBinomial` or `FitPoisson`.
 - **Tolerance.** Pass `rankTolerance` to use another value than 1e−13. The fit treats each column in `AliasedColumns` as
   an exact combination, even if it is one only within the tolerance. So look for a column that you expected to be
   independent, such as a time stamp that varies very little.
-- **Failures.** The solver still checks the columns that are left, with a limit that grows with the number of rows. If
-  they are too close to dependent, the result is `RankDeficient`. The other
-  [reasons for a failure](#handle-a-failed-fit) apply too.
+- **Failures.** The result is `RankDeficient` if every column is zero, or if the columns that are left are too close to
+  dependent for the solver. The solver's limit grows with the number of rows. Subtract the first value from a time stamp.
+  If the design has a start, an end and a duration, add the duration before the end, because the fit keeps the first
+  independent columns. The other [reasons for a failure](#handle-a-failed-fit) apply too.
 - **Same answers.** If every column is independent, the estimates are those of `Fit`.
 
 ## Save and load a fit
@@ -582,7 +593,7 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
-- **Mixed-effects fits** cannot be saved yet.
+- **Mixed-effects fits** cannot be saved yet. An `EstimableFit` cannot be saved either.
 - **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
   file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).

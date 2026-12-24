@@ -33,9 +33,10 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a design in which some columns can be combinations of others, to estimate what the data determine.</summary>
     /// <remarks>
     /// <para>
-    /// The other methods refuse such a design, because the data do not determine every coefficient. The fit that this
-    /// one returns has no coefficients. It estimates and tests the contrasts that the data determine, and refuses the
-    /// others. If every column is independent, the estimates are those of <see cref="Fit"/>.
+    /// The data do not determine every coefficient of such a design. The other methods refuse it, unless rounding hides
+    /// the combination. Then they can return coefficients that have no meaning. The fit that this one returns has no
+    /// coefficients. It estimates and tests the contrasts that the data determine, and refuses the others. If every
+    /// column is independent, the estimates are those of <see cref="Fit"/>.
     /// </para>
     /// <para>
     /// The fit treats each column that <see cref="DesignRank"/> reports as an exact combination of the others, even if it
@@ -44,14 +45,24 @@ public static class GeneralizedLinearModel
     /// <para>
     /// The result is <see cref="RankDeficient"/> if every column is zero. It is also <see cref="RankDeficient"/> if the
     /// solver finds that the columns which <see cref="DesignRank"/> keeps are too close to dependent. The solver's limit
-    /// grows with the number of rows, and does not use the tolerance.
+    /// grows with the number of rows, and does not use the tolerance. The fit keeps the first independent columns, so it
+    /// can succeed if you add the columns in another order.
+    /// </para>
+    /// <para>
+    /// Count models use the default iteration limit and tolerance. To change them, build the design without the columns
+    /// in <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial"/> or <see cref="FitPoisson"/>.
     /// </para>
     /// </remarks>
     /// <param name="spec">A specification without varying coefficients.</param>
     /// <param name="rankTolerance">
     /// Decides which columns are combinations of others, as in <see cref="DesignRank.Create"/>.
     /// </param>
+    /// <exception cref="ArgumentException">The specification has varying coefficients.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1, exclusive.</exception>
+    /// <exception cref="OverflowException">
+    /// A value is outside the range of a double. It can be a coefficient that no caller sees, if a column is extremely
+    /// small beside the response.
+    /// </exception>
     public static FitResult<EstimableFit> FitEstimable(RegressionSpec spec, double rankTolerance = DesignRank.DefaultTolerance)
     {
         RequireFixedEffects(spec);

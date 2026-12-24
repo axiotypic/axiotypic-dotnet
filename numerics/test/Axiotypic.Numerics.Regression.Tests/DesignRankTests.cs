@@ -121,8 +121,8 @@ public sealed partial class DesignRankTests
     [Fact]
     public void TheCalculationAddsAlmostNoRoundingOfItsOwn()
     {
-        // Only the last addition rounds, so a tolerance far below the default finds the combination. One pass of the
-        // calculation would leave about 7e-15.
+        // Of the steps that make the sum, only 3 * a rounds. So a tolerance far below the default finds the combination.
+        // One pass of the calculation would leave more than 1e-15. How much more depends on the processor.
         double[] x = Uniform(1, MillionRows), near = Map(x, Uniform(2, MillionRows), (a, b) => a + 1e-3 * b);
         var design = WithIntercept(("x", x), ("near", near), ("z", Uniform(3, MillionRows)), ("sum", Map(x, near, (a, b) => 3 * a - 2 * b)));
 

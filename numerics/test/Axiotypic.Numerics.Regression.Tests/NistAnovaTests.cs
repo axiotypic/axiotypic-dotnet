@@ -100,10 +100,13 @@ public sealed class NistAnovaTests
 
         Assert.Equal((groups - 1, response.Length - groups), (test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom!.Value));
 
-        // The file sets the digits for the deviations of single values. This statistic comes from differences of about
-        // 0.1 between means of about 1.5, over up to 18,009 rows. Rounding that grows with the square root of the rows
-        // changes it by about 2 × √18009 × 1.1e-16 × 1.5 / 0.1 = 4.5e-13 of its size.
-        Check(name, "f", test.Statistic, mostDigits: 11);
+        // The file allows for one sum over the rows, whose errors partly cancel. This statistic depends on two such
+        // sums, the squared lengths of the effects and of the residuals. The data repeat a few values, so the errors
+        // can also add up. Allow n half units for each, about the most that adding n squares can change their sum
+        // (https://doi.org/10.1137/1.9780898718027, chapter 4). The size of the values does not matter, because the
+        // solver first subtracts an origin from them.
+        var rounding = response.Length * (Math.BitIncrement(1.0) - 1);
+        Check(name, "f", test.Statistic, mostDigits: (int)-Math.Log10(rounding));
     }
 
     private static GaussianFit Fit(string name)
@@ -145,7 +148,7 @@ public sealed class NistAnovaTests
         var entry = ReferenceFile.Find(s_cases, name).GetProperty(statistic);
         var certified = entry.GetProperty("certified").GetDouble();
 
-        // nist_anova.py sets the required digits from the data, not from our results.
+        // nist_anova.py sets the required digits from the data, not from our results. A test can only ask for fewer.
         var required = Math.Min(mostDigits, entry.GetProperty("digits").GetInt32());
 
         // The log relative error counts the correct digits. An exact match gives infinity.

@@ -19,7 +19,10 @@ public sealed class EstimableFit
     private EstimableFit(DesignRank rank, int[] kept, RegressionFit fit) => (DesignRank, _kept, _fit) = (rank, kept, fit);
 
     /// <summary>Gets the rank of the design, the columns that are combinations of others, and the tolerance.</summary>
-    /// <remarks>Its <see cref="DesignRank.AreEstimable"/> says which contrasts this fit estimates.</remarks>
+    /// <remarks>
+    /// Its <see cref="DesignRank.AreEstimable"/> says which contrasts the data can estimate. A Gaussian fit also needs
+    /// more rows than <see cref="DesignRank.Rank"/>.
+    /// </remarks>
     public DesignRank DesignRank { get; }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
@@ -29,6 +32,7 @@ public sealed class EstimableFit
     /// different schema.
     /// </exception>
     /// <exception cref="InvalidOperationException">A Gaussian fit has no residual degrees of freedom.</exception>
+    /// <exception cref="OverflowException">The weights are too large for the range of a double.</exception>
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
@@ -38,12 +42,13 @@ public sealed class EstimableFit
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
     /// <param name="hypothesis">Restrictions on coefficients from the schema of the design.</param>
     /// <exception cref="ArgumentException">
-    /// The data cannot estimate one of the restrictions, and the message gives its label. Or the restrictions depend on
-    /// each other or belong to a different schema.
+    /// The data cannot estimate one of the restrictions, and the message gives its label. Or a restriction has only
+    /// zero weights, or the restrictions depend on each other or belong to a different schema.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A Gaussian fit has no residual degrees of freedom, or fits the data exactly.
     /// </exception>
+    /// <exception cref="OverflowException">The weights are too large for the range of a double.</exception>
     public WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -70,7 +75,8 @@ public sealed class EstimableFit
         if (estimable.Contains(false))
         {
             var refused = string.Join("', '", contrast.Labels.Where((_, row) => !estimable[row]));
-            throw new ArgumentException($"The data cannot estimate '{refused}', because some columns are combinations of others.", parameter);
+            throw new ArgumentException($"The data cannot estimate '{refused}', because some columns are all zeros or " +
+                "combinations of others. DesignRank.AliasedColumns lists them.", parameter);
         }
 
         return contrast.SelectColumns(_fit.Schema, _kept);
