@@ -33,9 +33,20 @@ internal static class ExactUnits
     }
 
     /// <summary>
-    /// Gets the <see cref="double"/> nearest to a value less another one, times a power of two. Both must be finite, and
-    /// <see cref="ExactUnits{T}.IsExact"/> true for the other type. <see cref="GetDistance"/> can be off by the last digit
-    /// if the difference is just above the middle of two doubles.
+    /// Gets the <see cref="double"/> nearest to <paramref name="x"/> less <paramref name="y"/>, multiplied by
+    /// <paramref name="scale"/>, which must be a power of two. It rounds once, so pairs with the same difference give
+    /// the same answer. Both values must be finite, and <see cref="ExactUnits{T}.IsExact"/> true for both types.
+    /// </summary>
+    public static double Subtract<TX, TY>(TX x, TY y, double scale)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var (gap, perOne) = GetGap(x, y);
+        return RoundOnce(gap, perOne, scale);
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="Subtract"/> for a <see cref="Decimal64"/>, which takes less time to read.
     /// </summary>
     public static double GetNearestDifference<T>(Decimal64 value, T other, double scale)
         where T : struct, INumberBase<T>
@@ -46,8 +57,7 @@ internal static class ExactUnits
 
         var units = new ExactUnits<T>([other]);
         var gap = (digits * multiplier * units.PerOne) - (units.Count(other) * divisor);
-        var (nearest, power) = DivideScaled(gap, divisor * units.PerOne, isNearest: true);
-        return double.ScaleB(nearest * scale, power);
+        return RoundOnce(gap, divisor * units.PerOne, scale);
     }
 
     /// <summary>Divides whole numbers, and takes the square root if asked.</summary>
@@ -57,8 +67,11 @@ internal static class ExactUnits
         return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
     }
 
-    /// <summary>Gets the difference as a number of units, and how many of them make one.</summary>
-    private static (BigInteger Gap, BigInteger PerOne) GetGap<TX, TY>(TX x, TY y)
+    /// <summary>
+    /// Gets the exact difference as a number of units, and how many of them make one. Both must be finite, and
+    /// <see cref="ExactUnits{T}.IsExact"/> true for both types.
+    /// </summary>
+    public static (BigInteger Gap, BigInteger PerOne) GetGap<TX, TY>(TX x, TY y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
@@ -74,10 +87,49 @@ internal static class ExactUnits
         return ((unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne), unitX.PerOne * unitY.PerOne);
     }
 
+    /// <summary>
+    /// Gets the <see cref="double"/> nearest to a number of units times <paramref name="scale"/>, a power of two.
+    /// </summary>
+    private static double RoundOnce(BigInteger gap, BigInteger perOne, double scale)
+    {
+        if (gap.IsZero)
+        {
+            return 0.0;
+        }
+
+        // The power of two at or below the size of the difference.
+        var size = BigInteger.Abs(gap);
+        var exponent = (int)(size.GetBitLength() - perOne.GetBitLength());
+        if (Shift(size, -exponent) < Shift(perOne, exponent))
+        {
+            exponent--;
+        }
+
+        // Count the units of the last bit of the result, and round the count here. A result below the normal range has
+        // fewer bits than others, so ScaleB would round it again.
+        var scaleExponent = Math.ILogB(scale);
+        var shift = Math.Min(52 - exponent, 1074 + scaleExponent);
+        var divisor = Shift(perOne, -shift);
+        var units = BigInteger.DivRem(Shift(size, shift), divisor, out var rest);
+        var half = (rest << 1).CompareTo(divisor);
+
+        if (half > 0 || (half == 0 && !units.IsEven))
+        {
+            units++;
+        }
+
+        return gap.Sign * Math.ScaleB((double)(long)units, scaleExponent - shift);
+
+        // Multiplies by a power of two, or by one if that would be a fraction.
+        static BigInteger Shift(BigInteger value, int power)
+        {
+            return value << Math.Max(power, 0);
+        }
+    }
+
     // Form a quotient with 60 to 62 significant bits, then let the conversion from long round it to
     // double. An even shift lets us take a square root without halving an odd exponent.
-    private static (double Value, int Exponent) DivideScaled(
-        BigInteger numerator, BigInteger denominator, bool isNearest = false)
+    private static (double Value, int Exponent) DivideScaled(BigInteger numerator, BigInteger denominator)
     {
         if (numerator.IsZero)
         {
@@ -86,19 +138,8 @@ internal static class ExactUnits
 
         var exponent = (int)(BigInteger.Abs(numerator).GetBitLength() - denominator.GetBitLength());
         var shift = 60 - (exponent & ~1);
-        var (quotient, remainder) = shift >= 0
-            ? BigInteger.DivRem(numerator << shift, denominator)
-            : BigInteger.DivRem(numerator, denominator << -shift);
-        var digits = (long)quotient;
-
-        // A remainder puts the quotient past the middle of two doubles if the bits kept are exactly there. Setting the
-        // last of them says so.
-        if (isNearest && !remainder.IsZero)
-        {
-            digits += long.IsEvenInteger(digits) ? numerator.Sign : 0;
-        }
-
-        return (digits, -shift);
+        var quotient = shift >= 0 ? (numerator << shift) / denominator : numerator / (denominator << -shift);
+        return ((double)(long)quotient, -shift);
     }
 }
 

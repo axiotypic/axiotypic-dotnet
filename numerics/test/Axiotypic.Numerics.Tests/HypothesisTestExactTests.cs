@@ -727,38 +727,23 @@ public sealed class HypothesisTestExactTests
     {
         // The difference is 0.3 in each pair of decimals, and rounds the same way only if it rounds once.
         int[] digits = [-31, -12, -2, -1, 1, 5, 18, 27, 44];
-        Check<Decimal64, Decimal64>(digits, -1, 0.3);
-        Check<Decimal64, NaFloat<Decimal64>>(digits, -1, 0.3);
-        Check<Decimal64, Decimal128>(digits, -1, 0.3);
-        Check<Decimal64, decimal>(digits, -1, 0.3);
-        Check<NaFloat<Decimal64>, decimal>(digits, -1, 0.3);
+        CheckSameDifferences<Decimal64, Decimal64>(digits, -1, 0.3);
+        CheckSameDifferences<Decimal64, NaFloat<Decimal64>>(digits, -1, 0.3);
+        CheckSameDifferences<Decimal64, Decimal128>(digits, -1, 0.3);
+        CheckSameDifferences<Decimal64, decimal>(digits, -1, 0.3);
+        CheckSameDifferences<NaFloat<Decimal64>, decimal>(digits, -1, 0.3);
 
         // A double holds these multiples of a quarter exactly, and an int the whole numbers.
         int[] quarters = [-775, -300, -75, -25, 25, 125, 450, 675, 1_100];
-        Check<Decimal64, double>(quarters, -2, 0.03);
-        Check<NaFloat<Decimal64>, float>(quarters, -2, 0.03);
-        Check<Decimal64, int>(quarters, 0, 3.0);
+        CheckSameDifferences<Decimal64, double>(quarters, -2, 0.03);
+        CheckSameDifferences<NaFloat<Decimal64>, float>(quarters, -2, 0.03);
+        CheckSameDifferences<Decimal64, int>(quarters, 0, 3.0);
 
         // A double would round some of these.
-        Check<Decimal64, long>(quarters, 14, 3e14);
-        Check<Decimal64, NaInt<long>>(quarters, 14, 3e14);
-        Check<Decimal64, Int128>(quarters, 31, 3e31);
-        Check<Decimal64, BigInteger>(quarters, 31, 3e31);
-
-        static void Check<TX, TY>(int[] digits, int exponent, double difference)
-            where TX : struct, INumber<TX>
-            where TY : struct, INumber<TY>
-        {
-            var x = Array.ConvertAll(digits, v => ParseDecimal<TX>(v + 3, exponent));
-            var y = Array.ConvertAll(digits, v => ParseDecimal<TY>(v, exponent));
-            var forward = TTest.Paired(x, y);
-            var backward = TTest.Paired(y, x);
-
-            Assert.Equal((difference, 0.0), (forward.Estimate, forward.StandardError));
-            Assert.Equal((-difference, 0.0), (backward.Estimate, backward.StandardError));
-            Assert.Equal(double.PositiveInfinity, forward.Statistic);
-            Assert.Equal(double.NegativeInfinity, backward.Statistic);
-        }
+        CheckSameDifferences<Decimal64, long>(quarters, 14, 3e14);
+        CheckSameDifferences<Decimal64, NaInt<long>>(quarters, 14, 3e14);
+        CheckSameDifferences<Decimal64, Int128>(quarters, 31, 3e31);
+        CheckSameDifferences<Decimal64, BigInteger>(quarters, 31, 3e31);
     }
 
     // In each of the next four tests, the exact difference is the same in both pairs, and a double has to round it or is
@@ -859,6 +844,298 @@ public sealed class HypothesisTestExactTests
     }
 
     [Fact]
+    public void TTests_OfCloseValuesOfTwoTypes_MatchTheExactAnswer()
+    {
+        // A double keeps about 17 of these digits, and the samples differ only in the last few.
+        var digits = (BigInteger)1_234_567_890_123_456_789_012_345_678m;
+        Check<decimal, Decimal128>(digits, -18);
+        Check<decimal, NaFloat<Decimal128>>(-digits, -27);
+        Check<Decimal128, NaFloat<Decimal128>>(digits * 1_000_000, -50);
+        Check<decimal, Int128>(digits, 0);
+        Check<decimal, BigInteger>(-digits, 0);
+        Check<Decimal128, Int128>(digits * 1_000_000, 0);
+        Check<Decimal128, NaInt<Int128>>(-digits * 1_000_000, 0);
+
+        // The mean lies about 2⁶⁶ from the nearest double, so its remainder has too many digits for another one.
+        var origin = (BigInteger.One << 120) + ((BigInteger.One << 66) / 3);
+        Check<Int128, BigInteger>(origin, 0);
+        Check<Int128, UInt128>(origin, 0);
+        Check<Int128, NaInt<Int128>>(-origin, 0);
+        Check<UInt128, BigInteger>((BigInteger)UInt128.MaxValue - 1_000, 0);
+        Check<long, ulong>((BigInteger)long.MaxValue - 1_000, 0);
+        Check<long, Int128>((BigInteger)long.MinValue + 1_000, 0);
+
+        // These are too large for a double, but the differences between them are not.
+        Check<Decimal128, BigInteger>(digits * 1_000_000, 290);
+
+        static void Check<TX, TY>(BigInteger start, int exponent)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            for (var seed = 0; seed < Samples / 5; seed++)
+            {
+                var limit = seed % 2 == 0 ? 10 : 1_000;
+                var digitsX = CreateNear(start, 2 * seed, 3 + (seed % 7), limit);
+                var digitsY = CreateNear(start, (2 * seed) + 1, 3 + (seed % 5), limit);
+
+                CheckBothOrders(
+                    Array.ConvertAll(digitsX, v => ParseDecimal<TX>(v, exponent)),
+                    Array.ConvertAll(digitsY, v => ParseDecimal<TY>(v, exponent)),
+                    Array.ConvertAll(digitsX, v => Exact(v) * PowerOfTen(exponent)),
+                    Array.ConvertAll(digitsY, v => Exact(v) * PowerOfTen(exponent)),
+                    $"{typeof(TX).Name} and {typeof(TY).Name}, seed {seed}");
+            }
+        }
+    }
+
+    [Fact]
+    public void TTests_OfDecimalsAndTheNearestDoubles_MatchTheExactAnswer()
+    {
+        Check<decimal>(-23);
+        Check<Decimal128>(-23);
+        Check<NaFloat<Decimal128>>(-23);
+
+        // A decimal has 28 places, so it keeps only 17 digits of these doubles.
+        Check<decimal>(-28);
+
+        static void Check<T>(int exponent)
+            where T : struct, INumber<T>
+        {
+            for (var seed = 0; seed < Samples; seed++)
+            {
+                var start = new BigInteger(123_456_789_012_345_678) + (987_654_321_987L * seed);
+                var digits = CreateNear(start, seed, 3 + (seed % 7), 1_000);
+                var x = Array.ConvertAll(digits, v => ParseDecimal<T>(v, exponent));
+                var exactX = Array.ConvertAll(digits, v => Exact(v) * PowerOfTen(exponent));
+                var y = Array.ConvertAll(exactX, v => v.ToDouble());
+
+                CheckBothOrders(x, y, exactX, Fractions(y), $"{typeof(T).Name}, seed {seed}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Paired_OfTwoTypesWithTheSameDifferences_HasNoSpread()
+    {
+        // The difference is 0.3 in each pair of decimals, and rounds the same way only if it rounds once.
+        int[] digits = [-31, -12, -2, -1, 1, 5, 18, 27, 44, 77_109];
+        CheckSameDifferences<decimal, Decimal128>(digits, -1, 0.3);
+        CheckSameDifferences<decimal, NaFloat<Decimal128>>(digits, -1, 0.3);
+        CheckSameDifferences<Decimal128, NaFloat<Decimal128>>(digits, -1, 0.3);
+
+        // A double holds these multiples of a quarter exactly, and an integer type the whole numbers.
+        int[] quarters = [-775, -300, -75, -25, 25, 125, 450, 675, 1_100];
+        CheckSameDifferences<decimal, double>(quarters, -2, 0.03);
+        CheckSameDifferences<Decimal128, NaFloat<double>>(quarters, -2, 0.03);
+        CheckSameDifferences<Decimal128, Int128>(quarters, 31, 3e31);
+        CheckSameDifferences<Int128, BigInteger>(quarters, 34, 3e34);
+
+        CheckGap<decimal, int>(-34.3m);
+        CheckGap<decimal, long>(8.3108259m);
+        CheckGap<Decimal128, int>(-34.3m);
+        CheckGap<Decimal128, Int128>(8.3108259m);
+
+        // Each of these doubles has 44 binary places, and a decimal rounds it to 28 places or fewer.
+        int[] whole = [0, 1, 37, 255];
+        var part = double.ScaleB(0xB33_3333_3333, -44);
+        var doubles = Array.ConvertAll(whole, v => v + part);
+
+        for (var places = 1; places <= 25; places++)
+        {
+            var above = Math.Round((decimal)part, places) + (places % 2 == 0 ? 1e-12m : 0m);
+            var x = Array.ConvertAll(whole, v => v + above);
+            CheckNoSpread(TTest.Paired(x, doubles));
+            CheckNoSpread(TTest.Paired(doubles, x));
+            CheckNoSpread(TTest.Paired(Array.ConvertAll(x, v => (Decimal128)v), doubles));
+        }
+
+        static void CheckGap<TX, TY>(decimal gap)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            int[] y = [-40, -9, -1, 0, 1, 2, 25, 30, 1_000];
+            var x = Array.ConvertAll(y, v => TX.CreateChecked(v + gap));
+            var other = Array.ConvertAll(y, TY.CreateChecked);
+            CheckNoSpread(TTest.Paired(x, other));
+            CheckNoSpread(TTest.Paired(other, x));
+            Assert.Equal((double)gap, TTest.Paired(x, other).Estimate);
+        }
+
+        static void CheckNoSpread(TTestResult result)
+        {
+            Assert.NotEqual(0.0, result.Estimate);
+            Assert.Equal(0.0, result.StandardError);
+            Assert.True(double.IsInfinity(result.Statistic));
+        }
+    }
+
+    [Fact]
+    public void Paired_OfOneTypeWithTheSameDifferences_HasNoSpread()
+    {
+        // The signs differ in only some of the pairs, and those used to round twice.
+        CheckDecimals<decimal>();
+        CheckDecimals<Decimal128>();
+        CheckDecimals<NaFloat<Decimal128>>();
+
+        CheckIntegers<long>();
+        CheckIntegers<nint>();
+        CheckIntegers<Int128>();
+        CheckIntegers<BigInteger>();
+        CheckIntegers<NaInt<long>>();
+
+        static void CheckDecimals<T>()
+            where T : struct, INumber<T>
+        {
+            T[] x = [Parse<T>("-1.0"), Parse<T>("-0.1"), Parse<T>("0.7"), Parse<T>("249.3")];
+            T[] y = [Parse<T>("-0.2"), Parse<T>("0.7"), Parse<T>("1.5"), Parse<T>("250.1")];
+            CheckOneDifference(x, y, -0.8);
+        }
+
+        static void CheckIntegers<T>()
+            where T : struct, INumber<T>
+        {
+            const long Difference = 97_710_067_410_471_578;
+
+            long[] values = [97_426_821_665_023_493, 93_854_017_638_818_610, 146_202_807_019_633_564];
+            var x = Array.ConvertAll(values, T.CreateChecked);
+            var y = Array.ConvertAll(values, v => T.CreateChecked(v - Difference));
+            CheckOneDifference(x, y, Difference);
+        }
+    }
+
+    [Fact]
+    public void Paired_OfDecimalsWithExtraZeros_HasNoSpread()
+    {
+        // Each difference is exactly between two doubles. The conversion that .NET provides can round it either way,
+        // depending on the zeros after the decimal point.
+        Decimal128[] x = [Parse<Decimal128>("91454885554682792"), Parse<Decimal128>("91454885554682792.0000")];
+        Decimal128[] zeros = [Parse<Decimal128>("0"), Parse<Decimal128>("0")];
+        Assert.Equal(0.0, TTest.Paired(x, zeros).StandardError);
+        Assert.Equal(0.0, TTest.Paired(x, new decimal[2]).StandardError);
+
+        Decimal32[] large = [Parse<Decimal32>("9.1E15"), Parse<Decimal32>("9.1E15")];
+        Decimal32[] small = [Parse<Decimal32>("3"), Parse<Decimal32>("3.0000")];
+        Assert.Equal(0.0, TTest.Paired(large, small).StandardError);
+    }
+
+    [Fact]
+    public void ExactUnits_Subtract_GivesTheNearestDouble()
+    {
+        // One and 2⁻⁵³ lie halfway between two doubles. The first number is that rounded up in its last place, and the
+        // second is rounded down.
+        var one = BigInteger.Pow(10, 33);
+        var above = ParseDecimal<Decimal128>(one + 111_022_302_462_515_655, -33);
+        var below = ParseDecimal<Decimal128>(one + 111_022_302_462_515_654, -33);
+
+        Assert.Equal(Math.BitIncrement(1.0), ExactUnits.Subtract(above, 0.0, 1.0));
+        Assert.Equal(-Math.BitIncrement(1.0), ExactUnits.Subtract(0.0, above, 1.0));
+        Assert.Equal(1.0, ExactUnits.Subtract(below, 0.0, 1.0));
+        Assert.Equal(-0.5, ExactUnits.Subtract(0.0, below, 0.5));
+
+        // The smallest double is 2⁻¹⁰⁷⁴. These lie just above and just below half of it.
+        above = ParseDecimal<Decimal128>(24_703_282_292_062_328, -340);
+        below = ParseDecimal<Decimal128>(24_703_282_292_062_327, -340);
+
+        Assert.Equal(double.Epsilon, ExactUnits.Subtract(above, 0.0, 1.0));
+        Assert.Equal(-double.Epsilon, ExactUnits.Subtract(0.0, above, 1.0));
+        Assert.Equal(0.0, ExactUnits.Subtract(below, 0.0, 1.0));
+        Assert.Equal(double.Epsilon, ExactUnits.Subtract(below, 0.0, 2.0));
+        Assert.Equal(0.0, ExactUnits.Subtract(above, 0.0, 0.5));
+    }
+
+    [Fact]
+    public void Paired_OfTwoTypes_KeepsTheSmallestDifference()
+    {
+        // The first difference is just over half of the smallest double, so it rounds up to it. The other is zero.
+        Decimal128[] x = [ParseDecimal<Decimal128>(24_703_282_292_062_328, -340), 1];
+        double[] y = [0.0, 1.0];
+
+        Assert.Equal(1.0, TTest.Paired(x, y).Statistic, 1e-15);
+        Assert.Equal(-1.0, TTest.Paired(y, x).Statistic, 1e-15);
+
+        // This one rounds down, which leaves no spread.
+        x[0] = ParseDecimal<Decimal128>(24_703_282_292_062_327, -340);
+        Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
+        Assert.Equal(double.NaN, TTest.Paired(y, x).Statistic);
+    }
+
+    [Fact]
+    public void TwoSample_OfTwoTypes_KeepsATinyMeanWhenAConstantCancelsTheDifference()
+    {
+        Check<decimal>();
+        Check<Decimal128>();
+        Check<Decimal64>();
+        Check<Decimal32>();
+
+        static void Check<T>()
+            where T : struct, INumber<T>
+        {
+            // The distance is minus half of the smallest double, and the standard error is half of it.
+            T[] x = [T.One, T.One];
+            double[] y = [0.0, double.Epsilon];
+
+            foreach (var equal in new[] { false, true })
+            {
+                Assert.Equal(-1.0, TTest.TwoSample(x, y, 1.0, equalVariances: equal).Statistic, 1e-15);
+                Assert.Equal(1.0, TTest.TwoSample(y, x, -1.0, equalVariances: equal).Statistic, 1e-15);
+            }
+        }
+    }
+
+    [Fact]
+    public void TTests_OfTwoTypes_FindNoDistanceWhereThereIsNone()
+    {
+        // Zero divided by zero is undefined. Any rounding left over would give a p-value of zero instead.
+        CheckConstants<decimal, Decimal128>((1, -1), (1, -1), 0.0);
+        CheckConstants<decimal, Decimal128>((771_094, -2), (771_094, -2), 0.0);
+        CheckConstants<decimal, Decimal128>((1_234_567_890_123_456_789, -9), (1_234_567_890_123_456_789, -9), 0.0);
+        CheckConstants<decimal, NaFloat<Decimal128>>((771_094, -2), (771_094, -2), 0.0);
+        CheckConstants<Decimal128, Int128>((1_234_567_890_123_456_789, 15), (1_234_567_890_123_456_789, 15), 0.0);
+        CheckConstants<Int128, BigInteger>((1_234_567_890_123_456_789, 19), (1_234_567_890_123_456_789, 19), 0.0);
+
+        // The means round to doubles by different amounts.
+        CheckConstants<decimal, Decimal128>((7, -1), (2, -1), 0.5);
+        CheckConstants<decimal, Decimal128>((762, -1), (742, -1), 2.0);
+        CheckConstants<Decimal128, NaFloat<Decimal128>>((59, -2), (9, -2), 0.5);
+        CheckConstants<long, ulong>((9_007_199_254_740_995, 0), (9_007_199_254_740_988, 0), 7.0);
+        CheckConstants<long, Int128>((1_152_921_504_606_847_083, 0), (1_152_921_504_606_846_976, 0), 107.0);
+    }
+
+    [Fact]
+    public void Paired_OfTwoTypes_TreatsSpecialValuesLikeDoubles()
+    {
+        Check<double, Decimal128>();
+        Check<Decimal128, NaFloat<Decimal128>>();
+        Check<NaFloat<double>, Decimal128>();
+
+        static void Check<TX, TY>()
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            Assert.All(
+                [1.0, 0.0, double.PositiveInfinity, double.NegativeInfinity, double.NaN],
+                first => Assert.All(
+                    [1.0, double.PositiveInfinity, double.NegativeInfinity, double.NaN],
+                    second =>
+                    {
+                        double[] x = [first, 2.0, 5.0];
+                        double[] y = [second, 2.0, 3.0];
+                        var expected = TTest.Paired(x, y);
+                        var actual = TTest.Paired(
+                            Array.ConvertAll(x, TX.CreateChecked), Array.ConvertAll(y, TY.CreateChecked));
+
+                        Assert.Equal(expected.Estimate, actual.Estimate);
+                        Assert.Equal(expected.Statistic, actual.Statistic);
+                    }));
+        }
+
+        // An integer or a decimal cannot be infinite, but the other value of the pair can.
+        Decimal128[] infinite = [Decimal128.PositiveInfinity, 2, 3];
+        Assert.Equal(double.NegativeInfinity, TTest.Paired(new[] { 1.5m, 2m, 5m }, infinite).Estimate);
+        Assert.Equal(double.PositiveInfinity, TTest.Paired(infinite, new BigInteger[] { 1, 2, 5 }).Estimate);
+    }
+
+    [Fact]
     public void Paired_OfEqualValues_HasAPositiveZeroEstimate()
     {
         double[] x = [0.5, 1.0, -2.0];
@@ -943,30 +1220,6 @@ public sealed class HypothesisTestExactTests
             CheckConstants<T, Decimal128>((7, -1), (2, -1), 0.5);
             CheckConstants<T, decimal>((762, -1), (742, -1), 2.0);
         }
-
-        static void CheckConstants<TX, TY>(
-            (long Digits, int Exponent) x, (long Digits, int Exponent) y, double difference)
-            where TX : struct, INumber<TX>
-            where TY : struct, INumber<TY>
-        {
-            var first = Enumerable.Repeat(ParseDecimal<TX>(x.Digits, x.Exponent), 2).ToArray();
-            var second = Enumerable.Repeat(ParseDecimal<TY>(y.Digits, y.Exponent), 3).ToArray();
-
-            foreach (var pooled in new[] { false, true })
-            {
-                CheckUndefined(TTest.TwoSample(first, second, difference, equalVariances: pooled), difference);
-                CheckUndefined(TTest.TwoSample(second, first, -difference, equalVariances: pooled), -difference);
-            }
-
-            CheckUndefined(TTest.Paired<TX, TY>(first, second.AsSpan(0, 2), difference), difference);
-            CheckUndefined(TTest.Paired<TY, TX>(second.AsSpan(0, 2), first, -difference), -difference);
-        }
-
-        static void CheckUndefined(TTestResult result, double difference)
-        {
-            Assert.Equal((difference, 0.0), (result.Estimate, result.StandardError));
-            Assert.Equal((double.NaN, double.NaN), (result.Statistic, result.PValue));
-        }
     }
 
     [Fact]
@@ -1037,6 +1290,86 @@ public sealed class HypothesisTestExactTests
             var scale = continuityCorrection ? ExactFraction.Max(exact, 1L) : exact;
             AssertClose(exact, actual, scale, $"Seed {seed}");
         }
+    }
+
+    /// <summary>Checks pairs whose first value is three units more than the second.</summary>
+    private static void CheckSameDifferences<TX, TY>(int[] digits, int exponent, double difference)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+    {
+        var x = Array.ConvertAll(digits, v => ParseDecimal<TX>(v + 3, exponent));
+        var y = Array.ConvertAll(digits, v => ParseDecimal<TY>(v, exponent));
+        var forward = TTest.Paired(x, y);
+        var backward = TTest.Paired(y, x);
+
+        Assert.Equal((difference, 0.0), (forward.Estimate, forward.StandardError));
+        Assert.Equal((-difference, 0.0), (backward.Estimate, backward.StandardError));
+        Assert.Equal(double.PositiveInfinity, forward.Statistic);
+        Assert.Equal(double.NegativeInfinity, backward.Statistic);
+    }
+
+    /// <summary>Checks constant samples whose distance from the difference tested is exactly zero.</summary>
+    private static void CheckConstants<TX, TY>(
+        (long Digits, int Exponent) x, (long Digits, int Exponent) y, double difference)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+    {
+        var first = Enumerable.Repeat(ParseDecimal<TX>(x.Digits, x.Exponent), 2).ToArray();
+        var second = Enumerable.Repeat(ParseDecimal<TY>(y.Digits, y.Exponent), 3).ToArray();
+
+        foreach (var pooled in new[] { false, true })
+        {
+            CheckUndefined(TTest.TwoSample(first, second, difference, equalVariances: pooled), difference);
+            CheckUndefined(TTest.TwoSample(second, first, -difference, equalVariances: pooled), -difference);
+        }
+
+        CheckUndefined(TTest.Paired<TX, TY>(first, second.AsSpan(0, 2), difference), difference);
+        CheckUndefined(TTest.Paired<TY, TX>(second.AsSpan(0, 2), first, -difference), -difference);
+    }
+
+    private static void CheckUndefined(TTestResult result, double difference)
+    {
+        Assert.Equal((difference, 0.0), (result.Estimate, result.StandardError));
+        Assert.Equal((double.NaN, double.NaN), (result.Statistic, result.PValue));
+    }
+
+    /// <summary>Checks both t-tests of two samples against exact answers, with either sample first.</summary>
+    private static void CheckBothOrders<TX, TY>(
+        TX[] x, TY[] y, ExactFraction[] exactX, ExactFraction[] exactY, string name)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+    {
+        var count = Math.Min(x.Length, y.Length);
+
+        foreach (var difference in new[] { 0.0, (exactX[0] - exactY[0]).ToDouble() })
+        {
+            foreach (var equal in new[] { false, true })
+            {
+                var forward = TTest.TwoSample(x, y, difference, equalVariances: equal);
+                CheckTwoSample(exactX, exactY, difference, forward, name, equal);
+                var backward = TTest.TwoSample(y, x, -difference, equalVariances: equal);
+                CheckTwoSample(exactY, exactX, -difference, backward, $"{name}, exchanged", equal);
+            }
+
+            CheckPaired(
+                exactX[..count],
+                exactY[..count],
+                difference,
+                TTest.Paired<TX, TY>(x.AsSpan(0, count), y.AsSpan(0, count), difference),
+                name);
+            CheckPaired(
+                exactY[..count],
+                exactX[..count],
+                -difference,
+                TTest.Paired<TY, TX>(y.AsSpan(0, count), x.AsSpan(0, count), -difference),
+                $"{name}, exchanged");
+        }
+    }
+
+    private static T Parse<T>(string text)
+        where T : struct, INumber<T>
+    {
+        return T.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     private static void CheckOneDifference<TX, TY>(TX[] x, TY[] y, double difference)
