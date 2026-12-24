@@ -4,6 +4,8 @@
 using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Axiotypic.Runtime.Helpers;
+using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic.Text.Json.Serialization;
 
@@ -27,13 +29,34 @@ public sealed class JsonStringBinaryValueHexConverter : JsonConverter<BinaryValu
             throw new JsonException("Expected BinaryValue encoded as Hex string.");
         }
 
-        var hex = reader.GetString()!;
+        if (!reader.ValueIsEscaped && !reader.HasValueSequence)
+        {
+            return Decode(reader.ValueSpan, in reader);
+        }
+
+        var length = checked((int)(reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length));
+        var rented = SpanOwner<byte>.Empty;
+        var buffer = MemoryThresholds.CanStackalloc<byte>(length)
+            ? stackalloc byte[length]
+            : (rented = SpanOwner<byte>.Allocate(length)).Span;
+
+        using (rented)
+        {
+            return Decode(buffer[..reader.CopyString(buffer)], in reader);
+        }
+    }
+
+    private static BinaryValue Decode(ReadOnlySpan<byte> hex, in Utf8JsonReader reader)
+    {
         var bytes = new byte[hex.Length / 2];
 
         // The non-throwing overload: the string overload's FormatException would escape request body
         // binding as a 500 rather than a 400. An odd length is reported as NeedMoreData.
         if (Convert.FromHexString(hex, bytes, out _, out _) != OperationStatus.Done)
         {
+            // Text that is not valid UTF-8 has its own exception, which this throws.
+            _ = reader.GetString();
+
             throw new JsonException("Expected BinaryValue encoded as Hex string.");
         }
 
@@ -45,6 +68,16 @@ public sealed class JsonStringBinaryValueHexConverter : JsonConverter<BinaryValu
     {
         ArgumentNullException.ThrowIfNull(writer);
 
-        writer.WriteStringValue(Convert.ToHexStringLower(value.AsSpan()));
+        var length = checked(value.Length * 2);
+        var rented = SpanOwner<byte>.Empty;
+        var buffer = MemoryThresholds.CanStackalloc<byte>(length)
+            ? stackalloc byte[length]
+            : (rented = SpanOwner<byte>.Allocate(length)).Span;
+
+        using (rented)
+        {
+            _ = Convert.TryToHexStringLower(value.AsSpan(), buffer, out _);
+            writer.WriteStringValue(buffer);
+        }
     }
 }
