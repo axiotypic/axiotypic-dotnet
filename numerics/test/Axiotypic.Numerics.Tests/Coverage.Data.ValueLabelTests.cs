@@ -261,6 +261,27 @@ public class CoverageDataValueLabelCollectionTests
     }
 
     [Fact]
+    public void AMessage_EscapesAndShortensTheTextOfAValueOrLabel()
+    {
+        // A message shows 64 characters: these two and 62 of the others.
+        var text = "a\n" + new string('x', 5_000);
+        var shown = "a\\u000a" + new string('x', 62) + "...";
+
+        var value = Assert.Throws<ArgumentException>(
+            () => new ValueLabelCollection<string>([(text, "a"), (text, "b")]));
+        Assert.StartsWith($"Duplicate value '{shown}'", value.Message, StringComparison.Ordinal);
+        var label = Assert.Throws<ArgumentException>(
+            () => new ReadOnlyValueLabelCollection<string>([("a", text), ("b", text)]));
+        Assert.StartsWith($"Duplicate label '{shown}'", label.Message, StringComparison.Ordinal);
+
+        var collection = new ValueLabelCollection<string>();
+        Assert.Equal($"Data {shown} not found.", Assert.Throws<KeyNotFoundException>(() => collection[text]).Message);
+        Assert.Equal(
+            $"Value {shown} not found.",
+            Assert.Throws<KeyNotFoundException>(() => collection.AsReadOnly()[text]).Message);
+    }
+
+    [Fact]
     public void AnInvalidPair_IsReportedUnderTheNameOfTheCallersParameter()
     {
         ValueLabel<int>[] duplicateValue = [(1, "a"), (1, "b")];

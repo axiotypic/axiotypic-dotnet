@@ -99,6 +99,43 @@ public sealed class OrderedCategorySetTests
     }
 
     [Fact]
+    public void AMessage_EscapesAndShortensTheTextOfACategory()
+    {
+        // A message shows 64 characters: these two and 62 of the others.
+        var text = "a\u001b" + new string('x', 5_000);
+        var shown = "a\\u001b" + new string('x', 62) + "...";
+        var set = CategorySet.CreateOrdered("a", "b");
+
+        var repeated = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(text, text));
+        Assert.StartsWith($"The category {shown} is listed twice.", repeated.Message, StringComparison.Ordinal);
+
+        var first = Assert.Throws<ArgumentException>(() => set.Compare(text, "a"));
+        Assert.StartsWith($"{shown} is not a category.", first.Message, StringComparison.Ordinal);
+        var second = Assert.Throws<ArgumentException>(() => set.AsReadOnly().Compare("a", text));
+        Assert.StartsWith($"{shown} is not a category.", second.Message, StringComparison.Ordinal);
+        var missing = Assert.Throws<ArgumentException>(() => set.Compare(null!, "a"));
+        Assert.StartsWith("null is not a category.", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a\U000E0041b", "a\\U000e0041b")]
+    [InlineData("a\u2028b", "a\\u2028b")]
+    [InlineData("\U0001F600", "\U0001F600")]
+    public void AMessage_EscapesWholeCharacters(string category, string shown)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", "b").Compare(category, "a"));
+        Assert.StartsWith($"{shown} is not a category.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMessage_DoesNotCutACharacterInHalf()
+    {
+        var text = new string('x', 63) + "\U0001F600";
+        var exception = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", "b").Compare(text, "a"));
+        Assert.StartsWith(new string('x', 63) + "... is not", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NullOrAMissingValue_IsNotAnOrderedCategory()
     {
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", null!));

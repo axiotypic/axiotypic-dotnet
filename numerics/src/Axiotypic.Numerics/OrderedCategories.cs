@@ -38,7 +38,7 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
             if (!_positions.TryAdd(category, 0))
             {
                 throw new ArgumentException(
-                    $"The category {category} is listed twice. An order needs each category once.",
+                    $"The category {MessageText.Describe(category)} is listed twice. An order needs each category once.",
                     nameof(categories));
             }
         }

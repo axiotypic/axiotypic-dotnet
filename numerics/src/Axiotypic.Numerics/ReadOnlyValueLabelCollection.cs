@@ -94,7 +94,9 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// <summary>Gets the label registered for <paramref name="value"/>.</summary>
     /// <exception cref="KeyNotFoundException">No label is registered for <paramref name="value"/>.</exception>
     public string this[T value] =>
-        TryGetLabel(value, out var label) ? label : throw new KeyNotFoundException($"Value {value} not found.");
+        TryGetLabel(value, out var label)
+            ? label
+            : throw new KeyNotFoundException($"Value {MessageText.Describe(value)} not found.");
 
     /// <summary>Gets the number of value-label pairs.</summary>
     public int Count => _valueLabels.Count;

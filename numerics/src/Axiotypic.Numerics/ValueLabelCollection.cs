@@ -102,12 +102,14 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
 
             if (!values.TryAdd(entry.Value, i))
             {
-                throw new ArgumentException($"Duplicate value '{entry.Value}' in value label collection.", parameterName);
+                throw new ArgumentException(
+                    $"Duplicate value '{MessageText.Describe(entry.Value)}' in value label collection.", parameterName);
             }
 
             if (!labels.TryAdd(entry.Label, i))
             {
-                throw new ArgumentException($"Duplicate label '{entry.Label}' in value label collection.", parameterName);
+                throw new ArgumentException(
+                    $"Duplicate label '{MessageText.Describe(entry.Label)}' in value label collection.", parameterName);
             }
         }
 
@@ -123,7 +125,9 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <exception cref="ArgumentException">The value or the label is already registered on set.</exception>
     public string this[T data]
     {
-        get => TryGetLabel(data, out var label) ? label : throw new KeyNotFoundException($"Data {data} not found.");
+        get => TryGetLabel(data, out var label)
+            ? label
+            : throw new KeyNotFoundException($"Data {MessageText.Describe(data)} not found.");
         set => Add(data, value, nameof(value));
     }
 
