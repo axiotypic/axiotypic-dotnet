@@ -22,7 +22,8 @@ namespace Axiotypic.Numerics;
 /// <para>
 /// The methods take buffers with room for every value in the table from
 /// <see cref="System.Buffers.ArrayPool{T}.Shared"/>, and so throw an <see cref="OverflowException"/> for a table of
-/// more than <see cref="int.MaxValue"/> values.
+/// more than <see cref="int.MaxValue"/> values. Those that return a matrix also throw one for more than 46,340
+/// columns, because the matrix has the same limit.
 /// </para>
 /// </remarks>
 public static partial class ColumnStatistics

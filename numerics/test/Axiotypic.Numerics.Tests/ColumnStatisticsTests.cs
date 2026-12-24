@@ -620,6 +620,20 @@ public sealed class ColumnStatisticsTests
     }
 
     [Fact]
+    public void Matrices_OfMoreThan46340Columns_Overflow()
+    {
+        // 46,341 is the first number whose square is more than int.MaxValue.
+        const int Columns = 46_341;
+        var values = new byte[2 * Columns];
+
+        Assert.Throws<OverflowException>(() => ColumnStatistics.CovarianceMatrix(Table()));
+        Assert.Throws<OverflowException>(() => ColumnStatistics.CorrelationMatrix(Table()));
+        Assert.Throws<OverflowException>(() => ColumnStatistics.PartialCorrelationMatrix(Table()));
+
+        ReadOnlyTensorSpan<byte> Table() => new(values, [2, Columns]);
+    }
+
+    [Fact]
     public void InvalidArguments_AreNamed()
     {
         Assert.Throws<NumericsArgumentException>(

@@ -30,6 +30,8 @@ public static class PermutationTest
     /// <exception cref="ArgumentOutOfRangeException">
     /// The iteration count is not positive or the alternative is unknown.
     /// </exception>
+    /// <exception cref="OverflowException">The two samples together have more than <see cref="int.MaxValue"/>
+    /// observations.</exception>
     public static PermutationTestResult TwoSample<T>(
         ReadOnlySpan<T> x,
         ReadOnlySpan<T> y,
