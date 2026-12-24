@@ -64,8 +64,8 @@ an array, because F# does not convert an array written inside a call to a span. 
 22 December 2026.
 
 `Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
-`Copy` also has an overload that takes an array, for the same reason as in D2. The `FromTensor` and `FromNullable`
-stubs stay until P9 and P8 add them, as extensions of the real `Column`.
+`Copy` also has an overload that takes an array, for the same reason as in D2. The `FromNullable` stub
+stays until P8 adds it, as an extension of the real `Column`.
 
 T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
 feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
@@ -106,6 +106,19 @@ the approved signatures. These members stay here until the changes that need the
 | `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too. Grids can then add panels without a change to this type. |
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
 | `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
+
+`Source` and `Column.FromTensor` came with P9, with the F# modules `Source` and `MeasuredPlot`, the type
+`MeasuredPanel` and the function `Column.ofTensor`. P9 also added to the approved signatures:
+
+| Addition | Reason |
+| --- | --- |
+| `Source.Column<T>(int)`, and `Source.columnAt` in F# | The [API page](../plotting-api.md#typed-input-paths) asks for columns by name or position. Two columns can share a name. |
+| `MeasuredPlot.points` and `MeasuredPlot.withXLimits` | A scatter plot and the horizontal axis have units too. |
+| `lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` in `MeasuredPlot` | The [API page](../plotting-api.md#units-and-measurement-scales) asks for a decimal path. |
+
+An axis with no title takes the name that its columns share, because the
+[frame example](../plotting-api.md#two-columns-from-a-frame) asks for it. If two columns on the axis have different
+names, the axis has no title.
 
 Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 

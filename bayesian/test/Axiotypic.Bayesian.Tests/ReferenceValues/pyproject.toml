@@ -9,6 +9,14 @@ dependencies = [
     "scipy==1.18.1",
 ]
 
+[dependency-groups]
+# For pareto_smoothing.py. uv installs a group only on request, so the other scripts do not install ArviZ.
+arviz = [
+    "arviz==0.22.0",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+]
+
 [tool.uv]
 # A script to run, not a package to build.
 package = false

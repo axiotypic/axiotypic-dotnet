@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Forecasting;
@@ -29,5 +30,50 @@ public sealed class ReadmeTests
         Assert.Equal(363.0, january);
         Assert.Equal(5029.0, total.Point);
         Assert.Equal((4939.0, 5119.0), (Math.Round(low), Math.Round(high)));
+    }
+
+    [Fact]
+    public void TheReportMatches()
+    {
+        var report = Backtest.Run(new StraightLine(), s_income, horizon: 12, origins: 24, season: 12);
+
+        const string start = """
+            Test on past data: 24 starting points, 12 periods ahead, season of 12.
+
+            Single periods    Error  Scaled error  Held by 90% range
+            Straight line     46.34        0.9517                  -
+            Last value        65.79         1.352                98%
+            Last season (12)  13.66        0.2789                77%
+
+            Total of 12       Error  Scaled error  Held by 90% range
+            Straight line     138.4         2.857                  -
+            Last value        558.7         11.48               100%
+            Last season (12)  116.7         2.369                38%
+
+            """;
+        var text = report.ToString(CultureInfo.InvariantCulture);
+        Assert.StartsWith(start.ReplaceLineEndings("\n"), text, StringComparison.Ordinal);
+        Assert.Contains("For the total, Straight line did not beat Last season (12).", text, StringComparison.Ordinal);
+    }
+
+    private sealed class StraightLine() : Forecaster("Straight line")
+    {
+        protected override ForecastModel FitCore(ReadOnlySpan<double> history)
+        {
+            double[] months = [.. Enumerable.Range(0, history.Length).Select(i => (double)i)];
+            var line = LinearRegression.Fit<double, double>(months, history);
+
+            return new Model(line.Intercept, line.Slope, history.Length);
+        }
+
+        private sealed class Model(double intercept, double slope, int length) : ForecastModel
+        {
+            protected override Forecast ForecastCore(int horizon)
+            {
+                double[] points = [.. Enumerable.Range(length, horizon).Select(i => intercept + (slope * i))];
+
+                return new Forecast(points.Select(ForecastValue.FromPoint), ForecastValue.FromPoint(points.Sum()));
+            }
+        }
     }
 }
