@@ -122,6 +122,7 @@ public abstract partial class ParameterDraws : DrawSet
         Lineage = source?.Lineage;
         Sampler = source?.Sampler;
         IsReloaded = source?.IsReloaded == true;
+        KnownParameterCount = source?.KnownParameterCount ?? 0;
         // A new conditional parameter makes a new joint proposal. An ordinary reweight
         // or a variable selection keeps the identity of each existing row.
         RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
@@ -129,6 +130,10 @@ public abstract partial class ParameterDraws : DrawSet
 
     // Whether these draws, or those that they were made from, came from a file.
     internal bool IsReloaded { get; private protected init; }
+
+    // How many parameters the original model has at least, if the draws came from a file. An update can add parameters,
+    // and a file with updated draws does not say which ones, so the number is 0 for such a file.
+    internal int KnownParameterCount { get; private protected init; }
     internal ParticleLineage? Lineage { get; private protected init; }
     internal int[]? RowIds { get; private protected init; }
     internal int RowId(int index) => RowIds?[index] ?? index;

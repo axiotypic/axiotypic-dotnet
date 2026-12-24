@@ -17,6 +17,7 @@ public abstract partial class ParameterDraws
         RowIds = saved.RowIds;
         Sampler = saved.Sampler;
         IsReloaded = true;
+        KnownParameterCount = saved.Importance is null && saved.Lineage is null ? Parameters.Count : 0;
     }
 
     /// <summary>Gets what a saved file keeps from the training rows.</summary>

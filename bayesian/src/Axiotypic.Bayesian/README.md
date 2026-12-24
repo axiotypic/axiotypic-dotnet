@@ -1072,7 +1072,7 @@ check that it matches the file.
 - the keys of a group, or their order
 - the values of a latent curve, which the model calculates again for every draw
 
-After an update, a model that lacks the last parameters of the file gives no error. The file does not say which
+If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
 parameters the update added.
 
 `PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
@@ -1085,6 +1085,10 @@ covariance of a process is nearly singular. A small change to such a model can p
 a process in a model with thousands of other rows, because the allowance follows the total log density.
 If rounding makes the covariance impossible to factor, these methods throw `ArithmeticException`. Fit such a model with
 a small `jitter`.
+
+**Check the training data yourself.** The log density can be the same for other data. It does not change if you add 100
+to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
+change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
 
 The other methods do not compare priors, data or formulas, so a changed formula gives other predictions without an error.
 Keep the code that declares the model with the file.

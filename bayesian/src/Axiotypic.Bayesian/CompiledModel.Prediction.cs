@@ -258,8 +258,7 @@ public sealed partial class CompiledModel
 
         if (source.IsReloaded)
         {
-            // An update can add parameters, and the file does not say which ones it added.
-            if (source.UpdateCount == 0 && source.Parameters.Count > Parameters.Count)
+            if (Parameters.Count < source.KnownParameterCount)
             {
                 throw Mismatch($"The file has the parameter '{source.Parameters[Parameters.Count].Name}', and the model does not.");
             }

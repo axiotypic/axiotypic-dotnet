@@ -147,6 +147,7 @@ public class RedeclaredModelTests
     }
 
     [Theory]
+    [InlineData(1e-150)]
     [InlineData(1e-8)]
     [InlineData(1)]
     [InlineData(1e6)]
@@ -172,15 +173,16 @@ public class RedeclaredModelTests
     }
 
     [Theory]
-    [InlineData(1e-12)]
-    [InlineData(1e-6)]
-    public void ANearlySingularProcessAllowsForRounding(double noise)
+    [InlineData(1e-12, 1)]
+    [InlineData(1e-6, 1)]
+    [InlineData(1e-12, 1e-145)]
+    public void ANearlySingularProcessAllowsForRounding(double noise, double size)
     {
         double[] inputs = [.. Enumerable.Range(0, 40).Select(i => i / 10.0)];
-        double[] values = [.. inputs.Select(Math.Sin)];
+        double[] values = [.. inputs.Select(x => size * Math.Sin(x))];
         var loaded = Reload(Fit(Smooth(inputs, values)));
         _ = Predict(Smooth(Rounded(inputs), values));
-        values[20] += 0.01;
+        values[20] += 0.01 * size;
         AssertMismatch("log density", () => Predict(Smooth(inputs, values)));
 
         Predictions Predict(Model model) => model.PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token);
@@ -188,9 +190,42 @@ public class RedeclaredModelTests
         Model Smooth(double[] points, double[] observed)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", points, observed, model.HalfNormal("length", 1), 1, noise * (1 + model.HalfNormal("extra", 1)));
+            model.ObserveGaussianProcess("y", points, observed, model.HalfNormal("length", 1), size * size,
+                noise * size * size * (1 + model.HalfNormal("extra", 1)));
             return model;
         }
+    }
+
+    [Fact]
+    public void ANearlySingularModelDoesNotAcceptAnyDensity()
+    {
+        // Two inputs that are almost equal make the rounding error larger than the whole difference between the models.
+        var loaded = Reload(Fit(Close([0, 1, 2])));
+        _ = Predict([0, 1, 2]);
+        foreach (var middle in new[] { 1e-8, 1e-7, 1e-6, 1e-4 })
+        {
+            AssertMismatch("log density", () => Predict([0, middle, 2]));
+        }
+
+        Predictions Predict(double[] inputs) => Close(inputs).PredictGaussianProcess("y", loaded, [0.5], cancellationToken: Token);
+
+        static Model Close(double[] inputs)
+        {
+            var model = new Model();
+            model.ObserveGaussianProcess("y", inputs, [0.2, -0.3, 0.1], 1 + model.HalfNormal("length", 1), 1, 0, jitter: 1e-15);
+            return model;
+        }
+    }
+
+    [Fact]
+    public void ACalculationCanShareTheDimensionOfACurve()
+    {
+        var loaded = Reload(Fit(Curve()));
+        var model = new Model();
+        var curve = model.GaussianProcess("curve", [-1, 0, 0.5, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+        model.Deterministic("doubled", 2 * curve.Values, loaded["curve"].Dimension);
+        var predictions = model.Predict(loaded, Token);
+        Assert.Equal(2 * loaded["curve"].ChainValues(0)[3, 1], predictions["doubled"].ChainValues(0)[3, 1]);
     }
 
     [Fact]
@@ -307,6 +342,10 @@ public class RedeclaredModelTests
         Assert.Equal(loaded["sigma"].Draws(), model.Predict(loaded, Token)["scale"].Draws());
         AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "other").Predict(loaded, Token));
         AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 5], "x").Predict(loaded, Token));
+
+        // The JSON writer replaces half of a surrogate pair with U+FFFD, which would make these two names equal.
+        var replaced = Reload(Fit(Line([-1, 0, 2, 4], "x\uFFFD")));
+        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "x\uD800").Predict(replaced, Token));
     }
 
     [Fact]
@@ -323,12 +362,19 @@ public class RedeclaredModelTests
             model.Deterministic("extra.copy", model.HalfNormal("extra", 1));
             model.Predict(loaded, Token);
         });
-        AssertMismatch("The file has the parameter 'scale', and the model does not", () =>
+
+        // A step after the reload does not hide that the file had another parameter.
+        var weighted = loaded.Reweight(_ => 0, cancellationToken: Token);
+        foreach (var draws in (ParameterDraws[])[loaded, loaded.Keep("item"), weighted, weighted.Resample(cancellationToken: Token)])
         {
-            var model = new Model();
-            model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
-            model.Predict(loaded, Token);
-        });
+            AssertMismatch("The file has the parameter 'scale', and the model does not", () =>
+            {
+                var model = new Model();
+                model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
+                model.Predict(draws, Token);
+            });
+        }
+
         Assert.Contains("omit 'item'", Assert.Throws<ArgumentException>(
             () => Items().Predict(loaded.Keep("scale"), Token)).Message, StringComparison.Ordinal);
     }

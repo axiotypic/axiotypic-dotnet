@@ -97,6 +97,7 @@ public sealed partial class Model
         var z = Parameter(name + ".z", new Normal(0, 1), new Dimension("input", points.Count));
         var unique = new Expr(Operation.GaussianProcess, points.Count, z, parameters) { Process = node };
         var values = Deterministic(name, Functions.Gather(unique, map), new Dimension("input", inputs.Length) { HasTrainingRows = true });
+        _outputs[^1] = _outputs[^1] with { IsCurve = true };
         return new GaussianProcess(index, unique, values);
     }
 

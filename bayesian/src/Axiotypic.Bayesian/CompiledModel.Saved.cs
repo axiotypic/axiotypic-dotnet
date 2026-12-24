@@ -7,6 +7,7 @@ using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian;
 
@@ -22,7 +23,11 @@ public sealed partial class CompiledModel
     private const double CovarianceRounding = 10 * DoubleConstants.MachineEpsilon;
 
     // A curve that differs by more than this part of its size is never the same one.
-    private const double MostCurveRounding = 0.1;
+    private const double MostCurveRounding = 0.05;
+
+    // The same for a log density, for each point or unit of the density. Without a limit, two inputs that are almost equal
+    // would make the covariance so close to singular that any density passes.
+    private const double MostDensityRounding = 0.02;
 
     private static void CheckSavedBlock(ParameterBlock block, ParameterBlock? saved)
     {
@@ -76,8 +81,7 @@ public sealed partial class CompiledModel
         for (var i = 0; i < Outputs.Count; i++)
         {
             var output = Outputs[i];
-            var isCurve = output.Dimension is { HasTrainingRows: true };
-            if (output.EffectColumn is null && !isCurve)
+            if (output.EffectColumn is null && !output.IsCurve)
             {
                 continue;
             }
@@ -85,7 +89,7 @@ public sealed partial class CompiledModel
             var saved = source.Variables.FirstOrDefault(variable => variable.Name == output.Name)
                 ?? throw Mismatch($"The draws omit '{output.Name}', which shows whether they fit this model.");
             CheckSavedDimension(output.Name, output.Dimension, saved.Dimension);
-            if (isCurve)
+            if (output.IsCurve)
             {
                 curves.Add((i, saved));
             }
@@ -216,13 +220,16 @@ public sealed partial class CompiledModel
     // Call this after Evaluate, which leaves the values and then the derivatives of the density in the workspace.
     private double DensityTolerance(double saved, ReadOnlySpan<double> workspace)
     {
-        var tolerance = RecomputedTolerance * Math.Max(1, Math.Abs(saved));
+        var rounding = 0.0;
+        var size = Math.Max(1, Math.Abs(saved));
+        var points = 0;
         foreach (var step in _steps)
         {
+            points += step.Node.Process?.Inputs.Length ?? 0;
             if (step.Node.Process is { Latent: true })
             {
                 var slopes = workspace.Slice(_size + step.Start, step.Node.Length);
-                tolerance += Factor(step, workspace)[0] * CurveRounding(step, workspace) * TensorPrimitives.SumOfMagnitudes(slopes);
+                rounding += Factor(step, workspace)[0] * CurveRounding(step, workspace) * TensorPrimitives.SumOfMagnitudes(slopes);
             }
             else if (step.Node.Process is { } process)
             {
@@ -230,19 +237,22 @@ public sealed partial class CompiledModel
                 // for the residuals r.
                 var lower = Factor(step, workspace);
                 var weights = workspace.Slice(step.Start - process.Inputs.Length, process.Inputs.Length).ToArray();
+
+                // Scale before the solve, because the square of a weight can be too large for a double.
+                TensorPrimitives.Multiply(weights, lower[0], weights);
                 GaussianProcessFactor.SolveTranspose(lower, weights);
-                tolerance += CovarianceRounding * lower[0] * lower[0] *
-                    (InverseTrace(lower, weights.Length) + TensorPrimitives.SumOfSquares<double>(weights));
+                rounding += CovarianceRounding *
+                    (ScaledInverseTrace(lower, weights.Length) + TensorPrimitives.SumOfSquares<double>(weights));
             }
         }
 
-        return tolerance;
+        return (RecomputedTolerance * size) + Math.Min(rounding, MostDensityRounding * Math.Max(size, points));
     }
 
     private static double CurveRounding(Step step, ReadOnlySpan<double> workspace)
     {
         var lower = Factor(step, workspace);
-        return Math.Min(MostCurveRounding, CovarianceRounding * lower[0] * lower[0] * InverseTrace(lower, step.Node.Length));
+        return Math.Min(MostCurveRounding, CovarianceRounding * ScaledInverseTrace(lower, step.Node.Length));
     }
 
     private static ReadOnlySpan<double> Factor(Step step, ReadOnlySpan<double> workspace)
@@ -251,16 +261,16 @@ public sealed partial class CompiledModel
         return workspace.Slice(step.Start - process.WorkspaceLength, process.Inputs.Length * process.Inputs.Length);
     }
 
-    // The sum of the inverse eigenvalues, which is large if the covariance is nearly singular. The diagonal of the factor
-    // does not always show that.
-    private static double InverseTrace(ReadOnlySpan<double> lower, int count)
+    // The first variance times the sum of the inverse eigenvalues, which is large if the covariance is nearly singular.
+    // The diagonal of the factor does not always show that.
+    private static double ScaledInverseTrace(ReadOnlySpan<double> lower, int count)
     {
         var unit = new double[count];
         var column = new double[count];
         var trace = 0.0;
         for (var i = 0; i < count; i++)
         {
-            unit[i] = 1;
+            unit[i] = lower[0];
             GaussianProcessFactor.SolveLower(lower, unit, column);
             unit[i] = 0;
             trace += TensorPrimitives.SumOfSquares<double>(column);
@@ -293,13 +303,21 @@ public sealed partial class CompiledModel
 
         static byte[] Text(ModelSchema schema)
         {
+            // The writer replaces text that is not valid Unicode, so two different names could look equal.
+            foreach (var column in schema.Population?.Columns ?? [])
+            {
+                SavedJson.CheckText(column.DisplayName, "The name of a column");
+            }
+
             foreach (var input in schema.Population?.Inputs ?? [])
             {
+                SavedJson.CheckText(input.Name, "The name of an input");
                 input.CheckSaved();
             }
 
             foreach (var group in schema.Groups)
             {
+                SavedJson.CheckText(group.Name, "The name of a group");
                 group.CheckSaved();
             }
 
