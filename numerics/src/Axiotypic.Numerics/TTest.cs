@@ -235,10 +235,14 @@ public static class TTest
             : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
             : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
         var standardError = double.Hypot(partX, partY);
+        var scaledError = double.ScaleB(standardError, errorExponent - exponent);
 
-        if (typeof(TX) == typeof(TY)
-            && LosesDigits<TX>(scaledRestX, scaledRestY, double.ScaleB(standardError, errorExponent - exponent))
-            && (ExactUnits<TX>.IsExact || double.IsNaN(distance))
+        if ((typeof(TX) == typeof(TY)
+                || NumericsNumberHelper.IsDecimal32<TX>()
+                || NumericsNumberHelper.IsDecimal32<TY>())
+            && (LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
+                || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
+            && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
             && TryGetMeanDifference(x, y, difference, out var close))
         {
             (estimate, distance, distanceExponent) = close;
@@ -423,13 +427,17 @@ public static class TTest
     private static bool LosesDigits<T>(double remainderX, double remainderY, double standardError)
         where T : struct, INumberBase<T>
     {
-        // The remainder of a Decimal32 is measured in a wider type, so it is already accurate. The standard error is NaN if
-        // a value is missing or infinite.
-        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>()
-            || NumericsNumberHelper.IsDecimal32<T>()
-            || double.IsNaN(standardError))
+        // The standard error is NaN if a value is missing or infinite.
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || double.IsNaN(standardError))
         {
             return false;
+        }
+
+        // The remainder of a Decimal32 is measured in a wider type, so it is already accurate. Without a standard
+        // error, however, any rounding at all could decide the test.
+        if (NumericsNumberHelper.IsDecimal32<T>())
+        {
+            return standardError == 0.0;
         }
 
         // Each remainder rounds. This lets it round by up to 64 times 2⁻⁵³ standard errors, because the other calculation
@@ -445,12 +453,12 @@ public static class TTest
     }
 
     /// <summary>
-    /// Gets the difference between the means of two samples of the same type, and its scaled distance from the one
-    /// tested. It subtracts an origin of each sample from the other before anything rounds, and then adds the mean
-    /// offsets from the origins. Every value must be finite.
+    /// Gets the difference between the means of two samples, and its scaled distance from the one tested. It subtracts
+    /// an origin of each sample from the other before anything rounds, and then adds the mean offsets from the origins.
+    /// Every value must be finite.
     /// </summary>
     /// <returns><see langword="false"/> if the distance between the origins is too large for a <see cref="double"/>, or
-    /// if they have opposite signs in a type that cannot be read exactly.</returns>
+    /// if a type cannot be read exactly and they have different types or opposite signs.</returns>
     private static bool TryGetMeanDifference<TX, TY>(
         ReadOnlySpan<TX> x,
         ReadOnlySpan<TY> y,
@@ -462,21 +470,21 @@ public static class TTest
         var centerX = new SampleCenter<TX, double>(x);
         var centerY = new SampleCenter<TY, double>(y);
         var originX = centerX.Origin;
-        var originY = (TX)(object)centerY.Origin;
+        var originY = centerY.Origin;
         (double Value, int Exponent) gap;
         (double Value, int Exponent) fromTested;
         result = default;
 
-        if (ExactUnits<TX>.IsExact)
+        if (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
         {
             // The number type itself could wrap, or round the difference tested.
             gap = ExactUnits.GetDistance(originX, originY, 0.0);
             fromTested = double.IsFinite(difference) ? ExactUnits.GetDistance(originX, originY, difference) : default;
         }
-        else if (TX.IsNegative(originX) == TX.IsNegative(originY))
+        else if (typeof(TX) == typeof(TY) && TX.IsNegative(originX) == TY.IsNegative(originY))
         {
             // A caller's own type may not convert from a double, so subtract the difference tested in double.
-            gap = (NumericsNumberHelper.SubtractSameSign(originX, originY), 0);
+            gap = (NumericsNumberHelper.SubtractSameSign(originX, (TX)(object)originY), 0);
             fromTested = (gap.Value - difference, 0);
         }
         else
@@ -551,13 +559,26 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        if ((NumericsNumberHelper.IsDecimal32<TX>() || NumericsNumberHelper.IsDecimal32<TY>())
-            && NumericsNumberHelper.IsDecimalFloatingPoint<TX>()
-            && NumericsNumberHelper.IsDecimalFloatingPoint<TY>())
+        if (NumericsNumberHelper.IsDecimal32<TX>() || NumericsNumberHelper.IsDecimal32<TY>())
         {
-            // This rounds once, for values of any signs. Two distances from an origin round twice, which could give pairs
-            // with the same difference a spread.
-            return NumericsNumberHelper.SubtractInDecimal128(x, y) * scale;
+            // These round once, for values of any signs, and give the same answer in either order. Two distances from
+            // an origin round twice, which could separate equal values or give pairs with one difference a spread.
+            if (NumericsNumberHelper.FitsDecimal128<TX>() && NumericsNumberHelper.FitsDecimal128<TY>())
+            {
+                return NumericsNumberHelper.SubtractInDecimal128(x, y) * scale;
+            }
+
+            if (!TX.IsFinite(x) || !TY.IsFinite(y))
+            {
+                return NumericsNumberHelper.ConvertInputChecked<TX, double>(x)
+                    - NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
+            }
+
+            if (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
+            {
+                var (value, exponent) = ExactUnits.GetDistance(x, y, 0.0);
+                return double.ScaleB(value * scale, exponent);
+            }
         }
 
         // A difference between complex numbers can be real when they are not.

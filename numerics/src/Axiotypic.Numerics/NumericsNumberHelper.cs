@@ -100,6 +100,22 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> for the types that <see cref="SubtractInDecimal128"/> converts without rounding,
+    /// apart from the digits of a <see cref="double"/> after the first 34.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool FitsDecimal128<T>()
+    {
+        return ConvertsExactlyToDouble<T>()
+            || IsDecimalFloatingPoint<T>()
+            || typeof(T) == typeof(decimal)
+            || typeof(T) == typeof(long)
+            || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(nint)
+            || typeof(T) == typeof(nuint);
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> for the types that hold only whole numbers. They cannot hold a half. This needs no
     /// list of types, and the caller can bring its own.
     /// </summary>
@@ -160,8 +176,8 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
-    /// Subtracts values of the same sign before conversion. Subtracting the smaller magnitude from the larger also works
-    /// for unsigned types.
+    /// Subtracts values of the same sign before conversion. Subtracting the smaller magnitude from the larger also
+    /// works for unsigned types.
     /// </summary>
     private static double SubtractInOwnType<T>(T value, T origin)
         where T : struct, INumberBase<T>
@@ -180,6 +196,15 @@ internal static partial class NumericsNumberHelper
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        return (double)(ConvertInputChecked<TX, Decimal128>(x) - ConvertInputChecked<TY, Decimal128>(y));
+        return (double)(Convert(x) - Convert(y));
+
+        // The caller's own small type may convert only to a double, which holds it exactly.
+        static Decimal128 Convert<T>(T item)
+            where T : struct, INumberBase<T>
+        {
+            return ConvertsExactlyToDouble<T>()
+                ? (Decimal128)ConvertInputChecked<T, double>(item)
+                : ConvertInputChecked<T, Decimal128>(item);
+        }
     }
 }
