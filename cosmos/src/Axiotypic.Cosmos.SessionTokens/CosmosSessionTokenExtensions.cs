@@ -38,13 +38,13 @@ public static class CosmosSessionTokenExtensions
     /// Cosmos gives a container a new ID each time it is created. If a container is deleted and created again
     /// with the same name, tokens from the old one do not apply to the new one, and only this ID tells them apart.
     /// </remarks>
-    /// <param name="headers">The headers of a response.</param>
-    /// <returns>The container's ID, or null if the response does not have it.</returns>
+    /// <param name="headers">The headers of a response to a request for items.</param>
+    /// <returns>The container's resource ID, or null if the response does not have it.</returns>
     public static string? GetSessionTokenOwner(this Headers headers)
     {
         ArgumentNullException.ThrowIfNull(headers);
 
-        return headers[CosmosSessionTokenHandler.OwnerHeader] is { Length: > 0 } owner ? owner : null;
+        return ContainerId.FromResourceId(headers[CosmosSessionTokenHandler.OwnerHeader]);
     }
 
     /// <summary>

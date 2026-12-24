@@ -9,11 +9,11 @@ namespace Axiotypic.Cosmos.SessionTokens.Tests;
 
 /// <summary>
 /// Answers the Cosmos SDK's gateway requests for one container, so that the tests use the real SDK without a
-/// network. Every response for an item says that range 0 has reached LSN 100.
+/// network.
 /// </summary>
 internal sealed class FakeGateway : HttpMessageHandler
 {
-    public const string OwnerId = "IXYFAOHEBPM=";
+    public const string OwnerId = ResourceIds.First;
 
     private const string Endpoint = "https://cosmos.test/";
 
@@ -21,6 +21,11 @@ internal sealed class FakeGateway : HttpMessageHandler
     /// The session token of the last request for an item, or null if it had none.
     /// </summary>
     public string? SentToken { get; private set; }
+
+    /// <summary>
+    /// The LSN of range 0 in each response for an item.
+    /// </summary>
+    public long Lsn { get; set; } = 100;
 
     public static CosmosClientOptions CreateOptions(FakeGateway gateway)
     {
@@ -63,7 +68,7 @@ internal sealed class FakeGateway : HttpMessageHandler
                       """);
 
             case "/dbs/shop/colls/orders":
-                return Respond(
+                var container = Respond(
                     $$"""
                       {
                         "id": "orders",
@@ -71,6 +76,9 @@ internal sealed class FakeGateway : HttpMessageHandler
                         "partitionKey": { "paths": ["/id"], "kind": "Hash", "version": 2 }
                       }
                       """);
+
+                AddSession(container, "M:7903", ResourceIds.Database, "dbs/shop");
+                return container;
 
             case var path when path.EndsWith("/pkranges", StringComparison.Ordinal):
                 if (request.Headers.Contains("If-None-Match"))
@@ -95,15 +103,25 @@ internal sealed class FakeGateway : HttpMessageHandler
                     ? tokens.Single()
                     : null;
 
-                var item = Respond("""{ "id": "order-1" }""");
-                _ = item.Headers.TryAddWithoutValidation("x-ms-session-token", "0:-1#100");
-                _ = item.Headers.TryAddWithoutValidation("x-ms-owner-id", OwnerId);
-                _ = item.Headers.TryAddWithoutValidation("x-ms-owner-full-name", "dbs/shop/colls/orders");
+                var item = request.Headers.Contains("If-None-Match")
+                    ? Respond(string.Empty, HttpStatusCode.NotModified)
+                    : Respond("""{ "id": "order-1" }""");
+
+                AddSession(item, $"0:-1#{Lsn}", OwnerId, "dbs/shop/colls/orders");
                 return item;
 
             default:
                 return Respond("{}", HttpStatusCode.NotFound);
         }
+    }
+
+    // The shape of the examples at https://learn.microsoft.com/rest/api/cosmos-db/get-a-document and
+    // https://learn.microsoft.com/rest/api/cosmos-db/replace-a-collection.
+    private static void AddSession(HttpResponseMessage response, string token, string parentId, string parentPath)
+    {
+        _ = response.Headers.TryAddWithoutValidation("x-ms-session-token", token);
+        _ = response.Headers.TryAddWithoutValidation("x-ms-content-path", parentId);
+        _ = response.Headers.TryAddWithoutValidation("x-ms-alt-content-path", parentPath);
     }
 
     private static HttpResponseMessage Respond(string json, HttpStatusCode status = HttpStatusCode.OK)

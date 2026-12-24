@@ -11,6 +11,9 @@ namespace Axiotypic.Cosmos.SessionTokens.Tests;
 /// </summary>
 internal sealed class ScriptedPipeline
 {
+    public const string ContainerPath = "dbs/shop/colls/orders";
+    private const string ItemPath = $"{ContainerPath}/docs/order-1";
+
     private readonly CosmosSessionTokenHandler _handler;
     private readonly Terminal _terminal = new();
 
@@ -58,9 +61,17 @@ internal sealed class ScriptedPipeline
     public async Task<string?> ReadAsync(Task<Answer> answer)
     {
         using var response = await SendAsync(
-            HttpMethod.Get, "dbs/shop/colls/orders/docs/order-1", carried: null, carriedOwner: null, answer).ConfigureAwait(false);
+            HttpMethod.Get, ItemPath, carried: null, carriedOwner: null, answer).ConfigureAwait(false);
 
         return response.Headers.Session;
+    }
+
+    /// <summary>
+    /// Sends a read, and returns the response that its caller gets.
+    /// </summary>
+    public Task<ResponseMessage> SendReadAsync(string? carried, string? carriedOwner, Answer answer)
+    {
+        return SendAsync(HttpMethod.Get, ItemPath, carried, carriedOwner, Task.FromResult(answer));
     }
 
     /// <summary>
@@ -69,10 +80,10 @@ internal sealed class ScriptedPipeline
     public async Task DeleteContainerAsync(Task<Answer> answer)
     {
         using var response = await SendAsync(
-            HttpMethod.Delete, "dbs/shop/colls/orders", carried: null, carriedOwner: null, answer).ConfigureAwait(false);
+            HttpMethod.Delete, ContainerPath, carried: null, carriedOwner: null, answer).ConfigureAwait(false);
     }
 
-    private async Task<ResponseMessage> SendAsync(
+    public async Task<ResponseMessage> SendAsync(
         HttpMethod method,
         string path,
         string? carried,

@@ -18,7 +18,15 @@ public sealed class CosmosSessionTokenExtensionsTests
     }
 
     [Theory]
-    [InlineData("first", "first")]
+    [InlineData(ResourceIds.First, ResourceIds.First)]
+    [InlineData(ResourceIds.ItemInFirst, ResourceIds.First)]
+    [InlineData("////AYAAAAQ=", "----AYAAAAQ=")]
+    [InlineData("---_AYAAAAQ=", null)]
+    [InlineData("----AYAAAAQ=", "----AYAAAAQ=")]
+    [InlineData(ResourceIds.Database, null)]
+    [InlineData("AQAAAQEAAAE=", null)]
+    [InlineData("AQAAAYAA", null)]
+    [InlineData("not an id", null)]
     [InlineData("", null)]
     [InlineData(null, null)]
     public void TheOwnerComesFromTheResponse(string? header, string? expected)
@@ -34,11 +42,11 @@ public sealed class CosmosSessionTokenExtensionsTests
         var properties = new Dictionary<string, object> { ["mine"] = 1 };
         var options = new ItemRequestOptions { Properties = properties };
 
-        options.SetSessionTokenOwner("first");
+        options.SetSessionTokenOwner(ResourceIds.First);
 
         Assert.Equal("mine", Assert.Single(properties).Key);
         Assert.Equal(1, options.Properties["mine"]);
-        Assert.Equal("first", options.Properties[CosmosSessionTokenHandler.OwnerPropertyName]);
+        Assert.Equal(ResourceIds.First, options.Properties[CosmosSessionTokenHandler.OwnerPropertyName]);
 
         options.SetSessionTokenOwner(null);
 
@@ -49,27 +57,27 @@ public sealed class CosmosSessionTokenExtensionsTests
     public void AResponseFromTheSameContainerAddsToTheToken()
     {
         var options = new QueryRequestOptions();
-        options.SetSessionTokenOwner("first");
+        options.SetSessionTokenOwner(ResourceIds.First);
 
-        Assert.Equal("0:-1#5,1:-1#7", Merge(options, "0:-1#5,1:-1#6", "1:-1#7", "first"));
+        Assert.Equal("0:-1#5,1:-1#7", Merge(options, "0:-1#5,1:-1#6", "1:-1#7", ResourceIds.First));
         Assert.Equal("0:-1#5,1:-1#7", Merge(options, "0:-1#5", "1:-1#7", owner: null));
-        Assert.Equal("0:-1#5", Merge(options, "0:-1#5", response: null, "first"));
-        Assert.Equal("future-token", Merge(options, "0:-1#5", "future-token", "first"));
+        Assert.Equal("0:-1#5", Merge(options, "0:-1#5", response: null, ResourceIds.First));
+        Assert.Equal("future-token", Merge(options, "0:-1#5", "future-token", ResourceIds.First));
     }
 
     [Theory]
     [InlineData(null)]
-    [InlineData("old")]
+    [InlineData(ResourceIds.Old)]
     public void AResponseFromAnotherContainerReplacesTheToken(string? previousOwner)
     {
         var options = new QueryRequestOptions();
         options.SetSessionTokenOwner(previousOwner);
 
-        Assert.Equal("1:-1#7", Merge(options, "0:-1#5", "1:-1#7", "new"));
-        Assert.Equal("new", options.Properties[CosmosSessionTokenHandler.OwnerPropertyName]);
+        Assert.Equal("1:-1#7", Merge(options, "0:-1#5", "1:-1#7", ResourceIds.New));
+        Assert.Equal(ResourceIds.New, options.Properties[CosmosSessionTokenHandler.OwnerPropertyName]);
 
         options.SetSessionTokenOwner(previousOwner);
-        Assert.Null(Merge(options, "0:-1#5", response: null, "new"));
+        Assert.Null(Merge(options, "0:-1#5", response: null, ResourceIds.New));
     }
 
     private static string? Merge(RequestOptions options, string? token, string? response, string? owner)

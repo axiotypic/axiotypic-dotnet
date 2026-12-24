@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Cosmos.Fluent;
 
@@ -16,7 +17,8 @@ public sealed class SdkPipelineTests
     [InlineData(false, "0:-1#90", FakeGateway.OwnerId, "0:-1#90", "0:-1#100")]
     [InlineData(true, "1:-1#5", FakeGateway.OwnerId, "0:-1#100,1:-1#5", "0:-1#100,1:-1#5")]
     [InlineData(true, "0:-1#90", FakeGateway.OwnerId, "0:-1#100", "0:-1#100")]
-    [InlineData(true, "1:-1#5", "deleted", "0:-1#100", "0:-1#100")]
+    [InlineData(true, "1:-1#5", ResourceIds.Old, "0:-1#100", "0:-1#100")]
+    [InlineData(true, "0:-1#999", ResourceIds.Old, "0:-1#100", "0:-1#100")]
     [InlineData(true, "1:-1#5", null, "0:-1#100", "0:-1#100")]
     public async Task ACarriedTokenAddsToTheSdksSessionOnlyWithTheHandler(
         bool merges,
@@ -36,6 +38,7 @@ public sealed class SdkPipelineTests
         using var client = FakeGateway.CreateClient(clientOptions);
         var container = client.GetContainer("shop", "orders");
         using var first = await ReadAsync(container, options: null);
+        Assert.Equal(FakeGateway.OwnerId, first.Headers.GetSessionTokenOwner());
 
         var options = new ItemRequestOptions { SessionToken = carried };
         options.SetSessionTokenOwner(carriedOwner);
@@ -44,6 +47,61 @@ public sealed class SdkPipelineTests
         Assert.Equal(expectedSent, gateway.SentToken);
         Assert.Equal(expectedReturned, second.Headers.Session);
         Assert.Equal(FakeGateway.OwnerId, second.Headers.GetSessionTokenOwner());
+    }
+
+    [Theory]
+    [InlineData(null, "0:-1#200")]
+    [InlineData("0:-1#90", "0:-1#200")]
+    [InlineData("0:-1#250", "0:-1#250")]
+    public async Task AnItemThatHasNotChangedStillShowsProgress(string? carried, string expectedSent)
+    {
+        using var gateway = new FakeGateway();
+        using var client = FakeGateway.CreateClient(FakeGateway.CreateOptions(gateway).AddSessionTokenMerging());
+        var container = client.GetContainer("shop", "orders");
+        using var first = await ReadAsync(container, options: null);
+
+        gateway.Lsn = 200;
+        using var unchanged = await ReadAsync(container, new ItemRequestOptions { IfNoneMatchEtag = "\"1\"" });
+        Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+
+        var options = new ItemRequestOptions { SessionToken = carried };
+        options.SetSessionTokenOwner(FakeGateway.OwnerId);
+        using var next = await ReadAsync(container, options);
+
+        Assert.Equal(expectedSent, gateway.SentToken);
+    }
+
+    [Fact]
+    public async Task ReadingOrReplacingTheContainerLeavesItemProgressAlone()
+    {
+        using var gateway = new FakeGateway();
+        using var client = FakeGateway.CreateClient(FakeGateway.CreateOptions(gateway).AddSessionTokenMerging());
+        var container = client.GetContainer("shop", "orders");
+        using var first = await ReadAsync(container, options: null);
+
+        using var read = await container.ReadContainerStreamAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var replaced = await container.ReplaceContainerStreamAsync(
+            new ContainerProperties("orders", "/id"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("M:7903", replaced.Headers.Session);
+
+        var options = new ItemRequestOptions { SessionToken = "0:-1#150" };
+        options.SetSessionTokenOwner(FakeGateway.OwnerId);
+        using var next = await ReadAsync(container, options);
+
+        Assert.Equal("0:-1#150", gateway.SentToken);
+    }
+
+    // The SDK's names for these headers are internal. With a wrong one, the handler would quietly do less.
+    [Theory]
+    [InlineData("HttpConstants+HttpHeaders", "OwnerId", CosmosSessionTokenHandler.OwnerHeader)]
+    [InlineData("HttpConstants+HttpHeaders", "SessionToken", CosmosSessionTokenHandler.SessionHeader)]
+    [InlineData("WFConstants+BackendHeaders", "SubStatus", CosmosSessionTokenHandler.SubstatusHeader)]
+    public void HeaderNamesAreTheSdksOwn(string type, string field, string name)
+    {
+        var constants = SdkInternals.Direct.GetType($"Microsoft.Azure.Documents.{type}", throwOnError: true)!;
+
+        Assert.Equal(constants.GetField(field)!.GetRawConstantValue(), name);
     }
 
     [Fact]
@@ -93,7 +151,9 @@ public sealed class SdkPipelineTests
             .WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken)
             .ConfigureAwait(false);
 
-        Assert.True(response.IsSuccessStatusCode, response.ErrorMessage);
+        Assert.True(
+            response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotModified, response.ErrorMessage);
+
         return response;
     }
 }

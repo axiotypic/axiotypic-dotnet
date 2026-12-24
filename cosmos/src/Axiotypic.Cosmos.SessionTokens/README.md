@@ -44,8 +44,9 @@ With a `CosmosClientBuilder`, call `AddCustomHandlers(new CosmosSessionTokenHand
 
 ## Carry a token
 
-Save two values from each response: the token, and the ID of the container that it came from. The token in the response
-has every range that the client has seen, together with the ranges that the request carried.
+Save two values from each response to a request for items: the token, and the ID of the container that it came from. The
+token has every range that the client has seen, together with the ranges that the request carried. If a response has no
+token, for example because Cosmos limited the rate of requests, keep the values that you have.
 
 ```csharp
 var response = await container.CreateItemAsync(order, new PartitionKey(order.Id));
@@ -108,12 +109,11 @@ split. Check that it fits where you put it. Browsers limit a cookie to about 4 K
 - **Strong consistency between regions.** Merging does not add it. A process that has no token for a write can still
   read an older version.
 - **Unknown formats.** If a carried token cannot be read, the SDK uses its own session for that request. If a response
-  has a token that cannot be read, or that came before the container's ID was known, the client ignores carried tokens
-  until the container is created again. Reads still keep to what this client has seen, but not to what another
-  process wrote.
+  has a token that cannot be read, or that has no container ID, the client ignores carried tokens for that container
+  until it is created again. Reads still keep to what this client has seen, but not to what another process wrote.
 - **New SDK versions.** The library uses the SDK's public API, but the format of a token is not documented. The
-  tests compare the merge rules with the SDK's own code, at the version that this package depends on. NuGet lets you
-  use a later version, which these tests have not covered.
+  tests compare the merge rules and the header names with the SDK's own, at the version that this package depends on.
+  NuGet lets you use a later version, which these tests have not covered.
 - **The SDK's merge setting.** The rules are the SDK's defaults. They do not follow the environment variable
   `AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE_DISABLED`, which changes how the SDK merges tokens after the
   regions of an account change.

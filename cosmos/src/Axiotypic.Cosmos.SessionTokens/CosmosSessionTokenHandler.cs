@@ -30,11 +30,15 @@ namespace Axiotypic.Cosmos.SessionTokens;
 /// </remarks>
 public sealed class CosmosSessionTokenHandler : RequestHandler
 {
-    internal const string OwnerHeader = "x-ms-owner-id";
+    // The tests compare these names with the SDK's internal ones. The first header has the ID of the parent of the
+    // resource in the request: the container of an item, or the database of a container.
+    internal const string OwnerHeader = "x-ms-content-path";
+    internal const string SessionHeader = "x-ms-session-token";
+    internal const string SubstatusHeader = "x-ms-substatus";
     internal const string OwnerPropertyName = "Axiotypic.Cosmos.SessionTokenOwner";
 
-    private const string SessionHeader = "x-ms-session-token";
-    private const string SubstatusHeader = "x-ms-substatus";
+    // The range of a token that counts changes to databases and containers, and not to items.
+    private const string MetadataTokenPrefix = "M:";
 
     // The replica has not caught up with the session.
     private const string ReadSessionNotAvailable = "1002";
@@ -76,59 +80,65 @@ public sealed class CosmosSessionTokenHandler : RequestHandler
         }
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var responseOwner = response.Headers[OwnerHeader];
-        var received = new SessionProgress(
-            response.Headers.Session,
-            string.IsNullOrEmpty(responseOwner) ? prepared.OwnerId : responseOwner);
+        var received = new SessionProgress(response.Headers.Session, response.Headers.GetSessionTokenOwner());
 
-        var session = string.IsNullOrEmpty(received.Token) && received.OwnerId is null
-            ? _sessions.GetValueOrDefault(path)
-            : _sessions.GetOrAdd(path, static _ => new ContainerSession());
-
-        if (isContainer && request.Method == HttpMethod.Delete && response.IsSuccessStatusCode)
+        if (isContainer && request.Method == HttpMethod.Delete)
         {
-            session?.Retire(received.OwnerId);
+            if (response.IsSuccessStatusCode && _sessions.TryGetValue(path, out var deleted))
+            {
+                deleted.Retire(prepared, received.OwnerId);
+            }
         }
-        else if (session is not null && HasProgress(response))
+        else if (HasItemProgress(response))
         {
-            Record(session, response, received, carried);
+            var session = string.IsNullOrEmpty(received.Token) && received.OwnerId is null
+                ? _sessions.GetValueOrDefault(path) ?? new ContainerSession()
+                : _sessions.GetOrAdd(path, static _ => new ContainerSession());
+
+            Return(session.Record(prepared, received, carried), response);
         }
 
         return response;
     }
 
-    private static void Record(
-        ContainerSession session,
-        ResponseMessage response,
-        SessionProgress received,
-        SessionProgress carried)
+    private static void Return(SessionProgress progress, ResponseMessage response)
     {
-        var (progress, isStale) = session.Record(received, carried);
-
         if (progress.OwnerId is not null)
         {
             response.Headers[OwnerHeader] = progress.OwnerId;
         }
 
-        if (progress.Token is not null)
-        {
-            // Return every range, so that the caller can carry them all to the next process.
-            response.Headers[SessionHeader] = progress.Token;
-        }
-        else if (isStale)
+        if (string.IsNullOrEmpty(progress.Token))
         {
             response.Headers.Remove(SessionHeader);
         }
+        else
+        {
+            response.Headers[SessionHeader] = progress.Token;
+        }
     }
 
-    // A failed read or a failed condition still says how far the replica that answered had got.
-    private static bool HasProgress(ResponseMessage response)
+    private static bool HasItemProgress(ResponseMessage response)
     {
-        return (response.IsSuccessStatusCode
-                || response.StatusCode is HttpStatusCode.NotFound
-                    or HttpStatusCode.Conflict
-                    or HttpStatusCode.PreconditionFailed)
-            && response.Headers[SubstatusHeader] != ReadSessionNotAvailable;
+        // An item that was not changed or not found, or a condition that failed, still says how far the replica
+        // that answered had got. The SDK records the same ones.
+        var hasAnswer = response.IsSuccessStatusCode
+            || response.StatusCode is HttpStatusCode.NotModified
+                or HttpStatusCode.NotFound
+                or HttpStatusCode.Conflict
+                or HttpStatusCode.PreconditionFailed;
+
+        return hasAnswer
+            && response.Headers[SubstatusHeader] != ReadSessionNotAvailable
+            && !IsAboutContainer(response.Headers);
+    }
+
+    // The request does not tell. A read of a container and a read of its change feed have the same method and path,
+    // and so do creating a stored procedure and creating an item.
+    private static bool IsAboutContainer(Headers headers)
+    {
+        return headers.Session?.StartsWith(MetadataTokenPrefix, StringComparison.Ordinal) == true
+            || (!string.IsNullOrEmpty(headers[OwnerHeader]) && headers.GetSessionTokenOwner() is null);
     }
 
     private static string? GetContainerPath(Uri uri, out bool isContainer)

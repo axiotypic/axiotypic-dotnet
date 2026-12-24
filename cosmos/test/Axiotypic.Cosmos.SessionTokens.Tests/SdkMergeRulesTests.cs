@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using System.Reflection;
-using Microsoft.Azure.Cosmos;
 
 namespace Axiotypic.Cosmos.SessionTokens.Tests;
 
@@ -87,17 +86,13 @@ public sealed class SdkMergeRulesTests
 
     private static class SdkSessionToken
     {
-        private static readonly Assembly s_assembly = Assembly.Load(
-            typeof(CosmosClient).Assembly.GetReferencedAssemblies()
-                .Single(name => name.Name == "Microsoft.Azure.Cosmos.Direct"));
-
-        private static readonly Type s_interface = s_assembly.GetType(
+        private static readonly Type s_interface = SdkInternals.Direct.GetType(
             "Microsoft.Azure.Documents.ISessionToken", throwOnError: true)!;
 
         private static readonly MethodInfo s_merge = s_interface.GetMethod("Merge")!;
         private static readonly MethodInfo s_convertToString = s_interface.GetMethod("ConvertToString")!;
 
-        private static readonly MethodInfo s_tryParse = s_assembly
+        private static readonly MethodInfo s_tryParse = SdkInternals.Direct
             .GetType("Microsoft.Azure.Documents.SessionTokenHelper", throwOnError: true)!
             .GetMethod("TryParseSessionToken", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
 

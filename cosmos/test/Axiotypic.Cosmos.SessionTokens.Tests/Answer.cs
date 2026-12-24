@@ -19,7 +19,7 @@ internal sealed record Answer(
     {
         var response = new ResponseMessage(Status);
         response.Headers["x-ms-session-token"] = Token;
-        response.Headers["x-ms-owner-id"] = OwnerId;
+        response.Headers["x-ms-content-path"] = OwnerId;
         response.Headers["x-ms-substatus"] = Substatus;
         return response;
     }

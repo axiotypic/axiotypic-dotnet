@@ -19,78 +19,91 @@ internal sealed class ContainerSession
     // SDK's session, so none is sent until the container has a new owner.
     private bool _sdkSessionOnly;
 
+    private int _ownerChanges;
+
     /// <summary>
-    /// Returns the token to send for a request, or null to leave the request to the SDK's session. Also returns
-    /// the container's ID at that moment, for a response that has none.
+    /// Decides what to send for a request.
     /// </summary>
-    public SessionProgress Prepare(SessionProgress carried)
+    public PreparedRequest Prepare(SessionProgress carried)
     {
         lock (_lock)
         {
-            if (string.IsNullOrEmpty(carried.Token))
-            {
-                return new SessionProgress(null, _ownerId);
-            }
-
-            var token = !_sdkSessionOnly
+            var token = !string.IsNullOrEmpty(carried.Token)
+                && !_sdkSessionOnly
                 && IsCurrent(carried.OwnerId)
                 && CosmosSessionTokens.TryMerge(_token, carried.Token, out var merged)
                     ? merged
                     : null;
 
-            return new SessionProgress(token, _ownerId);
+            return new PreparedRequest(token, _ownerId, _ownerChanges);
         }
     }
 
     /// <summary>
-    /// Records a response. Returns the progress to give to the caller, and whether the response's own token
-    /// belongs to an earlier container or to one that cannot be identified.
+    /// Records a response. Returns the progress to give to the caller, which includes the ranges that the request
+    /// carried.
     /// </summary>
-    public (SessionProgress Progress, bool IsStale) Record(SessionProgress received, SessionProgress carried)
+    public SessionProgress Record(PreparedRequest request, SessionProgress received, SessionProgress carried)
     {
         lock (_lock)
         {
-            var isStale = !TryAdvance(received);
-            var token = _token;
+            // If the SDK's session is in charge, the response has the only token there is.
+            var token = TryAdvance(request, received) ? _token ?? received.Token : _token;
 
-            if (token is not null
-                && IsCurrent(carried.OwnerId)
-                && CosmosSessionTokens.TryMerge(token, carried.Token, out var merged))
+            if (string.IsNullOrEmpty(carried.Token)
+                || !IsCurrent(carried.OwnerId)
+                || !CosmosSessionTokens.TryMerge(token, carried.Token, out var merged))
             {
-                token = merged;
+                return new SessionProgress(token, _ownerId);
             }
 
-            return (new SessionProgress(token, _ownerId), isStale);
+            // A token that is only the carried one still belongs to the container that it was carried from.
+            return new SessionProgress(merged, _ownerId ?? (string.IsNullOrEmpty(token) ? carried.OwnerId : null));
         }
     }
 
     /// <summary>
     /// Forgets the progress of a container that was deleted.
     /// </summary>
-    public void Retire(string? ownerId)
+    /// <param name="request">The deletion. The container whose ID was known when it began no longer exists, whether
+    /// or not it is the one that this request deleted.</param>
+    /// <param name="ownerId">The ID in the response, if it has one.</param>
+    public void Retire(PreparedRequest request, string? ownerId)
     {
         lock (_lock)
         {
-            if (ownerId is not null)
+            // A response to a deletion can arrive after the first response from the container's replacement.
+            var isCurrent = _ownerId == request.OwnerId || (ownerId is not null && _ownerId == ownerId);
+
+            foreach (var retired in new[] { request.OwnerId, ownerId })
             {
-                _ = _retiredOwners.Add(ownerId);
+                if (retired is not null)
+                {
+                    _ = _retiredOwners.Add(retired);
+                }
             }
 
-            // A response to a deletion can arrive after the first response from the container's replacement.
-            if (_ownerId == ownerId)
+            if (isCurrent)
             {
                 _ownerId = null;
+                _ownerChanges++;
                 _token = null;
                 _sdkSessionOnly = false;
             }
         }
     }
 
-    private bool TryAdvance(SessionProgress received)
+    /// <summary>
+    /// Adds a response's progress. Returns false if the response came from another container than the current one, or
+    /// from one that cannot be identified.
+    /// </summary>
+    private bool TryAdvance(PreparedRequest request, SessionProgress received)
     {
-        if (string.IsNullOrEmpty(received.OwnerId))
+        var ownerId = received.OwnerId ?? request.OwnerId;
+
+        if (ownerId is null)
         {
-            if (_ownerId is not null)
+            if (_ownerId is not null && !string.IsNullOrEmpty(received.Token))
             {
                 // The request began before any owner was known. The SDK can tell which container answered, and
                 // this class cannot.
@@ -98,13 +111,20 @@ internal sealed class ContainerSession
                 return false;
             }
         }
-        else if (_retiredOwners.Contains(received.OwnerId))
+        else if (_retiredOwners.Contains(ownerId))
         {
             return false;
         }
-        else if (_ownerId != received.OwnerId)
+        else if (_ownerId != ownerId)
         {
-            ChangeOwner(received.OwnerId);
+            if (_ownerChanges != request.OwnerChanges)
+            {
+                // Two containers answered requests that ran at the same time, and either can be the newer one. The
+                // next request to begin settles it.
+                return false;
+            }
+
+            ChangeOwner(ownerId);
         }
 
         if (_sdkSessionOnly || string.IsNullOrEmpty(received.Token))
@@ -140,6 +160,7 @@ internal sealed class ContainerSession
         }
 
         _ownerId = ownerId;
+        _ownerChanges++;
         _token = null;
     }
 
