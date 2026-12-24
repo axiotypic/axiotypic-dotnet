@@ -50,7 +50,7 @@ public sealed class Beta : RealDistribution
         // The density of x is that of its log odds divided by dx / du = x (1 - x).
         var values = observed.Data!;
         return LogitTerms(Expr.Constant(Array.ConvertAll(values, Logit)))
-            - Expr.Constant(Array.ConvertAll(values, x => Math.Log(x) + LogComplement(x)));
+            - Expr.Constant(Array.ConvertAll(values, x => Math.Log(x) + Math.Log(1 - x)));
     }
 
     // The density of large shapes needs a finite sum too.
@@ -67,11 +67,9 @@ public sealed class Beta : RealDistribution
         return new Expr(Operation.BetaLogit, logits.Length, logits, shapes);
     }
 
-    // Near 1/2 the two logarithms cancel. There, 2 x - 1 is exact and the odds are 1 + (2 x - 1) / (1 - x).
+    // Near 1/2 the two logarithms cancel. There, 2 x - 1 is exact and the odds are 1 + (2 x - 1) / (1 - x). Near 0 the
+    // rounding of 1 - x is far smaller than that of ln x.
     private static double Logit(double x) => x is >= 0.25 and <= 0.75
         ? CompiledModel.LogOnePlus(((2 * x) - 1) / (1 - x))
-        : Math.Log(x) - LogComplement(x);
-
-    // From 1/2 up, 1 - x is exact.
-    private static double LogComplement(double x) => x < 0.5 ? CompiledModel.LogOnePlus(-x) : Math.Log(1 - x);
+        : Math.Log(x) - Math.Log(1 - x);
 }

@@ -139,6 +139,16 @@ public sealed class PriorDistributionTests
     }
 
     [Fact]
+    public void BetaShapesWhoseSumOverflowsAreRejected()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Beta(1e308, 1e308));
+        Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([0], new double[1]));
+        Assert.Throws<ArithmeticException>(() => model.SamplePrior(1, 3, token));
+    }
+
+    [Fact]
     public void AGroupSpreadFromAnotherModelLeavesTheModelUnchanged()
     {
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);

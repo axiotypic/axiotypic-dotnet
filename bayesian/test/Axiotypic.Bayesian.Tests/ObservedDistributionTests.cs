@@ -190,6 +190,22 @@ public sealed class ObservedDistributionTests
         Assert.Equal(before.Evaluate([0.3], new double[1]), refused.Compile().Evaluate([0.3], new double[1]));
     }
 
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void AScopeQualifiesTheNameOfTheData(string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var scope = model.Scope("study");
+        var input = scope.Parameter("input", new LogNormal(0, 1));
+        scope.Observe("y", Create(name, input), s_observed);
+        scope.Observe<float>("single", Create(name, input), [0.25f]);
+        var fit = model.Sample(new NutsOptions(29) { Chains = 1, Warmup = 50, Draws = 5 }, cancellationToken: token);
+        var x = fit["study.input"].Draws()[4];
+        Assert.Equal(LogDensity(name, x, 0.8), model.LogLikelihood(fit, "study.y", token).AsTensorSpan()[0, 4, 1], 12);
+        Assert.Equal(LogDensity(name, x, 0.25), model.LogLikelihood(fit, "study.single", token).AsTensorSpan()[0, 4, 0], 12);
+    }
+
     [Fact]
     public void ALogNormalModelIsAGaussianModelOfTheLogarithms()
     {
