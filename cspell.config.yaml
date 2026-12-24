@@ -162,6 +162,7 @@ words:
   - fftfreq
   - fftshift
   - filip
+  - findroot
   - finfo
   - fixef
   - fontconfig
@@ -171,6 +172,7 @@ words:
   - ftol
   - funcs
   - fval
+  - gammainc
   - Garbow
   - gdef
   - gelman
@@ -268,6 +270,7 @@ words:
   - mathml
   - matérn
   - mavro
+  - Mayol
   - maxclust
   - maxdegree
   - maxiter
@@ -388,6 +391,7 @@ words:
   - rgba
   - rhat
   - rhoend
+  - Riutort
   - Rizzo
   - rosen
   - rosenbrock

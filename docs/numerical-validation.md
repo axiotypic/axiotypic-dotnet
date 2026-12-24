@@ -14,7 +14,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does) | None that needs work now |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
 [Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
@@ -53,20 +53,28 @@ datasets, gave p = 0.91.
 
 The trial also fitted a normal mean and standard deviation to 11 values near a large constant, as NIST's MCMC
 datasets do. The posterior standard deviation is 0.034. Each chain started near the data, and the draws were correct at
-every offset up to 1e13. The mean that `Summary()` reports was not, because `SpanPrimitives.Mean` adds values without
-compensation, as its documentation says.
+every offset up to 1e13. Their plain mean was not, because `SpanPrimitives.Mean` adds values without compensation, as
+its documentation says. The rounding can go the same way at each step, so more draws can make the error larger.
 
-| Offset | Draws | Largest error seen in the reported mean |
-| --- | ---: | ---: |
-| 1e8 | 20,000 | 8e-8 |
-| 1e12 | 20,000 | 0.007 |
-| 1e12 | 40,000 | 0.08 |
-| 1e13 | 20,000 | 0.18 |
+`Summary()` therefore adds the average deviation from that mean in a second pass, for ordinary and weighted draws. A
+later run of the same kind of fit compared the two:
 
-The relative error is below 1e-13, so the current tolerance of 1e-12 passes. `StandardDeviation` stays accurate
-because a second pass corrects for the rounding of the mean. Adding the average deviation from that pass to the mean
-would correct the mean too. Decide whether posterior summaries should do so before setting tolerances for the harder
-NIST datasets.
+| Offset | Draws | Error of the plain mean | Error of the corrected mean |
+| --- | ---: | ---: | ---: |
+| 1e8 | 40,000 | 1e-8 | 4e-9 |
+| 1e12 | 20,000 | 0.006 | 8e-6 |
+| 1e12 | 40,000 | 0.08 | 2e-5 |
+| 1e13 | 20,000 | 0.18 | 4e-5 |
+| 1e13 | 40,000 | 0.19 | 6e-4 |
+
+The correction applies only when the mean is at least as large as the standard deviation. A smaller mean can come from
+large draws that cancel, and then the deviations round more than the plain sum does.
+[SummaryMeanTests](../bayesian/test/Axiotypic.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
+from the smallest `double` to the largest.
+
+What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
+1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `SpanPrimitives.Mean` keeps its documented
+order of addition and makes no second pass. `StandardDeviation` allows for the rounding of the mean itself.
 
 The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The
 posterior standard deviation then came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs, so it did
@@ -209,6 +217,25 @@ Confirm the certified quantities on each dataset's own page. We checked one page
 groups.
 
 **Done when** `least_squares.py` or a sibling script writes the certified values, and all 26 datasets have a test.
+
+#### What the NIST posterior check does
+
+[NistMcmcTests](../bayesian/test/Axiotypic.Bayesian.Tests/NistMcmcTests.cs) fits the six MCMC datasets in every test
+run. Each has 11 values with 9 to 14 constant leading digits.
+
+- **Comparisons.** NIST certifies ten results for each dataset, which makes 60 comparisons.
+- **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
+  explains how the digits to require follow from the rounding of the data and from Monte Carlo error. The mean of `mu` may
+  differ by 0.0015 for the first four datasets and by 0.0033 for the last. The posterior standard deviation is 0.034.
+- **What limits the digits.** Monte Carlo error decides the threshold for the first five datasets. In the last one,
+  rounding adds as much again for the mean of `mu`, and half as much for the mean of `sigma`. The results for `sigma`
+  must have one or two correct digits. To require more, the test would need more draws.
+- **Chains.** Each fit has four chains of 20,000 draws after a warm-up of 1,000, and starts at the sample mean and
+  standard deviation. The seeds are the same in every run.
+- **Mixing.** A fit must have no divergences and no trajectory that reaches the depth limit. Each result needs an R-hat
+  of at most 1.01 and at least 10,000 effective draws.
+- **Power.** A second fit of the first dataset uses a flat prior on `sigma` and must fail. Without the correction of the
+  [mean](#the-mean-loses-digits-at-large-offsets), the last three datasets fail.
 
 ### 4. Reproducible R and ArviZ fixtures
 

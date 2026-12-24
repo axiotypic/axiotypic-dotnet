@@ -25,8 +25,9 @@ public abstract partial class ParameterDraws
     /// <summary>Gets what a saved file keeps from the training rows.</summary>
     /// <remarks>
     /// This is <see cref="SavedTrainingData.Derived"/> if the draws include a latent curve or a log likelihood, which has
-    /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. It does not count a calculation of your own
-    /// with a value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
+    /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. A curve counts under any name if you
+    /// record its <c>Values</c>. A curve from <c>At</c> does not count, and neither does a calculation of your own with a
+    /// value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
     /// anonymous. Group keys can be names, and a group effect describes one group. An imported variable always counts as
     /// <see cref="SavedTrainingData.Derived"/>, because its file does not say what it is.
     /// </remarks>
@@ -41,7 +42,8 @@ public abstract partial class ParameterDraws
     /// The file does not hold the model, the training data or, after an update, the draws of the original fit.
     /// </remarks>
     /// <exception cref="NotSupportedException">
-    /// A group key or its comparer has no saved form, or the file would be larger than a limit.
+    /// A group key or its comparer has no saved form, the file would be larger than a limit, or the draws hold the
+    /// independent normals or the coefficients of an approximate curve, because a file has no place for its interval.
     /// </exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         PosteriorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
