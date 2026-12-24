@@ -107,7 +107,7 @@ public static partial class SeriesPrimitives
             ? CompareRows<T, TResult>(
                 series,
                 rows,
-                static (value, earlier) => TResult.CreateChecked(Divide<double>(value, earlier)) + TResult.Zero)
+                static (value, earlier) => NarrowingChange.Round<T, TResult>(Divide<double>(value, earlier), value, earlier, isRatio: true) + TResult.Zero)
             : CompareRows<T, TResult>(
                 series, rows, static (value, earlier) => Divide<TResult>(value, earlier) + TResult.Zero);
 
@@ -140,9 +140,15 @@ public static partial class SeriesPrimitives
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
 
         var values = series.AsReadOnlySpan();
-        var result = Series.NewArray<TResult>(values.Length);
 
-        FillMissing(result.AsSpan(0, Math.Min(rows, result.Length)), "The first row of a lag or change");
+        // Check the result type before allocating for it. A type without a missing value still suits an empty series.
+        Series.ThrowIfNotSupported<TResult>();
+        var missing = values.IsEmpty
+            ? default
+            : NumericsNumberHelper.GetMissing<TResult>("The first row of a lag or change");
+
+        var result = Series.NewArray<TResult>(values.Length);
+        result.AsSpan(0, Math.Min(rows, result.Length)).Fill(missing);
 
         for (var i = rows; i < result.Length; i++)
         {
@@ -150,15 +156,6 @@ public static partial class SeriesPrimitives
         }
 
         return new Series<TResult>(result, series.Name);
-    }
-
-    private static void FillMissing<T>(Span<T> values, string cause)
-        where T : struct, INumberBase<T>
-    {
-        if (!values.IsEmpty)
-        {
-            values.Fill(NumericsNumberHelper.GetMissing<T>(cause));
-        }
     }
 
     private static TResult Subtract<T, TResult>(T value, T earlier)
@@ -176,7 +173,7 @@ public static partial class SeriesPrimitives
                     - NumericsNumberHelper.ConvertInputChecked<T, double>(earlier);
 
             // Equal decimals can differ by a negative zero, which adding zero removes.
-            return TResult.CreateChecked(difference) + TResult.Zero;
+            return NarrowingChange.Round<T, TResult>(difference, value, earlier, isRatio: false) + TResult.Zero;
         }
 
         return checked(NumericsNumberHelper.ConvertInputChecked<T, TResult>(value)

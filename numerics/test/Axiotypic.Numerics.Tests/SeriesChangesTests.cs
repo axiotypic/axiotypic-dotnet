@@ -197,6 +197,70 @@ public sealed class SeriesChangesTests
         Assert.Equal(1, Series.Create([16_777_216, 16_777_217]).Difference<int, float>(1)[1]);
     }
 
+    [Theory]
+    // Half of Half.Epsilon is 2⁻²⁵, and 65520 is halfway from Half.MaxValue to the next power of two.
+    [InlineData("1", "1.0000000298023223876953125001", 5.9604644775390625e-8)]
+    [InlineData("1", "1.0000000298023223876953125", 0.0)]
+    [InlineData("1", "1.0000000298023223876953124999", 0.0)]
+    [InlineData("1", "65520.999999999999", 65504.0)]
+    [InlineData("1", "65521", double.PositiveInfinity)]
+    [InlineData("1", "-65518.999999999999", -65504.0)]
+    [InlineData("-1", "0.00048828125000000000001", 1.0009765625)]
+    [InlineData("-1", "0.00048828125", 1.0)]
+    public void Changes_NextToAHalfwayPoint_RoundTheExactChangeOnce(string earlier, string later, double expected)
+    {
+        var series = Series.Create(
+            [decimal.Parse(earlier, CultureInfo.InvariantCulture), decimal.Parse(later, CultureInfo.InvariantCulture)]);
+
+        // The earlier value is 1 or -1, so the relative change is the difference or its negative.
+        Assert.Equal((Half)expected, series.Difference<decimal, Half>(1)[1]);
+        Assert.Equal((Half)(expected * (double)series[0]), series.RelativeChange<decimal, Half>(1)[1]);
+        Assert.Equal((Half)expected, (Half)series.Difference<decimal, NaFloat<Half>>(1)[1]);
+    }
+
+    [Fact]
+    public void Changes_OfLargeIntegersNextToAHalfwayPoint_RoundOnce()
+    {
+        // Floats near 2⁶¹ are 2³⁸ apart. One more than halfway between two of them rounds up.
+        const long Halfway = (1L << 61) + (1L << 37);
+        const float Above = (1L << 61) + (1L << 38);
+
+        Assert.Equal(Above, Series.Create([0L, Halfway + 1]).Difference<long, float>(1)[1]);
+        Assert.Equal(1L << 61, Series.Create([0L, Halfway]).Difference<long, float>(1)[1]);
+        Assert.Equal(Above, Series.Create([-1L, Halfway]).Difference<long, float>(1)[1]);
+        Assert.Equal(-Above, Series.Create([Halfway, -1L]).Difference<long, float>(1)[1]);
+        Assert.Equal(Above, Series.Create([1L, Halfway + 2]).RelativeChange<long, float>(1)[1]);
+        Assert.Equal(-Above, Series.Create(new NaInt<Int128>[] { (Int128)Halfway + 1, Int128.Zero }).Difference<NaInt<Int128>, float>(1)[1]);
+    }
+
+    [Fact]
+    public void RelativeChange_OfDoublesNextToAHalfwayPoint_RoundsOnce()
+    {
+        // The change is 1 + 2⁻²⁴ + 2⁻⁷⁰, which a double rounds to halfway between two floats.
+        var series = Series.Create([-1.0, Math.ScaleB(1, -24) + Math.ScaleB(1, -70)]);
+
+        Assert.Equal(float.BitIncrement(1), series.Difference<double, float>(1)[1]);
+        Assert.Equal(-float.BitIncrement(1), series.RelativeChange<double, float>(1)[1]);
+    }
+
+    [Fact]
+    public void Changes_ToATypeWithoutAMissingValue_ThrowBeforeAllocatingTheResult()
+    {
+        var series = Series.Create(new decimal[100_000]);
+
+        // The result would take 1.6 MB. The exception and its message take far less.
+        AssertAllocatesLittle(() => series.Lag(1));
+        AssertAllocatesLittle(() => series.Difference(1));
+
+        static void AssertAllocatesLittle(Func<object> change)
+        {
+            _ = Assert.Throws<OverflowException>(change);
+            var start = AllocationCounter.Start();
+            _ = Assert.Throws<OverflowException>(change);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0, 200_000);
+        }
+    }
+
     [Fact]
     public void Changes_BetweenLargeValuesOfOppositeSign_DoNotWrap()
     {
