@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>A trial that exports a fitted regression pipeline as an ONNX graph.</Description>
+    <!-- A trial, not a product. See docs/machine-learning-execution.md#onnx. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Onnx.Tests" />
+  </ItemGroup>
+</Project>

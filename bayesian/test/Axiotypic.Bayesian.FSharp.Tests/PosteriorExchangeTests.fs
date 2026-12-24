@@ -1,0 +1,203 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+/// The F# half of a check that draws saved in one language give the same results in the other.
+/// PosteriorExchangeTests.cs in the C# test project is the other half and describes the files.
+module Axiotypic.Bayesian.FSharp.Tests.PosteriorExchangeTests
+
+open System
+open System.Diagnostics
+open System.IO
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+open Xunit
+open type Axiotypic.Modeling.Formulas.SeriesFormula
+
+[<Literal>]
+let private FolderVariable = "AXIOTYPIC_POSTERIOR_EXCHANGE"
+
+let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
+
+let private inTemporaryFolder test =
+    let folder = Directory.CreateTempSubdirectory "axiotypic-posterior-"
+
+    try
+        test folder.FullName
+    finally
+        folder.Delete true
+
+let private inFolder test =
+    match sharedFolder () with
+    | Some folder -> test folder
+    | None -> inTemporaryFolder test
+
+let private bits (draws: DrawSet) =
+    let values =
+        draws.Variables
+        |> Seq.collect (fun variable -> Seq.init variable.Length (fun element -> variable.Draws element))
+        |> Array.concat
+
+    Array.append (draws.Weights()) values |> Array.collect (fun value -> BitConverter.GetBytes value)
+
+/// The draws, then an update, a selection and a simulation from them. The C# half does the same steps.
+let private results (draws: ParameterDraws) =
+    let first = draws.Variables[0].Name
+    let updated = draws.Reweight(fun draw -> 0.1 * draw[first])
+    let batch = updated.BeginUpdate()
+    batch.Outcome("next", Normal(batch.Fitted first, 1.), 1)
+    Array.concat [ bits draws; bits updated; bits (updated.Resample()); bits (batch.Simulate(updated, 71UL)) ]
+
+/// New rows for the schools, in another order and without one of them.
+let private predictSchools (draws: ParameterDraws) =
+    let schema = nonNull draws["beta"].Schema
+    let rows = DataFrame()
+    rows.Add(Series.Create([| 2.; -1.; 0.5 |], name = "age"))
+    let design = schema.Transform rows
+    let effect = draws["school.slope.effect"]
+    let varying = (nonNull effect.EffectSchema).Transform rows
+    let dimension = nonNull draws["school.intercept.effect"].Dimension
+    let schools = (nonNull dimension.Groups :?> GroupIndex<string>).Map(ReadOnlySpan [| "B"; "C"; "B" |])
+    let batch = draws.BeginUpdate()
+    let slope = byRow schools (batch.Fitted "school.slope.effect")
+
+    let eta =
+        Functions.Dot(design, batch.FittedCoefficients "beta")
+        + byRow schools (batch.Fitted "school.intercept.effect")
+        + slope * designColumn varying (nonNull effect.EffectColumn)
+
+    batch.Deterministic("eta", eta) |> ignore
+    bits (batch.Predict draws)
+
+let private fit (model: Model) = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
+
+let private saveAll folder =
+    let save name (results: ParameterDraws -> byte array) (draws: ParameterDraws) =
+        using (File.Create(Path.Combine(folder, name + ".posterior"))) draws.Save
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), results draws)
+
+    let model = Model()
+
+    model.ObserveGaussianProcess(
+        "y",
+        [| -1.; 0.; 0.5; 2. |],
+        [| 0.2; -0.3; 0.1; 0.8 |],
+        model.HalfNormal("length", 1.),
+        model.HalfNormal("variance", 1.),
+        model.HalfNormal("noise", 0.5)
+    )
+
+    let processFit = fit model
+    save "process" results processFit
+    save "prior" results (model.SamplePrior(30, 4UL))
+
+    // One draw has no weight, so it has no value for the new parameter.
+    let weighted =
+        processFit.Reweight(fun draw ->
+            if draw.Chain = 0 && draw.Draw = 0 then Double.NegativeInfinity else draw["length"])
+
+    let batch = weighted.BeginUpdate()
+    batch.RetainAll()
+    let added = batch.Parameter("added", Normal(Expr.FromDouble 0., batch.Fitted "length"))
+    batch.Observe("z", Normal(added, 1.), [| 0.3 |])
+    let updated = batch.Update 2
+    save "weighted" results updated
+    save "moved" results (batch.ResampleAndMove(updated, 1, 0.2))
+
+    let age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
+
+    let school =
+        Series.Create(
+            [| "B"; "A"; "C"; "B"; "C"; "A" |],
+            name = "school",
+            categories = CategorySet<string>([ "C"; "A"; "B" ], ordered = true)
+        )
+
+    let line = Intercept + Effect age
+
+    let spec = Binomial(Series.Create([| 3; 4; 5; 7; 8; 5 |], name = "successes"), 10).On(line + Varying(line, school))
+
+    let prior = GaussianGroupPrior.Correlated([| HalfNormal 1.; HalfNormal 0.5 |], CorrelationPrior.Lkj 2.)
+
+    let hierarchical =
+        build (
+            bayes {
+                let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+                let! effects = groupEffects "school" spec.Varying[0] prior
+                do! observeMixed "successes" spec beta [| effects |]
+            }
+        )
+
+    save "hierarchical" predictSchools (fit hierarchical)
+
+let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
+    use file = File.OpenRead(Path.Combine(folder, name + ".posterior"))
+    let draws = ParameterDraws.Load<'Draws> file
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), results draws)
+
+[<Fact>]
+let Save () =
+    inFolder (fun folder ->
+        saveAll folder
+        Assert.Equal(10, Directory.GetFiles(folder).Length))
+
+[<Fact>]
+let Load () =
+    inFolder (fun folder ->
+        if (sharedFolder ()).IsNone then saveAll folder
+
+        check<Posterior> folder "process" results
+        check<PriorDraws> folder "prior" results
+        check<UpdatedPosterior> folder "weighted" results
+        check<ResampledPosterior> folder "moved" results
+        check<Posterior> folder "hierarchical" predictSchools)
+
+/// Runs one test above, or its C# twin, in a new process.
+let private run (project: string) (test: string) (folder: string) =
+    task {
+        // Both projects have the same layout below their own folders.
+        let assembly =
+            Path.Combine(
+                AppContext.BaseDirectory.Replace("Axiotypic.Bayesian.FSharp.Tests", project, StringComparison.Ordinal),
+                project + ".dll"
+            )
+
+        let start =
+            ProcessStartInfo(
+                "dotnet",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        start.Environment[FolderVariable] <- folder
+        start.ArgumentList.Add assembly
+        start.ArgumentList.Add "--filter-method"
+        start.ArgumentList.Add $"*.PosteriorExchangeTests.{test}"
+        use child = nonNull (Process.Start start)
+        let errors = child.StandardError.ReadToEndAsync()
+        let! output = child.StandardOutput.ReadToEndAsync()
+        let! errors = errors
+        do! child.WaitForExitAsync()
+        // The code is not 0 if the filter finds no test.
+        Assert.True((child.ExitCode = 0), $"{project} {test}:\n{output}\n{errors}")
+    }
+
+[<Theory>]
+[<Trait("Tier", "Functional")>]
+[<InlineData("Axiotypic.Bayesian.Tests", "Axiotypic.Bayesian.FSharp.Tests")>]
+[<InlineData("Axiotypic.Bayesian.FSharp.Tests", "Axiotypic.Bayesian.Tests")>]
+let ``draws saved in one language give the same results in a new process of the other``
+    (writer: string)
+    (reader: string)
+    =
+    task {
+        let folder = Directory.CreateTempSubdirectory "axiotypic-posterior-"
+
+        try
+            do! run writer "Save" folder.FullName
+            do! run reader "Load" folder.FullName
+        finally
+            folder.Delete true
+    }

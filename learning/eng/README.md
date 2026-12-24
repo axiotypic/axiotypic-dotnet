@@ -6,6 +6,7 @@ runs. From the root of a Git checkout with the release tags, run:
 ```shell
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages learning
 dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming learning
+dotnet run --project eng/src/Axiotypic.Engineering -- check-browser learning
 ```
 
 The [package contract](PackageContract.jsonc) lists the package, its dependencies and the graph of each consumer. The
@@ -23,6 +24,9 @@ saved. Other values may differ from the expected value by at most 1e-12.
 The second command publishes both consumers as ordinary, trimmed and Native AOT programs. Each form must print the same
 values to six decimals. They print no more digits, because the last bits of a sum can depend on the vector instructions
 that a form uses.
+
+The third command publishes the same two consumers for the browser and runs them in Node.js. They must print the same
+values there too.
 
 The contract leaves out Learning.GaussianProcesses. It is not published, so the checks print a warning and skip it.
 

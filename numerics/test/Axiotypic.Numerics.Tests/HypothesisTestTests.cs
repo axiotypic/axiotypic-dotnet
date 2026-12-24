@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Checks the parts of the hypothesis tests that have no reference values: edge cases and errors.</summary>
+/// <summary>Checks a paired t test against R, and the edge cases and errors of the hypothesis tests.</summary>
 public sealed class HypothesisTestTests
 {
     private static readonly double[] s_sample = [4.0, 5.5, 6.0, 7.5, 9.0];
@@ -14,18 +14,20 @@ public sealed class HypothesisTestTests
     public void Paired_MatchesAPublishedExample()
     {
         // The sleep data of Student (1908), with the extra hours that two drugs gave ten patients.
+        // ReferenceValues/intervals.R uses t.test.
+        var reference = ReferenceFile.Find(ReferenceFile.Load("intervals.json").GetProperty("cases"), "pairedT");
         double[] first = [0.7, -1.6, -0.2, -1.2, -0.1, 3.4, 3.7, 0.8, 0.0, 2.0];
         double[] second = [1.9, 0.8, 1.1, 0.1, -0.1, 4.4, 5.5, 1.6, 4.6, 3.4];
 
         var result = TTest.Paired(first, second);
         var (lower, upper) = result.GetConfidenceInterval();
 
-        Assert.Equal(-4.0621, result.Statistic, 5e-5);
+        Assert.Equal(reference.GetProperty("statistic").GetDouble(), result.Statistic, 1e-12);
         Assert.Equal(9.0, result.DegreesOfFreedom);
-        Assert.Equal(0.002833, result.PValue, 5e-7);
+        Assert.Equal(reference.GetProperty("pValue").GetDouble(), result.PValue, 1e-12);
         Assert.Equal(-1.58, result.Estimate, 1e-12);
-        Assert.Equal(-2.4598858, lower, 5e-8);
-        Assert.Equal(-0.7001142, upper, 5e-8);
+        Assert.Equal(reference.GetProperty("lower").GetDouble(), lower, 1e-12);
+        Assert.Equal(reference.GetProperty("upper").GetDouble(), upper, 1e-12);
     }
 
     [Theory]

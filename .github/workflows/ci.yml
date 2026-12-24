@@ -19,8 +19,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Prose is Markdown and the spelling dictionary. The lint workflow checks both. The build reads neither, except for
-  # the AnalyzerReleases files, which are input to the compiler.
+  # Prose is Markdown, the Quarto pages and the bibliography of the site, and the spelling dictionary. The lint
+  # workflow checks all but the bibliography, and the site workflow builds the pages with it. The build reads none of
+  # them, except for the AnalyzerReleases files, which are input to the compiler.
   changes:
     runs-on: ubuntu-26.04
     outputs:
@@ -38,7 +39,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: |
           git diff --stat HEAD^1 HEAD
-          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!cspell.config.yaml' &&
+          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!*.qmd' ':!site/references.bib' ':!cspell.config.yaml' &&
              git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md'; then
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi

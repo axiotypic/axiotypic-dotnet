@@ -1,7 +1,9 @@
 # Reference values
 
 The Regression tests compare their results with the JSON files in this directory. R scripts write them. The .NET build
-and tests only read the files, so they do not need R.
+and tests only read the files, so they do not need R. The F# examples
+[`logistic-regression.fsx`](../../../../docs/logistic-regression.fsx) and
+[`poisson-regression.fsx`](../../../../docs/poisson-regression.fsx) read `linear_models.json` too.
 
 | Script | Writes | Contents |
 | --- | --- | --- |

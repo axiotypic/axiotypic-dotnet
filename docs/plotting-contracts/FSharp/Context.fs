@@ -18,6 +18,7 @@ let output: Stream = given
 let report: Stream = given
 let svg: Stream = given
 let png: Stream = given
+let face: FontFace = given
 let style: TextStyle = given
 let label: string = given
 let picture: Picture = given

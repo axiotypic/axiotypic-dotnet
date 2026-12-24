@@ -130,9 +130,74 @@ trimmed and AOT-published consumer before claiming support. If a dependency prev
 set `IsAotCompatible` to `false` only in the affected adapter project, document the specific blocker
 there and publish the tested deployment modes. Keep the core checks enabled.
 
-For future GPUs keep operation semantics, shape and dtype independent of CPU scheduling. Revisit
-buffer placement, transfers, asynchronous completion and precision together once real workloads
-justify it.
+## GPU execution
+
+**Recommendation: do not add a GPU package yet.** Every library here runs on the CPU. A trial looked at
+[ILGPU](https://github.com/m4rs-mt/ILGPU), which compiles C# methods, called kernels, into GPU code. It fits one of our
+interfaces well. But the released version does not work with Native AOT, and the next version is not on NuGet.
+
+### What the ILGPU trial covered
+
+| | ILGPU 1.5.3 | ILGPU 2.0 |
+| --- | --- | --- |
+| Source | [NuGet](https://www.nuget.org/packages/ILGPU/1.5.3), July 2025 | Built from a [commit of December 2026](https://github.com/m4rs-mt/ILGPU/tree/136c544e20928ee8936ae25e32c16bf4d3df2432) |
+| Compiles kernels | While the program runs | When you build |
+| .NET 11 with JIT compilation | Works | Works if the kernels are in a `net10.0` library written in C# 13. The kernel compiler cannot read a `net11.0` project. |
+| Native AOT | Publishes with warnings, then throws `PlatformNotSupportedException` at startup, because it generates code at run time | Works on its CPU backend. OpenCL was not tried. |
+| Devices | NVIDIA through CUDA, and OpenCL | The same, with AMD through ROCm and Apple through Metal. For NVIDIA and AMD, the build needs the vendor's compiler or a compile service. |
+
+**No GPU was available.** The kernels ran on Linux x64, on ILGPU's CPU backend and on an OpenCL driver that uses the CPU.
+The trial therefore says nothing about speed or rounding on a GPU. It showed this:
+
+* **Random numbers.** Both versions gave the same 400,000 words as `Philox`. By default, version 2.0 lets GPU compilers
+  assume that integers never overflow, and `Philox` relies on overflow. Build it with `--signed-overflow Wrap`.
+* **Log density.** A logistic log density and its gradient, for 20,000 rows and 16 features, agreed with a loop in C# to
+  a relative difference of 1e-14.
+* **CPU backend.** That gradient took 20 to 30 ms on ILGPU's CPU backend and 0.8 ms in the loop. Use the backend to find
+  faults in kernels. Our own code must stay the CPU path.
+
+### Where a GPU could help
+
+| Work | Expectation |
+| --- | --- |
+| Log densities of large regression models | Good. The data stays on the GPU, and each step moves only the position and the gradient. In [tests of Stan](https://arxiv.org/abs/1907.01063) against a laptop CPU, logistic regression with four chains ran 10 to 14 times faster for more than a million rows and 10 features. It ran 19 to 30 times faster for 10,000 rows and 2,000 features. |
+| Neural training | Good, because `float` is enough. |
+| Small models | Poor. Starting each kernel and moving data can cost more than the work itself. |
+| Exact Gaussian processes | Not with ILGPU alone. It has no Cholesky factorization, and it does not wrap NVIDIA's cuSOLVER library, which has one. |
+
+Precision limits the rest. Statistical fits here use `double`. A consumer GPU can be slow at it: the
+[NVIDIA AD102](https://images.nvidia.com/aem-dam/Solutions/geforce/ada/nvidia-ada-gpu-architecture.pdf) runs `double` at
+1/64 of the rate of `float`. [Metal](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf) has no
+`double`. Ridge and Gaussian process fits also change to exact arithmetic when rounding matters, and that code must stay
+on the CPU.
+
+### How it would fit the libraries
+
+| Existing API | Fit |
+| --- | --- |
+| [`ILogDensity`](../bayesian/src/Axiotypic.Bayesian/ILogDensity.cs) | Best. An adapter can implement it, and `NutsSampler` needs no change. Chains call it at the same time, so each call needs its own queue and buffers. The draws have no parameter names, because names come only from a `CompiledModel`. |
+| `DifferentiationPlan<T>` | Good, but later. It has six operations and plans its memory in advance. Its results are views of CPU memory, so a GPU needs its own evaluation type. |
+| `Matrix` operations on spans | Poor. Each call would copy its data to the GPU and back. |
+| `Kernel` for Gaussian processes | None. Another assembly cannot derive from it. |
+| `IRegressor<TModel>` | Possible, within the precision limits above. |
+
+Follow these rules in any design:
+
+* Put it in an adapter assembly of its own. The core libraries must not refer to it.
+* Give GPU memory its own types, which the caller creates and disposes. Do not hide a copy inside a span method.
+* Let the caller choose the device. Never change the device silently, because the last digits of a result differ.
+* Keep the meaning, shape and element type of an operation the same on every device.
+* Keep the NUTS sampler on the CPU. Its chains take different numbers of steps. If a GPU runs them together, each waits
+  for the slowest, unless the sampler is [rewritten to avoid that](https://arxiv.org/abs/2503.17405).
+
+### When to look again
+
+Look again when ILGPU 2.0 is on NuGet, its compiler reads `net11.0` projects and a user has a model that is too slow on
+the CPU. NuGet lists one maintainer for ILGPU, so check its activity too. Then write one logistic `ILogDensity`, and time
+it on a real GPU against all cores of a CPU. Go further only if it is faster at the sizes that users have.
+
+If neural training is the main reason, compare [TorchSharp](https://www.nuget.org/packages/TorchSharp) first. It has GPU
+operations and automatic differentiation, but it needs the native LibTorch libraries.
 
 ## Sharing derivatives
 
@@ -214,30 +279,86 @@ languages. Require an explicit export capability check for each target format.
 
 ## ML.NET
 
-1. Implement two-way [`IDataView`](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.DataView/IDataView.cs)
-   conversion first. Project only active columns and read typed getters into bounded batches.
-   Reused cursor buffers must be consumed or copied before advancing. Handle unknown row counts,
-   disposal, cancellation and the single-cursor case. Start serially. Preserve row identity when
-   adding cursor sets. Declare whether fitting needs replay, caching or full materialization.
-2. Map fixed-length [`VBuffer<T>`](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.DataView/VBuffer.cs)
-   vectors using logical length and sparse indices. Implicit numeric entries are zeros. Reject
-   variable widths until a padding policy exists. Preserve slot names and key metadata.
-   [Key zero](https://github.com/dotnet/machinelearning/blob/main/src/Microsoft.ML.DataView/KeyDataViewType.cs)
-   denotes missing. Map positive keys to explicit labels and reverse that mapping on output.
-   Check duplicate columns, unknown keys and narrowing before scoring.
-3. Demonstrate an ML.NET transform feeding ridge and an Axiotypic predictor producing a view
-   consumable by an ML.NET evaluator. Map regression to `Score`, binary classification to
-   `Score`, `PredictedLabel` and, when available, `Probability`. Specify score orientation and
-   label types. Keep the original rows and expose scores lazily when the predictor allows it.
-4. Prototype a pipeline stage using **public APIs only**. Check `IEstimator<T>`, `ITransformer`,
-   schema propagation, row mapping and save/load in a fresh process. The reviewed
-   [schema column constructor](https://github.com/dotnet/machinelearning/blob/23a589d6c1da47674ab398c74198c150ee5c6f7e/src/Microsoft.ML.Core/Data/IEstimator.cs#L62)
-   and [model writer](https://github.com/dotnet/machinelearning/blob/23a589d6c1da47674ab398c74198c150ee5c6f7e/src/Microsoft.ML.Core/Data/ModelSaveContext.cs#L41)
-   are internal. Implementing the interfaces alone does not establish arbitrary model persistence.
-   Where appropriate use a [registered mapping factory](https://github.com/dotnet/machinelearning/blob/main/docs/samples/Microsoft.ML.Samples/Dynamic/Transforms/CustomMappingSaveAndLoad.cs)
-   for a fixed mapping. For learned state prefer a native file with an explicit adapter or a supported
-   [ONNX stage](https://learn.microsoft.com/en-us/dotnet/api/microsoft.ml.onnxcatalog.applyonnxmodel?view=ml-dotnet).
-   Publish exactly which compositions round-trip.
+A [trial project](../learning/src/Axiotypic.Learning.MLNet) moves data and scores between ML.NET and a fitted pipeline.
+It is not a package. `Axiotypic.Learning` has no dependency on ML.NET.
+
+**Recommendation: do not publish an adapter yet.** The conversions work, and the scores are equal bit for bit. But ML.NET
+cannot save our stage through its public API. [Two files](#what-survives-a-save-and-a-load) do that job, and they need
+little code. The [reasons](#why-not-publish-an-adapter) are below.
+
+### What the trial covers
+
+| Item | Result |
+| --- | --- |
+| Versions | [Microsoft.ML 6.0.0](https://www.nuget.org/packages/Microsoft.ML/6.0.0), a stable release with the MIT license, on .NET 11.0.1 |
+| Platforms run for this page | Linux x64, with and without SIMD instructions |
+| Platforms in CI | Linux and Windows, each on x64 and Arm64. The tests use only managed code from ML.NET, so none is skipped for want of a native file. |
+| Not run | macOS, and trimmed or Native AOT programs. The ML.NET assemblies are not marked as trimmable, and two of them use `System.Reflection.Emit`. |
+
+The [tests](../learning/test/Axiotypic.Learning.MLNet.Tests) show these rules:
+
+* **Reading.** One cursor reads only the columns in use, into batches of a fixed size. The reader copies each row,
+  because ML.NET fills the same buffer again. It checks for cancellation before each row. A view need not know its
+  number of rows. A fit reads the view once and holds all of its rows.
+* **Vectors.** Single and Double vectors with a fixed length work. An entry that a sparse row leaves out is zero. A
+  value that is not finite is an error that names the row and the slot.
+* **Keys.** ML.NET key 0 is a missing key, and becomes `null`. Key 1 is the first label. A key is not a quantity, so
+  the reader refuses a key as a feature or a label. Turn it into slots with `OneHotEncoding` or `MapKeyToVector` first.
+  A missing key then gives a row of zeros.
+* **Least squares and slots.** If every row has a kind, its slots add up to 1. `OrdinaryLeastSquares` has an intercept,
+  so it refuses such columns. Ridge accepts them.
+* **Scores.** `Score` is Single, because the ML.NET regression evaluator needs that type. A score that Single cannot
+  hold is an error. The view computes a score when a cursor asks for it, one row at a time, and keeps the other columns
+  and the row ids. `Predict` reads batches and gives Double.
+* **Stages.** An estimator and a transformer can use public APIs only. They work in an ML.NET pipeline, in
+  cross-validation and in a `PredictionEngine`. The constructor of a
+  [schema column](https://github.com/dotnet/machinelearning/blob/6eff5ccedce81728c927bfa0155284aadd38531d/src/Microsoft.ML.Core/Data/IEstimator.cs#L62)
+  is internal, so the estimator takes its `Score` column from a custom mapping of ML.NET.
+
+### What survives a save and a load
+
+Each test saved in one process and loaded in another. A combination survives if every score has the same bits. The ML.NET
+stages before ours were one-hot encoding and concatenation.
+
+| Combination | Save | Load | Survives |
+| --- | --- | --- | --- |
+| The ML.NET stages in an ML.NET file, and a ridge, least squares or mean pipeline in [its own file](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline) | Works | The program loads both and appends our stage | Yes |
+| Our stage in an ML.NET file: alone, last, or before another ML.NET stage | Our stage throws `NotSupportedException`. The [writer](https://github.com/dotnet/machinelearning/blob/6eff5ccedce81728c927bfa0155284aadd38531d/src/Microsoft.ML.Core/Data/ModelSaveContext.cs) that ML.NET passes has no public members for content. | | No |
+| A stage of our own that writes nothing | ML.NET throws `InvalidOperationException` | | No |
+| A custom mapping without a contract name | ML.NET throws `InvalidOperationException` | | No |
+| A custom mapping with a contract name, which reads our pipeline file, with ML.NET stages on both sides | Works. The ML.NET file holds the contract name and not the pipeline. | Works if the program has the assembly of the mapping, and the mapping finds our file | Yes, on that condition |
+| A stage of our own that passes the save to two ML.NET stages: an expression that holds the pipeline as Base64 text, and a custom mapping that reads it | Works, in one file | Works if the program has the assembly of the mapping. It gives the two ML.NET stages, and not our type. | Yes, on that condition |
+
+**The assembly of a mapping.** The ML.NET file holds the full name of that assembly, and
+[ML.NET 6.0.0 loads it by that name](https://github.com/dotnet/machinelearning/blob/6eff5ccedce81728c927bfa0155284aadd38531d/src/Microsoft.ML.Transforms/LambdaTransform.cs).
+The program need not register it. It must have an assembly of the same name, and of the same version or a newer one.
+Otherwise the load fails, even if the program registers another assembly with the same contract name.
+
+To use two files, save each part with its own library. Then put them together:
+
+```csharp
+var transforms = context.Model.Load("transforms.zip", out _);
+using var file = File.OpenRead("ridge.pipeline");
+var stage = new FittedRegressionStage(Pipeline.Load<RidgeRegressionModel>(file));
+var scores = transforms.Append(stage).Transform(rows);
+```
+
+### Why not publish an adapter
+
+* **The main gain is missing.** An adapter should let one ML.NET file hold a whole model. No public API lets our stage
+  write to that file.
+* **The ways around it are fragile.** Both mappings fix the input type when they are compiled, and tie each file to an
+  assembly name and version. The Base64 text also needs a number column that it does not use.
+* **They break our rules for files.** A pipeline file can name only [steps on a closed list](saved-files.md). An ML.NET
+  file can name an assembly, and ML.NET loads it.
+* **An adapter has a cost.** ML.NET adds six packages, and it would hold us to its releases.
+
+Decide again if someone asks for the adapter, or if ML.NET makes its model writer public. An
+[ONNX stage](https://learn.microsoft.com/en-us/dotnet/api/microsoft.ml.onnxcatalog.applyonnxmodel?view=ml-dotnet) is
+another way to put a model into one ML.NET file. This trial did not test it.
+
+A published adapter would also need several cursors with stable row ids, binary classification with `PredictedLabel` and
+`Probability`, slot names that are checked against the training columns, and a measured cost for each row.
 
 ## ONNX
 
@@ -250,7 +371,7 @@ Treat [graph interchange](https://onnx.ai/onnx/repo-docs/IR.html) and
 | Score external files | Optional ONNX Runtime adapter with a reusable session, explicit input and output names and owned [`OrtValue` lifetimes](https://onnxruntime.ai/docs/tutorials/csharp/basic_csharp.html) | Take an independently produced model, validate names, types and dimensions, dispose outputs and compare with recorded scores. This path adds native binaries. |
 | Import for managed scoring | Later recognize the documented subset of graphs and lower it to the existing kernels | Test an independently authored graph and a round trip. Reject unsupported domains, opsets, external data, control flow and dynamic features before execution. |
 
-Start interoperability tests with IR 8 and default-domain opset 13 as a candidate profile.
+Start interoperability tests with IR 8 and default-domain opset 13. The [export trial](#export-trial) uses both.
 Confirm [version compatibility](https://onnxruntime.ai/docs/reference/compatibility.html) for the
 selected packages and record the actual tested versions, CPU architectures and operators.
 Use input `[N,P]`, center and scale `[P]`, weights `[P,1]`, bias `[1]` and output `[N,1]`.
@@ -264,3 +385,79 @@ Runtime. Check individual intermediates before folding transforms into weights. 
 uncertainty query, custom operator or preprocessing step is unsupported, identify it and stop export.
 An explicitly requested numeric-only submodel must describe the encoded input it requires.
 Keep training graphs, posterior draws and arbitrary ONNX execution outside this interchange subset.
+
+### Export trial
+
+[`Axiotypic.Learning.Onnx`](../learning/src/Axiotypic.Learning.Onnx/OnnxExporter.cs) exports a standardizer and a ridge
+model as one graph, in double or single precision. It has no package. The
+[tests](../learning/test/Axiotypic.Learning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that was saved
+and loaded, and the graph in ONNX Runtime.
+
+| Tried | Version or platform |
+| --- | --- |
+| Format | IR version 8, opset 13 of the standard domain. Operators `Sub`, `Div`, `MatMul` and `Add` |
+| Runtime | `Microsoft.ML.OnnxRuntime` 1.32.0 on the CPU, with all graph optimizations and with none |
+| Independent check | `onnx` 1.24.0 for Python, with its full checker and its reference evaluator. See the [script](../learning/test/Axiotypic.Learning.Onnx.Tests/ReferenceValues/README.md). |
+| Platform of the results below | Linux x64 |
+| Other platforms | The runtime package has native files for Windows and Linux on x64 and Arm64, and for macOS on Arm64. It has none for macOS on x64 or for Linux with musl, so the tests skip there. |
+
+**Shape of the graph.** The input is `features`, `[N,P]`, and the output is `predictions`, `[N,1]`. The graph repeats the
+operations of the standardizer in the same order. It has a second `Sub` if one number cannot hold the mean, and a `Div`
+before the first `Sub` if a scale is subnormal. A single precision graph nearly always has the second `Sub`, because
+rounding a large mean would otherwise move every standardized value.
+
+**Protobuf.** The exporter writes the bytes itself, with an encoder of about 50 lines. An ONNX file needs only two of
+the encodings in protobuf. `Google.Protobuf` would add a dependency and a large generated file for the same bytes.
+
+#### What agreed
+
+The error is `|graph - pipeline| / (1 + |pipeline|)`. For a single precision graph, the pipeline gets the same rounded
+rows. The loaded copy gave the same bits as the original.
+
+| Cases | Largest error, double | Largest error, single |
+| --- | --- | --- |
+| Limit | 1e-12 | 1e-5 |
+| 1, 5 and 10,000 rows of four features | 1.4e-16 | 7.4e-8 |
+| Some or all columns constant | 0 | 6.2e-8 |
+| Extreme values | 1.9e-16 | 9.1e-8 |
+
+A case is extreme if a value lies close to a limit of the number format:
+
+* a mean of 2⁵³ with a scale near 2, or 2²⁴ in single precision
+* scales from subnormal numbers up to about 1e307, or from about 1e-36 to 1e37 in single precision
+* targets of 1e-300 and 1e300, or 1e-36 and 1e36 in single precision. For small targets, the 1 in the error becomes the
+  size of the targets.
+* rows 1e150 scales from the mean, or 1e18 in single precision
+
+These cases stay within the limits because the terms of each prediction do not cancel.
+
+#### What did not agree
+
+| Case | Pipeline | Graph |
+| --- | --- | --- |
+| Terms that cancel | Solves again with exact arithmetic | Can keep a rounding error in proportion to the terms, not the result. On x64, with terms near 2e6 and a result of 1, the error was 1.2e-10. With terms near 2.5e30, it was 1.4e14. On Arm64 the first error was 0, because the products rounded to values that cancel exactly. |
+| A slope that a double cannot hold in full, because it is subnormal or rounds to zero | Keeps the fraction | Uses the rounded slope. The error is at most 2⁻⁵¹ for each feature, which matters only if the targets are tiny. For the targets ±4.9e-324 and a row at 2¹⁰²³, the pipeline gave 1.5e-16 and the graph gave 0. |
+| A prediction that overflows | Throws | Gives an infinity |
+| A row so far from the mean that the subtraction overflows | Scales first and gives a finite result | Gives an infinity |
+| A NaN in the input | Throws | Gives NaN |
+| A mean with more digits than two numbers in single precision can hold | Keeps the digits | Loses them. With a mean of 1.4e-42, a scale of 4.7e-38 and a slope of 5e9, the prediction for a row near the mean was 0 instead of -37. |
+| Rows that differ by less than single precision can hold | Tells them apart | Gives them one prediction, because the caller rounded them |
+
+The exporter refuses ordinary least squares, the mean model, a nested pipeline and any other model. It also refuses
+single precision if a mean, scale or coefficient does not fit, or is not zero but would round to zero. In either
+precision, it refuses a saved unit multiplier whose reciprocal it cannot store. Each message names the step, and nothing
+is exported.
+
+#### Recommendation
+
+Do not publish the exporter yet. The approach works, and a small package without native files is possible. These points
+come first:
+
+1. **A user who needs it.** The trial covers one kind of model. The native file already covers other .NET programs.
+2. **A public way to read the standardizer.** The exporter reads internal state, because the public means and scales are
+   rounded. Two packages must not share internal members, since their versions could differ. Put the exporter in
+   `Axiotypic.Learning`, or make that state public.
+3. **A documented difference.** A user must know that the graph has no exact solve and no checks. A graph cannot report
+   an error, so a caller must check the input and the output.
+
+When someone needs it, publish double precision first. Offer single precision only to a caller that asks for it.
