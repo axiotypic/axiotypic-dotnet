@@ -124,6 +124,7 @@ A test is fast unless it has one of these marks:
 - **Finding slow tests.** Add `--show-slowest-tests 20` to a test command.
 - **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
 - **CI.** Pull requests ignore the marks and run every test except the acceptance tests and those that need a SQL Server.
+  The job without SIMD instructions also leaves out the published posteriors, which the full checks run that way.
   The full checks add the ones that need a SQL Server, and so does a pull request that changes the SQL deployment code.
 
 ### Public API baselines
