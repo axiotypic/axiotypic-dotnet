@@ -35,6 +35,27 @@ public static partial class RandomSourceExtensions
         return value;
     }
 
+    /// <summary>Fills the destination with the values that calls to <see cref="NextOpenDouble"/> would return.</summary>
+    internal static void FillOpen(this IRandomSource rng, Span<double> destination)
+    {
+        rng.Fill(destination);
+        while (destination.Contains(0.0))
+        {
+            // Later draws take the places of the zeros, and new ones fill the end.
+            var kept = 0;
+            foreach (var value in destination)
+            {
+                if (value != 0.0)
+                {
+                    destination[kept++] = value;
+                }
+            }
+
+            destination = destination[kept..];
+            rng.Fill(destination);
+        }
+    }
+
     /// <summary>Returns a uniform value in [0, 1) using 24 random bits.</summary>
     public static float NextSingle(this IRandomSource rng)
     {
