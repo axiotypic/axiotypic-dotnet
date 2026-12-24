@@ -245,6 +245,21 @@ public sealed class Decimal64DistanceTests
     }
 
     [Fact]
+    public void TryGetNearestDifference_TooSmallForADouble_IsScaledBeforeItRounds()
+    {
+        const double Scale = 1L << 28;
+        var value = ParseDecimal<Decimal64>(-397966090527464, -345);
+        var other = ParseDecimal<Decimal64>(-9_999_999_999_999_999, -345);
+        var expected = (new ExactFraction(9_602_033_909_472_535, 1) * PowerOfTen(-345) * new ExactFraction(1L << 28, 1)).ToDouble();
+
+        Assert.True(NumericsNumberHelper.TryGetNearestDifference(value, other, 1.0, out var difference));
+        Assert.Equal(0.0, difference);
+        Assert.True(NumericsNumberHelper.TryGetNearestDifference(value, other, Scale, out difference));
+        Assert.Equal(expected, difference);
+        Assert.Equal(2.58e-321, difference);
+    }
+
+    [Fact]
     public void GetDistance_OfValuesNearBothEndsOfTheRangeOfADouble_ScalesThemFirst()
     {
         var value = ParseDecimal<Decimal64>(17, 307);

@@ -109,7 +109,7 @@ internal static partial class NumericsNumberHelper
 
         // Decimal64 does not round a difference of up to 16 digits.
         difference = Int128.Abs(count) <= LargestDecimal64Digits ? (double)(x - y) : double.NaN;
-        return double.IsNormal(difference) || difference == 0.0;
+        return double.IsNormal(difference) || count == 0;
     }
 
     /// <summary>
