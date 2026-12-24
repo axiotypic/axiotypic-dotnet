@@ -59,10 +59,10 @@ public abstract class ErrorMethod
     }
 
     /// <summary>Allows any dependence within the groups that a series of keys gives.</summary>
-    /// <inheritdoc cref="Groups(GroupIndex)"/>
     /// <typeparam name="T">The type of a key.</typeparam>
     /// <param name="groups">The key of each training row. None may be missing.</param>
     /// <exception cref="ArgumentException">A key is missing.</exception>
+    /// <inheritdoc cref="Groups(GroupIndex)"/>
     public static ErrorMethod Groups<T>(IReadOnlySeries<T> groups) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(groups);

@@ -58,7 +58,7 @@ public static partial class Bootstrap
     /// in the methods for single values. A nonfinite estimate or replicate gives NaN limits and standard error.</para>
     /// <para>If the blocks are too short to hold the dependence, or too few, the interval is too short.</para>
     /// </remarks>
-    /// <inheritdoc cref="BlockReplicates"/>
+    /// <typeparam name="T">The type of a value.</typeparam>
     /// <param name="sample">The values in the order of their periods.</param>
     /// <param name="statistic">Receives the sample first and then each new one.</param>
     /// <param name="periods">The period of each value.</param>
@@ -68,6 +68,7 @@ public static partial class Bootstrap
     /// <param name="level">The confidence level, between 0 and 1.</param>
     /// <param name="method">Percentile or basic. BCa is refused, because it leaves out single values.</param>
     /// <param name="alternative">Greater gives a lower bound and Less an upper bound.</param>
+    /// <exception cref="EmptySequenceException">The sample is empty.</exception>
     /// <exception cref="ArgumentException">There is not one period for each value, or the method is BCa.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There are fewer than two iterations, the level is not between 0 and 1,
     /// the block length is below 1, two blocks do not fit, or the method or the alternative is unknown.</exception>
