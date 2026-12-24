@@ -31,12 +31,21 @@ internal static class MemoryOffsets
             kernel(input, output);
 
             // The bits of NaN and the sign of zero count too.
-            var actual = Array.ConvertAll(
-                output.ToArray(), v => BitConverter.DoubleToInt64Bits(double.CreateTruncating(v)));
+            var actual = Array.ConvertAll(output.ToArray(), Bits);
             expected ??= actual;
             Assert.True(
                 actual.AsSpan().SequenceEqual(expected),
                 $"{typeof(T).Name}, length {x.Length}, {description}, offset {offset}.");
         }
     }
+
+    // A conversion to another type can change the bits of NaN, so read those of the type itself.
+    private static long Bits<T>(T value) =>
+        value switch
+        {
+            double number => BitConverter.DoubleToInt64Bits(number),
+            float number => BitConverter.SingleToInt32Bits(number),
+            Half number => BitConverter.HalfToInt16Bits(number),
+            _ => throw new NotSupportedException($"{typeof(T)} is not supported."),
+        };
 }

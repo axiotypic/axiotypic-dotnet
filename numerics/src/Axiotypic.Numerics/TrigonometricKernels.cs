@@ -39,17 +39,23 @@ internal static class TrigonometricKernels
     // The size of the buffer in bytes, without the space to align it.
     private const int BufferSize = 4096;
 
-    /// <summary>Writes the sine of each value.</summary>
+    /// <summary>
+    /// Writes the sine of each value. The destination may be the input, but must not overlap it in any other way.
+    /// </summary>
     public static void Sin<T>(ReadOnlySpan<T> x, Span<T> destination)
         where T : struct, ITrigonometricFunctions<T> =>
         Evaluate(x, destination, TensorPrimitives.Sin);
 
-    /// <summary>Writes the cosine of each value.</summary>
+    /// <summary>
+    /// Writes the cosine of each value. The destination may be the input, but must not overlap it in any other way.
+    /// </summary>
     public static void Cos<T>(ReadOnlySpan<T> x, Span<T> destination)
         where T : struct, ITrigonometricFunctions<T> =>
         Evaluate(x, destination, TensorPrimitives.Cos);
 
-    /// <summary>Writes the tangent of each value.</summary>
+    /// <summary>
+    /// Writes the tangent of each value. The destination may be the input, but must not overlap it in any other way.
+    /// </summary>
     public static void Tan<T>(ReadOnlySpan<T> x, Span<T> destination)
         where T : struct, ITrigonometricFunctions<T> =>
         Evaluate(x, destination, TensorPrimitives.Tan);

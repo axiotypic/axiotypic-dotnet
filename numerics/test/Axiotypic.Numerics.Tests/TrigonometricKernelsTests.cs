@@ -69,6 +69,20 @@ public sealed class TrigonometricKernelsTests
     [InlineData("Sin")]
     [InlineData("Cos")]
     [InlineData("Tan")]
+    public void TheDestinationMayBeTheInput(string function)
+    {
+        // More than one buffer of 512 values.
+        var x = Values<double>(new Philox(13), 1100, double.NaN);
+        var expected = new double[x.Length];
+        Kernel<double>(function)(x, expected);
+        Kernel<double>(function)(x, x);
+        Assert.Equal(expected, x);
+    }
+
+    [Theory]
+    [InlineData("Sin")]
+    [InlineData("Cos")]
+    [InlineData("Tan")]
     public void OnlyTheResultsAreWritten(string function)
     {
         // More than one buffer of 512 values.
