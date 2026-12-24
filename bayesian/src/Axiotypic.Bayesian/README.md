@@ -648,10 +648,13 @@ result then has one log density for each of them.
 
 ### Find the year of a change
 
-These are the numbers of accidents with 10 or more deaths in British coal mines, for each year from 1851 to 1961. They
-[come from a paper by Jarrett](../../test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#sums-over-an-unknown). At some
-point the accidents became rarer. The model has one rate before the change and another after it, and any of the 111 years
-can be the first one with the new rate. Before the data, each year is equally likely.
+These are the numbers of accidents with 10 or more deaths in British coal mines, for each year from 1851 to 1961. R. G.
+Jarrett published the times between them in *Biometrika* 66, 191-193 (1979). We counted the dates in the R package
+[boot](https://cran.r-project.org/package=boot) 1.3-30, whose license is "Unlimited". The
+[notes on the data](../../test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#sums-over-an-unknown) say more.
+
+At some point the accidents became rarer. The model has one rate before the change and another after it, and any of the
+111 years can be the first one with the new rate. Before the data, each year is equally likely.
 
 ```csharp
 int[] accidents =
