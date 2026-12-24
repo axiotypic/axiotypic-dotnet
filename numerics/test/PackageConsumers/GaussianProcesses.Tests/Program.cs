@@ -2,9 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System;
+using System.Globalization;
+using System.Linq;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.GaussianProcesses;
 
+// The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
+// result can differ there, so a result is checked to a tolerance and printed with six decimals.
 // Every expected value is at most 5.5, so this absolute tolerance allows for rounding only.
 const double Tolerance = 1e-12;
 
@@ -96,4 +100,8 @@ static void AllNear(string label, double[] expected, double[] actual)
                 $"{label}: expected element {i} to be {expected[i]:R}, found {actual[i]:R}.");
         }
     }
+
+    Console.WriteLine($"{label}: {string.Join(", ", actual.Select(Text))}");
 }
+
+static string Text(double value) => value.ToString("F6", CultureInfo.InvariantCulture);

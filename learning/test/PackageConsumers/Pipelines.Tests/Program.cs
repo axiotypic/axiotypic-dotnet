@@ -9,9 +9,9 @@ using System.Numerics.Tensors;
 using Axiotypic.Learning;
 using Axiotypic.Numerics.Serialization;
 
-// Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed and with
-// Native AOT, and every form must print the same lines. The last bits of a sum can depend on the vector instructions
-// that a form uses, so a result is checked to a tolerance and printed with six decimals.
+// Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed, with Native
+// AOT and for the browser, and every form must print the same lines. The last bits of a sum can depend on the vector
+// instructions that a form uses, so a result is checked to a tolerance and printed with six decimals.
 const double Tolerance = 1e-12;
 
 // The check in docs/machine-learning-plan.md: predict at 2 from three rows.

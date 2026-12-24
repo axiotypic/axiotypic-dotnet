@@ -1,12 +1,13 @@
 # Reference values
 
-The Bayesian tests compare their results with the JSON files in this directory. Python scripts write them. The .NET
-build and tests only read the files, so they do not need Python or the network.
+The Bayesian tests compare their results with the JSON files in this directory. Python and R scripts write them. The .NET
+build and tests only read the files, so they do not need Python, R or the network.
 
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
 ## Update the values
 
@@ -94,3 +95,24 @@ the data that the models use.
 
 For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
 Models*.
+
+## Chain diagnostics from R
+
+`chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and
+[`ChainDiagnosticsTests`](../ChainDiagnosticsTests.cs) read:
+
+- **Rank diagnostics** come from R's [posterior](https://mc-stan.org/posterior/) package. One case tests the cap
+  that it puts on a sample size.
+- **Diagnostics on the original scale** come from R's `var` and `acf`. The script ends the sum of autocorrelations as
+  [`ChainDiagnostics`](../../../src/Axiotypic.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses another rule.
+  These values check the arithmetic, but not the choice of rule.
+
+The [Regression guide](../../../../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values)
+says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
+
+```shell
+Rscript chain_diagnostics.R --check
+```
+
+The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
+others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
