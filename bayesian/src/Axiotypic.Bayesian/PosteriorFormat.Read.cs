@@ -264,7 +264,7 @@ internal static partial class PosteriorFormat
         private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws)
         {
             field.CheckObject("method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
-                "logDensity", "meanAcceptance", "maximumEnergyIncrease", "depth",
+                "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth",
                 "leapfrogSteps", "termination", "terminations");
             var method = field.Required("method");
             if (method.Text() != Nuts)
@@ -289,6 +289,7 @@ internal static partial class PosteriorFormat
             int[] shape = [_chains, draws];
             var terminations = ReadTerminations(field.Required("terminations"));
             var logDensity = Values<double>(field.Required("logDensity"), shape, double.IsFinite, "finite numbers");
+            var energy = Values<double>(field.Required("energy"), shape, double.IsFinite, "finite numbers");
             var meanAcceptance = Values<double>(field.Required("meanAcceptance"), shape, value => value is >= 0 and <= 1,
                 "numbers from 0 to 1");
             // The energy is infinite after a step that failed.
@@ -309,6 +310,15 @@ internal static partial class PosteriorFormat
                 }
             }
 
+            // The kinetic energy is never negative, and rounding cannot move the energy below this limit.
+            for (var i = 0; i < energy.Length; i++)
+            {
+                if (energy[i] < -logDensity[i])
+                {
+                    throw field.Required("energy").Invalid("energies no lower than minus the log density");
+                }
+            }
+
             var chains = new ReadOnlyMemory<NutsDrawDiagnostics>[_chains];
             for (var chain = 0; chain < chains.Length; chain++)
             {
@@ -316,7 +326,8 @@ internal static partial class PosteriorFormat
                 for (var draw = 0; draw < draws; draw++)
                 {
                     var i = (chain * draws) + draw;
-                    records[draw] = new(logDensity[i], terminations[codes[i]], depth[i], steps[i], meanAcceptance[i], increase[i]);
+                    records[draw] = new(logDensity[i], energy[i], terminations[codes[i]], depth[i], steps[i],
+                        meanAcceptance[i], increase[i]);
                 }
 
                 chains[chain] = records;
