@@ -1,6 +1,7 @@
 # Markdown rules. Run `pnpm lint:markdown`, or `pnpm lint:markdown --fix` to correct what it can.
 globs:
   - '**/*.md'
+  - '**/*.qmd'
 gitignore: true
 ignores:
   # Roslyn defines the format of these files.

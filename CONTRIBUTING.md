@@ -1,8 +1,10 @@
 # Contribute a change
 
-This guide takes you from an idea or a ready task to a merged pull request. The [README](README.md) holds the commands,
-and the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds the rules for tasks and pull
-requests. [AGENTS.md](AGENTS.md) is a short list of the repository's rules.
+This guide takes you from an idea or a ready task to a merged pull request. The steps come first. After them are the
+commands to [build and test](#build-and-test) and to [lint](#check-spelling-and-lint), and the [rules](#rules). For the
+layout of the repository and less common tasks, see [Develop the libraries](docs/development.md).
+
+The [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds the rules for tasks and pull requests.
 
 ## Choose where to start
 
@@ -48,20 +50,20 @@ git fetch https://github.com/axiotypic/axiotypic-dotnet.git main
 git switch --create <branch> FETCH_HEAD
 ```
 
-## 5. Build and test
+## 5. Make the change
 
-1. Install the .NET SDK, then [build and test](README.md#build-and-test) the solution before you change anything. If it
+1. Install the .NET SDK, then [build and test](#build-and-test) the solution before you change anything. If it
    fails, you then know that your change is not the cause.
 2. Make the change, and follow the [coding standards](docs/coding-standards.md). If you took a task, change only the
-   directories that its issue names. While you work, run the [fast tests](README.md#run-the-fast-tests-while-you-work)
-   of the family.
-3. If you change a public API, [record it](README.md#public-api-baselines).
+   directories that its issue names. While you work, run the [fast tests](#run-the-fast-tests-while-you-work) of the
+   family.
+3. If you change a public API, [record it](#public-api-baselines).
 4. Build and test the whole solution again.
 
 ## 6. Format and lint
 
-Format C# and F# with the commands in the [rules](README.md#rules). Then
-[check spelling and lint](README.md#check-spelling-and-lint), which needs a few more tools.
+Format C# and F# with the commands in the [rules](#rules). Then
+[check spelling and lint](#check-spelling-and-lint), which needs a few more tools.
 
 Commit the result. The [versioning policy](docs/versioning.md#version-numbers) shows how a commit's type sets the next
 version.
@@ -85,6 +87,126 @@ each check that fails.
 4. When the review is complete, someone with write access merges the pull request.
 
 `Closes` in the description closes the issue at the merge. If the issue needs more pull requests, go back to step 4.
+
+## Build and test
+
+You need the .NET SDK version that `global.json` names.
+
+```shell
+dotnet build Axiotypic.slnx
+dotnet test --solution Axiotypic.slnx
+```
+
+To check one family, substitute its solution filter in both commands, for example `numerics/numerics.slnf`. Some tests of
+the SQL deployment code are skipped unless you [give them a server](docs/development.md#tests-that-need-a-sql-server).
+
+### Run the fast tests while you work
+
+This builds a family without the code analyzers and runs only its fast tests:
+
+```shell
+dotnet test --solution numerics/numerics.slnf -p:RunAnalyzers=false --filter-not-trait "Tier=*"
+```
+
+Before you commit, run the two commands above. They include the analyzers, which report style errors and changes to the
+public API, and the tests that this leaves out.
+
+A test is fast unless it has one of these marks:
+
+| Mark | Meaning |
+| --- | --- |
+| `[Trait("Tier", "Slow")]` | Runs inside the test process, but takes more than about two seconds when the whole solution is tested |
+| `[Trait("Tier", "Functional")]` | Needs a server or starts another program |
+| `[Trait("Tier", "Acceptance")]` | Runs only on request, to decide whether a release is fit to ship |
+
+- **What to mark.** Mark a method, or a class when most of its tests qualify. Add up the cases of a theory. Do not mark
+  a test that is slow only when it runs first, because the next test would then pay for the same startup.
+- **Finding slow tests.** Add `--show-slowest-tests 20` to a test command.
+- **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
+- **CI.** Pull requests ignore the marks and run every test except the acceptance tests and those that need a SQL Server.
+  The full checks add the ones that need a SQL Server, and so does a pull request that changes the SQL deployment code.
+
+### Public API baselines
+
+Each published C# library lists its public API in two files beside its project. The build fails when the code and
+the lists differ, so every API change shows in the pull request.
+
+- `PublicAPI.Shipped.txt` lists the API of the last release.
+- `PublicAPI.Unshipped.txt` lists the changes since then.
+
+To add an API, write the code, then record it. The build may fail with RS0016 until you run the second command, which
+needs the source generators that the first one builds in the default Debug configuration. Without them, it leaves out
+generated members. If several libraries changed, repeat both commands until the build succeeds.
+
+```shell
+dotnet build Axiotypic.slnx
+dotnet format analyzers Axiotypic.slnx --diagnostics RS0016 --include-generated
+```
+
+To remove a shipped API, copy its line to `PublicAPI.Unshipped.txt` and put `*REMOVED*` in front of it. A new name,
+type or nullability is a removal and an addition, and so is a renamed parameter. These changes can break callers, so
+explain them in the pull request. To remove an API that has not shipped, delete its line.
+
+F# libraries declare their public API in signature files, and source generators have none.
+
+A library in development, with `IsPackable` set to `false`, needs no lists. To review its API before the first release,
+draft them:
+
+1. Set `TrackPublicApi` and `RequireDocumentation` to `true` in the project. The build then checks the API and its
+   documentation as it would for a package.
+2. Add both files with the single line `#nullable enable`, then record the API as above.
+
+Everything stays in `PublicAPI.Unshipped.txt`. A release leaves that list alone until `IsPackable` is `true`. Remove
+both properties when you publish the library.
+
+## Check spelling and lint
+
+The .NET build checks C#, including its formatting, and compiles F#. Separate tools check the spelling of
+documentation, scripts and workflows and the formatting of F#, and lint Markdown, Python, R, YAML and PowerShell.
+Install [Node.js](https://nodejs.org/) 22.18 or later, [pnpm](https://pnpm.io/), [uv](https://docs.astral.sh/uv/) and
+PowerShell 7.4 or later, then run:
+
+```shell
+pnpm install
+pnpm lint
+```
+
+`pnpm lint` runs every check. To run one, name it:
+
+| Command | Tool | Settings |
+| --- | --- | --- |
+| `pnpm lint:spelling` | [CSpell](https://cspell.org/) | `cspell.config.yaml` |
+| `pnpm lint:markdown` | [markdownlint](https://github.com/DavidAnson/markdownlint-cli2) | `.markdownlint-cli2.yaml` |
+| `pnpm lint:fsharp` | [Fantomas](https://fsprojects.github.io/fantomas/), pinned in `dotnet-tools.json` | `.editorconfig` and `.fantomasignore` |
+| `pnpm lint:python` | [Ruff](https://docs.astral.sh/ruff/) | `pyproject.toml` |
+| `pnpm lint:r` | [Jarl](https://jarl.etiennebacher.com/), which needs no R installation | The defaults |
+| `pnpm lint:yaml` | [yamllint](https://yamllint.readthedocs.io/) | `.yamllint.yaml` |
+| `pnpm lint:powershell` | [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) | `PSScriptAnalyzerSettings.psd1` |
+
+Add `--fix` to the Markdown, Python and R commands to correct what the tool can. To format F#, run
+`dotnet fantomas .` after `pnpm lint:fsharp` or `dotnet tool restore` has installed it. Use US English in
+documentation, comments and names. Put a correct word that the dictionaries lack in the `words` list in
+`cspell.config.yaml`.
+
+## Rules
+
+- **Public inputs only.** Packages come from nuget.org. Actions are public and pinned by commit. The SDK is a
+  public release. Add no private feed, package, workflow, URL or internal identifier.
+- **Warnings are errors.** NuGet vulnerability advisories remain warnings. See
+  [analyzer settings](eng/analyzers.globalconfig) for rule severities. Public library APIs need XML documentation.
+- **The build checks the code style.** [.editorconfig](.editorconfig) sets formatting, file headers and code-style
+  preferences. To apply them to C#, run `dotnet build Axiotypic.slnx` in the default Debug configuration, then
+  `dotnet format Axiotypic.slnx`. Without the source generators that the build makes, `dotnet format` adds methods
+  that throw `NotImplementedException`. To format F#, run `dotnet tool restore`, then `dotnet fantomas .`.
+  `pnpm lint` checks the formatting of F# and everything that is not C# or F#.
+- **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in
+  `dotnet-tools.json`.
+- **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
+  limits on input, tests that can fail and evidence for speed.
+- **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
+  [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). Merge with a squash or a merge
+  commit. Rebase merges are not allowed. No one can bypass this. A change to Markdown alone
+  [does not start the builds](docs/development.md#what-ci-checks).
 
 ## License of your contribution
 
