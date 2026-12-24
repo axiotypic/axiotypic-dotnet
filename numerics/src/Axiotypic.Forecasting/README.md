@@ -57,6 +57,8 @@ is no fault.
 - **The range of the year is not the sum of the monthly ranges.** Adding up the 12 low ends and the 12 high ends gives
   4718 to 5340 here, which is more than three times too wide for this method. Some months come in high and others low,
   and part of that cancels. Ask for `Total()` instead.
+- **Steady growth makes the ranges miss.** Both methods assume that the changes average zero, so neither expects growth.
+  If a series climbs by about the same amount each month, the outcomes come in high, and more so further ahead.
 - **A range rests on an assumption.** `LastValue` assumes that each month's change is a fresh surprise: it does not
   depend on earlier changes, is as likely to be up as down, and is of the usual size. `LastSeason` assumes the same of
   each month's change from a year before.
@@ -151,8 +153,10 @@ Last value     558.7         11.48               100%
 Last season    116.7         2.369                38%
 ```
 
-It ends with a verdict in words. Here the straight line does not beat repeating last year, for single months or for the
-total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give the same answers to a program.
+It ends by comparing the errors in words. Here the straight line does not beat repeating last year, for single months or
+for the total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give the same answers to a program. Each is true
+only if the figure under **Error** is smaller for the method than for both simple forecasts. If you test one of those two
+as the method, it ties with itself, so the answer is false.
 
 - **Error** is how far the forecasts missed on average, in the unit of the series, counting misses up and down alike.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
@@ -162,7 +166,8 @@ total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give the same an
   so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
 
 **Do not read too much into one test.** The 24 starting points share most of their months. Only two of them forecast
-separate years, and the report says so. A small difference between two methods can be chance.
+separate years, and the report says so. A small difference between two methods can be chance, and the better one here
+may not be better next year.
 
 Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have `Overall`,
 `Periods` and `Total`, and each of those lists its `Predictions`.
@@ -173,8 +178,8 @@ Each figure is also a property. `report.Method`, `report.LastValue` and `report.
   becomes last July. [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md)
   leaves empty months out by default. Set `EmptyPeriods` in its options to `Missing` or `Zero`.
 - **Mark a missing month** with NaN, or NA in a type such as `NaInt<int>`. `LastValue` then uses the month before, and
-  `LastSeason` the same month a year earlier. The range is wider. A test does not score a missing outcome, or a total
-  that includes one.
+  `LastSeason` the same month a year earlier: if last June is missing, next June gets the June before it. The range is
+  wider. A test does not score a missing outcome, or a total that includes one, and the report counts both.
 - **Leave out a half-finished month.** It looks like a fall.
 - **Other periods work too.** Use a season of 4 for quarters and 7 for days with a weekly pattern. For yearly data, use
   1, and the two simple forecasts are then the same.

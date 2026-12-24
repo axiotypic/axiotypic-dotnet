@@ -59,15 +59,19 @@ public sealed class BacktestReport
     public BacktestResult LastSeason { get; }
 
     /// <summary>
-    /// Gets whether the method had a smaller mean absolute error than both simple forecasts, over all single periods. A
-    /// tie does not count.
+    /// Gets whether <see cref="BacktestScore.MeanAbsoluteError"/> of <see cref="BacktestResult.Overall"/> is smaller for
+    /// the method than for both simple forecasts. A tie does not count.
     /// </summary>
-    /// <remarks>This compares two numbers. It does not show that the difference is more than chance.</remarks>
+    /// <remarks>
+    /// This only compares the errors of one test. It does not show that the difference is more than chance, or that the
+    /// method will do better next time. If the method is itself one of the two simple forecasts, it ties with itself, so
+    /// this is <see langword="false"/>.
+    /// </remarks>
     public bool BeatsSimpleForecasts => Beats(r => r.Overall);
 
     /// <summary>
-    /// Gets whether the method had a smaller mean absolute error than both simple forecasts for the total. A tie does not
-    /// count, and neither does a test in which no total is known.
+    /// Gets whether <see cref="BacktestScore.MeanAbsoluteError"/> of <see cref="BacktestResult.Total"/> is smaller for
+    /// the method than for both simple forecasts. A tie does not count, and neither does a test in which no total is known.
     /// </summary>
     /// <inheritdoc cref="BeatsSimpleForecasts" path="/remarks"/>
     public bool BeatsSimpleForecastsOnTotal => Beats(r => r.Total);
@@ -103,6 +107,15 @@ public sealed class BacktestReport
                 Share(Method.Periods[i].Coverage),
             ]));
 
+        var unknownPeriods = Method.Overall.Predictions.Count - Method.Overall.Count;
+        if (unknownPeriods > 0)
+        {
+            text.Append(provider, $"Not scored, because an outcome is missing: {unknownPeriods} of ")
+                .Append(provider, $"{Method.Overall.Predictions.Count} single periods and ")
+                .Append(provider, $"{Method.Total.Predictions.Count - Method.Total.Count} of {Origins} totals.\n");
+        }
+
+        text.Append("Comparing the errors in the first two tables:\n");
         text.Append(Verdict("single periods", r => r.Overall)).Append('\n');
         text.Append(Verdict("the total", r => r.Total)).Append('\n');
         if (Method.Overall.ScaledCount < Method.Overall.Count)
@@ -116,7 +129,7 @@ public sealed class BacktestReport
         text.Append(
             provider,
             $"At most {SeparateOrigins} of the starting points forecast{(SeparateOrigins == 1 ? "s" : "")} separate periods. ")
-            .Append("With so few, chance alone can decide a small difference.\n");
+            .Append("Chance can decide a small difference, so this does not show which method will do better next time.\n");
 
         return text.ToString();
 
@@ -168,7 +181,7 @@ public sealed class BacktestReport
         ];
 
         return parts.Length == 0
-            ? $"For {subject}, {Method.Name} had a smaller error than both simple forecasts."
+            ? $"For {subject}, {Method.Name} had a smaller error than both simple forecasts in this test."
             : $"For {subject}, {Method.Name} {string.Join(" and ", parts)}.";
 
         string Names(Func<double, bool> include) => string.Join(

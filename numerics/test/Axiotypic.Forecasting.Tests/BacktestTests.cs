@@ -81,7 +81,7 @@ public sealed class BacktestTests
         Assert.True(report.BeatsSimpleForecasts);
         Assert.True(report.BeatsSimpleForecastsOnTotal);
         Assert.Contains(
-            "For the total, Straight line had a smaller error than both simple forecasts.",
+            "For the total, Straight line had a smaller error than both simple forecasts in this test.",
             report.ToString(CultureInfo.InvariantCulture),
             StringComparison.Ordinal);
     }
@@ -156,6 +156,10 @@ public sealed class BacktestTests
         // The variance of a step is 6 / 3 = 2 at the first starting point and 10 / 4 = 2.5 at the second, so the ranges
         // one ahead reach 3.33 and 3.37. Both hold an error of 2, and the missing outcome does not count as a miss.
         Assert.Equal(1.0, report.LastValue.Periods[0].Coverage);
+        Assert.Contains(
+            "Not scored, because an outcome is missing: 2 of 6 single periods and 2 of 3 totals.",
+            report.ToString(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
     }
 
     [Fact]

@@ -150,9 +150,10 @@ public sealed class BacktestWorkedExampleTests
             1                            5           5            2                           -
             2                        7.667       6.333        6.333                           -
 
+            Comparing the errors in the first two tables:
             For single periods, Budget did not beat Last value or Last season.
             For the total, Budget did not beat Last value or Last season.
-            At most 2 of the starting points forecast separate periods. With so few, chance alone can decide a small difference.
+            At most 2 of the starting points forecast separate periods. Chance can decide a small difference, so this does not show which method will do better next time.
 
             """;
 
