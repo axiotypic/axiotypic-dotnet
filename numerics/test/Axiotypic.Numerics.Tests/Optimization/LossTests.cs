@@ -163,6 +163,11 @@ public sealed class LossTests
         Assert.Equal([1, 2, 3, 4], output);
     }
 
+    private static void AssertGradientIsRejected(Action evaluate)
+    {
+        Assert.Equal("gradient", Assert.Throws<NumericsArgumentException>(evaluate).ParamName);
+    }
+
     [Fact]
     public void InvalidLayoutsAndOverlapsAreRejectedBeforeWriting()
     {
@@ -171,15 +176,15 @@ public sealed class LossTests
             Losses.HalfSquaredError<double>(buffer.AsSpan(0, 4), [1, 2, 3, 4], buffer.AsSpan(1)));
         Assert.Throws<ArgumentException>(() =>
             Losses.BinaryCrossEntropyFromLogits<double>(buffer, [1, 1, 1, 1, 0], buffer.AsSpan(1)));
-        Assert.Throws<NumericsArgumentException>(() => Losses.CrossEntropyFromLogits(
+        AssertGradientIsRejected(() => Losses.CrossEntropyFromLogits(
             new ReadOnlyTensorSpan<double>(buffer, [2, 2]), [0, 1], new TensorSpan<double>(buffer.AsSpan(1), [2, 2])));
-        Assert.Throws<NumericsArgumentException>(() => Losses.CrossEntropyFromLogits(
+        AssertGradientIsRejected(() => Losses.CrossEntropyFromLogits(
             new ReadOnlyTensorSpan<double>(buffer, [2, 2]), [0, 1], new TensorSpan<double>(buffer, [2, 2], [1, 2])));
-        Assert.Throws<NumericsArgumentException>(() => Losses.CrossEntropyFromLogits(
+        AssertGradientIsRejected(() => Losses.CrossEntropyFromLogits(
             new ReadOnlyTensorSpan<double>(buffer, [2, 2]), [0, 1], new TensorSpan<double>(buffer, [2, 2], [0, 1])));
         Assert.Throws<NumericsArgumentException>(() => Losses.CrossEntropyFromLogits(
             new ReadOnlyTensorSpan<double>(buffer, [4]), [0, 1], new TensorSpan<double>(buffer, [2, 2])));
-        Assert.Throws<NumericsArgumentException>(() => Losses.CrossEntropyFromLogits(
+        AssertGradientIsRejected(() => Losses.CrossEntropyFromLogits(
             new ReadOnlyTensorSpan<double>(buffer, [2, 2]), [0, 1], new TensorSpan<double>(buffer, [1, 4])));
         Assert.Equal([1, 2, 3, 4, 5], buffer);
     }
@@ -189,9 +194,9 @@ public sealed class LossTests
     public void LabelsCannotShareGradientStorage()
     {
         int[] labels = [0, 1, 0, 1];
-        Assert.Throws<NumericsArgumentException>(() =>
+        AssertGradientIsRejected(() =>
             Losses.BinaryCrossEntropyFromLogits<float>([0, 1, 2, 3], labels, AsFloats(labels)));
-        Assert.Throws<NumericsArgumentException>(() => Losses.CrossEntropyFromLogits(
+        AssertGradientIsRejected(() => Losses.CrossEntropyFromLogits(
             new ReadOnlyTensorSpan<float>([1, 2, 3, 4], [2, 2]), labels.AsSpan(0, 2),
             new TensorSpan<float>(AsFloats(labels), [2, 2])));
         Assert.Equal([0, 1, 0, 1], labels);

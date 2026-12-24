@@ -4,7 +4,9 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Collections.Immutable
+open Axiotypic.Drawing
 open Axiotypic.Plot
+open Axiotypic.Typography
 
 /// Makes and changes figures. A figure never changes, so each function returns another one.
 [<RequireQualifiedAccess>]
@@ -24,3 +26,8 @@ module Figure =
 
     /// Checks the figure as prepare does. The error holds every problem found.
     val tryPrepare: figure: Figure -> Result<PreparedFigure, ImmutableArray<PlotDiagnostic>>
+
+    /// Chooses the ticks and margins for a page and draws the figure on it, as the Layout method does. The error lists each
+    /// title that does not fit and each axis that is too short.
+    val tryLayout:
+        size: SizeD -> style: TextStyle -> figure: PreparedFigure -> Result<PlotLayout, ImmutableArray<PlotDiagnostic>>
