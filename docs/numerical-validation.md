@@ -14,7 +14,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data | Published posteriors |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six NIST posteriors](#what-the-nist-posterior-check-does) | Published posteriors |
 
 The [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) lists every
 Python generator. The largest gaps are in the models, so the work starts there.
@@ -190,6 +190,25 @@ Confirm the certified quantities on each dataset's own page. We checked one page
 groups.
 
 **Done when** `least_squares.py` or a sibling script writes the certified values, and all 26 datasets have a test.
+
+#### What the NIST posterior check does
+
+[NistMcmcTests](../bayesian/test/Axiotypic.Bayesian.Tests/NistMcmcTests.cs) fits the six MCMC datasets in every test
+run. Each has 11 values with 9 to 14 constant leading digits.
+
+- **Comparisons.** NIST certifies ten results for each dataset, which makes 60 comparisons.
+- **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
+  explains how the digits to require follow from the rounding of the data and from Monte Carlo error. The mean of `mu` may
+  differ by 0.0015 for the first four datasets and by 0.0033 for the last. The posterior standard deviation is 0.034.
+- **What limits the digits.** Monte Carlo error decides the threshold for the first five datasets. In the last one,
+  rounding adds as much again for the mean of `mu`, and half as much for the mean of `sigma`. The results for `sigma`
+  must have one or two correct digits. To require more, the test would need more draws.
+- **Chains.** Each fit has four chains of 20,000 draws after a warm-up of 1,000, and starts at the sample mean and
+  standard deviation. The seeds are the same in every run.
+- **Mixing.** A fit must have no divergences and no trajectory that reaches the depth limit. Each result needs an R-hat
+  of at most 1.01 and at least 10,000 effective draws.
+- **Power.** A second fit of the first dataset uses a flat prior on `sigma` and must fail. Without the correction of the
+  [mean](#the-mean-loses-digits-at-large-offsets), the last three datasets fail.
 
 ### 4. Reproducible R and ArviZ fixtures
 

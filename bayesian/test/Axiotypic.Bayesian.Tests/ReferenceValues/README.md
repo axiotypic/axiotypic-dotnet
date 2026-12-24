@@ -74,6 +74,42 @@ these symbols:
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 
+## NIST posteriors
+
+`nist_mcmc.py` writes `nist_mcmc.json`, which [`NistMcmcTests`](../NistMcmcTests.cs) reads. It downloads the six
+[MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
+[`mcmc01.dat`](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01.dat). The JSON records the address of each file and the
+day it was read, because the files have no version number. The files and the pages that describe them state no terms of
+use. To write the values again, run this from the directory of the script:
+
+```shell
+uv run --locked nist_mcmc.py
+```
+
+To read local copies, add `--nist-directory PATH`.
+
+Each dataset has 11 values from a normal distribution with unknown mean `mu` and standard deviation `sigma`. The prior
+density is `1 / sigma`. NIST certifies the mean, the standard deviation and the 2.5%, 50% and 97.5% quantiles of the
+posterior of each parameter. The script calculates all ten from the
+[formulas of NIST](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01_cmd.html) at 60 digits, and stops if a certified
+value differs.
+
+### Digits to require
+
+The script sets the number of correct digits that a test requires. It uses the data and the exact posterior, and never
+our results. It adds three errors:
+
+- **`dataError`** is the distance from the certified value to the exact result for the data in `double`. It includes the
+  rounding of the certified value.
+- **`arithmeticError`** allows for draws of `mu` that are doubles. For the mean and the quantiles of `mu`, it is half the
+  distance between two doubles of that size. Rounding also adds the variance of a uniform error to `mu`, and to each
+  deviation from it. The other results allow for that.
+- **`monteCarloError`** is 4.31 standard errors of an estimate from 10,000 independent draws. A correct sampler has a
+  nominal chance of 0.001 to exceed it in any of the 60 comparisons. Each comparison gets an equal share, in two tails.
+
+The test must have at least 10,000 effective draws for each result, so the last error does not depend on how well the
+chains mixed. The digits have two decimals, because whole digits would allow up to ten times the error.
+
 ## Chain diagnostics from R
 
 `chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and

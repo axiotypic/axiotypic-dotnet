@@ -73,6 +73,7 @@ words:
   - baydin
   - bdiag
   - betabinom
+  - betainc
   - betancourt
   - bfgs
   - bidi
@@ -151,6 +152,7 @@ words:
   - fftfreq
   - fftshift
   - filip
+  - findroot
   - finfo
   - fixef
   - fontconfig
@@ -159,6 +161,7 @@ words:
   - ftol
   - funcs
   - fval
+  - gammainc
   - Garbow
   - gdef
   - gelman
