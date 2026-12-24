@@ -149,6 +149,13 @@ def test_a_dimension_cannot_replace_a_sample_dimension(path, name, sample):
     assert posterior[f"{sample}_2"].values.tolist() == file.content["dimensions"][1]["elementNames"]
 
 
+def test_training_rows_can_have_element_names(path):
+    file = SavedFile("prior")
+    file.content["dimensions"][1]["trainingRows"] = True
+    posterior = read_draws(file.write(path))["prior"]
+    assert posterior["site"].values.tolist() == file.content["dimensions"][1]["elementNames"]
+
+
 def test_a_name_that_a_tree_cannot_hold_is_replaced_with_a_warning(path):
     file = SavedFile("dimensions")
     parameters = file.content["parameters"]
@@ -619,6 +626,9 @@ def remove_energy(content):
         ("prior", set_field("variables", 0, "parameter", value=1), "InvalidValue"),
         ("prior", set_field("dimensions", 1, "length", value=3), "DimensionMismatch"),
         ("prior", set_field("dimensions", 1, "elementNames", value=["a", "a"]), "RepeatedKey"),
+        ("prior", set_field("dimensions", 1, "trainingRows", value=False), "InvalidValue"),
+        ("hierarchical", set_field("dimensions", 2, "trainingRows", value=True), "InvalidValue"),
+        ("hierarchical", set_field("dimensions", 2, "elementNames", value=["a", "b", "c", "d"]), "InvalidValue"),
         ("prior", set_field("dimensions", 1, "name", value=" "), "InvalidText"),
         ("prior", set_field("chains", value=2), "InvalidValue"),
         ("prior", set_field("variables", 3, "name", value="rate"), "RepeatedKey"),
