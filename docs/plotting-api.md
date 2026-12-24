@@ -385,8 +385,9 @@ A `PlotDiagnostic` has a code, a message and, where they apply, the panel, layer
 row. Callers test the code and never the message. When Typography declines a label, `Label` holds the
 label and `Text` holds Typography's own diagnostic, with the range and the script.
 
-A style can ask for replacement glyphs, and then the layout succeeds. `PlotLayout.Diagnostics` lists the
-replaced labels in the same form, whichever call made the layout.
+A style can ask for replacement glyphs, and then text that Typography cannot set does not stop the
+layout. A line break, a problem with the style or the font, and a limit still do. `PlotLayout.Diagnostics`
+lists the labels with such text in the same form, whichever call made the layout.
 
 ```csharp
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
