@@ -179,6 +179,7 @@ words:
   - iend
   - ifft
   - ifftshift
+  - ILGPU
   - indelvi
   - inspectable
   - interp
