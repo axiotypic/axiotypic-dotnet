@@ -74,6 +74,40 @@ internal sealed class SvgPlan
     /// <summary>Gets the pictures that are placed more than once.</summary>
     internal List<Picture> Shared { get; } = [];
 
+    /// <summary>Lists the texts of a picture and the pictures inside it, in paint order.</summary>
+    /// <remarks>A picture that is placed more than once counts only the first time.</remarks>
+    internal static List<string> TextsOf(Picture root)
+    {
+        var texts = new List<string>();
+        var seen = new HashSet<Picture> { root };
+        var open = new Stack<(Picture Picture, int Next)>();
+        open.Push((root, 0));
+        while (open.TryPop(out var place))
+        {
+            var (picture, next) = place;
+            if (next == picture.Commands.Length)
+            {
+                continue;
+            }
+
+            open.Push((picture, next + 1));
+            if (picture.Commands[next] is PictureCommand.Nested nested)
+            {
+                if (nested.Text is not null)
+                {
+                    texts.Add(nested.Text);
+                }
+
+                if (seen.Add(nested.Picture))
+                {
+                    open.Push((nested.Picture, 0));
+                }
+            }
+        }
+
+        return texts;
+    }
+
     /// <summary>Gets the most that a picture is enlarged on the page. It can be too high, but never too low.</summary>
     internal double ScaleOf(Picture picture)
     {

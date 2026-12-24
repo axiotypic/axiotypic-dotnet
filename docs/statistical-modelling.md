@@ -12,7 +12,7 @@ Regression are packages. Bayesian and its F# companion have no package yet.
 - The [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the `bayes`
   computation expression over the same graph.
 
-Priors by term and saved draws are still proposals. The
+Priors by term are still a proposal. The
 [plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the remaining work. All data are synthetic.
 The starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md).
 Run the two analysis examples separately with the common setup and the indicated namespaces in scope.
@@ -388,7 +388,7 @@ Add the companion when an application wants the
 | Public surface | Where it belongs |
 | --- | --- |
 | `DesignSchema`, `RegressionSpec`, terms, contrasts and `GroupIndex<T>` | `Axiotypic.Modeling` |
-| `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and the proposed saved draws | `Axiotypic.Bayesian` |
+| `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and saved draws | `Axiotypic.Bayesian` |
 | `Step<'T>`, `bayes`, `build` and functions that compose graph operations | `Axiotypic.Bayesian.FSharp` |
 
 The companion uses public graph methods and references Modeling directly for the schema and specification
@@ -749,6 +749,9 @@ with varying blocks. Pass that to the
 Expose the schema, coefficient estimates and covariance, rank, residual degrees of freedom,
 deviance and log likelihood where defined. Preserve declared column order even when a factorization pivots.
 Report aliasing or separation before supplying tests that rely on finite, identifiable estimates.
+An aliased design needs an explicit call to
+[`FitEstimable`](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design), which
+refuses each contrast that the data cannot estimate.
 
 `spec.Without(term)` creates a reduced specification by projecting the encoded columns. Preserve observations,
 their order, offsets, family, link and learned transforms. Keep a map back to the full columns. Check nesting

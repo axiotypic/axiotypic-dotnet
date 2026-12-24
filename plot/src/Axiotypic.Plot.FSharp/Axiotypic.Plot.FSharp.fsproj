@@ -9,6 +9,8 @@
   <ItemGroup>
     <Compile Include="Column.fsi" />
     <Compile Include="Column.fs" />
+    <Compile Include="Source.fsi" />
+    <Compile Include="Source.fs" />
     <Compile Include="Mark.fsi" />
     <Compile Include="Mark.fs" />
     <Compile Include="Axis.fsi" />
@@ -17,6 +19,8 @@
     <Compile Include="Panel.fs" />
     <Compile Include="Plot.fsi" />
     <Compile Include="Plot.fs" />
+    <Compile Include="MeasuredPlot.fsi" />
+    <Compile Include="MeasuredPlot.fs" />
     <Compile Include="Figure.fsi" />
     <Compile Include="Figure.fs" />
     <None Include="README.md" />

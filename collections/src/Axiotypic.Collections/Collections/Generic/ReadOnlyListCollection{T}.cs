@@ -86,7 +86,7 @@ public class ReadOnlyListCollection<T>
     /// <inheritdoc/>
     public int Count => _items.Count;
 
-#pragma warning disable CA1033 // Interface methods should be callable by child types
+#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
     bool IList.IsFixedSize => true;
 
@@ -98,7 +98,7 @@ public class ReadOnlyListCollection<T>
 
     bool ICollection<T>.IsReadOnly => true;
 
-#pragma warning restore CA1033 // Interface methods should be callable by child types
+#pragma warning restore CA1033
 
     object? IList.this[int index]
     {

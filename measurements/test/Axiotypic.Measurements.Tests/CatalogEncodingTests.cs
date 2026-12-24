@@ -26,6 +26,25 @@ public class CatalogEncodingTests
         Assert.IsType<InvalidOperationException>(ex.InnerException);
     }
 
+    [Theory]
+    [InlineData("other name", "other name")]
+    [InlineData("\\u001B[31mred", "?")]
+    [InlineData("a\\nERROR", "?")]
+    [InlineData("\\u202Eright to left", "?")]
+    public void AnUnknownNameCannotAddControlCharactersToAPath(string name, string shown)
+    {
+        AssertPath(name, shown);
+    }
+
+    [Theory]
+    [InlineData(64, true)]
+    [InlineData(65, false)]
+    public void ALongUnknownNameIsLeftOutOfAPath(int length, bool isShown)
+    {
+        var name = new string('a', length);
+        AssertPath(name, isShown ? name : "?");
+    }
+
     [Fact]
     public void RawInvalidUtf8InANameIsAJsonError()
     {
@@ -91,5 +110,11 @@ public class CatalogEncodingTests
         using var stream = new MemoryStream();
         CatalogJson.Write(stream, catalog);
         return stream.ToArray();
+    }
+
+    private static void AssertPath(string name, string shown)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes($$"""{"format":1,"definitions":[],"{{name}}":0}"""));
+        Assert.Equal("$." + shown, Assert.Throws<JsonException>(() => CatalogJson.Read(stream, Limits)).Path);
     }
 }

@@ -98,6 +98,38 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.Equal(expected, diagnostic.Location.SourceTree!.GetText(Token).ToString(diagnostic.Location.SourceSpan));
     }
 
+    [Fact]
+    public void Reports_an_invalid_case_of_a_union_that_cannot_be_reopened()
+    {
+        var (_, generator) = Compile(
+            "using Axiotypic.Outcomes; public union Choice(string, NotFoundOutcome) : IOutcomeUnion;");
+
+        Assert.Equal(["AXOG0001", "AXOG0002"], generator.Diagnostics.Select(diagnostic => diagnostic.Id).Order());
+        Assert.Empty(generator.GeneratedTrees);
+    }
+
+    [Fact]
+    public void Leaves_a_case_of_unknown_type_to_the_compiler()
+    {
+        var (output, generator) = Compile(
+            "using Axiotypic.Outcomes; public partial union Choice(NotFoundOutcome, Unknown) : IOutcomeUnion;");
+
+        Assert.Empty(generator.Diagnostics);
+        Assert.Contains(output.GetDiagnostics(Token), d => d.Id == "CS0246");
+    }
+
+    [Fact]
+    public void Adds_nothing_to_a_union_with_a_method_named_AsOutcome()
+    {
+        var (output, generator) = Compile("""
+            using Axiotypic.Outcomes;
+            public partial union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome() => (Outcome)Value!; }
+            """);
+
+        Assert.Empty(generator.GeneratedTrees);
+        Assert.Equal("CS0535", Assert.Single(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error).Id);
+    }
+
     [Theory]
     [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
     [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
@@ -171,13 +203,21 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    [Fact]
-    public void Duplicate_case_lists_do_not_break_other_unions()
+    // The compiler rejects each pair of declarations, which can occur while the code is being edited.
+    [Theory]
+    [InlineData("""
+        public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
+        public partial union Choice(AccessDeniedOutcome);
+        """)]
+    [InlineData("""
+        public partial class Outer { public partial union Choice(NotFoundOutcome) : IOutcomeUnion; }
+        public partial struct Outer { public partial union Choice(NotFoundOutcome) : IOutcomeUnion; }
+        """)]
+    public void Conflicting_declarations_do_not_break_other_unions(string declarations)
     {
-        var (output, generator) = Compile("""
+        var (output, generator) = Compile($"""
             using Axiotypic.Outcomes;
-            public partial union Choice(NotFoundOutcome) : IOutcomeUnion;
-            public partial union Choice(AccessDeniedOutcome);
+            {declarations}
             public partial union Valid(NotFoundOutcome) : IOutcomeUnion;
             """);
 
@@ -202,10 +242,16 @@ public sealed class OutcomeUnionGeneratorTests
                 }
                 public partial union Other(int, string);
             }
-            namespace B { public partial union Global(AccessDeniedOutcome) : IOutcomeUnion; }
+            namespace B {
+                public partial union Global(AccessDeniedOutcome) : IOutcomeUnion;
+                // Roslyn ignores case when it compares the names of generated files.
+                public partial union GLOBAL(AccessDeniedOutcome) : IOutcomeUnion;
+                public partial union ContractFirst : IOutcomeUnion;
+                public partial union ContractFirst(ConflictOutcome);
+            }
             """);
         Assert.Empty(generator.Diagnostics);
-        Assert.Equal(3, generator.GeneratedTrees.Length);
+        Assert.Equal(5, generator.GeneratedTrees.Length);
         Assert.All(generator.GeneratedTrees, tree => Assert.DoesNotContain('\r', tree.GetText(Token).ToString()));
         Assert.Empty(output.GetDiagnostics(Token).Where(d => d.Severity == DiagnosticSeverity.Error));
     }
@@ -326,7 +372,55 @@ public sealed class OutcomeUnionGeneratorTests
                 public sealed record Done : SuccessfulOutcome;
                 public partial union Choice(Done) : IOutcomeUnion;
             }
-            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "Other.IOutcomeUnion" });
+            """, new Dictionary<string, string>
+        {
+            ["build_property.OutcomeUnionContract"] = "Other.IOutcomeUnion",
+            // MSBuild passes a property that the project does not set as an empty value.
+            ["build_property.OutcomeUnionSuccessBase"] = "",
+            ["build_property.OutcomeUnionFailureBase"] = "",
+        });
+
+        Assert.Empty(generator.Diagnostics);
+        _ = Assert.Single(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Targets_a_global_contract_with_a_nested_base_and_a_generic_base()
+    {
+        var (_, generator) = Compile("""
+            public abstract record Outcome;
+            public static class Bases { public abstract record Completed : Outcome; }
+            public abstract record Failed<T> : Outcome;
+            public interface IContract { Outcome AsOutcome { get; } }
+            public sealed record Done : Bases.Completed;
+            public sealed record Missing : Failed<int>;
+            public partial union Choice(Done, Missing, string) : IContract;
+            """, new Dictionary<string, string>
+        {
+            ["build_property.OutcomeUnionContract"] = " IContract ",
+            ["build_property.OutcomeUnionSuccessBase"] = "Bases+Completed",
+            ["build_property.OutcomeUnionFailureBase"] = "Failed`1",
+        });
+
+        _ = Assert.Single(generator.GeneratedTrees);
+        Assert.Equal("Case 'string' in 'Choice' must be a concrete sealed record inheriting Completed or Failed",
+            Assert.Single(generator.Diagnostics).GetMessage(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Replaces_the_default_AsOutcome_of_a_contract()
+    {
+        var (output, generator) = Compile("""
+            namespace Other
+            {
+                public abstract record Outcome;
+                public abstract record SuccessfulOutcome : Outcome;
+                public sealed record Done : SuccessfulOutcome;
+                public interface IContract { Outcome AsOutcome => throw null!; }
+                public partial union Choice(Done) : IContract;
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "Other.IContract" });
 
         Assert.Empty(generator.Diagnostics);
         _ = Assert.Single(generator.GeneratedTrees);

@@ -24,7 +24,10 @@ public interface IOutcomeUnion
 /// <summary>The identity and immutable notification snapshot of one operation outcome.</summary>
 public abstract record Outcome : IHasNotifications
 {
-    /// <summary>Gets the identifier of this result. Set it to keep the identifier of the result an outcome was made from.</summary>
+    /// <summary>
+    /// Gets the identifier of this result. A new outcome gets a new one, and a copy made with <c>with</c> keeps it. If
+    /// you turn one outcome into another case for the same result, set it to the identifier of the first.
+    /// </summary>
     public Guid ResultId { get; init; } = Guid.NewGuid();
 
     /// <summary>Indicates whether the operation succeeded.</summary>
@@ -92,7 +95,7 @@ public abstract record SuccessfulOutcome : Outcome
     public sealed override bool IsSuccess => true;
 }
 
-/// <summary>Base for expected failures, including denials that disclose no diagnostics.</summary>
+/// <summary>Base for expected failures.</summary>
 public abstract record UnsuccessfulOutcome : Outcome
 {
     /// <inheritdoc />

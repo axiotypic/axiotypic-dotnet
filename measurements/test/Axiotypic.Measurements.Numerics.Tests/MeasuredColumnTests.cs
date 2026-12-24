@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Reflection;
 using Axiotypic.Numerics;
 using Axiotypic.Values.Units;
 
@@ -58,6 +59,29 @@ public class MeasuredColumnTests
         Assert.Empty(column.Series.ValueLabels);
         Assert.Equal("Same", column.Definition.DescribeDomain().Categories[1].Label);
         Assert.Throws<InvalidOperationException>(() => column.TryQuantile(0.5, out _));
+    }
+
+    [Theory]
+    [InlineData(MeasurementScale.Nominal)]
+    [InlineData(MeasurementScale.Ordinal)]
+    public void AnAuthorCannotChooseCodesThatShareAHashInTheSeries(MeasurementScale scale)
+    {
+        const int Count = 2_000;
+        ulong[] codes = [.. Enumerable.Range(1, Count).Select(i => ((ulong)i << 32) | (uint)i)];
+        Assert.Single(codes.Select(code => code.GetHashCode()).Distinct());
+
+        var definition = Variable.Categorical(Id, scale,
+            [.. codes.Select((code, i) => new Category<ulong>($"k{i}", code, $"L{i}"))]);
+        var column = MeasuredColumn.Bind(definition, codes, "codes");
+        var categories = Assert.IsType<ReadOnlyCategorySet<ulong>>(column.Series.Categories);
+        const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        object comparers = categories.GetType().GetProperty("Comparers", Internal)!.GetValue(categories)!;
+        var equality = (IEqualityComparer<ulong>)comparers.GetType().GetProperty("Equality", Internal)!.GetValue(comparers)!;
+        Assert.InRange(codes.Select(equality.GetHashCode).Distinct().Count(), Count - 5, Count);
+
+        Assert.Equal(scale == MeasurementScale.Ordinal, categories.IsOrdered);
+        Assert.Equal(codes, categories);
+        Assert.Equal(Enumerable.Repeat(1, Count), column.CategoryCounts());
     }
 
     [Fact]

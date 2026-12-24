@@ -69,6 +69,12 @@ public sealed partial class CompiledModel
             throw Mismatch($"'{name}' has another dimension in the file.");
         }
 
+        // No file holds a basis, so these draws came from a model without the curve, or lost its interval.
+        if (dimension?.Basis is not null && saved?.Basis is null)
+        {
+            throw Mismatch($"'{name}' belongs to an approximate curve in the model, and the file has no interval for it.");
+        }
+
         if (!SameGroups(dimension?.Groups, saved?.Groups))
         {
             throw Mismatch($"The groups of '{name}' have other keys, or another order, in the file.");

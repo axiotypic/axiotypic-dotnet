@@ -60,19 +60,12 @@ public sealed class CorrelationPriorTests
         var joint = model.Compile();
         double[] q = [Math.Log(4), -Math.Log(9), Math.Log(4)];
         var gradient = new double[3];
+
+        // docs/lkj-reference.fsx calculates this value.
         var priorDensity = prior.Evaluate(q, gradient);
         Assert.Equal(-7.257344960464805, priorDensity, 12);
         Assert.Equal(0.6 - 0.8 - 0.192 + 0.48, joint.Evaluate(q, gradient) - priorDensity, 12);
-        for (var i = 0; i < q.Length; i++)
-        {
-            var saved = q[i];
-            q[i] = saved + 1e-5;
-            var above = joint.Evaluate(q, new double[3]);
-            q[i] = saved - 1e-5;
-            var below = joint.Evaluate(q, new double[3]);
-            q[i] = saved;
-            Assert.InRange(Math.Abs(gradient[i] - ((above - below) / 2e-5)), 0, 1e-8);
-        }
+        GraphTests.CheckGradient(joint, q, 1e-8);
     }
 
     [Fact]
@@ -84,9 +77,13 @@ public sealed class CorrelationPriorTests
             model.CorrelationMatrix("omega", 2, CorrelationPrior.Lkj(shape));
             var density = model.Compile();
             var gradient = new double[1];
+            var peak = density.Evaluate([0], gradient);
             foreach (var t in new[] { -1000d, 0, 1000 })
             {
-                Assert.True(double.IsFinite(density.Evaluate([t], gradient)));
+                // The density is that of tanh(t / 2), so it falls as cosh(t / 2) to the power of -2 * shape. At 1,000,
+                // the logarithm of the hyperbolic cosine is t / 2 - log(2) to the last bit.
+                var drop = t == 0 ? 0 : 2 * shape * (500 - Math.Log(2));
+                Assert.InRange(Math.Abs(peak - density.Evaluate([t], gradient) - drop), 0, 1e-12 * (1 + drop));
                 Assert.Equal(-shape * Math.Tanh(0.5 * t), gradient[0]);
             }
         }

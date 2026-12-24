@@ -10,6 +10,10 @@ namespace Axiotypic.Measurements.Numerics;
 public static class MeasuredColumn
 {
     /// <summary>Binds a complete array without sharing its storage.</summary>
+    /// <exception cref="ArgumentException">The name is blank.</exception>
+    /// <exception cref="ProjectionException">A value is outside the domain or is NaN.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, T[] values, string name)
         where T : notnull, IEquatable<T>
     {
@@ -18,6 +22,10 @@ public static class MeasuredColumn
     }
 
     /// <summary>Binds a complete span, preserving the declared categories, including unused levels.</summary>
+    /// <exception cref="ArgumentException">The name is blank.</exception>
+    /// <exception cref="ProjectionException">A value is outside the domain or is NaN.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static MeasuredColumn<T> Bind<T>(VariableDefinition<T> definition, ReadOnlySpan<T> values, string name)
         where T : notnull, IEquatable<T>
     {
@@ -32,12 +40,24 @@ public static class MeasuredColumn
     }
 
     /// <summary>Projects aligned buffers. Values at false positions are never read.</summary>
+    /// <exception cref="ArgumentException">The name is blank or the arrays differ in length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static ColumnProjection<T> Project<T>(VariableDefinition<T> definition, T[] values, bool[] present,
         string name, MissingPolicy policy) where T : notnull, IEquatable<T> =>
         Project(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
     /// <remarks>An optional selection is applied before the missing policy. Apply the same selection to aligned sources.</remarks>
+    /// <exception cref="ArgumentException">The name is blank or the selection has another length than the source.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
+    /// code is NaN.</exception>
     public static ColumnProjection<T> Project<T>(IMeasuredValues<T> source, string name, MissingPolicy policy,
         bool[]? selection = null) where T : notnull, IEquatable<T>
     {
@@ -49,12 +69,22 @@ public static class MeasuredColumn
     }
 
     /// <summary>Explicitly converts a numeric decimal column to approximate double values after validation.</summary>
+    /// <exception cref="ArgumentException">The name is blank or the arrays differ in length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(VariableDefinition<decimal> definition, decimal[] values,
         bool[] present, string name, MissingPolicy policy) =>
         ProjectDouble(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
     /// <remarks>The storage unit is unchanged. Rounding can collapse distinct decimals, so category codes are excluded.</remarks>
+    /// <exception cref="ArgumentException">The name is blank or the selection has another length than the source.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
+    /// <exception cref="ProjectionException">A selected value is outside the domain or is NaN, or the policy cannot accept
+    /// a missing row.</exception>
+    /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(IMeasuredValues<decimal> source, string name,
         MissingPolicy policy, bool[]? selection = null)
     {
@@ -167,7 +197,7 @@ public static class MeasuredColumn
         }
 
         if (present is not null) Array.Resize(ref present, indices.Count);
-        var rows = new ProjectionRows(indices.AsReadOnly(), excluded.AsReadOnly(), present, policy, missing);
+        var rows = new ProjectionRows(indices, excluded, present, policy, missing);
         return (values.AsMemory(0, indices.Count), rows);
     }
 
@@ -204,10 +234,13 @@ public static class MeasuredColumn
             return new ReadOnlySeries<T>(values, name);
         }
 
-        var codes = new T[domain.Categories.Count];
-        var labels = new ValueLabel<T>[codes.Length];
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < codes.Length; i++)
+        // The codes may come from a file, so Numerics hashes those of a large codebook with random keys.
+        int count = domain.Categories.Count;
+        var equality = new CategoryComparers<T>(SeededEqualityComparer<T>.Instance).GetTableEquality(count);
+        ISet<T> codes = domain.IsOrdered ? new OrderedCategories<T>(count, equality) : new HashSet<T>(count, equality);
+        var valueLabels = new ValueLabel<T>[count];
+        var distinctLabels = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < count; i++)
         {
             var category = domain.Categories[i];
             if (IsNaN(category.Code))
@@ -215,16 +248,13 @@ public static class MeasuredColumn
                 throw new NotSupportedException("NaN cannot represent a category in a measured series.");
             }
 
-            codes[i] = category.Code;
-            labels[i] = new ValueLabel<T>(category.Code, category.Label);
-            seen.Add(category.Label);
+            codes.Add(category.Code);
+            valueLabels[i] = new ValueLabel<T>(category.Code, category.Label);
+            distinctLabels.Add(category.Label);
         }
 
-        var categories = domain.IsOrdered
-            ? ReadOnlyCategorySet.CreateOrdered<T>(codes)
-            : ReadOnlyCategorySet.Create<T>(codes);
         // The Numerics lookup must be reversible. Never drop levels or invent unique display text.
-        var lookup = seen.Count == codes.Length ? ReadOnlyValueLabelCollection.Create<T>(labels.AsSpan()) : null;
-        return new ReadOnlySeries<T>(values, name, categories, lookup);
+        var lookup = distinctLabels.Count == count ? ReadOnlyValueLabelCollection.Create<T>(valueLabels.AsSpan()) : null;
+        return new ReadOnlySeries<T>(values, name, new CategorySet<T>(codes).AsReadOnly(), lookup);
     }
 }

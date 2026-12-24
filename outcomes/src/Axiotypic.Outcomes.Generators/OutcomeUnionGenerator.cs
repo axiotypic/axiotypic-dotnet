@@ -128,8 +128,10 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             cases.Add(new CaseFacts(syntax.GetLocation(), member.ToDisplayString(), bases.ToImmutable()));
         }
 
-        var digest = HintDigest.Compute(DocumentationCommentId.CreateDeclarationId(symbol)!);
+        // While code is being edited, a class and a struct can share a name, and unions inside them a documentation ID.
+        // The declarations also hold the kind of each type, so no two unions share a hint name.
         var (opening, indent) = Open(symbol.ContainingNamespace, scope);
+        var digest = HintDigest.Compute(opening);
         return new UnionFacts(symbol.Name, $"OutcomeUnion.{digest}.g.cs", opening, indent, partialRequired, contracts,
             cases.ToImmutable());
     }
@@ -144,12 +146,20 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             return (null, null, []);
         }
 
-        if (missing is not null && union.PartialRequired is { } partialRequired)
+        var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
+        string? source = null;
+        if (missing is not null)
         {
-            return (null, null, [partialRequired]);
+            if (union.PartialRequired is { } partialRequired)
+            {
+                diagnostics.Add(partialRequired);
+            }
+            else
+            {
+                source = Close(union.Opening, union.Indent, missing);
+            }
         }
 
-        var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         foreach (var member in union.Cases)
         {
             if (!member.Bases.Contains(targets.SuccessBase) && !member.Bases.Contains(targets.FailureBase))
@@ -159,7 +169,6 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             }
         }
 
-        var source = missing is null ? null : Close(union.Opening, union.Indent, missing);
         return (union.HintName, source, diagnostics.ToImmutable());
     }
 
