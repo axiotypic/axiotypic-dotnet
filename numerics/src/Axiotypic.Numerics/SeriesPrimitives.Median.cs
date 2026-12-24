@@ -10,6 +10,7 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the median (middle value) of a non-empty series.
     /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.Median{T}(ReadOnlySpan{T}, MedianMethod)" path="/exception"/>
     public static T Median<T>(
         this IReadOnlySeries<T> series,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
@@ -20,15 +21,11 @@ public static partial class SeriesPrimitives
     }
 
     /// <summary>
-    /// Gets the median (middle value) of a non-empty series, accumulating into
+    /// Gets the median (middle value) of a non-empty series, with a result of type
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <remarks>
-    /// The mean of the middle two is computed in <see cref="double"/> for a <see cref="double"/>, <see cref="float"/>,
-    /// <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="Decimal32"/> result, with or without NA.
-    /// </remarks>
-    /// <exception cref="OverflowException">A middle value is outside the range of <typeparamref name="TResult"/>,
-    /// or a value is missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <inheritdoc cref="SpanPrimitives.Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)" path="/exception"/>
     public static TResult Median<T, TResult>(
         this IReadOnlySeries<T> series,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
