@@ -34,6 +34,29 @@ public class DictionaryEqualityComparerTests
     }
 
     [Fact]
+    public void Calls_accept_dictionaries_of_different_types_without_a_cast()
+    {
+        // This test is about overload resolution, so the variables keep the types that callers have.
+        var framework = new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 };
+        var sorted = new SortedDictionary<string, int>(framework);
+        var mutable = new ValueDictionary<string, int>(framework);
+        var readOnly = new ReadOnlyValueDictionary<string, int>(framework);
+        var readOnlySorted = new ReadOnlySortedValueDictionary<string, int>(framework);
+
+        Assert.True(s_comparer.Equals(framework, sorted));
+        Assert.True(s_comparer.Equals(sorted, mutable));
+        Assert.True(s_comparer.Equals(mutable, readOnly));
+        Assert.True(s_comparer.Equals(readOnly, readOnlySorted));
+        Assert.True(s_comparer.Equals(readOnlySorted, framework));
+
+        var hashCode = s_comparer.GetHashCode(framework);
+        Assert.Equal(hashCode, s_comparer.GetHashCode(sorted));
+        Assert.Equal(hashCode, s_comparer.GetHashCode(mutable));
+        Assert.Equal(hashCode, s_comparer.GetHashCode(readOnly));
+        Assert.Equal(hashCode, s_comparer.GetHashCode(readOnlySorted));
+    }
+
+    [Fact]
     public void Equals_DifferentValues_ReturnsFalse()
     {
         IDictionary<string, int> a = new Dictionary<string, int> { ["a"] = 1 };
