@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+#pragma warning disable IDE0005 // Some of the projects that link this file import the namespace everywhere.
 using System.Globalization;
+#pragma warning restore IDE0005
 using System.Numerics;
 
 namespace Axiotypic.TestNumbers;

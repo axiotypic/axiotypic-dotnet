@@ -31,15 +31,14 @@ public sealed partial class CholeskyFactorization
             throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
         }
 
-        // The rows above the diagonal hold the part of the matrix that remains, and then the columns of L.
         var (n, _) = DenseMatrix.Shape(matrix, square: true);
-        var values = DenseMatrix.Copy(matrix, n, n, allowNonFinite: true);
+        _ = checked(n * n); // A larger matrix does not fit in an array, so do not read it.
         using var scratch = new PooledBuffer<double>(2 * n);
         var original = scratch.Values[..n];
         var residuals = scratch.Values[n..];
         for (var i = 0; i < n; i++)
         {
-            var diagonal = DenseMatrix.Read(values[i * n + i], nameof(matrix));
+            var diagonal = DenseMatrix.Read(matrix[i, i], nameof(matrix));
             if (diagonal <= 0)
             {
                 throw new NumericsArgumentException("The diagonal must be positive.", nameof(matrix));
@@ -48,12 +47,15 @@ public sealed partial class CholeskyFactorization
             original[i] = residuals[i] = diagonal;
         }
 
-        // Each column of an invalid matrix is checked only once it is needed, so that the first fault in the order of
-        // the pivots is reported.
-        var isValid = VectorKernels.AllFinite(values) && IsSymmetric(values, n);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The rows above the diagonal hold the part of the matrix that remains, and then the columns of L. Each column
+        // of an invalid matrix is read only once it is needed, so that the first fault in the order of the pivots is
+        // reported. A single block needs no other column before then.
+        var isValid = TryCopy(matrix, n, out var values) && IsSymmetric(values, n);
         var permutation = DenseMatrix.IdentityPermutation(n);
         // Without vectors the blocks cost more than they save.
-        var width = Vector128.IsHardwareAccelerated ? PivotedBlockWidth : n;
+        var width = isValid && Vector128.IsHardwareAccelerated ? PivotedBlockWidth : n;
         var start = 0;
         var end = Math.Min(n, width + n % MostTileColumns);
         while (true)
@@ -78,7 +80,7 @@ public sealed partial class CholeskyFactorization
 
                 if (!isValid)
                 {
-                    CheckColumn(matrix, permutation.AsSpan(i + 1), permutation[i]);
+                    ReadColumn(matrix, permutation.AsSpan(i + 1), permutation[i], values.AsSpan(i * n + i + 1));
                 }
 
                 FactorColumn(values, n, start, i, residuals);
@@ -160,13 +162,32 @@ public sealed partial class CholeskyFactorization
         }
     }
 
-    private static void CheckColumn<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<int> rows, int column)
+    // Returns false, and an array to read the columns into, if an entry is not finite or its conversion fails.
+    private static bool TryCopy<T>(in ReadOnlyTensorSpan<T> matrix, int n, out double[] values)
         where T : struct, INumberBase<T>
     {
-        foreach (var row in rows)
+        try
         {
-            if (DenseMatrix.Read(matrix[row, column], nameof(matrix)) !=
-                DenseMatrix.Read(matrix[column, row], nameof(matrix)))
+            values = DenseMatrix.Copy(matrix, n, n);
+            return true;
+        }
+#pragma warning disable CA1031 // The caller's number type can throw anything. ReadColumn repeats what matters.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            values = new double[n * n];
+            return false;
+        }
+    }
+
+    // Reads the given rows of a column, and checks them against its mirror image.
+    private static void ReadColumn<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<int> rows, int column,
+        Span<double> entries) where T : struct, INumberBase<T>
+    {
+        for (var i = 0; i < rows.Length; i++)
+        {
+            entries[i] = DenseMatrix.Read(matrix[rows[i], column], nameof(matrix));
+            if (entries[i] != DenseMatrix.Read(matrix[column, rows[i]], nameof(matrix)))
             {
                 throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
             }

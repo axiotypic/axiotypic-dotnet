@@ -82,7 +82,7 @@ same machine.
 | 2,048 | 680,434 ± 9,680 | 243,169 ± 4,080 | 2.80× | 150,263 ± 2,328 | 4.53× |
 
 One block holds every column at orders 16 and 64, so their gain comes from how the matrix
-is read and stored. In a separate test, orders 1 to 3 took up to 30 ns longer than before.
+is read and stored. In a separate test, orders 1 to 4 took up to 35 ns longer than before.
 
 A matrix that fails the pivot test early now takes longer to reject. The current method
 copies and checks the whole matrix before the first pivot, and each block updates all of
@@ -93,11 +93,11 @@ the median of three runs.
 
 | Columns factored before the failure | Earlier (ms) | Current (ms) |
 | ---: | ---: | ---: |
-| 18 | 5.3 | 22.5 |
-| 54 | 11.4 | 23.5 |
-| 125 | 23.4 | 47.9 |
-| 245 | 56.3 | 67.4 |
-| 492 | 172 | 113 |
+| 18 | 4.7 | 15.1 |
+| 54 | 7.2 | 15.9 |
+| 125 | 19.1 | 32.8 |
+| 245 | 48.2 | 50.6 |
+| 492 | 127.8 | 87.2 |
 
 In the same test at order 512, a rejection took at most 0.5 ms longer.
 

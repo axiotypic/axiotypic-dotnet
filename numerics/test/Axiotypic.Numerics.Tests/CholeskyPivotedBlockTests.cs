@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.TestNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -264,6 +265,44 @@ public class CholeskyPivotedBlockTests
         AssertRejected(matrix, Order, TooSmall);
         matrix[80 * (Order + 1)] = 0;
         AssertRejected(matrix, Order, "The diagonal must be positive.");
+    }
+
+    [Fact]
+    public void AFailedConversionIsReportedOnlyWhenAPivotNeedsTheEntry()
+    {
+        // The conversion of this number to double throws for 2, and declines 3. No type in .NET does either.
+        static Exception? Factor(int[] entries) => Record.Exception(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<UnconvertibleNumber>(
+                Array.ConvertAll(entries, value => new UnconvertibleNumber(value)), [3, 3]), 0));
+
+        Assert.IsType<OverflowException>(Factor([1, 0, 0, 0, 1, 2, 0, 2, 1]));
+        Assert.IsType<NotSupportedException>(Factor([1, 0, 0, 0, 1, 3, 0, 3, 1]));
+
+        // The rows are equal, so nothing is left after the first pivot, and the entry that they share is not needed.
+        var error = Assert.IsType<NumericsArgumentException>(Factor([1, 1, 1, 1, 1, 2, 1, 2, 1]));
+        Assert.StartsWith("No remaining diagonal exceeds the relative tolerance at pivot 1.", error.Message,
+            StringComparison.Ordinal);
+
+        // The first column is not symmetric.
+        error = Assert.IsType<NumericsArgumentException>(Factor([1, 0, 1, 0, 1, 2, 0, 2, 1]));
+        Assert.StartsWith(NotSymmetric, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACanceledCallChecksTheDiagonalAndDoesNotCopyTheMatrix()
+    {
+        const int Order = 256;
+        var matrix = CreateIdentity(Order);
+        var canceled = new CancellationToken(canceled: true);
+        CholeskyFactorization Factor() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<double>(matrix, [Order, Order]), 0, canceled).Factor;
+
+        // A copy takes eight bytes for each entry.
+        var bytes = AllocationCounter.Allocated(() => Assert.Throws<OperationCanceledException>(Factor));
+        Assert.InRange(bytes, 0, Order * Order);
+
+        matrix[^1] = 0;
+        Assert.Throws<NumericsArgumentException>(nameof(matrix), Factor);
     }
 
     private static void AssertRejected(double[] matrix, int order, string message)
