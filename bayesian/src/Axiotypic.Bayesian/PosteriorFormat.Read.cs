@@ -72,10 +72,10 @@ internal static partial class PosteriorFormat
             _chains = Whole(_content.Required("chains"), 1);
             _draws = Whole(_content.Required("draws"), 1);
             CheckParts(kind);
-            CheckHistory(kind);
             var import = _content.Optional("import") is { } history ? ReadImport(history, kind) : null;
+            CheckHistory(kind, import);
             var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind, import) : null;
-            var original = update?.OriginalDraws ?? import?.Draws ?? _draws;
+            var original = update?.OriginalDraws ?? import?.SourceDraws(_draws) ?? _draws;
             var seed = _content.Required("seed").Integer<ulong>();
             var sampler = _content.Optional("sampler") is { } settings ? ReadSampler(settings, seed, original) : null;
 
@@ -145,22 +145,23 @@ internal static partial class PosteriorFormat
 
         // The library reads the absence of these parts as a fact about the draws: that they never went through a
         // selection, or that they are independent. A file whose other fields say otherwise would give wrong weights.
-        private void CheckHistory(string kind)
+        private void CheckHistory(string kind, ImportedRun? import)
         {
             if (kind is not (UpdatedKind or ResampledKind))
             {
                 return;
             }
 
-            // A move follows a selection, and only a selection carries an earlier failure forward.
-            if (_content.Required("moveCount").Integer<int>() > 0 ||
+            // A move follows a selection, and only a selection carries an earlier failure forward. A selection before an
+            // import left no record of the sources.
+            if (_content.Required("moveCount").Integer<int>() > (import?.MoveCount ?? 0) ||
                 _content.Required("update").Required("earlierWeightFailure").Boolean())
             {
                 _ = _content.Required("sources");
             }
 
             // Draws from the prior have one chain, and no later step adds chains.
-            if (_chains > 1 && _content.Optional("import") is null)
+            if (_chains > 1 && import is null)
             {
                 _ = _content.Required("sampler");
             }
@@ -168,8 +169,8 @@ internal static partial class PosteriorFormat
 
         private ImportedRun ReadImport(SavedField field, string kind)
         {
-            field.CheckObject("format", "version", "updates", "originalDraws", "logDensity", "meanAcceptance", "stepSize", "depth",
-                "leapfrogSteps", "diverged");
+            field.CheckObject("format", "version", "updates", "moves", "originalDraws", "logDensity", "meanAcceptance",
+                "stepSize", "depth", "leapfrogSteps", "diverged");
             var format = field.Required("format");
             if (format.Text() != NetMC)
             {
@@ -195,6 +196,13 @@ internal static partial class PosteriorFormat
                 throw weights.Invalid("no such part without an update");
             }
 
+            var movesField = field.Required("moves");
+            var moves = Whole(movesField, 0);
+            if (moves > 0 && (updates == 0 || (kind == ImportedKind && _content.Optional("weights") is not null)))
+            {
+                throw movesField.Invalid("0 for draws with weights or without an update");
+            }
+
             int[] shape = [_chains, draws];
             var logDensity = Values<double>(field.Required("logDensity"), shape, double.IsFinite, "finite numbers");
             var acceptance = Values<double>(field.Required("meanAcceptance"), shape, value => value is >= 0 and <= 1,
@@ -216,7 +224,7 @@ internal static partial class PosteriorFormat
                 }
             }
 
-            return new ImportedRun(updates, chains);
+            return new ImportedRun(updates, moves, chains);
         }
 
         private UpdateDiagnostics ReadUpdate(SavedField field, string kind, ImportedRun? import)
@@ -233,20 +241,21 @@ internal static partial class PosteriorFormat
             var original = Whole(field.Required("originalDraws"), 1);
             var input = Whole(field.Required("inputDraws"), 1);
             var output = Whole(field.Required("outputDraws"), 1);
-            if (input % original != 0 || output % input != 0 || original != (import?.Draws ?? original) ||
+            if (input % original != 0 || output % input != 0 ||
+                (import is not null && (import.MoveCount > 0 ? original % import.Draws : original - import.Draws) != 0) ||
                 _draws != (kind == UpdatedKind ? output : original))
             {
                 throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The numbers of draws at {field.Path} do not agree.");
             }
 
             // The first update starts from the original draws, so nothing before it can add rows, select them or fail a check.
-            // An import can bring rows that an earlier update added.
+            // An import can bring rows that an earlier update added. If they moved, each of them counts as an original draw.
             var first = number == before + 1;
             var failure = field.Required("earlierWeightFailure");
             var earlier = failure.Boolean();
             if (first)
             {
-                if (input != original && before == 0)
+                if (input != original && import is not { UpdateCount: > 0, MoveCount: 0 })
                 {
                     throw SavedFileError.Load(SavedFileError.DimensionMismatch,
                         $"The first update must start from the original draws, at {field.Path}.");
@@ -681,8 +690,8 @@ internal static partial class PosteriorFormat
         private int ReadMoveCount(UpdateDiagnostics? update, MoveDiagnostics? moves, ImportedRun? import)
         {
             var field = _content.Required("moveCount");
-            var latest = moves?.MovesPerParticle ?? 0;
-            return Whole(field, latest, update?.Update > (import?.UpdateCount ?? 0) + 1 ? int.MaxValue : latest);
+            var known = (long)(import?.MoveCount ?? 0) + (moves?.MovesPerParticle ?? 0);
+            return (int)Whole(field, known, update?.Update > (import?.UpdateCount ?? 0) + 1 ? int.MaxValue : known);
         }
 
         private MoveDiagnostics ReadMoves(SavedField field)
