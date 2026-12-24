@@ -19,16 +19,26 @@ public static partial class ColumnStatistics
     /// raters differ little.
     /// </para>
     /// <para>
-    /// The estimate can fall below zero, if the scores of one subject differ more than chance would explain. For the
-    /// average forms it has no lower limit, and it is negative infinity if every row has the same mean. For
-    /// <see cref="IntraclassCorrelationForm.AgreementAverage"/> the estimated variation of the mean score can itself be
-    /// below zero. The formula would then give a positive number for raters who disagree, so the result is NaN.
+    /// The estimate can fall below zero, if the scores of one subject differ more than chance would explain. The
+    /// average forms have no lower limit. <see cref="IntraclassCorrelationForm.OneWayAverage"/> and
+    /// <see cref="IntraclassCorrelationForm.ConsistencyAverage"/> are negative infinity if every row has the same mean.
+    /// For only two subjects and two raters, <see cref="IntraclassCorrelationForm.AgreementSingle"/> has no lower limit
+    /// either. It is negative infinity if the rows have the same mean and the raters do too.
+    /// </para>
+    /// <para>
+    /// For <see cref="IntraclassCorrelationForm.AgreementAverage"/> the estimated variation of the mean score can
+    /// itself be zero or less. At zero the result is negative infinity. Below zero the formula would give a positive
+    /// number for raters who disagree, so the result is NaN.
     /// </para>
     /// <para>
     /// Every result uses every value, so a missing or infinite one makes it NaN. It is also NaN if every score is the
-    /// same. For the consistency forms it is NaN too if the scores of each rater are all the same. The sums are exact,
-    /// and only the result is rounded, except that a number with more digits than a <see cref="double"/> can round when
-    /// it is read.
+    /// same. For the consistency forms it is NaN too if the scores of each rater are all the same.
+    /// </para>
+    /// <para>
+    /// The sums are exact, and only the result is rounded. But a number that a <see cref="double"/> cannot hold
+    /// exactly, such as a <see cref="decimal"/> of 0.1, can round when it is read. Rows of such numbers with the same
+    /// mean can then differ in their last digits, and the result can be a very large negative number in place of
+    /// negative infinity.
     /// </para>
     /// </remarks>
     /// <param name="ratings">The table, with one subject in each row and one rater in each column. It needs at least
@@ -111,14 +121,15 @@ public static partial class ColumnStatistics
         ReadOnlySpan<T> ratings, int rows, int columns, IntraclassCorrelationForm form)
         where T : struct, INumber<T>
     {
-        // Neither a common origin nor a common scale changes the result.
+        // A common origin does not change the result. The sums are exact and cannot overflow, so the values need no
+        // scale, which could turn small ones into zeros.
         var center = new SampleCenter<T, double>(ratings);
         using var buffer = new PooledBuffer<double>(ratings.Length);
         var values = buffer.Values;
 
         for (var i = 0; i < values.Length; i++)
         {
-            values[i] = center.GetValue(ratings[i]);
+            values[i] = NumericsNumberHelper.ConvertInputChecked<T, double>(ratings[i] - center.Origin);
         }
 
         return new IntraclassCorrelationResult

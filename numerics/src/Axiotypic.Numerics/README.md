@@ -221,10 +221,12 @@ and concordance correlations. For the distance correlations and the correlation 
 connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
-correlations, round the result itself. Spearman, Kendall and concordance need neither. The test compares the rounded
+distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson, concordance and
+bias-corrected correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded
 numbers, so two that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that
-close, so do not keep fewer digits.
+close, so do not keep fewer digits. If the two means are far apart, the concordance correlations of all orders are close
+to zero and can round to the same number. Test the Pearson correlation instead. It has the same p-value, because a new
+order changes only the covariance.
 
 ```csharp
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
@@ -373,10 +375,13 @@ Agreement matters if you compare a score with a fixed limit, such as a pass mark
 people. `ConsistencyAverage` equals Cronbach's alpha, with one question of a test in each column.
 
 An intraclass correlation is low if the people are much alike, even if the raters differ little. It can fall below zero
-if the raters agree less than by chance. The average forms then have no lower limit, and are negative infinity if every
-row has the same mean. `AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive
-number there, even above 1, and some programs report that. Every value counts, so one missing value gives NaN. Remove
-incomplete rows first.
+if the raters agree less than by chance. The average forms have no lower limit, and neither has `AgreementSingle` for
+only two people and two raters. `OneWayAverage` and `ConsistencyAverage` are negative infinity if every row has the same
+mean. A `double` does not hold fractions such as 0.1 exactly, so with those they can be a very large negative number
+instead.
+
+`AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive number there, even above
+1, and some programs report that. Every value counts, so one missing value gives NaN. Remove incomplete rows first.
 
 ## Pairwise distances and hierarchical clustering
 

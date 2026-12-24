@@ -181,6 +181,39 @@ public sealed class AgreementTests
     }
 
     [Fact]
+    public void Concordance_ReadsDifferencesTooSmallForADoubleAsNone()
+    {
+        Decimal128[] x = [.. Enumerable.Range(1, 3).Select(v => Decimal128.ScaleB(v, -400))];
+        Decimal128[] y = [.. Enumerable.Range(2, 3).Select(v => Decimal128.ScaleB(v, -400))];
+
+        // Both then count as constants, which differ. They are 4/7 if the unit is one.
+        Assert.Equal(0.0, SpanPrimitives.ConcordanceCorrelation<Decimal128, Decimal128, double>(x, y));
+    }
+
+    [Fact]
+    public void Concordance_NeedsRoundingBeforeAPermutationTest()
+    {
+        // The covariance of these tenths is zero, so every order is at least as extreme. Doubles do not hold them
+        // exactly.
+        double[] x = [0.4, 0.5, 0.3, 0.3, 0.4, 0.5];
+        double[] y = [0.5, 0.3, 0.3, 0.3, 0.5, 0.3];
+
+        Assert.InRange(GetPValue(v => v), 0.0, 0.99);
+        Assert.Equal(1.0, GetPValue(v => Math.Round(v, 13)));
+
+        double GetPValue(Func<double, double> change)
+        {
+            // There are 720 orders, so this tries them all.
+            return PermutationTest.Pairings(
+                x,
+                y,
+                (a, b) => change(SpanPrimitives.ConcordanceCorrelation(a, b)),
+                iterations: 1_000,
+                rng: new Philox(1)).PValue;
+        }
+    }
+
+    [Fact]
     public void Concordance_RejectsSequencesThatDoNotPair()
     {
         Assert.Throws<NumericsArgumentException>(
@@ -283,10 +316,55 @@ public sealed class AgreementTests
         var table = Table([1, 2, 2, 1], 2);
 
         Assert.Equal(-1.0, Intraclass(table, IntraclassCorrelationForm.OneWaySingle));
+        Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.AgreementSingle));
         Assert.Equal(-1.0, Intraclass(table, IntraclassCorrelationForm.ConsistencySingle));
         Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.OneWayAverage));
         Assert.Equal(double.NaN, Intraclass(table, IntraclassCorrelationForm.AgreementAverage));
         Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
+    }
+
+    [Fact]
+    public void Intraclass_OfRowsWithTheSameMean_DependsOnTheForm()
+    {
+        // The mean squares are 0 between subjects, 7 within them, 27/2 between raters and 1/2 for what is left.
+        var table = Table([1, 2, 6, 2, 1, 6], 3);
+
+        Assert.Equal(-0.5, Intraclass(table, IntraclassCorrelationForm.OneWaySingle));
+        Assert.Equal(-1.0 / 41.0, Intraclass(table, IntraclassCorrelationForm.AgreementSingle), Tolerance);
+        Assert.Equal(-0.5, Intraclass(table, IntraclassCorrelationForm.ConsistencySingle));
+        Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.OneWayAverage));
+        Assert.Equal(-1.0 / 13.0, Intraclass(table, IntraclassCorrelationForm.AgreementAverage), Tolerance);
+        Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
+    }
+
+    [Fact]
+    public void Intraclass_ReadsDecimalFractionsAsDoubles()
+    {
+        // Each row has a mean of 0.3, but the nearest doubles of these do not.
+        decimal[] tenths = [0.1m, 0.5m, 0.2m, 0.4m, 0.3m, 0.3m];
+        decimal[] whole = [1, 5, 2, 4, 3, 3];
+        const IntraclassCorrelationForm Form = IntraclassCorrelationForm.OneWayAverage;
+
+        Assert.InRange(
+            ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<decimal>(tenths, [3, 2]), Form).Value,
+            -1e34,
+            -1e29);
+        Assert.Equal(
+            double.NegativeInfinity,
+            ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<decimal>(whole, [3, 2]), Form).Value);
+    }
+
+    [Theory]
+    [InlineData(1e200, 1e-200)]
+    [InlineData(1e10, double.Epsilon)]
+    [InlineData(double.MaxValue, double.Epsilon)]
+    public void Intraclass_KeepsSmallScoresBesideLargeOnes(double large, double unit)
+    {
+        // One rater gives everyone the same score, so the ratings do not go together. The size of it changes nothing.
+        var table = Table([large, 1 * unit, large, 3 * unit, large, 4 * unit], 2);
+
+        Assert.Equal(0.0, Intraclass(table, IntraclassCorrelationForm.ConsistencySingle));
+        Assert.Equal(0.0, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
     }
 
     [Fact]

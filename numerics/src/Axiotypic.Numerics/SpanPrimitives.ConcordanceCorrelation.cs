@@ -37,9 +37,13 @@ public static partial class SpanPrimitives
     /// <para>
     /// The result is NaN if a value is missing or infinite, if two values of a sequence are further apart than a
     /// <see cref="double"/> can hold, or if every value of both sequences is the same number. If only one sequence is
-    /// constant, or the two are different constants, it is 0. The sums are exact and only the result is rounded, except
-    /// that a number with more digits than a <see cref="double"/> can round when it is read. The method keeps values in
-    /// buffers rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// constant, or the two are different constants, it is 0.
+    /// </para>
+    /// <para>
+    /// The sums are exact and only the result is rounded. But a number that a <see cref="double"/> cannot hold exactly,
+    /// such as a <see cref="decimal"/> of 0.1, can round when it is read. Differences within a sequence that are too
+    /// small for a <see cref="double"/>, as a <see cref="Decimal128"/> can have, count as none. The method keeps values
+    /// in buffers rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
