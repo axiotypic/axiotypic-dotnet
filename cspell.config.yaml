@@ -67,6 +67,7 @@ words:
   - autocorrelations
   - autocovariance
   - autocovariances
+  - aweights
   - axiotypic
   - backpressure
   - Bakirov
@@ -107,6 +108,9 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Cramér
+  - cramer
+  - cramers
   - Crombie
   - Cronbach
   - crossref
@@ -158,6 +162,7 @@ words:
   - fftfreq
   - fftshift
   - filip
+  - findroot
   - finfo
   - fixef
   - fontconfig
@@ -265,6 +270,7 @@ words:
   - maxdegree
   - maxiter
   - maxls
+  - maxsteps
   - mcmc
   - mcse
   - meziantou
@@ -287,6 +293,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - ncdf
   - ndraws
   - nedev
   - netcore
@@ -315,9 +322,11 @@ words:
   - nonuniform
   - nonzeros
   - noto
+  - npdf
   - nrank
   - nstr
   - nullability
+  - Olsson
   - opset
   - opsets
   - optout
@@ -334,7 +343,9 @@ words:
   - philox
   - phipson
   - pinv
+  - Plackett
   - pointwise
+  - polychoric
   - polyroots
   - polyval
   - posteriordb
@@ -435,6 +446,7 @@ words:
   - Székely
   - Talts
   - temme
+  - tetrachoric
   - tibshirani
   - tobytes
   - toeplitz

@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.Numerics.ColumnStatistics
+Axiotypic.Numerics.ContingencyTableStatistics
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
@@ -34,6 +35,26 @@ static Axiotypic.Numerics.ColumnStatistics.IntraclassCorrelation<T>(System.Colle
 static Axiotypic.Numerics.ColumnStatistics.IntraclassCorrelation<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> ratings, Axiotypic.Numerics.IntraclassCorrelationForm form) -> Axiotypic.Numerics.IntraclassCorrelationResult
 static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ContingencyTableStatistics.CramersV<T>(Axiotypic.Numerics.NumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.CramersV<T>(Axiotypic.Numerics.ReadOnlyNumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.CramersV<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.CramersV<T>(System.Numerics.Tensors.TensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.MutualInformation<T>(Axiotypic.Numerics.NumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.MutualInformation<T>(Axiotypic.Numerics.ReadOnlyNumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.MutualInformation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.MutualInformation<T>(System.Numerics.Tensors.TensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.Phi<T>(Axiotypic.Numerics.NumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.Phi<T>(Axiotypic.Numerics.ReadOnlyNumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.Phi<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.Phi<T>(System.Numerics.Tensors.TensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.PolychoricCorrelation<T>(Axiotypic.Numerics.NumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.PolychoricCorrelation<T>(Axiotypic.Numerics.ReadOnlyNumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.PolychoricCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.PolychoricCorrelation<T>(System.Numerics.Tensors.TensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.TetrachoricCorrelation<T>(Axiotypic.Numerics.NumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.TetrachoricCorrelation<T>(Axiotypic.Numerics.ReadOnlyNumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.TetrachoricCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> observed) -> double
+static Axiotypic.Numerics.ContingencyTableStatistics.TetrachoricCorrelation<T>(System.Numerics.Tensors.TensorSpan<T> observed) -> double
 static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
 static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator !=(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool

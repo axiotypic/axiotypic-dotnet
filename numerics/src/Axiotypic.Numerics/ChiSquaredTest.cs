@@ -4,7 +4,6 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using CommunityToolkit.HighPerformance;
 
 namespace Axiotypic.Numerics;
 
@@ -277,32 +276,6 @@ public static class ChiSquaredTest
 
         var exponent = largest > 0.0 ? Math.ILogB(largest) : 0;
         return exponent - Math.Clamp(exponent, -Limit, Limit);
-    }
-
-    // Keep all three passes over the original table, even for a transposed tensor or padded matrix.
-    private readonly ref struct CountTable<T> where T : struct, INumber<T>
-    {
-        private readonly ReadOnlySpan2D<T> _matrix;
-        private readonly ReadOnlyTensorSpan<T> _tensor;
-
-        public CountTable(ReadOnlyNumericMatrix<T> observed)
-        {
-            _matrix = observed.Span;
-            RowCount = observed.RowCount;
-            ColumnCount = observed.ColumnCount;
-        }
-
-        public CountTable(ReadOnlyTensorSpan<T> observed)
-        {
-            _tensor = observed;
-            (RowCount, ColumnCount) = TensorViews.Dimensions(observed);
-        }
-
-        public int RowCount { get; }
-
-        public int ColumnCount { get; }
-
-        public T this[int row, int column] => _tensor.Rank == 2 ? _tensor[row, column] : _matrix[row, column];
     }
 
     private static double GetCount<T>(T item)
