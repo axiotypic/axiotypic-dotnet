@@ -276,8 +276,17 @@ internal sealed class LineBuilder(string text, TextStyle style)
         // A rule can remove glyphs. The range of a glyph that is left covers their text. If none is left, the text is lost.
         for (var i = 0; glyphs.IsEmpty && i < part.Characters.Length;)
         {
-            var cluster = ClusterAt(part, i, out i);
-            Replace(cluster, NoGlyph("The font removes every glyph for these characters.", cluster));
+            var start = i;
+            var cluster = ClusterAt(part, start, out i);
+            if (part.Characters[start..i].All(character => UnicodeLookup.IsDefaultIgnorable(character.Scalar)))
+            {
+                // Nothing visible is lost. Keep a glyph for the range. FindProblem made sure that it has no ink or width.
+                Add(new ShapedGlyph(style.Face.GetGlyphId((int)part.Characters[start].Scalar), cluster.Start, 0, 0, 0), cluster);
+            }
+            else
+            {
+                Replace(cluster, NoGlyph("The font removes every glyph for these characters.", cluster));
+            }
         }
     }
 

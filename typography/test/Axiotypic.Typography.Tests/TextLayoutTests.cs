@@ -406,6 +406,28 @@ public class TextLayoutTests
 
         // A font can also use such a rule to join letters, so a glyph beside the text covers it.
         AssertGlyphs(TextLayout.SingleLine("BA", new(face, 1000)), [(2, 400)], [new(0, 2)]);
+
+        // The box of a replacement never takes in other text.
+        AssertGlyphs(TextLayout.SingleLine("\tAB", replacing), [(0, 500), (2, 400)], [new(0, 1), new(1, 2)]);
+    }
+
+    [Fact]
+    public void AnInvisibleCharacterThatARuleRemovesIsNoProblem()
+    {
+        // The rule removes glyph 1, which this font has for A and for the joiner. The joiner's glyph is empty.
+        var file = Create(500, 0, 400);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap(
+            (3, 1, TrueTypeFile.Segments(('A', 'A', 1), ('B', 'B', 2), (0x200D, 0x200D, 1))));
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], Expand(1, 0));
+        var style = new TextStyle(file.Load(), 1000);
+
+        var line = TextLayout.SingleLine("\u200D\u200D", style);
+        AssertGlyphs(line, [(1, 0)], [new(0, 2)]);
+        Assert.Null(line.InkBounds);
+        AssertGlyphs(TextLayout.SingleLine("B\u200D", style), [(2, 400)], [new(0, 2)]);
+
+        // A letter that disappears with a joiner is still a problem.
+        Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, 0, 2, "A\u200D", style));
     }
 
     [Theory]
@@ -558,10 +580,10 @@ public class TextLayoutTests
 
     [Fact]
     [Trait("Tier", "Slow")]
-    public void TheWorkGrowsWithTheTextAndNotWithItsSquare()
+    public void TheMemoryGrowsWithTheTextAndNotWithItsSquare()
     {
-        // The bytes that a line allocates stand for its work, because a clock depends on the machine. Four times the text
-        // takes four times the bytes, and work on the whole text for each part of it would take sixteen times as many.
+        // Four times the text takes four times the bytes. A copy of the whole text for each part of it would take sixteen
+        // times as many. This says nothing about work that allocates no memory, such as a scan.
         foreach (var part in new[] { "a\u03B1", "a\t", "a\uD800", "ab", "\u05D0\u05B8", "a\u0301" })
         {
             var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat(part, 4_096)), s_replacing);

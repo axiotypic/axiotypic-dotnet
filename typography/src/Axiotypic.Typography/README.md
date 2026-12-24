@@ -53,7 +53,10 @@ count from the start of the baseline, with y pointing down.
 ### Text that it cannot set
 
 `SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
-with a code and a range of the text. You never get a line with some glyphs left out.
+with a code and a range of the text. The library never leaves out a character that it cannot set.
+
+A rule in the font can remove a glyph, for example to join two letters. The line then has no diagnostic if another glyph
+nearby is left, and the range of that glyph takes in the removed text.
 
 | Text | Result |
 | --- | --- |
