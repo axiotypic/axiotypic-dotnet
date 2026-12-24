@@ -13,10 +13,9 @@ namespace Axiotypic.Collections.Generic;
 /// <typeparam name="TItem">The item type.</typeparam>
 /// <remarks>
 /// With <see cref="int"/> keys, <c>collection[0]</c> gets the first item and <c>collection[key: 0]</c> looks up the
-/// key 0. <see cref="KeyedCollection{TKey, TItem}"/> and <see cref="IReadOnlyKeyedCollection{TKey, TItem}"/> use
-/// the key for both.
+/// key 0. <see cref="KeyedCollection{TKey, TItem}"/> uses the key for both.
 /// </remarks>
-public class ReadOnlyKeyedCollection<TKey, TItem> : IReadOnlyKeyedCollection<TKey, TItem>
+public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOnlyList<TItem>
     where TKey : notnull
 {
     private readonly KeyedCollection<TKey, TItem> _innerCollection;
