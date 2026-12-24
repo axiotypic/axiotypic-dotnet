@@ -86,17 +86,23 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> for <see cref="Decimal32"/> and <see cref="Decimal64"/>, with or without NA. They
+    /// have too few digits to tell every <see cref="double"/> from its neighbors.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsNarrowDecimal<T>()
+    {
+        return IsDecimal32<T>() || typeof(T) == typeof(Decimal64) || typeof(T) == typeof(NaFloat<Decimal64>);
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> for the decimal floating-point types, with or without NA.
     /// <see cref="Decimal128"/> holds every value of the narrower ones.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsDecimalFloatingPoint<T>()
     {
-        return IsDecimal32<T>()
-            || typeof(T) == typeof(Decimal64)
-            || typeof(T) == typeof(Decimal128)
-            || typeof(T) == typeof(NaFloat<Decimal64>)
-            || typeof(T) == typeof(NaFloat<Decimal128>);
+        return IsNarrowDecimal<T>() || typeof(T) == typeof(Decimal128) || typeof(T) == typeof(NaFloat<Decimal128>);
     }
 
     /// <summary>

@@ -373,8 +373,8 @@ public static class TTest
             mean = double.IsFinite(fitted) ? fitted : mean;
         }
 
-        return (mean, NumericsNumberHelper.IsDecimal32<T>()
-            ? GetDecimal32MeanRemainder(values, mean, scale)
+        return (mean, NumericsNumberHelper.IsNarrowDecimal<T>()
+            ? GetNarrowDecimalMeanRemainder(values, mean, scale)
             : GetMeanRemainder(values, mean, scale));
     }
 
@@ -398,9 +398,10 @@ public static class TTest
     }
 
     /// <summary>
-    /// Gets the same as <see cref="GetMeanRemainder"/> for <see cref="Decimal32"/> values, with or without NA.
+    /// Gets the same as <see cref="GetMeanRemainder"/> for <see cref="Decimal32"/> and <see cref="Decimal64"/> values,
+    /// with or without NA. These types round most means that a <see cref="double"/> holds.
     /// </summary>
-    private static double GetDecimal32MeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
+    private static double GetNarrowDecimalMeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
         where T : struct, INumberBase<T>
     {
         // Measuring each value from the double would convert that to Decimal128 every time, which is slow. Measure the
@@ -410,10 +411,15 @@ public static class TTest
 
         foreach (var item in values)
         {
-            rest.Add(NumericsNumberHelper.SubtractInDecimal128(item, nearest) * scale);
+            // The difference between Decimal64 values of opposite signs can be too large for a double. Their magnitudes
+            // add up, so converting them first loses nothing that matters.
+            rest.Add(NumericsNumberHelper.IsDecimal32<T>() || T.IsNegative(item) == T.IsNegative(nearest)
+                ? NumericsNumberHelper.SubtractSameSign(item, nearest) * scale
+                : (NumericsNumberHelper.ConvertInputChecked<T, double>(item) * scale)
+                    - (NumericsNumberHelper.ConvertInputChecked<T, double>(nearest) * scale));
         }
 
-        return (rest.GetSum() / values.Length) + NumericsNumberHelper.GetDistance(nearest, mean, scale);
+        return (rest.GetSum() / values.Length) + (NumericsNumberHelper.SubtractInDecimal128(nearest, mean) * scale);
     }
 
     /// <summary>
