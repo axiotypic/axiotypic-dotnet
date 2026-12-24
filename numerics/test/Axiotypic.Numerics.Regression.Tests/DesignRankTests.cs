@@ -166,11 +166,37 @@ public sealed partial class DesignRankTests
     }
 
     [Fact]
+    public void TheRankIsNeverMoreThanTheNumberOfRows()
+    {
+        // The two passes leave about 1e-32 of a sixth column, which is far more than this tolerance allows.
+        var design = WithIntercept([.. Enumerable.Range(1, 7).Select(j => ($"x{j}", Uniform((ulong)j, 5)))]);
+        Assert.Equal(5, DesignRank.Create(design, 1e-100).Rank);
+    }
+
+    [Fact]
     public void ValuesNearTheEndsOfTheRangeOfADoubleKeepTheirRank()
     {
         double[] x = [1, 0, 1, 0], z = [0, 1, 1, 0];
         Check(Without(("large", Map(x, v => v * double.MaxValue)), ("small", Map(z, v => v * double.Epsilon))), []);
         Check(Without(("large", Map(x, v => v * double.MaxValue)), ("small", Map(x, v => v * double.Epsilon))), ["small"]);
+    }
+
+    [Fact]
+    public void LargePiecesDoNotOverflowTheLimit()
+    {
+        // The pieces that rebuild the last column have sizes of 2^1023. Their sum is out of range, but 2^-1030 of it is
+        // 1/64. In the first design a column of size 1 is left, and in the second nothing is.
+        double gap = Math.ScaleB(1, -1023), tolerance = Math.ScaleB(1, -1030);
+        Assert.Equal(3, DesignRank.Create(Without(("a", [1, 0, 0]), ("b", [1, gap, 0]), ("c", [0, 1, 1])), tolerance).Rank);
+
+        var rank = DesignRank.Create(Without(("a", [1, 0, 0]), ("b", [1, gap, 0]), ("c", [0, 1, 0])), tolerance);
+        Assert.Equal(["c"], rank.AliasedColumns.Select(column => column.DisplayName));
+        Assert.All<double[]>([[1, 1, 0], [0, gap, 1]], weights => Assert.True(IsEstimable(rank, weights), Show(weights)));
+        Assert.All([.. Singles(3), [1, 1, 0.5]], weights => Assert.False(IsEstimable(rank, weights), Show(weights)));
+
+        // Here the coefficient of b is 1.5 × 2^1023, and that times an entry of 1.5 is itself out of range.
+        var infinite = DesignRank.Create(Without(("a", [1, 0, 0]), ("b", [1, gap, 0]), ("c", [0, 1.5, 0])), tolerance);
+        Assert.False(IsEstimable(infinite, [0, 1.5, 0]));
     }
 
     [Theory]
@@ -180,13 +206,22 @@ public sealed partial class DesignRankTests
     [InlineData(1e7, 88e-3, 1)]
     public void ShortTimeSpansHaveTheDocumentedLimit(double unitsPerSecond, double seconds, int independent)
     {
-        // The documented limits are 1.2 ms for Unix time and 44 ms for .NET ticks. These are half and twice as long.
+        // The documented limits for evenly spread times are 1.2 ms for Unix time and 44 ms for .NET ticks. These are half
+        // and twice as long.
         var ticks = unitsPerSecond == 1e7;
         var time = Uniform(1, 1000, x => ticks ? Ticks + Math.Round(x * seconds * 1e7) : UnixSeconds * 1e9 + Math.Round(x * seconds * 1e9));
         Assert.Equal(1 + independent, DesignRank.Create(WithIntercept(("time", time))).Rank);
 
         // Subtracting the first value makes the span clear.
         Check(WithIntercept(("time", Map(time, x => x - time[0]))), []);
+    }
+
+    [Fact]
+    public void OneLateTimeAmongManyEqualOnesIsNotEnough()
+    {
+        // All the times of the first design are within 1 ms, and those of the second within 10 ms.
+        Check(WithIntercept(("time", [UnixSeconds, UnixSeconds + 0.001])), []);
+        Check(WithIntercept(("time", [.. Enumerable.Repeat(UnixSeconds, 9999), UnixSeconds + 0.01])), ["time"]);
     }
 
     [Fact]

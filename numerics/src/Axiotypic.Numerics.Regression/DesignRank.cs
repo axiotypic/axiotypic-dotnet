@@ -14,7 +14,9 @@ namespace Axiotypic.Numerics.Regression;
 /// and a piece is a kept column times its coefficient.
 /// </para>
 /// <para>
-/// The answer does not depend on the units of a column. If two columns repeat each other, the later one is reported.
+/// The rule does not depend on the units of a column. The calculation rounds by up to about 1e-15 of the same sizes, so
+/// if what is left is within about 1% of the default limit, a change of units can change the answer. If two columns
+/// repeat each other, the later one is reported.
 /// This is a separate check from those of the fits: <see cref="RankDeficient"/> can disagree with it for a nearly
 /// dependent design.
 /// </para>

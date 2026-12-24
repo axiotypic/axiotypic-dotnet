@@ -450,8 +450,9 @@ let name = result.AliasedColumns[0].DisplayName // seconds
 
 - **Order.** It takes the columns in design order. If two repeat each other, it reports the later one.
 - **Rule.** It rebuilds each column as closely as possible from the columns that it kept. The column is a combination if
-  what is left is at most 1e−13 of the size of the column plus the sizes of the pieces that rebuild it. The units of a
-  column do not matter.
+  what is left is at most 1e−13 of the size of the column plus the sizes of the pieces that rebuild it. The rule does not
+  depend on the units of a column. Rounding can change the answer if what is left is within about 1% of the limit, and
+  then so can a change of units.
 - **Tolerance.** Pass `tolerance` to use another value than 1e−13. The result reports the value in `Tolerance`.
 - **Input.** A design can have more columns than rows. It cannot have missing values.
 - **Fits.** The fits keep their own checks. `FitGaussian` can fit a design in which `DesignRank` finds a combination, and
@@ -461,7 +462,7 @@ The rule assumes that the data have about 15 correct digits. It has these limits
 
 | Data | Result | What to do |
 | --- | --- | --- |
-| Time stamps that span less than about 1.2 ms in Unix time, or 44 ms in .NET ticks | Reported, beside an intercept, although they vary | Subtract the first value, before you convert to `double` |
+| Time stamps that are very close together. Times in 2025 that are spread evenly must span about 1.2 ms in Unix time, or 44 ms in .NET ticks, and more than that if most rows have the same time | Reported, beside an intercept, although they vary | Subtract the first value, before you convert to `double` |
 | A start and an end that are very close together, such as Unix microseconds about 100 µs apart | The end is reported, although it is independent | Use the duration instead of the end, or lower the tolerance |
 | A combination that was rounded to 12 digits or fewer, or stored in single precision | Missed | Raise the tolerance, for example to 1e−6 for single precision |
 | Rounding that builds up over many rows, such as a clock that adds 0.1 for each of 100,000 rows | Missed | Calculate each value directly, for example from the row number |

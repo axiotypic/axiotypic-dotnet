@@ -11,9 +11,11 @@ namespace Axiotypic.Numerics.Regression;
 /// R of the QR factorization of the kept columns, by rows. It is empty if every column is independent.
 /// </param>
 /// <param name="coefficients">For each aliased column, the coefficients of the columns kept before it.</param>
-/// <param name="sizes">For each aliased column, its size plus the sizes of the pieces that rebuild it.</param>
+/// <param name="allowances">
+/// For each aliased column, the tolerance times its size plus the sizes of the pieces that rebuild it.
+/// </param>
 internal sealed class ColumnCombinations(int[] kept, int[] aliased, int[] exponents, double[] factor,
-    double[][] coefficients, double[] sizes)
+    double[][] coefficients, double[] allowances)
 {
     public ReadOnlySpan<int> Aliased => aliased;
 
@@ -61,7 +63,7 @@ internal sealed class ColumnCombinations(int[] kept, int[] aliased, int[] expone
         for (var i = 0; i < aliased.Length; i++)
         {
             var j = aliased[i];
-            if (sizes[i] == 0)
+            if (allowances[i] == 0)
             {
                 // No data bear on the coefficient of a column of zeros, however small its entry is.
                 if (contrast[j] != 0)
@@ -74,16 +76,17 @@ internal sealed class ColumnCombinations(int[] kept, int[] aliased, int[] expone
 
             var entry = Math.ScaleB(contrast[j], exponents[j] - largest);
             var implied = 0.0;
-            var terms = Math.Abs(entry);
+            var limit = tolerance * Math.Abs(entry) + allowances[i] * standardError;
             for (var k = 0; k < coefficients[i].Length; k++)
             {
                 var term = entries[k] * coefficients[i][k];
                 implied += term;
-                terms += Math.Abs(term);
+                limit += tolerance * Math.Abs(term);
             }
 
-            // Written so that NaN refuses the contrast.
-            if (!(Math.Abs(entry - implied) <= tolerance * (terms + sizes[i] * standardError)))
+            // Written so that a value out of range, which gives infinity or NaN here, refuses the contrast.
+            var mismatch = Math.Abs(entry - implied);
+            if (!(mismatch <= limit) || double.IsInfinity(mismatch))
             {
                 return false;
             }

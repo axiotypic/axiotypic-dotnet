@@ -35,7 +35,7 @@ internal static class AliasedColumnSearch
         var kept = new List<int>(limit);
         var aliased = new List<int>();
         var combinations = new List<double[]>();
-        var combinationSizes = new List<double>();
+        var allowances = new List<double>();
         var exponents = new int[p];
         for (var j = 0; j < p; j++)
         {
@@ -47,7 +47,7 @@ internal static class AliasedColumnSearch
             {
                 aliased.Add(j);
                 combinations.Add([]);
-                combinationSizes.Add(0);
+                allowances.Add(0);
                 continue;
             }
 
@@ -65,21 +65,24 @@ internal static class AliasedColumnSearch
             var left = DenseMatrix.Norm(column);
 
             var coefficients = pooledCoefficients.Values[..rank];
-            var pieces = 0.0;
+
+            // The pieces of nearly dependent columns can be so large that their sum overflows, so multiply each by the
+            // tolerance first.
+            var allowance = tolerance * size;
             for (var k = rank - 1; k >= 0; k--)
             {
                 var row = r.Slice(k * limit, rank);
                 coefficients[k] = (weights[k] - TensorPrimitives.Dot<double>(row[(k + 1)..], coefficients[(k + 1)..])) / row[k];
-                pieces += Math.Abs(coefficients[k]) * sizes[k];
+                allowance += tolerance * Math.Abs(coefficients[k]) * sizes[k];
             }
 
             // As many independent columns as rows can rebuild any other column. The second condition is written so that
             // a coefficient out of range, which gives NaN here, counts as a combination.
-            if (rank == n || !(left > tolerance * (size + pieces)))
+            if (rank == n || !(left > allowance))
             {
                 aliased.Add(j);
                 combinations.Add(coefficients.ToArray());
-                combinationSizes.Add(size + pieces);
+                allowances.Add(allowance);
                 continue;
             }
 
@@ -105,7 +108,7 @@ internal static class AliasedColumnSearch
             }
         }
 
-        return new ColumnCombinations([.. kept], [.. aliased], exponents, factor, [.. combinations], [.. combinationSizes]);
+        return new ColumnCombinations([.. kept], [.. aliased], exponents, factor, [.. combinations], [.. allowances]);
     }
 
     // Modified Gram-Schmidt. The rounding errors that one pass leaves grow with the number of rows. In trials with a
