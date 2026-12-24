@@ -251,6 +251,7 @@ deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> RealDistribution -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
+observeNegativeBinomial   : string -> NegativeBinomial -> PoissonResponse -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -277,12 +278,14 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors).
 - `HalfNormal` takes a float or an expression. Give the type of an argument that you pass on to it, as `varying` does
   with `priorScale`. Without the type, F# cannot choose between the two (FS0041).
-- `BetaBinomial` and `BinomialLikelihood` have another base type, `CountDistribution`. A model accepts them for data and
-  not as a prior.
+- `BetaBinomial`, `BinomialLikelihood` and `NegativeBinomial` have another base type, `CountDistribution`. A model
+  accepts them for data and not as a prior.
 - `observeBetaBinomial` adds the likelihood of [counts that vary more than a
   binomial](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
 - `observeBinomial` adds a binomial likelihood whose logit or probability is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+- `observeNegativeBinomial` adds the likelihood of [counts of events that vary more than a
+  Poisson](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-of-events-that-vary-more-than-a-poisson).
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).

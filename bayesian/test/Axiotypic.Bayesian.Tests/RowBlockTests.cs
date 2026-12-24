@@ -81,6 +81,9 @@ public sealed class RowBlockTests
     [InlineData("gamma prior")]
     [InlineData("gamma data, inputs by row")]
     [InlineData("exponential data")]
+    [InlineData("events, both inputs by row")]
+    [InlineData("events, fixed mean")]
+    [InlineData("events, common inputs")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
     {
@@ -89,6 +92,7 @@ public sealed class RowBlockTests
         var data = Expr.Constant(Uniform(random, Rows));
         var shares = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => (i + 0.5) / Rows)]);
         var counts = Response.Binomial([.. Enumerable.Range(0, Rows).Select(i => i % 7)], 9);
+        int[] events = [.. Enumerable.Range(0, Rows).Select(i => i % 13)];
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));
@@ -120,6 +124,9 @@ public sealed class RowBlockTests
                 "gamma prior" => GammaDensity.Instance.Of(Rows, row + a, Exp(a)),
                 "gamma data, inputs by row" => new Gamma(positive, positive * Exp(a)).ObservedTerms(shares),
                 "exponential data" => new Exponential(positive).ObservedTerms(shares),
+                "events, both inputs by row" => new NegativeBinomial(positive, positive).LogTerms(events),
+                "events, fixed mean" => new NegativeBinomial(3, positive).LogTerms(events),
+                "events, common inputs" => new NegativeBinomial(Exp(a), Exp(a)).LogTerms(events) + (row * data),
                 _ => 1 - (data * data),
             };
             return [Sum(terms), Sum(-0.5 * (row * row))];

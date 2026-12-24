@@ -77,7 +77,7 @@ shows the group keys. See
   takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
-- A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+- A distribution of counts, such as `BetaBinomial` or `NegativeBinomial`, cannot be a prior. That does not compile.
 
 ## Log-normal and beta priors
 
@@ -147,6 +147,24 @@ let cures (doses: Expr) (counts: BinomialResponse) =
 
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
+## Counts of events that vary more than a Poisson
+
+`observeNegativeBinomial` takes a mean and an overdispersion k. The variance is mean + k mean², and a k of 0 gives a Poisson
+distribution. Here the mean comes from a Poisson regression, and `variation` is the square root of k.
+
+```fsharp
+let events (spec: RegressionSpec) (counts: PoissonResponse) =
+    bayes {
+        let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+        let! variation = parameter "variation" (HalfNormal 1.)
+        let distribution = NegativeBinomial(spec.PredictMean beta, variation * variation)
+        do! observeNegativeBinomial "events" distribution counts
+    }
+```
+
+The core README explains [the overdispersion and other
+programs](../Axiotypic.Bayesian/README.md#fit-counts-of-events-that-vary-more-than-a-poisson).
 
 ## Varying intercepts and slopes
 

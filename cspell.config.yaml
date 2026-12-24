@@ -269,6 +269,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - nbinom
   - nedev
   - netcore
   - netstandard
@@ -303,6 +304,8 @@ words:
   - optout
   - Orthodont
   - orthogonalizes
+  - overdispersion
+  - overdispersions
   - overfit
   - parameterization
   - parameterizations

@@ -129,7 +129,8 @@ public sealed class PriorDistributionTests
                 Assert.Empty(Errors(type, prior));
             }
 
-            foreach (var prior in new[] { "new BetaBinomial(x, 2)", "BinomialLikelihood.FromLogit(x)", "any" })
+            foreach (var prior in new[] { "new BetaBinomial(x, 2)", "BinomialLikelihood.FromLogit(x)",
+                "new NegativeBinomial(x, 1)", "any" })
             {
                 Assert.Equal(["CS1503"], Errors(type, prior));
             }

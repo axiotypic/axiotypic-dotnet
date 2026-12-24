@@ -352,6 +352,7 @@ public sealed partial class CompiledModel
             Expr[] inputs = spec.Distribution is { } distribution
                     ? draws ? distribution.Inputs : [.. distribution.Inputs, spec.Mean]
                 : spec.Shapes is { } shapes ? [spec.Mean, shapes.Alpha, shapes.Beta]
+                : spec.Overdispersion is { } overdispersion ? [spec.Mean, overdispersion]
                 : spec.ProcessTerms?.Right is { } parameters ? [spec.Mean, parameters] : [spec.Mean];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
             Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
@@ -462,6 +463,19 @@ public sealed partial class CompiledModel
                 }
                 else
                 {
+                    if (_spec.Overdispersion is { } overdispersion)
+                    {
+                        var k = workspace[_offsets[1] + (overdispersion.Length == 1 ? 0 : i)];
+                        if (mean < 0 || k < 0)
+                        {
+                            throw new ArithmeticException(
+                                $"Invalid mean or overdispersion for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
+                        }
+
+                        // A Poisson count with a gamma rate is a negative binomial count.
+                        mean = rng is null ? mean : NegativeBinomial.NextRate(rng, mean, k);
+                    }
+
                     if (rng is not null && mean > int.MaxValue)
                     {
                         throw new OverflowException($"Poisson mean too large for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");

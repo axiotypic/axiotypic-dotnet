@@ -63,6 +63,9 @@ module ModelProgram =
     /// Register a binomial likelihood whose logit or probability is any expression.
     val observeBinomial: name: string -> likelihood: BinomialLikelihood -> counts: BinomialResponse -> Step<unit>
 
+    /// Register a negative binomial likelihood for counts of events that vary more than a Poisson allows.
+    val observeNegativeBinomial: name: string -> likelihood: NegativeBinomial -> counts: PoissonResponse -> Step<unit>
+
     /// Population coefficients in schema order.
     val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.

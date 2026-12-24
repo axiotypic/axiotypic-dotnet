@@ -74,6 +74,42 @@ module DistributionTests =
         batch.Observe("more", Gamma(number 2., rate), ReadOnlySpan [| 0.1 |])
         Assert.Equal(100, batch.Update().["rate"].Draws().Length)
 
+    [<Fact>]
+    let ``A negative binomial model matches C sharp, accepts an update and compares with a Poisson model`` () =
+        let x = Series.Create([| -1.; 0.; 1.; 2.; 0.; 1. |], name = "x")
+        let events = Series.Create([| 0; 9; 1; 30; 2; 0 |], name = "events")
+        let spec = Poisson(events).On(Intercept + Effect x)
+        let counts = spec.Response :?> PoissonResponse
+        let program =
+            bayes {
+                let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+                let! variation = parameter "variation" (HalfNormal 1.)
+                do! observeNegativeBinomial "y" (NegativeBinomial(spec.PredictMean beta, variation * variation)) counts
+            }
+        let direct = Model()
+        let beta = direct.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+        let variation = direct.Parameter("variation", HalfNormal 1.)
+        direct.Observe("y", NegativeBinomial(spec.PredictMean beta, variation * variation), counts)
+        let fit = check program direct
+        let batch = fit.BeginUpdate()
+        let more = NegativeBinomial(number 3., batch.Retain "variation")
+        batch.Observe("next", more, Response.Poisson(ReadOnlySpan [| 4; 0 |]))
+        batch.Outcome("later", more, 2)
+        let updated = batch.Update()
+        Assert.Equal(3., batch.Predict(updated).["later"].Draws(1).[0])
+
+        let poisson =
+            build (
+                bayes {
+                    let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+                    do! observe "y" spec beta
+                }
+            )
+        let score (model: Model) (draws: Posterior) = model.LogLikelihood(draws, "y").Loo()
+        let comparison =
+            ModelComparison.Compare(score poisson (poisson.Sample options), score direct (direct.Sample options))
+        Assert.True(comparison.ElpdDifference > 0.)
+
 /// The other order of opening the namespaces.
 module DistributionNameTests =
     open type Axiotypic.Modeling.Formulas.SeriesFormula
@@ -89,4 +125,5 @@ module DistributionNameTests =
             [ "StudentT"; "HalfStudentT"; "HalfCauchy"; "Gamma"; "Exponential" ],
             names [ StudentT(3., 0., 1.); HalfStudentT(3., 1.); HalfCauchy 1.; Gamma(2., 1.); Exponential 1. ]
         )
+        Assert.Equal("NegativeBinomial", NegativeBinomial(2., 1.).GetType().Name)
         Assert.NotNull(Intercept)

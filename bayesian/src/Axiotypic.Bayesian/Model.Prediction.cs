@@ -7,7 +7,8 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>How to draw the rows of a response. The distribution is set only for a continuous one.</summary>
 internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Trials,
-    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null)
+    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null,
+    Expr? Overdispersion = null)
 {
     internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
     {
@@ -17,6 +18,9 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Tr
 
     internal static OutcomeSpec Counts(string name, BinomialLikelihood distribution, int[] trials) =>
         new(name, trials.Length, distribution.Probability, trials);
+
+    internal static OutcomeSpec Counts(string name, NegativeBinomial distribution, int rows) =>
+        new(name, rows, distribution.Mean, null, Overdispersion: distribution.Overdispersion);
 }
 
 public sealed partial class Model

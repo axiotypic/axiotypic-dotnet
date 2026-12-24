@@ -376,8 +376,8 @@ let priors =
     }
 ```
 
-`BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
-give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
+`BinomialLikelihood`, `BetaBinomial` and `NegativeBinomial` describe counts, so they cannot be a prior. That mistake
+does not compile. To give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
 ### Estimate the scale of several positive values
 
@@ -684,6 +684,58 @@ row the two models are the same, so the data cannot tell you α + β.
 - If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
+
+## Fit counts of events that vary more than a Poisson
+
+A Poisson model says that the variance of a count equals its mean. Real counts of events often vary more. A
+`NegativeBinomial` has a mean m and an overdispersion k, and its variance is
+
+```text
+m + k m²
+```
+
+With k = 0 it is a Poisson distribution. It is also what you get if each row has its own Poisson rate, drawn from a gamma
+distribution with mean m. The square root of k is the standard deviation of those rates divided by m. A value of 0.5
+says that the rates typically differ from the mean by half of it, so it is an easy number to give a prior.
+
+```csharp
+var calls = Response.Poisson([0, 12, 3, 1, 25, 2, 0, 7]);
+var center = new Model();
+var level = center.Parameter("level", new LogNormal(1.5, 1));
+var variation = center.Parameter("variation", new HalfNormal(1));
+var distribution = new NegativeBinomial(level, variation * variation);
+center.Observe("calls", distribution, calls);
+center.Outcome("next", distribution, count: 7);
+```
+
+```fsharp
+let center (calls: PoissonResponse) =
+    bayes {
+        let! level = parameter "level" (LogNormal(1.5, 1.))
+        let! variation = parameter "variation" (HalfNormal 1.)
+        do! observeNegativeBinomial "calls" (NegativeBinomial(level, variation * variation)) calls
+    }
+```
+
+- **Regression.** Pass the mean of a Poisson regression, which includes any exposure: `spec.PredictMean(beta)`. The model
+  then uses the linear predictor itself, so a mean too small or too large for a `double` keeps its logarithm.
+- **The counts** are a `PoissonResponse` from Modeling, so a Poisson regression can use the same ones. Use
+  [leave-one-out scores](#compare-predictive-accuracy) to compare the two models. A missing count is an error.
+- **Limits.** The mean must be more than 0, and the overdispersion 0 or more. Each has one value for all rows or one per
+  row. A constant outside these limits throws `ArgumentOutOfRangeException` before the name is reserved. If an
+  expression leaves them, a fit rejects the position, and an update, `Predict` and `Simulate` throw
+  `ArithmeticException`.
+- **Accuracy.** The log probability includes every constant. It stays accurate as k approaches 0 and for counts up to
+  2,147,483,647. A formula with `Functions.LogGamma` loses its digits there.
+- `Predict` returns the mean. `Simulate` draws a rate for each row and then a Poisson count. It throws
+  `OverflowException` if a rate or a count is more than 2,147,483,647.
+- For counts with a known number of trials, use a [beta-binomial](#fit-counts-that-vary-more-than-a-binomial).
+
+Other programs use the shape 1/k, which falls as the variation rises:
+
+| This library | Stan | PyMC | R | SciPy |
+| --- | --- | --- | --- | --- |
+| `NegativeBinomial(m, k)` | `neg_binomial_2(m, 1 / k)` | `NegativeBinomial(mu=m, alpha=1/k)` | `dnbinom(y, mu = m, size = 1 / k)` | `nbinom(1/k, 1/(1 + k*m))` |
 
 ## Take a leapfrog step
 
@@ -1133,7 +1185,7 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` supports any continuous distribution, and grouped binomial, beta-binomial and Poisson counts. Use
+- `Observe` supports any continuous distribution, and binomial, beta-binomial, Poisson and negative binomial counts. Use
   `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
   appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates.
@@ -1486,7 +1538,8 @@ This sums the log likelihoods within each draw before scoring. Group keys follow
   It is undefined for one unit and can be imprecise in very small examples like this one.
 
 Compare the same criterion, response name, observations, trial counts and grouping. The distributions can
-differ. For example, you can compare a binomial and a beta-binomial model of the same counts. Both models must
+differ. For example, you can compare a binomial and a beta-binomial model of the same counts, or a Poisson and a negative
+binomial model. Both models must
 give probabilities, or both must give densities. `Kind` on the log likelihood says which. A comparison of a
 probability with a density is refused, because a density depends on the unit of measurement. `Distribution` names
 the distribution for display.
@@ -1521,7 +1574,8 @@ value and then a uniform one. A shape below 1 takes one more uniform value after
 is drawn again. A Student t, half-Student t or half-Cauchy element takes one normal value and then one gamma value with
 shape ν/2. A gamma element takes one gamma value. An exponential element takes one uniform value u and gives −ln(u) over
 the rate. A row of a continuous outcome takes the same values as an element of that prior. A beta-binomial outcome
-takes a beta draw and then a binomial count for each row.
+takes a beta draw and then a binomial count for each row. A negative binomial outcome takes a gamma value with shape 1/k
+and then a Poisson count for each row. Without overdispersion it takes the count alone.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per

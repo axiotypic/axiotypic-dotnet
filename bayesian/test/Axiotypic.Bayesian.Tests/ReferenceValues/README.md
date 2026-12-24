@@ -145,6 +145,38 @@ from `a` by more than half of `a`, and zero elsewhere. Only there does the densi
 | Exponential | `1 + \|ln b\| + m`, plus `\|ln x\|` for the density of the logarithm |
 | Exponential, derivatives | `1 + m` for the logarithm, and this over `b` for the rate |
 
+## Negative binomial
+
+`negative_binomial.py` writes `negative_binomial.json`, which
+[`NegativeBinomialReferenceTests`](../NegativeBinomialReferenceTests.cs) reads. It uses the functions, the packages and
+the `16 × ε` of `distributions.py`, with 1000 digits. Run it in the same way:
+
+```shell
+uv run --locked negative_binomial.py
+```
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `mean` | Log probability, and derivatives for the mean and the overdispersion | Means from 1e-300 to 1e300, overdispersions of 0 and from 1e-300 to 1e300, and counts from 0 to 2,147,483,647 |
+| `logMean` | Log probability, and derivatives for the logarithm of the mean and the overdispersion | Logarithms from -800 to 800, where the mean itself is not a `double` |
+
+`y` is the count, `m` is the mean and `k` is the overdispersion. `s` is `1 / k` and `v` is `1 + k m`. `e` is `(m - y) /
+v`, the expected count less the count, and `δ` is `-k e`. `d(O, E)` is defined under [Tolerances](#tolerances). `D` is
+`d(s, s - e)`, which falls to zero with `k`. `C` is `ln v + ln(1 + k y)`. `h(z)` is `z² (ln z - ψ(z)) - z / 2`, which
+stays between 0 and 1/12.
+
+| Result | Scale |
+| --- | --- |
+| Value | `1 + ln(1 + k y) + ln y + d(y, y + e) + D + \|e\| (1 + \|ln m\|)` |
+| Value where `\|e\| > y / 2` | The same, plus `y (\|ln m\| + C + ln y)` |
+| Value where `\|δ\| > 1/2` | The same, plus `s C` |
+| Derivative for `ln m` | `(m + y) / v + m (1 + k y) \|ln m\| / v²`, and this over `m` for the mean |
+| Derivative for `k` | `s D + \|e\| m (1 + \|ln m\|) / v`, plus `y / (2 (1 + k y)) + h(s) + h(y + s) / (1 + k y)²` for a count above 0 |
+| Derivative for `k` where `\|δ\| > 1/2` | The same, plus `s² C` |
+
+Where `k` is 0, each scale is its limit. A double holds `ln m` with a relative error, and the terms with `\|ln m\|` allow
+for it. The derivative for `ln m` is small where `e` is, so its scale uses the change in `e` for a change in `ln m`.
+
 ## Chain diagnostics from R
 
 `chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and
