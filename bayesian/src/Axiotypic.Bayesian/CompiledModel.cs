@@ -16,6 +16,7 @@ namespace Axiotypic.Bayesian;
 public sealed partial class CompiledModel : IDiagnosedLogDensity
 {
     private readonly Step[] _steps;
+    private readonly int _firstLate;
     private readonly int _size;
 
     private readonly Step[] _outputSteps;
@@ -49,6 +50,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         _outputSteps = CompileSteps(outputs.Select(o => o.Expression).ToArray(),
             out var length, out _, out _outputOffsets);
         OutputWorkspaceLength = length;
+        var late = Array.FindIndex(_steps, step => step.Late);
+        _firstLate = late < 0 ? _steps.Length : late;
         var factors = _steps.Select(step => step.Blocks).OfType<RowBlocks>().ToArray();
         WorkspaceLength = checked((2 * _size) + factors.Select(blocks => blocks.WorkspaceLength).DefaultIfEmpty().Max());
         RepaysWorkers = Array.Exists(factors, blocks => blocks.RepaysWorkers);
@@ -101,6 +104,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         var positions = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
         // Only nodes that depend on a parameter need derivatives in the reverse pass.
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -132,9 +136,16 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             var left = node.Left is null || blocks is not null ? 0 : positions[node.Left];
             var right = node.Right is null ? 0 : positions[node.Right];
 
+            var isLate = blocks is not null || (node.Left is not null && late.Contains(node.Left))
+                || (node.Right is not null && late.Contains(node.Right));
+            if (isLate)
+            {
+                late.Add(node);
+            }
+
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? 0));
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks));
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)
@@ -239,35 +250,46 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
         var values = workspace[.._size];
         var derivatives = workspace.Slice(_size, _size);
-        // A factor in blocks adds its derivatives in the forward pass.
-        derivatives.Clear();
         foreach (var step in _steps)
         {
-            var output = values.Slice(step.Start, step.Node.Length);
-            if (step.Blocks is not { } blocks)
-            {
-                step.Forward(position, values, output);
-            }
-            else if (sharedWorkspace is not null && blocks.RepaysWorkers)
-            {
-                output[0] = blocks.Evaluate(sharedWorkspace, _size, workers);
-            }
-            else
-            {
-                output[0] = blocks.Evaluate(values, derivatives, workspace[(2 * _size)..]);
-            }
-
-            if (!VectorKernels.AllFinite(output))
+            if (!step.Late && !TryForward(step, position, values))
             {
                 rejection = new Rejection(FiniteDensity: false, step.Node.Process);
                 return Reject(gradient);
             }
         }
 
+        derivatives.Clear();
         derivatives[^1] = 1;
         for (var i = _steps.Length - 1; i >= 0; i--)
         {
-            _steps[i].Reverse(values, derivatives, gradient);
+            var step = _steps[i];
+            if (step.Blocks is not { } blocks)
+            {
+                step.Reverse(values, derivatives, gradient);
+                continue;
+            }
+
+            var factor = sharedWorkspace is not null && blocks.RepaysWorkers
+                ? blocks.Evaluate(sharedWorkspace, _size, workers)
+                : blocks.Evaluate(values, derivatives, workspace[(2 * _size)..]);
+            if (!double.IsFinite(factor))
+            {
+                rejection = new Rejection(FiniteDensity: false, Process: null);
+                return Reject(gradient);
+            }
+
+            values[step.Start] = factor;
+        }
+
+        for (var i = _firstLate; i < _steps.Length; i++)
+        {
+            ref readonly var step = ref _steps[i];
+            if (step.Late && step.Blocks is null && !TryForward(step, position, values))
+            {
+                rejection = new Rejection(FiniteDensity: false, Process: null);
+                return Reject(gradient);
+            }
         }
 
         rejection = default;
@@ -280,6 +302,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         return values[^1];
     }
 
+    // Evaluates one step and returns whether every value is finite.
+    private static bool TryForward(in Step step, ReadOnlySpan<double> position, Span<double> values)
+    {
+        var output = values.Slice(step.Start, step.Node.Length);
+        step.Forward(position, values, output);
+        return VectorKernels.AllFinite(output);
+    }
+
     private static double Reject(Span<double> gradient)
     {
         gradient.Fill(double.NaN);
@@ -288,8 +318,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
     // Each operation runs as one kernel over its whole slice. Elementwise arithmetic gives the same bits as
     // the scalar operators. Sums into a broadcast operand run in element order.
+    // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
+    // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks = null)
+        RowBlocks? Blocks, bool Late)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -420,9 +452,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
             }
 
-            // Derivatives of an operand without parameters never reach the gradient. A factor in blocks
-            // has already added its derivatives.
-            if ((!LeftActive && !RightActive) || Blocks is not null)
+            // Derivatives of an operand without parameters never reach the gradient.
+            if (!LeftActive && !RightActive)
             {
                 return;
             }

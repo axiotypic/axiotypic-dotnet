@@ -10,7 +10,8 @@ public sealed partial class CompiledModel
     /// <summary>One factor of the density that sums a term for each row, evaluated a block of rows at a time.</summary>
     /// <remarks>
     /// The factor is added straight into the density, so its own derivative is one. Each block can therefore run
-    /// forward and backward in turn, while its values are still in the processor's cache.
+    /// forward and backward in turn, while its values are still in the processor's cache. Both happen at the factor's
+    /// place in the reverse pass, so derivatives of other factors arrive in the same order as without blocks.
     /// The blocks form parts. A part adds up its rows in order, and the parts are added in order. Both divisions
     /// depend only on the model, so the result has the same bits for any number of workers.
     /// </remarks>
@@ -24,8 +25,9 @@ public sealed partial class CompiledModel
 
         private const int MaximumParts = 32;
 
-        // The parts clear and add their own copies of the shared derivatives. Limit those copies to this many
-        // values for each row, so that a model with many groups does not spend its time on them.
+        // Several parts clear and add their own copies of the shared derivatives. Limit those copies to this many
+        // values for each row, so that a model with many groups does not spend its time on them. A single part needs no
+        // copy, because it adds to the derivatives of the whole graph.
         private const int SharedValuesPerRow = 4;
 
         // Separates the results of two parts, so that two workers do not write to one cache line.
@@ -40,7 +42,7 @@ public sealed partial class CompiledModel
         private readonly int _sharedLength;
         private readonly bool _active;
         private readonly BlockStep[] _steps;
-        private readonly (int Start, int Length, int Offset)[] _shared;
+        private readonly (int Start, int Length, int Offset)[] _shared = [];
 
         // The members are the nodes that only this factor uses, one row at a time, in evaluation order. The last is
         // the operand of the sum. The positions locate every other operand in the workspace of the whole graph.
@@ -48,11 +50,26 @@ public sealed partial class CompiledModel
         {
             _rows = members[^1].Length;
             _active = active.Contains(members[^1]);
-            var offsets = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
             var shared = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+            var sharedLength = 0;
+            foreach (var node in members)
+            {
+                Share(node, node.Left);
+                Share(node, node.Right);
+            }
+
+            _blocks = ((_rows - 1) / BlockRows) + 1;
+            var affordable = (long)SharedValuesPerRow * _rows / Math.Max(1, sharedLength);
+            _parts = (int)Math.Clamp(affordable, 1, Math.Min(_blocks, MaximumParts));
+            if (_parts > 1)
+            {
+                _sharedLength = sharedLength;
+                _shared = [.. shared.Select(entry => (positions[entry.Key], entry.Key.Length, entry.Value))];
+            }
+
+            var offsets = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
             _steps = new BlockStep[members.Count];
             var work = 0L;
-            var sharedLength = 0;
             for (var i = 0; i < _steps.Length; i++)
             {
                 var node = members[i];
@@ -61,13 +78,17 @@ public sealed partial class CompiledModel
                 work += Work(node);
             }
 
-            _sharedLength = sharedLength;
-            _shared = [.. shared.Select(entry => (positions[entry.Key], entry.Key.Length, entry.Value))];
-            _blocks = ((_rows - 1) / BlockRows) + 1;
-            var affordable = (long)SharedValuesPerRow * _rows / Math.Max(1, _sharedLength);
-            _parts = (int)Math.Clamp(affordable, 1, Math.Min(_blocks, MaximumParts));
             RepaysWorkers = _parts > 1 && work * _rows >= MinimumSharedWork;
             WorkspaceLength = checked(BlockLength + (2 * _sharedLength));
+
+            void Share(Expr node, Expr? operand)
+            {
+                if (operand is not null && active.Contains(operand) && !ReadsRows(node, operand)
+                    && shared.TryAdd(operand, sharedLength))
+                {
+                    sharedLength = checked(sharedLength + operand.Length);
+                }
+            }
 
             Operand Locate(Expr node, Expr? operand)
             {
@@ -79,12 +100,8 @@ public sealed partial class CompiledModel
                 var isActive = active.Contains(operand);
                 if (!ReadsRows(node, operand))
                 {
-                    if (isActive && shared.TryAdd(operand, sharedLength))
-                    {
-                        sharedLength = checked(sharedLength + operand.Length);
-                    }
-
-                    return new Operand(Source.Whole, positions[operand], operand.Length, isActive ? shared[operand] : -1);
+                    var target = !isActive ? -1 : _parts > 1 ? shared[operand] : positions[operand];
+                    return new Operand(Source.Whole, positions[operand], operand.Length, target);
                 }
 
                 return operand.Operation == Operation.Constant ? new Operand(Source.Data, 0, 0, -1)
@@ -162,11 +179,18 @@ public sealed partial class CompiledModel
         internal double Evaluate(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> workspace)
         {
             var block = workspace[..BlockLength];
+            if (_parts == 1)
+            {
+                return EvaluatePart(0, values, derivatives, block, derivatives);
+            }
+
             var total = workspace.Slice(BlockLength, _sharedLength);
             var next = workspace.Slice(BlockLength + _sharedLength, _sharedLength);
+            total.Clear();
             var sum = EvaluatePart(0, values, derivatives, block, total);
             for (var part = 1; part < _parts && double.IsFinite(sum); part++)
             {
+                next.Clear();
                 sum += EvaluatePart(part, values, derivatives, block, next);
                 VectorKernels.Add(total, next, total);
             }
@@ -176,7 +200,10 @@ public sealed partial class CompiledModel
         }
 
         /// <summary>Does the same as the other overload, with the same bits, on up to the given number of workers.</summary>
-        /// <remarks>The workspace holds the values of the whole graph and then its derivatives, each of the given size.</remarks>
+        /// <remarks>
+        /// Call it only if <see cref="RepaysWorkers"/>, which needs more than one part. The workspace holds the values of
+        /// the whole graph and then its derivatives, each of the given size.
+        /// </remarks>
         internal double Evaluate(double[] workspace, int size, int workers)
         {
             var stride = checked(_sharedLength + 1 + Gap);
@@ -194,9 +221,11 @@ public sealed partial class CompiledModel
                     {
                         for (var part = Take(); part < _parts; part = Take())
                         {
+                            var shared = results.AsSpan(part * stride, _sharedLength);
+                            shared.Clear();
                             // Two parts write to different rows of the derivatives.
                             results[(part * stride) + _sharedLength] = EvaluatePart(part, workspace.AsSpan(0, size),
-                                workspace.AsSpan(size, size), block, results.AsSpan(part * stride, _sharedLength));
+                                workspace.AsSpan(size, size), block, shared);
                         }
                     }
                     finally
@@ -224,10 +253,10 @@ public sealed partial class CompiledModel
             int Take() => Interlocked.Increment(ref taken) - 1;
         }
 
+        // The derivatives of operands that every block reads are added to the last span.
         private double EvaluatePart(int part, ReadOnlySpan<double> values, Span<double> derivatives, Span<double> block,
             Span<double> shared)
         {
-            shared.Clear();
             var blockValues = block[..(BlockLength / 2)];
             var blockDerivatives = block[(BlockLength / 2)..BlockLength];
             var last = _steps[^1].Offset;

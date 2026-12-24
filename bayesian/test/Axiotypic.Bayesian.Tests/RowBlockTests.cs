@@ -176,6 +176,38 @@ public sealed class RowBlockTests
         }
     }
 
+    // The later terms add large derivatives that cancel. A factor that adds its own derivatives before they have
+    // canceled loses them to rounding. The first case has one part for all the rows and the second has several.
+    [Theory]
+    [InlineData(100_000)]
+    [InlineData(10)]
+    public void LaterTermsThatCancelLeaveTheGradientOfAFactor(int count)
+    {
+        const int Rows = 4096;
+        var random = new Philox(5);
+        var groups = Indices(random, Rows, count);
+        Compare(random, Rows, model =>
+        {
+            var scalar = model.Parameter("scalar");
+            var row = model.Parameter("row", new Dimension("row", Rows));
+            var effect = model.Parameter("effect", new Dimension("group", count));
+            return [Sum(LogLogistic(scalar + row + Gather(effect, groups))), Cancel(scalar), Cancel(row), Cancel(effect)];
+        });
+
+        static Expr Cancel(Expr value) => Sum(1e20 * value) - Sum(1e20 * value);
+    }
+
+    [Fact]
+    public void AFactorThatReadsFewOfManyGroupsNeedsNoCopyOfTheirDerivatives()
+    {
+        const int Groups = 100_000;
+        var model = new Model();
+        var effect = model.Parameter("effect", new Dimension("group", Groups));
+        model.AddLogDensity(Sum(Gather(effect, Indices(new Philox(1), 4096, Groups))));
+        // The groups and the sum have a value and a derivative. The rest is one block of the 4,096 rows.
+        Assert.Equal((2 * (Groups + 1)) + (2 * 1024), model.Compile().WorkspaceLength);
+    }
+
     [Theory]
     [InlineData(4095, false)]
     [InlineData(4096, true)]

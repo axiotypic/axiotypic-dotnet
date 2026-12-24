@@ -29,6 +29,8 @@ public sealed record NutsOptions(ulong Seed)
     /// <remarks>
     /// Each chain takes one worker first. If there are more workers than running chains, a <see cref="CompiledModel"/>
     /// with many rows shares the rest between the chains. The limit does not change the draws.
+    /// With −1, the scheduler decides how many chains run at once, which can be more than the number of processors. The
+    /// chains then share as many workers as there are processors. Set a positive limit to cap both.
     /// </remarks>
     public int MaxDegreeOfParallelism { get; init; } = -1;
 }

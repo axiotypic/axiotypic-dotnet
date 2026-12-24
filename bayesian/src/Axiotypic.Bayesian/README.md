@@ -587,8 +587,9 @@ unconstrained scale. A compiled model supports concurrent evaluation. Use a work
 for a custom target that requires serial evaluation. The seed and chain index determine each
 Philox stream. One stream per chain supplies its random start, its warm-up and its draws, in that order.
 Each chain takes one worker. If the limit is higher than the number of running chains, a compiled model with many rows
-shares the other workers between the chains and uses them inside each evaluation. The default limit is the number of
-processors.
+shares the other workers between the chains and uses them inside each evaluation. By default the scheduler decides how
+many chains run at once, which can be more than the number of processors. The number of processors then sets how many
+workers the rows can use. Set a positive limit to cap both.
 Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and hardware.
 Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample.
 An exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
