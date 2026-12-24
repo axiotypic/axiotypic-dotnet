@@ -1,0 +1,446 @@
+"""Compares the tree with what .NET says about the draws in memory, and checks that bad files are refused."""
+
+import copy
+import hashlib
+import json
+import subprocess
+import sys
+
+import arviz as az
+import numpy as np
+import pytest
+import saved_draws
+import xarray as xr
+from conftest import EXPECTED, FILES, SavedFile, write_with_checksum
+from saved_draws import SavedDrawsError, read_draws, write_netcdf
+
+ACCEPTED = [name for name in EXPECTED if name != "weighted"]
+FITS = [name for name in EXPECTED if "sampler" in EXPECTED[name]]
+RESAMPLED = ["resampled", "moved"]
+
+pytestmark = pytest.mark.filterwarnings("ignore:The variable 'cost/benefit':UserWarning")
+
+
+def bits(values):
+    return hashlib.sha256(np.ascontiguousarray(values, "<f8").tobytes()).hexdigest()
+
+
+def draws_of(tree):
+    return tree["prior" if "prior" in tree else "posterior"]
+
+
+def assert_same_bits(first, second):
+    assert first.identical(second)
+    for key, group in first.children.items():
+        for name, variable in group.variables.items():
+            other = second[key].variables[name]
+            # Labels are objects in memory and fixed-width text after a round trip.
+            if variable.dtype.kind not in "OU":
+                assert variable.dtype == other.dtype
+                assert variable.values.tobytes() == other.values.tobytes()
+
+
+@pytest.mark.parametrize("name", ACCEPTED)
+def test_every_value_has_the_bits_that_dotnet_saved(name):
+    expected = EXPECTED[name]
+    tree = read_draws(FILES / f"{name}.axiotypic")
+    groups = {"prior"} if name == "prior" else {"posterior", "sample_stats"} if name in FITS else {"posterior"}
+    assert set(tree.children) == groups
+    draws = draws_of(tree)
+    sizes = (expected["chains"], expected["draws"])
+    if name in RESAMPLED:
+        sizes = (sizes[0] * sizes[1],)
+    assert [variable.attrs.get("saved_name", key) for key, variable in draws.data_vars.items()] == list(
+        expected["variables"]
+    )
+    for key, variable in draws.data_vars.items():
+        saved = expected["variables"][variable.attrs.get("saved_name", key)]
+        assert variable.dims[: len(sizes)] == (("sample",) if name in RESAMPLED else ("chain", "draw"))
+        assert variable.shape == sizes + (() if variable.ndim == len(sizes) else (saved["length"],))
+        assert bits(variable.values) == saved["sha256"]
+        assert variable.attrs.get("design_column") == saved["column"]
+    assert draws.attrs["seed"] == expected["seed"]
+
+
+@pytest.mark.parametrize("name", FITS)
+def test_the_sampler_records_match(name):
+    expected = EXPECTED[name]["sampler"]
+    stats = read_draws(FILES / f"{name}.axiotypic")["sample_stats"]
+    assert set(stats.data_vars) == set(expected)
+    for key, variable in stats.data_vars.items():
+        assert variable.dims == ("chain", "draw")
+        saved = expected[key]
+        assert (bits(variable.values) if isinstance(saved, str) else variable.values.ravel().tolist()) == saved
+    if name == "divergent":
+        assert stats["diverging"].any()
+
+
+@pytest.mark.parametrize("name", [name for name in ACCEPTED if name not in RESAMPLED])
+def test_the_arviz_summary_has_the_labels_that_dotnet_shows(name):
+    tree = read_draws(FILES / f"{name}.axiotypic")
+    summary = az.summary(tree, group="prior" if name == "prior" else "posterior")
+    names = [line for variable in EXPECTED[name]["variables"].values() for line in variable["summary"]]
+    assert list(summary.index) == [line.replace("/", "_") for line in names]
+
+
+def test_a_hierarchical_model_shows_its_keys_and_columns():
+    posterior = read_draws(FILES / "hierarchical.axiotypic")["posterior"]
+    assert posterior["coefficient"].values.tolist() == ["Intercept", "age", "income"]
+    assert posterior["school"].values.tolist() == ["C", "A", "B", "D"]
+    columns = {name: posterior[f"school.{name}.effect"].attrs["design_column"] for name in ("slope1", "slope2")}
+    assert columns == {"slope1": "age", "slope2": "income"}
+
+    # Element 2 of the file is the school B.
+    values = SavedFile("hierarchical").values("values.5").reshape(4, 200, 4)
+    assert np.array_equal(posterior["school.slope2.effect"].sel(school="B"), values[:, :, 2])
+
+
+def test_dimensions_share_a_name_only_with_the_same_labels():
+    posterior = read_draws(FILES / "dimensions.axiotypic")["posterior"]
+    dimensions = {name: variable.dims[-1] for name, variable in posterior.data_vars.items() if variable.ndim == 3}
+    # A variable already has the name item_2, and the sample dimensions have the name draw.
+    assert dimensions == {
+        "first": "item",
+        "second": "item_3",
+        "same": "item",
+        "third": "item_4",
+        "fourth": "item_5",
+        "year": "year_2",
+        "isNew": "draw_2",
+        "curve.z": "input",
+        "curve": "input_2",
+    }
+    labels = {name: posterior[name].values.tolist() for name in dimensions.values()}
+    assert labels["item"] == ["a", "b"]
+    assert labels["item_3"] == ["b", "a"]
+    assert labels["item_4"] == labels["item_5"] == [0, 1]
+    assert labels["year_2"] == [2031, -4]
+    assert labels["draw_2"] == [True, False]
+    assert (len(labels["input"]), len(labels["input_2"])) == (3, 4)
+
+
+def test_a_name_that_a_tree_cannot_hold_is_replaced_with_a_warning(path):
+    file = SavedFile("dimensions")
+    parameters = file.content["parameters"]
+    assert parameters[8]["name"] == "cost/benefit"
+    parameters[5]["name"] = "cost_benefit"
+    parameters[0]["name"] = "chain"
+    with pytest.warns(UserWarning, match="'cost_benefit_2'"):
+        posterior = read_draws(file.write(path))["posterior"]
+    assert posterior["cost_benefit"].attrs == {}
+    assert posterior["cost_benefit_2"].attrs == {"saved_name": "cost/benefit"}
+    assert posterior["chain_2"].attrs == {"saved_name": "chain"}
+
+
+def test_a_dimension_of_a_variable_that_was_not_kept_can_be_long(path):
+    file = SavedFile("prior")
+    file.content["dimensions"].append({"name": "unused", "length": 2**40})
+    position = len(file.content["dimensions"]) - 1
+    file.content["parameters"].append({"name": "lost", "length": 2**40, "dimension": position, "transform": "identity"})
+    assert "unused" not in read_draws(file.write(path))["prior"].dims
+
+
+def test_special_values_keep_their_bits(path, tmp_path):
+    file = SavedFile("prior")
+    values = file.values("values.0")
+    special = [-0.0, 0.0, 5e-324, -5e-324, 2.2250738585072009e-308, 1.7976931348623157e308, -1.7976931348623157e308]
+    values[: len(special)] = special
+    file.arrays["values.0"][2] = values.tobytes()
+    tree = read_draws(file.write(path))
+    assert tree["prior/beta"].values.tobytes() == values.tobytes()
+    write_netcdf(tree, tmp_path / "tree.nc")
+    with xr.open_datatree(tmp_path / "tree.nc", engine="h5netcdf") as loaded:
+        assert_same_bits(tree, loaded.load())
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("name", ["values.0", "sampler.logDensity", "sampler.meanAcceptance"])
+def test_the_format_allows_only_finite_draws(path, name, value):
+    file = SavedFile("scored")
+    values = file.values(name)
+    values[3] = value
+    file.arrays[name][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
+
+
+@pytest.mark.parametrize("name", ACCEPTED)
+def test_netcdf_gives_an_equal_tree(name, tmp_path):
+    tree = read_draws(FILES / f"{name}.axiotypic")
+    path = tmp_path / "tree.nc"
+    path.write_text("an earlier file")
+    write_netcdf(tree, path)
+    assert list(tmp_path.iterdir()) == [path]
+    with xr.open_datatree(path, engine="h5netcdf") as loaded:
+        assert_same_bits(tree, loaded.load())
+        for variable in draws_of(loaded).data_vars.values():
+            assert "_FillValue" not in variable.encoding or variable.encoding["_FillValue"] is None
+
+
+def test_netcdf_refuses_a_label_that_it_would_cut_short(path, tmp_path):
+    file = SavedFile("prior")
+    file.content["dimensions"][1]["elementNames"] = ["Leeds", "Leeds\0"]
+    tree = read_draws(file.write(path))
+    assert tree["prior/site"].values.tolist() == ["Leeds", "Leeds\0"]
+    earlier = tmp_path / "tree.nc"
+    earlier.write_text("an earlier file")
+    with pytest.raises(ValueError, match="null character"):
+        write_netcdf(tree, earlier)
+    assert earlier.read_text() == "an earlier file"
+
+
+@pytest.mark.parametrize("name", RESAMPLED)
+def test_arviz_refuses_r_hat_for_resampled_draws(name):
+    tree = read_draws(FILES / f"{name}.axiotypic")
+    for diagnostic in (az.summary, az.rhat, az.ess, az.mcse):
+        with pytest.raises(ValueError):
+            diagnostic(tree)
+    for diagnostic in (az.summary, az.rhat):
+        with pytest.raises(ValueError):
+            diagnostic(tree, sample_dims="sample")
+    summary = az.summary(tree, kind="stats", sample_dims="sample", round_to="none")
+    expected = EXPECTED[name]["variables"]["beta"]["summary"]
+    assert summary.loc["beta[x]", "mean"] == pytest.approx(expected["beta[x]"]["mean"], rel=1e-12)
+
+    # The README warns about this. If ArviZ starts to refuse it, change the README.
+    assert np.isfinite(az.ess(tree, sample_dims="sample")["beta"]).all()
+
+
+def test_energy_is_read_when_the_file_has_it(path):
+    file = SavedFile("scored")
+    energy = np.random.default_rng(1).normal(size=40)
+    file.arrays["sampler.energy"] = ["F64", [2, 20], energy.tobytes()]
+    file.content["sampler"]["energy"] = {"array": "sampler.energy"}
+    tree = read_draws(file.write(path))
+    assert tree["sample_stats/energy"].values.tobytes() == energy.tobytes()
+    chains = energy.reshape(2, 20)
+    expected = [np.sum(np.diff(chain) ** 2) / np.sum((chain - chain.mean()) ** 2) for chain in chains]
+    assert az.bfmi(tree)["energy"].values == pytest.approx(expected, rel=1e-12)
+
+
+# Bad files
+
+
+def assert_refused(path, word):
+    with pytest.raises(SavedDrawsError, match=f"^{word}\\. ") as caught:
+        read_draws(path)
+    return str(caught.value)
+
+
+def test_weighted_draws_are_refused_with_advice():
+    message = assert_refused(FILES / "weighted.axiotypic", "UnsupportedContent")
+    assert "call Resample()" in message
+
+
+def test_every_changed_bit_and_missing_byte_is_found(path):
+    data = (FILES / "scored.axiotypic").read_bytes()
+    for position in range(0, len(data), 97):
+        path.write_bytes(data[:position] + bytes([data[position] ^ 1]) + data[position + 1 :])
+        assert_refused(path, "Damaged")
+        path.write_bytes(data[:position])
+        assert_refused(path, "Damaged")
+    path.write_bytes(data + b"\0")
+    assert_refused(path, "Damaged")
+
+
+def test_the_checksum_comes_before_everything_else(path):
+    file = SavedFile("weighted")
+    file.metadata = {"axiotypic": "9"}
+    path.write_bytes(file.body() + bytes(32))
+    assert_refused(path, "Damaged")
+
+
+def test_the_versions_come_before_the_other_fields(path):
+    file = SavedFile("weighted")
+    file.content["version"] = 2
+    del file.content["draws"]
+    file.content["unknown"] = 1
+    assert "has 2" in assert_refused(file.write(path), "UnknownVersion")
+    file.content["format"] = "axiotypic.regression-fit"
+    assert "axiotypic.regression-fit" in assert_refused(file.write(path), "UnknownFormat")
+    file.metadata = {"axiotypic": "2"}
+    assert_refused(file.write(path), "UnknownVersion")
+    file.metadata = {}
+    assert_refused(file.write(path), "UnknownFormat")
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1", 0, [1]])
+def test_only_the_number_1_is_version_1(path, version):
+    file = SavedFile("prior")
+    file.content["version"] = version
+    assert_refused(file.write(path), "UnknownVersion")
+
+
+def header_with(name, field, value):
+    def change(header):
+        header[name][field] = value
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("change", "word"),
+    [
+        (header_with("values.0", "shape", [2**62, 2**62, 4]), "InvalidLayout"),
+        (header_with("values.0", "shape", [1, -60, -2]), "InvalidLayout"),
+        (header_with("values.0", "shape", [True, 60, 2]), "InvalidLayout"),
+        (header_with("values.0", "shape", [1] * 9), "InvalidLayout"),
+        (header_with("values.0", "shape", []), "InvalidLayout"),
+        (header_with("values.0", "data_offsets", [0, 960]), "InvalidLayout"),
+        (header_with("values.0", "data_offsets", [-8, 952]), "InvalidLayout"),
+        (header_with("values.0", "data_offsets", "none"), "InvalidLayout"),
+        (header_with("values.0", "dtype", "O"), "UnknownType"),
+        (header_with("values.0", "dtype", ["F64"]), "UnknownType"),
+        (header_with("values.0", "extra", 1), "UnknownField"),
+        (lambda header: {**header, "../name": header["values.0"]}, "InvalidLayout"),
+        (lambda header: {**header, "extra": header["values.0"]}, "InvalidLayout"),
+        (lambda header: dict(reversed(header.items())), "InvalidLayout"),
+        (lambda header: json.dumps(header).replace('"values.1"', '"values.0"').encode(), "RepeatedField"),
+        (lambda header: b"[]", "InvalidJson"),
+        (lambda header: b"\xff\xfe", "InvalidText"),
+    ],
+)
+def test_a_hostile_header_is_refused(path, change, word):
+    assert_refused(SavedFile("prior").write(path, change_header=change), word)
+
+
+@pytest.mark.parametrize("length", [0, 1, 2**20, 2**63, 2**64 - 1])
+def test_a_wrong_header_length_is_refused(path, length):
+    write_with_checksum(path, length.to_bytes(8, "little") + SavedFile("prior").body()[8:])
+    with pytest.raises(SavedDrawsError):
+        read_draws(path)
+
+
+@pytest.mark.parametrize("body", [b"", b"1234567", bytes(8)])
+def test_a_file_that_is_too_short_is_refused(path, body):
+    write_with_checksum(path, body)
+    with pytest.raises(SavedDrawsError):
+        read_draws(path)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "word"),
+    [
+        (b'"chains": 1', b'"chains": 1, "chains": 1', "RepeatedField"),
+        (b'"moveCount": 0', b'"moveCount": null', "MissingField"),
+        (b'"moveCount": 0', b'"moveCount": NaN', "InvalidJson"),
+        (b'"moveCount": 0', b'"moveCount": 1e999', "InvalidValue"),
+        (b'"moveCount": 0', b'"moveCount": ' + b"9" * 5000, "InvalidJson"),
+        (b'"moveCount": 0', b'"moveCount": ' + b"[" * 100_000 + b"]" * 100_000, "InvalidJson"),
+        (b'"moveCount": 0', b'"moveCount": ' + b"[" * 20 + b"]" * 20, "LimitExceeded"),
+        (b'"moveCount": 0', b'"moveCount": 0 /* comment */', "InvalidJson"),
+        (b'"Leeds"', b'"\\ud800"', "InvalidText"),
+        (b'"Leeds"', b'"\xff"', "InvalidText"),
+        (b'"draws": 60', b'"draws": 60.0', "InvalidValue"),
+        (b'"draws": 60', b'"draws": 61', "DimensionMismatch"),
+        # NumPy refuses the first of these at once, but the second would take 32 GB of memory.
+        (b'"draws": 60', b'"draws": 4611686018427387904', "DimensionMismatch"),
+        (b'"draws": 60', b'"draws": 4294967296', "DimensionMismatch"),
+        (b'"chains": 1', b'"chains": true', "InvalidValue"),
+    ],
+)
+def test_a_hostile_manifest_is_refused(path, old, new, word):
+    file = SavedFile("prior")
+    manifest = json.dumps(file.manifest).encode()
+    assert old in manifest
+    assert_refused(file.write(path, manifest=manifest.replace(old, new, 1)), word)
+
+
+def set_field(*keys, value):
+    def change(content):
+        for key in keys[:-1]:
+            content = content[key]
+        content[keys[-1]] = value
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("name", "change", "word"),
+    [
+        ("prior", set_field("kind", value="unknown"), "UnknownType"),
+        ("prior", set_field("kind", value=["prior"]), "UnknownType"),
+        ("prior", set_field("kind", value="posterior"), "MissingField"),
+        ("resampled", set_field("kind", value="posterior"), "UnknownField"),
+        ("prior", set_field("extra", value=1), "UnknownField"),
+        ("prior", lambda content: content.pop("seed"), "MissingField"),
+        ("prior", set_field("variables", value=[]), "InvalidReference"),
+        ("prior", set_field("variables", 0, "values", value={"array": "values.1"}), "InvalidReference"),
+        ("prior", set_field("variables", 0, "parameter", value=99), "InvalidReference"),
+        ("prior", set_field("variables", 0, "parameter", value=-1), "InvalidReference"),
+        ("prior", set_field("variables", 0, "parameter", value=1), "InvalidValue"),
+        ("prior", set_field("dimensions", 1, "length", value=3), "DimensionMismatch"),
+        ("prior", set_field("dimensions", 1, "elementNames", value=["a", "a"]), "RepeatedKey"),
+        ("prior", set_field("dimensions", 1, "name", value=" "), "InvalidText"),
+        ("prior", set_field("schemas", 0, "version", value=2), "UnknownVersion"),
+        ("prior", set_field("schemas", 0, "columns", value=["one"]), "DimensionMismatch"),
+        ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
+        ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
+        ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),
+        ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", "A"]), "RepeatedKey"),
+        ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", 1]), "InvalidValue"),
+        ("hierarchical", set_field("schemas", 1, "groups", 0, "type", value="date"), "UnknownType"),
+        ("hierarchical", set_field("schemas", 1, "groups", 0, "comparer", value="tr-TR"), "UnsupportedComparer"),
+        ("scored", set_field("sampler", "terminations", value=["turning"]), None),
+        ("scored", set_field("sampler", "terminations", value=[]), "InvalidValue"),
+        ("scored", set_field("sampler", "terminations", value=["turning", "turning"]), "RepeatedKey"),
+        ("scored", set_field("sampler", "terminations", value=["os.system"]), "UnknownType"),
+        ("scored", set_field("sampler", "method", value="hmc"), "UnknownType"),
+        ("scored", set_field("sampler", "logDensity", value={"array": "values.0"}), "InvalidReference"),
+    ],
+)
+def test_wrong_content_is_refused(path, name, change, word):
+    file = SavedFile(name)
+    before = copy.deepcopy(file.content)
+    change(file.content)
+    assert file.content != before
+    if word is None:
+        read_draws(file.write(path))
+    else:
+        assert_refused(file.write(path), word)
+
+
+def test_the_limit_on_the_file_can_change(monkeypatch):
+    path = FILES / "prior.axiotypic"
+    size = path.stat().st_size
+    read_draws(path, max_bytes=size)
+    with pytest.raises(SavedDrawsError, match="LimitExceeded"):
+        read_draws(path, max_bytes=size - 1)
+    for limit in ("MAX_HEADER_BYTES", "MAX_MANIFEST_BYTES", "MAX_ARRAYS"):
+        with monkeypatch.context() as context:
+            context.setattr(saved_draws, limit, 5)
+            assert_refused(path, "LimitExceeded")
+
+
+# The command
+
+
+def run(*arguments):
+    return subprocess.run([sys.executable, "-O", saved_draws.__file__, *arguments], capture_output=True, text=True)
+
+
+def test_the_command_writes_netcdf(tmp_path):
+    result = run(FILES / "scored.axiotypic", "--netcdf", tmp_path / "scored.nc")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "'beta' ('chain': 2, 'draw': 20, 'coefficient': 2)" in result.stdout
+    with xr.open_datatree(tmp_path / "scored.nc", engine="h5netcdf") as loaded:
+        assert_same_bits(read_draws(FILES / "scored.axiotypic"), loaded.load())
+
+
+def test_the_command_reports_an_error(tmp_path):
+    # Python runs with -O here, which removes every assert statement.
+    result = run(FILES / "weighted.axiotypic", "--netcdf", tmp_path / "weighted.nc")
+    assert result.returncode == 1
+    assert result.stderr.startswith("error: UnsupportedContent. ")
+    assert not list(tmp_path.iterdir())
+    data = (FILES / "scored.axiotypic").read_bytes()
+    damaged = tmp_path / "damaged.axiotypic"
+    damaged.write_bytes(data[:-40] + bytes([data[-40] ^ 1]) + data[-39:])
+    assert run(damaged).stderr.startswith("error: Damaged. ")
+    assert run(tmp_path / "missing").returncode == 1
+
+
+def test_the_command_never_replaces_the_draws(path):
+    path.write_bytes((FILES / "scored.axiotypic").read_bytes())
+    before = path.read_bytes()
+    assert run(path, "--netcdf", path).returncode == 1
+    assert path.read_bytes() == before
