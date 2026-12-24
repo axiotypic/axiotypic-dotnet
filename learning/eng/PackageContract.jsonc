@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.21.0",
+  "baseline": "v0.22.0",
 
   // Learning.MLNet and Learning.Onnx are not published and have no contract yet.
   "releaseOrder": ["Axiotypic.Learning", "Axiotypic.Learning.GaussianProcesses"],
