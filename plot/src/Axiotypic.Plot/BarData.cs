@@ -63,6 +63,7 @@ internal sealed record CountData<T>(Column<T> Values) : MarkData
         var key = layer.Key!;
         var categories = PreparedCategories<T>.Create(Values);
         var places = panel.X.PlaceCategories(key, categories, needsBand: true);
+        ReportSharedPlaces(key, categories.Texts, places, panel.X);
         var (counts, source) = Count(categories, key, panel);
         var heights = Column.Share(counts);
         ImmutableArray<RowRun> runs = counts.IsEmpty ? [] : [new(0, counts.Length)];
@@ -86,6 +87,24 @@ internal sealed record CountData<T>(Column<T> Values) : MarkData
                 new PreparedColumn<string>("text", Column.Share(categories.Texts)),
                 new PreparedColumn<int>("count", heights),
             ]));
+    }
+
+    // The axis can have a looser rule for equal categories than this layer. One bar would then hide another.
+    private static void ReportSharedPlaces(
+        string layer, ImmutableArray<string> texts, ImmutableArray<int> places, ScalePreparation scale)
+    {
+        var first = new Dictionary<int, int>();
+        for (var i = 0; i < places.Length; i++)
+        {
+            if (places[i] >= 0 && !first.TryAdd(places[i], i))
+            {
+                scale.Report(
+                    PlotDiagnosticCode.InvalidData,
+                    $"Layer '{Preparation.Shorten(layer)}' has the categories '{Preparation.Shorten(texts[first[places[i]]])}' and " +
+                    $"'{Preparation.Shorten(texts[i])}', which have one place on the {scale.Name} axis of panel '{scale.Panel}'. Count them as one.",
+                    layer);
+            }
+        }
     }
 
     private (ImmutableArray<int> Counts, RowSetSource Source) Count(

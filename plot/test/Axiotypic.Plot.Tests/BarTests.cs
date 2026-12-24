@@ -195,6 +195,28 @@ public class BarTests
     }
 
     [Fact]
+    public void AnEmptyLayerSetsNoCategories()
+    {
+        // Its type does not matter either.
+        var empty = Mark.Counts(Column.Copy(Array.Empty<string>()));
+
+        var panel = Prepare(Panel.Create(empty, Mark.Counts(Column.FromSeries(_stages)), empty));
+
+        Assert.Equal(["Started", "Practicing", "Complete"], panel.X.Categories!.Texts);
+    }
+
+    [Fact]
+    public void TwoCountsAtOnePlaceAreReported()
+    {
+        // The set of the first layer ignores case, so both categories of the second layer have the same place.
+        var loose = new Series<string>(["low"]).WithCategories(CategorySet.Create(new HashSet<string>(["low"], StringComparer.OrdinalIgnoreCase)));
+
+        AssertFault(
+            Plot.Counts(loose).Add(Mark.Counts(Column.Copy(["low", "LOW"]))),
+            PlotDiagnosticCode.InvalidData, "x", null, "Layer 'layer-2' has the categories 'low' and 'LOW', which have one place on the x axis of panel 'panel-1'.");
+    }
+
+    [Fact]
     public void PointsCanUseACategoryAxisOnEitherSide()
     {
         var stage = Column.FromSeries(_stages);

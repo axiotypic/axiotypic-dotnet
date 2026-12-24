@@ -152,6 +152,11 @@ internal sealed class ScalePreparation(
 
     private readonly ScaleKind _kind = axis?.Kind ?? defaultKind;
 
+    public string Name => name;
+
+    /// <summary>Gets the key of the panel.</summary>
+    public string Panel => panel;
+
     private PreparedCategories? _categories;
 
     // The last layer that does not suit this axis. A layer can put two columns on an axis, and one fault is enough.
@@ -237,6 +242,12 @@ internal sealed class ScalePreparation(
                     layer);
             }
 
+            return own;
+        }
+
+        // A layer with no categories does not settle anything.
+        if (own.IsEmpty)
+        {
             return own;
         }
 
