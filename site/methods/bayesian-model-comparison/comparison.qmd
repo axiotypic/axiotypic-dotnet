@@ -1,0 +1,65 @@
+---
+title: Comparison of two models
+description: Estimate the difference in predictive accuracy between two models of the same data.
+apis:
+  - Axiotypic.Bayesian.ModelComparison
+---
+
+{{< include _no-package.qmd >}}
+
+## Definition
+
+Two models are fitted to the same units $y_1, \dots, y_n$. Each has a score for each unit, from
+[leave-one-out cross-validation](psis-loo.qmd) or from the [information criterion](waic.qmd). The comparison is the
+candidate minus the reference [@vehtari2017, section 5.2]:
+
+$$ \delta_i = \mathrm{elpd}_i^{\text{candidate}} - \mathrm{elpd}_i^{\text{reference}} , $$ {#eq-comparison-unit}
+
+$$ \Delta = \sum_{i=1}^n \delta_i . $$ {#eq-comparison}
+
+A positive value favors the candidate.
+
+## Algorithm
+
+**Difference.** The code adds the $\delta_i$ and keeps track of the rounding error, because the terms often cancel.
+
+**Standard error.** It is calculated from the pairs [@vehtari2017, equation 24], where $\bar{\delta}$ is the mean of the
+$\delta_i$:
+
+$$ \mathrm{se}(\Delta) = \sqrt{\frac{n}{n - 1} \sum_{i=1}^n (\delta_i - \bar{\delta})^2} . $$ {#eq-comparison-error}
+
+Some units are hard to predict for both models. Pairing removes that shared part, so do not combine the standard errors
+of the two scores instead.
+
+**Checks.** The code refuses to compare scores that differ in any of these:
+
+- the criterion
+- the name of the response
+- the observed values or their order
+- the numbers of trials
+- the way that rows are grouped into units
+- whether the models give probabilities or densities
+
+## Departures
+
+There is none in the calculation. The checks are an addition.
+
+## Accuracy and limits
+
+- **Few units.** The standard error describes the uncertainty badly when $n$ is small or a few $\delta_i$ are extreme
+  [@vehtari2017, section 5]. With one unit it is `NaN`.
+- **Many models.** Do not use the comparison to pick one of a large number of models. The best score is then partly luck
+  [@vehtari2017, section 5.2].
+- **Warnings.** `HasWarnings` is true if either score has a flagged unit. Look at those units before you rely on the
+  difference.
+- **Order of units.** The code compares observed values. It cannot detect two units with the same value that have changed
+  places.
+
+## Validation
+
+The test compares the difference and its standard error with a direct calculation in the test itself. It uses four units
+and the information criterion, and requires 11 decimal places. No test compares the results with other software.
+
+See the [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ModelComparisonTests.cs).
+
+## References {.unnumbered}
