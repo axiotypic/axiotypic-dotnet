@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -181,6 +182,41 @@ public sealed class AgreementTests
     }
 
     [Fact]
+    public void Concordance_KeepsTheGapWhenOnlyOneTypeIsExact()
+    {
+        // The variances and the covariance are 16,384 and the means are 128 apart. The nearest double of the lower long
+        // is the lower value of the other sequence.
+        const long Origin = 1L << 60;
+        OneWayNumber<double, double>[] x = [new(Origin), new(Origin + 256)];
+        NFloat[] native = [(NFloat)Origin, (NFloat)(Origin + 256)];
+        double[] exact = [Origin, Origin + 256];
+        long[] y = [Origin + 128, Origin + 384];
+
+        Assert.Equal(
+            2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<OneWayNumber<double, double>, long, double>(x, y));
+        Assert.Equal(
+            2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<long, OneWayNumber<double, double>, double>(y, x));
+        Assert.Equal(2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<double, long, double>(exact, y));
+
+        if (NFloat.Size == 8)
+        {
+            Assert.Equal(2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<NFloat, long, double>(native, y));
+            Assert.Equal(2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<long, NFloat, double>(y, native));
+        }
+    }
+
+    [Fact]
+    public void Concordance_KeepsSmallNumbersBesideLargeOnes()
+    {
+        // The exact answer is 16 of the smallest numbers over a little more than 24.
+        double[] x = [4, 2 * double.Epsilon, -2 * double.Epsilon];
+        double[] y = [0, 2, -2];
+
+        Assert.Equal(double.Epsilon, SpanPrimitives.ConcordanceCorrelation(x, y));
+        Assert.Equal(double.Epsilon, SpanPrimitives.ConcordanceCorrelation(y, x));
+    }
+
+    [Fact]
     public void Concordance_ReadsDifferencesTooSmallForADoubleAsNone()
     {
         Decimal128[] x = [.. Enumerable.Range(1, 3).Select(v => Decimal128.ScaleB(v, -400))];
@@ -335,6 +371,17 @@ public sealed class AgreementTests
         Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.OneWayAverage));
         Assert.Equal(-1.0 / 13.0, Intraclass(table, IntraclassCorrelationForm.AgreementAverage), Tolerance);
         Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
+
+        // Both rows of the first table add up to 1.5 + a, and both of the second to 0.5 + a. Subtracting a from one would
+        // round.
+        var a = Math.BitDecrement(0.5);
+
+        foreach (var form in (IntraclassCorrelationForm[])
+            [IntraclassCorrelationForm.OneWayAverage, IntraclassCorrelationForm.ConsistencyAverage])
+        {
+            Assert.Equal(double.NegativeInfinity, Intraclass(Table([1, 0.5, a, 0.75, 0.75, a], 3), form));
+            Assert.Equal(double.NegativeInfinity, Intraclass(Table([1, a - 0.5, a, 0.5], 2), form));
+        }
     }
 
     [Fact]
@@ -462,12 +509,15 @@ public sealed class AgreementTests
         Assert.Throws<NumericsArgumentException>(() => ColumnStatistics.IntraclassCorrelation(Table([1, 2], 1), Form));
         Assert.Throws<NumericsArgumentException>(
             () => ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<double>([1, 2, 3, 4]), Form));
-        Assert.Throws<NumericsArgumentException>(() => ColumnStatistics.IntraclassCorrelation([scores], Form));
         Assert.Throws<NumericsArgumentException>(
-            () => ColumnStatistics.IntraclassCorrelation([scores, Series.Create([1.0, 2.0, 3.0])], Form));
+            "raters", () => ColumnStatistics.IntraclassCorrelation([scores], Form));
+        Assert.Throws<NumericsArgumentException>(
+            "raters", () => ColumnStatistics.IntraclassCorrelation([scores, Series.Create([1.0, 2.0, 3.0])], Form));
         Assert.Throws<ArgumentNullException>(
+            "raters",
             () => ColumnStatistics.IntraclassCorrelation((IReadOnlyList<IReadOnlySeries<double>>)null!, Form));
-        Assert.Throws<ArgumentNullException>(() => ColumnStatistics.IntraclassCorrelation([scores, null!], Form));
+        Assert.Throws<ArgumentNullException>(
+            "raters", () => ColumnStatistics.IntraclassCorrelation([scores, null!], Form));
         Assert.Throws<ArgumentOutOfRangeException>("form", () => ColumnStatistics.IntraclassCorrelation(
             Table([1, 2, 3, 4], 2), (IntraclassCorrelationForm)6));
         Assert.Throws<ArgumentOutOfRangeException>("form", () => ColumnStatistics.IntraclassCorrelation(

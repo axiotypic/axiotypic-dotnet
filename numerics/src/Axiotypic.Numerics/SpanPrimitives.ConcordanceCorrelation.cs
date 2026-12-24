@@ -3,7 +3,6 @@
 
 using System.Buffers;
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -61,20 +60,16 @@ public static partial class SpanPrimitives
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        var centerX = new SampleCenter<TX, double>(x);
-        var centerY = new SampleCenter<TY, double>(y);
+        var originX = ExactOffsets.GetOrigin(x);
+        var originY = ExactOffsets.GetOrigin(y);
         using var bufferX = new PooledBuffer<double>(x.Length);
         using var bufferY = new PooledBuffer<double>(y.Length);
         var valuesX = bufferX.Values;
         var valuesY = bufferY.Values;
 
-        for (var i = 0; i < valuesX.Length; i++)
-        {
-            valuesX[i] = centerX.GetValue(x[i]);
-            valuesY[i] = centerY.GetValue(y[i]);
-        }
-
-        if (!TensorPrimitives.IsFiniteAll<double>(valuesX) || !TensorPrimitives.IsFiniteAll<double>(valuesY))
+        if (!ExactOffsets.TryRead(x, originX, valuesX)
+            || !ExactOffsets.TryRead(y, originY, valuesY)
+            || !TryGetGap(originX, originY, out var gap, out var perOne))
         {
             return double.NaN;
         }
@@ -82,26 +77,21 @@ public static partial class SpanPrimitives
         var sumX = ExactDotProduct.Sum(valuesX, CancellationToken.None);
         var sumY = ExactDotProduct.Sum(valuesY, CancellationToken.None);
 
-        // Each sequence has its own origin and scale, so give the sums their units back. For n pairs, these are n²
-        // times the covariance and the variances, and n times the distance between the means.
-        var covariance = GetSpread(valuesX, valuesY, sumX, sumY, centerX.Exponent + centerY.Exponent);
-        var spread = GetSpread(valuesX, valuesX, sumX, sumX, 2 * centerX.Exponent);
-        spread.Add(GetSpread(valuesY, valuesY, sumY, sumY, 2 * centerY.Exponent));
+        // For n pairs, these are n² times the covariance and the variances, and n times the distance between the means.
+        var covariance = GetSpread(valuesX, valuesY, sumX, sumY);
+        var spread = GetSpread(valuesX, valuesX, sumX, sumX);
+        spread.Add(GetSpread(valuesY, valuesY, sumY, sumY));
 
-        var (gap, gapExponent) = GetDistance(centerX.Origin, centerY.Origin);
-
-        if (!double.IsFinite(gap))
-        {
-            return double.NaN;
-        }
-
-        var shift = new ExactProductSum();
-        shift.AddProduct(gap, x.Length, gapExponent);
-        sumX.Multiply(1.0, centerX.Exponent);
-        sumY.Multiply(-1.0, centerY.Exponent);
+        // The gap between the origins is a whole number of units, so measure everything in those.
+        var units = ExactProductSum.FromFixedPoint(perOne, 0);
+        var shift = sumY;
+        shift.Multiply(-1.0);
         shift.Add(sumX);
-        shift.Add(sumY);
+        shift.Multiply(units);
+        shift.Add(ExactProductSum.FromFixedPoint(gap * x.Length, 0));
         shift.Multiply(shift);
+        units.Multiply(units);
+        spread.Multiply(units);
         spread.Add(shift);
 
         if (spread.Sign == 0)
@@ -109,43 +99,55 @@ public static partial class SpanPrimitives
             return double.NaN;
         }
 
+        covariance.Multiply(units);
         covariance.Multiply(2.0);
         return covariance.GetSum(in spread);
     }
 
-    /// <summary>
-    /// Gets n times the sum of the products, less the product of the sums, times two to the power of
-    /// <paramref name="exponent"/>.
-    /// </summary>
+    /// <summary>Gets n times the sum of the products, less the product of the sums.</summary>
     private static ExactProductSum GetSpread(
-        ReadOnlySpan<double> x, ReadOnlySpan<double> y, ExactProductSum sumX, in ExactProductSum sumY, int exponent)
+        ReadOnlySpan<double> x, ReadOnlySpan<double> y, ExactProductSum sumX, in ExactProductSum sumY)
     {
         var spread = ExactDotProduct.Compute(x, y);
         spread.Multiply(x.Length);
         sumX.Multiply(in sumY);
         sumX.Multiply(-1.0);
         spread.Add(sumX);
-        spread.Multiply(1.0, exponent);
         return spread;
     }
 
-    /// <summary>Subtracts two finite values, and gives a power of two to multiply the result by.</summary>
-    private static (double Value, int Exponent) GetDistance<TX, TY>(TX x, TY y)
+    /// <summary>
+    /// Subtracts two finite values. The result is a number of units, and how many of them make one. It is exact unless
+    /// a value is of the caller's own type or of another that only a <see cref="double"/> can read.
+    /// </summary>
+    /// <returns><see langword="false"/> if such a value is too large for a <see cref="double"/>.</returns>
+    private static bool TryGetGap<TX, TY>(TX x, TY y, out BigInteger gap, out BigInteger perOne)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        if (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
+        (gap, perOne) = (BigInteger.Zero, BigInteger.One);
+
+        if (!ExactUnits<TX>.IsExact)
         {
-            return ExactUnits.GetDistance(x, y, 0.0);
+            // Such a type can have more digits than a double. Values of opposite sign lose nothing that matters.
+            if (typeof(TX) == typeof(TY) && (TX)(object)y is var other && TX.IsNegative(x) == TX.IsNegative(other))
+            {
+                var distance = NumericsNumberHelper.SubtractSameSign(x, other);
+                return double.IsFinite(distance) && TryGetGap(distance, 0.0, out gap, out perOne);
+            }
+
+            var nearest = NumericsNumberHelper.ConvertInputChecked<TX, double>(x);
+            return double.IsFinite(nearest) && TryGetGap(nearest, y, out gap, out perOne);
         }
 
-        // A caller's own type may have more digits than a double. Values of opposite sign lose nothing that matters.
-        if (typeof(TX) == typeof(TY) && (TX)(object)y is var other && TX.IsNegative(x) == TX.IsNegative(other))
+        if (!ExactUnits<TY>.IsExact)
         {
-            return (NumericsNumberHelper.SubtractSameSign(x, other), 0);
+            // Round only this value, because the other may have digits that a double cannot hold.
+            var nearest = NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
+            return double.IsFinite(nearest) && TryGetGap(x, nearest, out gap, out perOne);
         }
 
-        return (NumericsNumberHelper.ConvertInputChecked<TX, double>(x)
-            - NumericsNumberHelper.ConvertInputChecked<TY, double>(y), 0);
+        (gap, perOne) = ExactUnits.GetGap(x, y);
+        return true;
     }
 }

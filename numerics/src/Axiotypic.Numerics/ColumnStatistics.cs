@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -291,30 +292,31 @@ public static partial class ColumnStatistics
         return (rows, columns);
     }
 
-    private static int GetRowCount<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
+    private static int GetRowCount<T>(
+        IReadOnlyList<IReadOnlySeries<T>> columns, [CallerArgumentExpression(nameof(columns))] string? name = null)
         where T : struct, INumber<T>
     {
-        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(columns, name);
 
         if (columns.Count == 0)
         {
-            throw new NumericsArgumentException("Expected at least one column.", nameof(columns));
+            throw new NumericsArgumentException("Expected at least one column.", name);
         }
 
         foreach (var column in columns)
         {
-            ArgumentNullException.ThrowIfNull(column, nameof(columns));
+            ArgumentNullException.ThrowIfNull(column, name);
         }
 
         var rows = columns[0].Count;
 
         if (columns.Any(column => column.Count != rows))
         {
-            throw new NumericsArgumentException("The columns must have the same length.", nameof(columns));
+            throw new NumericsArgumentException("The columns must have the same length.", name);
         }
 
         return rows < 2
-            ? throw new NumericsArgumentException("The columns need at least two values.", nameof(columns))
+            ? throw new NumericsArgumentException("The columns need at least two values.", name)
             : rows;
     }
 

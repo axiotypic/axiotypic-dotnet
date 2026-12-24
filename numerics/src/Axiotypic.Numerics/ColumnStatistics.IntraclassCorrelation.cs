@@ -121,13 +121,10 @@ public static partial class ColumnStatistics
         ReadOnlySpan<T> ratings, int rows, int columns, IntraclassCorrelationForm form)
         where T : struct, INumber<T>
     {
-        // A common origin does not change the result. The sums are exact and cannot overflow, so the values need no
-        // scale, which could turn small ones into zeros.
-        //
         // Raters can be so far apart that a double cannot hold the small differences between the scores of one. Those
         // differences decide how the rows vary and what is left, and adding a number to a column changes neither. So
         // measure them from an origin for each column. Only the differences between the raters need a common one.
-        var origin = new SampleCenter<T, double>(ratings).Origin;
+        var origin = ExactOffsets.GetOrigin(ratings);
         using var buffer = new PooledBuffer<double>(ratings.Length);
         using var columnBuffer = new PooledBuffer<T>(rows);
         using var scoreBuffer = new PooledBuffer<double>(rows);
@@ -143,10 +140,9 @@ public static partial class ColumnStatistics
             for (var i = 0; i < rows; i++)
             {
                 column[i] = ratings[(i * columns) + j];
-                scores[i] = NumericsNumberHelper.ConvertInputChecked<T, double>(column[i] - origin);
             }
 
-            if (!TensorPrimitives.IsFiniteAll<double>(scores))
+            if (!ExactOffsets.TryRead(column, origin, scores))
             {
                 isFinite = false;
                 break;
@@ -155,12 +151,13 @@ public static partial class ColumnStatistics
             var sum = ExactDotProduct.Sum(scores, CancellationToken.None);
             raterTotal.Add(sum);
             raterSquares.Add(Multiply(sum, sum));
-            var columnOrigin = new SampleCenter<T, double>(column).Origin;
+
+            // The distances from any other origin that keeps more digits are smaller, so these are finite too.
+            _ = ExactOffsets.TryRead(column, ExactOffsets.GetOrigin<T>(column), scores);
 
             for (var i = 0; i < rows; i++)
             {
-                values[(i * columns) + j] =
-                    NumericsNumberHelper.ConvertInputChecked<T, double>(column[i] - columnOrigin);
+                values[(i * columns) + j] = scores[i];
             }
         }
 

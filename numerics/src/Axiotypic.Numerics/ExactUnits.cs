@@ -57,8 +57,11 @@ internal static class ExactUnits
         return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
     }
 
-    /// <summary>Gets the difference as a number of units, and how many of them make one.</summary>
-    private static (BigInteger Gap, BigInteger PerOne) GetGap<TX, TY>(TX x, TY y)
+    /// <summary>
+    /// Gets the exact difference as a number of units, and how many of them make one. Both must be finite, and
+    /// <see cref="ExactUnits{T}.IsExact"/> true for both types.
+    /// </summary>
+    public static (BigInteger Gap, BigInteger PerOne) GetGap<TX, TY>(TX x, TY y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
