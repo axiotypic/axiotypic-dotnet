@@ -1060,6 +1060,10 @@ model.ObserveGaussianProcess("y", x, y, model.HalfNormal("length", 1), model.Hal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` and every
+latent curve. Draws in memory need only the parameters. After a reload the model also needs the effects and curves, to
+check that it matches the file.
+
 `Predict`, `Simulate`, `PredictWithNewGroups` and `PredictGaussianProcess` compare the model with the file. They throw
 `ArgumentException` if one of these differs:
 
@@ -1068,9 +1072,18 @@ var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 - the keys of a group, or their order
 - the values of a latent curve, which the model calculates again for one draw
 
+After an update, a model that lacks the last parameters of the file gives no error. The file does not say which
+parameters the update added.
+
 `PredictGaussianProcess` also calculates the log density again for the first and last draw of each chain. Another value
 means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
-`Update`. It is not possible for prior or resampled draws.
+`Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
+processes share all their parameters, the check cannot show that their names were swapped.
+
+Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+covariance of a process is nearly singular. A small change to such a model can pass the check.
+If rounding makes the covariance impossible to factor, these methods throw `ArithmeticException`. Fit such a model with
+a small `jitter`.
 
 The other methods do not compare priors, data or formulas, so a changed formula gives other predictions without an error.
 Keep the code that declares the model with the file.

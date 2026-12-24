@@ -2,8 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
 
@@ -11,8 +14,15 @@ namespace Axiotypic.Bayesian;
 // holds. It does not hold the priors, the formulas or the data.
 public sealed partial class CompiledModel
 {
-    // Another platform can round differently, and a nearly singular covariance makes that difference larger.
+    // Another processor can round differently. Rounding adds to this if the covariance of a process is nearly singular.
     private const double RecomputedTolerance = 1e-6;
+
+    // How much another processor changes the elements of a covariance, as a part of its largest element. With 300 points
+    // or fewer and three other sets of processor instructions, no result needed more than 4 times the machine epsilon.
+    private const double CovarianceRounding = 10 * DoubleConstants.MachineEpsilon;
+
+    // A curve that differs by more than this part of its size is never the same one.
+    private const double MostCurveRounding = 0.1;
 
     private static void CheckSavedBlock(ParameterBlock block, ParameterBlock? saved)
     {
@@ -108,15 +118,21 @@ public sealed partial class CompiledModel
         RestorePosition(inputs, position, chain, draw);
         foreach (var step in _outputSteps)
         {
-            step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
+            var output = workspace.AsSpan(step.Start, step.Node.Length);
+            step.Forward(position, workspace, output);
+            if (step.Node.Process is { } process && !VectorKernels.AllFinite(output))
+            {
+                throw CannotFactor(process, chain, draw);
+            }
         }
 
         foreach (var (output, saved) in curves)
         {
             var values = workspace.AsSpan(_outputOffsets[output], saved.Length);
+            var tolerance = CurveTolerance(output, values, workspace);
             for (var i = 0; i < values.Length; i++)
             {
-                if (!IsRecomputed(saved.ChainValues(chain)[draw, i], values[i]))
+                if (!(Math.Abs(saved.ChainValues(chain)[draw, i] - values[i]) <= tolerance))
                 {
                     throw Mismatch($"The curve '{saved.Name}' has other values in the file. " +
                         "Use the same inputs, kernel, jitter and fixed parameters.");
@@ -143,8 +159,14 @@ public sealed partial class CompiledModel
             foreach (var draw in (ReadOnlySpan<int>)[0, sampler.Options.Draws - 1])
             {
                 RestorePosition(inputs, position, chain, draw * copies);
-                var density = Evaluate(position, gradient, workspace);
-                if (!IsRecomputed(sampler.Statistics(chain)[draw].LogDensity, density))
+                var density = EvaluateCore(position, gradient, workspace, out var rejection);
+                if (rejection.Process is { } process)
+                {
+                    throw CannotFactor(process, chain, draw * copies);
+                }
+
+                var saved = sampler.Statistics(chain)[draw].LogDensity;
+                if (!double.IsFinite(density) || !(Math.Abs(saved - density) <= DensityTolerance(saved, workspace)))
                 {
                     throw Mismatch("The log density of the model differs from the one in the file. " +
                         "Use the same priors, likelihood and training data.");
@@ -153,8 +175,78 @@ public sealed partial class CompiledModel
         }
     }
 
-    private static bool IsRecomputed(double saved, double value) =>
-        Math.Abs(saved - value) <= RecomputedTolerance * Math.Max(1, Math.Abs(saved));
+    // The tolerance follows the size of the curve, so it means the same in any unit of measurement.
+    private double CurveTolerance(int output, ReadOnlySpan<double> values, ReadOnlySpan<double> workspace)
+    {
+        var size = Math.Abs(TensorPrimitives.MaxMagnitude(values));
+        var rounding = 0.0;
+        foreach (var step in _outputSteps)
+        {
+            if (step.Node.Process is not null && step.Node == Outputs[output].Expression.Left)
+            {
+                size = Math.Max(size, Factor(step, workspace)[0]);
+                rounding = CurveRounding(step, workspace);
+            }
+        }
+
+        return size * (RecomputedTolerance + rounding);
+    }
+
+    // Call this after Evaluate, which leaves the values and then the derivatives of the density in the workspace.
+    private double DensityTolerance(double saved, ReadOnlySpan<double> workspace)
+    {
+        var tolerance = RecomputedTolerance * Math.Max(1, Math.Abs(saved));
+        foreach (var step in _steps)
+        {
+            if (step.Node.Process is { Latent: true })
+            {
+                var slopes = workspace.Slice(_size + step.Start, step.Node.Length);
+                tolerance += Factor(step, workspace)[0] * CurveRounding(step, workspace) * TensorPrimitives.SumOfMagnitudes(slopes);
+            }
+            else if (step.Node.Process is { } process)
+            {
+                // An error E in the covariance K changes the log density by half of trace(K^-1 E) - a'Ea, where a = K^-1 r
+                // for the residuals r.
+                var lower = Factor(step, workspace);
+                var weights = workspace.Slice(step.Start - process.Inputs.Length, process.Inputs.Length).ToArray();
+                GaussianProcessFactor.SolveTranspose(lower, weights);
+                tolerance += CovarianceRounding * lower[0] * lower[0] *
+                    (InverseTrace(lower, weights.Length) + TensorPrimitives.SumOfSquares<double>(weights));
+            }
+        }
+
+        return tolerance;
+    }
+
+    private static double CurveRounding(Step step, ReadOnlySpan<double> workspace)
+    {
+        var lower = Factor(step, workspace);
+        return Math.Min(MostCurveRounding, CovarianceRounding * lower[0] * lower[0] * InverseTrace(lower, step.Node.Length));
+    }
+
+    private static ReadOnlySpan<double> Factor(Step step, ReadOnlySpan<double> workspace)
+    {
+        var process = step.Node.Process!;
+        return workspace.Slice(step.Start - process.WorkspaceLength, process.Inputs.Length * process.Inputs.Length);
+    }
+
+    // The sum of the inverse eigenvalues, which is large if the covariance is nearly singular. The diagonal of the factor
+    // does not always show that.
+    private static double InverseTrace(ReadOnlySpan<double> lower, int count)
+    {
+        var unit = new double[count];
+        var column = new double[count];
+        var trace = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            unit[i] = 1;
+            GaussianProcessFactor.SolveLower(lower, unit, column);
+            unit[i] = 0;
+            trace += TensorPrimitives.SumOfSquares<double>(column);
+        }
+
+        return trace;
+    }
 
     private static bool SameSchema(DesignSchema? first, DesignSchema? second) =>
         ReferenceEquals(first, second) ||
@@ -199,6 +291,11 @@ public sealed partial class CompiledModel
             return buffer.WrittenSpan.ToArray();
         }
     }
+
+    // Rounding on another processor can also make a nearly singular covariance impossible to factor. That does not show
+    // that the model is another one.
+    private static ArithmeticException CannotFactor(GaussianProcessNode process, int chain, int draw) =>
+        new($"{process.FailureMessage} Failed at chain {chain}, draw {draw} of the file.");
 
     private static ArgumentException Mismatch(string message) =>
         new("The draws come from a file and do not match this model. " + message);

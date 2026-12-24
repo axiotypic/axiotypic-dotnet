@@ -103,6 +103,88 @@ public class RedeclaredModelTests
         AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).Predict(weighted, Token));
     }
 
+    [Theory]
+    [InlineData(1e-8)]
+    [InlineData(1)]
+    [InlineData(1e6)]
+    public void ACurveIsComparedAtItsOwnSize(double size)
+    {
+        // The unit of measurement must not decide which curves count as equal. The check uses one draw, so try several.
+        double[] inputs = [.. Enumerable.Range(0, 40).Select(i => i / 10.0)];
+        for (var seed = 1UL; seed <= 20; seed++)
+        {
+            var loaded = Reload(Sized(inputs).SamplePrior(1, seed, Token));
+            _ = Sized(Rounded(inputs)).Predict(loaded, Token);
+            AssertMismatch("curve 'curve'", () => Sized([.. inputs[..^1], 5]).Predict(loaded, Token));
+            AssertMismatch("curve 'curve'", () => Sized(inputs, GaussianProcessKernel.Matern52).Predict(loaded, Token));
+        }
+
+        Model Sized(double[] points, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
+        {
+            var model = new Model();
+            var variance = size * size;
+            _ = model.GaussianProcess("curve", points, 1, variance, kernel, 1e-10 * variance);
+            return model;
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-12)]
+    [InlineData(1e-6)]
+    public void ANearlySingularProcessAllowsForRounding(double noise)
+    {
+        double[] inputs = [.. Enumerable.Range(0, 40).Select(i => i / 10.0)];
+        double[] values = [.. inputs.Select(Math.Sin)];
+        var loaded = Reload(Fit(Smooth(inputs, values)));
+        _ = Predict(Smooth(Rounded(inputs), values));
+        values[20] += 0.01;
+        AssertMismatch("log density", () => Predict(Smooth(inputs, values)));
+
+        Predictions Predict(Model model) => model.PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token);
+
+        Model Smooth(double[] points, double[] observed)
+        {
+            var model = new Model();
+            model.ObserveGaussianProcess("y", points, observed, model.HalfNormal("length", 1), 1, noise * (1 + model.HalfNormal("extra", 1)));
+            return model;
+        }
+    }
+
+    [Fact]
+    public void ACovarianceThatCannotBeFactoredIsNotAMismatch()
+    {
+        // A slightly nonzero jitter lets both fits run. Without it this covariance is singular in double precision.
+        double[] inputs = [.. Enumerable.Range(0, 40).Select(i => i / 10.0)];
+        double[] values = [.. inputs.Select(Math.Sin)];
+        AssertFails(Marginal(0), Marginal(1e-6), (model, draws) => model.PredictGaussianProcess("y", draws, [0.25], cancellationToken: Token));
+        AssertFails(Latent(0), Latent(1e-6), (model, draws) => model.Predict(draws, Token));
+
+        static void AssertFails(Model singular, Model fitted, Func<Model, ParameterDraws, Predictions> predict)
+        {
+            var loaded = Reload(Fit(fitted));
+            var error = Assert.Throws<ArithmeticException>(() => predict(singular, loaded));
+            Assert.StartsWith("Cannot factor the covariance of Gaussian process 'y'.", error.Message, StringComparison.Ordinal);
+        }
+
+        Model Marginal(double jitter)
+        {
+            var model = new Model();
+            model.ObserveGaussianProcess("y", inputs, values, 2 + model.HalfNormal("length", 1), 1, 0, jitter: jitter);
+            return model;
+        }
+
+        Model Latent(double jitter)
+        {
+            var model = new Model();
+            _ = model.GaussianProcess("y", inputs, 2 + model.HalfNormal("length", 1), 1, jitter: jitter);
+            return model;
+        }
+    }
+
+    // Moves each point by its last bit. That changes the covariance about as much as the rounding of another processor does.
+    private static double[] Rounded(double[] points) =>
+        [.. points.Select((x, i) => i % 3 == 0 ? x : i % 3 == 1 ? Math.BitIncrement(x) : Math.BitDecrement(x))];
+
     [Fact]
     public void NewRowsUseTheFittedSchools()
     {
@@ -196,6 +278,12 @@ public class RedeclaredModelTests
         {
             var model = Items();
             model.Deterministic("extra.copy", model.HalfNormal("extra", 1));
+            model.Predict(loaded, Token);
+        });
+        AssertMismatch("The file has the parameter 'scale', and the model does not", () =>
+        {
+            var model = new Model();
+            model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
             model.Predict(loaded, Token);
         });
         Assert.Contains("omit 'item'", Assert.Throws<ArgumentException>(
