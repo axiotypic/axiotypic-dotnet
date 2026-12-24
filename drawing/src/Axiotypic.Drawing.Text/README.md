@@ -52,18 +52,30 @@ let save () =
 
 ## Turn a text
 
-Draw it into a picture of its own, and place that picture. This title reads upward and starts at (30, 200).
+Draw it into a picture of its own, and place that picture. This title reads upward and starts at (30, 200), so its page is
+taller than the one above.
 
 ```csharp
 var title = new PictureBuilder(new SizeD(0, 0));
 title.DrawText(name, new PointD(0, 0), Colors.Black);
-page.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90).Then(Affine2D.Translation(30, 200)));
+
+var chart = new PictureBuilder(new SizeD(300, 220));
+chart.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90).Then(Affine2D.Translation(30, 200)));
+
+using var chartFile = File.Create("chart.svg");
+SvgWriter.Write(chart.Build(), chartFile);
 ```
 
 ```fsharp
 let title = PictureBuilder(SizeD(0., 0.))
 title.DrawText(name, PointD(0., 0.), Colors.Black)
-page.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90.).Then(Affine2D.Translation(30., 200.)))
+
+let chart = PictureBuilder(SizeD(300., 220.))
+chart.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90.).Then(Affine2D.Translation(30., 200.)))
+
+let saveChart () =
+    use file = System.IO.File.Create "chart.svg"
+    SvgWriter.Write(chart.Build(), file)
 ```
 
 ## What to know

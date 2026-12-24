@@ -35,7 +35,11 @@ namespace Axiotypic.Drawing;
 /// </remarks>
 public static class SvgWriter
 {
-    /// <summary>Writes a picture with no title or description.</summary>
+    /// <summary>Writes a picture with no title or description from the caller.</summary>
+    /// <remarks>
+    /// If the picture holds text, the file still has the original text. It is the title of each label, and the
+    /// description of the file. It can include text that a clip hides.
+    /// </remarks>
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
     /// <exception cref="InsufficientExecutionStackException">

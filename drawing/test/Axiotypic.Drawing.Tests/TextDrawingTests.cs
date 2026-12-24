@@ -716,7 +716,8 @@ public class TextDrawingTests
     [Fact]
     public void AGlyphCostsNothingUntilItIsDrawn()
     {
-        // A reference for each of the 6,253 glyphs of DejaVu Sans would take 50,024 bytes.
+        // A reference for each of the 6,253 glyphs of DejaVu Sans would take 50,024 bytes. A dictionary with a lock for
+        // each processor would take 22,000 on a machine with 512 of them.
         using var stream = File.OpenRead(FontPath("DejaVuSans.ttf"));
         var line = Line("−", FontFace.Load(stream), 16);
         var builder = new PictureBuilder(s_page);
@@ -726,7 +727,24 @@ public class TextDrawingTests
         builder.DrawText(line, new(12, 26), Colors.Black);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.InRange(allocated, 1, 25_000);
+        Assert.InRange(allocated, 1, 15_000);
+    }
+
+    [Fact]
+    public void TheTurnedTitleOfTheReadmeIsOnItsPage()
+    {
+        var page = new RectD(0, 0, 300, 220);
+        var name = Line("Température", DejaVuSans.Regular, 16);
+        var title = new PictureBuilder(new(0, 0));
+        title.DrawText(name, new(0, 0), Colors.Black);
+        var chart = new PictureBuilder(new(page.Width, page.Height));
+        chart.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90).Then(Affine2D.Translation(30, 200)));
+
+        // In font units of 1/128, the ink runs from -6 to 11713 + 113 + 1038 along the line, 1638 up and 426 down.
+        var ink = chart.Build().InkBounds!.Value;
+
+        AssertBox(RectD.FromCorners(new(30 - (1638 / 128.0), 200 - (12864 / 128.0)), new(30 + (426 / 128.0), 200 + (6 / 128.0))), ink, 1e-9);
+        Assert.True(ink.X >= 0 && ink.Y >= 0 && ink.Right <= page.Right && ink.Bottom <= page.Bottom, $"{ink}");
     }
 
     [Fact]

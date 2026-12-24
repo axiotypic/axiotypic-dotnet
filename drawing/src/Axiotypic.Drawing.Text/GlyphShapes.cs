@@ -19,7 +19,10 @@ internal static class GlyphShapes
     /// <summary>Gets the path of a glyph. It is the same object each time, on any thread.</summary>
     internal static Path2D Of(FontFace face, int glyphId)
     {
-        return s_shapes.GetOrCreateValue(face).GetOrAdd(glyphId, ToPath, face);
+        // By default, a dictionary makes a lock for each processor. Here a thread needs one only to add a glyph, which
+        // happens once for each glyph of a font, so one lock is enough.
+        return s_shapes.GetValue(face, static _ => new(concurrencyLevel: 1, capacity: 31))
+            .GetOrAdd(glyphId, ToPath, face);
     }
 
     private static Path2D ToPath(int glyphId, FontFace face)
