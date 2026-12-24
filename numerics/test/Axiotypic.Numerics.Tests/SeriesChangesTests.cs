@@ -405,33 +405,63 @@ public sealed class SeriesChangesTests
     }
 
     [Fact]
-    public void Changes_OfAFractionThatCannotBeReadExactly_RoundToDoubleFirst()
+    public void Changes_OfAnotherBinaryType_RoundOnce()
     {
-        // The first type does not convert to BigInteger. The conversions of the second and of Complex drop the fraction.
+        // This is small enough that a double cannot show it beside 1025.5, and a 32-bit NFloat holds it.
+        const double Tiny = 1.0 / (1L << 60);
+
+        Check<NFloat>((NFloat)Tiny, (NFloat)1025.5);
+        Check<NaFloat<NFloat>>((NFloat)Tiny, (NFloat)1025.5);
+        Check<Complex>(Tiny, 1025.5);
+        Check<Complex>(new(Tiny, 1), new(1025.5, 1));
+        Check<OneWayNumber<double, double>>(new(Tiny), new(1025.5));
+
+        static void Check<T>(T earlier, T later)
+            where T : struct, INumberBase<T>
+        {
+            // Just below halfway, although the nearest double is the halfway point.
+            Assert.Equal((Half)1025, CreateCustom(earlier, later).Difference<T, Half>(1)[1]);
+        }
+
+        // The change is just above halfway, as for doubles above.
+        var above = Math.ScaleB(1, -24) + Math.ScaleB(1, -70);
+        CheckRatio<Complex>(-1, above);
+        CheckRatio<OneWayNumber<double, double>>(new(-1), new(above));
+
+        static void CheckRatio<T>(T earlier, T later)
+            where T : struct, INumberBase<T>
+        {
+            Assert.Equal(-float.BitIncrement(1), CreateCustom(earlier, later).RelativeChange<T, float>(1)[1]);
+        }
+    }
+
+    [Fact]
+    public void Changes_OfDecimalFractionsInTheCallersOwnType_RoundToDoubleFirst()
+    {
+        // The first type does not convert to BigInteger, and the conversion of the second drops the fraction.
         Check(v => new OneWayNumber<decimal, double>(v));
         Check(v => new OneWayNumber<decimal, BigInteger>(v));
-        Check(v => (NFloat)(double)v);
-        Check(v => (NaFloat<NFloat>)(NFloat)(double)v);
-        Check(v => new Complex((double)v, 0));
-
-        // The difference is 1025.5 in the type itself, but slightly less between the nearest doubles of the two values.
-        var fractions = CreateCustom<OneWayNumber<decimal, double>>(new(0.1m), new(1025.6m));
-        Assert.Equal((Half)1026, fractions.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
-
-        // The exact changes are just above 1024.5 and just below 1025.5, and round to 1025. The nearest doubles are the
-        // halfway points.
-        var above = CreateCustom<OneWayNumber<decimal, double>>(new(0m), new(1024.5000000000000000001m));
-        var below = CreateCustom<Complex>(1e-90, 1025.5);
-        Assert.Equal((Half)1024, above.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
-        Assert.Equal((Half)1026, below.Difference<Complex, Half>(1)[1]);
 
         static void Check<T>(Func<decimal, T> create)
             where T : struct, INumberBase<T>
         {
-            Assert.Equal((Half)1026, CreateCustom(create(0m), create(1025.5m)).Difference<T, Half>(1)[1]);
-            Assert.Equal((Half)1026, CreateCustom(create(0.25m), create(1025.75m)).Difference<T, Half>(1)[1]);
-            Assert.Equal((Half)1026, CreateCustom(create(-1m), create(1025.5m)).Difference<T, Half>(1)[1]);
+            CheckDifference(0m, 1025.5m, 1026);
+
+            // Between the nearest doubles of the two values, the difference is slightly below 1025.5.
+            CheckDifference(0.1m, 1025.6m, 1026);
+
+            // Both values have the same nearest double.
+            CheckDifference(1e20m, 1e20m + 1025.5m, 1026);
+
+            // The exact difference rounds to 1025, but its nearest double is the halfway point.
+            CheckDifference(0m, 1024.5000000000000000001m, 1024);
+
             Assert.Equal((Half)(-1026), CreateCustom(create(-1m), create(1025.5m)).RelativeChange<T, Half>(1)[1]);
+
+            void CheckDifference(decimal earlier, decimal later, int expected)
+            {
+                Assert.Equal((Half)expected, CreateCustom(create(earlier), create(later)).Difference<T, Half>(1)[1]);
+            }
         }
     }
 
@@ -444,15 +474,21 @@ public sealed class SeriesChangesTests
 
         var integers = CreateCustom<OneWayNumber<BigInteger, BigInteger>>(new(-1), new(Halfway));
         var decimals = CreateCustom<OneWayNumber<decimal, BigInteger>>(new(-1), new(Halfway));
-        var unreadable = CreateCustom<OneWayNumber<BigInteger, double>>(new(-1), new(Halfway));
 
         Assert.Equal(Above, integers.Difference<OneWayNumber<BigInteger, BigInteger>, float>(1)[1]);
         Assert.Equal(-Above, integers.RelativeChange<OneWayNumber<BigInteger, BigInteger>, float>(1)[1]);
         Assert.Equal(Above, decimals.Difference<OneWayNumber<decimal, BigInteger>, float>(1)[1]);
         Assert.Equal(-Above, decimals.RelativeChange<OneWayNumber<decimal, BigInteger>, float>(1)[1]);
 
-        // Rounding to double first gives the halfway point, and then the even float below it.
-        Assert.Equal(1L << 61, unreadable.Difference<OneWayNumber<BigInteger, double>, float>(1)[1]);
+        // Without that conversion, a value is rounded to double first. That gives the halfway point, and then the even
+        // float below it.
+        var rounded = CreateCustom<OneWayNumber<BigInteger, double>>(new(0), new(Halfway + 1));
+        Assert.Equal(1L << 61, rounded.Difference<OneWayNumber<BigInteger, double>, float>(1)[1]);
+
+        // Here both values have the same nearest double. The difference is halfway between 2048 and 2050.
+        var large = BigInteger.One << 100;
+        var close = CreateCustom<OneWayNumber<BigInteger, double>>(new(large), new(large + 2049));
+        Assert.Equal((Half)2048, close.Difference<OneWayNumber<BigInteger, double>, Half>(1)[1]);
     }
 
     [Fact]

@@ -10,8 +10,8 @@ namespace Axiotypic.Numerics;
 /// once would give.
 /// </summary>
 /// <remarks>
-/// The exception is a value that cannot be read exactly, such as a fraction in a caller's own type. The result is then
-/// the approximate change rounded again, so it can be one unit in the last place away.
+/// The exception is a value that cannot be read exactly, such as a decimal fraction in a caller's own type. The result
+/// is then the approximate change rounded again, so it can be one unit in the last place away.
 /// </remarks>
 internal static class NarrowingChange
 {
@@ -50,34 +50,53 @@ internal static class NarrowingChange
         // then have moved it onto or across that point.
         return lostDigits
             || TResult.CreateChecked(approximate * (1 - Margin)) != TResult.CreateChecked(approximate * (1 + Margin))
-                ? RoundExact(value, earlier, isRatio, result)
+                ? TResult.CreateChecked(GetExact(approximate, value, earlier, isRatio))
                 : result;
     }
 
     /// <summary>
-    /// Rounds the exact change once. Returns <paramref name="approximate"/> if the values cannot be read exactly.
+    /// Gets a number that rounds to the same result as the exact change. Returns <paramref name="approximate"/> if the
+    /// values cannot be read exactly.
     /// </summary>
-    private static TResult RoundExact<T, TResult>(T value, T earlier, bool isRatio, TResult approximate)
+    private static double GetExact<T>(double approximate, T value, T earlier, bool isRatio)
         where T : struct, INumberBase<T>
-        where TResult : struct, INumberBase<TResult>
     {
         if (ExactUnits<T>.IsExact)
         {
-            var units = new ExactUnits<T>([value, earlier]);
-            return Divide(units.Count(value), units.Count(earlier), units.PerOne);
+            return Read(value, earlier);
         }
 
         // The conversion of a caller's own type to BigInteger may drop a fraction, so use it only for whole numbers.
-        return T.IsInteger(value)
+        if (T.IsInteger(value)
             && T.IsInteger(earlier)
             && INumberConversion<T>.ToChecked(value, out BigInteger wholeValue)
-            && INumberConversion<T>.ToChecked(earlier, out BigInteger wholeEarlier)
-                ? Divide(wholeValue, wholeEarlier, BigInteger.One)
-                : approximate;
-
-        TResult Divide(BigInteger to, BigInteger from, BigInteger perOne)
+            && INumberConversion<T>.ToChecked(earlier, out BigInteger wholeEarlier))
         {
-            return TResult.CreateChecked(DivideToOdd(to - from, isRatio ? from : perOne));
+            return Read(wholeValue, wholeEarlier);
+        }
+
+        // A double holds every NFloat, and the real part of every Complex, which is what a saturating conversion gives.
+        // It may also hold every value of a caller's own binary type.
+        if (T.Radix == 2
+            && INumberConversion<T>.ToSaturating(value, out double doubleValue)
+            && INumberConversion<T>.ToSaturating(earlier, out double doubleEarlier)
+            && double.IsFinite(doubleValue)
+            && double.IsFinite(doubleEarlier))
+        {
+            // Close values of a wider type can become the same double. The change between them is then far from the
+            // approximate one.
+            var change = Read(doubleValue, doubleEarlier);
+            return Math.Abs(change - approximate) <= Math.Abs(approximate) * Margin ? change : approximate;
+        }
+
+        return approximate;
+
+        double Read<TNumber>(TNumber to, TNumber from)
+            where TNumber : struct, INumberBase<TNumber>
+        {
+            var units = new ExactUnits<TNumber>([to, from]);
+            var origin = units.Count(from);
+            return DivideToOdd(units.Count(to) - origin, isRatio ? origin : units.PerOne);
         }
     }
 
