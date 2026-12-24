@@ -175,7 +175,8 @@ public static class NotificationCollectionExtensions
     /// Lists the notifications for a person to read, as <c>[ { ... }, { ... } ]</c>, or <c>[ ]</c> if there are none.
     /// </summary>
     /// <remarks>
-    /// Messages are not escaped, so one that holds a line break or a brace can look like more than one notification.
+    /// The list leaves out each <see cref="Notification.Field"/>. Messages are not escaped, so one that holds a line
+    /// break or a brace can look like more than one notification.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="notifications"/> is
     /// <see langword="null"/>.</exception>

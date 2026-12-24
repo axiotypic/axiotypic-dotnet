@@ -52,12 +52,11 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Initializes a new <see cref="ListCollection{T}"/> that wraps the specified <see cref="List{T}"/> as its backing store.
     /// </summary>
     /// <param name="collection">The list to wrap; subsequent operations mutate this list directly.</param>
-#pragma warning disable CA1002 // Do not expose generic lists
+#pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     protected ListCollection(List<T> collection)
-#pragma warning restore CA1002 // Do not expose generic lists
+#pragma warning restore CA1002
+        : this(collection, isReadOnly: false)
     {
-        ArgumentNullException.ThrowIfNull(collection);
-        _items = collection;
     }
 
     private protected ListCollection(List<T> collection, bool isReadOnly)
@@ -84,13 +83,13 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public bool IsReadOnly => _isReadOnly;
 
-#pragma warning disable CA1033 // Interface methods should be callable by child types
+#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
     bool IList.IsFixedSize => _isReadOnly;
 
     bool ICollection.IsSynchronized => ((ICollection)_items).IsSynchronized;
 
-#pragma warning restore CA1033 // Interface methods should be callable by child types
+#pragma warning restore CA1033
 
     /// <summary>
     /// Gets the object to use in a <c>lock</c> statement to synchronize access to the collection.

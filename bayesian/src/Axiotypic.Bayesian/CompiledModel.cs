@@ -541,7 +541,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                         if (!double.IsFinite(sum))
                         {
                             // The products can overflow on their own and still cancel against the adjoint that
-                            // other terms have left. Add them to it one at a time, in row order, as before.
+                            // other terms have left. Add them to it one at a time, in row order.
                             sum = dx[j];
                             for (var i = 0; i < column.Length; i++)
                             {

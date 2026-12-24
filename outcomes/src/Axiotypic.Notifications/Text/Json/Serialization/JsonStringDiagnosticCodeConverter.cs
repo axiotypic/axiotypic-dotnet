@@ -8,7 +8,8 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Notifications.Text.Json.Serialization;
 
 /// <summary>
-/// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="DiagnosticCode"/> values as JSON strings.
+/// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="DiagnosticCode"/> values as JSON strings. An
+/// empty code is an empty string.
 /// </summary>
 public class JsonStringDiagnosticCodeConverter : JsonConverter<DiagnosticCode>
 {

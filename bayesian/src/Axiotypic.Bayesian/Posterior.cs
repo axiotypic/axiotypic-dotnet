@@ -33,7 +33,7 @@ public sealed partial class Posterior : ParameterDraws
                 block.Dimension, block.Schema, false);
         }
 
-        model.AllocateOutputs(variables, i, options.Chains, options.Draws);
+        CompiledModel.AllocateOutputs(model.Outputs, variables, i, options.Chains, options.Draws);
         var scratch = new double[model.OutputWorkspaceLength];
         foreach (var chain in sample.Chains)
         {

@@ -77,6 +77,9 @@ public class RecordingBenchmarks
     }
 
     [Benchmark]
+    public void WriteBatch() => ObservationJson.WriteBatch(Stream.Null, batch);
+
+    [Benchmark]
     public decimal SumValues()
     {
         decimal sum = 0;

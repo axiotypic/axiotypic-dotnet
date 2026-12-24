@@ -30,15 +30,35 @@ Console.WriteLine(view.Contains(42)); // True
 
 `Equals` and `==` give the same answer. Each type equals only its own type, so a `ValueSet<T>` never equals
 a `ReadOnlyValueSet<T>`. Use `DictionaryEqualityComparer<TKey, TValue>.Default` to compare dictionaries of
-different types.
+different types:
+
+```csharp
+var counts = new Dictionary<string, int> { ["a"] = 1 };
+var saved = new ReadOnlyValueDictionary<string, int>(counts);
+bool same = DictionaryEqualityComparer<string, int>.Default.Equals(counts, saved); // true
+```
+
+In F#, cast the first argument. Without the cast, F# chooses between the two dictionary interfaces only if the project
+sets `LangVersion` to `preview`.
+
+```fsharp
+let counts = Dictionary<string, int>(dict [ "a", 1 ])
+let saved = ReadOnlyValueDictionary<string, int>(counts)
+
+let same =
+    DictionaryEqualityComparer<string, int>.Default.Equals(counts :> IReadOnlyDictionary<_, _>, saved) // true
+```
 
 Dictionaries compare keys and values by default equality, whatever comparer they use for lookup or sorting.
 Do not change a collection while it is a key in a dictionary, because its hash code changes with its contents.
 
+If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
+throw `InsufficientExecutionStackException`.
+
 ## Views and copies
 
-`Set<T>.AsReadOnly()` gives a live view. `ListCollection<T>.AsReadOnly()` and
-`ValueDictionary<TKey, TValue>.AsReadOnly()` copy their contents.
+`Set<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
+`ListCollection<T>.AsReadOnly()` and `ValueDictionary<TKey, TValue>.AsReadOnly()` copy their contents.
 
 The compiler decides whether a set constructor wraps or copies, from the declared type of the argument.
 `new Set<T>(source)` wraps an `ISet<T>`, and `new ReadOnlyWrappedSet<T>(source)` wraps an `IReadOnlySet<T>`.
@@ -51,12 +71,15 @@ A deserializer fills a read-only value collection through `ICollection<T>`, `ISe
 `IDictionary<TKey, TValue>`. Your code can add items or clear the collection in the same way, and the `TryAdd`
 extension method adds to a dictionary without a cast. `Remove` throws.
 
+If JSON repeats a key, a dictionary keeps the last value, but a `ReadOnlyKeyedValueCollection<TKey, TValue>` throws
+`ArgumentException`. Constructors that copy entries also throw it for a repeated key.
+
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
 Each `Empty` field holds a shared instance that rejects every change, even on a type that can change. For a read-only
-type, `[]` returns that same instance. Use `new()` if you need an empty one to fill through an interface. For a type
-that can change, `[]` and `new()` both give a new collection.
+list or set, `[]` returns that same instance, so use `new()` if you need an empty one to fill through an interface. For
+a dictionary, and for any type that can change, `[]` and `new()` both give a new one.
 
 ## Sorted dictionaries
 

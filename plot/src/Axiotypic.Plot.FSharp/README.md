@@ -4,8 +4,8 @@ This library composes figures from F# with pipelines over [Axiotypic.Plot](../Ax
 The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
 [implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
 
-The modules are `Column`, `Mark`, `Axis`, `Panel`, `Plot` and `Figure`. They return the C# types, so a C# program can use
-the result. The Plot README shows [the same figure in both languages](../Axiotypic.Plot/README.md#compose-a-figure).
+The modules are `Column`, `Source`, `Mark`, `Axis`, `Panel`, `Plot`, `MeasuredPlot` and `Figure`. They
+return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both languages](../Axiotypic.Plot/README.md#compose-a-figure).
 
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
@@ -19,5 +19,34 @@ has [an example in both languages](../Axiotypic.Plot/README.md#draw-a-figure).
 
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the
 [column example](../Axiotypic.Plot/README.md#hold-the-data-in-columns).
+
+`Source.column` reads a typed column from a data frame, and `Column.ofTensor` copies a tensor with one dimension. The Plot
+README has examples of [frames](../Axiotypic.Plot/README.md#take-columns-from-a-data-frame) and
+[tensors](../Axiotypic.Plot/README.md#take-a-column-from-a-tensor).
+
+## Check the units of the limits
+
+`MeasuredPlot` takes values with F# units. Limits in another unit do not compile. Set the limits and the titles in either
+order.
+
+```fsharp
+open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
+open Axiotypic.Plot.FSharp
+
+let times = [| 0.0<s>; 1.0<s>; 10.0<s> |]
+let distances = [| 0.0<m>; 2.0<m>; 16.0<m> |]
+
+let panel =
+    MeasuredPlot.line times distances
+    |> MeasuredPlot.withYLimits 0.0<m> 20.0<m>
+    |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
+    |> MeasuredPlot.toPanel
+```
+
+`MeasuredPlot.lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` do the same for `decimal`.
+
+F# removes units when it compiles. The finished panel has none, so nothing checks the units of a layer that you add to it.
+
+## Design
 
 See the [API design](../../../docs/plotting-api.md) for the proposed calls in both languages.

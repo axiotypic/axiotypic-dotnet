@@ -110,7 +110,7 @@ public sealed partial class UpdateModel
 
         var ancestors = updated.SelectAncestors(key, cancellationToken, eligible);
         var proposal = new ParticleDistribution(_source);
-        var selected = new HashSet<int>();
+        var selected = new HashSet<int>(SeededEqualityComparer<int>.Instance);
         var finalSources = new int[ancestors.Length];
         var zero = new double[target.CoordinateCount];
         var scratch = new double[graph.OutputWorkspaceLength];

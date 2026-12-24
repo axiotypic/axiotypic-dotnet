@@ -8,7 +8,7 @@ namespace Axiotypic.Notifications.Text.Json.Serialization;
 
 /// <summary>
 /// Writes a <see cref="NotificationLevel"/> as its name in lowercase. Reads one level name in any case, or the
-/// number of a defined level.
+/// number of a defined level. A property name must be a level name.
 /// </summary>
 /// <remarks>
 /// <see cref="JsonStringEnumConverter{TEnum}"/> also accepts undefined numbers, and combines comma-separated names

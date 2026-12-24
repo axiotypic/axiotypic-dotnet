@@ -9,6 +9,9 @@
     <Compile Include="CompositionTests.fs" />
     <Compile Include="PreparationTests.fs" />
     <Compile Include="LayoutTests.fs" />
+    <Compile Include="SourceTests.fs" />
+    <Compile Include="MeasuredPlotTests.fs" />
+    <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

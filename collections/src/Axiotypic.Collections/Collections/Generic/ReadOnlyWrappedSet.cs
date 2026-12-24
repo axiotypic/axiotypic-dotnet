@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Collections.Generic;
@@ -63,22 +64,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     public ReadOnlyWrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
-
-        if (set is IReadOnlyCollection<T> col)
-        {
-            if (col.Count > 0)
-            {
-                _inner = new HashSet<T>(BackingSet.Unwrap(set));
-            }
-            else
-            {
-                _inner = Empty;
-            }
-        }
-        else
-        {
-            _inner = new HashSet<T>(set);
-        }
+        _inner = set is IReadOnlyCollection<T> { Count: 0 } ? Empty : new HashSet<T>(BackingSet.Unwrap(set));
     }
 
     /// <summary>
@@ -147,7 +133,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
         return _inner.SetEquals(BackingSet.UnwrapFor(_inner, other));
     }
 
-    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+    IEnumerator IEnumerable.GetEnumerator()
     {
         return GetEnumerator();
     }
