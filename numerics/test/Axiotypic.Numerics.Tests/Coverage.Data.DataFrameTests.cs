@@ -411,6 +411,17 @@ public class CoverageDataDataFrameTests
     }
 
     [Fact]
+    public void AsReadOnly_RejectsAColumnWhoseCategoryWasRemoved()
+    {
+        CategorySet<string> categories = ["a", "b"];
+        var frame = new DataFrame { Series.Create(["a", "b"], "column", categories) };
+        _ = categories.Remove("b");
+
+        _ = Assert.Throws<NumericsArgumentException>(() => frame.AsReadOnly());
+        _ = Assert.Throws<NumericsArgumentException>(() => new DataFrameCollection([frame]).AsReadOnly());
+    }
+
+    [Fact]
     public void AsReadOnly_SharesTheColumnData_ButNotTheColumnList()
     {
         var values = Series.Create([1, 2], "values");

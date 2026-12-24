@@ -192,6 +192,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// Returns a read-only copy of the column collection. Each column is converted to a read-only
     /// view that shares its underlying data with the original column.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">A categorical column holds an element that is not in its category
+    /// set.</exception>
     public ReadOnlyDataFrame AsReadOnly()
     {
         return new ReadOnlyDataFrame([.. _columns.Select(v => v.AsReadOnly())], Name);

@@ -300,6 +300,8 @@ public class Series<T>
     /// The returned series keeps a reference to <paramref name="categories"/>. It checks every element against the set
     /// once, and does not check again if the set changes later.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public Series<T> WithCategories(CategorySet<T>? categories)
     {
         return new Series<T>(_memory, Name, categories, _valueLabels);
