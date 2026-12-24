@@ -2,9 +2,17 @@
 Axiotypic.Numerics.BootstrapResult.BlockLength.get -> int?
 Axiotypic.Numerics.BootstrapResult.BlockLength.init -> void
 Axiotypic.Numerics.ColumnStatistics
+Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Spearman = 1 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.LkjCorrelationDistribution
+Axiotypic.Numerics.LkjCorrelationDistribution.Eta.get -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LkjCorrelationDistribution(int order, double eta) -> void
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfCoordinates(System.ReadOnlySpan<double> t) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfFactor(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.Order.get -> int
+Axiotypic.Numerics.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.Numerics.PeriodSequence
 Axiotypic.Numerics.PeriodSequence.Count.get -> int
 Axiotypic.Numerics.PeriodSequence.Frequency.get -> Axiotypic.Numerics.ResamplingFrequency
@@ -16,6 +24,8 @@ static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(System.Collection
 static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
+static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
 static Axiotypic.Numerics.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.Numerics.ResamplingFrequency frequency) -> Axiotypic.Numerics.PeriodSequence!
 static Axiotypic.Numerics.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.Numerics.ResamplingFrequency frequency) -> Axiotypic.Numerics.PeriodSequence!
 static Axiotypic.Numerics.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.Numerics.ResamplingFrequency frequency) -> Axiotypic.Numerics.PeriodSequence!
