@@ -318,6 +318,28 @@ public sealed class SeriesChangesTests
     }
 
     [Fact]
+    public void RelativeChange_WithADifferenceTooSmallForADouble_KeepsItsDigits()
+    {
+        // The values are normal doubles, but the smallest double is about 4.9e-324. It cannot hold the first difference,
+        // 4e-325, and holds one digit of the second, 4e-323.
+        Check<Decimal128>("4e-308", "4.00000000000000004e-308", 1e-17f);
+        Check<NaFloat<Decimal128>>("4e-308", "4.00000000000000004e-308", 1e-17f);
+        Check<Decimal64>("4e-308", "4.000000000000004e-308", 1e-15f);
+        Check<NaFloat<Decimal64>>("4e-308", "4.000000000000004e-308", 1e-15f);
+
+        static void Check<T>(string low, string high, float expected)
+            where T : struct, INumberBase<T>
+        {
+            var (from, to) = (ParseNumber<T>(low), ParseNumber<T>(high));
+            var series = CustomSeries(from, to, from, from, -to, -from);
+
+            // The higher value is so close to the lower one that dividing by it gives the same float.
+            Assert.Equal(
+                [float.NaN, expected, -expected, 0, -2, -expected], series.RelativeChange<T, float>(1).ToArray());
+        }
+    }
+
+    [Fact]
     public void Changes_OfAFractionThatCannotBeReadExactly_RoundToDoubleFirst()
     {
         // The first type does not convert to BigInteger. The conversions of the second and of Complex drop the fraction.
@@ -327,15 +349,22 @@ public sealed class SeriesChangesTests
         Check(v => (NaFloat<NFloat>)(NFloat)(double)v);
         Check(v => new Complex((double)v, 0));
 
-        // The exact change is just above 1024.5 and rounds to 1025, but the nearest double is 1024.5.
-        var series = CustomSeries<OneWayNumber<decimal, double>>(new(0m), new(1024.5000000000000000001m));
-        Assert.Equal((Half)1024, series.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
+        // The difference is 1025.5 in the type itself, but slightly less between the nearest doubles of the two values.
+        var fractions = CustomSeries<OneWayNumber<decimal, double>>(new(0.1m), new(1025.6m));
+        Assert.Equal((Half)1026, fractions.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
+
+        // The exact changes are just above 1024.5 and just below 1025.5, and round to 1025. The nearest doubles are the
+        // halfway points.
+        var above = CustomSeries<OneWayNumber<decimal, double>>(new(0m), new(1024.5000000000000000001m));
+        var below = CustomSeries<Complex>(1e-90, 1025.5);
+        Assert.Equal((Half)1024, above.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
+        Assert.Equal((Half)1026, below.Difference<Complex, Half>(1)[1]);
 
         static void Check<T>(Func<decimal, T> create)
             where T : struct, INumberBase<T>
         {
             Assert.Equal((Half)1026, CustomSeries(create(0m), create(1025.5m)).Difference<T, Half>(1)[1]);
-            Assert.Equal((Half)1026, CustomSeries(create(0.1m), create(1025.6m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)1026, CustomSeries(create(0.25m), create(1025.75m)).Difference<T, Half>(1)[1]);
             Assert.Equal((Half)1026, CustomSeries(create(-1m), create(1025.5m)).Difference<T, Half>(1)[1]);
             Assert.Equal((Half)(-1026), CustomSeries(create(-1m), create(1025.5m)).RelativeChange<T, Half>(1)[1]);
         }

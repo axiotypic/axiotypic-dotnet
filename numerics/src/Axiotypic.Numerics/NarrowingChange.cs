@@ -22,6 +22,9 @@ internal static class NarrowingChange
     // they are. The rounding is then up to 10⁷ / 2⁵², or 2.2e-9, of the change.
     private const double Decimal32Margin = 1.0 / (1L << 28);
 
+    // About twice the smallest normal double. Below that, a double holds fewer digits, or none.
+    private const double SmallDifference = 4.5e-308;
+
     /// <summary>Converts the approximate change from one value to another.</summary>
     /// <param name="approximate">The change in double precision.</param>
     /// <param name="value">The later value.</param>
@@ -32,18 +35,39 @@ internal static class NarrowingChange
         where TResult : struct, INumberBase<TResult>
     {
         var result = TResult.CreateChecked(approximate);
-        var margin = typeof(T) == typeof(Decimal32) || typeof(T) == typeof(NaFloat<Decimal32>) ? Decimal32Margin : Margin;
+        var margin = typeof(T) == typeof(Decimal32) || typeof(T) == typeof(NaFloat<Decimal32>)
+            ? Decimal32Margin
+            : Margin;
 
         if (typeof(TResult) == typeof(double)
             || typeof(TResult) == typeof(NaFloat<double>)
-            || !double.IsFinite(approximate)
-            || TResult.CreateChecked(approximate * (1 - margin)) == TResult.CreateChecked(approximate * (1 + margin)))
+            || !double.IsFinite(approximate))
         {
             return result;
         }
 
-        // The change lies next to the point where the result type rounds the other way, and the first rounding may have
-        // moved it onto or across that point.
+        // Close decimal values can have a difference too small for a double, although the ratio is not. The difference
+        // between two doubles is exact when it is that small.
+        var lostDigits = isRatio
+            && T.Radix == 10
+            && value != earlier
+            && Math.Abs(approximate * double.CreateChecked(earlier)) < SmallDifference;
+
+        // The change can also lie next to the point where the result type rounds the other way. The first rounding may
+        // then have moved it onto or across that point.
+        return lostDigits
+            || TResult.CreateChecked(approximate * (1 - margin)) != TResult.CreateChecked(approximate * (1 + margin))
+                ? RoundExact(value, earlier, isRatio, result)
+                : result;
+    }
+
+    /// <summary>
+    /// Rounds the exact change once. Returns <paramref name="approximate"/> if the values cannot be read exactly.
+    /// </summary>
+    private static TResult RoundExact<T, TResult>(T value, T earlier, bool isRatio, TResult approximate)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
         if (ExactUnits<T>.IsExact)
         {
             var units = new ExactUnits<T>([value, earlier]);
@@ -56,7 +80,7 @@ internal static class NarrowingChange
             && INumberConversion<T>.ToChecked(value, out BigInteger wholeValue)
             && INumberConversion<T>.ToChecked(earlier, out BigInteger wholeEarlier)
                 ? Divide(wholeValue, wholeEarlier, BigInteger.One)
-                : result;
+                : approximate;
 
         TResult Divide(BigInteger to, BigInteger from, BigInteger perOne)
         {

@@ -62,9 +62,9 @@ public static partial class SeriesPrimitives
     /// <inheritdoc cref="Lag{T, TResult}(IReadOnlySeries{T}, int)" path="/remarks/node()"/>
     /// <para>
     /// A <see cref="float"/> or <see cref="Half"/> result is the exact difference, rounded once. The exceptions are
-    /// <see cref="System.Runtime.InteropServices.NFloat"/> values and a number type of the caller's own that holds
-    /// fractions or does not convert to <see cref="BigInteger"/>. Their difference is rounded to <see cref="double"/>
-    /// first, so the result can be one unit in the last place away.
+    /// <see cref="System.Runtime.InteropServices.NFloat"/> and <see cref="Complex"/> values, and a number type of the
+    /// caller's own that holds fractions or does not convert to <see cref="BigInteger"/>. Their difference is rounded to
+    /// <see cref="double"/> first, so the result can be one unit in the last place away.
     /// </para>
     /// </remarks>
     /// <inheritdoc cref="Lag{T, TResult}(IReadOnlySeries{T}, int)"/>
@@ -107,7 +107,8 @@ public static partial class SeriesPrimitives
     /// <para>
     /// A <see cref="float"/> or <see cref="Half"/> result is the exact change, rounded once, if both values are in the
     /// normal range of a <see cref="double"/>. The exceptions are the same as for
-    /// <see cref="Difference{T, TResult}(IReadOnlySeries{T}, int)"/>.
+    /// <see cref="Difference{T, TResult}(IReadOnlySeries{T}, int)"/>. The difference between two such values must be in
+    /// that range too, or be zero.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is less than one.</exception>
