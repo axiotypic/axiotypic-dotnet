@@ -136,6 +136,7 @@ public sealed class SavedPosteriorTests
                   "maxDepth": 10,
                   "maxEnergyIncrease": 1000,
                   "logDensity": { "array": "sampler.logDensity" },
+                  "energy": { "array": "sampler.energy" },
                   "meanAcceptance": { "array": "sampler.meanAcceptance" },
                   "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
                   "depth": { "array": "sampler.depth" },
@@ -193,6 +194,52 @@ public sealed class SavedPosteriorTests
         Assert.Equal(fit.Statistics(1).ToArray(), loaded.Sampler.Statistics(1).ToArray());
         Assert.Equal(fit.Divergences, loaded.Sampler.Divergences);
         Assert.Equal(fit.MaximumDepthHits, loaded.Sampler.MaximumDepthHits);
+    }
+
+    [Fact]
+    public void EnergiesDescribeTheOriginalRunAfterEveryStep()
+    {
+        var fit = Fit(Mixed());
+        double[][] energies = [Energies(fit, 0), Energies(fit, 1)];
+        double[] fractions = [fit.Ebfmi(0), fit.Ebfmi(1)];
+        Assert.All(fractions, value => Assert.True(value > 0));
+        Assert.NotEqual(fractions[0], fractions[1]);
+
+        // An update adds rows, a selection puts them in another order, and a move changes them.
+        var updated = Expand(fit).Updated;
+        ParameterDraws[] steps = [fit, fit.Keep("beta"), Weighted(fit), updated, updated.Resample(5, Token), Move(Expand(fit))];
+        foreach (var draws in steps)
+        {
+            foreach (var sampler in new[] { draws.Sampler!, Reload(draws).Sampler! })
+            {
+                for (var chain = 0; chain < 2; chain++)
+                {
+                    Assert.Equal(Bits(energies[chain]),
+                        Bits(Array.ConvertAll(sampler.Statistics(chain).ToArray(), record => record.Energy)));
+                    Assert.Equal(fractions[chain], sampler.Ebfmi(chain));
+                }
+            }
+        }
+
+        static double[] Energies(Posterior fit, int chain) =>
+            Array.ConvertAll(fit.Statistics(chain).ToArray(), record => record.Energy);
+    }
+
+    [Fact]
+    public void AnEnergyForEachOriginalDrawIsRequired()
+    {
+        // The file has 20 original draws for each chain and 80 later ones.
+        AssertWord("DimensionMismatch", Change(Save(Expand(Fit(Mixed())).Updated), (_, arrays) =>
+            arrays["sampler.energy"] = new FileArray("F64", [2, 80], new byte[2 * 80 * sizeof(double)])));
+
+        // The kinetic energy cannot be negative, so the energy has a lower limit.
+        var bytes = Save(Fit(Mixed()));
+        var least = -BinaryPrimitives.ReadDoubleLittleEndian(Parts(bytes).Arrays["sampler.logDensity"].Bytes);
+        _ = Change(bytes, Set(least))();
+        AssertWord("InvalidValue", Change(bytes, Set(Math.BitDecrement(least))));
+
+        static Action<JsonObject, Dictionary<string, FileArray>> Set(double value) => (_, arrays) =>
+            BinaryPrimitives.WriteDoubleLittleEndian(arrays["sampler.energy"].Bytes, value);
     }
 
     [Fact]
@@ -746,6 +793,7 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "DimensionMismatch", "variables.0", "parameter", "-1")]
     [InlineData("posterior", "InvalidReference", "variables.0", "values", "{\"array\":\"values.1\"}")]
     [InlineData("posterior", "UnknownType", "sampler", "method", "\"other\"")]
+    [InlineData("posterior", "MissingField", "sampler", "energy", null)]
     [InlineData("posterior", "InvalidValue", "sampler", "targetAcceptance", "1")]
     [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "31")]
     [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "0")]
@@ -848,6 +896,8 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "values.2", 1.5)]
     [InlineData("posterior", "coordinates.1", double.NaN)]
     [InlineData("posterior", "sampler.logDensity", double.NegativeInfinity)]
+    [InlineData("posterior", "sampler.energy", double.NaN)]
+    [InlineData("posterior", "sampler.energy", double.PositiveInfinity)]
     [InlineData("posterior", "sampler.meanAcceptance", 1.5)]
     [InlineData("posterior", "sampler.maximumEnergyIncrease", -1.0)]
     [InlineData("posterior", "sampler.maximumEnergyIncrease", double.NaN)]
