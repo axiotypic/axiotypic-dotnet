@@ -180,10 +180,17 @@ public sealed class DesignRank
         return FindConflict(contrast.RowSpan(row)) < 0;
     }
 
-    /// <summary>Writes the contrast on the independent columns, or refuses the first row that is not estimable.</summary>
-    internal Contrast Reduce(Contrast contrast, DesignSchema schema)
+    /// <summary>Writes the contrast on the columns of the reduced specification, or refuses the first row that is not estimable.</summary>
+    /// <returns>The new contrast, and the power of two that multiplies each of its rows to give the original.</returns>
+    internal (Contrast Contrast, int[] Exponents) Reduce(Contrast contrast, DesignSchema schema)
     {
         CheckSchema(contrast);
+        var exponents = new int[contrast.RowCount];
+        if (_combinations.Length == 0)
+        {
+            return (contrast, exponents);
+        }
+
         var rows = new Contrast[contrast.RowCount];
         var weights = new double[Rank];
         for (var i = 0; i < rows.Length; i++)
@@ -196,18 +203,24 @@ public sealed class DesignRank
                     $"'{Schema.Columns[conflict].DisplayName}' is a combination of other columns.", nameof(contrast));
             }
 
+            // The reduced columns are scaled, so scale their entries to match. Only a row that would then come close to the
+            // limits of a double needs a power of two of its own.
+            var largest = LargestExponent(row, _independent);
+            exponents[i] = Math.Abs(largest) > 900 ? largest : 0;
             for (var k = 0; k < weights.Length; k++)
             {
-                weights[k] = row[_independent[k]];
+                var j = _independent[k];
+                weights[k] = Math.ScaleB(row[j], _exponents[j] - exponents[i]);
             }
 
             rows[i] = Contrast.Linear(schema, weights);
         }
 
-        return Contrast.Stack(rows);
+        return (Contrast.Stack(rows), exponents);
     }
 
     /// <summary>Keeps the independent columns of a specification under names that only this library sees.</summary>
+    /// <remarks>Each column has the scale used here, so that a coefficient which the caller never sees stays in range.</remarks>
     internal RegressionSpec Reduce(RegressionSpec spec)
     {
         if (_combinations.Length == 0)
@@ -228,7 +241,7 @@ public sealed class DesignRank
             var column = new double[design.RowCount];
             for (var i = 0; i < column.Length; i++)
             {
-                column[i] = design[i, columns[k]];
+                column[i] = Math.ScaleB(design[i, columns[k]], _exponents[columns[k]]);
             }
 
             values[k] = column;
@@ -259,15 +272,8 @@ public sealed class DesignRank
 
         // A scaled column needs the same scale for its entry. The rule does not depend on the length of the row, so take
         // out the power of two of the largest entry to stay in range.
-        var shift = int.MinValue;
-        for (var j = 0; j < row.Length; j++)
-        {
-            if (row[j] != 0)
-            {
-                shift = Math.Max(shift, Math.ILogB(row[j]) + _exponents[j]);
-            }
-        }
-
+        var shift = Math.Max(LargestExponent(row, _independent),
+            LargestExponent(row, Array.ConvertAll(_combinations, item => item.Column)));
         var entries = new double[row.Length];
         var largest = 0.0;
         for (var j = 0; j < entries.Length; j++)
@@ -315,6 +321,21 @@ public sealed class DesignRank
         }
 
         return -1;
+    }
+
+    // Returns the power of two of the largest scaled entry in these columns, or a very small one if every entry is zero.
+    private int LargestExponent(ReadOnlySpan<double> row, int[] columns)
+    {
+        var largest = -10_000;
+        foreach (var j in columns)
+        {
+            if (row[j] != 0)
+            {
+                largest = Math.Max(largest, Math.ILogB(row[j]) + _exponents[j]);
+            }
+        }
+
+        return largest;
     }
 
     // Returns the column times 2 to the power of the exponent, with its largest entry between 1 and 2.

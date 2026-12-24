@@ -32,7 +32,8 @@ public sealed class EstimableFit
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
-        return new ContrastEstimate(contrast, _fit, _fit.CheckContrast(DesignRank.Reduce(contrast, _fit.Schema)));
+        var (reduced, exponents) = DesignRank.Reduce(contrast, _fit.Schema);
+        return new ContrastEstimate(contrast, _fit, _fit.CheckContrast(reduced), exponents);
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
@@ -42,6 +43,13 @@ public sealed class EstimableFit
     public WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
-        return _fit.WaldTest(DesignRank.Reduce(hypothesis.Contrast, _fit.Schema).EqualTo(hypothesis.Target));
+        var (reduced, exponents) = DesignRank.Reduce(hypothesis.Contrast, _fit.Schema);
+        var target = hypothesis.Target.ToArray();
+        for (var i = 0; i < target.Length; i++)
+        {
+            target[i] = Math.ScaleB(target[i], -exponents[i]);
+        }
+
+        return _fit.WaldTest(reduced.EqualTo(target));
     }
 }

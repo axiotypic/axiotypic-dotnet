@@ -160,6 +160,33 @@ public sealed class EstimableFitTests
         Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.Linear(design.Schema, [1, 1])));
     }
 
+    // The arguments are the units of the two columns, the size of the response and the length of the contrast. The last two
+    // rows have weights near the limits of a double.
+    [Theory]
+    [InlineData(1e-300, 1, 1e10, 1)]
+    [InlineData(1, 1e-300, 1e10, 1)]
+    [InlineData(1e-300, 1e300, 1e10, 1)]
+    [InlineData(1e300, 1e-300, 1e-10, 1)]
+    [InlineData(1, 2, 1e-200, 1e290)]
+    [InlineData(1, 2, 1e200, 1e-290)]
+    public void ACoefficientOutOfRangeDoesNotStopAContrastWithinIt(double first, double second, double size, double length)
+    {
+        // Both columns repeat x = 0..4 in other units. The slope for y = 1, 3, 4, 6, 8 is 1.7, and the residual sum of
+        // squares is 0.3 on 3 degrees of freedom, so its standard error is the root of 0.1 / 10.
+        double[] x = [0, 1, 2, 3, 4];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("first", Array.ConvertAll(x, value => value * first))
+            .Continuous("second", Array.ConvertAll(x, value => value * second)).Build();
+        var response = Response.Gaussian(Array.ConvertAll([1d, 3, 4, 6, 8], value => value * size));
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, response, Link.Identity)).GetFitOrThrow();
+        var difference = Contrast.Linear(design.Schema, [0, first * length, second * length]);
+        var actual = fit.Estimate(difference)[0];
+        Assert.Equal(1.7, actual.Estimate / size / length, 1e-12);
+        Assert.Equal(0.1, actual.StandardError / size / length, 1e-12);
+        Assert.Equal(17, actual.Statistic, 1e-10);
+        Assert.Equal(289, fit.WaldTest(difference.EqualTo()).Statistic, 1e-8);
+        Assert.Equal(49, fit.WaldTest(difference.EqualTo([size * length])).Statistic, 1e-8);
+    }
+
     [Fact]
     public void FailuresKeepTheirReason()
     {
