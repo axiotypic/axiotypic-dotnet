@@ -267,6 +267,11 @@ An array also cannot have more elements than a .NET array allows, which is 2,147
 million columns. Compute such a size and check it before building anything. Check the range of every number that sets a
 size, a shift or a number of steps, such as an exponent.
 
+**Time can grow faster than the file.** Loading a regression fit multiplies its covariance factor by itself to check the
+covariance, so the time grows with the cube of the columns. In a trial, 1,000 columns took 0.3 seconds and 4,000 took
+half a minute. The default limits allow about 8,000. A program that loads files from other people should lower the limit
+on columns or on the whole file.
+
 **Dimensions must agree.** Each format lists the sizes that must match, such as coefficients and columns.
 
 ## Errors
