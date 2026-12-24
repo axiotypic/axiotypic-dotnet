@@ -129,6 +129,29 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> for the types that have no value outside the normal range of a
+    /// <see cref="double"/>, apart from those it holds exactly. The answer for any other type of more than four bytes,
+    /// such as one of the caller's own, is <see langword="false"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool StaysInTheRangeOfDouble<T>()
+    {
+        return ConvertsExactlyToDouble<T>()
+            || IsDecimal32<T>()
+            || typeof(T) == typeof(decimal)
+            || typeof(T) == typeof(long)
+            || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(nint)
+            || typeof(T) == typeof(nuint)
+            || typeof(T) == typeof(Int128)
+            || typeof(T) == typeof(UInt128)
+            || typeof(T) == typeof(NaInt<long>)
+            || typeof(T) == typeof(NaInt<ulong>)
+            || typeof(T) == typeof(NaInt<Int128>)
+            || typeof(T) == typeof(NaInt<UInt128>);
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> for the types that hold only whole numbers. They cannot hold a half. This needs no
     /// list of types, and the caller can bring its own.
     /// </summary>

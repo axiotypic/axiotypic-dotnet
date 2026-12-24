@@ -70,14 +70,17 @@ words:
   - axiotypic
   - backpressure
   - Bakirov
+  - Bateman
   - baydin
   - bdiag
   - betabinom
+  - betaln
   - betancourt
   - bfgs
   - bfmi
   - bidi
   - binom
+  - Biometrika
   - biserial
   - bitgen
   - bitstream
@@ -104,6 +107,7 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Crombie
   - crossref
   - csljson
   - cutoff
@@ -175,9 +179,11 @@ words:
   - gmean
   - golay
   - goldfarb
+  - Gosset
   - gpos
   - gsub
   - gtol
+  - haemacytometer
   - halekoh
   - harfbuzz
   - harfbuzzjs
@@ -213,9 +219,12 @@ words:
   - keepdims
   - kendalltau
   - kenward
+  - kidiq
+  - kidscore
   - Kleene
   - krmodcomp
   - kronrod
+  - Kurowicka
   - lanczos
   - lapack
   - lastexitcode
@@ -223,7 +232,9 @@ words:
   - lbfgsb
   - leggauss
   - levenberg
+  - Lewandowski
   - lfilter
+  - licence
   - liga
   - linalg
   - linearization
@@ -248,17 +259,21 @@ words:
   - matérn
   - mavro
   - maxclust
+  - maxdegree
   - maxiter
   - maxls
   - mcmc
+  - mcse
   - meziantou
   - michelso
+  - Milnes
   - minibatch
   - minibatches
   - minqa
   - misalign
   - misra
   - Modrák
+  - momiq
   - monic
   - Moré
   - msbuild
@@ -269,6 +284,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - ndraws
   - nedev
   - netcore
   - netstandard
@@ -279,6 +295,7 @@ words:
   - nocedal
   - nologo
   - nonblank
+  - noncentered
   - nonconstant
   - nonconvergence
   - nonconvex
@@ -373,9 +390,11 @@ words:
   - satterthwaite
   - savgol
   - savitzky
+  - sblrc
   - scanline
   - Schittkowski
   - sdcb
+  - Sealy
   - semidefinite
   - sfnt
   - shadda

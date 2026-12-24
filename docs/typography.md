@@ -85,12 +85,13 @@ Bold and oblique faces can follow as further resources in the same package when 
 | `FontSet` | Explicit ordered faces and fallback rules. A single face is sufficient. No process-wide mutable catalog. |
 | `TextStyle` | Face or set, positive finite em size, direction, [language and features](#languages-and-features), and whether unsupported text is rejected or replaced |
 | `FontFeature` | An OpenType feature tag and its value, 1 for on or 0 for off |
-| `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs, logical ranges and diagnostics |
+| `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs and diagnostics |
 | `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
-| `GlyphRun` | One face and em size, script, direction, language, glyphs in declared order and cluster mapping |
-| `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset, advance and cluster reference |
+| `GlyphRun` | One face and em size, the glyphs from left to right, and the `TextRange` of the original text that each one shows. Each script has a run of its own. |
+| `TextRange` | A start and a length in UTF-16 units |
+| `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
-| `TextDiagnostic` | A code, a message, a UTF-16 range and, where one applies, a script. Callers test the code and never the message. |
+| `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 
 The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C#
@@ -98,7 +99,7 @@ that compiles.
 
 Expose `TextLayout.SingleLine` as the ordinary call. It throws a `TypographyException` that holds the
 diagnostics. `TextLayout.TrySingleLine` returns the same diagnostics as values, for a missing glyph,
-unsupported script, invalid text or resource limit. F# reads its results by pattern. `FontFace.Load`
+unsupported script, line break, invalid text or resource limit. F# reads its results by pattern. `FontFace.Load`
 throws the same exception for a font that the library does not support.
 
 ```csharp
@@ -308,7 +309,22 @@ its script.
 script and the faces tried. It never returns a line with some glyphs missing or a string
 shaped by a default path that is wrong for the script. A caller can ask for a visible
 replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then lists
-the replaced ranges.
+the replaced ranges. A letter and its marks are replaced together.
+
+Some problems stop the line with either choice. They are a line break, a size that is too large or
+too small, a language or a feature that is not supported, a damaged font, a layout rule of a kind
+that the library lacks, and a limit on the work. A break means that the text is more than one line,
+and the others are not about the text.
+
+Some characters count as unsupported although the font may have them. One is a character that can
+turn part of a line from right to left, even if it belongs to no script. Another is a control
+character such as a tab, which never has a glyph. Private-use characters have no known script. A mark
+that only other scripts use, such as a Hebrew point, makes the letter before it unsupported too.
+
+Until [T10 and T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done, an
+invisible character also counts as unsupported if the font lacks it, or gives it ink or a width, as
+many fonts do for the soft hyphen. Those changes bring the behavior that the table above asks for.
+
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 
 Pin the [Unicode data](https://www.unicode.org/reports/tr44/) and matching tests together. Record
