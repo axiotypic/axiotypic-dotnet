@@ -36,5 +36,14 @@
   // These must give the same results as ordinary, trimmed and Native AOT programs.
   "trimmedConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"],
   // And as programs for the browser.
-  "browserConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"]
+  "browserConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"],
+
+  // The check in Numerics must also reach a program that gets Numerics through this package.
+  "failingBuilds": [
+    {
+      "consumer": "Pipelines.Tests",
+      "property": "IsBrowserConsumer",
+      "error": "error AXNU0001:.*UseMonoRuntime to false"
+    }
+  ]
 }

@@ -1,0 +1,12 @@
+<Project>
+  <!-- Mono for the browser returns wrong values from Vector128.Narrow once it has compiled a loop, so comparisons give
+       wrong answers with no error. The .NET 11 browser SDK sets UseMonoRuntime to true unless the application sets it to
+       false. .NET 12 has no Mono for the browser. The target runs for a build, not for a restore or a clean. -->
+  <Target Name="CheckAxiotypicNumericsBrowserRuntime"
+          BeforeTargets="PrepareForBuild"
+          Condition=" '$(RuntimeIdentifier)' == 'browser-wasm' and '$(UseMonoRuntime)' == 'true' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionLessThan('$(TargetFrameworkVersion)', '12.0')) ">
+    <Error Code="AXNU0001"
+           HelpLink="https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app"
+           Text="Axiotypic.Numerics can return wrong values in the browser on the Mono runtime. Set the property UseMonoRuntime to false in the application's project file to use CoreCLR." />
+  </Target>
+</Project>

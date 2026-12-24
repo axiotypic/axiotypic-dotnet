@@ -179,9 +179,8 @@ a whole number that starts at 1. An embedded schema keeps its own, so it can cha
 it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
-  and the version gives a clearer error.
-- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A file
-  from an earlier build may not load, and the error may name a field and not the version.
+  and the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its
+  version 1 can change in place, because no stable release has written one.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
@@ -493,6 +492,7 @@ Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Versi
 | `dimensions` | Optional. The named dimensions of the parameters and variables. |
 | `parameters` | Every parameter of the model, in order, even one that the caller did not keep |
 | `variables` | The draws of each variable that the caller kept |
+| `logLikelihoods` | Optional, and only for `posterior`. The log likelihoods that the caller added for LOO and WAIC. |
 
 This small fit has one positive parameter:
 
@@ -542,6 +542,17 @@ counted from 0. Two effects that use the same groups therefore still share them 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
 
+**Log likelihoods.** Each item has these fields:
+
+| Field | Content |
+| --- | --- |
+| `name` | The name of the response. Each item has a different one. |
+| `distribution` | The name of its distribution, only for display |
+| `kind` | `probability` or `density` |
+| `length` | The number of observations or groups |
+| `groups` | Optional. An `int32` array with the key of each group, if the values are totals for groups. |
+| `values` | The log likelihoods, with the shape chains, draws, observations or groups |
+
 **Diagnostics.** Each kind of diagnostics has its own part:
 
 | Part | Fields | Present for |
@@ -586,11 +597,13 @@ value there. Any other draw must be finite. The reader does not check that `valu
   still gives the settings and transitions of the original run.
 - **The model.** The priors, the likelihood and the data are not saved. See
   [Save and reload draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) for what works without them.
-- **Pointwise likelihoods.** LOO and WAIC need the training data, so they fail after a reload with
-  `TrainingDataRequired`.
+- **The responses.** LOO and WAIC work after a reload only if the caller added `logLikelihoods`. Otherwise they fail with
+  `TrainingDataRequired`. A comparison of two models checks that they have the same responses, so it always fails that
+  way for a reloaded score.
 
-**Training data.** A file says `derived` if it holds the value of a latent curve at each training point, and `none`
-otherwise. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
+**Training data.** A file says `derived` if it holds the value of a latent curve at each training point or
+`logLikelihoods`, and `none` otherwise. A reader who knows the model can often work out a response from its log
+likelihoods. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
 training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
 of the model that makes them.
 
@@ -610,7 +623,7 @@ coefficients. That change adds fields, so it gets a new version.
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with zero weight. Infinity for their log weights, weight checks and the energy of a failed step. | Not allowed |
-| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, and later with pointwise likelihoods. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, or with log likelihoods. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
