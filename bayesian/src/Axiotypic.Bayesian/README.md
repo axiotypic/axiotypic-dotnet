@@ -222,8 +222,8 @@ var recovered = Response.Binomial([1, 2, 3, 6, 7, 8, 6, 5], 10);
 
 var model = new Model();
 var level = model.Parameter("level", new Normal(0, 1.5));
-var length = model.LogNormal("length", logMean: Math.Log(4), logSd: 0.25);
-var sd = model.HalfNormal("sd", 1);
+var length = model.Parameter("length", new LogNormal(logMean: Math.Log(4), logSd: 0.25));
+var sd = model.Parameter("sd", new HalfNormal(1));
 var basis = new HilbertSpaceBasis(center: 5, halfWidth: 19, count: 16);
 var trend = model.ApproximateGaussianProcess("trend", age, basis, lengthScale: length, variance: sd * sd);
 model.Observe("recovered", BinomialLikelihood.FromLogit(level + trend.Values), recovered);
@@ -245,8 +245,8 @@ let model =
     build (
         bayes {
             let! level = parameter "level" (Normal(0., 1.5))
-            let! length = logNormal "length" (log 4.) 0.25
-            let! sd = halfNormal "sd" 1.
+            let! length = parameter "length" (LogNormal(log 4., 0.25))
+            let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
             do! observeBinomial "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
             let! _ = deterministic "grid" (trend.At [| 0.; 2.5; 5.; 7.5; 10. |])

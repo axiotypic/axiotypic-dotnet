@@ -168,8 +168,8 @@ public sealed class ApproximateGaussianProcessTests
 
         static (Expr LengthScale, Expr Variance) Parameters(Model model)
         {
-            var length = model.LogNormal("length", 0, 0.15);
-            var sd = model.HalfNormal("sd", 1);
+            var length = model.Parameter("length", new LogNormal(0, 0.15));
+            var sd = model.Parameter("sd", new HalfNormal(1));
             return (length, sd * sd);
         }
 
@@ -305,7 +305,7 @@ public sealed class ApproximateGaussianProcessTests
     public void AnOverflowForAFixedLengthScaleDoesNotRejectThePosition()
     {
         var model = new Model();
-        var variance = model.LogNormal("variance", 709, 1);
+        var variance = model.Parameter("variance", new LogNormal(709, 1));
         var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1, 1), Math.Exp(-730), variance);
         model.Observe("y", new Normal(curve.Values, 1), [1.0]);
         var gradient = new double[2];
@@ -347,7 +347,7 @@ public sealed class ApproximateGaussianProcessTests
     public void AnOverflowForAFixedVarianceDoesNotRejectThePosition()
     {
         var model = new Model();
-        var length = model.LogNormal("length", 686, 1);
+        var length = model.Parameter("length", new LogNormal(686, 1));
         var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1e300, 1), length, 1e-320);
         model.Observe("y", new Normal(curve.Values, 1), [1.0]);
         var gradient = new double[2];
@@ -537,8 +537,8 @@ public sealed class ApproximateGaussianProcessTests
     private static (Model Model, ApproximateGaussianProcess Curve) Declare(string likelihood, double[] inputs)
     {
         var model = new Model();
-        var length = model.LogNormal("length", 0.1, 0.4);
-        var sd = model.HalfNormal("sd", 0.8);
+        var length = model.Parameter("length", new LogNormal(0.1, 0.4));
+        var sd = model.Parameter("sd", new HalfNormal(0.8));
         var curve = model.ApproximateGaussianProcess("trend", inputs, Basis(), length, sd * sd);
         var (successes, trials) = Counts(inputs.Length);
         switch (likelihood)
