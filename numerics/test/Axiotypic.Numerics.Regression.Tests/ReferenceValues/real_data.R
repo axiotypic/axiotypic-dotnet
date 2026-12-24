@@ -70,6 +70,10 @@ smallpox_hampstead <- function() {
   expect_printed("Deaths by sex", with(table, tapply(deaths, sex, sum))[c("male", "female")], c(680, 525))
   expect_printed("Cases by vaccination", with(table, tapply(cases, vaccinated, sum))[c("no", "yes")], c(1248, 4973))
   expect_printed("Deaths by vaccination", with(table, tapply(deaths, vaccinated, sum))[c("no", "yes")], c(638, 567))
+  # The printed percentages of the first and seventh groups are wrong. README.md explains why.
+  right <- c(2:6, 8)
+  expect_rate("Percentage of deaths", (100 * table$deaths / table$cases)[right],
+              c(51.12, 7.16, 54.87, 16.46, 55.29, 38.41), 0.01)
   rows <- transform(table, sex = factor(sex, c("male", "female")), age = factor(age, c("younger", "older")),
                     vaccinated = factor(vaccinated, c("no", "yes")))
   reference(
@@ -181,6 +185,7 @@ yeast_cells <- function() {
 
 # The number of intervals in which Rutherford and Geiger saw each number of alpha particles. In a Poisson distribution,
 # the log of the expected number of intervals is linear in the number of particles, apart from the log of its factorial.
+# The 60 cells of the table are not independent observations. This fit checks arithmetic. It does not model the experiment.
 alpha_particles <- function() {
   intervals <- rbind(
     I = c(15, 56, 106, 152, 170, 122, 88, 50, 17, 12, 3, 0, 0, 1, 0),

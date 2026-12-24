@@ -142,7 +142,9 @@ public sealed class RealDataTests
 
     private static RegressionSpec AlphaModel(JsonElement data)
     {
-        // The offset is minus the log of the factorial of the number of particles.
+        // The 60 cells are the frequencies of one table, not independent observations. This fit checks the arithmetic of
+        // the library. It is not a model of the experiment. The offset is minus the log of the factorial of the number
+        // of particles.
         var particles = Column<double>(data, "particles");
         var offset = Array.ConvertAll(particles, k => -Enumerable.Range(1, (int)k).Sum(i => Math.Log(i)));
         var experiment = Factor(data, "experiment", ["I", "II", "III", "IV"]);

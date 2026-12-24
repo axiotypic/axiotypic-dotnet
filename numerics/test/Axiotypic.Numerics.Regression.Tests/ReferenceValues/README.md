@@ -77,11 +77,34 @@ pages, not copied from an R package. The scans were read on 24 December 2026.
 | `yeastCells` | [Student (1907)](https://doi.org/10.2307/2331633), pages 356-357. [Scan](https://zenodo.org/records/1620891) | Cells in each of 1,600 squares, by distribution | A factor with four levels, and many zeros |
 | `alphaParticles` | [Rutherford and Geiger (1910)](https://doi.org/10.1080/14786441008636955), page 701. [Scan](https://zenodo.org/records/1430880) | Intervals with each number of particles, by experiment | An offset that is not an exposure, and an interaction with a number |
 
-**License.** All were published before 1929, so they are in the public domain in the United States. Zenodo marks each scan
-CC0 1.0. The file repeats the source, the date and the license beside each dataset.
+**License.** Zenodo marks each scan CC0 1.0. That mark is the claim of the person who uploaded it, and some of the scans
+have a cover page with the terms of JSTOR or a publisher. This directory holds only numbers from the tables, not the
+scans. The file repeats the source, the date and the license mark beside each dataset.
+
+| Publication | Authors, with the year of death |
+| --- | --- |
+| American Journal of the Medical Sciences, 1873 | Robert Grieve, 1906. The reviewer signs only as D. F. C. |
+| The Lancet, 1902 | Alexander Crombie, 1906 |
+| Journal of the Royal Statistical Society, 1897 | Alfred Milnes, 1921 |
+| Biometrika, 1907 | Student, the pen name of William Sealy Gosset, 1937 |
+| Philosophical Magazine, 1910 | Ernest Rutherford, 1937, and Hans Geiger, 1945. A note to the article is by Harry Bateman, 1946 |
+
+**Second reading.** Each table was read twice from the images of the pages. The second reading was made without the first,
+and the two agreed in every cell, including the badly printed digit below.
 
 **Checks on the values.** `real_data.R` stops if a table disagrees with the totals, means or rates that its publication
-prints. In four places, the publication does not agree with itself or is hard to read:
+prints. These checks cannot catch every error:
+
+| Dataset | What the script compares | What can still pass |
+| --- | --- | --- |
+| `smallpoxHampstead` | Cases and deaths by sex and by vaccination, and six of the eight percentages | Errors in several cells that keep all of these |
+| `typhoidOfficers` | The totals of each table, the percentage in each row, and the table that adds two of the others | Errors in several cells that keep all of these. Nothing checks the age bands |
+| `smallpoxIndia` | The totals of cases and deaths | Any errors that cancel, such as two rows exchanged |
+| `smallpoxEgypt` | Two rates in each row | This is the weakest check, because no totals are printed. An error of one in some admissions passes. So does a small error in a strength: up to 6 percent, depending on the year, and up to 21 percent in 1882 |
+| `yeastCells` | The number of squares, the mean and two moments | In distribution IV, one square moved from 3 cells to 2, or from 6 to 7. In the others, no change to only two of the numbers |
+| `alphaParticles` | The intervals and particles in each experiment, and the sum of each column | Errors in at least six cells that keep all of these |
+
+In four places, the publication does not agree with itself or is hard to read:
 
 - The review of Grieve prints 7.8 percent for 87 deaths in 1,210 cases, and 13.35 percent for 153 in 1,154. The correct
   figures are 7.19 and 13.26. The numbers of cases and deaths agree with all eight totals that the review gives.

@@ -257,7 +257,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
-| Articles published before 1929 | Public domain in the United States. Zenodo marks its scans CC0 1.0 | Type the values from the scan. Cite the article and link the scan |
+| Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
 | `lme4`, `nlme`, `MASS` and `glmmTMB` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
 
 **Decision needed.** For classic regression and mixed-model data, either transcribe the values from the original
