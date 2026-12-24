@@ -1,0 +1,119 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+// Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed and with
+// Native AOT, and every form must print the same lines. The last bits of a sum can depend on the vector instructions
+// that a form uses, so a result is checked to a tolerance and printed with six decimals.
+//
+// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
+// trimmer and the Native AOT compiler both warn about it.
+
+open System
+open System.Globalization
+open System.IO
+open System.Numerics.Tensors
+open Axiotypic.Learning
+open Axiotypic.Numerics.Serialization
+
+let tolerance = 1e-12
+
+let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
+
+let near (label: string) expected actual =
+    // The comparison is false for NaN, so NaN fails too.
+    if not (abs (actual - expected) <= tolerance) then
+        failwith (label + ": expected " + text expected + ", found " + text actual + ".")
+
+    Console.WriteLine(label + ": " + actual.ToString("F6", CultureInfo.InvariantCulture))
+
+let matrix columns (values: 'T array) =
+    Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint (values.Length / columns); nativeint columns |]))
+
+let check label expected kept (rows: Tensor<float>) (model: FittedPipeline<'Model>) =
+    // Save first, because a prediction can change the state that the file holds.
+    use file = new MemoryStream()
+    model.Save file
+    let prediction = model.Predict(rows)[0]
+    near label expected prediction
+
+    let same (loaded: FittedPipeline<'Loaded>) =
+        let bits = BitConverter.DoubleToInt64Bits(loaded.Predict(rows)[0])
+
+        if bits <> BitConverter.DoubleToInt64Bits prediction || loaded.TrainingData <> kept then
+            failwith (label + ": the loaded pipeline differs from the saved one.")
+
+    file.Position <- 0L
+    same (Pipeline.Load<'Model> file)
+    file.Position <- 0L
+    same (Pipeline.Load<IRegressionModel> file)
+
+// The check in docs/machine-learning-plan.md: predict at 2 from three rows.
+let x = matrix 1 [| -1.; 0.; 1. |]
+let y = [| 1.; 4.; 4. |]
+let query = matrix 1 [| 2. |]
+let start = Pipeline.Start(Transforms.Standardize())
+
+start.Then(Regressors.Ridge(penalty = 3.)).Fit(x, y) |> check "ridge" 4.5 SavedTrainingData.Derived query
+
+start.Then(Regressors.OrdinaryLeastSquares()).Fit(x, y) |> check "least squares" 6. SavedTrainingData.None query
+
+start.Then(Regressors.Mean()).Fit(x, y) |> check "mean" 3. SavedTrainingData.None query
+
+// The slopes are 2 and 2/3. They cancel on this row, so the model solves again from exact sums. The answer is 1.
+let factorial = matrix 2 [| -1.; -1.; -1.; 1.; 1.; -1.; 1.; 1.; -1.; -1.; -1.; 1.; 1.; -1.; 1.; 1. |]
+let large = Math.ScaleB(1., 100)
+
+start.Then(Regressors.Ridge(penalty = 4.)).Fit(factorial, [| -3.; -1.; 3.; 5.; -3.; -1.; 3.; 5. |])
+|> check "ridge with cancellation" 1. SavedTrainingData.Derived (matrix 2 [| large; -3. * large |])
+
+// Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
+// rule. A new row of ones gives 1 + 45.
+let width = 9
+let feature row column = float (row * (column + 3) * (column + 5) % 41) / 41.
+let wide = [| for row in 0..39 -> Array.init width (feature row) |]
+
+let sums =
+    wide
+    |> Array.map (fun row ->
+        Array.fold2 (fun sum column value -> sum + float (column + 1) * value) 1. [| 0 .. width - 1 |] row)
+
+start.Then(Regressors.OrdinaryLeastSquares()).Fit(matrix width (Array.concat wide), sums)
+|> check "nine features" 46. SavedTrainingData.None (matrix width (Array.create width 1.))
+
+// Other number types.
+let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
+near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])
+near "decimal query" 4.5 (numeric.Predict(matrix 1 [| 2m |])[0])
+
+// Leave one row out. The other two targets have means 4, 2.5 and 2.5.
+let report =
+    Validation.CrossValidate(
+        start.Then(Regressors.Mean()),
+        x,
+        y,
+        Splits.KFold(3, shuffle = false),
+        (fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions)),
+        FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
+    )
+
+near "held-out prediction" 4. report.Predictions[0]
+near "mean fold error" 2. report.MeanFoldScore
+near "pooled error" (sqrt 4.5) report.PooledScore
+
+// A damaged file must not load.
+let damaged = new MemoryStream()
+numeric.Save damaged
+let position = int damaged.Length / 2
+damaged.GetBuffer()[position] <- damaged.GetBuffer()[position] ^^^ 1uy
+damaged.Position <- 0L
+
+let loaded =
+    try
+        Pipeline.Load<RidgeRegressionModel> damaged |> ignore
+        true
+    with :? FormatException ->
+        false
+
+if loaded then failwith "damaged file: loaded."
+
+Console.WriteLine "damaged file: rejected"
