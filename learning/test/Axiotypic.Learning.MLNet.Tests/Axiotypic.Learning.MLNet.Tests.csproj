@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Learning.MLNet</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Learning.MLNet/Axiotypic.Learning.MLNet.csproj" />
+  </ItemGroup>
+</Project>

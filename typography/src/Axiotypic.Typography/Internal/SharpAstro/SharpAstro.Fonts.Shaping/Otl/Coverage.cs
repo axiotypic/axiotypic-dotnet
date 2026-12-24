@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
 namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
@@ -27,7 +28,7 @@ internal sealed class Coverage
     private Coverage(ushort[] glyphs) => _glyphs = glyphs;
     private Coverage((ushort, ushort, ushort)[] ranges) => _ranges = ranges;
 
-    /// <summary>Empty coverage — no glyph matches. Used for unparseable data (never null-refs a lookup).</summary>
+    /// <summary>Empty coverage — no glyph matches.</summary>
     public static readonly Coverage Empty = new(Array.Empty<ushort>());
 
     /// <summary>Coverage index for <paramref name="glyphId"/>, or −1 when not covered.</summary>
@@ -91,11 +92,11 @@ internal sealed class Coverage
     // parsed once per font and queried per glyph (materialize-once beats re-reading bytes there).
 
     /// <summary>Coverage index for <paramref name="glyphId"/> in the coverage table at
-    /// <paramref name="offset"/> within <paramref name="table"/>, or −1 when not covered or the
-    /// data is malformed. Zero-allocation — no <see cref="Coverage"/> object is built.</summary>
+    /// <paramref name="offset"/> within <paramref name="table"/>, or −1 when not covered or there
+    /// is no table. Zero-allocation — no <see cref="Coverage"/> object is built.</summary>
     public static int IndexOf(ReadOnlySpan<byte> table, int offset, uint glyphId)
     {
-        if (offset <= 0 || offset + 4 > table.Length)
+        if (offset == 0)
         {
             return -1;
         }
@@ -105,11 +106,6 @@ internal sealed class Coverage
         {
             var count = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + count * 2 > table.Length)
-            {
-                return -1;
-            }
-
             int lo = 0, hi = count - 1;
             while (lo <= hi)
             {
@@ -134,11 +130,6 @@ internal sealed class Coverage
         {
             var rangeCount = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + rangeCount * 6 > table.Length)
-            {
-                return -1;
-            }
-
             int lo = 0, hi = rangeCount - 1;
             while (lo <= hi)
             {
@@ -152,7 +143,8 @@ internal sealed class Coverage
             }
             return -1;
         }
-        return -1;
+
+        throw LayoutException.Unsupported($"has a list of glyphs in format {format}");
     }
 
     /// <summary>Whether <paramref name="glyphId"/> is covered by the table at <paramref name="offset"/>.
@@ -215,31 +207,26 @@ internal sealed class Coverage
     }
 
     private static ushort ReadU16(ReadOnlySpan<byte> b, int offset)
-        => (ushort)((b[offset] << 8) | b[offset + 1]);
+        => BigEndianReader.ReadUInt16At(b, offset);
 
     /// <summary>
     /// Parse a coverage table at <paramref name="offset"/> within <paramref name="table"/>
-    /// (offset relative to the containing subtable, per spec). Malformed data yields
-    /// <see cref="Empty"/> — a broken font degrades to "lookup never matches", never a throw.
+    /// (offset relative to the containing subtable, per spec). A zero offset yields
+    /// <see cref="Empty"/>.
     /// </summary>
     public static Coverage Parse(ReadOnlySpan<byte> table, int offset)
     {
-        if (offset <= 0 || offset + 4 > table.Length)
+        if (offset == 0)
         {
             return Empty;
         }
 
-        var r = new BigEndianReader(table[offset..]);
+        var r = new BigEndianReader(BigEndianReader.From(table, offset));
         var format = r.ReadUInt16();
 
         if (format == 1)
         {
             var count = r.ReadUInt16();
-            if (r.Remaining < count * 2)
-            {
-                return Empty;
-            }
-
             var glyphs = new ushort[count];
             for (var i = 0; i < count; i++)
             {
@@ -252,11 +239,6 @@ internal sealed class Coverage
         if (format == 2)
         {
             var rangeCount = r.ReadUInt16();
-            if (r.Remaining < rangeCount * 6)
-            {
-                return Empty;
-            }
-
             var ranges = new (ushort, ushort, ushort)[rangeCount];
             for (var i = 0; i < rangeCount; i++)
             {
@@ -266,6 +248,6 @@ internal sealed class Coverage
             return new Coverage(ranges);
         }
 
-        return Empty;
+        throw LayoutException.Unsupported($"has a list of glyphs in format {format}");
     }
 }

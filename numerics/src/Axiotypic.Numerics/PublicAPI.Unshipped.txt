@@ -1,11 +1,21 @@
 #nullable enable
-static Axiotypic.Numerics.SeriesPrimitives.Difference<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.Difference<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.Lag<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.Lag<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y, int window) -> Axiotypic.Numerics.Series<T>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y, int window) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<TResult>!
-static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<T>!
+Axiotypic.Numerics.ColumnStatistics
+Axiotypic.Numerics.CorrelationCholesky
+Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.CorrelationMethod.Spearman = 1 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.LkjCorrelationDistribution
+Axiotypic.Numerics.LkjCorrelationDistribution.Eta.get -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LkjCorrelationDistribution(int order, double eta) -> void
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfCoordinates(System.ReadOnlySpan<double> t) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfFactor(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.Order.get -> int
+Axiotypic.Numerics.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+static Axiotypic.Numerics.ColumnStatistics.CorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ColumnStatistics.CorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
+static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void

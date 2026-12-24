@@ -26,6 +26,9 @@ internal static partial class PosteriorFormat
 
     private const string Nuts = "nuts";
 
+    private const string Probability = "probability";
+    private const string Density = "density";
+
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
@@ -59,6 +62,10 @@ internal static partial class PosteriorFormat
         foreach (var dimension in labels.Dimensions)
         {
             SavedJson.CheckText(dimension.Name, "The name of a dimension");
+            foreach (var name in dimension.ElementNames ?? [])
+            {
+                SavedJson.CheckText(name, "The name of an element");
+            }
         }
 
         foreach (var block in draws.Parameters)
@@ -70,7 +77,19 @@ internal static partial class PosteriorFormat
         foreach (var variable in draws.Variables)
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
-            var count = (long)variable.Chains * variable.DrawsPerChain * variable.Length;
+            CheckSize(variable.Length);
+        }
+
+        foreach (var item in LogLikelihoods(draws))
+        {
+            SavedJson.CheckText(item.Name, "The name of a log likelihood");
+            SavedJson.CheckText(item.Distribution, "The name of a distribution");
+            CheckSize(item.Units.Count);
+        }
+
+        void CheckSize(int length)
+        {
+            var count = (long)draws.Chains * draws.Draws * length;
             bytes += count * sizeof(double);
             if (count > Array.MaxLength || bytes > limits.MaxFileBytes)
             {
@@ -78,6 +97,9 @@ internal static partial class PosteriorFormat
             }
         }
     }
+
+    private static IReadOnlyList<PointwiseLogLikelihood> LogLikelihoods(ParameterDraws draws) =>
+        (draws as Posterior)?.LogLikelihoods ?? [];
 
     /// <summary>Lists each schema, each set of groups and each dimension once, in the order of first use.</summary>
     /// <remarks>
@@ -155,6 +177,7 @@ internal static partial class PosteriorFormat
             json.WriteNumber("moveCount", draws.MoveCount);
             WriteLabels();
             WriteVariables();
+            WriteLogLikelihoods();
             if (draws.Sampler is { } sampler)
             {
                 WriteSampler(sampler);
@@ -209,6 +232,17 @@ internal static partial class PosteriorFormat
                     json.WriteStartObject();
                     json.WriteString("name", dimension.Name);
                     json.WriteNumber("length", dimension.Length);
+                    if (dimension.ElementNames is { } names)
+                    {
+                        json.WriteStartArray("elementNames");
+                        foreach (var name in names)
+                        {
+                            json.WriteStringValue(name);
+                        }
+
+                        json.WriteEndArray();
+                    }
+
                     if (dimension.Groups is { } groups)
                     {
                         json.WriteNumber("schema", labels.PositionOf(groups));
@@ -285,6 +319,42 @@ internal static partial class PosteriorFormat
             json.WriteEndArray();
         }
 
+        private void WriteLogLikelihoods()
+        {
+            var items = LogLikelihoods(draws);
+            if (items.Count == 0)
+            {
+                return;
+            }
+
+            json.WriteStartArray("logLikelihoods");
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                var suffix = FormattableString.Invariant($".{i}");
+                json.WriteStartObject();
+                json.WriteString("name", item.Name);
+                json.WriteString("distribution", item.Distribution);
+                json.WriteString("kind", item.Kind switch
+                {
+                    LikelihoodKind.Probability => Probability,
+                    LikelihoodKind.Density => Density,
+                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A kind of likelihood cannot be saved."),
+                });
+                json.WriteNumber("length", item.Units.Count);
+                if (item.IsGrouped)
+                {
+                    WriteArray<int>("groups", "logLikelihoods.groups" + suffix, [.. item.Units], [item.Units.Count]);
+                }
+
+                WriteArray<double>("values", "logLikelihoods.values" + suffix, item.Values,
+                    [draws.Chains, draws.Draws, item.Units.Count]);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
         private void WriteShape(string name, int length, Dimension? dimension)
         {
             json.WriteString("name", name);
@@ -300,6 +370,7 @@ internal static partial class PosteriorFormat
             var options = sampler.Options;
             var count = options.Chains * options.Draws;
             var logDensity = new double[count];
+            var energy = new double[count];
             var termination = new byte[count];
             var depth = new int[count];
             var steps = new int[count];
@@ -310,6 +381,7 @@ internal static partial class PosteriorFormat
                 var (chain, draw) = Math.DivRem(i, options.Draws);
                 var record = sampler.Statistics(chain)[draw];
                 logDensity[i] = record.LogDensity;
+                energy[i] = record.Energy;
                 termination[i] = (byte)record.Termination;
                 depth[i] = record.Depth;
                 steps[i] = record.LeapfrogSteps;
@@ -331,6 +403,7 @@ internal static partial class PosteriorFormat
             SavedJson.WriteFiniteNumber(json, "maxEnergyIncrease", options.MaxEnergyIncrease);
             int[] shape = [options.Chains, options.Draws];
             WriteArray<double>("logDensity", "sampler.logDensity", logDensity, shape);
+            WriteArray<double>("energy", "sampler.energy", energy, shape);
             WriteArray<double>("meanAcceptance", "sampler.meanAcceptance", acceptance, shape);
             WriteArray<double>("maximumEnergyIncrease", "sampler.maximumEnergyIncrease", increase, shape);
             WriteArray<int>("depth", "sampler.depth", depth, shape);

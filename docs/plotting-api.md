@@ -1,7 +1,9 @@
 # Plotting from C# and F#
 
 **API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library can
-[describe a figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure) but not draw one yet. The
+[describe a figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure),
+[check it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and
+[draw it without text](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The
 [contract signatures](plotting-contracts/README.md) hold the approved types that it still lacks. The
 [C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use
 only existing numerical operations.

@@ -1,9 +1,9 @@
 # Axiotypic.Plot
 
-This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data. It
-will write them as SVG.
-The project is in development and has packaging disabled. It can describe a figure but not draw one yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add drawing, in order.
+This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
+draws them for SVG.
+The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
+[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
@@ -105,6 +105,160 @@ of your own to a layer that you want to find again after you change the figure.
 
 The new layer takes over the key, unless `WithKey` gave it one of its own.
 
+## Check a figure before drawing it
+
+`Prepare` checks the data, finds the limits of each axis and works out the values behind a fitted line. It throws a
+`PlotException` that lists every problem in the figure. `TryPrepare` returns the same list without an exception.
+
+```csharp
+using Axiotypic.Plot;
+
+var dose = Mark.Points(Column.Copy([0, 1, 10]), Column.Copy(["low", "mid", "high"])).WithKey("dose");
+var response = Mark.Line(Column.Copy([0, 10]), Column.Copy([1.0, double.PositiveInfinity])).WithKey("response");
+var figure = Figure.Single(Panel.Create(dose, response).WithY(Axis.Linear()));
+
+if (!figure.TryPrepare(out var prepared, out var diagnostics))
+{
+    // AxisTypeMismatch dose y
+    // InvalidData response y 1
+    foreach (var diagnostic in diagnostics)
+    {
+        Console.WriteLine($"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}");
+    }
+}
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let dose =
+    Mark.pointsColumns (Column.ofArray [| 0; 1; 10 |]) (Column.ofArray [| "low"; "mid"; "high" |])
+    |> Mark.withKey "dose"
+
+let response =
+    Mark.lineColumns (Column.ofArray [| 0; 10 |]) (Column.ofArray [| 1.; infinity |]) |> Mark.withKey "response"
+
+let figure = Panel.create [ dose; response ] |> Panel.withY Axis.linear |> Figure.single
+
+match Figure.tryPrepare figure with
+| Ok _ -> printfn "Ready to draw"
+| Error diagnostics ->
+    // AxisTypeMismatch dose y
+    // InvalidData response y 1
+    for diagnostic in diagnostics do
+        printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
+```
+
+Test the code of a diagnostic and never its message. Rows count from zero.
+
+| In the data | What `Prepare` does |
+| --- | --- |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
+| An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
+| Text, dates, `char`, `bool` or categories | Reports `AxisTypeMismatch`. An axis that is not set is linear, because there is no other kind yet. |
+| No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
+| One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
+| Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
+| A fixed axis that starts and ends at one value | Reports `InvalidData`. |
+
+A linear axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`, `double`, `NFloat`, `decimal`,
+`NaInt<T>` and `NaFloat<T>`. It takes no other type, even one that implements `INumber<T>`, because a conversion might
+round it without saying so.
+
+`Prepare` never rounds a value or a limit. A column stays in its own type, and a limit such as 2⁵³ + 1 stays exact. Only
+the height of a fitted line is rounded, once, to the nearest `double`. A fit is already in that type. If the domain of the
+line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the limit
+first.
+
+`PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
+slope, but has no public members to read them with yet.
+
+## Draw a figure
+
+`Layout` chooses the ticks and the margins for a page of one size. The result has a picture, which
+[Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) writes as SVG, and says where each value is on the page.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+var panel = Plot.Points([0, 1, 10], [10.0, -7.0, 22.0]).WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("Dose"));
+var prepared = Figure.Single(panel).Prepare();
+var style = new TextStyle(DejaVuSans.Regular, 12);
+
+if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
+{
+    using var file = File.Create("dose.svg");
+    SvgWriter.Write(layout.Picture, file);
+
+    // A dose of 1 is a tenth of the way across the plot area.
+    var place = layout.Panels[0];
+    var share = (place.X!.ToPosition(1) - place.PlotArea.X) / place.PlotArea.Width;
+}
+else
+{
+    foreach (var diagnostic in diagnostics)
+    {
+        Console.WriteLine(diagnostic.Message);
+    }
+}
+```
+
+```fsharp
+open System.IO
+open Axiotypic
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let prepared =
+    Plot.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
+    |> Panel.withX (Axis.linearBetween (Range<int>(0, 10)) |> Axis.withTitle "Dose")
+    |> Figure.single
+    |> Figure.prepare
+
+let style = TextStyle(DejaVuSans.Regular, 12.)
+
+match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
+| Ok layout ->
+    use file = File.Create "dose.svg"
+    SvgWriter.Write(layout.Picture, file)
+
+    // A dose of 1 is a tenth of the way across the plot area.
+    let place = layout.Panels[0]
+
+    match place.X with
+    | Null -> ()
+    | NonNull x -> printfn $"{(x.ToPosition 1 - place.PlotArea.X) / place.PlotArea.Width}"
+| Error diagnostics ->
+    for diagnostic in diagnostics do
+        printfn $"{diagnostic.Message}"
+```
+
+`Layout` returns the same result, or throws a `PlotException` that lists every problem.
+
+- **Text.** The picture has room for the titles and the tick labels but does not show them yet. The room is an estimate
+  from the size of the style, so the font makes no difference yet.
+- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
+  without rounding, so every platform gets the same ticks.
+- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
+  when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
+  reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
+  is not.
+- **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
+  the plot area.
+- **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
+- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
+  rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
+  position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+- **No data.** An axis with no limits has no ticks, and its scale is null.
+
 ## Hold the data in columns
 
 A column is a figure's own copy of a list of values. Changing the source afterwards does not change the column. The two
@@ -158,6 +312,6 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 ## Related libraries
 
-Plot will draw with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and measure labels with
+Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and will measure labels with
 [Typography](../../../typography/src/Axiotypic.Typography/README.md). F# callers can add
 [Axiotypic.Plot.FSharp](../Axiotypic.Plot.FSharp/README.md). C# callers need no F# runtime.

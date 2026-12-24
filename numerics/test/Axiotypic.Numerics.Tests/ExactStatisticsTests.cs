@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -24,6 +25,7 @@ public sealed class ExactStatisticsTests
     private const double ConvertedSpreadLimit = 4_096;
     private const double ShapeLimit = 256;
     private const double CorrelationLimit = 16;
+    private const double AssociationLimit = 64;
     private const double QuantileLimit = 32;
 
     private const double Step = 1.0 / (1L << 53);
@@ -119,6 +121,61 @@ public sealed class ExactStatisticsTests
     }
 
     [Theory]
+    [MemberData(nameof(Kinds))]
+    public void KendallCorrelation_MatchesTheExactAnswer(SampleKind kind)
+    {
+        ForEachPair(kind, (x, y, name) => AssertAssociation(
+            ExactAssociation.KendallCorrelation(x, y),
+            SpanPrimitives.KendallCorrelation<double>(x, y),
+            CorrelationLimit,
+            name));
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [MemberData(nameof(Kinds))]
+    public void DistanceCorrelations_MatchTheExactAnswer(SampleKind kind)
+    {
+        ForEachPair(kind, (x, y, name) =>
+        {
+            // The root of a square near zero magnifies its rounding, so compare the squares.
+            var root = SpanPrimitives.DistanceCorrelation<double>(x, y);
+
+            AssertAssociation(
+                ExactAssociation.SquaredDistanceCorrelation(x, y, isCorrected: false),
+                root * root,
+                AssociationLimit,
+                name);
+
+            AssertAssociation(
+                ExactAssociation.SquaredDistanceCorrelation(x, y, isCorrected: true),
+                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<double>(x, y),
+                AssociationLimit,
+                $"{name}, corrected");
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void CorrelationRatio_MatchesTheExactAnswer(SampleKind kind)
+    {
+        var seed = 0;
+
+        ForEachSample(kind, (values, _, name) =>
+        {
+            // From one group to nearly one for each value.
+            var groups = GeneratedSamples.CreateChoices(seed, values.Length, 1 + (seed++ % values.Length));
+            var square = ExactAssociation.SquaredCorrelationRatio(groups, values);
+
+            AssertAssociation(
+                square is null ? null : ExactFraction.Sqrt(square.Value),
+                SpanPrimitives.CorrelationRatio(groups, values),
+                AssociationLimit,
+                name);
+        });
+    }
+
+    [Theory]
     [Trait("Tier", "Slow")]
     [MemberData(nameof(Kinds))]
     public void Quantiles_MatchTheirDefinitions(SampleKind kind)
@@ -142,6 +199,47 @@ public sealed class ExactStatisticsTests
     }
 
     [Fact]
+    public void Statistics_OfIntegersBeyondTheRangeOfADouble_MatchTheExactAnswers()
+    {
+        var correlations = 0;
+
+        for (var seed = 0; seed < 4 * Samples; seed++)
+        {
+            // The mean is infinite, and the distances between the values fit.
+            var name = $"huge integers {seed}";
+            var origin = seed % 8 < 4 ? BigInteger.One << 1100 : -(BigInteger.One << 1100);
+            var values = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => origin + v);
+            AssertStatistics(values, Convert, SpreadLimit, name);
+
+            // The other side is large in one half of the pairs.
+            var other = Array.ConvertAll(
+                GeneratedSamples.CreateIntegers(seed + 101), v => seed % 2 == 0 ? v : v - origin);
+            var length = Math.Min(values.Length, other.Length);
+            var x = new ExactSample(values.Take(length).Select(Convert));
+            var y = new ExactSample(other.Take(length).Select(Convert));
+
+            if (!x.IsConstant && !y.IsConstant)
+            {
+                correlations++;
+                AssertClose(
+                    ExactSample.Correlation(x, y),
+                    SpanPrimitives.PearsonCorrelation<BigInteger, BigInteger, double>(
+                        values.AsSpan(0, length), other.AsSpan(0, length)),
+                    1L,
+                    CorrelationLimit * Step,
+                    name);
+            }
+        }
+
+        Assert.True(correlations > 3 * Samples);
+
+        static ExactFraction Convert(BigInteger value)
+        {
+            return new(value, 1);
+        }
+    }
+
+    [Fact]
     public void Statistics_OfDecimals_MatchTheExactAnswers()
     {
         for (var seed = 0; seed < 4 * Samples; seed++)
@@ -150,6 +248,41 @@ public sealed class ExactStatisticsTests
             var unit = seed % 2 == 0 ? 0.01m : 1_000_000.01m;
             var values = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => v * unit);
             AssertStatistics(values, v => v, ConvertedSpreadLimit, $"decimals {seed}");
+        }
+    }
+
+    [Fact]
+    public void Statistics_OfDecimal32_MatchTheExactAnswers()
+    {
+        for (var seed = 0; seed < 3 * Samples; seed++)
+        {
+            // Values that share all but their last digits or most of them, and values of both signs up to all seven digits.
+            var (origin, limit) = (seed % 3) switch
+            {
+                0 => (1_000_000 + (seed * 10_000), 20),
+                1 => (-1_000_000 - (seed * 10_000), 10_000),
+                _ => (0, 10_000_000),
+            };
+            var exponent = seed % 2 == 0 ? -7 : 80;
+            var digits = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => origin + (v % limit));
+            var exact = Array.ConvertAll(digits, v => v * PowerOfTen(exponent));
+
+            Check(Array.ConvertAll(digits, v => ParseDecimal<Decimal32>(v, exponent)));
+            Check(Array.ConvertAll(digits, v => ParseDecimal<NaFloat<Decimal32>>(v, exponent)));
+
+            void Check<T>(T[] values)
+                where T : struct, INumber<T>
+            {
+                var name = $"{typeof(T).Name} {seed}";
+                var index = 0;
+                AssertStatistics(values, _ => exact[index++], ConvertedSpreadLimit, name);
+
+                // Around a value of the sample instead of its mean.
+                var squares = exact.Select(v => (v - exact[0]) * (v - exact[0])).Aggregate((a, b) => a + b);
+                var variance = squares / (long)(values.Length - 1);
+                var actual = SpanPrimitives.Variance<T, double>(values, values[0]);
+                AssertClose(variance, actual, variance, SpreadLimit * Step, $"{name}, about a value");
+            }
         }
     }
 
@@ -281,6 +414,18 @@ public sealed class ExactStatisticsTests
         }
     }
 
+    /// <summary>Checks a measure from -1 to 1 that is NaN where it is undefined.</summary>
+    private static void AssertAssociation(ExactFraction? expected, double actual, double limit, string name)
+    {
+        if (expected is null)
+        {
+            Assert.True(double.IsNaN(actual), $"{name}: expected NaN, got {actual:R}.");
+            return;
+        }
+
+        AssertClose(expected.Value, actual, 1L, limit * Step, name);
+    }
+
     private static void AssertShape(ExactFraction expected, double actual, string name)
     {
         AssertClose(expected, actual, Scale(expected), ShapeLimit * Step, name);
@@ -311,6 +456,19 @@ public sealed class ExactStatisticsTests
 
         Assert.False(
             error > allowed, $"{name}: expected {nearest:R}, got {actual:R}. Off by {error}, limit {allowed}.");
+    }
+
+    /// <summary>Pairs samples of one kind with samples of each kind in turn.</summary>
+    private static void ForEachPair(SampleKind kind, Action<double[], double[], string> check)
+    {
+        for (var seed = 0; seed < Samples; seed++)
+        {
+            var otherKind = (SampleKind)(seed % Enum.GetValues<SampleKind>().Length);
+            var x = GeneratedSamples.Create(kind, seed);
+            var y = GeneratedSamples.Create(otherKind, Samples + seed);
+            var length = Math.Min(x.Length, y.Length);
+            check(x[..length], y[..length], $"{kind} {seed} with {otherKind}");
+        }
     }
 
     private static void ForEachSample(SampleKind kind, Action<double[], ExactSample, string> check)

@@ -4,6 +4,7 @@
 module Axiotypic.Bayesian.FSharp.Tests.BayesTests
 
 open System
+open System.IO
 open Xunit
 open Axiotypic.Numerics
 open Axiotypic.Modeling
@@ -50,6 +51,28 @@ let ``Declarations are delayed and a bound expression is shared once per build``
     let expected = Array.map2 (fun a b -> 2. * a + b) (draws["left.a"].Draws()) (draws["right.a"].Draws())
     Assert.Equal<float>(expected, draws["sum"].Draws())
     Assert.Equal(2, (build (program false)).Compile().CoordinateCount)
+
+[<Fact>]
+let ``Summaries show group keys and element names`` () =
+    let schools = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "school"), [| "B"; "A" |])
+    let model =
+        build (
+            bayes {
+                let! _ = parameterBy "effect" schools prior
+                let! _ = halfNormalOn "spread" (Dimension("site", [| "Leeds"; "York" |])) (Expr.FromDouble 1.)
+                let! _ = parameterOn "plain" (Dimension("site", 2)) prior
+                return ()
+            }
+        )
+    let draws = model.SamplePrior(4, 1UL)
+    use stream = new MemoryStream()
+    draws.Save stream
+    stream.Position <- 0L
+    for saved in [ draws; ParameterDraws.Load<PriorDraws> stream ] do
+        Assert.Equal<string list>(
+            [ "effect[B]"; "effect[A]"; "spread[Leeds]"; "spread[York]"; "plain[0]"; "plain[1]" ],
+            [ for summary in saved.Summary() -> summary.Name ]
+        )
 
 [<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
@@ -104,6 +127,12 @@ let ``Array observations are captured when the step is made and seeded sampling 
     let reference = direct.Sample(options)
     let actual = model.Sample(options)
     Assert.Equal<float>(reference["mu"].Draws(), actual["mu"].Draws())
+    // The sampler diagnostics are the same members in both languages.
+    let energies = [| for draw in actual.Statistics(1).ToArray() -> draw.Energy |]
+    Assert.Equal<float>([| for draw in reference.Statistics(1).ToArray() -> draw.Energy |], energies)
+    let mean = Array.average energies
+    let changes = energies |> Array.pairwise |> Array.sumBy (fun (a, b) -> (b - a) ** 2.)
+    Assert.Equal(changes / Array.sumBy (fun energy -> (energy - mean) ** 2.) energies, actual.Ebfmi 1, 12)
 
 let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 let private school =
@@ -347,3 +376,45 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     let updated = batch.Update()
     Assert.All(updated["chance"].Draws(), (fun p -> Assert.InRange(p, 0., 1.)))
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
+
+[<Fact>]
+let ``Binomial counts take a logit or a probability in a fit and an update`` () =
+    let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
+    let program =
+        bayes {
+            let! prevalence = beta "prevalence" 2. 3.
+            let! sensitivity = beta "sensitivity" 8. 2.
+            let! shift = parameter "shift" prior
+            let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
+            do! observeBinomial "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
+            do! observeBinomial "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
+        }
+    let actual = build program
+    let expected = Model()
+    let prevalence = expected.Beta("prevalence", 2., 3.)
+    let sensitivity = expected.Beta("sensitivity", 8., 2.)
+    let shift = expected.Parameter("shift", prior)
+    let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
+    expected.Observe("tests", BinomialLikelihood.FromProbability(prevalence * sensitivity), hits)
+    expected.Observe("cases", BinomialLikelihood.FromLogit(logit + shift), hits)
+    let point = [| 0.4; -0.2; 0.3 |]
+    let density, gradient = evaluate actual point
+    let coreDensity, coreGradient = evaluate expected point
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    let likelihood = actual.LogLikelihood(fit, "tests")
+    Assert.Equal("Binomial", likelihood.Distribution)
+    Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    Assert.All(actual.Simulate(fit, 12UL).["tests"].Draws(1), (fun k -> Assert.InRange(k, 0., 10.)))
+
+    let batch = fit.BeginUpdate()
+    let chance = batch.Retain "prevalence"
+    let more = Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10)
+    batch.Observe("more", BinomialLikelihood.FromProbability(chance * batch.Retain "sensitivity"), more)
+    batch.Outcome("next", BinomialLikelihood.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
+    let updated = batch.Update()
+    Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
+    let means = batch.Predict(updated).["next"].Draws()
+    Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)

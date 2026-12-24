@@ -39,7 +39,7 @@ let ``cross validation accepts the plan and a seed`` () =
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
     let y = Array.create 95 1.
-    let estimator = GaussianProcess.Exact(Kernels.Linear(1.), noiseVariance = 1.)
+    let estimator = GaussianProcessRegressors.Exact(Kernels.Linear(1.), noiseVariance = 1.)
     let fitted = Pipeline.Start(Transforms.Standardize()).Then(estimator).Fit(x, y)
     let query = column [| 1e20 |]
     let transformed = fitted.Standardizer.Transform(query)
@@ -56,7 +56,7 @@ let ``ridge and a linear GP use the same center between adjacent inputs`` () =
     let start = Pipeline.Start(Transforms.Standardize())
     let ridge = start.Then(Regressors.Ridge(2., penalizeIntercept = true)).Fit(x, y)
     let kernel = Kernels.Sum(Kernels.Constant(1.), Kernels.Linear(1.))
-    let gp = start.Then(GaussianProcess.Exact(kernel, noiseVariance = 2.)).Fit(x, y)
+    let gp = start.Then(GaussianProcessRegressors.Exact(kernel, noiseVariance = 2.)).Fit(x, y)
     // The exact center is origin + 1, so this query is three standard deviations above it.
     let query = column [| origin + 4. |]
     Assert.Equal(1.5, ridge.Predict(query)[0], 12)
@@ -70,7 +70,7 @@ let ``the linear GP and penalized ridge agree on the predictive mean`` () =
     let y = [| 1.; 4.; 4. |]
     let query = column [| 2. |]
     let kernel = Kernels.Sum(Kernels.Constant(1.), Kernels.Linear(1.))
-    let gp = GaussianProcess.Exact(kernel, noiseVariance = 1.).Fit(x, y)
+    let gp = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.).Fit(x, y)
     let ridge = Regressors.Ridge(1., penalizeIntercept = true).Fit(x, y)
     let latent = gp.PredictLatent(query)
     Assert.Equal(4.25, latent.Mean[0], 12)

@@ -107,7 +107,7 @@ public static partial class SpanPrimitives
     /// Writes the rank of each value, counting from one, with the mean rank for equal values. Returns
     /// <see langword="false"/> if a value is missing, because it has no rank.
     /// </summary>
-    private static bool TryGetMeanRanks<T>(ReadOnlySpan<T> span, Span<double> ranks)
+    internal static bool TryGetMeanRanks<T>(ReadOnlySpan<T> span, Span<double> ranks)
         where T : struct, INumber<T>
     {
         if (TryGetMissing(span, out _))
@@ -151,7 +151,7 @@ public static partial class SpanPrimitives
         return true;
     }
 
-    private static void ValidatePairs(int lengthX, int lengthY)
+    internal static void ValidatePairs(int lengthX, int lengthY)
     {
         if (lengthX != lengthY)
         {

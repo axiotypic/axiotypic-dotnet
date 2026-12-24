@@ -3,7 +3,11 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="ExpectedText/*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <!-- For the tests that pass figures between C# and F#. -->
     <ProjectReference Include="../../src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
   </ItemGroup>

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.Otl;
 
 namespace Axiotypic.Typography.Internal.SharpAstro;
@@ -72,10 +73,13 @@ internal sealed class ShapeBuffer
 
     // Far more than text needs, so only a damaged or hostile font reaches a limit.
     private const int MinLimit = 16_384;
-    private const int MaxGlyphsPerCharacter = 64;
+    private const int MaxNewGlyphsPerCharacter = 64;
     private const int MaxNestedLookupsPerCharacter = 1024;
-    private int _maxLength = int.MaxValue;
+    private const int MaxComparisonsPerCharacter = 16_384;
+    private int _newGlyphsLeft = int.MaxValue;
     private int _nestedLookupsLeft = int.MaxValue;
+    private int _comparisonsLeft = int.MaxValue;
+    private bool _sharesLimits;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
@@ -139,8 +143,28 @@ internal sealed class ShapeBuffer
     /// </summary>
     internal void StartLimits()
     {
-        _maxLength = Limit(MaxGlyphsPerCharacter);
-        _nestedLookupsLeft = Limit(MaxNestedLookupsPerCharacter);
+        if (!_sharesLimits)
+        {
+            SetLimits(_length);
+        }
+    }
+
+    /// <summary>
+    /// Set how much work a font can ask for in all the runs of one text together. Otherwise each run could use the
+    /// smallest limit again, however short it is. Use a new buffer for each text.
+    /// </summary>
+    /// <param name="length">The length of the whole text.</param>
+    internal void ShareLimits(int length)
+    {
+        SetLimits(length);
+        _sharesLimits = true;
+    }
+
+    private void SetLimits(int length)
+    {
+        _newGlyphsLeft = Limit(length, MaxNewGlyphsPerCharacter);
+        _nestedLookupsLeft = Limit(length, MaxNestedLookupsPerCharacter);
+        _comparisonsLeft = Limit(length, MaxComparisonsPerCharacter);
     }
 
     /// <summary>
@@ -150,12 +174,25 @@ internal sealed class ShapeBuffer
     {
         if (_nestedLookupsLeft-- == 0)
         {
-            throw new InvalidDataException("The font runs too many nested lookups for this text.");
+            throw FontError.TooLarge("The font runs too many nested lookups for this text.");
         }
     }
 
-    private int Limit(int perCharacter)
-        => (int)Math.Clamp((long)_length * perCharacter, MinLimit, int.MaxValue);
+    /// <summary>
+    /// Count the glyphs that a lookup looks at beside its own. A rule can be as long as the text, and a font can have
+    /// many of them, so the work could otherwise grow with the square of the length.
+    /// </summary>
+    internal void CountComparisons(int count)
+    {
+        _comparisonsLeft -= count;
+        if (_comparisonsLeft < 0)
+        {
+            throw FontError.TooLarge("The font compares too many glyphs for this text.");
+        }
+    }
+
+    private static int Limit(int length, int perCharacter)
+        => (int)Math.Clamp((long)length * perCharacter, MinLimit, int.MaxValue);
 
     /// <summary>
     /// Append one run of text as unshaped codepoints. Ill-formed UTF-16 yields U+FFFD
@@ -197,11 +234,15 @@ internal sealed class ShapeBuffer
         _length++;
     }
 
-    /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).</summary>
-    internal void Substitute(int index, uint glyphId, GlyphClass glyphClass)
+    /// <summary>Replace the glyph id at <paramref name="index"/> in place (GSUB single substitution).
+    /// Without a class, the new glyph keeps that of the old one.</summary>
+    internal void Substitute(int index, uint glyphId, GlyphClass? glyphClass)
     {
         GlyphsMutable[index] = glyphId;
-        ClassesMutable[index] = (byte)glyphClass;
+        if (glyphClass is { } known)
+        {
+            ClassesMutable[index] = (byte)known;
+        }
     }
 
     /// <summary>Add positioning deltas (font units) to the glyph at <paramref name="index"/> (GPOS).</summary>
@@ -285,9 +326,14 @@ internal sealed class ShapeBuffer
     {
         var n = glyphs.Length;
         var delta = n - 1;
-        if (delta > _maxLength - _length)
+        if (delta > 0)
         {
-            throw new InvalidDataException("The font makes too many glyphs from this text.");
+            // A later lookup can remove these glyphs, but the work was done.
+            _newGlyphsLeft -= delta;
+            if (_newGlyphsLeft < 0)
+            {
+                throw FontError.TooLarge("The font makes too many glyphs from this text.");
+            }
         }
 
         // With the gap right after the slot, the sequence can grow into it.
@@ -344,8 +390,9 @@ internal sealed class ShapeBuffer
     /// skipped (marks) are preserved, shifting left to close the gaps. Clusters across the whole
     /// span [first..last] merge to their minimum — the HarfBuzz cluster-level-0 rule A4's caret
     /// mapping expects. The rest of the last cluster, such as a mark on the last component, merges too.
+    /// Without a class from the font, a glyph joined only with marks keeps its class, so that joined marks stay a mark.
     /// </summary>
-    internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph)
+    internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph, GlyphClass? glyphClass)
     {
         var first = componentIndices[0];
         var last = componentIndices[^1];
@@ -370,8 +417,14 @@ internal sealed class ShapeBuffer
             }
         }
 
+        var joinsOnlyMarks = true;
+        foreach (var component in componentIndices[1..])
+        {
+            joinsOnlyMarks &= (GlyphClass)_classes[component] == GlyphClass.Mark;
+        }
+
         _glyphs[first] = ligatureGlyph;
-        _classes[first] = (byte)GlyphClass.Ligature;
+        _classes[first] = (byte)(glyphClass ?? (joinsOnlyMarks ? (GlyphClass)_classes[first] : GlyphClass.Ligature));
         for (var k = first; k <= last; k++)
         {
             _clusters[k] = minCluster;

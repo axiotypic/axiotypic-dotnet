@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -9,6 +10,8 @@ namespace Axiotypic.Bayesian;
 /// <remarks>
 /// Each kernel applies the same formula as the scalar code it replaces. Only the exponential and logarithm
 /// differ: their vector approximations are within a few units in the last place of <see cref="Math"/>.
+/// The result for an element does not depend on the address of the data or on the values beside it, because
+/// <see cref="ExponentialKernels"/> takes the exponentials.
 /// </remarks>
 internal static class VectorFunctions
 {
@@ -73,7 +76,7 @@ internal static class VectorFunctions
         {
             var terms = scratch[..Math.Min(Chunk, x.Length - start)];
             TensorPrimitives.Subtract(shift, x.Slice(start, terms.Length), terms);
-            TensorPrimitives.Exp(terms, terms);
+            ExponentialKernels.Exp(terms, terms);
             total += TensorPrimitives.Sum(terms);
         }
 
@@ -139,6 +142,6 @@ internal static class VectorFunctions
     private static void Tail(ReadOnlySpan<double> x, Span<double> destination)
     {
         TensorPrimitives.CopySign(x, -1.0, destination);
-        TensorPrimitives.Exp(destination, destination);
+        ExponentialKernels.Exp(destination, destination);
     }
 }

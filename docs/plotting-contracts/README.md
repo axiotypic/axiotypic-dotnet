@@ -34,11 +34,11 @@ later change to the types that leave it.
 
 | From | To | Types |
 | --- | --- | --- |
-| Typography | The text bridge | `TextLine`, `TextBounds`, `GlyphRun`, `PositionedGlyph`, `GlyphOutline`, `OutlineSegment`, `OutlineSegmentKind`, `FontFace` |
-| Typography | Plot | `TextStyle`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans` |
+| Typography | The text bridge | `TextLine`, `TextBounds`, `GlyphRun`, `TextRange`, `PositionedGlyph`, `GlyphOutline`, `OutlineSegment`, `OutlineSegmentKind`, `FontFace` |
+| Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
-| Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
+| Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
 
 Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
 `IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
@@ -52,11 +52,12 @@ Writing the signatures raised the points below, which no page had settled. All n
 The geometry, transform and path types came with D1, in pull request
 [11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
 request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
-[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in pull
-request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
-[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). None of them has a stub here, and the check uses
-the real libraries. D1 chose `first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder`
-constructor, and the examples here use all three.
+[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in
+pull request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
+[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). The style and feature types came with T7, and the line
+with its runs, glyphs and bounds with T8. None of them has a stub here, and the check uses the real libraries. D1 chose
+`first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor, and the examples here
+use all three.
 
 D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
@@ -65,6 +66,19 @@ an array, because F# does not convert an array written inside a call to a span. 
 `Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
 `Copy` also has an overload that takes an array, for the same reason as in D2. The `FromTensor` and `FromNullable`
 stubs stay until P9 and P8 add them, as extensions of the real `Column`.
+
+T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
+feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
+`UnsupportedLookup` to `TextDiagnosticCode`.
+
+T8 kept the approved signatures of `TextLayout`, `TextLine`, `TextBounds`, `GlyphRun` and `PositionedGlyph`. It added
+three members that they lacked:
+
+| Addition | Reason |
+| --- | --- |
+| `GlyphRun.TextRanges` and the record `TextRange` | A caller could not find the text of a glyph, such as the three letters of a ligature. The ranges are beside the glyphs, so `PositionedGlyph` keeps its six values. |
+| `TextDiagnostic.Faces` | The error for a script or a character must give the faces tried, and a `FontFace` has no name to put in the message. |
+| The code `LineBreak` | No code fitted a line break. `InvalidText` means text that is not valid UTF-16. |
 
 `Layer`, `Mark`, `Axis`, `Panel`, `Figure` and `Plot` came with P2, with their F# modules. The members that later changes
 add stay here as extensions of the real types. P2 also added to the approved signatures:
@@ -75,6 +89,25 @@ add stay here as extensions of the real types. P2 also added to the approved sig
 | `ReplaceLayer` on `Panel` and on `Figure` | It asks for a way to replace a layer by its key. |
 | `Equals` on each of these types and on `Column<T>` | A short call and an explicit composition must give equal figures. |
 | `Panel.create` and `Mark.pointsColumns` in F# | F# cannot pass several layers to `Panel.Create`, and had no way to make a layer of points. |
+
+`Figure.Prepare` and `Figure.TryPrepare` came with P3, with `PreparedFigure`, `PreparedTable`, `PlotDiagnostic`,
+`PlotDiagnosticCode`, `PlotException` and the F# functions `Figure.prepare` and `Figure.tryPrepare`. P3 added nothing to
+the approved signatures. These members stay here until the changes that need them:
+
+| Member | Change |
+| --- | --- |
+| `Label` and `Text` on `PlotDiagnostic`, and the code `UnsupportedLabel` | P5 |
+
+`Layout` and `TryLayout` on `PreparedFigure` came with P4, with `PlotLayout`, the code `NotEnoughSpace` and the F# function
+`Figure.tryLayout`. P4 also added the transforms, which had no approved signature:
+
+| Addition | Reason |
+| --- | --- |
+| `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too. Grids can then add panels without a change to this type. |
+| `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
+| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
+
+Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 
 These are the nine choices that the owner accepted with the first signatures.
 
@@ -92,10 +125,8 @@ These are the nine choices that the owner accepted with the first signatures.
 
 ## Left for later changes
 
-* **Transforms in `PlotLayout`.** P4 adds them with the first scale. No other family reads them.
 * **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
-* **Languages and font features.** T7 and T8 add them to the style.
 * **The original text in a picture.** B2 records it beside the outlines, using types inside the Drawing family.
 * **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
 

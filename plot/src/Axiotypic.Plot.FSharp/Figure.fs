@@ -3,7 +3,10 @@
 
 namespace Axiotypic.Plot.FSharp
 
+open System.Collections.Immutable
+open Axiotypic.Drawing
 open Axiotypic.Plot
+open Axiotypic.Typography
 
 [<RequireQualifiedAccess>]
 module Figure =
@@ -12,3 +15,19 @@ module Figure =
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title
 
     let replaceLayer (key: string) (layer: Layer) (figure: Figure) : Figure = figure.ReplaceLayer(key, layer)
+
+    let prepare (figure: Figure) : PreparedFigure = figure.Prepare()
+
+    let tryPrepare (figure: Figure) : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
+        match figure.TryPrepare() with
+        | true, NonNull prepared, _ -> Ok prepared
+        | _, _, diagnostics -> Error diagnostics
+
+    let tryLayout
+        (size: SizeD)
+        (style: TextStyle)
+        (figure: PreparedFigure)
+        : Result<PlotLayout, ImmutableArray<PlotDiagnostic>> =
+        match figure.TryLayout(size, style) with
+        | true, NonNull layout, _ -> Ok layout
+        | _, _, diagnostics -> Error diagnostics

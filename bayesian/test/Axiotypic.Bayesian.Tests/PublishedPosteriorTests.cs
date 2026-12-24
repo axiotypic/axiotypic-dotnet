@@ -30,6 +30,20 @@ public sealed class PublishedPosteriorTests
     private static readonly JsonElement s_cases = JsonElement.Parse(File.ReadAllText(
         Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "published_posteriors.json"))).GetProperty("cases");
 
+    // The comparisons run over what the file lists, so a case or parameter missing from it would go unnoticed.
+    private static readonly (string Name, string[] Parameters)[] s_expected =
+    [
+        ("eight_schools-eight_schools_noncentered",
+        [
+            "theta[1]", "theta[2]", "theta[3]", "theta[4]", "theta[5]", "theta[6]", "theta[7]", "theta[8]", "mu", "tau",
+        ]),
+        ("sblrc-blr", ["beta[1]", "beta[2]", "beta[3]", "beta[4]", "beta[5]", "sigma"]),
+        ("kidiq-kidscore_momiq", ["beta[1]", "beta[2]", "sigma"]),
+        ("radon_mn-radon_pooled", ["alpha", "beta", "sigma_y"]),
+        ("wells_data-wells_dist100_model", ["alpha", "beta[1]"]),
+        ("nes_logit_data-nes_logit_model", ["alpha", "beta[1]"]),
+    ];
+
     private static readonly int s_comparisons =
         s_cases.EnumerateArray().Sum(c => 2 * c.GetProperty("parameters").GetArrayLength());
 
@@ -38,6 +52,19 @@ public sealed class PublishedPosteriorTests
 
     public static TheoryData<string> Names =>
         [.. s_cases.EnumerateArray().Select(c => c.GetProperty("name").GetString()!)];
+
+    [Fact]
+    public void TheReferenceFileIsComplete()
+    {
+        Assert.Equal(s_expected.Select(c => c.Name), s_cases.EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+        foreach (var (name, parameters) in s_expected)
+        {
+            var reference = s_cases.EnumerateArray().Single(c => c.GetProperty("name").GetString() == name);
+            Assert.Equal(parameters, reference.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()));
+            Assert.All(["mean", "meanError", "meanSquare", "meanSquareError"], summary =>
+                Assert.Equal(parameters.Length, reference.GetProperty(summary).GetArrayLength()));
+        }
+    }
 
     [Theory]
     [Trait("Tier", "Slow")]

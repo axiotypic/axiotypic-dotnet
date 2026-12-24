@@ -49,6 +49,8 @@ public readonly record struct LinearRegressionResult
     public double Predict(double x) => Math.FusedMultiplyAdd(Slope, x, Intercept);
 
     /// <summary>Gets the confidence interval for the slope, one-sided for a one-sided test.</summary>
+    /// <returns>The ends of the interval. They are NaN if the slope or its standard error is. If the slope is too large
+    /// for a <see cref="double"/>, an end that may still fit is NaN.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetSlopeConfidenceInterval(double level = 0.95)
     {
@@ -56,6 +58,8 @@ public readonly record struct LinearRegressionResult
     }
 
     /// <summary>Gets the two-sided confidence interval for the intercept, or two NaNs when it was fixed.</summary>
+    /// <returns>The ends of the interval. They are NaN if the intercept or its standard error is. If the intercept is
+    /// too large for a <see cref="double"/>, an end that may still fit is NaN.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetInterceptConfidenceInterval(double level = 0.95)
     {

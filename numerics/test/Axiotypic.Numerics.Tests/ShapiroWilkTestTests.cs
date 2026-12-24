@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using static Axiotypic.Numerics.DecimalNumbers;
+
 namespace Axiotypic.Numerics;
 
 public sealed class ShapiroWilkTestTests
@@ -33,6 +36,39 @@ public sealed class ShapiroWilkTestTests
     }
 
     [Fact]
+    public void ThreeValues_OfDecimal32_KeepTheirGaps()
+    {
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        static void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            // The first two are close together. In the second sample, seven digits cannot hold the larger gap. The p-values
+            // are 6/π (asin √W - asin √0.75), calculated from the exact W with 60 digits.
+            CheckSample([1_000_001, 1_000_002, 90_000_000], -7, 0.750000008426966387, 1.85841203836129963e-8);
+            CheckSample([15, 55, 100_000_100], -2, 0.750000299999745, 6.61594244469865090e-7);
+
+            static void CheckSample(int[] digits, int exponent, double statistic, double pValue)
+            {
+                var result = ShapiroWilkTest.Normality(Array.ConvertAll(digits, v => ParseDecimal<T>(v, exponent)));
+                Assert.Equal(statistic, result.Statistic, 1e-15);
+                Assert.Equal(1.0, result.PValue / pValue, 1e-14);
+            }
+        }
+    }
+
+    [Fact]
+    public void ThreeValues_BeyondTheRangeOfADouble_KeepBothResults()
+    {
+        var h = BigInteger.One << 1100;
+        var near = ShapiroWilkTest.Normality(new[] { 0, 1, 5 });
+
+        Assert.Equal(near, ShapiroWilkTest.Normality(new[] { h, h + 1, h + 5 }));
+        Assert.Equal(near, ShapiroWilkTest.Normality(new[] { -h - 1, -h - 5, -h }));
+    }
+
+    [Fact]
     public void Sorting_DoesNotChangeTheSource()
     {
         float[] sample = [7, 9, 2, 0, 4, 3, 8];
@@ -57,7 +93,12 @@ public sealed class ShapiroWilkTestTests
         Check(Array.ConvertAll(values, i => -i * double.Epsilon));
         Check(Array.ConvertAll(values, i => (Half)i));
 
-        void Check<T>(T[] sample) where T : struct, System.Numerics.INumberBase<T>
+        // These are too large for a double, and the distances between them are not.
+        Check(Array.ConvertAll(values, i => (BigInteger.One << 1100) + i));
+        Check(Array.ConvertAll(values, i => i - (BigInteger.One << 1100)));
+        Check(Array.ConvertAll(values, i => Decimal128.CreateChecked(1000 + i) * Decimal128.CreateChecked(1e307)));
+
+        void Check<T>(T[] sample) where T : struct, INumberBase<T>
         {
             var actual = ShapiroWilkTest.Normality(sample);
             Assert.Equal(result.Statistic, actual.Statistic, 1e-15);
@@ -81,6 +122,7 @@ public sealed class ShapiroWilkTestTests
         var invalid = new ShapiroWilkTestResult { Statistic = double.NaN, PValue = double.NaN };
         Assert.Equal(invalid, ShapiroWilkTest.Normality(equal));
         Assert.Equal(invalid, ShapiroWilkTest.Normality(Series.Create(missing)));
+        Assert.Equal(invalid, ShapiroWilkTest.Normality(Enumerable.Repeat(BigInteger.One << 1100, 4).ToArray()));
         foreach (var value in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
         {
             Assert.Equal(invalid, ShapiroWilkTest.Normality(new[] { 1, 2, 3, value }));

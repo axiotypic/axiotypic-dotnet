@@ -35,8 +35,8 @@ internal static class Shaper
     /// glyph ids (visual order for RTL), clusters, and position deltas in font units.
     /// <paramref name="plan"/> holds the lookups to run, resolved from <paramref name="font"/> for the run's script.
     /// </summary>
-    /// <exception cref="InvalidDataException">The font asks for far more work than the text needs. The buffer then
-    /// holds a partial result: clear it before using it again.</exception>
+    /// <exception cref="TypographyException">A lookup is damaged or unsupported, or the font asks for far more work than
+    /// the text needs. The buffer then holds a partial result: clear it before using it again.</exception>
     public static void Shape(ShapingFont font, ShapePlan plan, ShapeBuffer buffer)
     {
         ArgumentNullException.ThrowIfNull(font);

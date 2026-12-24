@@ -20,7 +20,8 @@ public readonly record struct PointwiseScore(int Unit, double Elpd, double Effec
     double? ParetoK, bool HasWarning);
 
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
-internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[] Data, int[]? Trials, int[]? Groups)
+// The data are null after a reload, because a file does not hold them.
+internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups)
 {
     internal string? Mismatch(ScoringTarget other)
     {
@@ -127,6 +128,9 @@ public sealed class ModelComparison
     /// Ensure rows identify the same units in both fits, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
+    /// </exception>
     public static ModelComparison Compare(PredictiveScore reference, PredictiveScore candidate)
     {
         ArgumentNullException.ThrowIfNull(reference);
@@ -134,6 +138,12 @@ public sealed class ModelComparison
         if (reference.Criterion != candidate.Criterion)
         {
             throw new ArgumentException("Use the same predictive criterion for both models.", nameof(candidate));
+        }
+
+        if (reference.Target.Data is null || candidate.Target.Data is null)
+        {
+            throw new InvalidOperationException("TrainingDataRequired. A score comes from a file, which does not hold the " +
+                "observed values, so the comparison cannot check that both models have the same ones.");
         }
 
         if (reference.Target.Mismatch(candidate.Target) is { } message)
@@ -191,7 +201,7 @@ public sealed partial class PointwiseLogLikelihood
             // Scale by the largest likelihood so that no exponential overflows.
             var largest = TensorPrimitives.Max(column);
             TensorPrimitives.Subtract(column, largest, likelihood);
-            TensorPrimitives.Exp(likelihood, likelihood);
+            ExponentialKernels.Exp(likelihood, likelihood);
             var lppd = largest + Math.Log(TensorPrimitives.Sum(likelihood) / size);
             if (criterion == PredictiveCriterion.Waic)
             {
@@ -209,6 +219,6 @@ public sealed partial class PointwiseLogLikelihood
             }
         }
 
-        return new PredictiveScore(new(Name, Kind, _observed.Data, _observed.Trials, _groups), criterion, scores);
+        return new PredictiveScore(_target, criterion, scores);
     }
 }

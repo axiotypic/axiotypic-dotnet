@@ -40,6 +40,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-300 to 1e300, and up to 2,147,483,647 trials |
+| `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
+| `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
 
 The beta and log-normal densities include the change of variables from the value to its coordinate. The JSON holds
@@ -62,6 +64,8 @@ these symbols:
 - For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
   the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
   or `n / ((α + β) N)` without successes.
+- For the binomial, `p` is the probability, `q` is `1 - p`, and `k`, `m` and `n` are as above. `C` is the log of the
+  number of ways to choose `k` of `n`.
 - For the log-normal, `z` is `(ln x - μ) / σ`.
 
 | Result | Scale |
@@ -73,6 +77,8 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
+| Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
 | Log-normal | `1 + \|ln σ\| + z²` |
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 
@@ -108,7 +114,7 @@ the data that the models use.
 | `kidiq` | A [subsample](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of the National Longitudinal Survey of Youth. |
 | `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds. |
 | `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh. |
-| `nes_logit_data` | The 1992 National Election Study. |
+| `nes_logit_data` | The [1992 American National Election Study](https://electionstudies.org/data-center/1992-time-series-study/). |
 
 For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
 Models*.

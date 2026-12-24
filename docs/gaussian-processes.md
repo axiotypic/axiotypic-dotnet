@@ -2,7 +2,7 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
 
-**Available from source.** Learning fits one real response exactly, with known Gaussian observation
+`Axiotypic.Learning.GaussianProcesses` fits one real response exactly, with known Gaussian observation
 noise and fixed parameters, in double precision. That fit is the reference for every later approximation.
 To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html),
 turn off hyperparameter optimization and target normalization, match the kernel and set its training
@@ -18,8 +18,8 @@ one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## One model, several questions
 
-Reference the [Learning GP project](../learning/src/Axiotypic.Learning.GaussianProcesses) for the
-current source implementation. The [kernel project](../numerics/src/Axiotypic.Numerics.GaussianProcesses)
+Reference the [Axiotypic.Learning.GaussianProcesses](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
+package. The [kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It
 provides constant, linear and squared exponential kernels and their sums. The estimator uses a zero
 prior mean, fixed parameters and no jitter. Further kernels, fitting and approximations remain proposals.
 The example reproduces the [executable reference](machine-learning-reference.fsx)
@@ -30,7 +30,7 @@ using Axiotypic.Learning.GaussianProcesses;
 using Axiotypic.Numerics.GaussianProcesses;
 
 var kernel = Kernels.Constant(variance: 1.0) + Kernels.Linear(variance: 1.0);
-var gp = GaussianProcess.Exact(kernel, noiseVariance: 1.0);
+var gp = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1.0);
 var fit = gp.Fit(x, y);
 
 double[] mean = fit.Predict(query);
@@ -44,7 +44,7 @@ open Axiotypic.Learning.GaussianProcesses
 open Axiotypic.Numerics.GaussianProcesses
 
 let kernel = Kernels.Sum(Kernels.Constant(1.0), Kernels.Linear(1.0))
-let gp = GaussianProcess.Exact(kernel, noiseVariance = 1.0)
+let gp = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.0)
 let fit = gp.Fit(x, y)
 
 let latent = fit.PredictLatent(query)
@@ -139,7 +139,7 @@ kernel operation. Compute the full covariance only on explicit request.
   variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
   about 47 to 67 length scales, if the exact prior variance lies halfway between two doubles.
   A noiseless observation has zero posterior variance at its input.
-  The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
+  The comments in [GaussianProcessRegressors](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessRegressors.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
   [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
@@ -153,7 +153,7 @@ kernel operation. Compute the full covariance only on explicit request.
   variance is zero.
 * **Cost.** Exact factorization takes O(n³) time and O(n²) storage. At 10,000 rows one full double matrix
   occupies about 763 MiB, and a fit needs the covariance and the factor.
-  `GaussianProcess.EstimateExactFitBytes(observationCount, featureCount)` estimates the array storage,
+  `GaussianProcessRegressors.EstimateExactFitBytes(observationCount, featureCount)` estimates the array storage,
   excluding caller inputs, object headers, temporary arithmetic allocations and the covariances kept after a
   refined prediction.
 * Test noiseless interpolation on distinct points with a strictly positive definite kernel,
@@ -217,6 +217,90 @@ for a non-Gaussian likelihood before a general variational GP trainer exists.
   before Learning ships. The optional `Axiotypic.Learning.Bayesian` bridge exposes the resulting
   predictive distributions to pipelines. A finite Hilbert basis and variational Fourier inducing
   variables have different objectives and persistence requirements.
+
+### Basis functions for a curve
+
+[`HilbertSpaceBasis`](../numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs) supplies the
+fixed functions and their weights for the squared exponential kernel. Its curve is a weighted sum of sine waves:
+
+```text
+φⱼ(x) = sin(ωⱼ (x − center + L)) / √L      ωⱼ = jπ / (2L)      j = 1, …, m
+wⱼ    = √S(ωⱼ)                             S(ω) = variance × √(2π) × ℓ × exp(−½(ℓω)²)
+f(x)  = Σⱼ wⱼ zⱼ φⱼ(x)                     zⱼ independent standard normal
+```
+
+L is the half-width of the interval, m the number of functions and ℓ the length scale. This example draws one curve:
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
+
+var basis = new HilbertSpaceBasis(center: 5, halfWidth: 9, count: 18);
+double[] x = [0, 2.5, 5, 7.5, 10];
+var functions = new double[x.Length * basis.Count];
+basis.Evaluate(x, new TensorSpan<double>(functions, [x.Length, basis.Count]));
+
+var weights = new double[basis.Count];
+basis.Weights(lengthScale: 1.5, variance: 2, weights);
+var z = NormalDistribution.Standard.Sample(basis.Count, new Philox(1));
+var curve = new double[x.Length];
+for (var i = 0; i < x.Length; i++)
+{
+    for (var j = 0; j < basis.Count; j++)
+    {
+        curve[i] += functions[i * basis.Count + j] * weights[j] * z[j];
+    }
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics
+open Axiotypic.Numerics.GaussianProcesses
+
+let basis = HilbertSpaceBasis(center = 5., halfWidth = 9., count = 18)
+let x = [| 0.; 2.5; 5.; 7.5; 10. |]
+let functions = Array.zeroCreate<float> (x.Length * basis.Count)
+basis.Evaluate(x, TensorSpan<float>(functions.AsSpan(), [| nativeint x.Length; nativeint basis.Count |]))
+
+let weights = Array.zeroCreate<float> basis.Count
+basis.Weights(lengthScale = 1.5, variance = 2., weights = weights)
+let z = NormalDistribution.Standard.Sample(basis.Count, Philox 1UL)
+
+let curve =
+    Array.init x.Length (fun i ->
+        Seq.sum (seq { for j in 0 .. basis.Count - 1 -> functions[i * basis.Count + j] * weights[j] * z[j] }))
+```
+
+* **Order.** Coefficient j belongs to ωⱼ, so frequencies rise from the lowest. Every function is zero at the lower
+  end and rises from there. A saved draw of z or w × z needs this order, the center, the half-width and the count.
+  A draw of z also needs the length scale and variance of the same draw, or the weights. The product w × z already
+  includes them.
+* **Accuracy.** Let r be the largest distance from the center to an input, now or in a later prediction. The implied
+  covariance differs from the exact kernel by at most the error in this table, at any length scale that meets both
+  conditions.
+
+  | Half-width at least | Count at least | Largest error, before rounding |
+  | --- | --- | --- |
+  | r + 2ℓ | 2L / ℓ | 0.5% of the variance |
+  | r + 3ℓ | 4L / ℓ | 10⁻⁷ of the variance |
+
+  Both follow from the bound 2 × variance × (erfc(mπℓ / (√8 L)) + Σₙ exp(−2((L − r + 2nL) / ℓ)²)) for n = 0, 1, ….
+  The first term is the variance above the highest frequency, because S falls and its tail is an integral.
+  The second term is the effect of the ends. By the Poisson summation formula, the sum over all j is the kernel plus
+  copies of it reflected in the ends.
+
+  The table and the bound describe exact arithmetic. Rounding adds an error that is usually far smaller. It can exceed
+  the variance itself if the length scale and variance are so small that the weights fall below 2.2 × 10⁻³⁰⁸, where a
+  double has fewer digits.
+* **A short length scale.** With too few functions the curve cannot turn quickly enough and loses variance. At
+  m = L / (2ℓ) the average variance over the interval is below 57% of the exact one.
+* **A long length scale.** Every function is zero at both ends of the interval, so inputs near them get too little
+  variance. Only a wider interval corrects that, and it needs more functions for the same shortest length scale.
+* **An unknown length scale.** Choose the half-width for the longest plausible length scale and the count for the
+  shortest. Then check that the posterior stays within that range.
 
 ## Scaling beyond exact fits
 

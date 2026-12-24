@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -52,6 +53,237 @@ public sealed class LinearRegressionTests
             var value = expected.ToDouble();
             Assert.Equal(value, actual, 1e-14 * value);
         }
+    }
+
+    [Fact]
+    public void Fits_OfIntegersBeyondTheRangeOfADouble_MatchExactSumsAndProducts()
+    {
+        var h = BigInteger.One << 1100;
+        var limit = (BigInteger.One << 1024) - (BigInteger.One << 970);
+
+        for (var seed = 0; seed < 100; seed++)
+        {
+            var x = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => (BigInteger)v);
+            var y = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed + 101), v => (BigInteger)v);
+            var n = Math.Min(x.Length, y.Length);
+            (x, y) = (x[..n], y[..n]);
+
+            Check(Array.ConvertAll(x, v => v + h), y);
+            Check(x, Array.ConvertAll(y, v => v - h));
+            Check(Array.ConvertAll(x, v => v - h), Array.ConvertAll(y, v => v + h));
+
+            // The larger unit brings the intercept back into the range of a double.
+            Check(Array.ConvertAll(x, v => (v << 900) + h), y);
+
+            // Some of these values fit in a double and some do not. Rounding must not reach the intercept.
+            Check(Array.ConvertAll(x, v => v + limit), Array.ConvertAll(y, v => v + limit));
+        }
+
+        static void Check(BigInteger[] x, BigInteger[] y)
+        {
+            BigInteger n = x.Length;
+            var sumX = x.Aggregate((a, b) => a + b);
+            var sumY = y.Aggregate((a, b) => a + b);
+            var sumXX = x.Select(v => v * v).Aggregate((a, b) => a + b);
+            var xx = (n * sumXX) - (sumX * sumX);
+            var yy = (n * y.Select(v => v * v).Aggregate((a, b) => a + b)) - (sumY * sumY);
+            var xy = (n * x.Zip(y, (a, b) => a * b).Aggregate((a, b) => a + b)) - (sumX * sumY);
+            var variance = new ExactFraction((xx * yy) - (xy * xy), n * xx * (n - 2));
+            var fit = LinearRegression.Fit<BigInteger, BigInteger>(x, y);
+
+            AssertRelative(new(xy, xx), fit.Slope);
+            AssertRelative(new((sumY * xx) - (sumX * xy), n * xx), fit.Intercept);
+            AssertRelative(new ExactFraction(xy, 1) / ExactFraction.Sqrt(new(xx * yy, 1)), fit.Correlation);
+            AssertRelative(ExactFraction.Sqrt(variance), fit.ResidualStandardDeviation);
+            AssertRelative(ExactFraction.Sqrt(variance * new ExactFraction(n, xx)), fit.SlopeStandardError);
+            AssertRelative(ExactFraction.Sqrt(variance * new ExactFraction(sumXX, xx)), fit.InterceptStandardError);
+        }
+
+        static void AssertRelative(ExactFraction expected, double actual)
+        {
+            var value = expected.ToDouble();
+
+            if (double.IsInfinity(value))
+            {
+                Assert.Equal(value, actual);
+                return;
+            }
+
+            Assert.Equal(value, actual, 1e-14 * Math.Abs(value));
+        }
+    }
+
+    [Fact]
+    public void Lines_BeyondTheRangeOfADouble_KeepTheirCoefficients()
+    {
+        var h = BigInteger.One << 1100;
+        BigInteger[] x = [h, h + 1, h + 2, h + 4];
+        int[] near = [0, 1, 2, 4];
+
+        // The two origins cancel and leave an intercept that fits in a double.
+        var fit = LinearRegression.Fit(x, Array.ConvertAll(x, v => (3 * v) - 7));
+        Assert.Equal((3.0, -7.0, 1.0), (fit.Slope, fit.Intercept, fit.Correlation));
+        Assert.Equal(0.0, fit.ResidualStandardDeviation);
+
+        fit = LinearRegression.Fit(x, near);
+        Assert.Equal((1.0, double.NegativeInfinity), (fit.Slope, fit.Intercept));
+
+        // A constant response has no correlation.
+        fit = LinearRegression.Fit(x, new[] { 5, 5, 5, 5 });
+        Assert.Equal((0.0, 5.0, double.NaN), (fit.Slope, fit.Intercept, fit.Correlation));
+        Assert.Equal((0.0, double.NaN), (fit.ResidualStandardDeviation, fit.PValue));
+
+        fit = LinearRegression.Fit(near, new[] { h, h, h, h });
+        Assert.Equal((0.0, double.PositiveInfinity, double.NaN), (fit.Slope, fit.Intercept, fit.Correlation));
+
+        // A constant predictor is an error, as it is in range.
+        Assert.Throws<NumericsArgumentException>(() => LinearRegression.Fit(new[] { h, h, h, h }, near));
+
+        // A line fixed at zero cannot be measured from an origin.
+        Assert.Equal(double.NaN, LinearRegression.Fit(x, near, includeIntercept: false).Slope);
+    }
+
+    [Fact]
+    public void ColumnsThatPassTheLargestDouble_KeepTheirIntercept()
+    {
+        // The first value of each rounds to the largest double, and the last to infinity.
+        var start = (BigInteger.One << 1024) - (BigInteger.One << 970) - 1;
+        BigInteger[] x = [start, start + 1, start + 2, start + 3];
+        BigInteger[] y = [start, start - 1, start, start + 3];
+        Assert.Equal((double.MaxValue, double.PositiveInfinity), ((double)x[0], (double)x[^1]));
+
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal((1.0, -1.0), (fit.Slope, fit.Intercept));
+    }
+
+    [Fact]
+    public void IntervalOfAnInterceptTooLargeForADouble_LeavesItsInnerEndUndefined()
+    {
+        // In this unit the intercept is 4.2, just too large for a double. Its interval starts at 1.9, which would fit.
+        var unit = BigInteger.One << 1022;
+        var fit = LinearRegression.Fit(new[] { 0, 1, 2, 3 }, new[] { 4 * unit, 5 * unit, 4 * unit, 5 * unit });
+        Assert.Equal(double.PositiveInfinity, fit.Intercept);
+        Assert.Equal((double.NaN, double.PositiveInfinity), fit.GetInterceptConfidenceInterval());
+    }
+
+    [Theory]
+    [InlineData(0, 1, 2, 4)]
+    [InlineData(0, 1, 3, 2)]
+    public void Decimals_BeyondTheRangeOfADouble_KeepTheirIntercept(params int[] y)
+    {
+        // The same fit in a unit of 10^307, which keeps the values in range.
+        int[] whole = [1000, 1001, 1002, 1004];
+        var x = Array.ConvertAll(whole, v => ParseDecimal<Decimal128>(v, 307));
+        var expected = LinearRegression.Fit(whole, y);
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(expected.Slope, fit.Slope * 1e307, 1e-14);
+        Assert.Equal(expected.Correlation, fit.Correlation, 1e-14);
+        Assert.Equal(expected.ResidualStandardDeviation, fit.ResidualStandardDeviation, 1e-14);
+        Assert.Equal(expected.PValue, fit.PValue, 1e-14);
+        Assert.Equal(expected.Intercept, fit.Intercept, 1e-11);
+        Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError, 1e-11);
+
+        // As the response they give an intercept that is itself too large for a double.
+        expected = LinearRegression.Fit(y, whole);
+        fit = LinearRegression.Fit(y, x);
+        Assert.Equal(expected.Slope, fit.Slope / 1e307, 1e-14);
+        Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError / 1e307, 1e-14);
+        Assert.Equal(double.PositiveInfinity, fit.Intercept);
+    }
+
+    [Fact]
+    public void DecimalsBesideIntegersBeyondADouble_KeepTheirDigits()
+    {
+        // A double merges or moves these decimals.
+        Check(Decimal128.Parse("100000000000000000000", CultureInfo.InvariantCulture), Decimal128.One, 1.0);
+        Check(
+            Decimal64.Parse("5000000000000.01", CultureInfo.InvariantCulture),
+            Decimal64.Parse("0.01", CultureInfo.InvariantCulture),
+            0.01);
+        Check(7922816251426433759354395.01m, 0.01m, 0.01);
+
+        static void Check<T>(T origin, T step, double unit)
+            where T : struct, INumber<T>
+        {
+            var h = BigInteger.One << 1100;
+            BigInteger[] far = [h, h + 1, h + 2, h + 4];
+            T[] near = [origin, origin + step, origin + step + step + step, origin + step + step];
+
+            // The sums of squares about the means are 35/4 and 5, and the sum of products is 9/2.
+            var fit = LinearRegression.Fit(far, near);
+            var swapped = LinearRegression.Fit(near, far);
+            var residual = Math.Sqrt((5.0 - (81.0 / 35.0)) / 2.0);
+            Assert.Equal(18.0 / 35.0, fit.Slope / unit, 1e-14);
+            Assert.Equal(0.9, swapped.Slope * unit, 1e-14);
+            Assert.Equal(residual, fit.ResidualStandardDeviation / unit, 1e-14);
+            Assert.Equal(residual / Math.Sqrt(8.75), fit.SlopeStandardError / unit, 1e-14);
+            Assert.Equal(4.5 / Math.Sqrt(43.75), fit.Correlation, 1e-14);
+            Assert.Equal(4.5 / Math.Sqrt(43.75), swapped.Correlation, 1e-14);
+        }
+    }
+
+    [Fact]
+    public void IntegersOfTheCaller_NeedNoOtherConversion()
+    {
+        // The exact sums read these, and nothing needs a conversion from double.
+        OneWayNumber<BigInteger, BigInteger>[] x = [new(1), new(2), new(3), new(5)];
+        var fit = LinearRegression.Fit(x, new[] { 3.0, 5.0, 7.0, 11.0 });
+        Assert.Equal((2.0, 1.0, 0.0), (fit.Slope, fit.Intercept, fit.ResidualStandardDeviation));
+        fit = LinearRegression.Fit(x.AsSpan(0, 2), [3.0, 5.0]);
+        Assert.Equal((2.0, 1.0), (fit.Slope, fit.Intercept));
+        fit = LinearRegression.Fit(x, new[] { 2.0, 4.0, 6.0, 10.0 }, includeIntercept: false);
+        Assert.Equal((2.0, 0.0), (fit.Slope, fit.ResidualStandardDeviation));
+
+        // The exact sums cannot read these. A line through zero needs no other conversion.
+        OneWayNumber<BigInteger, double>[] near = [new(1), new(2), new(3), new(5)];
+        fit = LinearRegression.Fit(near, new[] { 2.0, 4.0, 6.0, 10.0 }, includeIntercept: false);
+        Assert.Equal(2.0, fit.Slope, 1e-14);
+
+        // Beyond the range of a double, that leaves the intercept undefined.
+        var h = BigInteger.One << 1100;
+        OneWayNumber<BigInteger, double>[] far = [new(h), new(h + 1), new(h + 2), new(h + 4)];
+        fit = LinearRegression.Fit(far, new[] { 0, 1, 3, 2 });
+        Assert.Equal(18.0 / 35.0, fit.Slope, 1e-14);
+        Assert.Equal(double.NaN, fit.Intercept);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 2, 4)]
+    [InlineData(0, 1, 3, 2)]
+    public void FractionsOfTheCaller_BeyondTheRangeOfADouble_LeaveTheInterceptUndefined(params int[] y)
+    {
+        // The fit cannot know how to read these exactly, only that they are not whole numbers.
+        int[] offsets = [0, 1, 2, 4];
+        var x = Array.ConvertAll(
+            offsets, v => new OneWayNumber<Decimal128, double>(ParseDecimal<Decimal128>(1000 + v, 307)));
+        var expected = LinearRegression.Fit(offsets, y);
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal(expected.Slope, fit.Slope * 1e307, 1e-14);
+        Assert.Equal(expected.Correlation, fit.Correlation, 1e-14);
+        Assert.Equal(expected.PValue, fit.PValue, 1e-14);
+        Assert.Equal((double.NaN, double.NaN), (fit.Intercept, fit.InterceptStandardError));
+
+        // The standard error of the intercept does not depend on how far the responses lie from zero.
+        expected = LinearRegression.Fit(y, offsets);
+        fit = LinearRegression.Fit(y, x);
+        Assert.Equal(expected.Slope, fit.Slope / 1e307, 1e-14);
+        Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError / 1e307, 1e-14);
+        Assert.Equal(double.NaN, fit.Intercept);
+    }
+
+    [Fact]
+    public void FractionsOfTheCaller_ThatRoundToOneDouble_AreNotAConstantResponse()
+    {
+        OneWayNumber<Decimal128, double>[] y =
+        [
+            new(ParseDecimal<Decimal128>(9007199254740992, 0)),
+            new(ParseDecimal<Decimal128>(9007199254740993, 0)),
+        ];
+        Assert.Equal(double.CreateChecked(y[0]), double.CreateChecked(y[1]));
+
+        // NaN would say that the response has no spread.
+        Assert.False(double.IsNaN(LinearRegression.Fit([0, 1], y).Correlation));
     }
 
     [Fact]
@@ -194,6 +426,25 @@ public sealed class LinearRegressionTests
             fit = LinearRegression.Fit(x, y, includeIntercept: false);
             Assert.Equal(10.0, fit.Slope);
             AssertPerfect(fit);
+        }
+    }
+
+    [Fact]
+    public void LargeDecimal32Values_KeepTheirIntercept()
+    {
+        // Seven digits cannot hold half of a predictor, or the double nearest to it.
+        int[] x = [1_234_567, 1_234_569, 1_234_572, 1_234_573, 1_234_578];
+        int[] y = [7_654_321, 7_654_329, 7_654_327, 7_654_335, 7_654_341];
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var fit = LinearRegression.Fit(
+                Array.ConvertAll(x, v => ParseDecimal<T>(v, 90)), Array.ConvertAll(y, v => ParseDecimal<T>(v, 90)));
+            Assert.Equal(299.0 / 177.0, fit.Slope, 1e-14);
+            Assert.Equal(1.0, fit.Intercept / 1e90 / (985_679_548.0 / 177.0), 1e-14);
         }
     }
 
@@ -541,6 +792,18 @@ public sealed class LinearRegressionTests
     }
 
     [Fact]
+    public void LargeIntegerOrigins_KeepTheirLowDigitsInAScatteredFit()
+    {
+        // Near these origins, neighboring doubles are 256 apart. The slope is one, so the intercept is their difference.
+        const long X = (1L << 60) + 1;
+        const long Y = (1L << 60) + 200;
+        var fit = LinearRegression.Fit([X, X + 1, X + 2, X + 3], [Y + 1, Y, Y + 1, Y + 4]);
+        Assert.Equal(1.0, fit.Slope, 1e-15);
+        Assert.Equal(199.0, fit.Intercept, 1e-12);
+        Assert.Equal(Math.Sqrt(2.0), fit.ResidualStandardDeviation, 1e-14);
+    }
+
+    [Fact]
     public void LargeIntegerOrigins_CancelBeforeRounding()
     {
         const long Start = long.MaxValue - 100;
@@ -625,21 +888,6 @@ public sealed class LinearRegressionTests
             Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetSlopeConfidenceInterval(level));
             Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetInterceptConfidenceInterval(level));
         }
-    }
-
-    private static T ParseDecimal<T>(BigInteger digits, int exponent)
-        where T : struct, INumberBase<T>
-    {
-        return T.Parse(
-            string.Create(CultureInfo.InvariantCulture, $"{digits}E{exponent}"),
-            NumberStyles.Float,
-            CultureInfo.InvariantCulture);
-    }
-
-    private static ExactFraction PowerOfTen(int exponent)
-    {
-        var power = BigInteger.Pow(10, Math.Abs(exponent));
-        return exponent < 0 ? new(1, power) : new(power, 1);
     }
 
     private static void AssertClose(ExactFraction expected, double actual)

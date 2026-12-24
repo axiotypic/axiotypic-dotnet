@@ -69,12 +69,17 @@ words:
   - autocovariances
   - axiotypic
   - backpressure
+  - Bakirov
   - baydin
   - bdiag
   - betabinom
+  - betaln
   - betancourt
   - bfgs
+  - bfmi
   - bidi
+  - binom
+  - biserial
   - bitgen
   - bitstream
   - blas
@@ -120,6 +125,7 @@ words:
   - doublings
   - drit
   - dxsm
+  - ebfmi
   - ecdf
   - eckerle
   - efron
@@ -206,12 +212,14 @@ words:
   - kahan
   - KaTeX
   - keepdims
+  - kendalltau
   - kenward
   - kidiq
   - kidscore
   - Kleene
   - krmodcomp
   - kronrod
+  - Kurowicka
   - lanczos
   - lapack
   - lastexitcode
@@ -219,6 +227,7 @@ words:
   - lbfgsb
   - leggauss
   - levenberg
+  - Lewandowski
   - lfilter
   - licence
   - liga
@@ -245,6 +254,7 @@ words:
   - matérn
   - mavro
   - maxclust
+  - maxdegree
   - maxiter
   - maxls
   - mcmc
@@ -273,6 +283,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - nextafter
   - nfev
   - nfkc
   - nocedal
@@ -360,6 +371,7 @@ words:
   - rgba
   - rhat
   - rhoend
+  - Rizzo
   - rosen
   - rosenbrock
   - roszman
@@ -367,6 +379,7 @@ words:
   - roundoff
   - royston
   - Rscript
+  - rstv
   - rtol
   - rvalue
   - samp
@@ -410,6 +423,7 @@ words:
   - supersampled
   - svgp
   - syrk
+  - Székely
   - Talts
   - temme
   - tibshirani
@@ -418,6 +432,7 @@ words:
   - treebank
   - tridiagonal
   - tril
+  - trimmable
   - triu
   - Tsang
   - ttest

@@ -40,7 +40,8 @@ applies, including propagation of nonfinite values and possible overflow before
 scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores
 the previous output, including any NaNs. An output element must be distinct from
 every other output and all input elements. Padding can share storage.
-Vectorization and the order of summation can change the last digits.
+Vectorization, fused multiply-add and the order of summation can change the last
+digits, so a product can differ slightly between processors.
 
 ## Multiple right-hand sides
 
@@ -203,6 +204,9 @@ different orthonormal bases for the same space.
 reported by `HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Cholesky
 rejects a nonpositive pivot. Standalone triangular solves ignore the unselected triangle and
 any implicit unit diagonal.
+
+The last digits of a Cholesky factor can differ slightly between processors. If rounding
+error alone decides the sign of a pivot, so can whether `Create` accepts the matrix.
 
 LU does not scale the rows. If the entries of a column differ by a factor near 2¹⁰²² or more, a
 multiplier can underflow. L then loses precision, and a nonsingular matrix can have a zero pivot.

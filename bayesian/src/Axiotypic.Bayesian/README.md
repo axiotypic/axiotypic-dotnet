@@ -250,8 +250,9 @@ probability. `Predict` returns expected success counts.
 For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have
 independent standard normal priors. The graph gathers the relevant deviations by key and multiplies
 by the local columns. `school.intercept.effect` and `school.slope.effect` each contain one value per
-declared group in fitted key order. With several slopes the names use `slope1`, `slope2` and so
-on in local column order. Corresponding `.scale` and `.z` draws are available.
+declared group in fitted key order. A summary shows the key, such as `school.slope.effect[C]`. With several
+slopes the names use `slope1`, `slope2` and so on in local column order. Corresponding `.scale` and `.z` draws are
+available.
 
 The [LKJ construction](../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior) uses
 one logit per partial correlation. `school.correlation.logits` stores these coordinates.
@@ -402,6 +403,70 @@ var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentratio
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+## Fit counts with any probability
+
+A [regression specification](#compile-logistic-regression) computes the probability of success from a design matrix. If
+your probability has another form, pass it as an expression in a `BinomialLikelihood`. Pass its log odds,
+ln(p/(1 − p)), if you have them.
+
+In this example a test finds a share of the affected people, called its sensitivity, and gives a false alarm for 5% of
+the others. The second likelihood gives the log odds that a treatment works at each of three doses.
+
+```csharp
+var screening = new Model();
+var prevalence = screening.Beta("prevalence", 2, 8);
+var sensitivity = screening.Beta("sensitivity", 18, 2);
+var positive = prevalence * sensitivity + (1 - prevalence) * 0.05;
+screening.Observe("positives", BinomialLikelihood.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
+screening.Outcome("next", BinomialLikelihood.FromProbability(positive), trials: [100]);
+
+var middle = screening.Parameter("middle", new Normal(2, 1));
+var slope = screening.LogNormal("slope", 0, 0.5);
+var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
+screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
+```
+
+```fsharp
+let screening =
+    bayes {
+        let! prevalence = beta "prevalence" 2. 8.
+        let! sensitivity = beta "sensitivity" 18. 2.
+        let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
+        let positive = prevalence * sensitivity + falseAlarms
+        let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
+        do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
+
+        let! middle = parameter "middle" (Normal(2., 1.))
+        let! slope = logNormal "slope" 0. 0.5
+        let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
+        let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
+        do! observeBinomial "cured" (BinomialLikelihood.FromLogit logit) cured
+    }
+    |> build
+```
+
+- **Prefer the logit.** Every finite logit gives a probability between 0 and 1, so no position is left out. It also stays
+  accurate near both limits. A `double` near 1 has a spacing of about 1e-16, so 1 − p loses digits as p approaches 1, and
+  p rounds to 1 where the log odds are above about 36.7. A logit of 40 still gives the log probability of a failure.
+- `FromProbability` uses the log odds by itself if the expression is a beta value `p`, `Functions.Logistic(x)`,
+  `spec.PredictMean(beta)` of a logistic regression, `1 - p` of any of these, or a lookup of their rows. It is then as
+  accurate as `FromLogit`, also in `Predict` and `Simulate`.
+- If the expression is `Functions.Exp(x)` or a lookup of its rows, `FromProbability` uses x as the log probability of a
+  success. A probability too small for a `double` then still has a finite log. Write a product of small probabilities as
+  the exponential of a sum of logs to get the same.
+- A probability of exactly 0 is possible only without successes, and one of exactly 1 only without failures. The log
+  probability is then 0. Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a
+  weight of zero.
+- If the expression gives a value below 0 or above 1, there is no such probability. A fit rejects the position, so the
+  posterior is limited to the parameters that give a probability. The rejected steps count as divergences. An update,
+  `Predict` and `Simulate` throw `ArithmeticException`. A constant outside the range throws
+  `ArgumentOutOfRangeException` before the name is reserved.
+- A sum that should be exactly 1 can round to a slightly larger value, which is also rejected. Use the logit, or rewrite
+  the expression, if your data favor probabilities that close to 1.
+- The logit or probability has one value for all rows or one per row. A missing count is an error.
+- The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the binomial
+  regression with the same logit.
 
 ## Fit counts that vary more than a binomial
 
@@ -573,7 +638,7 @@ sample.CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(
 A [chain](NutsSample.cs) owns the retained unconstrained positions. Its read-only tensor view
 has axes `[draw, coordinate]`. Use the compiled model's parameter blocks to interpret coordinates,
 including any transformations. `CopyDrawsTo` writes a caller-owned `[chain, draw, coordinate]`
-tensor, including the final axis for a scalar. Every retained transition has a log density,
+tensor, including the final axis for a scalar. Every retained transition has a log density, energy,
 termination reason, depth, leapfrog count, mean acceptance and maximum energy increase.
 Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics
 alone cannot establish convergence.
@@ -586,6 +651,10 @@ and says which of the two was not finite. To choose the starting points yourself
 unconstrained scale. A compiled model supports concurrent evaluation. Use a worker limit of one
 for a custom target that requires serial evaluation. The seed and chain index determine each
 Philox stream. One stream per chain supplies its random start, its warm-up and its draws, in that order.
+Each chain takes one worker. If the limit is higher than the number of running chains, a compiled model with many rows
+shares the other workers between the chains and uses them inside each evaluation. By default the scheduler decides how
+many chains run at once, which can be more than the number of processors. The number of processors then sets how many
+workers the rows can use. Set a positive limit to cap both.
 Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and hardware.
 Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample.
 An exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
@@ -639,8 +708,8 @@ The raw sampler still permits inspection of the underlying positions.
 Use `GetDraw(chain, draw)` or `Probability` for joint events. `Keep("beta", "mu")`
 shares the selected immutable buffers and preserves their alignment. Coefficient blocks
 retain their training schema and column labels. Vector variables retain their declared
-dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences` and `MaximumDepthHits`
-exclude warm-up.
+dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences`, `MaximumDepthHits` and
+[`Ebfmi(chain)`](#check-that-the-chains-reach-the-edges) exclude warm-up.
 
 | Operation | Axes | Ownership |
 | --- | --- | --- |
@@ -653,6 +722,30 @@ exclude warm-up.
 
 Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
 `Weights()` exports an independent flat array in the same order as `Draws()`.
+
+### Name the elements in a summary
+
+A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
+to show those names. A dimension of groups shows the group keys.
+
+```csharp
+var region = new Dimension("region", ["North", "South"]);
+var schoolGroups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B"]);
+var labeled = new Model();
+labeled.Parameter("rate", new Normal(0, 1), region);
+labeled.Parameter("effect", new Normal(0, 1), Dimension.ForGroups(schoolGroups));
+labeled.Parameter("other", new Normal(0, 1), new Dimension("item", 2));
+var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
+// rate[North], rate[South], effect[A], effect[B], other[0], other[1]
+```
+
+- A name cannot be null, blank or repeated. `North` and `north` are two names.
+- Methods such as `Summary(1)` and `Draws(1)` still find an element by its position.
+- Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
+  give the same text, the summary shows positions for all of them.
+- A saved file keeps the names and the keys.
+- If a calculation has the same names as a parameter in it, or the same group keys, they must be in the same order.
+  Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
 ## Check convergence and sampling precision
 
@@ -711,6 +804,42 @@ use independent autocovariances from R. The [rank tests](../../test/Axiotypic.Ba
 compare ties, odd chains and scale differences with R's posterior package. The [posterior tests](../../test/Axiotypic.Bayesian.Tests/PosteriorTests.cs)
 exercise transformed parameters, strided exports and paired predictions.
 
+### Check that the chains reach the edges
+
+R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
+shows this problem. NUTS gives each draw a random push. The energy of a draw is the kinetic energy of that push, at the
+selected state, minus the log density. If the energy changes little from one draw to the next compared with how much it
+varies overall, the chain reaches the edges slowly.
+
+`Ebfmi` gives the energy-based fraction of missing information (E-BFMI) of one chain:
+
+```csharp
+for (var chain = 0; chain < posterior.Chains; chain++)
+{
+    Console.WriteLine($"Chain {chain}: E-BFMI = {posterior.Ebfmi(chain):F2}");
+}
+```
+
+It is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances from the
+mean energy. The method is from [Betancourt (2016)](https://arxiv.org/abs/1604.00695). Independent normal parameters give
+about 1. [ArviZ](https://python.arviz.org/) gives a rule of thumb that a value below 0.3 points to poor sampling. The
+library applies no limit and gives no warning. The value is `NaN` for a chain with one draw, or with the same energy at
+every draw.
+
+If a value is low:
+
+- **Look for normal effects that share a scale.** For effects with a `Normal(mu, scale)` prior, try drawing `z` from a
+  standard normal and using `mu + scale * z`. The prior stays the same. The example in
+  [Compose a varying intercept](#compose-a-varying-intercept) uses `mu = 0`. `GroupEffects` already works this way.
+- **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
+  normal or half-normal prior.
+- **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
+  precise, but they do not remove the cause.
+
+After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
+energies. `Sampler` is null for draws that began with the prior. A [saved file](#save-and-reload-draws) keeps the
+energies.
+
 ## Execution and validation
 
 [Expressions](Expr.cs) support arithmetic, negation, scalar broadcasting, constants and the
@@ -727,7 +856,15 @@ storage. It evaluates nodes in dependency order and propagates derivatives in re
 by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs over its whole slice
 with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
 units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
-The two-span call rents private workspace.
+
+A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
+in [blocks](CompiledModel.RowBlocks.cs) of 1,024 rows instead. Each block runs forward and then backward while its values
+are still in the processor's cache. The model alone decides the blocks and the order in which their results are added, so
+the number of threads does not change the result. A Gaussian process always runs as a whole. So does a vector of rows
+that two sums use, before the blocks of each sum read it. The
+[measurements](../../benchmarks/Row-blocks-performance.md) compare blocks with whole vectors.
+
+The two-span call rents private workspace. It and the call below run on the calling thread.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
 Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
 gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
@@ -735,6 +872,7 @@ using the derivative.
 
 The [graph tests](../../test/Axiotypic.Bayesian.Tests/GraphTests.cs) compare the compiled density and
 gradient to the independent target below and check a non-centered hierarchy by central differences.
+The [row block tests](../../test/Axiotypic.Bayesian.Tests/RowBlockTests.cs) compare blocks with whole vectors.
 The [F# consumer](../../../docs/design-graph.fsx) builds the same Gaussian model and a custom target.
 
 ## Independent Gaussian check
@@ -1050,19 +1188,98 @@ var predictions = next.Predict(loaded);
 give new rows the training center and scale even if a predictor is only in the varying block.
 `Map` accepts the keys in any order. It throws for a missing key and for a key that the fit did not have.
 
+**Predict with the model.** Declare the model again in the same way, and use it with the reloaded draws. This is the
+only way to use `PredictGaussianProcess`, because that needs the training data:
+
+```csharp
+var model = new Model();
+model.ObserveGaussianProcess("y", x, y, model.HalfNormal("length", 1), model.HalfNormal("variance", 1),
+    model.HalfNormal("noise", 0.5));
+var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
+```
+
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` and every
+latent curve. Draws in memory need only the parameters. After a reload the model also needs the effects and curves, to
+check that it matches the file.
+
+`Predict`, `Simulate`, `PredictWithNewGroups` and `PredictGaussianProcess` compare the model with the file. They throw
+`ArgumentException` if one of these differs:
+
+- the order, names, lengths, transforms or dimensions of the parameters
+- the columns, centers or scales of a design, including the design of a varying block
+- the keys of a group, or their order
+- the element names of a parameter, or their order, if both the model and the file have names
+- the values of a latent curve, which the model calculates again for every draw
+
+These methods do not compare the element names of a calculation, because the model calculates its values again. If a
+calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
+
+If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
+parameters the update added.
+
+`PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
+means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
+`Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
+processes share all their parameters, the check cannot show that their names were swapped.
+
+Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
+a process in a model with thousands of other rows, because the allowance follows the total log density.
+These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
+difference that is too large to accept. The second error does not show whether the model is the same. Fit such a model
+again with a larger `jitter`.
+
+**Check the training data yourself.** The log density can be the same for other data. It does not change if you add 100
+to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
+change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
+
+The other methods do not compare priors, data or formulas, so a changed formula gives other predictions without an error.
+Keep the code that declares the model with the file.
+
 **What a file does not hold:**
 
-- **The model and its data.** A model cannot predict from reloaded draws yet, even if you declare it again.
-  `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
+- **The model and its data.** `Model.LogLikelihood` throws an exception that starts with `TrainingDataRequired`. To use
+  LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
 - **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,
   or repeat the update from reloaded draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
-anonymous, because group keys can be names. The library cannot check your own calculations. If one has a value for each
-training row, leave it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the
-model that you use for `SamplePrior`.
+anonymous, because group keys and element names can be names of people. The library cannot check your own
+calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
+`Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
+
+`Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
+with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
+
+### Save log likelihoods for LOO and WAIC
+
+[LOO and WAIC](#compare-predictive-accuracy) need the log likelihood of each observation, which needs the training data.
+Add the values to the draws before you save them:
+
+```csharp
+var scored = fit.WithLogLikelihoods(model.LogLikelihood(fit, "y"));
+using (var file = File.Create("scored.axiotypic"))
+{
+    scored.Save(file);
+}
+
+using var saved = File.OpenRead("scored.axiotypic");
+var score = ParameterDraws.Load<Posterior>(saved).LogLikelihood("y").Loo();
+```
+
+The scores are the same as before the save. Add one log likelihood for each response that you need. `ByGroup` also works
+after a reload. The draws need no other change, so you can leave variables out with `Keep` first. `Keep` leaves the log
+likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave them out.
+
+**The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
+response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,
+the file holds one total for each group, and the group keys.
+
+**A reloaded score cannot be compared.** `ModelComparison.Compare` checks that both models have the same responses. The
+file does not hold them, so it throws an exception that starts with `TrainingDataRequired`. Compare the models before you
+save. If you know that both files have the same rows in the same order, `Pointwise` gives the values to compare yourself.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The

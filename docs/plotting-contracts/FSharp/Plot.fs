@@ -5,13 +5,18 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
-open System.Collections.Immutable
 open System.Numerics.Tensors
 open Axiotypic
-open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Plot
 open Axiotypic.Typography
+
+/// F# does not see the C# extension properties, so these members call them.
+[<AutoOpen>]
+module DiagnosticStubs =
+    type PlotDiagnostic with
+        member diagnostic.Label: string | null = MethodStubs.get_Label diagnostic
+        member diagnostic.Text: TextDiagnostic | null = MethodStubs.get_Text diagnostic
 
 // F# reads a module here and the real module of the same name as one. These hold what the real ones do not have yet.
 
@@ -44,22 +49,6 @@ module Plot =
 module Figure =
     let facetColumns (by: Column<'T>) (shared: SharedScale) (panel: Panel) : Figure =
         FactoryStubs.FacetColumns(panel, by, shared)
-
-    let prepare (figure: Figure) : PreparedFigure = figure.Prepare()
-
-    let tryPrepare (figure: Figure) : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
-        match figure.TryPrepare() with
-        | true, NonNull prepared, _ -> Ok prepared
-        | _, _, diagnostics -> Error diagnostics
-
-    let tryLayout
-        (size: SizeD)
-        (style: TextStyle)
-        (figure: PreparedFigure)
-        : Result<PlotLayout, ImmutableArray<PlotDiagnostic>> =
-        match figure.TryLayout(size, style) with
-        | true, NonNull layout, _ -> Ok layout
-        | _, _, diagnostics -> Error diagnostics
 
 /// A panel that keeps its F# units until it is finished. The titles and limits stay apart until then, because setting an
 /// axis on a panel replaces the axis that was there.

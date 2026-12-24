@@ -110,6 +110,10 @@ build the consumer without the property, which must succeed. They then set the p
 with output that matches `error`, a case-sensitive regular expression. Include the error code and the types involved, so
 that no other error can match.
 
+A package can also stop a build that would run wrongly. To check that, name a property that
+[PackageConsumer.props](PackageConsumer.props) reads. For example, `IsBrowserConsumer` builds a consumer for the browser
+on Mono, which Numerics must reject.
+
 ### Trimmed and Native AOT programs
 
 Trimming removes code that a program does not seem to use, and Native AOT compiles the rest before it runs. Both can break
@@ -166,8 +170,10 @@ project:
 <UseMonoRuntime>false</UseMonoRuntime>
 ```
 
-Without the property, the .NET 11 SDK chooses the Mono runtime, which these checks do not cover. .NET 12 removes Mono
-for the browser.
+Without the property, the .NET 11 SDK chooses the Mono runtime. These checks do not cover it, and
+[some Numerics results are wrong there](../../README.md#use-a-package-in-a-browser-app). So the Numerics package holds
+[a build rule](../../numerics/src/Axiotypic.Numerics/buildTransitive/Axiotypic.Numerics.targets) that stops the build of
+such an application. .NET 12 removes Mono for the browser.
 
 An application also gets short keys in place of .NET's own exception messages, unless it sets `UseSystemResourceKeys` to
 `false`. The check sets it, so that a consumer can print a message.
@@ -176,9 +182,16 @@ A consumer for the browser needs some care:
 
 - It has no files beside it. Embed an exchange file in the program, as the
   [widgets consumer](samples/widgets/test/PackageConsumers/Labels.Tests/Labels.Tests.csproj) does.
-- It has one thread. Code that starts a thread, or blocks on a `Task`, a `Monitor` or a `SemaphoreSlim`, throws
-  `PlatformNotSupportedException`. In C#, some of these calls do not compile (CA1416) unless `OperatingSystem.IsBrowser()`
-  guards them. A `WaitHandle`, such as a `ManualResetEvent`, does not throw. It can wait forever.
+- It has one thread, and nothing else runs while that thread blocks. Use `await` instead, for example with
+  `SemaphoreSlim.WaitAsync`. A `lock` that is free and a `Task` that has finished do not block, so they work. So does
+  `Parallel.For`, which runs on the one thread.
+  - `Thread.Start` throws `PlatformNotSupportedException`. So does a wait that has to block on a `Task`, `Monitor.Wait`,
+    a `SemaphoreSlim` or a `Barrier`, even with a time limit.
+  - A `WaitHandle`, such as a `ManualResetEvent`, does not throw. Without a time limit it waits forever, and the check
+    stops the program after five minutes.
+  - Do not rely on which waits throw. In an early build of .NET 12, a `WaitHandle` throws, a `Barrier` waits forever,
+    and a wait with a time limit returns when the time is up.
+  - In C#, some of these calls do not compile (CA1416) unless `OperatingSystem.IsBrowser()` guards them.
 - It must report a failure with an exception, or with the value that `Main` returns. The browser runtime ignores
   `Environment.ExitCode`, so the check would pass.
 - If its `Main` is async and throws, the check cannot show the inner exceptions. Write them to `Console.Error` first.
@@ -187,8 +200,14 @@ A consumer for the browser needs some care:
   with `CultureInfo.InvariantCulture`, do not print local time, and round calculated numbers.
 - If its project sets `RuntimeIdentifier`, it must do so only when the property is empty. The browser SDK sets its own.
 
-The check has two limits. Node.js has no web page, so it cannot test code that uses one. And in .NET 11, CoreCLR reports
-no vector hardware in the browser, so a package that chooses between vector and scalar code runs only the scalar code.
+The ordinary build finds some faults sooner. It fails if a C# library calls a .NET API that is marked as not working in
+a browser (CA1416), such as `Thread.Start` or `SemaphoreSlim.Wait`. It misses calls that .NET does not mark, such as
+`Task.Wait`, `Task.Result` and `ManualResetEvent.WaitOne`. It also misses calls in F# code and calls inside the packages
+that a library uses. Only `check-browser` can find those, and only in code that a listed consumer runs.
+
+The `check-browser` command has two limits. Node.js has no web page, so it cannot test code that uses one. And in
+.NET 11, CoreCLR reports no vector hardware in the browser, so a package that chooses between vector and scalar code
+runs only the scalar code.
 
 ## Maintain a contract
 

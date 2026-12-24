@@ -10,7 +10,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | --- | --- | --- |
 | Distributions, linear algebra, least squares | mpmath to 50 digits, NumPy, SciPy, all 11 NIST linear datasets | Ill-conditioned matrices with known factors |
 | Nonlinear least squares | All 27 NIST datasets | None that needs work now |
-| Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate datasets | NIST analysis of variance datasets |
+| Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
@@ -175,7 +175,8 @@ the combined standard error of both runs.
 #### What the posterior check does
 
 [PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits all six
-posteriors in every test run.
+posteriors in every test run. One job of each pull request tests without SIMD instructions, and leaves them out to save
+time. The [full checks](../.github/workflows/full.yml) run them that way each night and before a release.
 
 - **Comparisons.** The six posteriors have 26 parameters. Each has a mean and a mean square, which makes 52 comparisons.
 - **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two

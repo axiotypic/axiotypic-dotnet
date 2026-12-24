@@ -19,9 +19,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Prose is Markdown, the Quarto pages of the site and the spelling dictionary. The lint workflow checks them, and the
-  # site workflow builds the pages. The build reads none of them, except for the AnalyzerReleases files, which are
-  # input to the compiler.
+  # Prose is Markdown, the Quarto pages and the bibliography of the site, and the spelling dictionary. The lint
+  # workflow checks all but the bibliography, and the site workflow builds the pages with it. The build reads none of
+  # them, except for the AnalyzerReleases files, which are input to the compiler.
   changes:
     runs-on: ubuntu-26.04
     outputs:
@@ -39,7 +39,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: |
           git diff --stat HEAD^1 HEAD
-          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!*.qmd' ':!cspell.config.yaml' &&
+          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!*.qmd' ':!site/references.bib' ':!cspell.config.yaml' &&
              git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md'; then
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi
@@ -68,7 +68,8 @@ jobs:
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
-  # 128-bit paths; this job covers the scalar ones.
+  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors, which take several minutes
+  # without SIMD. The other jobs run them here, and full.yml runs them without SIMD each night and before a release.
   scalar:
     needs: changes
     if: ${{ !cancelled() }}
@@ -78,4 +79,5 @@ jobs:
       solution: Axiotypic.slnx
       hardware-intrinsics: false
       analyzers: false
+      test-filter: --filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}

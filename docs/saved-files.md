@@ -86,9 +86,9 @@ fit of 16 made-up rows.
     "version": 1,
     "family": "binomial",
     "link": "logit",
-    "status": "success",
     "observations": 16,
     "iterations": 7,
+    "degreesOfFreedom": 12,
     "deviance": 13.644028362727635,
     "logLikelihood": -6.822014181363818,
     "coefficients": { "array": "coefficients" },
@@ -113,8 +113,8 @@ fit of 16 made-up rows.
 ```
 
 The header of this file lists `coefficients` with shape `[4]`. It lists `covariance` and `covarianceFactor` with shape
-`[4, 4]`. [Who owns the schema](#who-owns-the-schema) lists the fields inside `schema`. S5 settles the other fields
-inside `content`.
+`[4, 4]`. [Who owns the schema](#who-owns-the-schema) lists the fields inside `schema`, and
+[The fields of a regression fit](#the-fields-of-a-regression-fit) lists the others inside `content`.
 
 **Strict reading.** The reader rejects an unknown, repeated, missing or null field, a comment, and text that is not
 valid Unicode. The writer leaves out an optional field that has no value. It rejects unpaired surrogates, which are
@@ -179,12 +179,15 @@ a whole number that starts at 1. An embedded schema keeps its own, so it can cha
 it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
-  and the version gives a clearer error.
+  and the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its
+  version 1 can change in place, because no stable release has written one.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
 - **A newer library must read every version that a stable release has written.** Previews carry no promise.
+- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A
+  file from an earlier build may not load, and the error may name a field and not the version.
 
 | Option for older versions | Result |
 | --- | --- |
@@ -370,6 +373,63 @@ This schema has a population line in `x`. The intercept and slope vary by school
   one category uses full indicators. The reader does not. A saved coding is already fixed, and
   `RegressionSpec.Without` can remove the intercept from a valid model.
 
+## The fields of a regression fit
+
+Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
+Mixed-effects fits need more fields, so they will add version 2. A library that reads version 2 also reads version 1.
+
+Only a successful fit has a file, so there is no field for its outcome. The fields are:
+
+| Field | Content |
+| --- | --- |
+| `family` and `link` | `gaussian` with `identity`, `binomial` with `logit`, or `poisson` with `log` |
+| `offset` | `fixed` or `logExposure`. Absent if the training data had no offset. A prediction needs the same kind. |
+| `observations` | The number of training rows |
+| `iterations` | The number of steps that the solver took. It is 0 for Gaussian fits. |
+| `schema` | The design schema, with population columns and no groups |
+| `degreesOfFreedom` | The observations less the columns |
+| `deviance` and `logLikelihood` | As the fit reports them. The likelihood of a perfect Gaussian fit is infinite. |
+| `coefficients` and `covariance` | In the column order of the schema |
+| `covarianceFactor` | Logistic and Poisson only. A matrix F with F Fᵀ equal to the covariance. Tests and intervals use it. |
+| `residualVariance` | Gaussian only. NaN with no degrees of freedom. |
+| `residualNorm` and `residualExponent` | Gaussian only. The square root of the sum of squared residuals is the first times two to the power of the second, which is from -2148 to 2046. The norm is zero, or from 1 up to 2. |
+| `solver` | Gaussian only. Absent if the intercept is the only column. |
+
+A Gaussian fit predicts from scaled numbers, because the rounded coefficients can lose digits. The fields of `solver`
+hold them. One entry of each array belongs to each column:
+
+| Field | Content |
+| --- | --- |
+| `weights` | The fitted weights. `smallWeights` is a second part, present if the responses differ very widely in size. |
+| `origins` and `exponents` | The solver divides a predictor by two to the power of its exponent, then subtracts its origin. |
+| `responseOrigin` and `responseExponent` | The same for the response, as two numbers |
+| `rSquared` and `fStatistic` | R² and the joint F statistic of the slopes |
+| `covarianceFactor` | A square root of the covariance in the scaled units, before the residual variance is applied |
+| `standardErrors` and `statistics` | The standard error and the t statistic of each coefficient |
+
+With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
+`statistics` are absent.
+
+**Training data.** A fit always says `none`. It has no value for each row, so fitted values, residuals and leverages are
+not saved. Everything else in the file is still calculated from the rows:
+
+- The covariance factor and the residual norm come from the training predictors and responses, as the coefficients and
+  the covariance do. They summarize all rows.
+- If the values of a design column lie close together for their size, its origin gives the value nearest zero exactly.
+  That value belongs to one training row, after the centers and scales of the schema. `responseOrigin` gives one
+  training response in the same way, less its offset. Do not share a Gaussian file if no single value may be known.
+- With no degrees of freedom, the predictors and the coefficients give the responses back.
+
+**Checks.** The covariance must be symmetric and must match its factor. The reader allows a relative difference of
+1e-9 for rounding, measured against the product of the two standard errors. Below the normal range of a `float64` it
+also allows one of the smallest steps for each column. A variance can be infinite only if a `float64` cannot hold it.
+Any other entry can be infinite or NaN only if a sum of the sizes of its terms is too large for one. For a Gaussian
+fit, `deviance` and `residualVariance` must be exactly what the residual norm gives. The reader does not check that
+the weights, coefficients, standard errors and statistics agree with each other.
+
+**Loading.** `GeneralizedLinearModel.Load<TFit>` fails with `UnsupportedContent` if the file holds another type of fit.
+`GeneralizedLinearModel.Load<RegressionFit>` accepts any of them.
+
 ## The fields of a pipeline
 
 Learning owns `axiotypic.pipeline`. Version 1 has these fields, and all are always present:
@@ -491,6 +551,7 @@ Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Versi
 | `dimensions` | Optional. The named dimensions of the parameters and variables. |
 | `parameters` | Every parameter of the model, in order, even one that the caller did not keep |
 | `variables` | The draws of each variable that the caller kept |
+| `logLikelihoods` | Optional, and only for `posterior`. The log likelihoods that the caller added for LOO and WAIC. |
 
 This small fit has one positive parameter:
 
@@ -516,6 +577,7 @@ This small fit has one positive parameter:
     "maxDepth": 10,
     "maxEnergyIncrease": 1000,
     "logDensity": { "array": "sampler.logDensity" },
+    "energy": { "array": "sampler.energy" },
     "meanAcceptance": { "array": "sampler.meanAcceptance" },
     "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
     "depth": { "array": "sampler.depth" },
@@ -531,13 +593,24 @@ counted from 0. Two effects that use the same groups therefore still share them 
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, or `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional, and never together: `schema`, the position of its groups; `elementNames`, a different name for each element, in order; or `trainingRows`, which is `true` if there is one value for each training row. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
+
+**Log likelihoods.** Each item has these fields:
+
+| Field | Content |
+| --- | --- |
+| `name` | The name of the response. Each item has a different one. |
+| `distribution` | The name of its distribution, only for display |
+| `kind` | `probability` or `density` |
+| `length` | The number of observations or groups |
+| `groups` | Optional. An `int32` array with the key of each group, if the values are totals for groups. |
+| `values` | The log likelihoods, with the shape chains, draws, observations or groups |
 
 **Diagnostics.** Each kind of diagnostics has its own part:
 
@@ -550,9 +623,11 @@ saved because the logarithm of a rounded value is not always the coordinate that
 | `moves` | The settings and results of the moves after a selection | `resampled`, if the draws moved |
 
 The arrays in `sampler` have the shape chains, original draws. They describe the original run and never the new rows,
-so their size can differ from `draws`. The diagnostics of estimates, such as R-hat, are not saved. The library computes
-them again from the draws. The number of chains that could run at once is not saved either, because it does not change
-the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
+so their size can differ from `draws`. `energy` is the kinetic energy of the selected state minus its log density. The
+file holds it because the kinetic energy depends on the momentum, which is not saved. The diagnostics of estimates, such
+as R-hat, are not saved. The library computes them again from the draws, and E-BFMI from the energies. The number of
+chains that could run at once is not saved either, because it does not change the draws. After a reload,
+`MaxDegreeOfParallelism` has its default value.
 
 **Weights and sources.** These parts let a later update continue in the same way:
 
@@ -571,9 +646,9 @@ have one chain. The first update starts from the original draws, so nothing befo
 fail a check. Copies of one ancestor have the same row number, and copies of one row have the same source.
 `distinctAncestors` is the number of different row numbers. After a move, only its upper limit is checked. `threshold`
 must fit the number of sources. A transition ends with `divergence` exactly when its energy increase is above
-`maxEnergyIncrease`. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus
-infinity can hold NaN, because a later parameter has no value there. Any other draw must be finite. The reader does
-not check that `values` agree with `coordinates`.
+`maxEnergyIncrease`. Each `energy` is finite, and no lower than minus the log density. `paretoK` is NaN exactly when
+`tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later parameter has no
+value there. Any other draw must be finite. The reader does not check that `values` agree with `coordinates`.
 
 **What the file leaves out:**
 
@@ -581,11 +656,13 @@ not check that `values` agree with `coordinates`.
   still gives the settings and transitions of the original run.
 - **The model.** The priors, the likelihood and the data are not saved. See
   [Save and reload draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) for what works without them.
-- **Pointwise likelihoods.** LOO and WAIC need the training data, so they fail after a reload with
-  `TrainingDataRequired`.
+- **The responses.** LOO and WAIC work after a reload only if the caller added `logLikelihoods`. Otherwise they fail with
+  `TrainingDataRequired`. A comparison of two models checks that they have the same responses, so it always fails that
+  way for a reloaded score.
 
-**Training data.** A file says `derived` if it holds the value of a latent curve at each training point, and `none`
-otherwise. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
+**Training data.** A file says `derived` if it holds the value of a latent curve at each training point or
+`logLikelihoods`, and `none` otherwise. A reader who knows the model can often work out a response from its log
+likelihoods. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
 training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
 of the model that makes them.
 
@@ -598,14 +675,14 @@ coefficients. That change adds fields, so it gets a new version.
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, status, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics | Steps in order, feature count, element type, single values |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics | Steps in order, feature count, element type, single values |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, exact ridge numbers |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons | `float64`, `int32`, `int64` and `uint8` for exact numbers |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with zero weight. Infinity for their log weights, weight checks and the energy of a failed step. | Not allowed |
-| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, and later with pointwise likelihoods. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, or with log likelihoods. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
@@ -616,8 +693,10 @@ Every format can follow every rule. Three need care:
   solved. Dropping them would change some predictions. [The fields of a pipeline](#the-fields-of-a-pipeline) gives the
   details.
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
-  updates and predictions from fitted values need no model. A later change will let the caller declare the model again,
-  and Bayesian will check names, lengths, transforms and schemas. It cannot check that the priors or data are the same,
-  so the documentation must say so.
+  updates and predictions from fitted values need no model. For other predictions the caller declares the model again,
+  and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys and
+  the values of latent curves. A Gaussian process also predicts from its training data, so Bayesian compares the total
+  log density of the model with the saved `logDensity` of every original draw. Other predictions cannot show that the
+  priors, data or formulas are the same.
 - **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.

@@ -7,6 +7,11 @@ the intercept to the regressor.
 
 It works in trimmed programs and with Native AOT.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Fit and predict in C#
 
 ```csharp
@@ -219,6 +224,6 @@ version 1.
 * Fit a pipeline on the original features before scoring new rows. Fitting preprocessing to the
   entire dataset before cross-validation leaks information from held-out rows.
 
-The source tree also includes an experimental exact Gaussian process regressor with separate
-latent and observation predictions. It has no package yet. Fitting rejects numerically singular training covariances
-and positive noise variances too small to resolve reliably in double precision.
+For predictions with a variance, use the exact Gaussian process regressor in
+[Axiotypic.Learning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning.GaussianProcesses/README.md).
+It is a separate package and fits into the same pipelines.

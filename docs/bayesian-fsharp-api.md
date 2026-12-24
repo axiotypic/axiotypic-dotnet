@@ -259,6 +259,7 @@ betaOn                    : string -> Dimension -> Expr -> Expr -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> Normal -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
+observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -289,6 +290,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   `beta`, which is common for coefficients, hides the function after it.
 - `observeBetaBinomial` adds the likelihood of [counts that vary more than a
   binomial](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
+- `observeBinomial` adds a binomial likelihood whose logit or probability is [any
+  expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. The core validates support and shape.
 - `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and
@@ -385,7 +388,8 @@ Apply filtering and resampling to every row input together.
 [Saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) include the ordered group keys, how
 to compare them, the design schema and the named dimensions. They leave out the training row codes and the F# closure.
 Given new rows, the caller must supply the
-prediction calculation or reuse application code that constructs it. A saved design alone cannot
+prediction calculation or reuse application code that constructs it. A model built again by that code accepts reloaded
+draws if its parameters, designs and groups match the file. A saved design alone cannot
 reconstruct arbitrary F# computations.
 
 1. Transform predictors with the training schema. Map school keys to the saved dimension, even for a subset
