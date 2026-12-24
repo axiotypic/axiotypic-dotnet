@@ -245,7 +245,7 @@ defaults also loads with them.
 | --- | --- | --- |
 | Whole file | 1 GiB | 4 chains of 1,000 draws for about 33,500 values, at 8 bytes each |
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
-| Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.4 MiB |
+| Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.2 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
 | Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
@@ -394,10 +394,10 @@ Only a successful fit has a file, so there is no field for its outcome. The fiel
 | `iterations` | The number of steps that the solver took. It is 0 for Gaussian fits. |
 | `schema` | The design schema, with population columns and no groups |
 | `degreesOfFreedom` | The observations less the columns |
-| `deviance` and `logLikelihood` | As the fit reports them. The likelihood of a perfect Gaussian fit is infinite. |
+| `deviance` and `logLikelihood` | As the fit reports them |
 | `coefficients` and `covariance` | In the column order of the schema |
 | `covarianceFactor` | Logistic and Poisson only. A matrix F with F Fᵀ equal to the covariance. Tests and intervals use it. |
-| `residualVariance` | Gaussian only. NaN with no degrees of freedom. |
+| `residualVariance` | Gaussian only |
 | `residualNorm` and `residualExponent` | Gaussian only. The square root of the sum of squared residuals is the first times two to the power of the second, which is from -2148 to 2046. The norm is zero, or from 1 up to 2. |
 | `solver` | Gaussian only. Absent if the intercept is the only column. |
 
@@ -415,6 +415,18 @@ hold them. One entry of each array belongs to each column:
 
 With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
 `statistics` are absent.
+
+**NaN and infinity.** These fields can hold a value that is not finite. The reader rejects one in any other field.
+
+| Field | Infinity | NaN |
+| --- | --- | --- |
+| `covariance` | See "Checks" below | Every entry with no degrees of freedom. For other fits see "Checks" below. |
+| `deviance` | Gaussian only, if it is too large for a `float64` | Never |
+| `residualVariance` | If it is too large for a `float64` | With no degrees of freedom |
+| `logLikelihood` | For a perfect Gaussian fit, whose residual norm is zero | Never |
+| `rSquared` | Never | If the total sum of squares is zero |
+| `fStatistic` and `statistics` | For a perfect fit, or if one is too large for a `float64` | For a perfect fit, if the estimate is also zero |
+| `standardErrors` | If one is too large for a `float64` | Never |
 
 **Training data.** A fit always says `none`. It has no value for each row, so fitted values, residuals and leverages are
 not saved. Everything else in the file is still calculated from the rows:
@@ -738,7 +750,7 @@ coefficients. That change adds fields. Until the first stable release, it can ch
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
-| NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
+| NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
 | Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
 | Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |

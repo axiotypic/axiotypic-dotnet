@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Testing;
@@ -119,6 +120,43 @@ public sealed class SavedFitTests
         // The solver's statistic is more accurate than the ratio of the two rounded numbers beside it.
         var small = ((GaussianFit)FitExamples.All["slope below the normal range"]()).GetCoefficientTest(1);
         Assert.NotEqual(small.Estimate / small.StandardError, small.Statistic);
+    }
+
+    [Fact]
+    public void OnlyTheDocumentedFieldsHoldNaNOrInfinity()
+    {
+        // The slope is zero, and its standard error is about 6e319.
+        var flat = GeneralizedLinearModel.Fit(new RegressionSpec(
+            new DesignMatrixBuilder().Continuous("x", [1e-320, -1e-320, 1e-320, -1e-320]).Build(), Response.Gaussian([1d, 1, -1, -1]), Link.Identity)).GetFitOrThrow();
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var fit in FitExamples.All.Values.Select(create => create()).Append(flat))
+        {
+            var bytes = Save(fit);
+            Assert.Equal(bytes, Save(Load<RegressionFit>(bytes)));
+            foreach (Match match in Regex.Matches(Content(bytes), "\"([A-Za-z]+)\":\"(NaN|-?Infinity)\""))
+            {
+                found.Add(match.Groups[1].Value + " " + match.Groups[2].Value);
+            }
+
+            var start = 8 + (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
+            using var header = JsonDocument.Parse(bytes.AsMemory(8, start - 8));
+            foreach (var array in header.RootElement.EnumerateObject().Where(item => item.Name != "__metadata__" && item.Value.GetProperty("dtype").GetString() == "F64"))
+            {
+                var offsets = array.Value.GetProperty("data_offsets");
+                for (var i = offsets[0].GetInt32(); i < offsets[1].GetInt32(); i += sizeof(double))
+                {
+                    var value = BinaryPrimitives.ReadDoubleLittleEndian(bytes.AsSpan(start + i));
+                    if (!double.IsFinite(value))
+                    {
+                        found.Add(array.Name + " " + value.ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(["covariance -Infinity", "covariance Infinity", "covariance NaN", "deviance Infinity", "fStatistic Infinity", "fStatistic NaN",
+            "logLikelihood Infinity", "rSquared NaN", "residualVariance Infinity", "residualVariance NaN", "standardErrors Infinity",
+            "statistics Infinity", "statistics NaN"], found);
     }
 
     [Theory]
