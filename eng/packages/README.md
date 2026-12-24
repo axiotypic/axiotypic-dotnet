@@ -176,9 +176,16 @@ A consumer for the browser needs some care:
 
 - It has no files beside it. Embed an exchange file in the program, as the
   [widgets consumer](samples/widgets/test/PackageConsumers/Labels.Tests/Labels.Tests.csproj) does.
-- It has one thread. Code that starts a thread, or blocks on a `Task`, a `Monitor` or a `SemaphoreSlim`, throws
-  `PlatformNotSupportedException`. In C#, some of these calls do not compile (CA1416) unless `OperatingSystem.IsBrowser()`
-  guards them. A `WaitHandle`, such as a `ManualResetEvent`, does not throw. It can wait forever.
+- It has one thread, and nothing else runs while that thread blocks. Use `await` instead, for example with
+  `SemaphoreSlim.WaitAsync`. A `lock` that is free and a `Task` that has finished do not block, so they work. So does
+  `Parallel.For`, which runs on the one thread.
+  - `Thread.Start` throws `PlatformNotSupportedException`. So does a wait that has to block on a `Task`, `Monitor.Wait`,
+    a `SemaphoreSlim` or a `Barrier`, even with a time limit.
+  - A `WaitHandle`, such as a `ManualResetEvent`, does not throw. Without a time limit it waits forever, and the check
+    stops the program after five minutes.
+  - Do not rely on which waits throw. In an early build of .NET 12, a `WaitHandle` throws, a `Barrier` waits forever,
+    and a wait with a time limit returns when the time is up.
+  - In C#, some of these calls do not compile (CA1416) unless `OperatingSystem.IsBrowser()` guards them.
 - It must report a failure with an exception, or with the value that `Main` returns. The browser runtime ignores
   `Environment.ExitCode`, so the check would pass.
 - If its `Main` is async and throws, the check cannot show the inner exceptions. Write them to `Console.Error` first.
