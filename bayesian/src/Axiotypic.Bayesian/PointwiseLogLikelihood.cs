@@ -50,7 +50,7 @@ public sealed partial class CompiledModel
 
         var observed = _observations.FirstOrDefault(o => o.Name == name)
             ?? throw new ArgumentException($"No observed likelihood named '{name}'.", nameof(name));
-        var inputs = Bind(source);
+        var inputs = Bind(source, cancellationToken);
         var plan = CompileSteps([observed.Terms], out var size, out _, out var offsets);
         var width = observed.Terms.Length;
         var values = new double[checked(source.Chains * source.Draws * width)];
