@@ -133,7 +133,8 @@ which now accompany the original-scale diagnostics.
    old-to-new API guide with the candidate package.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
    expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
-   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability). A Poisson likelihood
+   accepts [any rate](../bayesian/src/Axiotypic.Bayesian/README.md#fit-events-with-any-rate).
 
    NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw
    from them. `AddLogDensity` and `AddLogLikelihood` already cover the density here, so the switch does not wait for

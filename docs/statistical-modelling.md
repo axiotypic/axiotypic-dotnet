@@ -784,7 +784,10 @@ normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 For a [hierarchical model](bayesian-fsharp-api.md#fit-a-hierarchical-model), `Observe` accepts
 an `additionalPredictor` with one value per row, as in
 `model.Observe(name, spec, beta, additionalPredictor: delta)`. It adds the row-wise expression to the fixed
-predictor and offset before applying the link. For a formula with varying blocks,
+predictor and offset before applying the link. If the probability or the expected count is not the inverse link of a sum,
+use a [binomial](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability) or
+[Poisson](../bayesian/src/Axiotypic.Bayesian/README.md#fit-events-with-any-rate) likelihood instead, which needs no design
+matrix. For a formula with varying blocks,
 [`GroupEffects`](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) builds that expression. The public
 Bayesian graph owns the group dimension, gather and observation operations so direct C# and F# consumers can
 construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable

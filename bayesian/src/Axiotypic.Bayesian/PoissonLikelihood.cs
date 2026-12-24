@@ -83,8 +83,8 @@ public sealed class PoissonLikelihood : CountDistribution
 
     /// <summary>Returns the log probabilities as a regression computes them.</summary>
     /// <remarks>
-    /// The terms for a count y near the rate have a size of about y ln y and nearly cancel. The error is about 1e-5 for the
-    /// largest counts. A regression keeps this formula for every count, so that its results do not change.
+    /// The terms for a count y near the rate have a size of about y ln y and nearly cancel. The error can be up to about 1e-5 for
+    /// the largest counts. A regression keeps this formula for every count, so that its results do not change.
     /// </remarks>
     internal static Expr RegressionTerms(Expr logRate, PoissonResponse counts)
     {

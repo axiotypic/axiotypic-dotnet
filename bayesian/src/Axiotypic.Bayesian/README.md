@@ -100,7 +100,8 @@ var expectedCounts = events.PredictMean(rates);
 
 The graph uses the log mean directly in the log mass and includes the log factorial.
 The mean is the expected count over the supplied exposure. A non-finite exponential
-rejects the position during evaluation.
+rejects the position during evaluation. A regression multiplies its effects. For a rate of another form, such as a
+constant background plus a signal, use a [Poisson likelihood](#fit-events-with-any-rate).
 
 ## Fit exact Gaussian processes
 
@@ -373,7 +374,7 @@ let priors =
     }
 ```
 
-`BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
+`BinomialLikelihood`, `BetaBinomial` and `PoissonLikelihood` describe counts, so they cannot be a prior. That mistake does not compile. To
 give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
 ### Estimate the scale of several positive values
@@ -548,6 +549,75 @@ let screening =
 - The logit or probability has one value for all rows or one per row. A missing count is an error.
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the binomial
   regression with the same logit.
+
+## Fit events with any rate
+
+A [Poisson regression](#compile-poisson-regression) adds its effects on the log scale, so they multiply the expected
+count. If your expected count has another form, pass it as an expression in a `PoissonLikelihood`. The rate is the
+expected count of a row, and also its variance.
+
+In this example a detector counts a constant background plus a signal that grows with the dose. Each count covers a
+number of hours. The second likelihood gives the logarithm of a rate.
+
+```csharp
+var detector = new Model();
+var background = detector.Parameter("background", new HalfNormal(5));
+var perDose = detector.Parameter("perDose", new HalfNormal(5));
+var perHour = background + perDose * Expr.Constant([0, 1, 4]);
+detector.Observe("events", PoissonLikelihood.FromRate(perHour * Expr.Constant([2, 2, 1])), Response.Poisson([3, 9, 14]));
+detector.Outcome("next", PoissonLikelihood.FromRate((background + perDose * 2) * 24), count: 1);
+
+var growth = detector.Parameter("growth", new Normal(0, 1));
+detector.Observe("cells", PoissonLikelihood.FromLogRate(growth * Expr.Constant([1, 2, 3])), Response.Poisson([2, 5, 13]));
+```
+
+```fsharp
+let detector =
+    bayes {
+        let! background = parameter "background" (HalfNormal 5.)
+        let! perDose = parameter "perDose" (HalfNormal 5.)
+        let perHour = background + perDose * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 4. |]))
+        let hours = Expr.Constant(ReadOnlySpan<float>([| 2.; 2.; 1. |]))
+        let events = Response.Poisson(ReadOnlySpan<int>([| 3; 9; 14 |]))
+        do! observePoisson "events" (PoissonLikelihood.FromRate(perHour * hours)) events
+
+        let! growth = parameter "growth" (Normal(0., 1.))
+        let logRate = growth * Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |]))
+        let cells = Response.Poisson(ReadOnlySpan<int>([| 2; 5; 13 |]))
+        do! observePoisson "cells" (PoissonLikelihood.FromLogRate logRate) cells
+    }
+    |> build
+```
+
+- **Prefer the log rate where you have it.** Every finite log rate up to about 709 gives a rate, so no position is left
+  out for being negative. It also keeps rates that a `double` rounds to 0, such as exp(−800).
+- **Time, area or size.** If the rows cover different lengths of time, multiply the rate per unit of time by the time of
+  each row, as above. For a log rate, add the logarithm: `logRate + Functions.Log(Expr.Constant(hours))`. A regression
+  does this with `Offset.LogExposure`. Give the times of the new rows in the same way for `Outcome`.
+- If the expression is `Functions.Exp(x)`, `spec.PredictMean(beta)` of a Poisson regression, a log-normal or half-normal
+  parameter, or a lookup of their rows, `FromRate` uses the logarithm by itself. It is then the same as `FromLogRate`. A
+  product or a sum is not one of these, so a product that rounds to 0 loses its logarithm.
+- The rate or its logarithm has one value for all rows or one per row. A missing count is an error.
+- The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the Poisson
+  regression with the same log rate, to the last bit if every count is at most 10,000. For larger counts the
+  likelihood uses another formula that keeps more digits. The regression can have an error of up to about 1e-5 for a
+  count near 2,147,483,647.
+
+An expression can give a value that is not a possible rate:
+
+| Rate | In a fit | In an update | In `Predict` and `Simulate` |
+| --- | --- | --- | --- |
+| 0 | Log probability 0 for a count of 0. Any other count rejects the position | Weight unchanged for a count of 0, and zero for any other | Mean and counts of 0 |
+| Negative | Rejects the position | Throws `ArithmeticException` | Throws `ArithmeticException` |
+| Too large for a `double`, such as a log rate of 710 | Rejects the position | Weight of zero | Throws `ArithmeticException` |
+| Not a number | Rejects the position | Throws `ArithmeticException` | Throws `ArithmeticException` |
+
+- A fit counts each rejected step as a divergence. If the posterior has much mass near a rate of 0, build the rate from
+  positive parameters, as above, so that it cannot be negative.
+- A constant negative rate throws `ArgumentOutOfRangeException` before the name is reserved.
+- `Simulate` throws `OverflowException` if a rate is above 2,147,483,647, the largest count.
+- A fit also rejects a position where the density is finite and its derivative is not. That needs a positive count and a
+  rate below about 1e-299 that is not an exponential.
 
 ## Fit counts that vary more than a binomial
 
@@ -995,7 +1065,7 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
 Supply fresh offsets or log exposures if training used them. For Gaussian regression supply the scale
 and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects. `Outcome` takes any other
-continuous distribution in the same way.
+continuous distribution in the same way, and `PoissonLikelihood` for [events with any rate](#fit-events-with-any-rate).
 The [F# example](../../../docs/design-graph.fsx) and
 [reference tests](../../test/Axiotypic.Bayesian.Tests/PredictiveTests.cs) exercise both operations.
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
@@ -1029,7 +1099,7 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` supports any continuous distribution, and grouped binomial, beta-binomial and Poisson counts. Use
+- `Observe` supports any continuous distribution, and binomial, beta-binomial and Poisson counts. Use
   `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
   appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates.

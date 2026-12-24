@@ -115,6 +115,22 @@ let cures (doses: Expr) (counts: BinomialResponse) =
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
+## Poisson counts with any rate
+
+`observePoisson` takes the expected count from any expression, such as a constant background plus a signal. Use
+`PoissonLikelihood.FromLogRate` if you have the logarithm of the rate.
+
+```fsharp
+let detections (doses: Expr) (hours: Expr) (counts: PoissonResponse) =
+    bayes {
+        let! background = parameter "background" (HalfNormal 5.)
+        let! perDose = parameter "perDose" (HalfNormal 5.)
+        do! observePoisson "events" (PoissonLikelihood.FromRate((background + perDose * doses) * hours)) counts
+    }
+```
+
+The core README explains [exposure and the limits](../Axiotypic.Bayesian/README.md#fit-events-with-any-rate) of a rate.
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,
