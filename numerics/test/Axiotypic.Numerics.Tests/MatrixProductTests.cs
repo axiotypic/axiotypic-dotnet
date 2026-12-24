@@ -166,14 +166,23 @@ public sealed class MatrixProductTests
     // A single row is too few to copy the right operand for. In each case it also has at least 32 products left after
     // the whole vectors of columns, because a scalar loop, which rounds in another way, computes fewer.
     [Theory]
-    // On each side of the 16 rows, the 32 terms and the megabyte from which the dense kernel copies the right operand.
+    // On each side of the 16 rows and the 32 terms from which the dense kernel copies the right operand.
     [InlineData(15, 64, 37, 2100)]
     [InlineData(16, 64, 37, 2100)]
     [InlineData(19, 64, 37, 2100)]
-    [InlineData(19, 64, 37, 2000)]
+    [InlineData(19, 64, 37, 40)]
     [InlineData(17, 31, 70, 4500)]
     [InlineData(17, 32, 70, 4500)]
     [InlineData(17, 32, 3, 4500)]
+    // On each side of the four vectors of columns from which it also copies a transposed left operand. A vector has
+    // 16, 32 or 64 bytes.
+    [InlineData(18, 40, 7, 9)]
+    [InlineData(18, 40, 8, 9)]
+    [InlineData(18, 40, 15, 17)]
+    [InlineData(18, 40, 16, 17)]
+    [InlineData(18, 40, 31, 33)]
+    [InlineData(18, 40, 32, 33)]
+    [InlineData(18, 40, 64, 65)]
     // Too many terms to copy 32 columns at a time.
     [InlineData(17, 9000, 35, 37)]
     [InlineData(17, 33000, 8, 9)]
@@ -250,6 +259,58 @@ public sealed class MatrixProductTests
 
             Assert.Equal(parts, whole);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NonfiniteEntriesReachOnlyTheirOwnRowsAndColumns(bool transposeLeft)
+    {
+        // Large enough to copy both operands. The last row is one that no group of four holds.
+        const int Rows = 17;
+        const int Inner = 40;
+        const int Columns = 32;
+        var a = new double[Rows * Inner];
+        var b = new double[Inner * Columns];
+        Array.Fill(a, 1);
+        Array.Fill(b, 1);
+        void SetLeft(int i, int k, double value) => a[transposeLeft ? k * Rows + i : i * Inner + k] = value;
+        SetLeft(2, 39, double.PositiveInfinity);
+        SetLeft(5, 0, double.NaN);
+        SetLeft(16, 7, double.NegativeInfinity);
+        b[7 * Columns + 9] = 0;
+        b[39 * Columns + 31] = double.NaN;
+        var c = new double[Rows * Columns];
+        Matrix.Multiply(new ReadOnlyTensorSpan<double>(a, transposeLeft ? [Inner, Rows] : [Rows, Inner]),
+            new ReadOnlyTensorSpan<double>(b, [Inner, Columns]), new TensorSpan<double>(c, [Rows, Columns]), 2, 0,
+            transposeLeft);
+        for (var i = 0; i < Rows; i++)
+        {
+            for (var j = 0; j < Columns; j++)
+            {
+                // Minus infinity times zero is NaN.
+                var expected = i == 5 || j == 31 || (i == 16 && j == 9) ? double.NaN
+                    : i == 2 ? double.PositiveInfinity
+                    : i == 16 ? double.NegativeInfinity
+                    : j == 9 ? 2 * (Inner - 1) : 2 * Inner;
+                Assert.Equal(expected, c[i * Columns + j]);
+            }
+        }
+    }
+
+    [Fact]
+    public void ARepeatedProductThatCopiesBothOperandsAllocatesNothing()
+    {
+        const int Order = 64;
+        var a = new double[Order * Order];
+        var c = new double[Order * Order];
+        void Multiply() => Matrix.Multiply(new ReadOnlyTensorSpan<double>(a, [Order, Order]),
+            new ReadOnlyTensorSpan<double>(a, [Order, Order]), new TensorSpan<double>(c, [Order, Order]), 1, 0,
+            transposeLeft: true);
+        Multiply();
+        var before = AllocationCounter.Start();
+        Multiply();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     [Fact]

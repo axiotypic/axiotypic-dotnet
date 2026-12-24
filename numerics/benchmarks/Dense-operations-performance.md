@@ -1,7 +1,8 @@
 # Dense matrix operations and batched solves
 
 On this Windows x64 machine the 256 by 256 matrix product took 2.00 ms in double
-precision and 1.07 ms in single precision. For a lower triangular factor of order
+precision and 1.07 ms in single precision, before the change to the product that is
+described below. For a lower triangular factor of order
 128, batching 128 columns took 212 µs compared with 501 µs for individual columns.
 For a single column use the vector API. The timings below are the mean ± standard
 deviation in microseconds per call. All 50 cases measured zero managed bytes
@@ -37,13 +38,38 @@ scalar loop before timing. Speedup is the scalar mean divided by the product mea
 | float | Transposed | 1166.517 ± 15.034 | 342.362 ± 48.462 | 3.41× |
 
 The product kernel accumulates four rows by one vector of columns when the layout
-permits. With at least 16 rows on the left and a right operand of a megabyte or
-more, it first copies the columns of the right operand to contiguous storage, at
-most 32 at a time. No case above is that large. A transposed right operand can
+permits. With at least 16 rows on the left and 32 terms in each sum, it first
+copies the columns of the right operand to contiguous storage, at most 32 at a
+time. It also copies the rows of a transposed left operand, if there are at least
+four vectors of columns to use them. A transposed right operand can
 instead put both inputs of each dot product in contiguous storage. The product
 then reads 32 rows of that operand at a time, which keeps them in cache. Except in
 the smallest products, the columns left over and other layouts use dot products of
 blocks copied to contiguous storage.
+
+The Windows times above come from an earlier kernel, which copied columns only when
+the right operand held at least a megabyte. These times compare the two kernels on
+a shared 4-core Intel Xeon virtual machine at 2.10 GHz, with Linux x64 and 256-bit
+vectors. Large is the product of two contiguous 1024 × 1024 matrices. The results
+of both kernels are equal bit for bit.
+
+| Precision | Shape | Earlier kernel (µs) | Product (µs) | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| double | Large | 208959.239 ± 6163.226 | 100442.642 ± 937.721 | 2.08× |
+| double | Padded | 76.431 ± 0.403 | 36.259 ± 0.826 | 2.11× |
+| double | Small | 8.652 ± 0.144 | 4.636 ± 0.258 | 1.87× |
+| double | Square | 3998.857 ± 34.309 | 1519.159 ± 13.356 | 2.63× |
+| double | Tall | 2302.797 ± 19.235 | 916.776 ± 10.731 | 2.51× |
+| double | Transposed | 857.994 ± 15.940 | 826.406 ± 4.961 | 1.04× |
+| float | Large | 97324.663 ± 1080.448 | 48347.388 ± 285.542 | 2.01× |
+| float | Padded | 41.251 ± 1.186 | 21.530 ± 0.358 | 1.92× |
+| float | Small | 4.368 ± 0.051 | 2.313 ± 0.037 | 1.89× |
+| float | Square | 1869.374 ± 29.072 | 712.587 ± 10.842 | 2.62× |
+| float | Tall | 1061.374 ± 16.570 | 455.250 ± 6.257 | 2.33× |
+| float | Transposed | 738.100 ± 7.634 | 738.892 ± 20.542 | 1.00× |
+
+The transposed case does not use this kernel. These runs added `--inProcess` to the
+command below.
 
 ## Solves and symmetric operations
 
