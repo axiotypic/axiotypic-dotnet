@@ -11,11 +11,17 @@ namespace Axiotypic.Numerics;
 /// data.
 /// </summary>
 /// <remarks>
+/// <para>
 /// For <see cref="double"/>, TensorPrimitives calculates a whole hardware vector with <see cref="Math.Exp"/> if any
 /// element in it is NaN or beyond ±708. The two methods round differently, and the address decides which elements share a
 /// vector. These kernels calculate each such element alone with <see cref="Math.Exp"/>, so it does not affect the others.
 /// TensorPrimitives has no such step for <see cref="float"/>, and does not use vectors of the other types that a series
 /// holds, except to calculate <see cref="Half"/> in <see cref="float"/>.
+/// </para>
+/// <para>
+/// .NET 11.0.1 has this fault, which https://github.com/dotnet/runtime/issues/139831 reports. Once the oldest runtime that
+/// the library supports gives an element the same bits whatever shares its vector, these kernels are no longer needed.
+/// </para>
 /// </remarks>
 internal static class ExponentialKernels
 {

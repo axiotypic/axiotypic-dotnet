@@ -3,22 +3,24 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Measures how the columns of a table vary together, for every pair of columns at once.</summary>
+/// <summary>Measures how the columns of a table vary together or agree.</summary>
 /// <remarks>
 /// <para>
 /// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
-/// for each column. For p columns, each method returns a symmetric p by p matrix. The value for columns i and j is at
-/// <c>[i, j]</c>, and also at <c>[j, i]</c>. All results are in double precision.
+/// for each column. All results are in double precision. An intraclass correlation is one number for the whole table.
+/// For p columns, the other methods return a symmetric p by p matrix. The value for columns i and j is at
+/// <c>[i, j]</c>, and also at <c>[j, i]</c>.
 /// </para>
 /// <para>
 /// A finite value can be too large for a <see cref="double"/>, as a <see cref="BigInteger"/> can. Except for ranks, it
 /// counts as infinite unless the distances between the values of its column fit in a <see cref="double"/>.
 /// </para>
 /// <para>
-/// The methods take a buffer of one double for each value in the table from
+/// The methods take buffers with room for every value in the table from
 /// <see cref="System.Buffers.ArrayPool{T}.Shared"/>, and so throw an <see cref="OverflowException"/> for a table of
 /// more than <see cref="int.MaxValue"/> values.
 /// </para>
@@ -290,30 +292,31 @@ public static partial class ColumnStatistics
         return (rows, columns);
     }
 
-    private static int GetRowCount<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
+    private static int GetRowCount<T>(
+        IReadOnlyList<IReadOnlySeries<T>> columns, [CallerArgumentExpression(nameof(columns))] string? name = null)
         where T : struct, INumber<T>
     {
-        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(columns, name);
 
         if (columns.Count == 0)
         {
-            throw new NumericsArgumentException("Expected at least one column.", nameof(columns));
+            throw new NumericsArgumentException("Expected at least one column.", name);
         }
 
         foreach (var column in columns)
         {
-            ArgumentNullException.ThrowIfNull(column, nameof(columns));
+            ArgumentNullException.ThrowIfNull(column, name);
         }
 
         var rows = columns[0].Count;
 
         if (columns.Any(column => column.Count != rows))
         {
-            throw new NumericsArgumentException("The columns must have the same length.", nameof(columns));
+            throw new NumericsArgumentException("The columns must have the same length.", name);
         }
 
         return rows < 2
-            ? throw new NumericsArgumentException("The columns need at least two values.", nameof(columns))
+            ? throw new NumericsArgumentException("The columns need at least two values.", name)
             : rows;
     }
 

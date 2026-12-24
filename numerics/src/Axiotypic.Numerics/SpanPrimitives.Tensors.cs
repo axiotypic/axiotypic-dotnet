@@ -477,6 +477,28 @@ public static partial class SpanPrimitives
         return BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
     }
 
+    /// <inheritdoc cref="ConcordanceCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static T ConcordanceCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return ConcordanceCorrelation<T, T, T>(x, y);
+    }
+
+    /// <inheritdoc cref="ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static TResult ConcordanceCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var first = new TensorSample<TX>(x);
+        using var second = new TensorSample<TY>(y);
+        return ConcordanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
+    }
+
     /// <inheritdoc cref="CorrelationRatio{TGroup, T}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
