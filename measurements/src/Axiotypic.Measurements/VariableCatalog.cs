@@ -32,7 +32,8 @@ public sealed class VariableCatalog
                 continue;
             }
 
-            var comparison = DefinitionCompatibility.Compare(index[definition.Id], definition);
+            // The report gives positions in its first argument, and the caller needs those in the rejected definition.
+            var comparison = DefinitionCompatibility.Compare(definition, index[definition.Id]);
             if (!comparison.HasSameRepresentation)
             {
                 throw new DefinitionConflictException(definition.Id, i, comparison);

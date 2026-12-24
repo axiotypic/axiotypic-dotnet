@@ -7,6 +7,7 @@ namespace Axiotypic.Measurements;
 public static class DefinitionCompatibility
 {
     /// <summary>Compares semantics, storage and domains. Translations and nominal display order may differ.</summary>
+    /// <remarks>The path of a category that differs gives its position in <paramref name="left"/>.</remarks>
     public static CompatibilityReport Compare(IVariableDefinition left, IVariableDefinition right)
     {
         ArgumentNullException.ThrowIfNull(left);

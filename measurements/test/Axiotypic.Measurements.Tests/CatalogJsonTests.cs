@@ -146,6 +146,27 @@ public class CatalogJsonTests
         Assert.ThrowsAny<JsonException>(() => Read(Envelope(Numeric) + "{}"));
     }
 
+    [Theory]
+    [InlineData("nominal", "b3,a1", "categories[0].code")]
+    [InlineData("nominal", "c2,a1", "categories[0].key")]
+    [InlineData("nominal", "a1", "categories")]
+    [InlineData("ordinal", "b2,a1", "categories[0].key")]
+    [InlineData("ordinal", "a1,b3", "categories[1].code")]
+    public void AConflictPointsAtTheCategoryInTheLaterDefinition(string scale, string changed, string path)
+    {
+        var error = Assert.Throws<JsonException>(() => Read(Envelope(Codebook("a1,b2") + "," + Codebook(changed))));
+        Assert.Equal("$.definitions[1].domain." + path, error.Path);
+
+        string Codebook(string categories)
+        {
+            var entries = categories.Split(',').Select(c => $$"""{"key":"{{c[0]}}","code":{{c[1..]}},"label":"L"}""");
+            return $$$"""
+                {"key":"x","revision":1,"scale":"{{{scale}}}","valueType":"int32",
+                "domain":{"kind":"categorical","categories":[{{{string.Join(',', entries)}}}]}}
+                """;
+        }
+    }
+
     [Fact]
     public void AllInputLimitsAreEnforcedIncludingAcrossCodebooks()
     {
