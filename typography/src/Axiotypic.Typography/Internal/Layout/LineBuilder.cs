@@ -143,8 +143,12 @@ internal sealed class LineBuilder(string text, TextStyle style)
             return;
         }
 
-        // Check the features first, because the text can have no part to shape.
-        if (_replaces)
+        var mapped = _faces[0].Mapped;
+
+        // Check the features first, because the text can have no part to shape. They do not matter for a run of only
+        // characters whose script or direction the library lacks, such as an Arabic question mark.
+        if (_replaces && !mapped.Characters.All(character => UnicodeLookup.IsRightToLeft(character.Scalar)
+            || UnicodeLookup.IsForOtherScripts(character.Scalar, s_scripts, out _)))
         {
             _ = _faces[0].PlanFor(style, run);
         }
@@ -153,7 +157,6 @@ internal sealed class LineBuilder(string text, TextStyle style)
         // depend on the others. These are the clusters that wait, as places in the form of the text for their font.
         var current = _faces[0];
         var waiting = 0..0;
-        var mapped = _faces[0].Mapped;
         for (var first = 0; first < mapped.Characters.Length;)
         {
             var cluster = ClusterAt(mapped, first, out var last);
