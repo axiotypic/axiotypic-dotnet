@@ -49,6 +49,9 @@ public sealed partial class CompiledModel
     }
 
     /// <summary>Returns named calculations and conditional response means in the original joint draw order.</summary>
+    /// <remarks>
+    /// It leaves out a response whose mean does not exist in every draw. See <see cref="Predictions"/>.
+    /// </remarks>
     public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
@@ -93,6 +96,8 @@ public sealed partial class CompiledModel
             AllocateOutputs(variables, 0, source.Chains, source.Draws);
         }
 
+        // The reason why a response has no mean in some draw. It must not stop the predictions of everything else.
+        var reasons = new string?[_outcomes.Length];
         var laws = new Law[_outcomes.Length];
         var size = seed.HasValue ? 0 : OutputWorkspaceLength;
         var length = 0;
@@ -186,7 +191,12 @@ public sealed partial class CompiledModel
                     var variable = variables[outputCount + i];
                     var values = buffer.AsSpan(0, variable.Length);
                     var noise = _outcomes[i].UseDrawStream ? future : rng;
-                    laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
+                    reasons[i] ??= laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
+                    if (reasons[i] is not null)
+                    {
+                        continue;
+                    }
+
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
                     {
                         var transform = Model.TransformOf(distribution.Support);
@@ -201,7 +211,15 @@ public sealed partial class CompiledModel
             }
         }
 
-        return new Predictions(source, groupSeed, variables);
+        (string Name, string Reason)[] omitted = [.. _outcomes.Zip(reasons)
+            .Where(pair => pair.Second is not null).Select(pair => (pair.First.Name, pair.Second!))];
+        PosteriorVariable[] known = [.. variables.Where((_, i) => i < outputCount || reasons[i - outputCount] is null)];
+        if (known.Length == 0)
+        {
+            Predictions.CheckMean(omitted, omitted[0].Name);
+        }
+
+        return new Predictions(source, groupSeed, known, omitted);
     }
 
     // A prior can depend on an omitted population variable even when the sampled effect
@@ -365,9 +383,11 @@ public sealed partial class CompiledModel
         internal IEnumerable<int> InputOffsets =>
             _plan.Where(s => s.Node.Operation is Operation.Parameter or Operation.Fitted).Select(s => s.Node.Offset);
 
-        internal void Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
+        // Returns why the response has no mean in this draw, or null if it wrote the values.
+        internal string? Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
             IRandomSource? rng, int chain, int draw, ReadOnlySpan<double> innovations = default)
         {
+            string? reason = null;
             foreach (var step in _plan)
             {
                 var output = workspace.Slice(step.Start, step.Node.Length);
@@ -392,7 +412,12 @@ public sealed partial class CompiledModel
                             throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
                         }
 
-                        throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                        // The nodes that use a missing mean have no value either.
+                        reason ??= step.Node.Function?.MissingReason;
+                        if (reason is null)
+                        {
+                            throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                        }
                     }
                 }
             }
@@ -415,13 +440,14 @@ public sealed partial class CompiledModel
                         values, rng, chain, draw);
                 }
 
-                return;
+                return null;
             }
 
             if (_spec.Distribution is { } distribution)
             {
+                // This also checks the inputs, whether or not they give a mean.
                 GenerateReal(distribution, workspace, values, rng, chain, draw);
-                return;
+                return reason;
             }
 
             for (var i = 0; i < values.Length; i++)
@@ -464,6 +490,8 @@ public sealed partial class CompiledModel
                     values[i] = rng is null ? mean : rng.NextPoisson(mean);
                 }
             }
+
+            return null;
         }
 
         private void GenerateReal(RealDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,

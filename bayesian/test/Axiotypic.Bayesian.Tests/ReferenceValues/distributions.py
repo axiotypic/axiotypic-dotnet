@@ -119,6 +119,16 @@ def check(name, value, scipy_value):
         raise SystemExit(f"SciPy gives {scipy_value} for {name}, and mpmath gives {value}.")
 
 
+def write(file, lists):
+    """Writes the lists of cases, with the versions of the packages that made them."""
+    for title, cases in lists.items():
+        if len({c["name"] for c in cases}) != len(cases):
+            raise SystemExit(f"Two cases of {title} have the same name.")
+    result = {"versions": {name: version(name) for name in ("mpmath", "scipy")}, **lists}
+    path = Path(__file__).with_name(file)
+    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
 def gamma_case(z):
     x = mpf(z)
     return case(f"{z!r}", [z], loggamma(x), 1 + (1 + x) * fabs(log(x)), [psi(0, x)], [1 + fabs(log(x)) + 1 / x])
@@ -294,20 +304,20 @@ def beta_data_case(alpha, beta, observed):
 def main():
     # A log gamma value near 1e303 minus another must keep the digits of a double after the point.
     mp.dps = 700
-    result = {
-        "versions": {name: version(name) for name in ("mpmath", "scipy")},
-        "logGamma": [gamma_case(z) for z in GAMMA],
-        "beta": [beta_case(*c) for c in BETA],
-        "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
-        "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
-        "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
-        "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
-        "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
-        "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],
-        "betaData": [beta_data_case(*c) for c in BETA_DATA],
-    }
-    path = Path(__file__).with_name("distributions.json")
-    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+    write(
+        "distributions.json",
+        {
+            "logGamma": [gamma_case(z) for z in GAMMA],
+            "beta": [beta_case(*c) for c in BETA],
+            "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
+            "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
+            "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
+            "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
+            "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
+            "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],
+            "betaData": [beta_data_case(*c) for c in BETA_DATA],
+        },
+    )
 
 
 if __name__ == "__main__":

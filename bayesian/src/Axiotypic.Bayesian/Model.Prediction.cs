@@ -26,6 +26,9 @@ public sealed partial class Model
         => Compile().SamplePrior(draws, seed, cancellationToken);
 
     /// <summary>Evaluates named calculations and expected responses, including expected success counts.</summary>
+    /// <remarks>
+    /// It leaves out a response whose mean does not exist in every draw. See <see cref="Predictions"/>.
+    /// </remarks>
     public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
         => Compile().Predict(source, cancellationToken);
 

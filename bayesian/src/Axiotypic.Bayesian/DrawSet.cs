@@ -34,7 +34,19 @@ public abstract class DrawSet
     /// <summary>Gets the variables in declaration order within each kind.</summary>
     public IReadOnlyList<PosteriorVariable> Variables { get; }
     /// <summary>Gets a named variable using ordinal matching.</summary>
-    public PosteriorVariable this[string name] => _lookup[name];
+    public PosteriorVariable this[string name]
+    {
+        get
+        {
+            CheckIncluded(name);
+            return _lookup[name];
+        }
+    }
+
+    // Explains why a variable that the model declares is not here.
+    private protected virtual void CheckIncluded(string name)
+    {
+    }
 
     private protected PosteriorVariable[] Select(string[] names)
     {
@@ -166,10 +178,33 @@ public sealed class PriorDraws : ParameterDraws
 }
 
 /// <summary>Conditional means or replicated observations in their source's joint draw order.</summary>
+/// <remarks>
+/// A response without a mean, such as data with a <see cref="HalfCauchy"/> distribution, is not among the predicted
+/// means. <see cref="DrawSet.Variables"/> and <see cref="DrawSet.Summary"/> leave it out. Asking for it by name throws
+/// <see cref="InvalidOperationException"/> with the reason. A simulation includes it.
+/// </remarks>
 public sealed class Predictions : DrawSet
 {
-    internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables)
-        : base(variables, source.Importance, source.ParticleRows) => (Source, Seed) = (source, seed);
+    // The name of each response that was left out, with the reason.
+    private readonly (string Name, string Reason)[] _withoutMean;
+
+    internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables,
+        (string Name, string Reason)[]? withoutMean = null)
+        : base(variables, source.Importance, source.ParticleRows) =>
+        (Source, Seed, _withoutMean) = (source, seed, withoutMean ?? []);
+
+    private protected override void CheckIncluded(string name) => CheckMean(_withoutMean, name);
+
+    internal static void CheckMean((string Name, string Reason)[] withoutMean, string? name)
+    {
+        foreach (var (omitted, reason) in withoutMean)
+        {
+            if (omitted == name)
+            {
+                throw new InvalidOperationException($"The predictions leave out '{name}'. {reason}");
+            }
+        }
+    }
 
     /// <summary>Gets the parameter draws used for this prediction.</summary>
     public ParameterDraws Source { get; }
