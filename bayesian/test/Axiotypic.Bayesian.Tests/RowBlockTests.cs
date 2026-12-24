@@ -34,10 +34,10 @@ public sealed class RowBlockTests
         Compare(random, rows, model =>
         {
             var beta = model.Parameter("beta", new Normal(0, 1), new Dimension("coefficient", 3));
-            var scale = model.HalfNormal("scale", 1);
+            var scale = model.Parameter("scale", new HalfNormal(1));
             var z = model.Parameter("z", new Normal(0, 1), new Dimension("group", 40));
             var mean = Dot(new ReadOnlyTensorSpan<double>(x, [rows, 3]), beta) + Gather(scale * z, groups);
-            return [new Normal(mean, scale).LogDensity(y)];
+            return [Sum(new Normal(mean, scale).LogTerms(y))];
         });
     }
 
@@ -333,7 +333,7 @@ public sealed class RowBlockTests
         var design = new ReadOnlyTensorSpan<double>(Uniform(random, 2 * rows), [rows, 2]);
         var model = new Model();
         var beta = model.Parameter("beta", new Normal(0, 1), new Dimension("coefficient", 2));
-        model.Observe("y", new Normal(Dot(design, beta), model.HalfNormal("sd", 1)), Uniform(random, rows));
+        model.Observe("y", new Normal(Dot(design, beta), model.Parameter("sd", new HalfNormal(1))), Uniform(random, rows));
         return model.Compile();
     }
 

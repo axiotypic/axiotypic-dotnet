@@ -5,7 +5,7 @@ using System.Runtime.Intrinsics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Operations on one hardware vector of doubles, so that a kernel serves 256-bit and 128-bit vectors.</summary>
+/// <summary>Operations on one hardware vector of doubles, so that a kernel serves 512, 256 and 128 bits.</summary>
 internal interface IDoubleLanes<TVector> where TVector : struct
 {
     static abstract int Count { get; }
@@ -42,6 +42,46 @@ internal interface IDoubleLanes<TVector> where TVector : struct
     static abstract TVector IsNormal(TVector x);
 
     static abstract uint ExtractMostSignificantBits(TVector x);
+}
+
+internal readonly struct Lanes512 : IDoubleLanes<Vector512<double>>
+{
+    public static int Count => Vector512<double>.Count;
+
+    public static Vector512<double> Zero => Vector512<double>.Zero;
+
+    public static Vector512<double> AllBitsSet => Vector512<double>.AllBitsSet;
+
+    public static Vector512<double> Create(double value) => Vector512.Create(value);
+
+    public static Vector512<double> Load(ReadOnlySpan<double> values) => Vector512.Create(values);
+
+    public static Vector512<double> Gather(ReadOnlySpan<double> values, int offset, int stride)
+        => Vector512.Create(Lanes256.Gather(values, offset, stride),
+            Lanes256.Gather(values, offset + 4 * stride, stride));
+
+    public static void Store(Vector512<double> vector, Span<double> destination) => vector.CopyTo(destination);
+
+    public static Vector512<double> Add(Vector512<double> x, Vector512<double> y) => x + y;
+
+    public static Vector512<double> Subtract(Vector512<double> x, Vector512<double> y) => x - y;
+
+    public static Vector512<double> Multiply(Vector512<double> x, Vector512<double> y) => x * y;
+
+    public static Vector512<double> Negate(Vector512<double> x) => -x;
+
+    public static Vector512<double> FusedMultiplyAdd(Vector512<double> x, Vector512<double> y,
+        Vector512<double> addend) => Vector512.FusedMultiplyAdd(x, y, addend);
+
+    public static Vector512<double> And(Vector512<double> x, Vector512<double> y) => x & y;
+
+    public static Vector512<double> Or(Vector512<double> x, Vector512<double> y) => x | y;
+
+    public static Vector512<double> IsZero(Vector512<double> x) => Vector512.Equals(x, Vector512<double>.Zero);
+
+    public static Vector512<double> IsNormal(Vector512<double> x) => Vector512.IsNormal(x);
+
+    public static uint ExtractMostSignificantBits(Vector512<double> x) => (uint)x.ExtractMostSignificantBits();
 }
 
 internal readonly struct Lanes256 : IDoubleLanes<Vector256<double>>
