@@ -295,7 +295,7 @@ one must close.
 | Decomposed accents and stacked combining marks | Qualify | The 12 recorded differences match in a complete line, in glyphs, positions and ink. Text from a clipboard or a file name often arrives decomposed |
 | Run-wide features, with tabular and old-style figures, and named language systems | Qualify | 50 of 50, with nine rejections tested |
 | Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | The 8 recorded differences match in a complete line. These characters add no ink, width or replacement glyph, and font rules still see them |
-| Variation selectors | Qualify | 2 differences open |
+| Variation selectors | Qualify | The shaper matches both recorded runs. A line still refuses a selector that the font lacks, so the one in Noto Sans is open |
 | Explicit fallback across supplied faces, including supplementary characters | Qualify | A double-struck letter is in the recorded labels. The minus sign from a second face is the planned consumer test |
 | Cyrillic in the tested language systems | Qualify | Serbian and Macedonian forms are in the selection cases |
 | Hebrew, Arabic and any right-to-left or mixed-direction line | Decline | 1 difference open in vocalized Arabic. The tests run from the first change and expect the diagnostic |
@@ -326,7 +326,8 @@ non-joiner, the zero-width space and the soft hyphen. Letters kern across one, a
 it. As in HarfBuzz, a joiner lets the letters around it join, and a non-joiner keeps them apart. The line
 then shows the font's space in its place, with no width, so that the character keeps its range. If a rule
 makes a visible glyph from the character alone, the line reports it as a missing glyph. In a font with no
-empty space glyph, the character joins the range of the glyph beside it.
+empty space glyph, the character joins the range of the glyph beside it. If there is no other glyph, the
+line reports a missing glyph, unless the font has an empty glyph for the character itself.
 
 Until [T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) is done, a variation
 selector counts as unsupported if the font lacks it, or gives it ink or a width.

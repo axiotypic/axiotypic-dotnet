@@ -20,6 +20,7 @@ public class InvisibleCharacterTests
     private const int B = 2;
     private const int Space = 3;
     private const int Joiner = 5;
+    private const int Hyphen = 6;
     private const int Ligature = 8;
     private const int Other = 9;
 
@@ -126,6 +127,81 @@ public class InvisibleCharacterTests
 
         Assert.Equal(glyphs, shaped.Select(glyph => glyph.GlyphId));
         Assert.All(shaped.Where(glyph => glyph.GlyphId == 3), glyph => Assert.Equal((0, 0), (glyph.Advance, glyph.OffsetX)));
+    }
+
+    [Theory]
+    [InlineData("\u00AD")]
+    [InlineData("\u200B")]
+    [InlineData("\u200D")]
+    public void ALongRunOfInvisibleCharactersStaysWithinTheLimits(string invisible)
+    {
+        // If each character looked past all the ones after it, this would need 200 million comparisons for one rule.
+        ArgumentNullException.ThrowIfNull(invisible);
+        const int Count = 40_000;
+        var text = "A" + string.Concat(Enumerable.Repeat(invisible, Count)) + "V";
+        foreach (var name in new[] { "NotoSans-Regular.ttf", "DejaVuSans.ttf", "Inter-Regular.ttf" })
+        {
+            var face = TestFont.Load(name);
+            var line = TextLayout.SingleLine(text, new(face, face.UnitsPerEm));
+
+            Assert.Equal(Count + 2, Assert.Single(line.Runs).Glyphs.Length);
+            Assert.Equal(TextLayout.SingleLine("AV", new(face, face.UnitsPerEm)).Advance, line.Advance);
+        }
+    }
+
+    [Theory]
+    [InlineData("joins the hyphen and B")]
+    [InlineData("changes the hyphen before B")]
+    [InlineData("changes the hyphen after B")]
+    public void ARuleThatStartsAtEachInvisibleCharacterStaysWithinTheLimits(string rule)
+    {
+        // Glyph 6 is the soft hyphen, which this rule names. Each one looks for a B past all the others.
+        const int Count = 40_000;
+        Lookup[] lookups = rule switch
+        {
+            "joins the hyphen and B" => [Join(Ligature, Hyphen, B)],
+            "changes the hyphen before B" => [RunBeside(null, Hyphen, B, 1), Replace(Hyphen, Other)],
+            _ => [RunBeside(B, Hyphen, null, 1), Replace(Hyphen, Other)],
+        };
+        var line = TextLayout.SingleLine("A" + new string('\u00AD', Count) + "A", new(FontWith(lookups).Load(), 1000));
+
+        Assert.Equal(Count + 2, Assert.Single(line.Runs).Glyphs.Length);
+        Assert.Equal(800, line.Advance);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(0)]
+    public void ARuleCanChangeEachGlyphOfALongRun(int copies)
+    {
+        // Every hyphen has a B after it, past the other hyphens. The rule puts copies in its place, which are visible.
+        const int Count = 40_000;
+        var face = FontWith(RunBeside(null, Hyphen, B, 1), Expand(Hyphen, copies)).Load();
+        var buffer = new ShapeBuffer();
+        buffer.AddText("A" + new string('\u00AD', Count) + "B");
+
+        var glyphs = RunShaper.Shape(new TextStyle(face, 1000), new ScriptRun(new(0, Count + 2), "Latn"), buffer);
+
+        Assert.Equal([A, .. Enumerable.Repeat(Hyphen, copies * Count), B], glyphs.Select(glyph => glyph.GlyphId));
+    }
+
+    [Fact]
+    public void ARuleFindsItsGlyphPastALongRunOfInvisibleCharacters()
+    {
+        // Each search after the first can use its result, until the last hyphen joins the B.
+        var hyphens = new string('\u00AD', 100);
+        var joined = TextLayout.SingleLine(hyphens + "AB" + hyphens + "B", new(FontWith(Join(Ligature, Hyphen, B)).Load(), 1000));
+        var after = TextLayout.SingleLine(
+            "B" + hyphens + "A", new(FontWith(RunBeside(B, A, null, 1), Replace(A, Other)).Load(), 1000));
+
+        Assert.Equal([.. Enumerable.Repeat(Space, 100), A, B, Ligature, .. Enumerable.Repeat(Space, 99)], GlyphsOf(joined));
+        Assert.Equal([B, .. Enumerable.Repeat(Space, 100), Other], GlyphsOf(after));
+
+        static IEnumerable<int> GlyphsOf(TextLine line)
+        {
+            return Assert.Single(line.Runs).Glyphs.Select(glyph => glyph.GlyphId);
+        }
     }
 
     [Fact]

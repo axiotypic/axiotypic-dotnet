@@ -31,6 +31,7 @@ public sealed class GlyphRun
     /// accent, have the same range. If a rule of the font removes a glyph, the range of the glyph before it takes in its
     /// text. If there is none before it, or only the box of a replacement, the range of the next glyph does.
     /// A character that draws nothing, such as a joiner or a soft hyphen, has the glyph of a space with no advance.
+    /// If the space of the font is missing or draws something, the character has no glyph, as if a rule had removed it.
     /// </remarks>
     public ImmutableArray<TextRange> TextRanges { get; }
 }

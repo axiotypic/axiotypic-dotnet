@@ -33,7 +33,7 @@ internal static class SequenceContext
     private const int MaxSeq = 64;
 
     // How a rule names a glyph. Any other number is the offset of a class definition, and the rule names a class.
-    private const int ByGlyph = -1;
+    internal const int ByGlyph = -1;
     internal const int ByCoverage = -2;
 
     // ---- Context (GSUB 5 / GPOS 7) ----------------------------------------------------
@@ -366,18 +366,8 @@ internal static class SequenceContext
         for (var k = 0; k < count; k++)
         {
             var value = ReadU16(rule, valuesPos + k * 2);
-            var pos = last;
-            do
-            {
-                pos = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos);
-                if (pos < 0)
-                {
-                    return false;
-                }
-            }
-            while (!MatchValue(subtable, classOffset, buffer.GlyphsMutable[pos], value) && buffer.CanPass(pos, inContext));
-
-            if (!MatchValue(subtable, classOffset, buffer.GlyphsMutable[pos], value))
+            var pos = Find(font, lookup, buffer, last, subtable, classOffset, value, inContext, backward: false);
+            if (pos < 0)
             {
                 return false;
             }
@@ -401,22 +391,65 @@ internal static class SequenceContext
         for (var k = 0; k < count; k++)
         {
             var value = ReadU16(rule, valuesPos + k * 2);
-            do
-            {
-                pos = GlyphIterator.Prev(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos);
-                if (pos < 0)
-                {
-                    return false;
-                }
-            }
-            while (!MatchValue(subtable, classOffset, buffer.GlyphsMutable[pos], value) && buffer.CanPass(pos, inContext: true));
-
-            if (!MatchValue(subtable, classOffset, buffer.GlyphsMutable[pos], value))
+            pos = Find(font, lookup, buffer, pos, subtable, classOffset, value, inContext: true, backward: true);
+            if (pos < 0)
             {
                 return false;
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// Find the glyph that a value of a rule names, past the invisible ones that it does not name. Returns -1 if another
+    /// glyph comes first, or none. The other parameters are those of <c>MatchInput</c>.
+    /// </summary>
+    internal static int Find(ShapingFont font, Lookup lookup, ShapeBuffer buffer, int from,
+        ReadOnlySpan<byte> subtable, int classOffset, ushort value, bool inContext, bool backward)
+    {
+        // A rule can start at each glyph of a long run of invisible ones. Without the results of the searches before it,
+        // each would pass over the rest. Normal text never has so many together, and then needs no results.
+        const int LongRun = 16;
+        var search = default(ShapeBuffer.Search);
+        var pos = from;
+        for (var passed = 0; ; passed++)
+        {
+            if (passed == LongRun)
+            {
+                search = new(lookup, classOffset == ByGlyph ? 0 : IndexOf(lookup, subtable), classOffset, value, inContext, backward);
+            }
+
+            if (passed != LongRun || !buffer.TryGetFound(search, pos, out pos))
+            {
+                pos = backward
+                    ? GlyphIterator.Prev(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos)
+                    : GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos);
+            }
+
+            var matches = pos >= 0 && MatchValue(subtable, classOffset, buffer.GlyphsMutable[pos], value);
+            if (!matches && pos >= 0 && buffer.CanPass(pos, inContext))
+            {
+                continue;
+            }
+
+            if (passed >= LongRun)
+            {
+                buffer.SetFound(search, from, pos);
+            }
+
+            return matches ? pos : -1;
+        }
+    }
+
+    private static int IndexOf(Lookup lookup, ReadOnlySpan<byte> subtable)
+    {
+        var index = 0;
+        while (index < lookup.Subtables.Length && lookup.Subtables[index].Span != subtable)
+        {
+            index++;
+        }
+
+        return index;
     }
 
     /// <summary>Compare a buffer glyph with a rule value: by glyph id (<see cref="ByGlyph"/>, fmt 1), by the coverage

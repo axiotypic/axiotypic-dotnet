@@ -75,8 +75,7 @@ internal static class ShapePlanner
 
         ImmutableArray<ShapePlan.PlannedLookup> PlanStage(LayoutTable? table, Tag[] defaults, Tag[] formFeatures)
         {
-            var masks = new SortedDictionary<ushort, ushort>();
-            var joinerLookups = new HashSet<ushort>();
+            var planned = new SortedDictionary<ushort, (ushort Mask, bool SeesJoiners)>();
             table?.VisitFeatures(script, language, (tag, lookups, isRequired) =>
             {
                 present.Add(tag);
@@ -95,6 +94,7 @@ internal static class ShapePlanner
                     forms.Add(tag, mask);
                 }
 
+                var seesJoiners = !isRequired && policy.JoinerFeatures.Contains(tag);
                 foreach (var lookup in lookups)
                 {
                     if (lookup >= table.Lookups.Length)
@@ -102,14 +102,11 @@ internal static class ShapePlanner
                         throw LayoutException.Damaged($"selects lookup {lookup}, which it does not have").In($"Table '{table.Name}'");
                     }
 
-                    masks[lookup] = (ushort)(masks.GetValueOrDefault(lookup) | mask);
-                    if (!isRequired && policy.JoinerFeatures.Contains(tag))
-                    {
-                        joinerLookups.Add(lookup);
-                    }
+                    var (earlier, sees) = planned.GetValueOrDefault(lookup);
+                    planned[lookup] = ((ushort)(earlier | mask), sees || seesJoiners);
                 }
             });
-            return [.. masks.Select(lookup => new ShapePlan.PlannedLookup(lookup.Key, lookup.Value, joinerLookups.Contains(lookup.Key)))];
+            return [.. planned.Select(lookup => new ShapePlan.PlannedLookup(lookup.Key, lookup.Value.Mask, lookup.Value.SeesJoiners))];
         }
     }
 

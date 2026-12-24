@@ -76,7 +76,9 @@ each range that it replaced in `Diagnostics`. These still stop it: a line break,
 small, a language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks,
 and a limit on the work.
 
-An invisible character has the glyph of a space with no advance, so its range stays in the line. Letters kern across it.
+An invisible character has the glyph of a space with no advance, so its range stays in the line. If the font has no
+empty space, the character joins the range of the glyph beside it. A line of only such characters can then give
+`MissingGlyph`. Letters kern across an invisible character.
 A zero-width joiner lets the letters around it join, a non-joiner keeps them apart, and the font can have rules for both.
 The library refuses variation selectors only until the plan's
 [T11](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks)
