@@ -1,7 +1,1 @@
 #nullable enable
-*REMOVED*Axiotypic.Observations.ObservationDataset.Catalogue.get -> Axiotypic.Measurements.VariableCatalogue!
-*REMOVED*static Axiotypic.Observations.ObservationDataset.Create(Axiotypic.Measurements.VariableCatalogue! catalogue, params Axiotypic.Observations.IObservationBatch![]! batches) -> Axiotypic.Observations.ObservationDataset!
-*REMOVED*static Axiotypic.Observations.ObservationJson.ReadBatch<T>(System.IO.Stream! source, Axiotypic.Measurements.VariableCatalogue! catalogue, Axiotypic.Observations.ObservationJsonLimits! limits) -> Axiotypic.Observations.ObservationBatch<T>!
-Axiotypic.Observations.ObservationDataset.Catalog.get -> Axiotypic.Measurements.VariableCatalog!
-static Axiotypic.Observations.ObservationDataset.Create(Axiotypic.Measurements.VariableCatalog! catalog, params Axiotypic.Observations.IObservationBatch![]! batches) -> Axiotypic.Observations.ObservationDataset!
-static Axiotypic.Observations.ObservationJson.ReadBatch<T>(System.IO.Stream! source, Axiotypic.Measurements.VariableCatalog! catalog, Axiotypic.Observations.ObservationJsonLimits! limits) -> Axiotypic.Observations.ObservationBatch<T>!
