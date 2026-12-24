@@ -374,8 +374,8 @@ let priors =
     }
 ```
 
-`BinomialLikelihood`, `BetaBinomial` and `PoissonLikelihood` describe counts, so they cannot be a prior. That mistake does not compile. To
-give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
+`BinomialLikelihood`, `BetaBinomial` and `PoissonLikelihood` describe counts, so they cannot be a prior. That mistake
+does not compile. To give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
 ### Estimate the scale of several positive values
 
