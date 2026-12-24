@@ -22,11 +22,23 @@ internal sealed class ModelSchema
             }
         }
 
-        // Every block of one group gets the same object, as the blocks of a specification share one lookup.
-        Varying = [.. (varying ?? []).Select(block =>
-            positions.TryGetValue(block.Groups.Name, out var group) && group.SharesLevels(block.Groups)
-                ? block with { Groups = group }
-                : throw new ArgumentException("List the groups of every varying block.", nameof(varying)))];
+        // Every block of one group gets the same object, as the blocks of a specification share one lookup. Look up the
+        // name of each group once, because it can be long and many blocks can use it.
+        var found = new Dictionary<GroupIndex, GroupIndex>();
+        Varying = [.. (varying ?? []).Select(block => block with { Groups = Find(block.Groups) })];
+
+        GroupIndex Find(GroupIndex group)
+        {
+            if (!found.TryGetValue(group, out var listed))
+            {
+                listed = positions.TryGetValue(group.Name, out var named) && named.SharesLevels(group)
+                    ? named
+                    : throw new ArgumentException("List the groups of every varying block.", nameof(varying));
+                found.Add(group, listed);
+            }
+
+            return listed;
+        }
     }
 
     /// <summary>Gets the population design, or null for a model that uses groups alone.</summary>
