@@ -1,0 +1,51 @@
+{
+ "versions": {
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
+ "trial": {
+  "shuffledFiveFold": {
+   "error": 2.079115603893745,
+   "standardError": 0.014683480310038606
+  },
+  "straightLine": {
+   "error": 4.021896015117746,
+   "standardError": 0.05692259580940997
+  },
+  "lastValue": {
+   "error": 2.5495097567963922,
+   "standardError": 0.03301935459359825
+  }
+ },
+ "series": 400000,
+ "shares": [
+  {
+   "name": "fixed_level",
+   "season": 1,
+   "first": 0.8986775,
+   "last": 1.0,
+   "total": 0.999995
+  },
+  {
+   "name": "trend",
+   "season": 1,
+   "first": 0.9001275,
+   "last": 0.5498974999999999,
+   "total": 0.6279825
+  },
+  {
+   "name": "correlated_steps",
+   "season": 1,
+   "first": 0.898715,
+   "last": 0.68626,
+   "total": 0.699905
+  },
+  {
+   "name": "moving_level",
+   "season": 12,
+   "first": 0.8814724999999999,
+   "last": 0.8627400000000001,
+   "total": 0.4233549999999999
+  }
+ ]
+}

@@ -103,6 +103,35 @@ public sealed class SummaryMeanTests
         Assert.Equal(768 * double.Epsilon, Variable(values, weights).Summary().Mean);
     }
 
+    // The large draws cancel exactly. Their deviations do not, because subtracting the mean from them changes nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LargeDrawsThatCancelLeaveTheMeanExact(bool weighted)
+    {
+        var mean = Variable([1e16, -1e16, 1, 1], weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary().Mean;
+        Assert.Equal(0.5, mean);
+    }
+
+    // The draws in the second case are normal, but a deviation times its weight is still less than the smallest double.
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public void TinyDeviationsDoNotMoveAnExactMean(int smallestNormals, bool weighted)
+    {
+        var origin = smallestNormals * Math.ScaleB(1, -1022);
+        var values = new double[1024];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = origin + (i % 4 == 3 ? 1024 * double.Epsilon : 0);
+        }
+
+        var weights = weighted ? Enumerable.Repeat(1.0 / 1024, 1024).ToArray() : null;
+        Assert.Equal(origin + (256 * double.Epsilon), Variable(values, weights).Summary().Mean);
+    }
+
     // The draws are whole numbers times a power of two, and the weights are whole numbers over a power of two. The exact
     // mean is therefore a fraction of whole numbers. The scales reach from the smallest double to the largest.
     [Theory]
@@ -196,6 +225,6 @@ public sealed class SummaryMeanTests
             }
         }
 
-        return variable.WithEstimation(weights, particleRows: false);
+        return variable.WithEstimation(weights, RowOrder.Steps);
     }
 }

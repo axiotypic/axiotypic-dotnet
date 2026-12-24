@@ -39,15 +39,26 @@ public class CholeskyBenchmarks
             }
         }
 
-        foreach (var value in Create().Solve(sums))
+        Check(Create(), sums);
+        var (factor, permutation) = CreatePivoted();
+        Check(factor, Array.ConvertAll(permutation, i => sums[i]));
+
+        static void Check(CholeskyFactorization factor, double[] sums)
         {
-            if (!(Math.Abs(value - 1) <= 1e-8))
+            foreach (var value in factor.Solve(sums))
             {
-                throw new InvalidOperationException("The factor does not solve the reference system.");
+                if (!(Math.Abs(value - 1) <= 1e-8))
+                {
+                    throw new InvalidOperationException("The factor does not solve the reference system.");
+                }
             }
         }
     }
 
     [Benchmark]
     public CholeskyFactorization Create() => CholeskyFactorization.Create(Matrix);
+
+    [Benchmark]
+    public (CholeskyFactorization Factor, int[] Permutation) CreatePivoted()
+        => CholeskyFactorization.CreatePivoted(Matrix, 1e-12);
 }

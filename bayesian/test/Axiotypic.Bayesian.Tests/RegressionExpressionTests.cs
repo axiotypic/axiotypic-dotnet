@@ -41,7 +41,7 @@ public sealed class RegressionExpressionTests
         var spec = Example();
         var model = new Model();
         var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
-        var sigma = model.HalfNormal("sigma", 1);
+        var sigma = model.Parameter("sigma", new HalfNormal(1));
         model.Observe("y", spec, beta, sigma, additionalPredictor: Expr.Constant([1, -1, 0]));
         var gradient = new double[3];
         var actual = model.Compile().Evaluate([1, 2, 0], gradient);

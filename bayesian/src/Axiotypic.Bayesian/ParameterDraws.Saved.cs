@@ -8,7 +8,8 @@ namespace Axiotypic.Bayesian;
 public abstract partial class ParameterDraws
 {
     private protected ParameterDraws(SavedDraws saved)
-        : base(saved.Variables, saved.Importance, particleRows: saved.Lineage is not null)
+        : base(saved.Variables, saved.Importance, saved.Lineage is not null ? RowOrder.SelectedAcrossChains
+            : saved.Import is { MoveCount: > 0 } ? RowOrder.SelectedWithinChains : RowOrder.Steps)
     {
         Seed = saved.Seed;
         Parameters = Array.AsReadOnly(saved.Parameters);
@@ -16,6 +17,7 @@ public abstract partial class ParameterDraws
         Lineage = saved.Lineage;
         RowIds = saved.RowIds;
         Sampler = saved.Sampler;
+        Import = saved.Import;
         IsReloaded = true;
         KnownParameterCount = saved.Importance is null && saved.Lineage is null ? Parameters.Count : 0;
     }
@@ -25,10 +27,11 @@ public abstract partial class ParameterDraws
     /// This is <see cref="SavedTrainingData.Derived"/> if the draws include a latent curve or a log likelihood, which has
     /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. It does not count a calculation of your own
     /// with a value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
-    /// anonymous. Group keys can be names, and a group effect describes one group.
+    /// anonymous. Group keys can be names, and a group effect describes one group. An imported variable always counts as
+    /// <see cref="SavedTrainingData.Derived"/>, because its file does not say what it is.
     /// </remarks>
     public SavedTrainingData TrainingData => this is Posterior { LogLikelihoods.Count: > 0 } ||
-        Variables.Any(variable => variable.Dimension is { HasTrainingRows: true })
+        Variables.Any(variable => variable.IsImported || variable.Dimension is { HasTrainingRows: true })
         ? SavedTrainingData.Derived : SavedTrainingData.None;
 
     /// <summary>Saves the draws, their labels, their weights and their diagnostics, and leaves the stream open.</summary>
@@ -64,7 +67,7 @@ public abstract partial class ParameterDraws
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
 internal sealed record SavedDraws(ulong Seed, PosteriorVariable[] Variables, ParameterBlock[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
-    int[]? RowIds = null);
+    int[]? RowIds = null, ImportedRun? Import = null);
 
 public sealed partial class Posterior
 {
