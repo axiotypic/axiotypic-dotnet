@@ -26,6 +26,9 @@ MAX_MANIFEST_BYTES = 16 << 20
 MAX_ARRAYS = 4096
 MAX_NESTING = 16
 
+# The largest finite float64 has 309 digits. Python has a limit too, but an environment variable can change it.
+MAX_DIGITS = 400
+
 HASH_BYTES = 32
 ELEMENT_BYTES = {
     "BOOL": 1, "U8": 1, "I8": 1, "U16": 2, "I16": 2, "F16": 2,
@@ -485,41 +488,70 @@ def _parse(data, part):
             raise SavedDrawsError("RepeatedField", f"The {part} repeats a field.")
         return result
 
-    def number(text):
+    def real(text):
         value = float(text)
         if not math.isfinite(value):
             raise SavedDrawsError("InvalidValue", f"The {part} has a number that is too large.")
         return value
 
+    def integer(text):
+        if len(text) > MAX_DIGITS:
+            raise SavedDrawsError("InvalidValue", f"The {part} has a number that is too large.")
+        return int(text)
+
     def constant(text):
         raise SavedDrawsError("InvalidJson", f"The {part} is not valid JSON.")
 
     try:
-        value = json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_float=number, parse_constant=constant)
-    except SavedDrawsError:
-        raise
+        text = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise SavedDrawsError("InvalidText", f"The {part} is not valid UTF-8.") from error
-    except (ValueError, RecursionError) as error:
-        # Besides bad syntax, this covers an integer with thousands of digits and very deep nesting.
-        raise SavedDrawsError("InvalidJson", f"The {part} is not valid JSON.") from error
-    if not isinstance(value, dict):
+    if not text.startswith("{"):
         raise SavedDrawsError("InvalidJson", f"The {part} is not a JSON object.")
+    # The parser calls itself for each level, and how deep it can go depends on the machine. So check the depth first.
+    too_deep = SavedDrawsError("LimitExceeded", f"The {part} has more than {MAX_NESTING} levels.")
+    if _is_nested_deeper(text, MAX_NESTING):
+        raise too_deep
+    try:
+        value = json.loads(text, object_pairs_hook=unique, parse_float=real, parse_int=integer, parse_constant=constant)
+    except SavedDrawsError:
+        raise
+    except ValueError as error:
+        raise SavedDrawsError("InvalidJson", f"The {part} is not valid JSON.") from error
+    except RecursionError as error:
+        # The caller can have used almost all of the stack.
+        raise too_deep from error
 
-    waiting = [(value, 1)]
+    waiting = [value]
     while waiting:
-        node, depth = waiting.pop()
+        node = waiting.pop()
         if isinstance(node, (dict, list)):
-            if depth > MAX_NESTING:
-                raise SavedDrawsError("LimitExceeded", f"The {part} has more than {MAX_NESTING} levels.")
-            waiting.extend((child, depth + 1) for child in node)
+            waiting.extend(node)
             if isinstance(node, dict):
-                waiting.extend((child, depth + 1) for child in node.values())
+                waiting.extend(node.values())
         elif node is None:
             raise SavedDrawsError("MissingField", f"The {part} has a null value.")
         elif isinstance(node, str) and not _is_unicode(node):
             raise SavedDrawsError("InvalidText", f"The {part} has half of a Unicode character.")
     return value
+
+
+def _is_nested_deeper(text, levels):
+    """Finds whether JSON text has more levels of objects and arrays, without calling itself.
+
+    If the brackets do not match, the count can be too low. The parser then stops at the bracket that is wrong.
+    """
+    depth = 0
+    # The first choice takes a whole string, so that its brackets do not count. It also takes one with no end, because
+    # another try from each quote inside it would take quadratic time.
+    for token in re.finditer(r'"(?:[^"\\]++|\\.)*+"?|[\[{]|[\]}]', text, re.DOTALL):
+        if token[0] in ("[", "{"):
+            depth += 1
+            if depth > levels:
+                return True
+        elif token[0] in ("]", "}"):
+            depth -= 1
+    return False
 
 
 def _is_unicode(text):

@@ -135,5 +135,7 @@ dotnet run --file tests/WriteTestFiles.cs
 
 With nothing changed, it writes the same bytes on the same platform. Another processor can give other draws.
 
+uv uses the Python version in `.python-version`, here and in CI. Any release of Python 3.14 should also work.
+
 To move to newer packages, edit `pyproject.toml`, run `uv lock` and run the tests. If ArviZ has changed a method, a test
 fails, and the tables above need a correction.

@@ -349,9 +349,7 @@ def test_a_file_that_is_too_short_is_refused(path, body):
         (b'"moveCount": 0', b'"moveCount": null', "MissingField"),
         (b'"moveCount": 0', b'"moveCount": NaN', "InvalidJson"),
         (b'"moveCount": 0', b'"moveCount": 1e999', "InvalidValue"),
-        (b'"moveCount": 0', b'"moveCount": ' + b"9" * 5000, "InvalidJson"),
-        (b'"moveCount": 0', b'"moveCount": ' + b"[" * 100_000 + b"]" * 100_000, "InvalidJson"),
-        (b'"moveCount": 0', b'"moveCount": ' + b"[" * 20 + b"]" * 20, "LimitExceeded"),
+        (b'"moveCount": 0', b'"moveCount": ' + b"9" * 5000, "InvalidValue"),
         (b'"moveCount": 0', b'"moveCount": 0 /* comment */', "InvalidJson"),
         (b'"Leeds"', b'"\\ud800"', "InvalidText"),
         (b'"Leeds"', b'"\xff"', "InvalidText"),
@@ -368,6 +366,54 @@ def test_a_hostile_manifest_is_refused(path, old, new, word):
     manifest = json.dumps(file.manifest).encode()
     assert old in manifest
     assert_refused(file.write(path, manifest=manifest.replace(old, new, 1)), word)
+
+
+def nested(levels, inside=b""):
+    """Returns an object with this many levels, counting the object itself."""
+    lists = levels - 1
+    return b'{"a": ' + b"[" * lists + inside + b"]" * lists + b"}"
+
+
+# The .NET reader gives the same words for depth and syntax. What json.loads does with deep text depends on the machine.
+# MissingField means that the text passed both checks.
+@pytest.mark.parametrize(
+    ("manifest", "word"),
+    [
+        (nested(16), "MissingField"),
+        (nested(17), "LimitExceeded"),
+        (nested(20), "LimitExceeded"),
+        (nested(100_000), "LimitExceeded"),
+        (b'{"a": ' * 100_000 + b"0" + b"}" * 100_000, "LimitExceeded"),
+        # A bracket in a string is not a level, also after an escaped quote or before an escaped backslash.
+        (nested(16, b'"[[{{"'), "MissingField"),
+        (nested(16, b'"\\"[{"'), "MissingField"),
+        (nested(16, b'"[\\\\"'), "MissingField"),
+        (nested(16, b'"\\\\", []'), "LimitExceeded"),
+        (nested(16, b'"\\"", []'), "LimitExceeded"),
+        (nested(2, b'"' + b"[" * 100_000 + b'"'), "MissingField"),
+        # Text that is not valid JSON.
+        (b"[" * 100_000 + b"]" * 100_000, "InvalidJson"),
+        (b"{}" + b"]" * 100_000 + b"[" * 100_000, "InvalidJson"),
+        (b'{"a": "' + b'\\"' * 1_000_000, "InvalidJson"),
+        (b'{"a": "\\', "InvalidJson"),
+        (b"\xef\xbb\xbf{}", "InvalidJson"),
+    ],
+    ids=lambda value: value[:24].decode("latin-1") if isinstance(value, bytes) else value,
+)
+def test_the_depth_is_checked_before_the_text_is_parsed(path, manifest, word):
+    assert_refused(SavedFile("prior").write(path, manifest=manifest), word)
+
+
+def test_a_deep_header_is_refused(path):
+    assert_refused(SavedFile("prior").write(path, change_header=lambda header: nested(100_000)), "LimitExceeded")
+
+
+def test_a_parser_that_runs_out_of_stack_gives_the_same_error(monkeypatch):
+    def fail(*arguments, **options):
+        raise RecursionError
+
+    monkeypatch.setattr(saved_draws.json, "loads", fail)
+    assert_refused(FILES / "prior.axiotypic", "LimitExceeded")
 
 
 def set_field(*keys, value):
