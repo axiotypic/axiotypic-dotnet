@@ -370,6 +370,7 @@
     },
     "sampler": {
       "lp": "6ba903801d7adc0e7317ee6d6f10c4b4189ef1926543144fbdd7f2a54ca7f7c5",
+      "energy": "4f4ebd0c38fb95df80802c54a97a4087c1e69188b786743ee374c96633a389f8",
       "acceptance_rate": "1d3f87dede1b61a7cdf1a1ca54cdb6b9297c838bd9afa095d60feba9a7a2f08b",
       "tree_depth": [
         4,
@@ -2777,7 +2778,13 @@
         false,
         false
       ]
-    }
+    },
+    "ebfmi": [
+      0.8641432799242511,
+      0.9481067393485296,
+      0.8976656542781767,
+      1.017346584618521
+    ]
   },
   "dimensions": {
     "chains": 3,
@@ -3135,6 +3142,7 @@
     },
     "sampler": {
       "lp": "bc458858b1aa410e2723c89995cd0135ee21aa336ae4b792fd4af5263bea361c",
+      "energy": "c85efce8a0138ae404757363f6e694040995c8e655d8f767fc8dcd7b9ede4c1e",
       "acceptance_rate": "63ebdbfd439c31f5e4191971995dc8bd1b893b13baa01dabff991af292c85e97",
       "tree_depth": [
         3,
@@ -3745,7 +3753,12 @@
         false,
         false
       ]
-    }
+    },
+    "ebfmi": [
+      0.838656009435769,
+      1.5835626578971098,
+      1.1055027480962138
+    ]
   },
   "divergent": {
     "chains": 1,
@@ -3773,6 +3786,7 @@
     },
     "sampler": {
       "lp": "9d8930c92bee9cb03849d27ff9317a663475e09bbe9f215012e20b6567977efc",
+      "energy": "6de737dcb573aa86ed0ef67cf190eb14af8a4ed04ea9bf311424d3e7a179d2a1",
       "acceptance_rate": "7b6436b0c98f62380866d9432c2af0ee08ce16a171bda6951aecd95ee1307d61",
       "tree_depth": [
         0,
@@ -3900,7 +3914,10 @@
         true,
         true
       ]
-    }
+    },
+    "ebfmi": [
+      2.100220047244622
+    ]
   },
   "scored": {
     "chains": 2,
@@ -4015,6 +4032,7 @@
     },
     "sampler": {
       "lp": "96d9b3958f42381f7d3efc3392437dc4a5b6c598a0c958f7d31654db97db4b39",
+      "energy": "cd21737963ddb6e855d0b2df792c6410ddb2e53a79043f8ff6b7f4556f7b7dc6",
       "acceptance_rate": "f54412404be591f72d7fdf0fbe19210bc9b8055d49f1f98044cef3e4916d30a8",
       "tree_depth": [
         3,
@@ -4142,7 +4160,11 @@
         false,
         false
       ]
-    }
+    },
+    "ebfmi": [
+      1.2764560689568025,
+      1.9465749251105158
+    ]
   },
   "weighted": {
     "chains": 2,

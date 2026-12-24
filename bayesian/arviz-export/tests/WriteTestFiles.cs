@@ -166,12 +166,14 @@ static JsonObject Describe(ParameterDraws draws)
         result["sampler"] = new JsonObject
         {
             ["lp"] = Hash([.. records.Select(record => record.LogDensity)]),
+            ["energy"] = Hash([.. records.Select(record => record.Energy)]),
             ["acceptance_rate"] = Hash([.. records.Select(record => record.MeanAcceptance)]),
             ["tree_depth"] = new JsonArray([.. records.Select(record => JsonValue.Create(record.Depth))]),
             ["n_steps"] = new JsonArray([.. records.Select(record => JsonValue.Create(record.LeapfrogSteps))]),
             ["diverging"] = new JsonArray(
                 [.. records.Select(record => JsonValue.Create(record.Termination == NutsTermination.Divergence))]),
         };
+        result["ebfmi"] = new JsonArray([.. Enumerable.Range(0, posterior.Chains).Select(chain => Number(posterior.Ebfmi(chain)))]);
     }
 
     return result;

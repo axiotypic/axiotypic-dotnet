@@ -357,8 +357,10 @@ class _Posterior:
 
     def _sample_stats(self):
         sampler = self._content["sampler"]
-        records = {"logDensity", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination"}
-        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize", "energy"})
+        records = {
+            "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination",
+        }  # fmt: skip
+        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize"})
         if sampler["method"] != "nuts":
             raise SavedDrawsError("UnknownType", "The sampling method is unknown.")
         words = sampler["terminations"]
@@ -373,13 +375,12 @@ class _Posterior:
             raise SavedDrawsError("InvalidValue", "sampler.termination has a value with no meaning.")
         data = {
             "lp": self._finite(sampler["logDensity"], shape, "sampler.logDensity"),
+            "energy": self._finite(sampler["energy"], shape, "sampler.energy"),
             "acceptance_rate": self._finite(sampler["meanAcceptance"], shape, "sampler.meanAcceptance"),
             "tree_depth": self._array(sampler["depth"], "I32", shape, "sampler.depth"),
             "n_steps": self._array(sampler["leapfrogSteps"], "I32", shape, "sampler.leapfrogSteps"),
             "diverging": np.array([word == "divergence" for word in words])[codes],
         }
-        if "energy" in sampler:
-            data["energy"] = self._finite(sampler["energy"], shape, "sampler.energy")
         axes = tuple(self._sample)
         data = {name: (axes, values) for name, values in data.items()}
         return xr.Dataset(data, self._sample_coordinates(), self._attributes)

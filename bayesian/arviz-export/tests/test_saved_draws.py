@@ -179,7 +179,7 @@ def test_special_values_keep_their_bits(path, tmp_path):
 
 
 @pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
-@pytest.mark.parametrize("name", ["values.0", "sampler.logDensity", "sampler.meanAcceptance"])
+@pytest.mark.parametrize("name", ["values.0", "sampler.logDensity", "sampler.energy", "sampler.meanAcceptance"])
 def test_the_format_allows_only_finite_draws(path, name, value):
     file = SavedFile("scored")
     values = file.values(name)
@@ -230,16 +230,11 @@ def test_arviz_refuses_r_hat_for_resampled_draws(name):
     assert np.isfinite(az.ess(tree, sample_dims="sample")["beta"]).all()
 
 
-def test_energy_is_read_when_the_file_has_it(path):
-    file = SavedFile("scored")
-    energy = np.random.default_rng(1).normal(size=40)
-    file.arrays["sampler.energy"] = ["F64", [2, 20], energy.tobytes()]
-    file.content["sampler"]["energy"] = {"array": "sampler.energy"}
-    tree = read_draws(file.write(path))
-    assert tree["sample_stats/energy"].values.tobytes() == energy.tobytes()
-    chains = energy.reshape(2, 20)
-    expected = [np.sum(np.diff(chain) ** 2) / np.sum((chain - chain.mean()) ** 2) for chain in chains]
-    assert az.bfmi(tree)["energy"].values == pytest.approx(expected, rel=1e-12)
+@pytest.mark.parametrize("name", FITS)
+def test_arviz_and_dotnet_agree_on_the_energy_diagnostic(name):
+    # Both add the squared changes and divide by the squared distances from the mean. Set before the first comparison.
+    values = az.bfmi(read_draws(FILES / f"{name}.axiotypic"))["energy"].values
+    assert values == pytest.approx(EXPECTED[name]["ebfmi"], rel=1e-12)
 
 
 # Bad files
@@ -425,6 +420,11 @@ def set_field(*keys, value):
     return change
 
 
+def remove_energy(content):
+    # The script does not use moveCount, so the reference can go there. Each array must still have one.
+    content["moveCount"] = content["sampler"].pop("energy")
+
+
 @pytest.mark.parametrize(
     ("name", "change", "word"),
     [
@@ -456,6 +456,8 @@ def set_field(*keys, value):
         ("scored", set_field("sampler", "terminations", value=["turning", "turning"]), "RepeatedKey"),
         ("scored", set_field("sampler", "terminations", value=["os.system"]), "UnknownType"),
         ("scored", set_field("sampler", "method", value="hmc"), "UnknownType"),
+        # An early preview of the library saved no energies.
+        ("scored", remove_energy, "MissingField"),
         ("scored", set_field("sampler", "logDensity", value={"array": "values.0"}), "InvalidReference"),
     ],
 )

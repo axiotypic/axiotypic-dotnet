@@ -52,7 +52,7 @@ For weighted draws, call `Resample()` in .NET, save the result and open that fil
 | `tree_depth` | `depth` |
 | `n_steps` | `leapfrogSteps` |
 | `diverging` | `termination`, if it is `divergence` |
-| `energy` | `energy`, if the file has it. `az.bfmi` needs it. |
+| `energy` | `energy`. `az.bfmi` needs it, and gives the same values as `Ebfmi` in .NET. |
 
 Resampled draws have no `sample_stats`, because those records describe the original run.
 
@@ -116,6 +116,9 @@ The script treats the file as untrusted. It checks the size, then the checksum, 
 of each array, and the name and version of the format. Only then does it read the other fields. Nothing in a file can
 name a type or run code. An error starts with one of the words in
 [Rules for saved files](../../docs/saved-files.md#errors).
+
+A preview of the library that did not save energies wrote files that this script refuses with `MissingField`. The .NET
+reader refuses them too. The format can still change in this way until its first stable release.
 
 The script checks every part that it uses. It does not repeat all checks of the .NET reader. For example, it does not
 check the history of an update.
