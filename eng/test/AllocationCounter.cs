@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Testing;
 
-/// <summary>Starts a measurement for a test that asserts that code allocates nothing.</summary>
+/// <summary>Counts the bytes that the current thread allocates, for a test that asserts how many there are.</summary>
 internal static class AllocationCounter
 {
     /// <summary>
@@ -23,5 +23,39 @@ internal static class AllocationCounter
     {
         GC.Collect(0);
         return GC.GetAllocatedBytesForCurrentThread();
+    }
+
+    /// <summary>
+    /// Returns the bytes that <paramref name="call"/> allocates on this thread, as the median of nine counts. Use it
+    /// for code that rents arrays from the shared pool, where one count can be wrong.
+    /// </summary>
+    /// <remarks>
+    /// A parallel test can take an array that the code left in the pool, and the pool can drop one after a full
+    /// collection. The code then allocates another. A spare array in the pool can instead hide one that the code never
+    /// returns, so the smallest count is not safe either. After the thread allocates, a background collection can also
+    /// add the unused part of its block, which <see cref="Start"/> cannot prevent.
+    /// </remarks>
+    /// <param name="call">The code to measure. Its result is kept so that the compiler cannot remove the work.</param>
+    public static long Allocated(Func<object> call) => Allocated(() => call, static prepared => prepared());
+
+    /// <summary>
+    /// Returns the bytes that <paramref name="call"/> allocates, as <see cref="Allocated(Func{object})"/> does, but
+    /// gives each count a new object. Use it for an object that keeps its first result.
+    /// </summary>
+    /// <param name="prepare">Makes the object for one count. What this allocates is not counted.</param>
+    /// <param name="call">The code to measure.</param>
+    public static long Allocated<T>(Func<T> prepare, Func<T, object> call)
+    {
+        var counts = new long[9];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            var prepared = prepare();
+            var before = Start();
+            GC.KeepAlive(call(prepared));
+            counts[i] = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Array.Sort(counts);
+        return counts[counts.Length / 2];
     }
 }

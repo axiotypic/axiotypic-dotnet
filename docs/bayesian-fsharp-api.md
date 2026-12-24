@@ -385,8 +385,8 @@ Apply filtering and resampling to every row input together.
 
 ### Prediction and persistence
 
-Persistence is planned. A saved model should include the ordered group keys, supported equality policy,
-schema and named posterior dimensions. Exclude the training row codes and the F# closure.
+[Saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) include the ordered group keys, how
+to compare them, the design schema and the named dimensions. They leave out the training row codes and the F# closure.
 Given new rows, the caller must supply the
 prediction calculation or reuse application code that constructs it. A saved design alone cannot
 reconstruct arbitrary F# computations.

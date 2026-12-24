@@ -909,8 +909,9 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
   appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates.
-  For prediction on the original graph, retain all its parameters. `OriginalFit` holds the NUTS
-  trajectories when available. Pointwise LOO and WAIC still require the original NUTS fit.
+  For prediction on the original graph, retain all its parameters. `OriginalFit` holds the original
+  NUTS fit when available, and `Sampler` its settings and transitions. Pointwise LOO and WAIC still require the
+  original NUTS fit.
 
 ### Add a new group
 
@@ -1003,7 +1004,7 @@ The final fitted row and new parameters determine all retained values and derive
 No original observations or gradients are needed. The fitted row can only come from the
 source. When those draws miss a population region, refit jointly with all the data.
 
-- `OriginalFit` retains the original sampler diagnostics. `UpdateDiagnostics` keeps the
+- `Sampler` retains the original sampler diagnostics. `UpdateDiagnostics` keeps the
   pre-resampling weight check, including any refit warning.
 - `ResamplingDiagnostics` reports how many distinct proposals survived. `MoveDiagnostics`
   reports the distinct final fitted rows, acceptance for each kernel, divergences and depth
@@ -1070,6 +1071,64 @@ CDF. With just one positive weight the standard deviation and Monte Carlo standa
 are NaN. The ESS of each mean also accounts for serial correlation. R-hat is unavailable (NaN).
 Predictions and simulations preserve the updated weights and row order. Array exports of the
 draws alone omit those weights, so export the matching weights for external calculations.
+
+## Save and reload draws
+
+Save any draws to a stream, and load them later in C# or F#. The type argument says which kind of draws to expect.
+
+```csharp
+using (var file = File.Create("schools.axiotypic"))
+{
+    fit.Save(file);
+}
+
+using var saved = File.OpenRead("schools.axiotypic");
+var loaded = ParameterDraws.Load<Posterior>(saved);
+```
+
+Use `UpdatedPosterior`, `ResampledPosterior` or `PriorDraws` for the other kinds, or `ParameterDraws` for any of them.
+With the same seed, a reloaded posterior gives the same summaries, updates and simulated outcomes as the original,
+bit for bit. This holds for the same version of the library on the same platform.
+
+**Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
+rows get the same columns and each school keeps its own effect:
+
+```csharp
+var design = loaded["beta"].Schema!.Transform(newRows);
+var slope = loaded["school.slope.effect"];
+var varying = slope.EffectSchema!.Transform(newRows);
+var schools = ((GroupIndex<string>)slope.Dimension!.Groups!).Map(["B", "C", "B"]);
+
+var next = loaded.BeginUpdate();
+var eta = Functions.Dot(design, next.FittedCoefficients("beta"))
+    + Functions.ByRow(schools, next.Fitted("school.intercept.effect"))
+    + Functions.ByRow(schools, next.Fitted("school.slope.effect")) * Functions.DesignColumn(varying, slope.EffectColumn!);
+next.Deterministic("eta", eta);
+var predictions = next.Predict(loaded);
+```
+
+`EffectSchema` is the design of the varying block, and `EffectColumn` is the column that the effect multiplies. They
+give new rows the training center and scale even if a predictor is only in the varying block.
+`Map` accepts the keys in any order. It throws for a missing key and for a key that the fit did not have.
+
+**What a file does not hold:**
+
+- **The model and its data.** A model cannot predict from reloaded draws yet, even if you declare it again.
+  `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
+- **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
+  transitions of the original run.
+- **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,
+  or repeat the update from reloaded draws.
+
+**Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
+anonymous, because group keys can be names. The library cannot check your own calculations. If one has a value for each
+training row, leave it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the
+model that you use for `SamplePrior`.
+
+`Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
+damaged or unknown file throws `FormatException` with a word for the reason. The
+[file layout](../../../docs/saved-files.md#the-fields-of-a-posterior) describes every field. It can still change before
+the first stable release.
 
 ## Compare predictive accuracy
 
@@ -1200,4 +1259,4 @@ dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explic
 To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
 [validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
 
-Persisted draws and NetMC import remain planned work.
+NetMC import remains planned work.

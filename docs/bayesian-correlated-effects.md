@@ -2,7 +2,7 @@
 
 **Available from source.** The [core graph and formula API](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
 work in C# and F#. The [F# computation expression](bayesian-fsharp-api.md) is available from source.
-Persistence remains a proposal.
+Draws can be [saved and reloaded](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws).
 
 Use the [hierarchical formula](hierarchical-formulas.md#one-line-per-school)
 to declare a pair of coefficients that vary together. Give `GaussianGroupPrior.Correlated` two
