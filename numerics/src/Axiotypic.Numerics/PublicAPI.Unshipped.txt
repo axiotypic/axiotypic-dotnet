@@ -1,1 +1,9 @@
 #nullable enable
+Axiotypic.Numerics.TriangularDistribution
+Axiotypic.Numerics.TriangularDistribution.High.get -> double
+Axiotypic.Numerics.TriangularDistribution.Low.get -> double
+Axiotypic.Numerics.TriangularDistribution.Mode.get -> double
+Axiotypic.Numerics.TriangularDistribution.TriangularDistribution(double low, double mode, double high) -> void
+override Axiotypic.Numerics.TriangularDistribution.Mean.get -> double
+override Axiotypic.Numerics.TriangularDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.TriangularDistribution.Variance.get -> double
