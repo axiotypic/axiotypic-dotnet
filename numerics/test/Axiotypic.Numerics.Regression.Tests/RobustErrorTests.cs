@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -199,6 +200,101 @@ public sealed class RobustErrorTests
         // Each of these two has an error, but their difference has none.
         var both = Contrast.Stack(Contrast.Linear(fit.Schema, [1, 0, 0]), Contrast.Linear(fit.Schema, [1, 1, 0]));
         Assert.Throws<ArgumentException>("hypothesis", () => errors.WaldTest(both.EqualTo()));
+    }
+
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e11)]
+    [InlineData(1e13)]
+    public void RowsWithAMuchLargerVarianceDoNotHideTheErrorOfAnotherCoefficient(double scale)
+    {
+        // Each coefficient is the mean of three rows of its own. The residuals of the first are -1, 0 and 1, and each
+        // leverage is 1/3, so the variance is 2/9 divided by the square of 2/3.
+        var design = new DesignMatrixBuilder()
+            .Continuous("first", [1d, 1, 1, 0, 0, 0]).Continuous("second", [0d, 0, 0, 1, 1, 1]).Build();
+        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design,
+            Response.Gaussian([1d, 2, 3, scale, 2 * scale, 3 * scale]), Link.Identity)).GetFitOrThrow();
+        var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
+
+        // Rounding of the large rows can reach the small ones, at about 1e-16 of the scale.
+        var tolerance = 1e-14 * scale + 1e-12;
+        Assert.Equal(Math.Sqrt(0.5), errors.GetCoefficientTest(0).StandardError, tolerance);
+        Assert.Equal(scale * Math.Sqrt(0.5), errors.GetCoefficientTest(1).StandardError, 1e-12 * scale);
+        Assert.Equal(2, errors.ToDataFrame().Rows.Count);
+        var both = Contrast.Stack(Contrast.ForTerm(fit.Schema.Term("first")), Contrast.ForTerm(fit.Schema.Term("second")));
+        Assert.Equal(8, errors.WaldTest(both.EqualTo()).Statistic, 16 * tolerance);
+
+        // The residuals of a group of its own still add up to zero.
+        var groups = fit.WithErrors(ErrorMethod.Groups(Series.Create([1, 1, 1, 2, 2, 3])));
+        Assert.Throws<InvalidOperationException>(() => groups.GetCoefficientTest(0));
+        Assert.True(groups.GetCoefficientTest(1).StandardError > 0.1 * scale);
+    }
+
+    [Theory]
+    [InlineData(1e-308)]
+    [InlineData(1)]
+    public void ATargetFarFromALargeEstimateKeepsItsPValue(double unit)
+    {
+        // The difference is 1.9e308, which is too large for a double. In smaller units, t is 1.9 / 0.98995 and the
+        // tail of a t distribution with one degree of freedom is 1/2 - atan(t) / pi.
+        var fit = FitGaussian([2e307 * unit, 1.6e308 * unit], builder => builder);
+        var statistic = 1.9 / (0.7 * Math.Sqrt(2));
+        var pValue = 1 - 2 * Math.Atan(statistic) / Math.PI;
+        var hypothesis = Contrast.ForColumn(fit.Schema.Columns[0]).EqualTo([-1e308 * unit]);
+        var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
+        var test = errors.TTest(hypothesis);
+        Assert.Equal(statistic, test.Statistic, 12);
+        Assert.Equal(pValue, test.PValue, 12);
+        Assert.Equal(statistic * statistic, errors.WaldTest(hypothesis).Statistic, 11);
+        Assert.Equal(pValue, errors.WaldTest(hypothesis).PValue, 12);
+
+        // The usual error is sqrt(2) times smaller than that of HC3, and has the same distribution.
+        var usual = 1 - 2 * Math.Atan(statistic * Math.Sqrt(2)) / Math.PI;
+        Assert.Equal(usual, fit.TTest(hypothesis).PValue, 12);
+        Assert.Equal(usual, fit.WaldTest(hypothesis).PValue, 12);
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(100)]
+    [InlineData(48)]
+    public void CountsWithAVanishingWeightKeepTheirScores(double offset)
+    {
+        // The scores are -1, 2 and -1, and only the last row has any information, 10 times 0.2 times 0.8.
+        var design = new DesignMatrixBuilder(3).Intercept().Build();
+        var binomial = GeneralizedLinearModel.FitBinomial(new RegressionSpec(design,
+            Response.Binomial([0, 2, 1], [1, 2, 10]), Link.Logit, Offset.Fixed([offset, -offset, 0]))).GetFitOrThrow();
+        var variance = binomial.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0)).Covariance[0, 0];
+        Assert.Equal(6 / (1.6 * 1.6), variance, 9);
+        var groups = binomial.WithErrors(ErrorMethod.Groups(Series.Create([1, 1, 2])));
+        Assert.Equal(2 * 2 / (1.6 * 1.6), groups.Covariance[0, 0], 9);
+
+        // A Poisson count of 2 where none is expected has the score 2, and the others -1 and -1 with a mean of 2 each.
+        var poisson = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design,
+            Response.Poisson([2, 1, 1]), Link.Log, Offset.Fixed([-offset, 0, 0]))).GetFitOrThrow();
+        variance = poisson.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0)).Covariance[0, 0];
+        Assert.Equal(6.0 / 16, variance, 9);
+    }
+
+    [Fact]
+    public void DeclaredGroupsWithoutRowsCostNothing()
+    {
+        var fit = FitGaussian([1, 3, 2, 5, 4, 7], builder => builder.Continuous("x", [0d, 1, 2, 3, 4, 5]));
+        var few = Measure(2);
+        var many = Measure(100_000);
+        Assert.Equal(few.Variance, many.Variance);
+        Assert.True(many.Bytes <= few.Bytes + 256, $"{many.Bytes} bytes for many levels, and {few.Bytes} for two.");
+
+        (double Variance, long Bytes) Measure(int levels)
+        {
+            int[] keys = [0, 0, 0, levels - 1, levels - 1, levels - 1];
+            var index = GroupIndex.Create(Series.Create(keys, name: "g"), [.. Enumerable.Range(0, levels)]);
+            var method = ErrorMethod.Groups(index);
+            _ = fit.WithErrors(method);
+            var start = AllocationCounter.Start();
+            var errors = fit.WithErrors(method);
+            return (errors.Covariance[1, 1], GC.GetAllocatedBytesForCurrentThread() - start);
+        }
     }
 
     [Fact]

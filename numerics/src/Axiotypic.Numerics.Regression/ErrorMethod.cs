@@ -55,7 +55,7 @@ public abstract class ErrorMethod
     public static ErrorMethod Groups(GroupIndex groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
-        return new GroupErrors(groups.Codes.ToArray(), groups.Count);
+        return new GroupErrors(groups.Codes);
     }
 
     /// <summary>Allows any dependence within the groups that a series of keys gives.</summary>
@@ -111,8 +111,7 @@ public abstract class ErrorMethod
             var parts = scores.GetProducts();
             for (var i = 0; i < scores.Rows; i++)
             {
-                var basis = scores.BasisRow(i);
-                var leverage = TensorPrimitives.Dot(basis, basis);
+                var leverage = scores.Leverage[i];
                 if (correction >= LeverageCorrection.HC2 && leverage > LargestLeverage)
                 {
                     throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
@@ -134,44 +133,67 @@ public abstract class ErrorMethod
         }
     }
 
-    private sealed class GroupErrors(int[] codes, int declared) : ErrorMethod("Groups")
+    private sealed class GroupErrors : ErrorMethod
     {
-        internal override int? RowCount => codes.Length;
+        private readonly int[] _groups;
+        private readonly int _count;
+
+        internal GroupErrors(ReadOnlySpan<int> codes) : base("Groups")
+        {
+            // Number the groups that have rows. The caller can declare far more than those.
+            var positions = new Dictionary<int, int>();
+            _groups = new int[codes.Length];
+            for (var i = 0; i < codes.Length; i++)
+            {
+                if (!positions.TryGetValue(codes[i], out var position))
+                {
+                    position = positions.Count;
+                    positions.Add(codes[i], position);
+                }
+
+                _groups[i] = position;
+            }
+
+            _count = positions.Count;
+        }
+
+        internal override int? RowCount => _groups.Length;
 
         internal override ErrorParts GetParts(FitScores scores)
         {
-            var count = codes.Distinct().Count();
-            if (count < 2)
+            if (_count < 2)
             {
                 throw new InvalidOperationException("Errors for groups need at least two groups with rows.");
             }
 
             var p = scores.Rank;
             var products = scores.GetProducts();
-            var parts = new double[checked(declared * p)];
-            for (var i = 0; i < codes.Length; i++)
+            var parts = new double[checked(_count * p)];
+            for (var i = 0; i < _groups.Length; i++)
             {
-                var part = parts.AsSpan(codes[i] * p, p);
+                var part = parts.AsSpan(_groups[i] * p, p);
                 TensorPrimitives.Add(part, products.AsSpan(i * p, p), part);
             }
 
-            var factor = (double)count / (count - 1);
+            var factor = (double)_count / (_count - 1);
             if (scores.IsGaussian)
             {
                 factor *= (scores.Rows - 1.0) / scores.DegreesOfFreedom;
             }
 
             TensorPrimitives.Multiply(parts, Math.Sqrt(factor), parts);
-            return new(parts, Math.Min(count - 1, scores.DegreesOfFreedom));
+            return new(parts, Math.Min(_count - 1, scores.DegreesOfFreedom));
         }
     }
 }
 
-/// <summary>The training rows of a fit in orthonormal coordinates, with their standardized residuals.</summary>
+/// <summary>The training rows of a fit in the coordinates of its covariance factor, with their scores.</summary>
 internal sealed class FitScores
 {
-    private readonly double[] _basis;
-    private readonly double[] _residuals;
+    private readonly double[] _rows;
+    private readonly double[] _scores;
+    private readonly double[] _sizes;
+    private readonly double[] _leverage;
 
     internal FitScores(RegressionFit fit)
     {
@@ -183,9 +205,11 @@ internal sealed class FitScores
             throw new InvalidOperationException("Standard errors from residuals need more rows than coefficients.");
         }
 
-        _basis = new double[checked(Rows * Rank)];
-        _residuals = new double[Rows];
-        fit.GetScores(_basis, _residuals);
+        _rows = new double[checked(Rows * Rank)];
+        _scores = new double[Rows];
+        _sizes = new double[Rows];
+        _leverage = new double[Rows];
+        fit.GetScores(_rows, _scores, _sizes, _leverage);
     }
 
     internal int Rows { get; }
@@ -193,34 +217,95 @@ internal sealed class FitScores
     internal int DegreesOfFreedom => Rows - Rank;
     internal bool IsGaussian { get; }
 
-    internal ReadOnlySpan<double> BasisRow(int row) => _basis.AsSpan(row * Rank, Rank);
+    internal ReadOnlySpan<double> Leverage => _leverage;
 
-    /// <summary>Gets the length of the sum of the products, which is zero for an exact solution.</summary>
-    /// <remarks>
-    /// The residuals of a fit are orthogonal to every column. So this measures what rounding leaves of any part of the
-    /// sum that must be zero, relative to the usual error. It grows with the size of the response in standard deviations.
-    /// </remarks>
-    internal double GetRoundingError()
+    /// <summary>Multiplies each row by its score.</summary>
+    internal double[] GetProducts() => Multiply(_scores);
+
+    /// <summary>Multiplies each row by the size of the numbers that its score is the difference of.</summary>
+    internal double[] GetSizes() => Multiply(_sizes);
+
+    private double[] Multiply(double[] factors)
     {
-        var sum = new double[Rank];
+        var products = new double[_rows.Length];
         for (var i = 0; i < Rows; i++)
         {
-            TensorPrimitives.MultiplyAdd(BasisRow(i), _residuals[i], sum, sum);
-        }
-
-        return Math.Sqrt(TensorPrimitives.Dot<double>(sum, sum));
-    }
-
-    /// <summary>Multiplies each row of the basis by its residual.</summary>
-    internal double[] GetProducts()
-    {
-        var products = new double[_basis.Length];
-        for (var i = 0; i < Rows; i++)
-        {
-            TensorPrimitives.Multiply(BasisRow(i), _residuals[i], products.AsSpan(i * Rank, Rank));
+            TensorPrimitives.Multiply(_rows.AsSpan(i * Rank, Rank), factors[i], products.AsSpan(i * Rank, Rank));
         }
 
         return products;
+    }
+}
+
+/// <summary>Finds how small an error can be before rounding is all that is left of it.</summary>
+/// <remarks>
+/// The limit depends on the rows that a linear function uses. Other rows can have a far larger variance, so the usual
+/// error, which pools them all, says nothing about it.
+/// </remarks>
+internal sealed class RoundingLimit
+{
+    private const double Epsilon = 2.220446049250313e-16;
+
+    private readonly int _rank;
+    private readonly double[] _products;
+    private readonly double[] _sizes;
+    private readonly double[] _sum;
+    private readonly double _factor;
+
+    internal RoundingLimit(FitScores scores)
+    {
+        _rank = scores.Rank;
+        var products = scores.GetProducts();
+        _sum = new double[_rank];
+        for (var i = 0; i < scores.Rows; i++)
+        {
+            TensorPrimitives.Add(_sum, products.AsSpan(i * _rank, _rank), _sum);
+        }
+
+        _products = Triangle(products, _rank);
+        _sizes = Triangle(scores.GetSizes(), _rank);
+
+        // A method can multiply rounding by about the square root of n / (n - p). Ten leaves some room.
+        _factor = 10 * Math.Sqrt((double)scores.Rows / scores.DegreesOfFreedom);
+    }
+
+    /// <summary>Gets the largest error that rounding could leave of an error of zero.</summary>
+    /// <param name="factor">The factor that the fit writes for the linear function.</param>
+    internal double Get(ReadOnlySpan<double> factor)
+    {
+        // The scores of a fit add up to zero in every coordinate, so what is left of the sum is rounding, or the
+        // distance to the maximum of a count model.
+        var sum = 0.0;
+        for (var j = 0; j < _rank; j++)
+        {
+            sum += Math.Abs(factor[j] * _sum[j]);
+        }
+
+        // Scores that cancel leave a part of their own size, and each score has the rounding error of its two terms.
+        // The last limit is for the triangles, which mix the coordinates.
+        var cancelled = 1e-10 * Length(_products, factor);
+        var rounded = 16 * Epsilon * Length(_sizes, factor);
+        var mixed = 64 * Epsilon * RobustInference.Length(factor);
+        return Math.Max(Math.Max(_factor * sum, cancelled), Math.Max(rounded, mixed));
+    }
+
+    /// <summary>Replaces a matrix by a triangle that gives every product with a vector the same length.</summary>
+    internal static double[] Triangle(double[] matrix, int columns)
+    {
+        var rows = matrix.Length / columns;
+        return rows <= columns
+            ? matrix : QrFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [rows, columns])).GetR();
+    }
+
+    private static double Length(double[] matrix, ReadOnlySpan<double> vector)
+    {
+        var length = 0.0;
+        for (var k = 0; k < matrix.Length; k += vector.Length)
+        {
+            length = double.Hypot(length, TensorPrimitives.Dot(matrix.AsSpan(k, vector.Length), vector));
+        }
+
+        return length;
     }
 }
 
