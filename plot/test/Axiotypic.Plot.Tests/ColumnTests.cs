@@ -185,7 +185,13 @@ public class ColumnTests
             $"{method.Name}({method.GetParameters().Single().ParameterType.Name})");
 
         Assert.Equal(
-            ["Copy(ReadOnlySpan`1)", "Copy(T[])", "FromSeries(IReadOnlySeries`1)", "Share(ImmutableArray`1)"],
+            [
+                "Copy(ReadOnlySpan`1)",
+                "Copy(T[])",
+                "FromSeries(IReadOnlySeries`1)",
+                "FromTensor(ReadOnlyTensorSpan`1&)",
+                "Share(ImmutableArray`1)",
+            ],
             factories.Order(StringComparer.Ordinal));
     }
 }

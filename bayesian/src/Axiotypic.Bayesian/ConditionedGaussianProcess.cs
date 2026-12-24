@@ -322,14 +322,21 @@ public sealed class GaussianProcessPrediction
                 result[i] += column[i] * innovation;
             }
 
+            // The matrix stays symmetric, so each row takes its own multiple of the column. A finished point has zeros
+            // in its row and its column, and they stay zero.
             active[pivot] = true;
             for (var i = 0; i < n; i++)
             {
-                for (var j = 0; j <= i; j++)
+                var row = residual.AsSpan(i * n, n);
+                if (active[i])
                 {
-                    var value = active[i] || active[j] ? 0 : residual[i * n + j] - column[i] * column[j];
-                    residual[i * n + j] = residual[j * n + i] = value;
+                    row.Clear();
+                    continue;
                 }
+
+                var factor = -column[i];
+                VectorKernels.AccumulateProduct(row, column, new ReadOnlySpan<double>(in factor));
+                row[pivot] = 0;
             }
         }
 

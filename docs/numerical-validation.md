@@ -159,8 +159,14 @@ exposures. They differ so that a density that reads the wrong row is wrong.
   ranks show no effect.
 
 If a check fails, repeat it with the same seed and look for the cause. Do not change the seed, the size or the
-threshold to make it pass. To run the weekly checks, see the
-[Bayesian README](../bayesian/src/Axiotypic.Bayesian/README.md#run-the-checks).
+threshold to make it pass. To run the weekly checks yourself, which takes several minutes, use:
+
+```sh
+dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explicit only --output Detailed \
+  --show-stdout All
+```
+
+To repeat a weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report.
 
 ### 2. Published posteriors
 
@@ -211,8 +217,8 @@ time. The [full checks](../.github/workflows/full.yml) run them that way each ni
 
 The harder sets share up to 14 leading digits, so rounding the data to `double` limits the digits any program can
 recover. Report the number of correct digits and set the threshold for each dataset from that limit.
-Start the chains for the MCMC datasets at the sample mean,
-[not at the default of zero](#the-mean-loses-digits-at-large-offsets).
+Start the chains for the MCMC datasets at the sample mean. The
+[default, within 2 of zero](#the-mean-loses-digits-at-large-offsets), is too far away.
 Confirm the certified quantities on each dataset's own page. We checked one page in each of the last two
 groups.
 
@@ -244,8 +250,11 @@ A constant that someone copied from R or ArviZ into a C# file is hard to check. 
 shows how to check values from R.
 
 - Write JSON from committed scripts and record package versions in it.
-- Lock R packages with [renv](https://rstudio.github.io/renv/). Add ArviZ to a uv project.
+- Lock R packages with [renv](https://rstudio.github.io/renv/).
 - Keep the .NET build and tests free of R and Python.
+
+The ArviZ values follow this pattern. The Bayesian guide says how to
+[check them](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#pareto-smoothing).
 
 Do this before part 5, which adds the most R output.
 

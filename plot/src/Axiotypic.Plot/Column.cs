@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
@@ -59,16 +61,54 @@ public static class Column
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(values);
-        var categories = values.IsCategorical ? CopyCategories(values) : null;
+        return CopySeries(values, values.Name, nameof(values));
+    }
+
+    /// <summary>Copies the values of a tensor with one dimension, in order. The tensor can skip or repeat storage.</summary>
+    /// <remarks>To draw a row or a column of a matrix, slice the matrix and call <c>Squeeze</c> on the result.</remarks>
+    /// <typeparam name="T">The type of the values.</typeparam>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="values"/> has another number of dimensions, or more values than an array can hold.
+    /// </exception>
+    public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
+        where T : notnull
+    {
+        // ReadOnlyTensorSpan<T>.Empty has no dimension and no values.
+        if (values.Rank != 1 && !(values.Rank == 0 && values.IsEmpty))
+        {
+            throw new ArgumentException($"The tensor has {values.Rank} dimensions. A column needs one.", nameof(values));
+        }
+
+        // A tensor that repeats its storage can be longer than any array.
+        if (values.FlattenedLength > Array.MaxLength)
+        {
+            throw new ArgumentException(
+                $"The tensor has {values.FlattenedLength} values. A column can hold {Array.MaxLength}.", nameof(values));
+        }
+
+        var copy = new T[values.FlattenedLength];
+        values.FlattenTo(copy);
+        return new(ImmutableCollectionsMarshal.AsImmutableArray(copy));
+    }
+
+    /// <summary>Copies a series under a name of its own, for a method whose caller gives the series.</summary>
+    /// <param name="values">The series.</param>
+    /// <param name="name">The name of the column. The series can have another name by now.</param>
+    /// <param name="parameter">The argument of that method to name in an exception.</param>
+    /// <exception cref="ArgumentException">A copy of the categories would lose some of them.</exception>
+    internal static Column<T> CopySeries<T>(IReadOnlySeries<T> values, string? name, string parameter)
+        where T : IEquatable<T>
+    {
+        var categories = values.IsCategorical ? CopyCategories(values, parameter) : null;
         return new(
             [.. values.AsReadOnlySpan()],
-            values.Name,
+            name,
             categories,
             categories is null ? null : IndexCategories(categories).IndexOf,
             values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
     }
 
-    private static ReadOnlyCategorySet<T> CopyCategories<T>(IReadOnlySeries<T> values)
+    private static ReadOnlyCategorySet<T> CopyCategories<T>(IReadOnlySeries<T> values, string parameter)
         where T : IEquatable<T>
     {
         var source = (IReadOnlyCategorySet<T>)values.Categories;
@@ -86,7 +126,7 @@ public static class Column
             ? copy
             : throw new ArgumentException(
                 "The categories use a comparer that the copy cannot see. Pass it to ReadOnlyCategorySet.Create with the set.",
-                nameof(values));
+                parameter);
     }
 
     /// <summary>Gives each category that is not missing its position, by the set's own rule for equal categories.</summary>

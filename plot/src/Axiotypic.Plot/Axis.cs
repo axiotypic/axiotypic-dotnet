@@ -38,6 +38,10 @@ public sealed class Axis
     }
 
     /// <summary>Returns an axis with this title and the same limits.</summary>
+    /// <remarks>
+    /// An axis with no title takes the name of its columns, if all those with a name have the same one. Give it an empty title
+    /// to show none.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Axis WithTitle(string title)
     {

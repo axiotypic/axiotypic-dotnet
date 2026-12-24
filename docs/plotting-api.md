@@ -227,7 +227,8 @@ plain array or `Memory<T>`.
 
 ### Two columns from a frame
 
-Assume a frame with two numeric columns, `dose` and `response`. The axis titles come from the column names.
+Assume a frame with two numeric columns, `dose` and `response`. The axis titles come from the column names. If the
+columns on one axis have different names, that axis gets no title until the caller gives it one.
 
 ```csharp
 var source = Source.FromFrame(frame);
@@ -342,8 +343,8 @@ a series. Preserve row order within a group. A stable sort by time is an explici
 
 ## Units and measurement scales
 
-Support F# units at the point where values and limits meet. A possible signature for a measured
-builder keeps both units through composition, then hands a finished panel to the common API.
+Support F# units at the point where values and limits meet. `MeasuredPlot` keeps both units through
+composition, then hands a finished panel to the common API.
 
 ```fsharp
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
@@ -357,7 +358,7 @@ let panel =
     |> MeasuredPlot.toPanel
 ```
 
-`MeasuredPanel<'x,'y>` would carry two measure parameters. It holds the limits and titles until `toPanel` builds
+`MeasuredPanel<'X,'Y>` carries two measure parameters. It holds the limits and titles until `toPanel` builds
 the axes, so either can come first. Passing seconds as a distance limit must
 fail compilation. Provide a decimal path too. Include negative compilation tests in API review.
 [F# measures are erased](https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/units-of-measure).

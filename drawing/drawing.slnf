@@ -2,7 +2,10 @@
   "solution": {
     "path": "../Axiotypic.slnx",
     "projects": [
+      "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
+      "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
       "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
+      "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",
       "drawing/test/Axiotypic.Drawing.Tests/Axiotypic.Drawing.Tests.csproj",
       "drawing/test/Axiotypic.Drawing.FSharp.Tests/Axiotypic.Drawing.FSharp.Tests.fsproj"
     ]

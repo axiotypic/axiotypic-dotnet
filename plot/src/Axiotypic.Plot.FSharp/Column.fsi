@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Collections.Immutable
+open System.Numerics.Tensors
 open Axiotypic.Plot
 
 /// Makes columns, which are a figure's own copy of the caller's data.
@@ -14,3 +15,7 @@ module Column =
 
     /// Keeps the storage of an immutable array, with no copy.
     val ofImmutableArray: values: ImmutableArray<'T> -> Column<'T> when 'T: not null
+
+    /// Copies the values of a tensor with one dimension, in order. The tensor can skip or repeat storage. Raises
+    /// ArgumentException for another number of dimensions.
+    val ofTensor: values: inref<ReadOnlyTensorSpan<'T>> -> Column<'T> when 'T: not null

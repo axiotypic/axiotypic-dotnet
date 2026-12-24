@@ -1,8 +1,8 @@
 # Axiotypic.Drawing
 
 This library records a 2D picture once and writes it as SVG, with no native library.
-The project is in development and has packaging disabled. It cannot draw text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add it, in order.
+The project is in development and has packaging disabled. To draw text, add
+[Axiotypic.Drawing.Text](../Axiotypic.Drawing.Text/README.md).
 
 ## Describe a shape and where it goes
 
@@ -159,5 +159,4 @@ let save () =
 
 See the [drawing design](../../../docs/drawing.md) for the proposed API and its scope.
 
-Drawing references no other Axiotypic library. A later `Axiotypic.Drawing.Text` library will record text from
-[Typography](../../../typography/src/Axiotypic.Typography/README.md) in a picture.
+Drawing references no other Axiotypic library.

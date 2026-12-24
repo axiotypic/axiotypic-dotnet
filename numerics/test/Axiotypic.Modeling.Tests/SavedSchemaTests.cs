@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -352,6 +353,85 @@ public sealed class SavedSchemaTests
     }
 
     [Fact]
+    public void TheWidthOfAllDesignsIsCheckedBeforeTheBlocks()
+    {
+        // The first design has one column, and a second one with two more would make three. The block has an error too, but
+        // the reader must stop before it.
+        var file = Wrap(VersionOneVarying
+            .Replace("\"columns\":[\"z\"]}]", "\"columns\":[\"z\"]},{\"intercept\":true,\"inputs\":[" +
+                "{\"name\":\"w\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}]," +
+                "\"terms\":[[0]],\"columns\":[\"Intercept\",\"w\"]}]", StringComparison.Ordinal)
+            .Replace("diagonal", "unknown", StringComparison.Ordinal));
+        AssertWord("LimitExceeded", () => Read(2));
+        AssertWord("UnknownType", () => Read(3));
+
+        ModelSchema Read(int columns) => SchemaFormat.Load(new MemoryStream(file), new() { MaxColumns = columns });
+    }
+
+    [Fact]
+    public void InteractionsThatShareALongNameDoNotCopyIt()
+    {
+        // The name of an interaction joins two others. Here one copy for each would take 1.6 GB.
+        const int Length = 400_000;
+        const int Interactions = 2_000;
+        var name = new string('n', Length);
+        var bytes = Wrap(ManyInteractions(name, Interactions));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var schema = LoadBytes(bytes);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100L * bytes.Length);
+        Assert.Equal(Interactions, schema.Terms.Count(term => term.Kind == TermKind.Interaction));
+        Assert.Equal(name + ":b7", schema.Interaction(name, "b7").Name);
+    }
+
+    // Reading a long name again for each use takes at least 20 seconds. Reading it once takes less than one.
+    [Theory]
+    [InlineData("blocks")]
+    [InlineData("terms")]
+    [InlineData("groups")]
+    public void TheTimeToReadALongNameDoesNotDependOnItsUses(string example)
+    {
+        const int Uses = 10_000;
+        var name = new string('n', 8_000_000);
+        var continuous = Enumerable.Range(0, Uses).Select(i => Continuous("b" + i));
+        var content = example switch
+        {
+            // Many blocks of one group. Only one can have the intercept, so the reader must also find the second.
+            "blocks" => Design(true, "", "", 1) + Varying(Group(name), Enumerable.Repeat(0, Uses)),
+            "terms" => Design(true, string.Join(",", continuous), string.Join(",", Enumerable.Range(0, Uses).Select(i => $"[{i}]")), Uses + 1)
+                + Varying(Group(name), [0]),
+            _ => Design(false, Continuous(name), "[0]", 1)
+                + Varying(string.Join(",", Enumerable.Range(0, Uses).Select(i => Group("g" + i))), Enumerable.Range(0, Uses)),
+        };
+        var bytes = Wrap($$"""{"format":"axiotypic.design-schema","version":1,{{content}}}""");
+        var watch = Stopwatch.StartNew();
+        if (example == "blocks")
+        {
+            AssertWord("InvalidValue", () => LoadModel(bytes));
+        }
+        else
+        {
+            Assert.Equal(example == "terms" ? 1 : Uses, LoadModel(bytes).Varying.Count);
+        }
+
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+
+        static string Group(string name) => $$"""{"name":"{{name}}","type":"bool","comparer":"default","keys":[true]}""";
+        static string Varying(string groups, IEnumerable<int> blocks) =>
+            $$""","groups":[{{groups}}],"varying":[{{string.Join(",", blocks.Select(group => $$"""{"group":{{group}},"covariance":"diagonal"}"""))}}]""";
+    }
+
+    [Fact]
+    public void TheTimeToSaveALongNameDoesNotDependOnItsUses()
+    {
+        // Looking the name up again for each interaction takes at least 20 seconds.
+        var bytes = Wrap(ManyInteractions(new string('n', 8_000_000), 10_000));
+        var schema = LoadBytes(bytes);
+        var watch = Stopwatch.StartNew();
+        Assert.Equal(bytes, Save(schema));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void ColumnNamesDoNotDependOnTheCultureOfTheReader()
     {
         var culture = CultureInfo.CurrentCulture;
@@ -502,12 +582,12 @@ public sealed class SavedSchemaTests
         stream.Position = 0;
         var file = SavedFile.Read(stream, format, SavedFileLimits.Default);
         Assert.Equal(SavedTrainingData.Derived, file.TrainingData);
-        Assert.Equal(Save(model), Save(SchemaFormat.Read(file.Content.Required("schema"), SavedFileLimits.Default)));
+        Assert.Equal(Save(model), Save(SchemaFormat.Read(file.Content.Required("schema"), 100)));
 
         // An error inside the schema gives its place in the outer manifest.
         var bad = SavedField.Parse(Encoding.UTF8.GetBytes(
             $$"""{"schema":{{VersionOne.Replace("\"divisor\":2", "\"divisor\":0", StringComparison.Ordinal)}}}"""), 16, "$.content", "the manifest");
-        var error = Assert.Throws<FormatException>(() => SchemaFormat.Read(bad.Required("schema"), SavedFileLimits.Default));
+        var error = Assert.Throws<FormatException>(() => SchemaFormat.Read(bad.Required("schema"), 100));
         Assert.Contains("$.content.schema.inputs[0].divisor", error.Message, StringComparison.Ordinal);
     }
 
@@ -590,6 +670,24 @@ public sealed class SavedSchemaTests
         }
 
         static long[] Bits(ReadOnlySpan<double> values) => Array.ConvertAll(values.ToArray(), BitConverter.DoubleToInt64Bits);
+    }
+
+    // One input in an interaction with each of the others.
+    private static string ManyInteractions(string name, int count)
+    {
+        var others = Enumerable.Range(1, count).ToArray();
+        var design = Design(false, string.Join(",", others.Select(i => Continuous("b" + i)).Prepend(Continuous(name))),
+            string.Join(",", others.Select(i => $"[{i}],[0,{i}]").Prepend("[0]")), (2 * count) + 1);
+        return $$"""{"format":"axiotypic.design-schema","version":1,{{design}}}""";
+    }
+
+    private static string Continuous(string name) =>
+        $$"""{"name":"{{name}}","kind":"continuous","type":"int8","center":0,"divisor":1}""";
+
+    private static string Design(bool intercept, string inputs, string terms, int columns)
+    {
+        var names = string.Join(",", Enumerable.Repeat("\"c\"", columns));
+        return $"\"intercept\":{(intercept ? "true" : "false")},\"inputs\":[{inputs}],\"terms\":[{terms}],\"columns\":[{names}]";
     }
 
     private static void AssertWord(string word, Func<object> load) =>

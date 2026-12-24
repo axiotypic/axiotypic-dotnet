@@ -38,7 +38,16 @@ public sealed class ContrastEstimate
     private readonly double[] _errors;
     private readonly int? _df;
 
-    internal ContrastEstimate(Contrast contrast, RegressionFit fit)
+    internal ContrastEstimate(Contrast contrast, RegressionFit fit) : this(contrast, fit, contrast, new int[contrast.RowCount])
+    {
+    }
+
+    /// <summary>Reports a contrast that the fit evaluates in the columns of its own schema.</summary>
+    /// <param name="contrast">The contrast to report.</param>
+    /// <param name="fit">The fit.</param>
+    /// <param name="fitted">The contrast in the schema of the fit.</param>
+    /// <param name="exponents">The power of two that multiplies each fitted row to give the row to report.</param>
+    internal ContrastEstimate(Contrast contrast, RegressionFit fit, Contrast fitted, int[] exponents)
     {
         Contrast = contrast;
         _df = fit is GaussianFit ? fit.DegreesOfFreedom : null;
@@ -48,11 +57,17 @@ public sealed class ContrastEstimate
         var factors = new double[checked(contrast.RowCount * fit.Rank)];
         for (var i = 0; i < contrast.RowCount; i++)
         {
-            var weights = contrast.RowSpan(i);
+            var weights = fitted.RowSpan(i);
             var factor = factors.AsSpan(i * fit.Rank, fit.Rank);
-            _values[i] = fit.EstimateRow(weights, factor);
-            foreach (var component in factor)
+            _values[i] = Math.ScaleB(fit.EstimateRow(weights, factor), exponents[i]);
+            if (!double.IsFinite(_values[i]))
             {
+                throw new OverflowException("Contrast estimate overflowed.");
+            }
+
+            foreach (ref var component in factor)
+            {
+                component = Math.ScaleB(component, exponents[i]);
                 _errors[i] = double.Hypot(_errors[i], component);
             }
 

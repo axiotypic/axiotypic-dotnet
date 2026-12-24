@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Numerics;
@@ -283,6 +284,20 @@ public class DataFrameNameIndexTests
     // ─────────────────────────────────────────────────────────────────────
     // ReadOnlyDataFrame
     // ─────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void DataFrame_AddUnnamedColumn_SkipsManyTakenNumbers()
+    {
+        // A search of all the columns for each number takes at least 4 seconds.
+        const int Count = 40_000;
+        DataFrame frame = [.. Enumerable.Range(Count, Count).Select(i => Series.Create([1], $"{i}"))];
+        var watch = Stopwatch.StartNew();
+        frame.Add(Series.Create([2]));
+        frame.Insert(0, Series.Create([3]));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        Assert.Equal($"{2 * Count}", frame[^1].Name);
+        Assert.Equal("0", frame[0].Name);
+    }
 
     [Fact]
     public void ReadOnlyDataFrame_LookupByName_ReturnsCorrectColumn()

@@ -11,149 +11,61 @@ namespace Axiotypic.Notifications.Tests;
 
 public class NotificationTests
 {
-    [Fact]
-    public void Create_Error()
+    [Theory]
+    [InlineData(NotificationLevel.Trace)]
+    [InlineData(NotificationLevel.Debug)]
+    [InlineData(NotificationLevel.Information)]
+    [InlineData(NotificationLevel.Warning)]
+    [InlineData(NotificationLevel.Error)]
+    [InlineData(NotificationLevel.Critical)]
+    public void Factories_create_a_notification_of_their_level(NotificationLevel level)
     {
-        var notification = Notification.Error("CODE123456", "Message");
-        Assert.Equal("CODE123456", notification.Code);
-        Assert.Equal("Message", notification.Message);
-        Assert.Equal(NotificationLevel.Error, notification.Level);
+        const string text = "CODE123456";
+        var code = new DiagnosticCode(text);
+        Notification[] notifications = level switch
+        {
+            NotificationLevel.Trace => [Notification.Trace(text, "Message"), Notification.Trace(code, "Message")],
+            NotificationLevel.Debug => [Notification.Debug(text, "Message"), Notification.Debug(code, "Message")],
+            NotificationLevel.Information =>
+                [Notification.Information(text, "Message"), Notification.Information(code, "Message")],
+            NotificationLevel.Warning => [Notification.Warning(text, "Message"), Notification.Warning(code, "Message")],
+            NotificationLevel.Error => [Notification.Error(text, "Message"), Notification.Error(code, "Message")],
+            NotificationLevel.Critical => [Notification.Critical(text, "Message"), Notification.Critical(code, "Message")],
+            _ => throw new ArgumentOutOfRangeException(nameof(level)),
+        };
+
+        Assert.All(notifications, notification =>
+        {
+            Assert.Equal(code, notification.Code);
+            Assert.Equal(level, notification.Level);
+            Assert.Equal("Message", notification.Message);
+            Assert.Null(notification.Field);
+        });
     }
 
     [Fact]
-    public void Create_Information()
+    public void New_notifications_need_a_code_a_defined_level_and_a_message()
     {
-        var notification = Notification.Information("CODE123456", "Message");
-        Assert.Equal("CODE123456", notification.Code);
-        Assert.Equal("Message", notification.Message);
-        Assert.Equal(NotificationLevel.Information, notification.Level);
-    }
+        const NotificationLevel level = NotificationLevel.Error;
 
-    [Fact]
-    public void Create_Trace()
-    {
-        var notification = Notification.Trace("CODE123456", "Message");
-        Assert.Equal("CODE123456", notification.Code);
-        Assert.Equal("Message", notification.Message);
-        Assert.Equal(NotificationLevel.Trace, notification.Level);
-    }
-
-    [Fact]
-    public void Create_Debug()
-    {
-        var notification = Notification.Debug("CODE123456", "Message");
-        Assert.Equal("CODE123456", notification.Code);
-        Assert.Equal("Message", notification.Message);
-        Assert.Equal(NotificationLevel.Debug, notification.Level);
-    }
-
-    [Fact]
-    public void Create_Critical()
-    {
-        var notification = Notification.Critical("CODE123456", "Message");
-        Assert.Equal("CODE123456", notification.Code);
-        Assert.Equal("Message", notification.Message);
-        Assert.Equal(NotificationLevel.Critical, notification.Level);
-    }
-
-    [Fact]
-    public void Create_Warning()
-    {
-        var notification = Notification.Warning("CODE123456", "Message");
-        Assert.Equal("CODE123456", notification.Code);
-        Assert.Equal("Message", notification.Message);
-        Assert.Equal(NotificationLevel.Warning, notification.Level);
-    }
-
-    [Fact]
-    public void Create_InvalidLevel_ThrowsArgumentOutOfRange()
-    {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(
+        _ = Assert.Throws<ArgumentNullException>("code", () => new Notification((string)null!, level, "Message"));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Notification("not a code", level, "Message"));
+        _ = Assert.Throws<ArgumentException>("code", () => new Notification(DiagnosticCode.Empty, level, "Message"));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("level",
             () => new Notification("CODE123456", (NotificationLevel)999, "Message"));
+        _ = Assert.Throws<ArgumentNullException>("message", () => new Notification("CODE123456", level, null!));
+        _ = Assert.Throws<ArgumentException>("message", () => new Notification("CODE123456", level, ""));
     }
 
     [Fact]
-    public void Create_NullMessage_Throws()
+    public void The_constructor_for_JSON_reports_missing_and_invalid_values_as_invalid_JSON()
     {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => new Notification("CODE123456", NotificationLevel.Information, null!));
-    }
+        const NotificationLevel level = NotificationLevel.Error;
 
-    [Fact]
-    public void Create_EmptyMessage_Throws()
-    {
-        _ = Assert.Throws<ArgumentException>(
-            () => new Notification("CODE123456", NotificationLevel.Information, string.Empty));
-    }
-
-    [Fact]
-    public void Create_NullCodeString_Throws()
-    {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => new Notification((string)null!, NotificationLevel.Information, "Message"));
-    }
-
-    [Fact]
-    public void Create_DiagnosticCodeOverload_Trace()
-    {
-        var code = new DiagnosticCode("CODE123456");
-        var notification = Notification.Trace(code, "Message");
-        Assert.Equal(code, notification.Code);
-        Assert.Equal(NotificationLevel.Trace, notification.Level);
-    }
-
-    [Fact]
-    public void Create_DiagnosticCodeOverload_Debug()
-    {
-        var code = new DiagnosticCode("CODE123456");
-        var notification = Notification.Debug(code, "Message");
-        Assert.Equal(code, notification.Code);
-        Assert.Equal(NotificationLevel.Debug, notification.Level);
-    }
-
-    [Fact]
-    public void Create_DiagnosticCodeOverload_Information()
-    {
-        var code = new DiagnosticCode("CODE123456");
-        var notification = Notification.Information(code, "Message");
-        Assert.Equal(code, notification.Code);
-        Assert.Equal(NotificationLevel.Information, notification.Level);
-    }
-
-    [Fact]
-    public void Create_DiagnosticCodeOverload_Warning()
-    {
-        var code = new DiagnosticCode("CODE123456");
-        var notification = Notification.Warning(code, "Message");
-        Assert.Equal(code, notification.Code);
-        Assert.Equal(NotificationLevel.Warning, notification.Level);
-    }
-
-    [Fact]
-    public void Create_DiagnosticCodeOverload_Error()
-    {
-        var code = new DiagnosticCode("CODE123456");
-        var notification = Notification.Error(code, "Message");
-        Assert.Equal(code, notification.Code);
-        Assert.Equal(NotificationLevel.Error, notification.Level);
-    }
-
-    [Fact]
-    public void Create_DiagnosticCodeOverload_Critical()
-    {
-        var code = new DiagnosticCode("CODE123456");
-        var notification = Notification.Critical(code, "Message");
-        Assert.Equal(code, notification.Code);
-        Assert.Equal(NotificationLevel.Critical, notification.Level);
-    }
-
-    [Fact]
-    public void Value_Equality()
-    {
-        var n1 = Notification.Warning("CODE123456", "Message");
-        var n2 = n1 with { };
-        Assert.NotSame(n1, n2);
-        Assert.Equal(n1, n2);
+        _ = Assert.Throws<JsonException>(() => new Notification(level, "Message", DiagnosticCode.Empty));
+        _ = Assert.Throws<JsonException>(() => new Notification((NotificationLevel)999, "Message", "CODE123456"));
+        _ = Assert.Throws<JsonException>(() => new Notification(level, null!, "CODE123456"));
+        _ = Assert.Throws<JsonException>(() => new Notification(level, "", "CODE123456"));
     }
 
     [Fact]
@@ -170,54 +82,24 @@ public class NotificationTests
     }
 
     [Fact]
-    public void Value_Equality_DifferentMessage_NotEqual()
+    public void Equality_compares_every_property()
     {
-        var n1 = Notification.Warning("CODE123456", "Message A");
-        var n2 = Notification.Warning("CODE123456", "Message B");
-        Assert.NotEqual(n1, n2);
+        static Notification Create() => Notification.Warning("CODE123456", "Message") with { Field = "name" };
+        var notification = Create();
+
+        Assert.Equal(notification, Create());
+        Assert.NotEqual(notification, notification with { Code = "CODE654321" });
+        Assert.NotEqual(notification, notification with { Level = NotificationLevel.Error });
+        Assert.NotEqual(notification, notification with { Message = "Other" });
+        Assert.NotEqual(notification, notification with { Field = null });
     }
 
     [Fact]
-    public void Value_Equality_DifferentLevel_NotEqual()
+    public void ToString_gives_the_level_code_and_message()
     {
-        var n1 = Notification.Warning("CODE123456", "Message");
-        var n2 = Notification.Error("CODE123456", "Message");
-        Assert.NotEqual(n1, n2);
-    }
+        var notification = Notification.Warning("CODE123456", "Message") with { Field = "name" };
 
-    [Fact]
-    public void Value_Equality_DifferentCode_NotEqual()
-    {
-        var n1 = Notification.Warning("CODE123456", "Message");
-        var n2 = Notification.Warning("CODE654321", "Message");
-        Assert.NotEqual(n1, n2);
-    }
-
-    [Fact]
-    public void ToString_Output()
-    {
-        var n1 = Notification.Warning("CODE123456", "Message");
-        Assert.Equal("Warning (CODE123456): Message", n1.ToString());
-    }
-
-    [Theory]
-    [InlineData(NotificationLevel.Trace)]
-    [InlineData(NotificationLevel.Debug)]
-    [InlineData(NotificationLevel.Information)]
-    [InlineData(NotificationLevel.Warning)]
-    [InlineData(NotificationLevel.Error)]
-    [InlineData(NotificationLevel.Critical)]
-    public void Serialize_Deserialize_RoundTrips_ForAllLevels(NotificationLevel level)
-    {
-        var n1 = new Notification("CODE123456", level, "Message");
-        Assert.Equal(n1, JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(n1)));
-    }
-
-    [Fact]
-    public void Serialize_Deserialize()
-    {
-        var n1 = Notification.Warning("CODE123456", "Message");
-        Assert.Equal(n1, JsonSerializer.Deserialize<Notification>(JsonSerializer.Serialize(n1)));
+        Assert.Equal("Warning (CODE123456): Message", notification.ToString());
     }
 
     [Theory]
@@ -227,11 +109,19 @@ public class NotificationTests
     [InlineData(NotificationLevel.Warning, "warning")]
     [InlineData(NotificationLevel.Error, "error")]
     [InlineData(NotificationLevel.Critical, "critical")]
-    public void Writes_the_wire_names_of_the_code_and_level(NotificationLevel level, string name)
+    public void Writes_and_reads_the_wire_form(NotificationLevel level, string name)
     {
-        var json = JsonSerializer.Serialize(new Notification("CODE123456", level, "Message") { Field = "name" });
+        var notification = new Notification("CODE123456", level, "Message");
 
-        Assert.Equal($$"""{"code":"CODE123456","level":"{{name}}","message":"Message","field":"name"}""", json);
+        AssertWireForm(notification, $$"""{"code":"CODE123456","level":"{{name}}","message":"Message"}""");
+        AssertWireForm(notification with { Field = "name" },
+            $$"""{"code":"CODE123456","level":"{{name}}","message":"Message","field":"name"}""");
+
+        static void AssertWireForm(Notification notification, string json)
+        {
+            Assert.Equal(json, JsonSerializer.Serialize(notification));
+            Assert.Equal(notification, JsonSerializer.Deserialize<Notification>(json));
+        }
     }
 
     [Theory]
@@ -304,19 +194,80 @@ public class NotificationTests
     }
 
     [Fact]
+    public void Refuses_to_write_an_undefined_level()
+    {
+        const NotificationLevel level = (NotificationLevel)999;
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(level));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new Dictionary<NotificationLevel, int> { [level] = 1 }));
+    }
+
+    [Fact]
     public void Reads_a_fully_escaped_level_across_segments_as_a_name_or_value()
     {
         var escaped = EscapeEveryCharacter("Information");
-        var json = Encoding.UTF8.GetBytes($$"""{"{{escaped}}":"{{escaped}}"}""");
+        var json = $$"""{"{{escaped}}":"{{escaped}}"}""";
         // Split inside a Unicode escape at each end of the document.
-        var start = new Segment(json.AsMemory(0, 5));
-        var middle = start.Append(json.AsMemory(5, json.Length - 10));
-        var end = middle.Append(json.AsMemory(^5));
-        var reader = new Utf8JsonReader(new ReadOnlySequence<byte>(start, 0, end, end.Memory.Length));
+        var reader = CreateSplitReader(json, 5, json.Length - 5);
 
         var result = JsonSerializer.Deserialize<Dictionary<NotificationLevel, NotificationLevel>>(ref reader);
 
         Assert.Equal(NotificationLevel.Information, result![NotificationLevel.Information]);
+    }
+
+    // The reader gives even a number of one digit as a sequence if a segment ends after it.
+    [Fact]
+    public void Reads_a_level_number_at_the_end_of_a_segment()
+    {
+        var reader = CreateSplitReader("""{"a":4}""", 6);
+
+        var result = JsonSerializer.Deserialize<Dictionary<string, NotificationLevel>>(ref reader);
+
+        Assert.Equal(NotificationLevel.Error, result!["a"]);
+    }
+
+    [Fact]
+    public void Rejects_oversized_text_across_segments()
+    {
+        var json = $"\"{new string('A', 1024)}\"";
+
+        _ = Assert.Throws<JsonException>(() =>
+        {
+            var reader = CreateSplitReader(json, 512);
+            return JsonSerializer.Deserialize<DiagnosticCode>(ref reader);
+        });
+        _ = Assert.Throws<JsonException>(() =>
+        {
+            var reader = CreateSplitReader(json, 512);
+            return JsonSerializer.Deserialize<NotificationLevel>(ref reader);
+        });
+    }
+
+    [Fact]
+    public void Errors_leave_out_the_rejected_value()
+    {
+        const string json = "\"secret\"";
+
+        Assert.DoesNotContain("secret",
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DiagnosticCode>(json)).Message,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("secret",
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NotificationLevel>(json)).Message,
+            StringComparison.Ordinal);
+    }
+
+    // The input of the reader has a new segment at each position.
+    private static Utf8JsonReader CreateSplitReader(string json, params ReadOnlySpan<int> positions)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json).AsMemory();
+        var start = new Segment(bytes[..positions[0]]);
+        var end = start;
+        for (var i = 0; i < positions.Length; i++)
+        {
+            end = end.Append(bytes[positions[i]..(i + 1 < positions.Length ? positions[i + 1] : bytes.Length)]);
+        }
+
+        return new Utf8JsonReader(new ReadOnlySequence<byte>(start, 0, end, end.Memory.Length));
     }
 
     private sealed class Segment : ReadOnlySequenceSegment<byte>

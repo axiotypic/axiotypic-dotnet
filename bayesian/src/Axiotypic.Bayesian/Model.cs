@@ -59,6 +59,7 @@ public sealed partial class Dimension
     {
         (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
         (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
+        HoldsCoefficients = origin.HoldsCoefficients;
     }
 
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
@@ -79,8 +80,12 @@ public sealed partial class Dimension
     internal bool HasTrainingRows { get; init; }
 
     // What a file must know about recorded values stays with them under any name and dimension.
+    // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
+    internal static Dimension? ForOtherValues(Dimension? chosen) =>
+        chosen is { HoldsCoefficients: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
+
     internal static Dimension? ForRecord(Dimension? chosen, Dimension? origin) =>
-        origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? chosen
+        origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? ForOtherValues(chosen)
             : chosen is null || chosen == origin ? origin : new Dimension(chosen, origin);
 
     /// <summary>Gets the dimension name.</summary>
@@ -366,11 +371,7 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        if (spec.Missing.Count != 0)
-        {
-            var missing = spec.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(spec));
-        }
+        Functions.CheckMissing(spec.Missing, nameof(spec));
 
         var eta = spec.LinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
         if (spec.Response is PoissonResponse events)
@@ -414,11 +415,7 @@ public sealed partial class Model
             return;
         }
 
-        if (spec.Missing.Count != 0)
-        {
-            var missing = spec.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(spec));
-        }
+        Functions.CheckMissing(spec.Missing, nameof(spec));
 
         ArgumentNullException.ThrowIfNull(standardDeviation);
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
@@ -531,6 +528,7 @@ public sealed partial class Model
         var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
+        dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
         _priors.Add(prior);
         _parameters.Add(new ParameterBlock(name, _count, length, dimension, transform, schema));
