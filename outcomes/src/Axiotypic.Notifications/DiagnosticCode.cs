@@ -53,9 +53,7 @@ public readonly struct DiagnosticCode
     /// </summary>
     public static readonly DiagnosticCode Empty;
 
-    /// <remarks>
-    /// <c>null</c> if <see cref="Empty"/>.
-    /// </remarks>
+    // Null in an empty code.
     private readonly string? _code;
 
     // The last text read into each slot. Threads share it without a lock, and a race only makes another copy.

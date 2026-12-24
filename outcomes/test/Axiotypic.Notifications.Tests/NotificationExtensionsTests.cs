@@ -6,59 +6,28 @@ namespace Axiotypic.Notifications.Tests;
 public sealed class NotificationExtensionsTests
 {
     [Theory]
-    [InlineData(NotificationLevel.Critical, true)]
-    [InlineData(NotificationLevel.Error, false)]
-    [InlineData(NotificationLevel.Warning, false)]
-    [InlineData(NotificationLevel.Information, false)]
-    [InlineData(NotificationLevel.Debug, false)]
-    [InlineData(NotificationLevel.Trace, false)]
-    public void IsCritical_ReturnsExpected(NotificationLevel level, bool expected)
+    [InlineData(NotificationLevel.Trace, false, false, false)]
+    [InlineData(NotificationLevel.Debug, false, false, false)]
+    [InlineData(NotificationLevel.Information, false, false, false)]
+    [InlineData(NotificationLevel.Warning, false, false, true)]
+    [InlineData(NotificationLevel.Error, false, true, true)]
+    [InlineData(NotificationLevel.Critical, true, true, true)]
+    public void Predicates_compare_the_level(NotificationLevel level, bool critical, bool error, bool warning)
     {
-        var n = new Notification("CODE123456", level, "m");
-        Assert.Equal(expected, n.IsCritical());
-    }
+        var notification = new Notification("CODE123456", level, "Message");
 
-    [Theory]
-    [InlineData(NotificationLevel.Critical, true)]
-    [InlineData(NotificationLevel.Error, true)]
-    [InlineData(NotificationLevel.Warning, false)]
-    [InlineData(NotificationLevel.Information, false)]
-    [InlineData(NotificationLevel.Debug, false)]
-    [InlineData(NotificationLevel.Trace, false)]
-    public void IsErrorOrAbove_ReturnsExpected(NotificationLevel level, bool expected)
-    {
-        var n = new Notification("CODE123456", level, "m");
-        Assert.Equal(expected, n.IsErrorOrAbove());
-    }
-
-    [Theory]
-    [InlineData(NotificationLevel.Critical, true)]
-    [InlineData(NotificationLevel.Error, true)]
-    [InlineData(NotificationLevel.Warning, true)]
-    [InlineData(NotificationLevel.Information, false)]
-    [InlineData(NotificationLevel.Debug, false)]
-    [InlineData(NotificationLevel.Trace, false)]
-    public void IsWarningOrAbove_ReturnsExpected(NotificationLevel level, bool expected)
-    {
-        var n = new Notification("CODE123456", level, "m");
-        Assert.Equal(expected, n.IsWarningOrAbove());
+        Assert.Equal(critical, notification.IsCritical());
+        Assert.Equal(error, notification.IsErrorOrAbove());
+        Assert.Equal(warning, notification.IsWarningOrAbove());
     }
 
     [Fact]
-    public void IsCritical_Null_Throws()
+    public void Predicates_refuse_null()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => ((Notification)null!).IsCritical());
-    }
+        Notification notification = null!;
 
-    [Fact]
-    public void IsErrorOrAbove_Null_Throws()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((Notification)null!).IsErrorOrAbove());
-    }
-
-    [Fact]
-    public void IsWarningOrAbove_Null_Throws()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((Notification)null!).IsWarningOrAbove());
+        _ = Assert.Throws<ArgumentNullException>("notification", () => notification.IsCritical());
+        _ = Assert.Throws<ArgumentNullException>("notification", () => notification.IsErrorOrAbove());
+        _ = Assert.Throws<ArgumentNullException>("notification", () => notification.IsWarningOrAbove());
     }
 }

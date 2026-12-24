@@ -60,13 +60,33 @@ public sealed partial class OutcomeTests
         var error = Notification.Error("TEST123002", "Invalid.") with { Field = "name" };
         var ok = new Found<string>("private payload");
         Assert.Throws<ArgumentException>(() => ok with { Notifications = [error] });
+        Assert.Throws<ArgumentException>(() => ok with { Notifications = [Notification.Critical("TEST123002", "Failed.")] });
         Assert.Throws<ArgumentException>(() => ok with { Notifications = [null!] });
+        Assert.Throws<ArgumentException>(() => new NotFoundOutcome { Notifications = [null!] });
         Assert.Throws<ArgumentNullException>(() => ok with { Notifications = null! });
         Assert.Throws<ArgumentException>(() => ok with { Notifications = default(ImmutableArray<Notification>) });
         var failed = new ValidationFailedOutcome { Notifications = [error] };
         Assert.Same(error, Assert.Single(failed.Notifications));
         Assert.Equal("Found", ok.ToString());
         Assert.Equal("ValidationFailedOutcome", failed.ToString());
+    }
+
+    [Fact]
+    public void Notifications_keep_their_order()
+    {
+        Notification[] notifications =
+            [Notification.Warning("TEST123002", "First."), Notification.Warning("TEST123001", "Second.")];
+
+        Assert.Equal(notifications, new Found<int>(0) { Notifications = notifications }.Notifications);
+    }
+
+    [Fact]
+    public void Copies_keep_the_identifier()
+    {
+        var found = new Found<int>(1);
+
+        Assert.Equal(found.ResultId, (found with { Value = 2 }).ResultId);
+        Assert.NotEqual(found.ResultId, new Found<int>(1).ResultId);
     }
 
     [Fact]
