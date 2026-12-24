@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -28,6 +29,20 @@ public static class GeneralizedLinearModel
             _ => FitGaussian(spec).Then<RegressionFit>(static fit => fit),
         };
     }
+
+    /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The new fit gives the same predictions, intervals and coefficient tests as the original. It has no training
+    /// rows, so <see cref="RegressionFit.Specification"/>, values for each row, comparisons with another fit and
+    /// refits throw <see cref="InvalidOperationException"/>. Transform new rows with the schema of the new fit.
+    /// </remarks>
+    /// <typeparam name="TFit">The type of the fit, or <see cref="RegressionFit"/> to accept any of them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown format or version, exceeds a limit, or
+    /// holds a fit of another type.</exception>
+    public static TFit Load<TFit>(Stream source, SavedFileLimits? limits = null) where TFit : RegressionFit =>
+        FitFormat.Load<TFit>(source, limits ?? SavedFileLimits.Default);
 
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
     /// <remarks>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</remarks>

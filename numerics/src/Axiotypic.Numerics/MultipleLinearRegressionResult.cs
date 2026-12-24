@@ -51,6 +51,18 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         _factor = CalculateCovariance(qr, fit.Estimates);
     }
 
+    // The state that predictions and ApplyCovarianceFactor read, for saving. The factor is empty for a saturated fit.
+    // These are views of the arrays, which nothing changes after the constructor.
+    internal MultipleLinearRegressionPredictor Predictor => _predictor;
+
+    internal ReadOnlyMemory<double> CovarianceFactor => _factor;
+
+    internal ReadOnlyMemory<double> CovarianceMemory => _covariance;
+
+    internal ReadOnlyMemory<double> StandardErrorMemory => _standardErrors;
+
+    internal ReadOnlyMemory<double> StatisticMemory => _statistics;
+
     /// <summary>Whether the first coefficient is a fitted intercept.</summary>
     public bool HasIntercept => _predictor.HasIntercept;
 
@@ -153,9 +165,18 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             throw new InvalidOperationException("The covariance requires residual degrees of freedom.");
         }
 
-        Span<Scaled> scaled = Rank <= 128 ? stackalloc Scaled[Rank] : new Scaled[Rank];
-        var intercept = HasIntercept ? weights[0] : 0;
-        for (var i = 0; i < Rank; i++)
+        ApplyCovarianceFactor(weights, destination, _factor, _predictor.Origins, _predictor.Exponents, _sigma, HasIntercept);
+    }
+
+    // A saved regression has the same state without the observations. Every span and array has one entry per
+    // coefficient, except the factor, which has one row per coefficient.
+    internal static void ApplyCovarianceFactor(ReadOnlySpan<double> weights, Span<double> destination,
+        ReadOnlySpan<double> factor, double[] origins, int[] exponents, Scaled sigma, bool hasIntercept)
+    {
+        var rank = weights.Length;
+        Span<Scaled> scaled = rank <= 128 ? stackalloc Scaled[rank] : new Scaled[rank];
+        var interceptWeight = hasIntercept ? weights[0] : 0;
+        for (var i = 0; i < rank; i++)
         {
             if (!double.IsFinite(weights[i]))
             {
@@ -164,26 +185,26 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 
             // Combine the predictor and residual exponents before restoring units. For example,
             // an inverse predictor scale of 2^1074 can cancel a subnormal residual scale.
-            var term = new Scaled(weights[i], -_predictor.Exponents[i]).Normalize();
-            if (intercept != 0 && _predictor.Origins[i] != 0)
+            var term = new Scaled(weights[i], -exponents[i]).Normalize();
+            if (interceptWeight != 0 && origins[i] != 0)
             {
-                var constant = new Scaled(intercept, 0).Normalize();
-                var origin = new Scaled(_predictor.Origins[i], 0).Normalize();
+                var constant = new Scaled(interceptWeight, 0).Normalize();
+                var origin = new Scaled(origins[i], 0).Normalize();
                 var shift = constant.Exponent + origin.Exponent;
                 var common = term.Value == 0 ? shift : Math.Max(term.Exponent, shift);
                 term = new Scaled(Math.FusedMultiplyAdd(-constant.Value, Math.ScaleB(origin.Value, shift - common),
                     term.Restore(-common)), common);
             }
 
-            var product = new Scaled(term.Value * _sigma.Value, term.Exponent + _sigma.Exponent);
+            var product = new Scaled(term.Value * sigma.Value, term.Exponent + sigma.Exponent);
             var value = product.Restore();
             scaled[i] = double.IsNormal(value) || product.Value == 0 ? new Scaled(value, 0) : product;
         }
 
         // SpectralProduct retains exceptional exponents and retries overflowing products exactly.
-        for (var j = 0; j < Rank; j++)
+        for (var j = 0; j < rank; j++)
         {
-            destination[j] = SpectralProduct.Combine(_factor, j, Rank, scaled);
+            destination[j] = SpectralProduct.Combine(factor, j, rank, scaled);
         }
     }
 

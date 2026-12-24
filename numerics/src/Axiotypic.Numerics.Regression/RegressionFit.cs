@@ -3,23 +3,51 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Results shared by Gaussian, binomial and Poisson fits.</summary>
 public abstract class RegressionFit
 {
+    private readonly RegressionSpec? _specification;
+
     private protected RegressionFit(RegressionSpec spec, int iterations)
-        => (Specification, Iterations) = (spec, iterations);
+        : this(new FitSummary(spec.Design.Schema, spec.Link, spec.Offset?.IsLogExposure, spec.Design.RowCount, iterations))
+        => _specification = spec;
+
+    private protected RegressionFit(FitSummary summary) => Summary = summary;
+
+    private protected static InvalidOperationException TrainingDataRequired => new(
+        "TrainingDataRequired. This fit was loaded from a file, which holds no training rows. Fit the model again for this member or test.");
+
+    /// <summary>Throws the named error for a fit without its rows. Call it before any check of the estimates.</summary>
+    internal void RequireTrainingData() => _ = Specification;
+
+    internal FitSummary Summary { get; }
 
     /// <summary>Gets the specification supplied to Fit.</summary>
-    public RegressionSpec Specification { get; }
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    public RegressionSpec Specification => _specification ?? throw TrainingDataRequired;
     /// <summary>Gets the encoding learned on the training observations.</summary>
-    public DesignSchema Schema => Specification.Design.Schema;
+    public DesignSchema Schema => Summary.Schema;
     /// <summary>Gets the original number of observations.</summary>
-    public int ObservationCount => Specification.Design.RowCount;
+    public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of reweighting iterations, zero for direct solvers.</summary>
-    public int Iterations { get; }
+    public int Iterations => Summary.Iterations;
+    /// <summary>Gets what a saved file of this fit keeps from the training rows, which is always <see cref="SavedTrainingData.None"/>.</summary>
+    /// <remarks>The estimates and the schema come from those rows. The file of a Gaussian fit can hold one training
+    /// response and one value of each predictor exactly, and a category key can name a person.</remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
+
+    /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>The file has no training rows.</remarks>
+    /// <param name="destination">Receives nothing if the fit cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, or the file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        FitFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
     /// <summary>Gets the estimated coefficients in schema order.</summary>
     public abstract CoefficientVector Coefficients { get; }
     /// <summary>Gets the number of identifiable columns.</summary>
@@ -40,6 +68,10 @@ public abstract class RegressionFit
     public abstract double[] PredictMean(DesignMatrix rows, Offset? offset = null);
 
     internal abstract double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor);
+
+    /// <summary>Gets the row of one coefficient in a square root of the covariance.</summary>
+    /// <returns>The power of two that multiplies the row, which keeps its entries in range.</returns>
+    private protected abstract int CopyFactorRow(int index, Span<double> row);
     private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
@@ -124,6 +156,73 @@ public abstract class RegressionFit
         }
 
         return TensorPrimitives.Dot<double>(z, z);
+    }
+
+    /// <summary>Checks that the covariance is F Fᵀ for the factor F that the tests and intervals use.</summary>
+    /// <remarks>Rounding differs between the two, so this allows a small part of the product of two standard errors.</remarks>
+    internal bool CovarianceMatchesFactor()
+    {
+        const double Tolerance = 1e-9;
+        var p = Rank;
+        var covariance = new double[checked(p * p)];
+        Covariance.FlattenTo(covariance);
+
+        // Give each row a power of two of its own, so that no product of two rows leaves the range of a double.
+        var factor = new double[covariance.Length];
+        var exponents = new int[p];
+        var norms = new double[p];
+        for (var i = 0; i < p; i++)
+        {
+            var row = factor.AsSpan(i * p, p);
+            exponents[i] = CopyFactorRow(i, row);
+            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+            if (largest != 0)
+            {
+                var shift = Math.ILogB(largest);
+                exponents[i] += shift;
+                foreach (ref var value in row)
+                {
+                    value = Math.ScaleB(value, -shift);
+                }
+            }
+
+            norms[i] = Math.Sqrt(TensorPrimitives.Dot<double>(row, row));
+            for (var j = 0; j <= i; j++)
+            {
+                var other = factor.AsSpan(j * p, p);
+                if (!Matches(covariance[i * p + j], row, other, exponents[i] + exponents[j], Tolerance * norms[i] * norms[j]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Compares an entry with the product of two scaled rows times a power of two.</summary>
+    private static bool Matches(double saved, ReadOnlySpan<double> row, ReadOnlySpan<double> other, int exponent, double tolerance)
+    {
+        if (!double.IsFinite(saved))
+        {
+            // Only a variance that a double cannot hold is infinite. A sum for two coefficients can also leave the
+            // range on the way to a result within it, and then it can be infinite or not a number.
+            var magnitude = 0.0;
+            for (var k = 0; k < row.Length; k++)
+            {
+                magnitude += Math.Abs(row[k] * other[k]);
+            }
+
+            return (row != other || double.IsPositiveInfinity(saved)) &&
+                double.IsInfinity(Math.ScaleB(magnitude + tolerance, exponent));
+        }
+
+        // Compare a large entry in smaller units. Below the normal range each term has only an absolute precision.
+        var product = TensorPrimitives.Dot(row, other);
+        var units = Math.Max(exponent, 0);
+        var slack = Math.ScaleB(row.Length * double.Epsilon, -units);
+        return Math.Abs(Math.ScaleB(saved, -units) - Math.ScaleB(product, exponent - units)) <=
+            Math.ScaleB(tolerance, exponent - units) + slack;
     }
 
     internal int CheckNested(RegressionFit reduced)
