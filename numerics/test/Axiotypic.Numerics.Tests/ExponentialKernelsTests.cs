@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Axiotypic.Numerics;
 
@@ -33,6 +32,13 @@ public sealed class ExponentialKernelsTests
     }
 
     [Fact]
+    public void Exp_GivesAnOrdinaryValueTheSameBitsBesideAnExtremeOne()
+    {
+        AssertOthersKeepTheirBits<double>(x => x.Exp(), 0, s_extremes);
+        AssertOthersKeepTheirBits<float>(x => x.Exp(), 0, s_extremes);
+    }
+
+    [Fact]
     public void Sigmoid_GivesAnOrdinaryValueTheSameBitsBesideAnExtremeOne()
     {
         AssertOthersKeepTheirBits<double>(x => x.Sigmoid(), 0, s_extremes);
@@ -58,6 +64,7 @@ public sealed class ExponentialKernelsTests
         {
             var x = new double[length];
             x[^1] = extreme;
+            Assert.Equal(Math.Exp(extreme), Series.Create(x).Exp()[^1]);
             Assert.Equal(1 / (1 + Math.Exp(-extreme)), Series.Create(x).Sigmoid()[^1]);
 
             if (extreme < 0 && length > 1)
@@ -71,6 +78,13 @@ public sealed class ExponentialKernelsTests
     private static void AssertSameAtEveryOffset<T>(string kernel)
         where T : struct, IFloatingPointIeee754<T>
     {
+        Action<ReadOnlySpan<T>, Span<T>> evaluate = kernel switch
+        {
+            "Exp" => ExponentialKernels.Exp,
+            "Exp in place" => ExpInPlace,
+            "Sigmoid" => ExponentialKernels.Sigmoid,
+            _ => throw new ArgumentException("Unknown kernel.", nameof(kernel)),
+        };
         var random = new Philox(8);
         foreach (var length in s_lengths)
         {
@@ -78,15 +92,16 @@ public sealed class ExponentialKernelsTests
             {
                 var x = OrdinaryValues<T>(random, length);
                 x[random.NextInt32(0, length)] = T.CreateSaturating(extreme);
-                var expected = Evaluate(kernel, x, 0);
-                for (var offset = 1; offset < 64 / Marshal.SizeOf<T>(); offset++)
-                {
-                    Assert.True(
-                        expected.AsSpan().SequenceEqual(Evaluate(kernel, x, offset)),
-                        $"{typeof(T).Name}, length {length}, extreme value {extreme}, offset {offset}.");
-                }
+                MemoryOffsets.AssertSameBits(evaluate, x, $"extreme value {extreme}");
             }
         }
+    }
+
+    private static void ExpInPlace<T>(ReadOnlySpan<T> x, Span<T> destination)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        x.CopyTo(destination);
+        ExponentialKernels.Exp<T>(destination, destination);
     }
 
     // Compares series that differ only in the first value, which is replaceable in one and extreme in the other.
@@ -123,38 +138,5 @@ public sealed class ExponentialKernelsTests
         }
 
         return x;
-    }
-
-    // Returns the bits of the results, because NaN and the sign of zero count too. The offset of the arguments and
-    // results from a 64-byte boundary is in values.
-    private static long[] Evaluate<T>(string kernel, T[] x, int offset)
-        where T : struct, IFloatingPointIeee754<T>
-    {
-        // A pinned array keeps its address.
-        var perVector = 64 / Marshal.SizeOf<T>();
-        var stride = (x.Length + perVector) / perVector * perVector;
-        var memory = GC.AllocateArray<T>(2 * (stride + perVector), pinned: true);
-        var address = Marshal.UnsafeAddrOfPinnedArrayElement(memory, 0);
-        var first = (int)((64 - (address % 64)) % 64 / Marshal.SizeOf<T>()) + offset;
-        var input = memory.AsSpan(first, x.Length);
-        var output = memory.AsSpan(first + stride, x.Length);
-        x.CopyTo(input);
-        switch (kernel)
-        {
-            case "Exp":
-                ExponentialKernels.Exp<T>(input, output);
-                break;
-            case "Exp in place":
-                input.CopyTo(output);
-                ExponentialKernels.Exp<T>(output, output);
-                break;
-            case "Sigmoid":
-                ExponentialKernels.Sigmoid<T>(input, output);
-                break;
-            default:
-                throw new ArgumentException("Unknown kernel.", nameof(kernel));
-        }
-
-        return Array.ConvertAll(output.ToArray(), v => BitConverter.DoubleToInt64Bits(double.CreateTruncating(v)));
     }
 }
