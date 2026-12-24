@@ -197,6 +197,29 @@ public class RedeclaredModelTests
     }
 
     [Fact]
+    public void AProcessBesideManyRowsPredictsAfterAReload()
+    {
+        // The check of the density must hold for a likelihood of any size, however the model evaluates it.
+        double[] rows = [.. Enumerable.Range(0, 5000).Select(i => Math.Sin(i))];
+        var model = Declare(0.5);
+        var fit = model.Sample(new NutsOptions(7) { Chains = 1, Warmup = 10, Draws = 5 }, cancellationToken: Token);
+        var loaded = Reload(fit);
+        AssertSameBits(model.PredictGaussianProcess("y", fit, [0.25], cancellationToken: Token),
+            Declare(0.5).PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
+        AssertMismatch("log density", () => Declare(0.6).PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
+
+        Model Declare(double noise)
+        {
+            var model = new Model();
+            var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", rows, Center.Mean).Build();
+            var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
+            model.Observe("rows", design, beta, rows, model.HalfNormal("sigma", 1));
+            model.ObserveGaussianProcess("y", s_inputs, s_values, model.HalfNormal("length", 1), 1, noise);
+            return model;
+        }
+    }
+
+    [Fact]
     public void ANearlySingularModelDoesNotAcceptAnyDensity()
     {
         // Two inputs that are almost equal make the rounding error larger than the whole difference between the models.
