@@ -11,6 +11,10 @@ namespace Axiotypic.Notifications;
 /// An immutable notification carrying a <see cref="DiagnosticCode"/>, a
 /// <see cref="NotificationLevel"/> and a human-readable message.
 /// </summary>
+/// <remarks>
+/// A notification always has a code, a defined level and a message that is not empty. Creating or copying one without
+/// them throws an <see cref="ArgumentException"/>, or an exception derived from it.
+/// </remarks>
 public sealed record Notification : INotification
 {
     /// <summary>
@@ -107,7 +111,8 @@ public sealed record Notification : INotification
     public string? Field { get; init; }
 
     /// <summary>
-    /// Returns a string of the form <c>"{Level} ({Code}): {Message}"</c>, without the <see cref="Field"/>.
+    /// Returns a string of the form <c>"{Level} ({Code}): {Message}"</c>, without the <see cref="Field"/>. The message
+    /// is not escaped.
     /// </summary>
     public override string ToString()
     {
