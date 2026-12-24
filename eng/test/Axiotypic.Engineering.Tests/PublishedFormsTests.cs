@@ -5,15 +5,18 @@ namespace Axiotypic.Engineering.Tests;
 
 public sealed class PublishedFormsTests
 {
-    [Fact]
-    public void AcceptsTheSameOutput()
+    [Theory]
+    [InlineData("Labels checked: 2\n", "Labels checked: 2\n")]
+    [InlineData("First\r\nLabels checked: 2\r\n", "First\nLabels checked: 2\n")]
+    public void AcceptsTheSameOutputWithAnyLineEnds(string ordinary, string browser)
     {
-        PublishedForms.CheckOutput("Labels.Tests", "Trimmed", "Labels checked: 2\n", "Labels checked: 2\n");
+        PublishedForms.CheckOutput("Labels.Tests", "Browser", ordinary, browser);
     }
 
     [Theory]
     [InlineData("Labels checked: 2\n", "Labels checked: 1\n", "Labels.Tests (Trimmed) printed:\nLabels checked: 1")]
     [InlineData("Labels checked: 2\n", "", "Labels.Tests (Trimmed) printed:")]
+    [InlineData("Labels checked: 2\n", "Labels\rchecked: 2\n", "Labels.Tests (Trimmed) printed:")]
     [InlineData("", "", "Labels.Tests must print its results")]
     [InlineData("\n", "\n", "Labels.Tests must print its results")]
     public void RejectsOutputThatDiffersOrProvesNothing(string ordinary, string trimmed, string reason)
@@ -50,7 +53,8 @@ public sealed class PublishedFormsTests
     [Fact]
     public void ListsTheSizeOfEachForm()
     {
-        var summary = PublishedForms.Summarize("widgets", [new("Labels.Tests", [84_930_000, 20_000_000, 1_260_000])]);
+        var summary = PublishedForms.Summarize(
+            "widgets", FormCheck.Trimming, [new("Labels.Tests", [84_930_000, 20_000_000, 1_260_000])]);
 
         Assert.StartsWith("### Published sizes: widgets, ", summary, StringComparison.Ordinal);
         Assert.EndsWith(

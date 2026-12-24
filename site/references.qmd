@@ -1,0 +1,6 @@
+# References {.unnumbered}
+
+This list holds the works that the method pages cite. Comments in the source code cite others.
+
+::: {#refs}
+:::

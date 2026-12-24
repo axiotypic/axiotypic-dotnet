@@ -56,12 +56,19 @@ public sealed class StationaryCovarianceTests
     [InlineData(GaussianProcessKernel.Matern32, double.MaxValue, 810, 1.26993966443618662597e-298)]
     [InlineData(GaussianProcessKernel.Matern52, 1e300, 320, 3.00700019657146370813e-6)]
     [InlineData(GaussianProcessKernel.Matern52, 1e308, 334, 8.31155804978083941431e-12)]
+    // Here the exponential alone is not zero, but has lost many of its digits.
+    [InlineData(GaussianProcessKernel.SquaredExponential, 1e308, 38.58, 6.22996135712132595323e-16)]
+    [InlineData(GaussianProcessKernel.Matern32, 1e308, 429.5, 6.21685543255780550176e-13)]
+    [InlineData(GaussianProcessKernel.Matern52, 1e308, 332.5, 2.35748339901387032197e-10)]
     public void ALargeVarianceKeepsTheCovarianceOfDistantInputs(GaussianProcessKernel family, double variance,
-        double distance, double expected)
+        double scaledDistance, double expected)
     {
         // Rounding an exponent of up to about 1,400 can change its exponential by a few parts in 10^13.
         const double Tolerance = 1e-12;
-        var kernel = new StationaryCovariance(lengthScale: 1, variance, family);
+        // Multiplying by a power of two is exact, so the scaled distance is exactly the one given.
+        const double LengthScale = 0.25;
+        var distance = scaledDistance * LengthScale;
+        var kernel = new StationaryCovariance(LengthScale, variance, family);
         double[] inputs = [0, distance];
         var filled = new double[4];
         var cross = new double[4];
@@ -95,6 +102,24 @@ public sealed class StationaryCovarianceTests
 
         static void AssertRejects(Action action) =>
             Assert.Throws<NumericsArgumentException>("destination", action);
+    }
+
+    [Fact]
+    public void ADiagonalDestinationThatIsTooShortIsRejectedBeforeWriting()
+    {
+        var kernel = new StationaryCovariance(lengthScale: 1, variance: 1);
+        double[] destination = [7, 7];
+        _ = Assert.Throws<NumericsArgumentException>("destination", () => kernel.Diagonal([0, 1, 2], destination));
+        Assert.Equal<double[]>([7, 7], destination);
+    }
+
+    [Fact]
+    public void ADiagonalLeavesTheRestOfALongerDestinationUnchanged()
+    {
+        var kernel = new StationaryCovariance(lengthScale: 1, variance: 2);
+        double[] destination = [7, 7, 7, 7];
+        kernel.Diagonal([0, 1], destination);
+        Assert.Equal<double[]>([2, 2, 7, 7], destination);
     }
 
     [Fact]
