@@ -716,6 +716,51 @@ others it is about 2e-14 for probabilities from 1e-8 and at least one degree of 
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
 
+### Priors for correlation matrices
+
+`LkjCorrelationDistribution` is a prior for a correlation matrix, from Lewandowski, Kurowicka and Joe (2009). Its
+density is proportional to the determinant raised to the power η − 1. With η = 1 every correlation matrix is equally
+likely, and a larger η favors weaker correlations. It works with the lower Cholesky factor L of the matrix L Lᵀ.
+`CorrelationCholesky` converts between that factor and q(q − 1)/2 unconstrained numbers, where q is the order.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+var prior = new LkjCorrelationDistribution(order: 3, eta: 2);
+double[] t = [Math.Log(4), -Math.Log(9), Math.Log(4)];
+var factor = new TensorSpan<double>(new double[9], [3, 3]);
+CorrelationCholesky.Constrain(t, factor); // approximately [1, 0, 0], [0.6, 0.8, 0], [-0.8, 0.36, 0.48]
+double density = prior.LogDensityOfCoordinates(t); // approximately -7.2573
+prior.SampleFactor(new Pcg64Dxsm(seed: 12345), factor);
+CorrelationCholesky.Unconstrain(factor, t);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics
+
+let prior = LkjCorrelationDistribution(order = 3, eta = 2.)
+let t = [| log 4.; -(log 9.); log 4. |]
+let lower = Array.zeroCreate<float> 9
+let shape = [| 3n; 3n |]
+CorrelationCholesky.Constrain(t, TensorSpan<float>(lower, ReadOnlySpan shape))
+let density = prior.LogDensityOfCoordinates(t) // approximately -7.2573
+prior.SampleFactor(Pcg64Dxsm(12345UL), TensorSpan<float>(lower, ReadOnlySpan shape))
+CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan shape), t)
+```
+
+- **Coordinates.** Each is ln((1 + c) / (1 − c)) for a partial correlation c, one for each entry below the diagonal, row
+  by row. This is twice Stan's unconstrained coordinate. The partial correlation in row i and column j allows only for
+  the variables before j, unlike [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns), which allows for
+  all the others.
+- **Densities.** `LogDensityOfCoordinates` includes the whole change of variables, so use it alone when you sample the
+  unconstrained numbers. `LogDensityOfFactor` is the density of the entries below the diagonal. Both are normalized.
+- **Range.** A matrix can be too close to singular for a factor in double precision. `Constrain` and `SampleFactor` then
+  throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
+  below one.
+
 ## Hypothesis tests
 
 `TTest` and `ChiSquaredTest` accept spans, tensor spans and series of any number type, and calculate in `double`.

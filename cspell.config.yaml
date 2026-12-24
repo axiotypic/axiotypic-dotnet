@@ -73,6 +73,7 @@ words:
   - baydin
   - bdiag
   - betabinom
+  - betaln
   - betancourt
   - bfgs
   - bfmi
@@ -218,6 +219,7 @@ words:
   - Kleene
   - krmodcomp
   - kronrod
+  - Kurowicka
   - lanczos
   - lapack
   - lastexitcode
@@ -225,6 +227,7 @@ words:
   - lbfgsb
   - leggauss
   - levenberg
+  - Lewandowski
   - lfilter
   - licence
   - liga
@@ -251,6 +254,7 @@ words:
   - matérn
   - mavro
   - maxclust
+  - maxdegree
   - maxiter
   - maxls
   - mcmc
