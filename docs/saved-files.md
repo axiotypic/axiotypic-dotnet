@@ -577,6 +577,7 @@ This small fit has one positive parameter:
     "maxDepth": 10,
     "maxEnergyIncrease": 1000,
     "logDensity": { "array": "sampler.logDensity" },
+    "energy": { "array": "sampler.energy" },
     "meanAcceptance": { "array": "sampler.meanAcceptance" },
     "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
     "depth": { "array": "sampler.depth" },
@@ -622,9 +623,11 @@ saved because the logarithm of a rounded value is not always the coordinate that
 | `moves` | The settings and results of the moves after a selection | `resampled`, if the draws moved |
 
 The arrays in `sampler` have the shape chains, original draws. They describe the original run and never the new rows,
-so their size can differ from `draws`. The diagnostics of estimates, such as R-hat, are not saved. The library computes
-them again from the draws. The number of chains that could run at once is not saved either, because it does not change
-the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
+so their size can differ from `draws`. `energy` is the kinetic energy of the selected state minus its log density. The
+file holds it because the kinetic energy depends on the momentum, which is not saved. The diagnostics of estimates, such
+as R-hat, are not saved. The library computes them again from the draws, and E-BFMI from the energies. The number of
+chains that could run at once is not saved either, because it does not change the draws. After a reload,
+`MaxDegreeOfParallelism` has its default value.
 
 **Weights and sources.** These parts let a later update continue in the same way:
 
@@ -643,9 +646,9 @@ have one chain. The first update starts from the original draws, so nothing befo
 fail a check. Copies of one ancestor have the same row number, and copies of one row have the same source.
 `distinctAncestors` is the number of different row numbers. After a move, only its upper limit is checked. `threshold`
 must fit the number of sources. A transition ends with `divergence` exactly when its energy increase is above
-`maxEnergyIncrease`. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus
-infinity can hold NaN, because a later parameter has no value there. Any other draw must be finite. The reader does
-not check that `values` agree with `coordinates`.
+`maxEnergyIncrease`. Each `energy` is finite, and no lower than minus the log density. `paretoK` is NaN exactly when
+`tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later parameter has no
+value there. Any other draw must be finite. The reader does not check that `values` agree with `coordinates`.
 
 **What the file leaves out:**
 
