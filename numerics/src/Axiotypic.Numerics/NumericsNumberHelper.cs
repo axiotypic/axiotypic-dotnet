@@ -73,6 +73,17 @@ internal static partial class NumericsNumberHelper
         return Unsafe.SizeOf<T>() <= 4 || IsComputedInDouble<T>();
     }
 
+    /// <summary>
+    /// Returns <see langword="true"/> for the types that hold only whole numbers. They cannot hold a half. This needs no
+    /// list of types, and the caller can bring its own.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsIntegerType<T>()
+        where T : struct, INumberBase<T>
+    {
+        return T.IsInteger(T.One / (T.One + T.One));
+    }
+
     /// <summary>Gets the scaled distance of a value from an origin.</summary>
     internal static double GetDistance<T>(T item, double origin, double scale)
         where T : struct, INumberBase<T>
