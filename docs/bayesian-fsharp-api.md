@@ -259,6 +259,7 @@ betaOn                    : string -> Dimension -> Expr -> Expr -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> Normal -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
+observeBinomial           : string -> Binomial -> BinomialResponse -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
@@ -289,6 +290,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   `beta`, which is common for coefficients, hides the function after it.
 - `observeBetaBinomial` adds the likelihood of [counts that vary more than a
   binomial](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
+- `observeBinomial` adds a binomial likelihood whose logit or probability is [any
+  expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. The core validates support and shape.
 - `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and

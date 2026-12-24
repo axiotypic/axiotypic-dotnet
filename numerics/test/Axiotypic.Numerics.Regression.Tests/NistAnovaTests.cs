@@ -1,0 +1,125 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed class NistAnovaTests
+{
+    private static readonly JsonElement s_cases = ReferenceFile.Load("nist_anova.json").GetProperty("cases");
+
+    public static TheoryData<string> Datasets => ReferenceFile.Names(s_cases);
+
+    [Fact]
+    public void ReferenceCollectionContainsAllAnalysisOfVarianceDatasets()
+    {
+        Assert.Equal(11, Datasets.Count);
+        Assert.Equal(60_094, Datasets.Sum(row => Observations(row.Data).Response.Length));
+    }
+
+    [Theory]
+    [InlineData("SmLs01", 1.4)]
+    [InlineData("SmLs02", 1.4)]
+    [InlineData("SmLs03", 1.4)]
+    [InlineData("SmLs04", 1_000_000.4)]
+    [InlineData("SmLs05", 1_000_000.4)]
+    [InlineData("SmLs06", 1_000_000.4)]
+    [InlineData("SmLs07", 1_000_000_000_000.4)]
+    [InlineData("SmLs08", 1_000_000_000_000.4)]
+    [InlineData("SmLs09", 1_000_000_000_000.4)]
+    public void GeneratedDatasetsKeepTheirOffset(string name, double first)
+    {
+        // The certified values are the same for each offset, so no other test here would notice a lost one.
+        Assert.Equal(first, Observations(name).Response[0]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Datasets))]
+    public void VariationWithinTreatmentsMatchesCertifiedValues(string name)
+    {
+        var fit = Fit(name);
+
+        Check(name, "withinSS", fit.ResidualSumOfSquares);
+        Check(name, "withinMS", fit.ResidualVariance);
+        Check(name, "sigma", fit.ResidualStandardDeviation);
+    }
+
+    [Theory]
+    [MemberData(nameof(Datasets))]
+    public void VariationBetweenTreatmentsMatchesCertifiedValues(string name)
+    {
+        // A Gaussian fit solves this regression, but does not report the sum of squares that the treatments explain.
+        var spec = Specification(name);
+        var solution = MultipleLinearRegression.Fit(
+            spec.Design.AsTensorSpan().Slice([0.., 1..]), Observations(name).Response);
+
+        Check(name, "betweenSS", solution.RegressionSumOfSquares);
+        Check(name, "betweenMS", solution.RegressionSumOfSquares / solution.ModelDegreesOfFreedom);
+    }
+
+    [Theory]
+    [MemberData(nameof(Datasets))]
+    public void OverallTestMatchesCertifiedValues(string name)
+    {
+        var (treatments, response) = Observations(name);
+        var groups = treatments[^1];
+
+        var fit = Fit(name);
+        var test = fit.OverallTest!.Value;
+
+        Assert.Equal((groups - 1, response.Length - groups), (test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom));
+        Check(name, "f", test.Statistic);
+        Check(name, "r2", fit.RSquared);
+    }
+
+    private static GaussianFit Fit(string name)
+    {
+        return GeneralizedLinearModel.FitGaussian(Specification(name)).GetFitOrThrow();
+    }
+
+    private static RegressionSpec Specification(string name)
+    {
+        var (treatments, response) = Observations(name);
+        int[] levels = [.. Enumerable.Range(1, treatments[^1])];
+        var design = new DesignMatrixBuilder().Intercept().Categorical<int>("treatment", treatments, levels).Build();
+        return new RegressionSpec(design, Response.Gaussian(response), Link.Identity);
+    }
+
+    private static (int[] Treatments, double[] Response) Observations(string name)
+    {
+        var entry = ReferenceFile.Find(s_cases, name);
+        var replicates = entry.GetProperty("replicates").GetInt32();
+        List<int> treatments = [];
+        List<double> response = [];
+        foreach (var treatment in entry.GetProperty("treatments").EnumerateArray())
+        {
+            // The generated treatments repeat their second and third values, so the file leaves out the rest.
+            var values = ReferenceFile.Doubles(treatment);
+            var number = treatments.LastOrDefault() + 1;
+            for (var i = 0; i < replicates; i++)
+            {
+                treatments.Add(number);
+                response.Add(i < values.Length ? values[i] : values[1 + ((i - 1) % 2)]);
+            }
+        }
+
+        return ([.. treatments], [.. response]);
+    }
+
+    private static void Check(string name, string statistic, double actual)
+    {
+        var entry = ReferenceFile.Find(s_cases, name).GetProperty(statistic);
+        var certified = entry.GetProperty("certified").GetDouble();
+
+        // nist_anova.py sets the required digits from the data, not from our results.
+        var required = entry.GetProperty("digits").GetInt32();
+
+        // The log relative error counts the correct digits. An exact match gives infinity.
+        var digits = -Math.Log10(Math.Abs((actual - certified) / certified));
+        Assert.True(digits >= required,
+            $"{name} {statistic}: {digits:F2} correct digits, {required} required. "
+            + $"NIST certifies {certified:R}, got {actual:R}.");
+    }
+}

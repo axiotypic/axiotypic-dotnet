@@ -85,6 +85,23 @@ See the core README for the
 [mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
 [beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
 
+## Binomial counts with any probability
+
+`observe` takes the probability of a count from a regression specification. `observeBinomial` takes it from any
+expression. Pass the log odds if you have them, because they stay accurate near 0 and 1.
+
+```fsharp
+let cures (doses: Expr) (counts: BinomialResponse) =
+    bayes {
+        let! middle = parameter "middle" (Normal(2., 1.))
+        let! slope = logNormal "slope" 0. 0.5
+        do! observeBinomial "cured" (Binomial.FromLogit(slope * (doses - middle))) counts
+    }
+```
+
+Use `Binomial.FromProbability` for a probability. The core README explains the
+[limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,
