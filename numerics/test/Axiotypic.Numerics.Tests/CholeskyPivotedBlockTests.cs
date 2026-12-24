@@ -268,6 +268,17 @@ public class CholeskyPivotedBlockTests
     }
 
     [Fact]
+    public void AFaultBetweenTheLastTwoPivotsIsReportedAfterTheOthersPass()
+    {
+        // The other pivots pass only if every earlier product is subtracted, although the matrix is not valid.
+        const int Order = 100;
+        var matrix = CreateCovariances(Order);
+        var (_, permutation) = Create(matrix, Order);
+        matrix[permutation[^1] * Order + permutation[^2]] = double.NaN;
+        AssertRejected(matrix, Order, NotFinite);
+    }
+
+    [Fact]
     public void AFailedConversionIsReportedOnlyWhenAPivotNeedsTheEntry()
     {
         // The conversion of this number to double throws for 2, and declines 3. No type in .NET does either.
