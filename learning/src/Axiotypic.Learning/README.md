@@ -5,7 +5,7 @@ Fit and score dense regression models on the CPU with .NET 11. The package uses
 `[observations, features]` and each observation has one target. Pass finite values and leave
 the intercept to the regressor.
 
-Releases after 0.20.0 include this package. It works in trimmed programs and with Native AOT.
+It works in trimmed programs and with Native AOT.
 
 ## Fit and predict in C#
 
