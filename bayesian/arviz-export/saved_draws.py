@@ -26,6 +26,8 @@ MAX_MANIFEST_BYTES = 16 << 20
 MAX_ARRAYS = 4096
 MAX_NESTING = 16
 
+READ_BYTES = 1 << 20
+
 # The largest finite float64 has 309 digits. Python has a limit too, but an environment variable can change it.
 MAX_DIGITS = 400
 
@@ -68,9 +70,14 @@ def read_draws(path, *, max_bytes=MAX_FILE_BYTES):
     SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds weighted draws.
     """
     with open(path, "rb") as file:
-        if os.fstat(file.fileno()).st_size > max_bytes:
+        # A pipe does not know its size, so count the bytes too.
+        size = os.fstat(file.fileno()).st_size
+        data = bytearray()
+        while size <= max_bytes and (part := file.read(READ_BYTES)):
+            data += part
+            size = len(data)
+        if size > max_bytes:
             raise SavedDrawsError("LimitExceeded", f"The file has more than {max_bytes} bytes.")
-        data = file.read()
     arrays, manifest = _read_layout(data)
     content, training_data = _read_format(manifest)
     return _Posterior(data, arrays, content, training_data).tree()
@@ -185,6 +192,12 @@ def _check_format(value, name):
         raise SavedDrawsError("UnknownVersion", f"This script reads version 1 of {name}, and the file has {saved}.")
 
 
+class _Labels(NamedTuple):
+    values: np.ndarray
+    # Equal for equal labels. The kind keeps the text "1" apart from the number 1.
+    identity: tuple
+
+
 class _Dimension(NamedTuple):
     name: str
     length: int
@@ -231,8 +244,8 @@ class _Posterior:
         variables = [self._variable(item, i, parameters) for i, item in enumerate(_items(self._content, "variables"))]
         if not variables:
             raise SavedDrawsError("InvalidValue", "The file has no variables.")
-        names = [variable["name"] for variable in variables]
-        if len(set(names)) != len(names):
+        names = {variable["name"] for variable in variables}
+        if len(names) != len(variables):
             raise SavedDrawsError("RepeatedKey", "Two variables have the same name.")
 
         # A dataset has one list of names for its variables and its dimensions. Name the variables first.
@@ -272,10 +285,10 @@ class _Posterior:
             raise SavedDrawsError("UnknownType", f"The transform of {where} is unknown.")
         dimension = self._dimension_of(item, where)
         if "schema" in item:
-            columns = _at(self._schemas, item["schema"], where)["columns"]
-            if len(columns) != item["length"]:
+            labels = _at(self._schemas, item["schema"], where)["labels"]
+            if len(labels.values) != item["length"]:
                 raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
-            dimension = _labeled(dimension.name if dimension else "coefficient", _text_labels(columns))
+            dimension = _labeled(dimension.name if dimension else "coefficient", labels)
         return {"name": _text(item["name"], where), "dimension": dimension, "length": item["length"],
                 "column": None, "has_coordinates": item["transform"] != "identity"}  # fmt: skip
 
@@ -334,7 +347,7 @@ class _Posterior:
                 raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
             return _Dimension(name, length, None, (where,))
-        if len(labels) != length:
+        if len(labels.values) != length:
             raise SavedDrawsError("DimensionMismatch", f"The number of labels of {where} is not its length.")
         return _labeled(name, labels)
 
@@ -353,7 +366,8 @@ class _Posterior:
             if len(groups) != 1 or columns:
                 raise SavedDrawsError("InvalidValue", f"{where} must hold either columns or one set of groups.")
             keys = _keys(groups[0], f"{where}.groups[0]")
-        return {"columns": columns, "keys": keys}
+        # Many parameters can refer to one schema, so make its labels once.
+        return {"columns": columns, "labels": _text_labels(columns), "keys": keys}
 
     def _sample_stats(self):
         sampler = self._content["sampler"]
@@ -449,28 +463,32 @@ def _keys(group, where):
         raise SavedDrawsError("RepeatedKey", f"{where} repeats a key.")
     if base == "string":
         return _text_labels(keys)
-    return np.array(keys, dtype=bool if base == "bool" else INTEGER_KEYS[base])
+    return _labels(np.array(keys, dtype=bool if base == "bool" else INTEGER_KEYS[base]))
 
 
 def _text_labels(texts):
     # An array of fixed-width text would drop null characters at the end, and one long label would widen them all.
     labels = np.empty(len(texts), dtype=object)
     labels[:] = texts
-    return labels
+    return _labels(labels)
+
+
+def _labels(values):
+    return _Labels(values, (values.dtype.kind, tuple(values.tolist())))
 
 
 def _labeled(name, labels):
-    # Dimensions with the same name and labels are one dimension. The kind keeps the text "1" apart from the number 1.
-    return _Dimension(name, len(labels), labels, (name, labels.dtype.kind, tuple(labels.tolist())))
+    # Dimensions with the same name and labels are one dimension.
+    return _Dimension(name, len(labels.values), labels.values, (name, labels.identity))
 
 
 def _free_name(name, taken, reserved):
     """Returns the name, or the first of name_2, name_3 and so on that is free, and marks it as taken.
 
-    A tree cannot hold a slash or a null character in a name, and netCDF cannot hold the name ".". A reserved name is
-    free only for the item that has it in the file.
+    A tree cannot hold a slash or a null character in a name, netCDF cannot hold the name ".", and ".." means the
+    parent of a group. A reserved name is free only for the item that has it in the file.
     """
-    clean = "_" if name == "." else name.replace("/", "_").replace("\0", "_")
+    clean = "_" if name in (".", "..") else name.replace("/", "_").replace("\0", "_")
     candidate = clean
     number = 1
     while candidate in taken or (candidate != name and candidate in reserved):
@@ -540,7 +558,8 @@ def _parse(data, part):
 def _is_nested_deeper(text, levels):
     """Finds whether JSON text has more levels of objects and arrays, without calling itself.
 
-    If the brackets do not match, the count can be too low. The parser then stops at the bracket that is wrong.
+    The count is right for valid JSON. After a syntax error it can be wrong. If it is too low, the parser stops at the
+    error. If it is too high, the file is refused for its depth and not for the error.
     """
     depth = 0
     # The first choice takes a whole string, so that its brackets do not count. It also takes one with no end, because
@@ -613,6 +632,8 @@ def main():
     parser.add_argument("draws", type=Path, help="the file of saved draws")
     parser.add_argument("--netcdf", type=Path, metavar="FILE", help="write the tree here, and replace any file")
     arguments = parser.parse_args()
+    # The encoding of a redirected output, such as cp1252 on Windows, may not have every letter of a name.
+    sys.stdout.reconfigure(errors="backslashreplace")
     try:
         tree = read_draws(arguments.draws)
         if arguments.netcdf:

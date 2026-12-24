@@ -22,6 +22,7 @@ from saved_draws import read_draws, write_netcdf
 
 tree = read_draws("schools.axiotypic")
 az.summary(tree, ci_prob=0.9)
+az.plot_forest(tree).savefig("schools.png")
 write_netcdf(tree, "schools.nc")
 ```
 

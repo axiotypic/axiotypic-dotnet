@@ -2,9 +2,14 @@
 
 import copy
 import hashlib
+import itertools
 import json
+import os
 import subprocess
 import sys
+import threading
+import time
+import tracemalloc
 
 import arviz as az
 import numpy as np
@@ -157,6 +162,20 @@ def test_a_name_that_a_tree_cannot_hold_is_replaced_with_a_warning(path):
     assert posterior["chain_2"].attrs == {"saved_name": "chain"}
 
 
+@pytest.mark.parametrize("name", [".", ".."])
+def test_a_name_that_means_a_group_is_replaced(path, tmp_path, name):
+    file = SavedFile("prior")
+    file.content["parameters"][1]["name"] = name
+    file.content["dimensions"][1]["name"] = name
+    with pytest.warns(UserWarning, match="has the name '_'"):
+        tree = read_draws(file.write(path))
+    assert tree["prior/_"].attrs == {"saved_name": name}
+    assert tree["prior/rate"].dims[-1] == "__2"
+    write_netcdf(tree, tmp_path / "tree.nc")
+    with xr.open_datatree(tmp_path / "tree.nc", engine="h5netcdf") as loaded:
+        assert_same_bits(tree, loaded.load())
+
+
 def test_a_dimension_of_a_variable_that_was_not_kept_can_be_long(path):
     file = SavedFile("prior")
     file.content["dimensions"].append({"name": "unused", "length": 2**40})
@@ -235,6 +254,13 @@ def test_arviz_and_dotnet_agree_on_the_energy_diagnostic(name):
     # Both add the squared changes and divide by the squared distances from the mean. Set before the first comparison.
     values = az.bfmi(read_draws(FILES / f"{name}.axiotypic"))["energy"].values
     assert values == pytest.approx(EXPECTED[name]["ebfmi"], rel=1e-12)
+
+
+def test_a_plot_can_be_saved(tmp_path):
+    # Without a plotting library, ArviZ makes plots that it can neither show nor save.
+    image = tmp_path / "plot.png"
+    az.plot_forest(read_draws(FILES / "scored.axiotypic")).savefig(image)
+    assert image.read_bytes().startswith(b"\x89PNG")
 
 
 # Bad files
@@ -369,7 +395,8 @@ def nested(levels, inside=b""):
     return b'{"a": ' + b"[" * lists + inside + b"]" * lists + b"}"
 
 
-# The .NET reader gives the same words for depth and syntax. What json.loads does with deep text depends on the machine.
+# The .NET reader gives the same words for these texts. If too much depth follows a syntax error, it reports the error.
+# What json.loads does with deep text depends on the machine.
 # MissingField means that the text passed both checks.
 @pytest.mark.parametrize(
     ("manifest", "word"),
@@ -484,6 +511,68 @@ def test_the_limit_on_the_file_can_change(monkeypatch):
             assert_refused(path, "LimitExceeded")
 
 
+def test_many_parameters_can_share_a_long_schema(path):
+    # A copy of the labels for each parameter would take more than 1 GB.
+    file = SavedFile("prior")
+    schemas, parameters = file.content["schemas"], file.content["parameters"]
+    schemas.append({**schemas[0], "columns": ["c"] * 100_000})
+    for index in range(1000):
+        parameters.append(
+            {"name": f"lost{index}", "length": 100_000, "schema": len(schemas) - 1, "transform": "identity"}
+        )
+    file.write(path)
+    tracemalloc.start()
+    try:
+        read_draws(path)
+        assert tracemalloc.get_traced_memory()[1] < 100_000_000
+    finally:
+        tracemalloc.stop()
+
+
+def test_names_that_clash_do_not_take_long(path):
+    # Every name with a slash becomes the same text, and the numbers after it are taken too. Looking through a list of
+    # names for each number would take more than a minute.
+    count = 2000
+    clashing = ["".join(letters) for letters in itertools.islice(itertools.product("/_", repeat=12), count)]
+    names = clashing + [f"{'_' * 12}_{number}" for number in range(2, count + 2)]
+    file = SavedFile("prior")
+    content = file.content
+    content.update(chains=1, draws=1, schemas=[], dimensions=[])
+    content["parameters"] = [{"name": name, "length": 1, "transform": "identity"} for name in names]
+    content["variables"] = [{"parameter": i, "values": {"array": f"v{i}"}} for i in range(len(names))]
+    file.arrays = {f"v{i}": ["F64", [1, 1, 1], bytes(8)] for i in range(len(names))}
+    file.write(path)
+    start = time.process_time()
+    with pytest.warns(UserWarning):
+        tree = read_draws(path)
+    assert time.process_time() - start < 30
+    assert len(tree["prior"].data_vars) == len(names)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot open a pipe by its number.")
+def test_the_limit_applies_to_a_pipe():
+    data = (FILES / "prior.axiotypic").read_bytes()
+
+    def read_from_pipe(limit):
+        reader, writer = os.pipe()
+
+        def write():
+            with open(writer, "wb") as file:
+                file.write(data)
+
+        thread = threading.Thread(target=write)
+        thread.start()
+        try:
+            return read_draws(f"/dev/fd/{reader}", max_bytes=limit)
+        finally:
+            thread.join()
+            os.close(reader)
+
+    assert read_from_pipe(len(data)).identical(read_draws(FILES / "prior.axiotypic"))
+    with pytest.raises(SavedDrawsError, match="LimitExceeded"):
+        read_from_pipe(len(data) - 1)
+
+
 # The command
 
 
@@ -517,3 +606,13 @@ def test_the_command_never_replaces_the_draws(path):
     before = path.read_bytes()
     assert run(path, "--netcdf", path).returncode == 1
     assert path.read_bytes() == before
+
+
+def test_the_command_prints_names_that_the_output_cannot_encode(path):
+    file = SavedFile("prior")
+    file.content["parameters"][0]["name"] = "β"
+    environment = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    command = [sys.executable, saved_draws.__file__, file.write(path)]
+    result = subprocess.run(command, capture_output=True, text=True, env=environment)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert r"'\u03b2'" in result.stdout
