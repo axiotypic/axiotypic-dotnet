@@ -31,23 +31,22 @@ internal sealed class SpectralWeightsNode(HilbertSpaceBasis basis)
         var count = basis.Count;
         var byLengthScale = scratch.Slice(count, count);
         var byVariance = scratch.Slice(2 * count, count);
-        try
-        {
-            basis.Weights(parameters[0], parameters[1], scratch[..count], byLengthScale, byVariance);
-        }
-        catch (OverflowException)
-        {
-            // Only a parameter near the smallest double gets here. NaN rejects the position, and the sampler goes on.
-            target.Fill(double.NaN);
-            return;
-        }
+
+        // A weight is proportional to the root of the variance. At a variance of one no derivative leaves the double range.
+        // Scale each sum afterward, so that an overflow reaches only its own parameter, which can be fixed.
+        basis.Weights(parameters[0], 1, scratch[..count], byLengthScale, byVariance);
+        var (lengthScaleSum, varianceSum) = (0.0, 0.0);
 
         // Add in order. The order in a vectorized sum can depend on the address of the data, and so can its rounding.
         for (var j = 0; j < count; j++)
         {
-            target[0] += upstream[j] * byLengthScale[j];
-            target[1] += upstream[j] * byVariance[j];
+            lengthScaleSum += upstream[j] * byLengthScale[j];
+            varianceSum += upstream[j] * byVariance[j];
         }
+
+        var root = Math.Sqrt(parameters[1]);
+        target[0] += lengthScaleSum * root;
+        target[1] += varianceSum / root;
     }
 
     private static bool IsValid(ReadOnlySpan<double> parameters) =>

@@ -4,6 +4,7 @@
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian;
 
@@ -220,7 +221,7 @@ public sealed class ApproximateGaussianProcessTests
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>("inputs", () =>
                 model.ApproximateGaussianProcess("trend", [0, input], Basis(), 1, 1));
-            Assert.Contains("between -3.5 and 4.5", error.Message, StringComparison.Ordinal);
+            Assert.Equal(input, error.ActualValue);
         }
 
         // A refused call adds nothing, so the name is still free.
@@ -276,13 +277,11 @@ public sealed class ApproximateGaussianProcessTests
         Assert.Equal(Count, Finish(model, curve).CoordinateCount);
     }
 
-    // The last position has finite weights, but a derivative beyond the double range.
     [Theory]
     [InlineData(-800, 0)]
     [InlineData(800, 0)]
     [InlineData(0, -800)]
     [InlineData(0, 800)]
-    [InlineData(-730, 709)]
     public void AParameterOutOfRangeRejectsThePosition(double logLengthScale, double logVariance)
     {
         var model = new Model();
@@ -296,6 +295,66 @@ public sealed class ApproximateGaussianProcessTests
         Assert.All(gradient, value => Assert.True(double.IsNaN(value)));
         position[0] = position[1] = 0;
         Assert.True(double.IsFinite(graph.Evaluate(position, gradient)));
+    }
+
+    // Only the derivative for the length scale leaves the double range, and the length scale is fixed. The curve at zero is
+    // w z, where w is the weight (2π)^¼ √(variance) √(length scale). The length scale is subnormal, so exp(-730) keeps only about six
+    // digits, and the expected value must start from the rounded one. The gradient for the log variance is half of that times the
+    // residual, because the prior has its mode there.
+    [Fact]
+    public void AnOverflowForAFixedLengthScaleDoesNotRejectThePosition()
+    {
+        var model = new Model();
+        var variance = model.LogNormal("variance", 709, 1);
+        var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1, 1), Math.Exp(-730), variance);
+        model.Observe("y", new Normal(curve.Values, 1), [1.0]);
+        var gradient = new double[2];
+        var density = model.Compile().Evaluate([709, 1], gradient);
+        var weight = Math.Pow(2 * Math.PI, 0.25) * Math.Exp(709 / 2.0) * Math.Sqrt(Math.Exp(-730));
+        var residual = 1 - weight;
+        AssertClose((-1.5 * Math.Log(2 * Math.PI)) - 0.5 - (0.5 * residual * residual), density, 1e-12);
+        AssertClose(0.5 * weight * residual, gradient[0], 1e-15);
+        AssertClose((weight * residual) - 1, gradient[1], 1e-12);
+    }
+
+    // The derivative of the weight for the length scale is about exp(719). With a residual near exp(-10) the gradient still
+    // fits, and with one near 1 it does not. Both log parameters have the same gradient, because w is a product of roots.
+    [Fact]
+    public void AnOverflowRejectsThePositionOnlyIfItReachesTheGradient()
+    {
+        var weight = Math.Pow(2 * Math.PI, 0.25) * Math.Exp(709 / 2.0) * Math.Sqrt(Math.Exp(-730));
+        var gradient = new double[3];
+        var density = Declare(0).Evaluate([-730, 709, 1], gradient);
+        AssertClose(-Math.Log(2 * Math.PI) - 0.5 - (0.5 * weight * weight), density, 1e-12);
+        AssertClose(-0.5 * weight * weight, gradient[0], 1e-15);
+        AssertClose(-0.5 * weight * weight, gradient[1], 1e-15);
+        Assert.Equal(double.NegativeInfinity, Declare(1).Evaluate([-730, 709, 1], gradient));
+        Assert.All(gradient, value => Assert.True(double.IsNaN(value)));
+
+        static CompiledModel Declare(double observed)
+        {
+            var model = new Model();
+            var length = Functions.Exp(model.Parameter("length"));
+            var variance = Functions.Exp(model.Parameter("variance"));
+            var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1, 1), length, variance);
+            model.Observe("y", new Normal(curve.Values, 1), [observed]);
+            return model.Compile();
+        }
+    }
+
+    // Here only the derivative for the fixed variance leaves the range. The curve itself is far below rounding.
+    [Fact]
+    public void AnOverflowForAFixedVarianceDoesNotRejectThePosition()
+    {
+        var model = new Model();
+        var length = model.LogNormal("length", 686, 1);
+        var curve = model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 1e300, 1), length, 1e-320);
+        model.Observe("y", new Normal(curve.Values, 1), [1.0]);
+        var gradient = new double[2];
+        var density = model.Compile().Evaluate([686, 1], gradient);
+        AssertClose((-1.5 * Math.Log(2 * Math.PI)) - 1, density, 1e-12);
+        AssertClose(0, gradient[0], 1e-15);
+        AssertClose(-1, gradient[1], 1e-12);
     }
 
     [Fact]
@@ -372,6 +431,99 @@ public sealed class ApproximateGaussianProcessTests
 
         static ParameterDraws Copies(Posterior posterior) =>
             posterior.Reweight(_ => 0, cancellationToken: Token).Resample(cancellationToken: Token);
+    }
+
+    // A file never holds the interval of a curve, so a vector that only looks right came from another model.
+    [Fact]
+    public void ReloadedDrawsOfAnOrdinaryVectorAreNotACurve()
+    {
+        var plain = new Model();
+        plain.Parameter("trend.z", new Normal(0, 1), new Dimension("frequency", 3));
+        var model = new Model();
+        model.Deterministic("values", model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 2, 3), 1, 1).Values);
+        var draws = plain.SamplePrior(5, 1, Token);
+        Assert.Throws<ArgumentException>(() => model.Predict(draws, Token));
+        var error = Assert.Throws<ArgumentException>(() => model.Predict(Reload(draws), Token));
+        Assert.Contains("'trend.z'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("interval", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TheCurveAtTheTrainingInputsIsMarkedInAFile(bool exact, bool repeated)
+    {
+        double[] inputs = repeated ? [0, 1, 0] : [0, 1, 2];
+        var model = new Model();
+        Expr values, elsewhere;
+        if (exact)
+        {
+            var curve = model.GaussianProcess("trend", inputs, 1, 1, jitter: 1e-6);
+            (values, elsewhere) = (curve.Values, curve.At([1.0]));
+        }
+        else
+        {
+            var curve = model.ApproximateGaussianProcess("trend", inputs, Basis(), 1, 1);
+            (values, elsewhere) = (curve.Values, curve.At([1.0]));
+        }
+
+        model.Observe("y", new Normal(values, 1), [1, 2, 3]);
+        model.Deterministic("plain", values);
+        model.Deterministic("own", values, new Dimension("day", 3));
+        model.Deterministic("named", values, new Dimension("day", ["Mon", "Tue", "Wed"]));
+        model.Deterministic("grid", elsewhere);
+        var fit = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 50, Draws = 5 }, cancellationToken: Token);
+        foreach (var name in new[] { "plain", "own", "named" })
+        {
+            var kept = fit.Keep(name);
+            Assert.Equal(SavedTrainingData.Derived, kept.TrainingData);
+            var loaded = Reload(kept);
+            Assert.Equal(SavedTrainingData.Derived, loaded.TrainingData);
+            Assert.Equal(kept[name].Dimension!.Name, loaded[name].Dimension!.Name);
+            Assert.Equal(kept[name].Dimension!.ElementNames, loaded[name].Dimension!.ElementNames);
+
+            // An update records a copy of the fitted values.
+            var update = kept.BeginUpdate();
+            update.Deterministic("copy", update.Fitted(name));
+            Assert.Equal(SavedTrainingData.Derived, update.Update(cancellationToken: Token).TrainingData);
+        }
+
+        Assert.Equal("day", fit["own"].Dimension!.Name);
+        Assert.Equal("named[Tue]", fit["named"].Summary(1).Name);
+        Assert.Equal(SavedTrainingData.None, fit.Keep("grid").TrainingData);
+    }
+
+    [Fact]
+    public void ACopyOfTheCoefficientsKeepsTheIntervalAndCannotBeSaved()
+    {
+        var (model, curve) = Declare("normal", s_inputs);
+        model.Deterministic("copy", curve.Coefficients);
+        model.Deterministic("own", curve.Coefficients, new Dimension("wave", Count));
+        model.Deterministic("scaled", 2 * curve.Coefficients);
+        var fit = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 50, Draws = 5 }, cancellationToken: Token);
+        var update = fit.BeginUpdate();
+        update.Deterministic("z", update.Fitted("trend.z"));
+        foreach (var draws in new ParameterDraws[] { fit.Keep("copy"), fit.Keep("own"), update.Update(cancellationToken: Token) })
+        {
+            Assert.Same(curve.Basis, draws.Variables[0].Dimension!.Basis);
+            Assert.Equal(GaussianProcessKernel.SquaredExponential, draws.Variables[0].Dimension!.Kernel);
+            using var stream = new MemoryStream();
+            Assert.Throws<NotSupportedException>(() => draws.Save(stream));
+            Assert.Equal(0, stream.Length);
+        }
+
+        Assert.Equal("wave", fit["own"].Dimension!.Name);
+        Assert.Null(fit["scaled"].Dimension);
+    }
+
+    private static T Reload<T>(T draws) where T : ParameterDraws
+    {
+        using var file = new MemoryStream();
+        draws.Save(file);
+        file.Position = 0;
+        return ParameterDraws.Load<T>(file);
     }
 
     private static HilbertSpaceBasis Basis() => new(Center, HalfWidth, Count);

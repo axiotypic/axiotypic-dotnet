@@ -361,11 +361,11 @@ may agree with the new data. Check `updated.UpdateDiagnostics.RefitRecommended`,
 
 ### Save a model with an approximate curve
 
-`Save` throws `NotSupportedException` if the draws hold `trend.z` or `trend.coefficients`. A file has no place for the
-interval, and draws without it could be read as another curve. Keep the other variables, including values of the curve
-that the model recorded, such as `fit.Keep("level", "length", "sd", "grid").Save(file)`. Draws from the prior have no
-`Keep`, so they cannot be saved if the model has such a curve. After a reload, `PredictCurve` and `FittedCurve` say
-that the draws do not hold the coefficients.
+`Save` throws `NotSupportedException` if the draws hold `trend.z`, `trend.coefficients` or a copy of them. A file has
+no place for the interval, and draws without it could be read as another curve. Keep the other variables, including
+values of the curve that the model recorded, such as `fit.Keep("level", "length", "sd", "grid").Save(file)`. Draws
+from the prior have no `Keep`, so they cannot be saved if the model has such a curve. After a reload, `PredictCurve`
+and `FittedCurve` say that the draws do not hold the coefficients.
 
 ## Fit hierarchical models
 
@@ -1408,9 +1408,10 @@ Keep the code that declares the model with the file.
   or repeat the update from reloaded draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
-anonymous, because group keys and element names can be names of people. The library cannot check your own
-calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
-`Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
+anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
+The library cannot check your own calculations or a curve from `At`. If one has a value for each training row, leave
+it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the model that you use
+for `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.

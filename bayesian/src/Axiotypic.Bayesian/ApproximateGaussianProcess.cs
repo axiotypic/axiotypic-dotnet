@@ -31,8 +31,11 @@ public sealed class ApproximateGaussianProcess
         Basis = basis;
         Coefficients = coefficients;
         _index = points.Index;
-        _unique = points.Evaluate(coefficients);
-        Values = points.ToRows(_unique);
+        // Values recorded from this expression are marked in a file. Those from At are not, because the library cannot tell
+        // whether its inputs came from the data.
+        var rows = new Dimension("input", points.RowCount) { HasTrainingRows = true };
+        _unique = points.Evaluate(coefficients, points.HasRepeats ? null : rows);
+        Values = points.ToRows(_unique, rows);
     }
 
     /// <summary>Gets the interval and the number of basis functions.</summary>
@@ -121,8 +124,12 @@ internal sealed class CurvePoints
     // Many different numbers can share a default hash code, and each lookup would then search them all.
     internal Dictionary<double, int> Index { get; } = new(SeededEqualityComparer<double>.Instance);
 
-    internal Expr Evaluate(Expr coefficients) =>
-        new(Operation.Dot, Index.Count, coefficients, data: _functions);
+    internal int RowCount => _rows.Length;
+
+    internal bool HasRepeats => Index.Count != _rows.Length;
+
+    internal Expr Evaluate(Expr coefficients, Dimension? dimension = null) =>
+        new(Operation.Dot, Index.Count, coefficients, data: _functions, dimension: dimension);
 
     // Writes one value per row, with the same bits as the graph.
     internal void Evaluate(ReadOnlySpan<double> coefficients, Span<double> values)
@@ -142,7 +149,8 @@ internal sealed class CurvePoints
     }
 
     // Without repeats the points are the rows, and a long likelihood can then evaluate the curve in blocks.
-    internal Expr ToRows(Expr unique) => Index.Count == _rows.Length ? unique : Functions.Gather(unique, _rows);
+    internal Expr ToRows(Expr unique, Dimension? dimension = null) =>
+        HasRepeats ? new Expr(Operation.Gather, _rows.Length, unique, indices: _rows, dimension: dimension) : unique;
 }
 
 public sealed partial class Dimension
@@ -202,7 +210,8 @@ public sealed partial class Model
             Weights = new SpectralWeightsNode(basis),
         };
         var z = Parameter(name + ".z", new Normal(0, 1), dimension);
-        var coefficients = Deterministic(coefficientName, weights * z, dimension);
+        var coefficients = Deterministic(coefficientName,
+            new Expr(Operation.Multiply, basis.Count, weights, z, dimension: dimension));
         return new ApproximateGaussianProcess(basis, coefficients, points);
     }
 

@@ -388,9 +388,9 @@ internal static partial class PosteriorFormat
         // Groups have keys, and the points of a curve have no names.
         private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length)
         {
-            if (field.Optional("schema") is not null || field.Optional("trainingRows") is not null)
+            if (field.Optional("schema") is not null)
             {
-                throw list.Invalid("no names for the elements of groups or training rows");
+                throw list.Invalid("no names for the elements of groups");
             }
 
             if (list.Count() != length)
@@ -399,7 +399,8 @@ internal static partial class PosteriorFormat
             }
 
             var names = ReadItems(list, item => item.NonblankText());
-            return names.Distinct(StringComparer.Ordinal).Count() == names.Length ? new Dimension(name, names)
+            return names.Distinct(StringComparer.Ordinal).Count() == names.Length
+                ? new Dimension(name, names) { HasTrainingRows = field.Optional("trainingRows") is not null }
                 : throw list.Invalid("a different name for each element");
         }
 
