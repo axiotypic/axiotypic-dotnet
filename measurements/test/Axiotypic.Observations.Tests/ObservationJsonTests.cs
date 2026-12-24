@@ -232,6 +232,32 @@ public class ObservationJsonTests
         Assert.Equal(0, stream.Length);
     }
 
+    [Fact]
+    public void ReadingABatchDoesNotDependOnTheTextOfItsDefinition()
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<decimal>(0, 240),
+            new VariableMetadata(Label: "\uD800"));
+        using var input = Input("""{"case":"a","value":1}""");
+        var batch = ObservationJson.ReadBatch<decimal>(input, VariableCatalog.Create(definition), Limits);
+        Assert.Equal(1m, Assert.Single(batch).Value);
+    }
+
+    [Fact]
+    public void ABatchOfACustomDomainCannotBeRead()
+    {
+        var custom = Variable.Custom(Id, MeasurementScale.Ratio, new AnyDecimal());
+        using var input = Input("""{"case":"a","value":1}""");
+        Assert.Throws<NotSupportedException>(() =>
+            ObservationJson.ReadBatch<decimal>(input, VariableCatalog.Create(custom), Limits));
+    }
+
+    private sealed class AnyDecimal : IValueDomain<decimal>
+    {
+        public DomainKind Kind => DomainKind.Custom;
+
+        public bool Contains(decimal value) => true;
+    }
+
     private static MemoryStream Input(string rows, string suffix = "") =>
         new(Encoding.UTF8.GetBytes($$"""{"format":1,"definition":{"key":"practice","revision":1},"rows":[{{rows}}]}""" + suffix));
 

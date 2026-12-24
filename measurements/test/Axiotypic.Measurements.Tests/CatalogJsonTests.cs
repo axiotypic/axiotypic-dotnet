@@ -191,6 +191,34 @@ public class CatalogJsonTests
         Assert.Equal(0, buffer.Length);
     }
 
+    [Fact]
+    public void ADefinitionThatACatalogRefusesIsNotPortable()
+    {
+        var other = new OtherDefinition(Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<int>(0, 1)));
+        CatalogJson.CheckPortable(other.Source);
+        Assert.Throws<ArgumentException>(() => VariableCatalog.Create(other));
+        Assert.Throws<NotSupportedException>(() => CatalogJson.CheckPortable(other));
+    }
+
+    private sealed class OtherDefinition(IVariableDefinition source) : IVariableDefinition
+    {
+        public IVariableDefinition Source => source;
+
+        public DefinitionId Id => source.Id;
+
+        public MeasurementScale Scale => source.Scale;
+
+        public Type ValueType => source.ValueType;
+
+        public UnitDefinition? StorageUnit => source.StorageUnit;
+
+        public VariableMetadata Metadata => source.Metadata;
+
+        public DomainKind DomainKind => source.DomainKind;
+
+        public DomainDescription DescribeDomain() => source.DescribeDomain();
+    }
+
     private static string Envelope(string definitions) => $$"""{"format":1,"definitions":[{{definitions}}]}""";
 
     private static string Bounds(string token) =>

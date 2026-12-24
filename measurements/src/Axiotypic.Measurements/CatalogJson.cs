@@ -84,6 +84,11 @@ public static partial class CatalogJson
             throw new NotSupportedException("UnsupportedDomain. Custom domains cannot be exported.");
         }
 
+        if (definition is not ICatalogEntry)
+        {
+            throw new NotSupportedException("UnsupportedDefinition. Only a definition created by Variable can be exported.");
+        }
+
         _ = TypeTag(definition.ValueType);
         CheckText(definition.Id.Key);
         var metadata = definition.Metadata;

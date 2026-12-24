@@ -56,7 +56,12 @@ public static partial class ObservationJson
             throw Error("$.definition", issue.Code);
         }
 
-        CatalogJson.CheckPortable(definition);
+        // The document holds none of the text of the definition, so do not check that here.
+        if (definition.DomainKind == DomainKind.Custom)
+        {
+            throw new NotSupportedException("UnsupportedDomain. The values of a custom domain cannot be read.");
+        }
+
         return ReadRows(batch.Required("rows"), definition, codec.ReadScalar, limits.MaxRows);
     }
 
