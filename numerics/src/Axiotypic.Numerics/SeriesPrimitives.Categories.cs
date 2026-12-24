@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics;
 
 public static partial class SeriesPrimitives
@@ -67,48 +69,45 @@ public static partial class SeriesPrimitives
         ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> counts)
         where T : IEquatable<T>
     {
-        var positions = IndexCategories(categories, out var hiddenComparer, out var missingCategories);
-        T[]? listed = null;
+        var positions = new UnorderedPositions<T>(categories);
 
         foreach (var value in values)
         {
-            var missing = MissingValue<T>.Is(value);
-            if (missing && missingCategories is null)
-            {
-                continue;
-            }
+            var index = positions.Find(value);
 
-            var key = new CategoryKey<T>(value);
-
-            var found = positions.TryGetValue(key, out var index);
-            if (!found || index < 0)
-            {
-                // Ask the set about unfamiliar or ambiguous values.
-                index = hiddenComparer && categories.Contains(value)
-                    ? FindPosition(categories, listed ??= [.. categories], value)
-                    : -1;
-
-                if (index < 0)
-                {
-                    if (!missing)
-                    {
-                        CategoryValidation.ThrowNotCategory(value);
-                    }
-
-                    continue;
-                }
-
-                if (!found)
-                {
-                    positions.Add(key, index);
-                }
-            }
-
-            if (!missing || missingCategories?[index] == true)
+            if (index >= 0)
             {
                 counts[index]++;
             }
         }
+    }
+
+    /// <summary>
+    /// Gets the position of each value's category by the rules of the set. Returns <see langword="false"/> if a value is
+    /// missing, after it has checked them all.
+    /// </summary>
+    private static bool TryGetPositions<T>(
+        ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> positions)
+        where T : IEquatable<T>
+    {
+        var unordered = categories.IsOrdered ? null : new UnorderedPositions<T>(categories);
+        var isComplete = true;
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            var value = values[i];
+
+            if (CategorySet.IsMissing(value))
+            {
+                // A later value can still be one that the set does not hold.
+                isComplete = false;
+                continue;
+            }
+
+            positions[i] = unordered is null ? OrderedPosition(categories, value) : unordered.Find(value);
+        }
+
+        return isComplete;
     }
 
     private static IDictionary<CategoryKey<T>, int> IndexCategories<T>(
@@ -120,7 +119,10 @@ public static partial class SeriesPrimitives
         var comparers = CategorySet.GetComparers(categories);
         var sort = comparers.Sort;
         hiddenComparer = comparers.Equality is null && sort is null;
-        var equality = comparers.GetTableEquality(categories.Count);
+
+        // Default equality may merge values that a set with a hidden comparer tells apart, so only an exact match is
+        // trusted without asking the set.
+        var equality = hiddenComparer ? ExactEqualityComparer<T>.Instance : comparers.GetTableEquality(categories.Count);
         IDictionary<CategoryKey<T>, int> positions = sort is null
             ? new Dictionary<CategoryKey<T>, int>(categories.Count,
                 equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
@@ -140,8 +142,8 @@ public static partial class SeriesPrimitives
             var key = new CategoryKey<T>(category);
             if (hiddenComparer && positions is Dictionary<CategoryKey<T>, int> dictionary)
             {
-                // The set may distinguish values that default equality merges, such as signed
-                // zeros. No single position can be cached for such a key.
+                // The set may distinguish values that its table merges, such as two strings with the
+                // same text. No single position can be cached for such a key.
                 if (!dictionary.TryAdd(key, position))
                 {
                     dictionary[key] = -1;
@@ -327,14 +329,15 @@ public static partial class SeriesPrimitives
         return -1;
     }
 
-    private static IReadOnlyCategorySet<T> GetCategories<T>(IReadOnlySeries<T> series)
+    private static IReadOnlyCategorySet<T> GetCategories<T>(
+        IReadOnlySeries<T> series, [CallerArgumentExpression(nameof(series))] string? name = null)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(series);
 
         if (!series.IsCategorical || series.Categories is not IReadOnlyCategorySet<T> categories)
         {
-            throw new NumericsArgumentException("The series has no categories.", nameof(series));
+            throw new NumericsArgumentException("The series has no categories.", name);
         }
 
         return categories;
@@ -352,6 +355,62 @@ public static partial class SeriesPrimitives
         }
 
         return categories;
+    }
+
+    /// <summary>Finds the positions of values in the order in which an unordered set lists its categories.</summary>
+    private sealed class UnorderedPositions<T>
+        where T : IEquatable<T>
+    {
+        private readonly IReadOnlyCategorySet<T> _categories;
+        private readonly IDictionary<CategoryKey<T>, int> _positions;
+        private readonly bool _hiddenComparer;
+        private readonly bool[]? _missingCategories;
+        private T[]? _listed;
+
+        public UnorderedPositions(IReadOnlyCategorySet<T> categories)
+        {
+            _categories = categories;
+            _positions = IndexCategories(categories, out _hiddenComparer, out _missingCategories);
+        }
+
+        /// <summary>Gets the position of a value, or -1 if it is missing and the set does not list it.</summary>
+        /// <exception cref="NumericsArgumentException">The value is neither a category nor missing.</exception>
+        public int Find(T value)
+        {
+            var missing = MissingValue<T>.Is(value);
+            if (missing && _missingCategories is null)
+            {
+                return -1;
+            }
+
+            var key = new CategoryKey<T>(value);
+
+            var found = _positions.TryGetValue(key, out var index);
+            if (!found || index < 0)
+            {
+                // Ask the set about unfamiliar or ambiguous values.
+                index = _hiddenComparer && _categories.Contains(value)
+                    ? FindPosition(_categories, _listed ??= [.. _categories], value)
+                    : -1;
+
+                if (index < 0)
+                {
+                    if (!missing)
+                    {
+                        CategoryValidation.ThrowNotCategory(value);
+                    }
+
+                    return -1;
+                }
+
+                if (!found)
+                {
+                    _positions.Add(key, index);
+                }
+            }
+
+            return !missing || _missingCategories?[index] == true ? index : -1;
+        }
     }
 
     private readonly record struct CategoryKey<T>(T Value);

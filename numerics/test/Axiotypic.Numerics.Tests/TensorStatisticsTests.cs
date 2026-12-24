@@ -182,6 +182,12 @@ public sealed class TensorStatisticsTests
         var b = Vector(y, stride);
         Assert.Equal(SpanPrimitives.PearsonCorrelation(x, y), SpanPrimitives.PearsonCorrelation(a, b));
         Assert.Equal(SpanPrimitives.SpearmanCorrelation(x, y), SpanPrimitives.SpearmanCorrelation(a, b));
+        Assert.Equal(SpanPrimitives.KendallCorrelation(x, y), SpanPrimitives.KendallCorrelation(a, b));
+        Assert.Equal(SpanPrimitives.DistanceCorrelation(x, y), SpanPrimitives.DistanceCorrelation(a, b));
+        Assert.Equal(
+            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y),
+            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(a, b));
+        Assert.Equal(SpanPrimitives.CorrelationRatio(x, y), SpanPrimitives.CorrelationRatio(a, b));
         Assert.Equal(LinearRegression.Fit(x, y), LinearRegression.Fit(a, b));
         Assert.Equal(TTest.OneSample(x, 2), TTest.OneSample(a, 2));
         Assert.Equal(TTest.Paired(x, y, 1), TTest.Paired(a, b, 1));

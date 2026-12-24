@@ -26,9 +26,12 @@ internal static class GlyphIterator
         {
             if (!flags.SkipsGlyph(gdef, glyphs[k], (GlyphClass)classes[k], markFilteringSet))
             {
+                buffer.CountComparisons(k - from);
                 return k;
             }
         }
+
+        buffer.CountComparisons(glyphs.Length - from);
         return -1;
     }
 
@@ -41,9 +44,12 @@ internal static class GlyphIterator
         {
             if (!flags.SkipsGlyph(gdef, glyphs[k], (GlyphClass)classes[k], markFilteringSet))
             {
+                buffer.CountComparisons(from - k);
                 return k;
             }
         }
+
+        buffer.CountComparisons(from + 1);
         return -1;
     }
 }

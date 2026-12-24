@@ -18,6 +18,15 @@ public enum TextDiagnosticCode
     /// <summary>The font is damaged, or of a kind that the library does not read.</summary>
     UnsupportedFont,
 
+    /// <summary>The library does not know the language of the style.</summary>
+    UnsupportedLanguage,
+
+    /// <summary>The library does not support a font feature or its value, or the font lacks a feature that the style turns on.</summary>
+    UnsupportedFeature,
+
+    /// <summary>The font is intact, but the text needs a layout rule of a kind that the library does not apply.</summary>
+    UnsupportedLookup,
+
     /// <summary>The font or the text needs more than the library allows.</summary>
     LimitExceeded,
 }
