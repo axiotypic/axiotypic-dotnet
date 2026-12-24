@@ -2,9 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Drawing;
 using Axiotypic.Numerics;
-using Axiotypic.Typography;
 
 namespace Axiotypic.Plot
 {
@@ -49,20 +47,6 @@ namespace Axiotypic.Plot
             public Layer ColorBy<T>(Column<T> column)
                 where T : notnull => throw null!;
         }
-
-        extension(PlotDiagnostic diagnostic)
-        {
-            /// <summary>The whole text of the label behind an <c>UnsupportedLabel</c>.</summary>
-            public string? Label => throw null!;
-
-            /// <summary>The Typography diagnostic for that label. Its range counts from the start of the label.</summary>
-            public TextDiagnostic? Text => throw null!;
-        }
-
-        extension(PlotDiagnosticCode)
-        {
-            public static PlotDiagnosticCode UnsupportedLabel => throw null!;
-        }
     }
 
     public sealed class Source
@@ -94,19 +78,5 @@ namespace Axiotypic.Plot
         X,
         Y,
         Both,
-    }
-}
-
-namespace Axiotypic.Plot.Svg
-{
-    public static class PlotSvg
-    {
-        public static void Write(Panel panel, Stream stream) => throw null!;
-
-        public static void Write(Panel panel, Stream stream, SizeD size, TextStyle style) => throw null!;
-
-        public static void Write(Figure figure, Stream stream) => throw null!;
-
-        public static void Write(Figure figure, Stream stream, SizeD size, TextStyle style) => throw null!;
     }
 }

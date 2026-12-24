@@ -3,7 +3,7 @@
 **API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library can
 [describe a figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure),
 [check it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and
-[draw it without text](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The
+[draw it](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The
 [contract signatures](plotting-contracts/README.md) hold the approved types that it still lacks. The
 [C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use
 only existing numerical operations.
@@ -12,7 +12,7 @@ only existing numerical operations.
 
 Fit once, then draw the observations and the fitted line. Both examples keep the original integer
 coordinates, give the line a finite domain and write the same figure to a caller-owned `Stream`.
-A call with no style uses the [default face](typography.md#a-default-face) and a logical size of
+A call with no style uses the [default face](typography.md#a-default-face) at a size of 12 and a logical page of
 640 × 480. A second overload takes a size and a `TextStyle` built from the caller's own
 [font face](typography.md#first-independent-use).
 `PlotSvg` is a convenience wrapper around the [Drawing](drawing.md) SVG writer.
@@ -86,6 +86,29 @@ PlotSvg.Write(Plot.line x y, output)
 
 The style-free overloads are the only calls that touch the default face. An application that
 passes its own style everywhere can trim the embedded font away.
+
+### The culture of the labels
+
+A figure writes its tick labels in the invariant culture until the caller gives another. It never reads the culture of
+the thread, so a file does not depend on the machine that wrote it.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Plot.Svg;
+
+PlotSvg.Write(figure.WithCulture(CultureInfo.GetCultureInfo("fr-FR")), output);
+```
+
+```fsharp
+open System.Globalization
+open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Svg
+
+PlotSvg.Write(figure |> Figure.withCulture (CultureInfo.GetCultureInfo "fr-FR"), output)
+```
+
+The decimal separator and the minus sign follow the culture. Digits stay 0 to 9 and thousands are not grouped, as when
+.NET writes a number with no format. The numbers that place things in an SVG file are always invariant.
 
 ### SVG, PNG and in-memory bitmaps
 
@@ -385,8 +408,11 @@ A `PlotDiagnostic` has a code, a message and, where they apply, the panel, layer
 row. Callers test the code and never the message. When Typography declines a label, `Label` holds the
 label and `Text` holds Typography's own diagnostic, with the range and the script.
 
-A style can ask for replacement glyphs, and then the layout succeeds. `PlotLayout.Diagnostics` lists the
-replaced labels in the same form, whichever call made the layout.
+When a label is declined and the page is also too small, both are reported, with the labels first. The room for a
+declined label is then that of its replacement glyphs.
+
+A style can ask for replacement glyphs, and then the layout succeeds. A line break in a title still stops it.
+`PlotLayout.Diagnostics` lists the replaced labels in the same form, whichever call made the layout.
 
 ```csharp
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))

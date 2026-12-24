@@ -9,14 +9,6 @@ open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.Numerics
 open Axiotypic.Plot
-open Axiotypic.Typography
-
-/// F# does not see the C# extension properties, so these members call them.
-[<AutoOpen>]
-module DiagnosticStubs =
-    type PlotDiagnostic with
-        member diagnostic.Label: string | null = MethodStubs.get_Label diagnostic
-        member diagnostic.Text: TextDiagnostic | null = MethodStubs.get_Text diagnostic
 
 // F# reads a module here and the real module of the same name as one. These hold what the real ones do not have yet.
 

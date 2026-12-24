@@ -1,9 +1,9 @@
 # Axiotypic.Plot
 
 This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
-draws them for SVG.
-The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
+draws them for SVG. The project is in development and has packaging disabled. It can draw points, lines and axes, with
+titles and tick labels. The [implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that
+add the rest, in order.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
@@ -167,9 +167,9 @@ A linear axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`
 round it without saying so.
 
 `Prepare` never rounds a value or a limit. A column stays in its own type, and a limit such as 2⁵³ + 1 stays exact. Only
-the height of a fitted line is rounded, once, to the nearest `double`. A fit is already in that type. If the domain of the
-line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the limit
-first.
+the height of a fitted line is rounded, once, to the nearest `double`. A fit is already in that type. If the domain of
+the line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the
+limit first.
 
 `PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
 slope, but has no public members to read them with yet.
@@ -243,19 +243,137 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 `Layout` returns the same result, or throws a `PlotException` that lists every problem.
 
-- **Text.** The picture has room for the titles and the tick labels but does not show them yet. The room is an estimate
-  from the size of the style, so the font makes no difference yet.
 - **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
   without rounding, so every platform gets the same ticks.
+- **Labels.** Those of the x axis are centered under their ticks. Those of the y axis end beside them. The room for a
+  line is the height that the font asks for. In very large text, stacked accents such as those of `Ấ` can reach past it.
+- **Titles.** Each one is centered on the plot area, or as near to that as the page allows. The title of the y axis
+  reads upward. A blank title takes no room. A title is one line, so a line break in it is an `UnsupportedLabel`.
 - **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. If two labels still
   do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
-- **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
-  the plot area.
+- **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it
+  leaves the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
-  rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is
+  without rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can
+  still get one position, and nothing reports that yet. There is no way yet to turn a position back into a value.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
+
+## Write a figure as SVG
+
+`PlotSvg.Write` checks, lays out and writes a figure or a panel in one call. With no style it uses [DejaVu
+Sans](../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/README.md) at a size of 12 and a page of 640 by 480.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+using Axiotypic.Plot.Svg;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+using var small = File.Create("line.svg");
+PlotSvg.Write(Plot.Line([0.0, 0.5, 1.0], [1.5, 2.0, 1.0]), small);
+
+// Tick labels with a decimal comma, on a larger page.
+var panel = Plot.Line([0.0, 0.5, 1.0], [1.5, 2.0, 1.0]).WithY(Axis.Linear().WithTitle("Température (°C)"));
+var figure = Figure.Single(panel).WithTitle("Relevé").WithCulture(CultureInfo.GetCultureInfo("fr-FR"));
+using var large = File.Create("releve.svg");
+PlotSvg.Write(figure, large, new SizeD(1200, 800), new TextStyle(DejaVuSans.Regular, 18));
+```
+
+```fsharp
+open System.Globalization
+open System.IO
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Svg
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let save () =
+    use small = File.Create "line.svg"
+    PlotSvg.Write(Plot.line [| 0.; 0.5; 1. |] [| 1.5; 2.; 1. |], small)
+
+    // Tick labels with a decimal comma, on a larger page.
+    let figure =
+        Plot.line [| 0.; 0.5; 1. |] [| 1.5; 2.; 1. |]
+        |> Panel.withY (Axis.linear |> Axis.withTitle "Température (°C)")
+        |> Figure.single
+        |> Figure.withTitle "Relevé"
+        |> Figure.withCulture (CultureInfo.GetCultureInfo "fr-FR")
+
+    use large = File.Create "releve.svg"
+    PlotSvg.Write(figure, large, SizeD(1200., 800.), TextStyle(DejaVuSans.Regular, 18.))
+```
+
+- **The stream.** It stays open. If the figure has a problem or does not fit, the call throws a `PlotException` and
+  writes nothing.
+- **Fonts.** The labels are outlines, so the file needs no font. The same figure, page, style and culture settings give
+  the same bytes on every platform. Only the calls with no style use DejaVu Sans, so trimming can remove it from a
+  program that passes its own style.
+- **Culture.** Tick labels use the invariant culture until `WithCulture` sets another. They never use the culture of the
+  thread. Only the decimal separator and the minus sign follow the culture. .NET takes the data of a named culture from
+  the machine, and two machines can differ. For the same labels everywhere, set both on a copy of the invariant culture.
+
+## Handle text that cannot be drawn
+
+Typography sets Latin, Greek and Cyrillic text. It [declines](../../../typography/src/Axiotypic.Typography/README.md)
+other scripts, text from right to left and characters that the font lacks. A title or a tick label with such text stops
+the layout. The style can ask for a visible replacement, usually an empty box, and the layout then lists each part that
+it replaced.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+var prepared = Figure.Single(Plot.Points([0, 1], [0, 1])).WithTitle("Dose שלום").Prepare();
+var style = new TextStyle(DejaVuSans.Regular, 12);
+var isDrawn = prepared.TryLayout(new SizeD(640, 480), style, out _, out var problems); // false
+foreach (var problem in problems)
+{
+    // UnsupportedLabel Dose שלום 5 4
+    Console.WriteLine($"{problem.Code} {problem.Label} {problem.Text?.Start} {problem.Text?.Length}");
+}
+
+var replacing = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+var layout = prepared.Layout(new SizeD(640, 480), replacing);
+var replaced = layout.Diagnostics.Select(item => item.Label); // Dose שלום
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let prepared =
+    Plot.points [| 0; 1 |] [| 0; 1 |] |> Figure.single |> Figure.withTitle "Dose שלום" |> Figure.prepare
+
+match prepared |> Figure.tryLayout (SizeD(640., 480.)) (TextStyle(DejaVuSans.Regular, 12.)) with
+| Ok _ -> ()
+| Error problems ->
+    for problem in problems do
+        match problem.Text with
+        | Null -> printfn $"{problem.Code}"
+        | NonNull text -> printfn $"{problem.Code} {problem.Label} {text.Start} {text.Length}" // UnsupportedLabel Dose שלום 5 4
+
+let replacing = TextStyle(DejaVuSans.Regular, 12., UnsupportedText = UnsupportedText.Replace)
+let layout = prepared.Layout(SizeD(640., 480.), replacing)
+let replaced = [ for item in layout.Diagnostics -> item.Label ] // Dose שלום
+```
+
+- **One for each range.** A label with two such parts gives two diagnostics, in the order of the text. Only the labels
+  on the page count, not those of ticks that did not fit.
+- **What replacement cannot fix.** A line break, a problem with the style and a damaged font stop the layout with either
+  style.
+- **A page that is also too small.** Both problems are reported, with the labels first. The room for such a label is
+  that of its replacement.
+- **Text size.** A size below about 1e-150 or above about 1e150 is an `ArgumentException`.
 
 ## Hold the data in columns
 
@@ -310,6 +428,6 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 ## Related libraries
 
-Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and will measure labels with
+Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and sets labels with
 [Typography](../../../typography/src/Axiotypic.Typography/README.md). F# callers can add
 [Axiotypic.Plot.FSharp](../Axiotypic.Plot.FSharp/README.md). C# callers need no F# runtime.

@@ -96,11 +96,7 @@ add stay here as extensions of the real types. P2 also added to the approved sig
 
 `Figure.Prepare` and `Figure.TryPrepare` came with P3, with `PreparedFigure`, `PreparedTable`, `PlotDiagnostic`,
 `PlotDiagnosticCode`, `PlotException` and the F# functions `Figure.prepare` and `Figure.tryPrepare`. P3 added nothing to
-the approved signatures. These members stay here until the changes that need them:
-
-| Member | Change |
-| --- | --- |
-| `Label` and `Text` on `PlotDiagnostic`, and the code `UnsupportedLabel` | P5 |
+the approved signatures.
 
 `Layout` and `TryLayout` on `PreparedFigure` came with P4, with `PlotLayout`, the code `NotEnoughSpace` and the F# function
 `Figure.tryLayout`. P4 also added the transforms, which had no approved signature:
@@ -111,7 +107,12 @@ the approved signatures. These members stay here until the changes that need the
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
 | `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
 
-Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
+`PlotSvg`, `PlotDiagnostic.Label`, `PlotDiagnostic.Text` and the code `UnsupportedLabel` came with P5, with their approved
+signatures. P5 also added a place for the culture of the labels, which had none:
+
+| Addition | Reason |
+| --- | --- |
+| `Figure.WithCulture`, and `Figure.withCulture` in F# | The figure already holds the titles, which are in one language. The calls with no style then take a culture too, and no method needs another overload. `Prepare` can also use it, to write the codes of categories. |
 
 These are the nine choices that the owner accepted with the first signatures.
 
@@ -129,7 +130,6 @@ These are the nine choices that the owner accepted with the first signatures.
 
 ## Left for later changes
 
-* **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
 * **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
 
