@@ -52,7 +52,8 @@ public sealed partial class CholeskyFactorization
         // The rows above the diagonal hold the part of the matrix that remains, and then the columns of L. Each column
         // of an invalid matrix is read only once it is needed, so that the first fault in the order of the pivots is
         // reported. A single block needs no other column before then.
-        var isValid = TryCopy(matrix, n, out var values) && IsSymmetric(values, n);
+        var values = new double[n * n];
+        var isValid = TryCopy(matrix, n, values, cancellationToken) && IsSymmetric(values, n, cancellationToken);
         var permutation = DenseMatrix.IdentityPermutation(n);
         // Without vectors the blocks cost more than they save.
         var width = isValid && Vector128.IsHardwareAccelerated ? PivotedBlockWidth : n;
@@ -162,22 +163,30 @@ public sealed partial class CholeskyFactorization
         }
     }
 
-    // Returns false, and an array to read the columns into, if an entry is not finite or its conversion fails.
-    private static bool TryCopy<T>(in ReadOnlyTensorSpan<T> matrix, int n, out double[] values)
-        where T : struct, INumberBase<T>
+    // Returns false, and leaves the copy incomplete, if an entry is not finite or its conversion fails.
+    private static bool TryCopy<T>(in ReadOnlyTensorSpan<T> matrix, int n, double[] values,
+        CancellationToken cancellationToken) where T : struct, INumberBase<T>
     {
-        try
+        const int MostRows = 32;
+        for (var start = 0; start < n; start += MostRows)
         {
-            values = DenseMatrix.Copy(matrix, n, n);
-            return true;
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            var rows = Math.Min(MostRows, n - start);
+            // A slice takes longer than the rest of the copy if the matrix is small.
+            var batch = rows == n ? matrix : matrix.Slice([start..(start + rows), 0..]);
+            try
+            {
+                DenseMatrix.CopyTo(batch, rows, n, values.AsSpan(start * n, rows * n));
+            }
 #pragma warning disable CA1031 // The caller's number type can throw anything. ReadColumn repeats what matters.
-        catch (Exception)
+            catch (Exception)
 #pragma warning restore CA1031
-        {
-            values = new double[n * n];
-            return false;
+            {
+                return false;
+            }
         }
+
+        return true;
     }
 
     // Reads the given rows of a column, and checks them against its mirror image.

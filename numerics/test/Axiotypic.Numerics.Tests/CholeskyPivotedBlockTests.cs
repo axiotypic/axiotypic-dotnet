@@ -125,7 +125,16 @@ public class CholeskyPivotedBlockTests
     public void BlocksDoNotChangeTheFactorOrThePermutation(int order)
     {
         AssertMatchesTheDocumentedMethod(CreateCovariances(order), order);
-        AssertMatchesTheDocumentedMethod(CreateWholeNumbers(order), order);
+        var matrix = CreateWholeNumbers(order);
+        AssertMatchesTheDocumentedMethod(matrix, order);
+
+        // The pivot test divides by the diagonal, so it must follow each exchange of rows.
+        for (var i = 0; i < matrix.Length; i++)
+        {
+            matrix[i] = Math.ScaleB(matrix[i], i / order % 9 + i % order % 9 - 8);
+        }
+
+        AssertMatchesTheDocumentedMethod(matrix, order);
     }
 
     [Theory]
@@ -314,6 +323,60 @@ public class CholeskyPivotedBlockTests
 
         matrix[^1] = 0;
         Assert.Throws<NumericsArgumentException>(nameof(matrix), Factor);
+    }
+
+    // An identity matrix that calls the given action each time an entry off the diagonal is converted.
+    private static UnconvertibleNumber[] CreateObservedIdentity(int order, Action onConversion)
+    {
+        var matrix = new UnconvertibleNumber[order * order];
+        Array.Fill(matrix, new UnconvertibleNumber(0, onConversion));
+        for (var i = 0; i < order; i++)
+        {
+            matrix[i * (order + 1)] = new UnconvertibleNumber(1);
+        }
+
+        return matrix;
+    }
+
+    [Fact]
+    public void ACallCanBeCanceledWhileItReadsTheMatrix()
+    {
+        const int Order = 256;
+        using var source = new CancellationTokenSource();
+        var conversions = 0;
+        var matrix = CreateObservedIdentity(Order, () =>
+        {
+            conversions++;
+            source.Cancel();
+        });
+
+        Assert.Throws<OperationCanceledException>(() => CholeskyFactorization.CreatePivoted(
+            new ReadOnlyTensorSpan<UnconvertibleNumber>(matrix, [Order, Order]), 0, source.Token));
+        Assert.InRange(conversions, 1, Order * Order / 4);
+    }
+
+    [Fact]
+    public void AValidMatrixIsReadOnlyOnce()
+    {
+        // A matrix that is taken for an invalid one is read again, without blocks. That is slower, but no less exact.
+        const int Order = 100;
+        var conversions = 0;
+        var matrix = CreateObservedIdentity(Order, () => conversions++);
+        CholeskyFactorization.CreatePivoted(new ReadOnlyTensorSpan<UnconvertibleNumber>(matrix, [Order, Order]), 0);
+        Assert.Equal(Order * (Order - 1), conversions);
+    }
+
+    [Fact]
+    public void ARejectedMatrixIsCopiedOnlyOnce()
+    {
+        const int Order = 256;
+        var matrix = CreateIdentity(Order);
+        matrix[Order] = double.NaN;
+
+        // One copy takes eight bytes for each entry.
+        var bytes = AllocationCounter.Allocated(
+            () => Assert.Throws<NumericsArgumentException>(() => Create(matrix, Order)));
+        Assert.InRange(bytes, 0, 12 * Order * Order);
     }
 
     private static void AssertRejected(double[] matrix, int order, string message)
