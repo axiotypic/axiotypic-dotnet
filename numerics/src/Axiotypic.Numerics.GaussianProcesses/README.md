@@ -4,8 +4,6 @@ A Gaussian process describes an unknown curve by how strongly its values at any 
 function, or kernel, gives that covariance for each pair of inputs. This package provides kernels and fills covariance
 matrices from them. It does not fit a model.
 
-Releases after 0.20.0 include this package.
-
 To fit a Gaussian process, use one of these libraries, which build on this one. Neither has a package yet.
 
 - [Axiotypic.Learning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md)
