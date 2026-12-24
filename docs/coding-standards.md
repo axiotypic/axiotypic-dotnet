@@ -81,7 +81,8 @@ The [versioning policy](versioning.md#version-numbers) says which changes are br
   request. Include the cases that became slower.
 - Test each fast path with input that takes it, and compare it with the slow path.
 - To assert that code allocates nothing, start with `AllocationCounter.Start()` from
-  [`eng/test`](../eng/test/AllocationCounter.cs).
+  [`eng/test`](../eng/test/AllocationCounter.cs). If the code rents arrays from the shared pool, use
+  `AllocationCounter.Allocated`.
 
 ### Comments
 
