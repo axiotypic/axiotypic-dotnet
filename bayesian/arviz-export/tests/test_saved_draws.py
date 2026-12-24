@@ -707,6 +707,14 @@ def test_values_out_of_range_are_refused(path, case):
     assert_refused(file.write(path), "InvalidValue")
 
 
+@pytest.mark.parametrize("name", list(SavedFile("scored").content["sampler"]))
+def test_every_sampler_field_is_required(path, name):
+    file = SavedFile("scored")
+    # Something else must refer to an array that loses its field.
+    file.content["moveCount"] = file.content["sampler"].pop(name)
+    assert name in assert_refused(file.write(path), "MissingField")
+
+
 def test_values_at_the_ends_of_their_ranges_are_read(path):
     file = SavedFile("scored")
     lowest = -file.values("sampler.logDensity")[0]

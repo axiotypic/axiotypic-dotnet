@@ -404,13 +404,13 @@ class _Posterior:
 
     def _sample_stats(self):
         sampler = self._content["sampler"]
-        _check_settings(sampler)
         records = {
             "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination",
         }  # fmt: skip
         _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize"})
         if sampler["method"] != "nuts":
             raise SavedDrawsError("UnknownType", "The sampling method is unknown.")
+        _check_settings(sampler)
         words = sampler["terminations"]
         if not isinstance(words, list) or not all(isinstance(word, str) and word in TERMINATIONS for word in words):
             raise SavedDrawsError("UnknownType", "A reason to stop a transition is unknown.")
