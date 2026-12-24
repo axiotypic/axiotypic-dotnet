@@ -716,7 +716,7 @@ others it is about 2e-14 for probabilities from 1e-8 and at least one degree of 
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
 
-### Correlation matrices
+### Priors for correlation matrices
 
 `LkjCorrelationDistribution` is a prior for a correlation matrix, from Lewandowski, Kurowicka and Joe (2009). Its
 density is proportional to the determinant raised to the power η − 1. With η = 1 every correlation matrix is equally
@@ -752,7 +752,9 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
 ```
 
 - **Coordinates.** Each is ln((1 + c) / (1 − c)) for a partial correlation c, one for each entry below the diagonal, row
-  by row. This is twice Stan's unconstrained coordinate.
+  by row. This is twice Stan's unconstrained coordinate. The partial correlation in row i and column j allows only for
+  the variables before j, unlike [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns), which allows for
+  all the others.
 - **Densities.** `LogDensityOfCoordinates` includes the whole change of variables, so use it alone when you sample the
   unconstrained numbers. `LogDensityOfFactor` is the density of the entries below the diagonal. Both are normalized.
 - **Range.** A matrix can be too close to singular for a factor in double precision. `Constrain` and `SampleFactor` then

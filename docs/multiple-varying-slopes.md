@@ -2,7 +2,7 @@
 
 **Available from source.** The [Bayesian graph](../bayesian/src/Axiotypic.Bayesian/CorrelationPrior.cs)
 supports multiple slopes, including prior simulation and saved pairwise correlations. Numerics has the
-[transform, its inverse, the density and a sampler](../numerics/src/Axiotypic.Numerics/README.md#correlation-matrices)
+[transform, its inverse, the density and a sampler](../numerics/src/Axiotypic.Numerics/README.md#priors-for-correlation-matrices)
 as separate operations. The graph does not call them.
 
 Keep the [correlated pair API](bayesian-correlated-effects.md). A varying block

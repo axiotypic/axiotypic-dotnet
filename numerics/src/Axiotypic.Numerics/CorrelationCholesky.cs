@@ -9,10 +9,17 @@ namespace Axiotypic.Numerics;
 /// Converts between unconstrained numbers and the lower Cholesky factor L of a correlation matrix L Lᵀ.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A matrix of order q has q(q − 1)/2 coordinates, one for each entry below the diagonal, row by row. Each is
 /// ln((1 + c) / (1 − c)), where c is a partial correlation. This is twice the Fisher transform of c, so Stan's
 /// unconstrained coordinate is half of it. Any finite coordinates give a valid factor, unless a diagonal entry is too close
 /// to zero for double precision.
+/// </para>
+/// <para>
+/// The partial correlation in row i and column j allows only for the variables before j.
+/// <see cref="ColumnStatistics.PartialCorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/>
+/// allows for all the others.
+/// </para>
 /// </remarks>
 public static class CorrelationCholesky
 {
