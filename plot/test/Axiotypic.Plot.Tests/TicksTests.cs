@@ -34,7 +34,7 @@ public class TicksTests
     {
         // A tenth of 10ⁿ is exactly a power of ten. Just above it, the step must be two of those. Just below, the last tick is
         // outside. A rounded logarithm gives the same step for all three on some platforms and not on others.
-        for (var power = 1; power <= 22; power++)
+        for (var power = 0; power <= 22; power++)
         {
             // A double holds these powers exactly.
             var limit = double.Parse($"1e{power}", CultureInfo.InvariantCulture);
