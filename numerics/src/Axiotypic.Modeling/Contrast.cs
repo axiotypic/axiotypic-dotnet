@@ -158,26 +158,21 @@ public sealed class Contrast
             throw new ArgumentException("Supply distinct storage for each restriction pair.", nameof(destination));
         }
 
+        var matrix = new double[checked(ColumnCount * ColumnCount)];
+        covariance.FlattenTo(matrix);
+        if (!TensorPrimitives.IsFiniteAll<double>(matrix))
+        {
+            throw new ArgumentException("Covariance entries must be finite.", nameof(covariance));
+        }
+
         // Complete L V before writing so that a destination may reuse the input buffer.
         var product = new double[_weights.Length];
         for (var i = 0; i < RowCount; i++)
         {
-            var row = RowSpan(i);
-            for (var j = 0; j < ColumnCount; j++)
+            var row = product.AsSpan(i * ColumnCount, ColumnCount);
+            for (var k = 0; k < ColumnCount; k++)
             {
-                var sum = 0.0;
-                for (var k = 0; k < ColumnCount; k++)
-                {
-                    var value = covariance[k, j];
-                    if (!double.IsFinite(value))
-                    {
-                        throw new ArgumentException("Covariance entries must be finite.", nameof(covariance));
-                    }
-
-                    sum += row[k] * value;
-                }
-
-                product[(i * ColumnCount) + j] = sum;
+                TensorPrimitives.MultiplyAdd(matrix.AsSpan(k * ColumnCount, ColumnCount), _weights[i * ColumnCount + k], row, row);
             }
         }
 

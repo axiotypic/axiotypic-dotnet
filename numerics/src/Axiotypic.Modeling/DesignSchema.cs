@@ -280,7 +280,15 @@ public sealed class DesignSchema
                 nameof(destination));
         }
 
-        Write(values[0].Length, values, destination, null);
+        var buffer = new double[ColumnCount];
+        for (var row = 0; row < values[0].Length; row++)
+        {
+            Write(row, values, buffer, null);
+            for (var j = 0; j < buffer.Length; j++)
+            {
+                destination[row, j] = buffer[j];
+            }
+        }
     }
 
     private double[][] Read(IReadOnlyDataFrame data)
@@ -308,51 +316,51 @@ public sealed class DesignSchema
     {
         var storage = new double[checked(rows * ColumnCount)];
         var missing = new List<MissingObservation>();
-        Write(rows, values, new TensorSpan<double>(storage, [rows, ColumnCount]), missing);
+        for (var row = 0; row < rows; row++)
+        {
+            Write(row, values, storage.AsSpan(row * ColumnCount, ColumnCount), missing);
+        }
+
         return new DesignMatrix(this, rows, storage, missing);
     }
 
-    private void Write(int rows, IReadOnlyList<double[]> values, TensorSpan<double> destination,
+    private void Write(int row, IReadOnlyList<double[]> values, Span<double> destination,
         List<MissingObservation>? missing)
     {
-        for (var row = 0; row < rows; row++)
+        if (Terms[0].Kind == TermKind.Intercept)
         {
-            if (Terms[0].Kind == TermKind.Intercept)
+            destination[0] = 1;
+        }
+
+        for (var i = 0; i < Inputs.Count; i++)
+        {
+            var input = Inputs[i];
+            var value = values[i][row];
+            if (double.IsNaN(value))
             {
-                destination[row, 0] = 1;
+                missing?.Add(new(input.Name, row));
             }
 
-            for (var i = 0; i < Inputs.Count; i++)
+            var columns = destination.Slice(_starts[i], input.ColumnCount);
+            for (var j = 0; j < columns.Length; j++)
             {
-                var input = Inputs[i];
-                var value = values[i][row];
-                if (double.IsNaN(value))
+                columns[j] = input.Encode(value, j);
+                if (double.IsInfinity(columns[j]))
                 {
-                    missing?.Add(new(input.Name, row));
-                }
-
-                for (var j = 0; j < input.ColumnCount; j++)
-                {
-                    var encoded = input.Encode(value, j);
-                    if (double.IsInfinity(encoded))
-                    {
-                        throw new OverflowException($"Encoding '{input.Name}' overflowed at row {row}.");
-                    }
-
-                    destination[row, _starts[i] + j] = encoded;
+                    throw new OverflowException($"Encoding '{input.Name}' overflowed at row {row}.");
                 }
             }
+        }
 
-            foreach (var product in _products)
+        foreach (var product in _products)
+        {
+            var value = destination[product.Left] * destination[product.Right];
+            if (double.IsInfinity(value))
             {
-                var value = destination[row, product.Left] * destination[row, product.Right];
-                if (double.IsInfinity(value))
-                {
-                    throw new OverflowException($"Interaction column {product.Index} overflowed at row {row}.");
-                }
-
-                destination[row, product.Index] = value;
+                throw new OverflowException($"Interaction column {product.Index} overflowed at row {row}.");
             }
+
+            destination[product.Index] = value;
         }
     }
 }
