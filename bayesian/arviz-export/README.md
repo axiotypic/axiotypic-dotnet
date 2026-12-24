@@ -67,12 +67,15 @@ A group effect also has the attribute `design_column`, the column that it multip
 and `school.slope2.effect` do not show it.
 
 **Two dimensions with one name.** Dimensions with the same name and the same labels become one. If the labels differ, or
-their order, the second gets the name `item_2`, the third `item_3` and so on. Dimensions that have only positions stay
-apart, unless they are one dimension in the file, because nothing shows that their elements match.
+their order, each one gets its own name. The first keeps `item`, and the others get `item_2`, `item_3` and so on, in the
+order of the variables in the file. If the file already has a dimension or a variable named `item_2`, that one keeps its
+name and the numbers skip it. Dimensions that have only positions stay apart, unless they are one dimension in the file,
+because nothing shows that their elements match. A variable has at most one dimension besides the sample dimensions.
 
 **Names that cannot stay.** A tree cannot use one name for a variable and a dimension. The variable then keeps the name,
-and the dimension gets a number. A tree also cannot hold a `/` in a name, so `cost/benefit` becomes `cost_benefit`. If a
-variable gets another name, the script gives a warning, and the attribute `saved_name` holds the name from the file.
+and the dimension gets a number. The names `chain`, `draw` and `sample` belong to the sample dimensions. A tree also
+cannot hold a `/` in a name, so `cost/benefit` becomes `cost_benefit`. If a variable gets another name, the script gives
+a warning, and the attribute `saved_name` holds the name from the file.
 
 **What it leaves out.** The tree does not hold the log likelihoods, the coordinates on the sampler's scale, the largest
 energy increase of each transition, or the checks of an update.

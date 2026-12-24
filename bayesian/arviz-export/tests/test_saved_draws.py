@@ -119,6 +119,31 @@ def test_dimensions_share_a_name_only_with_the_same_labels():
     assert (len(labels["input"]), len(labels["input_2"])) == (3, 4)
 
 
+@pytest.mark.parametrize("order", [["item", "item", "item_2"], ["item_2", "item", "item"], ["item", "item_2", "item"]])
+def test_a_dimension_named_item_2_in_the_file_keeps_its_name(path, order):
+    file = SavedFile("dimensions")
+    labels = iter((["a", "b"], ["c", "d"]))
+    dimensions = file.content["dimensions"]
+    parameters = file.content["parameters"]
+    parameters[5]["name"] = "other"
+    expected = {}
+    for index, name in enumerate(order):
+        names = ["x", "y"] if name == "item_2" else next(labels)
+        dimensions[parameters[index]["dimension"]].update(name=name, elementNames=names)
+        expected[parameters[index]["name"]] = "item_3" if name == "item" and names[0] == "c" else name
+    posterior = read_draws(file.write(path))["posterior"]
+    assert {name: posterior[name].dims[-1] for name in expected} == expected
+
+
+@pytest.mark.parametrize(("name", "sample"), [("scored", "chain"), ("scored", "draw"), ("moved", "sample")])
+def test_a_dimension_cannot_replace_a_sample_dimension(path, name, sample):
+    file = SavedFile(name)
+    file.content["dimensions"][1]["name"] = sample
+    posterior = read_draws(file.write(path))["posterior"]
+    assert posterior["rate"].dims[-1] == f"{sample}_2"
+    assert posterior[f"{sample}_2"].values.tolist() == file.content["dimensions"][1]["elementNames"]
+
+
 def test_a_name_that_a_tree_cannot_hold_is_replaced_with_a_warning(path):
     file = SavedFile("dimensions")
     parameters = file.content["parameters"]
