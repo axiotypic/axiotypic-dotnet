@@ -3,11 +3,9 @@
 **Available from source.** Use functional composition in `Axiotypic.Bayesian` with a shared `ModelScope`,
 ordinary methods and `Func<ModelScope, T>`. Start with a method when the caller knows which component to
 use. Pass a function when the caller chooses the component or wants to build several models from it.
-Keep LINQ query syntax as a [design alternative](#would-query-syntax-help).
 
 The example uses the [same six observations](bayesian-fsharp-api.md#bind-the-school-data), priors and
 posterior names as the F# model. It needs no additional C# assembly. All data are synthetic.
-The [F# companion](bayesian-fsharp-api.md) is available from source. LINQ syntax remains a proposal.
 
 ## Fit the school model
 
@@ -221,19 +219,20 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`. |
 | `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. |
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
+| `scope.OutcomeWithNewGroups` | Declare a prediction for rows that can have unseen groups. |
 
-Keep a single implementation of graph registration and validation. The scope exposes construction
-operations only. Compilation, sampling, updating and diagnostics remain on `Model` and the inference types.
+A scope only declares parts of a model. Gaussian processes, `Outcome` and a parameter without a prior are on `Model`
+alone. So are compilation and sampling.
 
-- Validate each segment as nonblank, without dots or control characters. Join segments with `.`.
-  Check full names across all declarations using ordinal comparison, including names supplied directly
-  to `Model`. Category keys are metadata and can contain dots.
+- A segment cannot be blank or contain a dot or a control character. The scope joins segments with `.`. The model
+  compares full names with ordinal comparison across all declarations, including names passed directly to `Model`.
+  Category keys can contain dots.
 - An effect under `model.Scope("school").Scope("slope")` registers `school.slope.scale`, `school.slope.z`
   and `school.slope.effect`. A second registration of that scale fails with the full path. The likelihood
   stays at `successes`. Nested calls need no ambient scope, disposal or automatic numbering.
-- Scope creation adds no parameters. All scopes of a model write to the same graph in call order.
-  Construct sequentially. If a component throws after adding a declaration, discard the partial model.
-  A child scope provides no rollback. Reject foreign symbols before sampling.
+- A new scope adds no parameters. All scopes of a model write to the same graph in call order, so build a model on one
+  thread. If a component throws after it has added a declaration, discard the model. A child scope does not undo
+  anything. An expression from another model is an error.
 - `Effects`, `Line`, `Build` and the record belong in application code. C# needs no equivalent of
   `Step<T>`, custom delegate or second model builder.
 
@@ -270,41 +269,9 @@ Use a shared result type such as `Expr` across this boundary. A component librar
 brings its own runtime dependencies. A C# application using only the core can build the entire model
 without the F# companion.
 
-## Would query syntax help?
+## Why there is no query syntax
 
-This alternative uses a prototype `Step<T>` with `Select`, `SelectMany` and a `Run` delegate.
-`Within` delays an ordinary function and runs it in a named child scope.
-
-```csharp
-var query =
-    from a in Within("intercept", s => Effects.Varying(s, schools, 1))
-    from b in Within("slope", s => Effects.Varying(s, schools, 0.5))
-    select a.ByRow + x * b.ByRow;
-
-var alternative = Build(spec, query.Run);
-```
-
-The query reads well for two values followed by a projection. It still needs an explicit contract for
-an operation such as `Observe` that returns no value. A complete query would need to lift observations
-into steps, define a terminal result and specify which query operators have meaningful graph semantics.
-With ordinary C# methods a later prior can depend on a previous result, an `if` can inspect known
-settings and two calls to `Observe` can share parameters. None of these needs special syntax.
-
-A dedicated `Component<T>` type would make the intent visible in signatures. It would also require
-conversions at the boundary with existing delegates. A library `Model.Build(Action<ModelScope>)`
-could centralize creation of a fresh model, but the example's factory already does that in a few lines.
-Add either convenience only if it takes on a concrete responsibility beyond invoking a function.
-
-**Decision.** Use shared scopes, with delegates as the functional pattern. Revisit a query API if
-several real models need the same operations for composing deferred declarations.
-Keep formula operators for statistical terms and `Expr` arithmetic for graph operations.
-
-## Acceptance checks
-
-- Use the [six-row known answers](bayesian-fsharp-api.md#acceptance-checks) for direct C#, delegated C#,
-  direct F# and `bayes`. Compare full names, key order, parameter order, logits, log density and gradients.
-  Check identical seeded draws in a fixed numerical environment for identical parameterizations.
-- Check fresh builds, seven coordinates for `Paired`, a duplicate path, a foreign symbol, wrong group
-  dimensions of equal size and a nonzero offset. Keep the original graph usable after creating a child scope.
-- Exercise both directions of the delegate bridge with the same school model. Require identical names
-  and results after nested scopes. Check a pure C# consumer with no F# dependencies separately.
+LINQ query syntax over a `Step<T>` type would read well for two values followed by a projection. It would still need rules
+for an operation such as `Observe`, which returns no value, and for each query operator. With ordinary methods, a later
+prior can depend on an earlier result, an `if` can use known settings, and two calls to `Observe` can share parameters.
+The library therefore has scopes and delegates only.

@@ -12,6 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the sort comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
 /// If the culture changes later, lookups can miss keys that are present. Pass <see cref="StringComparer.Ordinal"/>
 /// for an order and lookups that do not depend on the culture.
@@ -19,7 +21,8 @@ namespace Axiotypic.Collections.Generic;
 /// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
 /// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 /// </remarks>
-[SuppressMessage("Design", "CA1033:Interface methods should be callable by child types", Justification = "Required")]
+[SuppressMessage("Design", "CA1033:Interface methods should be callable by child types",
+    Justification = "A derived class can cast itself to the interface, as other callers do.")]
 public class ReadOnlySortedValueDictionary<TKey, TValue>
     : IReadOnlyDictionary<TKey, TValue>,
       IDictionary<TKey, TValue>,
@@ -34,12 +37,13 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     private readonly SortedDictionary<TKey, TValue> _inner;
     private readonly bool _isReadOnly;
 
+    internal SortedDictionary<TKey, TValue> InnerDictionary => _inner;
+
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ReadOnlySortedValueDictionary()
+    public ReadOnlySortedValueDictionary() : this(isReadOnly: false)
     {
-        _inner = [];
     }
 
     private ReadOnlySortedValueDictionary(bool isReadOnly)
@@ -56,6 +60,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// For any other source, including a <see cref="SortedDictionary{TKey, TValue}"/>, keys sort by the default comparer.
     /// Pass the source's comparer to keep its order.
     /// </remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ReadOnlySortedValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -63,27 +68,19 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         if (collection is ReadOnlySortedValueDictionary<TKey, TValue> other)
         {
             comparer ??= other._inner.Comparer;
-            // A subclass may expose different entries through its enumerator.
-            if (other.GetType() == typeof(ReadOnlySortedValueDictionary<TKey, TValue>))
-            {
-                collection = other._inner;
-            }
         }
 
-        // SortedDictionary's copy constructor can clone a subclass's tree without enumerating it.
-        if (collection.GetType() == typeof(SortedDictionary<TKey, TValue>))
+        if (BackingDictionary.FindSorted(collection) is { } sorted)
         {
-            _inner = new((SortedDictionary<TKey, TValue>)collection, comparer);
+            _inner = new(sorted, comparer);
             return;
         }
 
-        var dict = new SortedDictionary<TKey, TValue>(comparer);
+        _inner = new(comparer);
         foreach (var entry in collection)
         {
-            dict.Add(entry.Key, entry.Value);
+            _inner.Add(entry.Key, entry.Value);
         }
-
-        _inner = dict;
     }
 
     /// <summary>
@@ -94,6 +91,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// For any other source, including a <see cref="SortedDictionary{TKey, TValue}"/>, keys sort by the default comparer.
     /// Pass the source's comparer to keep its order.
     /// </remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ReadOnlySortedValueDictionary(IDictionary<TKey, TValue> source, IComparer<TKey>? comparer = null)
         : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable(), comparer)
     {
@@ -130,8 +128,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly
-        => _isReadOnly || ((ICollection<KeyValuePair<TKey, TValue>>)_inner).IsReadOnly;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => _isReadOnly;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)
@@ -242,7 +239,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         return new(value);
     }
 
-#pragma warning disable CA2225 // Operator overloads have named alternates
+#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
 
     /// <summary>
     /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified array.
@@ -277,5 +274,5 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         return Copy(value);
     }
 
-#pragma warning restore CA2225 // Operator overloads have named alternates
+#pragma warning restore CA2225
 }

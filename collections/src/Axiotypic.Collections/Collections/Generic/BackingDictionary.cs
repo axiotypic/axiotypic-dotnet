@@ -4,7 +4,7 @@
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// Finds the <see cref="Dictionary{TKey, TValue}"/> behind a sequence of entries.
+/// Finds the framework dictionary behind a sequence of entries.
 /// </summary>
 internal static class BackingDictionary
 {
@@ -21,6 +21,22 @@ internal static class BackingDictionary
             Dictionary<TKey, TValue> value when value.GetType() == typeof(Dictionary<TKey, TValue>) => value,
             ValueDictionary<TKey, TValue> value => value.InnerDictionary,
             ReadOnlyValueDictionary<TKey, TValue> value when value.GetType() == typeof(ReadOnlyValueDictionary<TKey, TValue>) => value.InnerDictionary,
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Returns the sorted dictionary that holds the entries of <paramref name="source"/>, or <see langword="null"/>
+    /// if there is none. <see cref="SortedDictionary{TKey, TValue}"/> can copy another one without sorting it again.
+    /// </summary>
+    public static SortedDictionary<TKey, TValue>? FindSorted<TKey, TValue>(IEnumerable<KeyValuePair<TKey, TValue>> source)
+        where TKey : notnull
+    {
+        // A subclass can show entries that differ from the stored ones, which the framework's constructor would copy.
+        return source switch
+        {
+            SortedDictionary<TKey, TValue> value when value.GetType() == typeof(SortedDictionary<TKey, TValue>) => value,
+            ReadOnlySortedValueDictionary<TKey, TValue> value when value.GetType() == typeof(ReadOnlySortedValueDictionary<TKey, TValue>) => value.InnerDictionary,
             _ => null
         };
     }

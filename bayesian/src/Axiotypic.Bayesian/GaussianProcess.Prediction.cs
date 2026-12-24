@@ -89,10 +89,7 @@ public sealed partial class CompiledModel
                 }
 
                 RestorePosition(inputs, position, chain, draw);
-                foreach (var step in plan)
-                {
-                    step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
-                }
+                Run(plan, position, workspace);
 
                 var parameters = workspace.AsSpan(offsets[1], 3);
                 try
