@@ -20,6 +20,22 @@ public sealed class NistAnovaTests
     }
 
     [Theory]
+    [InlineData("SmLs01", 1.4)]
+    [InlineData("SmLs02", 1.4)]
+    [InlineData("SmLs03", 1.4)]
+    [InlineData("SmLs04", 1_000_000.4)]
+    [InlineData("SmLs05", 1_000_000.4)]
+    [InlineData("SmLs06", 1_000_000.4)]
+    [InlineData("SmLs07", 1_000_000_000_000.4)]
+    [InlineData("SmLs08", 1_000_000_000_000.4)]
+    [InlineData("SmLs09", 1_000_000_000_000.4)]
+    public void GeneratedDatasetsKeepTheirOffset(string name, double first)
+    {
+        // The certified values are the same for each offset, so no other test here would notice a lost one.
+        Assert.Equal(first, Observations(name).Response[0]);
+    }
+
+    [Theory]
     [MemberData(nameof(Datasets))]
     public void VariationWithinTreatmentsMatchesCertifiedValues(string name)
     {
