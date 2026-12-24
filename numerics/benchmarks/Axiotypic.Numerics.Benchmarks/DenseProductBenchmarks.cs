@@ -22,7 +22,7 @@ public class DenseProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
     private int _pitch;
     private bool _transpose;
 
-    [Params("Small", "Square", "Tall", "Padded", "Transposed")]
+    [Params("Small", "Square", "Large", "Tall", "Padded", "Transposed")]
     public string Shape { get; set; } = "";
 
     [GlobalSetup]
@@ -32,6 +32,7 @@ public class DenseProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
         {
             "Small" => (32, 32, 32),
             "Square" => (256, 256, 256),
+            "Large" => (1024, 1024, 1024),
             "Tall" => (4096, 32, 64),
             "Padded" => (127, 65, 35),
             "Transposed" => (256, 64, 128),
