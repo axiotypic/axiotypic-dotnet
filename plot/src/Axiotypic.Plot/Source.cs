@@ -26,11 +26,23 @@ public sealed class Source
     private const int MaxNamesShown = 10;
 
     private readonly Entry[] _entries;
+
+    // The first two columns that have each name, so that reading every column of a wide frame by name does not search it each time.
+    // The second is null when only one column has the name.
+    private readonly Dictionary<string, (int First, int? Second)> _positions;
     private readonly Lock _lock = new();
 
     private Source(Entry[] entries)
     {
         _entries = entries;
+        _positions = new(entries.Length, StringComparer.Ordinal);
+        for (var i = 0; i < entries.Length; i++)
+        {
+            if (entries[i].Name is { } name && !_positions.TryAdd(name, (i, null)) && _positions[name] is { Second: null } found)
+            {
+                _positions[name] = found with { Second = i };
+            }
+        }
     }
 
     /// <summary>Makes a source from the columns that a frame has now. It copies no values yet.</summary>
@@ -54,18 +66,16 @@ public sealed class Source
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(name);
-        var index = Array.FindIndex(_entries, entry => entry.Name == name);
-        if (index < 0)
+        if (!_positions.TryGetValue(name, out var found))
         {
             throw new ArgumentException(
                 $"The frame has no column with the name '{Preparation.Shorten(name)}'. {DescribeNames()}", nameof(name));
         }
 
-        var second = Array.FindIndex(_entries, index + 1, entry => entry.Name == name);
-        return second < 0
-            ? Read<T>(index, nameof(name))
+        return found.Second is not { } second
+            ? Read<T>(found.First, nameof(name))
             : throw new ArgumentException(
-                $"Columns {index} and {second} of the frame both have the name '{Preparation.Shorten(name)}'. " +
+                $"Columns {found.First} and {second} of the frame both have the name '{Preparation.Shorten(name)}'. " +
                 "Ask for one of them by its position.",
                 nameof(name));
     }
@@ -113,16 +123,17 @@ public sealed class Source
         }
     }
 
+    // Stops at the last name that it shows, because a caller can ask a wide frame for many names that it does not have.
     private string DescribeNames()
     {
-        var names = _entries.Where(entry => entry.Name is not null).Select(entry => entry.Name!).ToArray();
-        if (names.Length == 0)
+        if (_positions.Count == 0)
         {
             return "None of its columns has a name.";
         }
 
-        var shown = string.Join(", ", names.Take(MaxNamesShown).Select(name => $"'{Preparation.Shorten(name)}'"));
-        var more = names.Length > MaxNamesShown ? $" and {names.Length - MaxNamesShown} more" : "";
+        var names = _entries.Select(entry => entry.Name).OfType<string>().Distinct(StringComparer.Ordinal).Take(MaxNamesShown);
+        var shown = string.Join(", ", names.Select(name => $"'{Preparation.Shorten(name)}'"));
+        var more = _positions.Count > MaxNamesShown ? $" and {_positions.Count - MaxNamesShown} more" : "";
         return $"It has {shown}{more}.";
     }
 

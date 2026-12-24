@@ -21,7 +21,7 @@ public sealed class PositiveAndUnitPriorTests
     public void BetaPriorDrawsHaveTheExpectedMeanAndVariance(double alpha, double beta)
     {
         var model = new Model();
-        model.Beta("x", alpha, beta);
+        model.Parameter("x", new Beta(alpha, beta));
         var draws = model.SamplePrior(50_000, 6021, TestContext.Current.CancellationToken)["x"].Draws();
         Assert.All(draws, x => Assert.InRange(x, 0, 1));
         var raw = new double[5];
@@ -46,7 +46,7 @@ public sealed class PositiveAndUnitPriorTests
     public void LogNormalPriorDrawsHaveTheExpectedMeanAndVariance(double logMean, double logSd)
     {
         var model = new Model();
-        model.LogNormal("x", logMean, logSd);
+        model.Parameter("x", new LogNormal(logMean, logSd));
         var draws = model.SamplePrior(50_000, 6022, TestContext.Current.CancellationToken)["x"].Draws();
         double Raw(int k) => Math.Exp((k * logMean) + (0.5 * k * k * logSd * logSd));
         var mean = Raw(1);
@@ -59,9 +59,9 @@ public sealed class PositiveAndUnitPriorTests
     public void DrawsFollowTheDocumentedOrderOfTheStream()
     {
         var model = new Model();
-        var center = model.LogNormal("center", 0.3, 0.2);
-        model.LogNormal("spread", Functions.Log(center), 0.5, s_site);
-        model.Beta("rate", center, Expr.Constant([0.4, 2, 30]), s_site);
+        var center = model.Parameter("center", new LogNormal(0.3, 0.2));
+        model.Parameter("spread", new LogNormal(Functions.Log(center), 0.5), s_site);
+        model.Parameter("rate", new Beta(center, Expr.Constant([0.4, 2, 30])), s_site);
         var draws = model.SamplePrior(40, 67, TestContext.Current.CancellationToken);
         var rng = InferenceStreams.Create(67, InferenceOperation.Prior, 0, 0);
         for (var i = 0; i < draws.Draws; i++)
@@ -86,7 +86,7 @@ public sealed class PositiveAndUnitPriorTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var p = model.Beta("p", 0.002, 0.002);
+        var p = model.Parameter("p", new Beta(0.002, 0.002));
         model.Deterministic("logP", Functions.Log(p));
         model.Deterministic("logQ", Functions.Log(1 - p));
         var prior = model.SamplePrior(400, 5, token);
@@ -105,8 +105,8 @@ public sealed class PositiveAndUnitPriorTests
         double[] alpha = [2, 0.8, 9];
         var beta = 3.0;
         var model = new Model();
-        model.Beta("x", Expr.Constant(alpha), beta, s_site);
-        model.LogNormal("y", 0.4, 0.6);
+        model.Parameter("x", new Beta(Expr.Constant(alpha), beta), s_site);
+        model.Parameter("y", new LogNormal(0.4, 0.6));
         var settings = new NutsOptions(29) { Chains = 4, Warmup = 500, Draws = 1000 };
         var fit = model.Sample(settings, cancellationToken: token);
         Assert.Same(s_site, fit["x"].Dimension);
@@ -123,7 +123,7 @@ public sealed class PositiveAndUnitPriorTests
         var logit = wrong.Parameter("u");
         var log = wrong.Parameter("v");
         wrong.AddLogDensity((1.0 * Functions.LogLogistic(logit)) + (2.0 * Functions.Log1mLogistic(logit)));
-        wrong.AddLogDensity(new Normal(0.4, 0.6).LogDensity(log) - log);
+        wrong.AddLogDensity(Functions.Sum(new Normal(0.4, 0.6).LogTerms(log)) - log);
         wrong.Deterministic("x", Functions.Logistic(logit));
         var bad = wrong.Sample(settings, cancellationToken: token);
         Assert.True(BetaError(bad, "x", 0, 2, 3) > 0.15);
@@ -135,7 +135,7 @@ public sealed class PositiveAndUnitPriorTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.Beta("rate", 2, 2);
+        model.Parameter("rate", new Beta(2, 2));
         ParameterDraws draws = model.SamplePrior(20_000, 8, token);
         foreach (var (hits, alpha, beta) in new[] { (3.0, 5.0, 9.0), (7.0, 12.0, 12.0) })
         {
@@ -156,12 +156,12 @@ public sealed class PositiveAndUnitPriorTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.LogNormal("size", 1, 0.3);
+        model.Parameter("size", new LogNormal(1, 0.3));
         var source = model.SamplePrior(300, 31, token);
         var batch = source.BeginUpdate();
         var size = batch.Retain("size");
-        var rate = batch.Beta("rate", size, 2, s_site);
-        batch.LogNormal("scale", Functions.Log(size), 0.4);
+        var rate = batch.Parameter("rate", new Beta(size, 2), s_site);
+        batch.Parameter("scale", new LogNormal(Functions.Log(size), 0.4));
         batch.Observe("y", new Normal(rate, 0.5), [0.2, 0.5, 0.9]);
         var updated = batch.Update(2, 77, cancellationToken: token);
         Assert.Same(s_site, updated["rate"].Dimension);
@@ -188,7 +188,7 @@ public sealed class PositiveAndUnitPriorTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var p = model.Beta("rate", 0.05, 0.05);
+        var p = model.Parameter("rate", new Beta(0.05, 0.05));
         model.Deterministic("logP", Functions.Log(p));
         model.Deterministic("logQ", Functions.Log(1 - p));
         var source = model.SamplePrior(2000, 5, token);
@@ -227,7 +227,7 @@ public sealed class PositiveAndUnitPriorTests
         foreach (var shape in new[] { 1e-310, double.Epsilon })
         {
             var model = new Model();
-            model.Beta("p", shape, 1);
+            model.Parameter("p", new Beta(shape, 1));
             var gradient = new double[1];
             // The density of the log odds is α x^α (1 - x).
             Assert.Equal(Math.Log(shape) - Math.Log(2), model.Compile().Evaluate([0], gradient), 1e-11);
@@ -240,9 +240,9 @@ public sealed class PositiveAndUnitPriorTests
     {
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
         var model = new Model();
-        var rate = model.Beta("rate", 2, 2, Dimension.ForGroups(groups));
+        var rate = model.Parameter("rate", new Beta(2, 2), Dimension.ForGroups(groups));
         var before = new Model();
-        before.Beta("rate", 2, 2, Dimension.ForGroups(groups));
+        before.Parameter("rate", new Beta(2, 2), Dimension.ForGroups(groups));
         model.AddLogDensity(Functions.Sum(Functions.ByRow(groups, Functions.Log(1 - rate))));
         double[] point = [50, 0.3];
         var expected = before.Compile().Evaluate(point, new double[2]) - (2 * 50) - Math.Log(1 + Math.Exp(0.3));
@@ -255,33 +255,33 @@ public sealed class PositiveAndUnitPriorTests
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
         var others = GroupIndex.Create(Series.Create(["c", "d", "d"], name: "class"), ["c", "d"]);
         var model = new Model();
-        var bySchool = model.LogNormal("bySchool", 0, 1, Dimension.ForGroups(groups));
+        var bySchool = model.Parameter("bySchool", new LogNormal(0, 1), Dimension.ForGroups(groups));
         var before = model.Compile();
-        var foreign = new Model().LogNormal("x", 0, 1);
+        var foreign = new Model().Parameter("x", new LogNormal(0, 1));
         foreach (var bad in new[] { 0, -1.0 })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("logSd", () => model.LogNormal("x", 0, bad));
-            Assert.Throws<ArgumentOutOfRangeException>("alpha", () => model.Beta("x", bad, 1));
-            Assert.Throws<ArgumentOutOfRangeException>("beta", () => model.Beta("x", 1, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("logSd", () => model.Parameter("x", new LogNormal(0, bad)));
+            Assert.Throws<ArgumentOutOfRangeException>("alpha", () => model.Parameter("x", new Beta(bad, 1)));
+            Assert.Throws<ArgumentOutOfRangeException>("beta", () => model.Parameter("x", new Beta(1, bad)));
         }
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => model.Beta("x", double.NaN, 1));
-        Assert.Throws<ArgumentNullException>("logMean", () => model.LogNormal("x", null!, 1));
-        Assert.Throws<ArgumentNullException>("logSd", () => model.LogNormal("x", 1, null!));
-        Assert.Throws<ArgumentNullException>("alpha", () => model.Beta("x", null!, 1));
-        Assert.Throws<ArgumentNullException>("beta", () => model.Beta("x", 1, null!));
-        Assert.Throws<ArgumentException>(() => model.LogNormal("x", Expr.Constant([1, 2]), 1, s_site));
-        Assert.Throws<ArgumentException>(() => model.Beta("x", 1, Expr.Constant([1, 2]), s_site));
-        Assert.Throws<ArgumentException>(() => model.LogNormal("x", foreign, 1));
-        Assert.Throws<ArgumentException>(() => model.Beta("x", foreign, 1));
-        Assert.Throws<ArgumentException>(() => model.LogNormal("x", 0, bySchool, Dimension.ForGroups(others)));
-        Assert.Throws<ArgumentException>(() => model.Beta("x", bySchool, 1, Dimension.ForGroups(others)));
-        Assert.Throws<ArgumentException>(() => model.Beta("bySchool", 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => model.Parameter("x", new Beta(double.NaN, 1)));
+        Assert.Throws<ArgumentNullException>("logMean", () => model.Parameter("x", new LogNormal(null!, 1)));
+        Assert.Throws<ArgumentNullException>("logSd", () => model.Parameter("x", new LogNormal(1, null!)));
+        Assert.Throws<ArgumentNullException>("alpha", () => model.Parameter("x", new Beta(null!, 1)));
+        Assert.Throws<ArgumentNullException>("beta", () => model.Parameter("x", new Beta(1, null!)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new LogNormal(Expr.Constant([1, 2]), 1), s_site));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new Beta(1, Expr.Constant([1, 2])), s_site));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new LogNormal(foreign, 1)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new Beta(foreign, 1)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new LogNormal(0, bySchool), Dimension.ForGroups(others)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new Beta(bySchool, 1), Dimension.ForGroups(others)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("bySchool", new Beta(1, 1)));
 
         var after = model.Compile();
         Assert.Equal(before.Parameters, after.Parameters);
         Assert.Equal(before.Evaluate([0.1, 0.2], new double[2]), after.Evaluate([0.1, 0.2], new double[2]));
-        model.Beta("x", bySchool, 1, Dimension.ForGroups(groups));
+        model.Parameter("x", new Beta(bySchool, 1), Dimension.ForGroups(groups));
         Assert.Equal(4, model.Compile().CoordinateCount);
     }
 
@@ -291,9 +291,9 @@ public sealed class PositiveAndUnitPriorTests
         var token = TestContext.Current.CancellationToken;
         Action<Model, Expr>[] declarations =
         [
-            (model, x) => model.LogNormal("y", 0, x, s_site),
-            (model, x) => model.Beta("y", x, 1, s_site),
-            (model, x) => model.Beta("y", 1, x, s_site),
+            (model, x) => model.Parameter("y", new LogNormal(0, x), s_site),
+            (model, x) => model.Parameter("y", new Beta(x, 1), s_site),
+            (model, x) => model.Parameter("y", new Beta(1, x), s_site),
         ];
         foreach (var declare in declarations)
         {
@@ -320,21 +320,21 @@ public sealed class PositiveAndUnitPriorTests
     public void OneExpressionCanSupplyBothShapesAndSeveralValuesAddUp()
     {
         var model = new Model();
-        var shape = model.LogNormal("shape", 0, 1);
-        model.Beta("x", shape, shape, s_site);
-        model.Beta("y", Expr.Constant([1, 2, 3]), shape, s_site);
+        var shape = model.Parameter("shape", new LogNormal(0, 1));
+        model.Parameter("x", new Beta(shape, shape), s_site);
+        model.Parameter("y", new Beta(Expr.Constant([1, 2, 3]), shape), s_site);
         GraphTests.CheckGradient(model.Compile(), [0.4, -0.3, 0.8, 1.2, 0.1, -0.9, 0.5]);
 
         var separate = new Model();
-        var same = separate.LogNormal("shape", 0, 1);
+        var same = separate.Parameter("shape", new LogNormal(0, 1));
         foreach (var i in new[] { 0, 1, 2 })
         {
-            separate.Beta($"x{i}", same, same);
+            separate.Parameter($"x{i}", new Beta(same, same));
         }
 
         foreach (var i in new[] { 1, 2, 3 })
         {
-            separate.Beta($"y{i}", i, same);
+            separate.Parameter($"y{i}", new Beta(i, same));
         }
 
         double[] point = [0.4, -0.3, 0.8, 1.2, 0.1, -0.9, 0.5];
@@ -346,7 +346,7 @@ public sealed class PositiveAndUnitPriorTests
     {
         var model = new Model();
         var scope = model.Scope("study");
-        scope.Beta("rate", scope.LogNormal("size", 0, 1), 2, s_site);
+        scope.Parameter("rate", new Beta(scope.Parameter("size", new LogNormal(0, 1)), 2), s_site);
         var blocks = model.Compile().Parameters;
         Assert.Equal(["study.size", "study.rate"], blocks.Select(b => b.Name));
         Assert.Same(s_site, blocks[1].Dimension);

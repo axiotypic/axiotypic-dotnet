@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Forecasting</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj" />
+  </ItemGroup>
+</Project>

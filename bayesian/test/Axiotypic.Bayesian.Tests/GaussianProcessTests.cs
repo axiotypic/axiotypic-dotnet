@@ -87,8 +87,8 @@ public sealed class GaussianProcessTests
     public void LatentCurveSharesPointsAndDifferentiatesThroughCholesky(GaussianProcessKernel kernel)
     {
         var model = new Model();
-        var length = model.HalfNormal("length", 1);
-        var variance = model.HalfNormal("variance", 2);
+        var length = model.Parameter("length", new HalfNormal(1));
+        var variance = model.Parameter("variance", new HalfNormal(2));
         var curve = model.GaussianProcess("f", [2, 0, 2, 0.5], length, variance, kernel, jitter: 1e-6);
         var selected = curve.At([0.5, 2, 2, 0]);
         model.Observe("y", new Normal(selected, 0.6), [0.5, 1, 1.5, 0]);

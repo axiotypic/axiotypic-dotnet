@@ -12,7 +12,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Nonlinear least squares | All 27 NIST datasets | None that needs work now |
 | Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
-| Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
+| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
 | Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does) | None that needs work now |
 
@@ -53,20 +53,28 @@ datasets, gave p = 0.91.
 
 The trial also fitted a normal mean and standard deviation to 11 values near a large constant, as NIST's MCMC
 datasets do. The posterior standard deviation is 0.034. Each chain started near the data, and the draws were correct at
-every offset up to 1e13. The mean that `Summary()` reports was not, because `SpanPrimitives.Mean` adds values without
-compensation, as its documentation says.
+every offset up to 1e13. Their plain mean was not, because `SpanPrimitives.Mean` adds values without compensation, as
+its documentation says. The rounding can go the same way at each step, so more draws can make the error larger.
 
-| Offset | Draws | Largest error seen in the reported mean |
-| --- | ---: | ---: |
-| 1e8 | 20,000 | 8e-8 |
-| 1e12 | 20,000 | 0.007 |
-| 1e12 | 40,000 | 0.08 |
-| 1e13 | 20,000 | 0.18 |
+`Summary()` therefore adds the average deviation from that mean in a second pass, for ordinary and weighted draws. A
+later run of the same kind of fit compared the two:
 
-The relative error is below 1e-13, so the current tolerance of 1e-12 passes. `StandardDeviation` stays accurate
-because a second pass corrects for the rounding of the mean. Adding the average deviation from that pass to the mean
-would correct the mean too. Decide whether posterior summaries should do so before setting tolerances for the harder
-NIST datasets.
+| Offset | Draws | Error of the plain mean | Error of the corrected mean |
+| --- | ---: | ---: | ---: |
+| 1e8 | 40,000 | 1e-8 | 4e-9 |
+| 1e12 | 20,000 | 0.006 | 8e-6 |
+| 1e12 | 40,000 | 0.08 | 2e-5 |
+| 1e13 | 20,000 | 0.18 | 4e-5 |
+| 1e13 | 40,000 | 0.19 | 6e-4 |
+
+The correction applies only when the mean is at least as large as the standard deviation. A smaller mean can come from
+large draws that cancel, and then the deviations round more than the plain sum does.
+[SummaryMeanTests](../bayesian/test/Axiotypic.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
+from the smallest `double` to the largest.
+
+What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
+1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `SpanPrimitives.Mean` keeps its documented
+order of addition and makes no second pass. `StandardDeviation` allows for the rounding of the mean itself.
 
 The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The
 posterior standard deviation then came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs, so it did
@@ -226,11 +234,12 @@ Do this before part 5, which adds the most R output.
 
 ### 5. Real data for regression and mixed models
 
-For regression without group effects, add the six logistic and Poisson fits from the trial, with R's `glm` as the
-reference.
+For regression without group effects, compare six logistic and Poisson fits with R's `glm`. The trial did not record
+which datasets it used, so these are [six others](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets),
+typed from the original publications.
 
 For mixed models, fit the same data with two engines. Agreement between separate implementations is stronger evidence
-than another `lme4` fixture.
+than another `lme4` fixture. Choose the data by the rules in [Where real data comes from](#where-real-data-comes-from).
 
 | Response | Engines |
 | --- | --- |
@@ -278,9 +287,27 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
+| Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
 | `lme4`, `nlme`, `MASS` and `glmmTMB` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
 
-**Decision needed.** For classic regression and mixed-model data, either transcribe the values from the original
-publications and cite them, or have the scripts load the data from an installed R package and commit only the fitted
-results. The second option leaves the .NET tests without inputs, so this plan recommends the first. The
-[data issue](https://github.com/axiotypic/axiotypic-dotnet/issues/54) will record the answer.
+### Where real data comes from
+
+These rules apply to a source that the table above does not settle. The .NET tests need the data to fit it, so commit
+the data as well as the fitted results. Take it from one of two sources:
+
+- **A publication.** Type the values from the original, and cite it. Prefer publications that are out of copyright. For
+  a newer one, type only the measurements, and agree it in the task first.
+- **An open deposit.** Copy the file that the data's owners published under CC0, CC BY or a similar license, with any
+  notice that it needs. [Dryad](https://datadryad.org/terms) publishes its datasets under CC0.
+
+Do not copy data from an R or Julia package, even one with an MIT license. That license may not cover the source that
+the package took the data from. If neither source works, choose another dataset.
+
+Each kind of source has its own checks:
+
+- **Typed values.** The author makes two independent readings, and a script compares them with any totals that the
+  publication prints. A reviewer other than the author then compares every value with the source, and says so in the pull
+  request. AI may make any of these readings if the pull request says so.
+- **Copied files.** A script converts the file and checks its checksum. The reviewer confirms the source and the license.
+
+The [data issue](https://github.com/axiotypic/axiotypic-dotnet/issues/54) records this decision of 24 December 2026.

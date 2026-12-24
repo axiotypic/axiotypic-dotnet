@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -59,6 +60,21 @@ public class SourceTests
         ((Series<double>)frame["dose"]!)[0] = 5;
 
         Assert.Equal([5, 1, 10], source.Column<double>("dose").Values);
+    }
+
+    [Fact]
+    public void FindingAColumnAgainAllocatesNothing()
+    {
+        // A caller can read thousands of columns by name, so a lookup must not search the frame or make anything.
+        var source = Source.FromFrame(MakeFrame());
+        var first = source.Column<double>("response");
+
+        var before = AllocationCounter.Start();
+        var again = source.Column<double>("response");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Same(first, again);
     }
 
     [Fact]
@@ -162,6 +178,34 @@ public class SourceTests
     }
 
     [Fact]
+    public void AMessageNamesTheFirstTwoOfManyColumnsThatShareAName()
+    {
+        string?[] names = [null, "dose", "day", "dose", null, "dose", "dose"];
+        var source = Source.FromFrame(
+            new ReadOnlyDataFrame([.. names.Select(ReadOnlySeries (name, i) => new ReadOnlySeries<int>([i], name: name))]));
+
+        AssertError(
+            "Columns 1 and 3 of the frame both have the name 'dose'. Ask for one of them by its position.",
+            "name",
+            () => source.Column<int>("dose"));
+        AssertError(
+            "The frame has no column with the name 'week'. It has 'dose', 'day'.", "name", () => source.Column<int>("week"));
+        Assert.Equal([2], source.Column<int>("day").Values);
+    }
+
+    [Fact]
+    public void AGeneratedNameIsNotAPosition()
+    {
+        // The second column already has the name "0", so the frame gives the first one the next free number.
+        var frame = new DataFrame([new Series<int>([7]), new Series<int>([8]).WithName("0")]);
+        var source = Source.FromFrame(frame);
+
+        Assert.Equal([7], source.Column<int>(0).Values);
+        Assert.Equal([8], source.Column<int>("0").Values);
+        Assert.Equal([7], source.Column<int>("1").Values);
+    }
+
+    [Fact]
     public void AnotherTypeFailsWhenTheColumnIsBound()
     {
         var source = Source.FromFrame(MakeFrame());
@@ -210,6 +254,7 @@ public class SourceTests
     {
         // A long column takes long enough to copy for the threads to overlap.
         var frame = new ReadOnlyDataFrame([new ReadOnlySeries<double>(new double[1_000_000], name: "dose")]);
+        var cancellation = TestContext.Current.CancellationToken;
         for (var round = 0; round < 10; round++)
         {
             var source = Source.FromFrame(frame);
@@ -217,10 +262,11 @@ public class SourceTests
             var columns = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(
                 () =>
                 {
-                    barrier.SignalAndWait();
+                    // If the run stops before every thread has started, the others must not wait for it.
+                    barrier.SignalAndWait(cancellation);
                     return source.Column<double>("dose");
                 },
-                TestContext.Current.CancellationToken,
+                cancellation,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default)));
 

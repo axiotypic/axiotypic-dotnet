@@ -393,8 +393,9 @@ let figure = Plot.pointsColumns dose response |> Figure.single
 Nothing is converted. Ask by position, as in `columns.Column<double>(0)` or `Source.columnAt<float> 0 columns`, when columns
 share a name or have none.
 
-A `DataFrame` gives a column with no name its position as a name. The axis then gets a title such as "0", so set a title
-of your own.
+A `DataFrame` names a column that has no name with a number that no other column uses, such as "0". That number can differ
+from its position, so ask for the first column with `columns.Column<int>(0)` and not with `columns.Column<int>("0")`. The
+axis gets the number as its title, so set a title of your own.
 
 `FromFrame` copies no values. A source copies a column the first time that you ask for it, and returns the same copy after
 that. A value that changes before the first call shows in the figure, and one that changes after it does not. Ask for every
