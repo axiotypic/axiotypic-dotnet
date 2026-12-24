@@ -45,7 +45,8 @@ Every case carries a list of [notifications](https://github.com/axiotypic/axioty
 A successful case can hold warnings but not errors: giving it one throws an `ArgumentException`.
 
 Every case also gets a new `ResultId`, which counts in equality. Two calls to `new NotFoundOutcome()` therefore
-return outcomes that are not equal. To compare only the case, use a type pattern such as `is NotFoundOutcome`.
+return outcomes that are not equal. A copy made with `with` keeps the `ResultId`. To compare only the case, use a type
+pattern such as `is NotFoundOutcome`.
 
 ## The common view
 
@@ -57,7 +58,9 @@ union declares it. It returns the selected case as an `Outcome`, so shared code 
 The generator checks the cases of every union that implements the contract, even one that declares `AsOutcome`.
 
 Map an outcome to a response type before you send it to a client. `JsonSerializer` writes a union as its selected
-case, with the `ResultId` and every notification, and cannot read a union of several records back.
+case, with the `ResultId` and every notification, and cannot read a union of several records back. It can read a single
+case, but do not use that for JSON from outside your program. A list of notifications that the case does not allow then
+causes an `ArgumentException`, not a `JsonException`.
 
 | Diagnostic | Meaning |
 | --- | --- |

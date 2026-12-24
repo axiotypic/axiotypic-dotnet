@@ -8,6 +8,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
 ## Update the values
@@ -17,6 +18,7 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 ```shell
 uv run --locked distributions.py
 uv run --locked published_posteriors.py
+uv run --locked nist_mcmc.py
 ```
 
 With nothing changed, a script should leave its file as it was. To move to newer packages, edit `pyproject.toml` and
@@ -37,7 +39,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-300 to 1e300, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
@@ -102,6 +104,35 @@ the data that the models use.
 
 For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
 Models*.
+
+## NIST posteriors
+
+The script downloads the six [MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
+[`mcmc01.dat`](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01.dat). The JSON records the address of each file and the
+day it was read, because the files have no version number. The files and the pages that describe them state no terms of
+use. To read local copies, pass `--nist-directory PATH`.
+
+Each dataset has 11 values from a normal distribution with unknown mean `mu` and standard deviation `sigma`. The prior
+density is `1 / sigma`. NIST certifies the mean, the standard deviation and the 2.5%, 50% and 97.5% quantiles of the
+posterior of each parameter. The script calculates all ten from the
+[formulas of NIST](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01_cmd.html) at 60 digits, and stops if a certified
+value differs.
+
+### Digits to require
+
+The script sets the number of correct digits that a test requires. It uses the data and the exact posterior, and never
+our results. It adds three errors:
+
+- **`dataError`** is the distance from the certified value to the exact result for the data in `double`. It includes the
+  rounding of the certified value.
+- **`arithmeticError`** allows for draws of `mu` that are doubles. For the mean and the quantiles of `mu`, it is half the
+  distance between two doubles of that size. Rounding also adds the variance of a uniform error to `mu`, and to each
+  deviation from it. The other results allow for that.
+- **`monteCarloError`** is 4.31 standard errors of an estimate from 10,000 independent draws. A correct sampler has a
+  nominal chance of 0.001 to exceed it in any of the 60 comparisons. Each comparison gets an equal share, in two tails.
+
+The test must have at least 10,000 effective draws for each result, so the last error does not depend on how well the
+chains mixed. The digits have two decimals, because whole digits would allow up to ten times the error.
 
 ## Chain diagnostics from R
 

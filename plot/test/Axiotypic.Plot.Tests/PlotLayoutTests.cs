@@ -565,6 +565,39 @@ public class PlotLayoutTests
             faults.Select(fault => fault.Message));
     }
 
+    [Fact]
+    public void ALongColumnNameSaysWhereTheTitleComesFrom()
+    {
+        var name = new string('n', 50);
+        var values = Column.FromSeries(new Series<int>([0, 10]).WithName(name));
+        var panel = Plot.Points(values, values);
+
+        // The name is 300 units long. The page leaves 200 − 16 − 14 across and 100 − 16 down.
+        const string cause = "Use a larger page or smaller text.";
+        const string advice =
+            " The title is the name of a column. Replace it with Axis.WithTitle, or hide it with an empty title.";
+        string[] expected =
+        [
+            $"The title of the x axis of panel 'panel-1', '{name}', needs 300 units of width, but the page of 200 by 100 leaves 170. {cause}",
+            $"The title of the y axis of panel 'panel-1', '{name}', needs 300 units of height, but the page of 200 by 100 leaves 84. {cause}",
+        ];
+        Assert.Equal([expected[0] + advice, expected[1] + advice], Messages(panel));
+
+        // A title of the caller's own needs no such advice, even when it is the same text.
+        var titled = Axis.Linear().WithTitle(name);
+        Assert.Equal([expected[0], expected[1] + advice], Messages(panel.WithX(titled)));
+        Assert.Equal([expected[0] + advice, expected[1]], Messages(panel.WithY(titled)));
+
+        // The way out that the message gives.
+        var empty = Axis.Linear().WithTitle("");
+        Assert.NotNull(Layout(Figure.Single(panel.WithX(empty).WithY(empty)), new(200, 100)));
+
+        static string[] Messages(Panel panel)
+        {
+            return [.. Fail(Figure.Single(panel), new(200, 100)).Select(fault => fault.Message)];
+        }
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(0, 1000)]

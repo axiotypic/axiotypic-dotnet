@@ -117,6 +117,38 @@ public sealed class CosineErrorTests
         () => FitMean([1, 5, 3, 7]).WithErrors(ErrorMethod.NearbyPeriods(Months(5))));
 
     [Fact]
+    public void MonthsWithAMuchLargerVarianceDoNotChangeTheErrorOfAnotherCoefficient()
+    {
+        // Each coefficient is the mean of six months of its own.
+        var alone = First(1);
+        Assert.True(alone > 0.1);
+        Assert.Equal(alone, First(1e11), 1e-3 * alone);
+
+        static double First(double scale)
+        {
+            double[] y = [1, 4, 2, 8, 5, 7, scale, 3 * scale, 9 * scale, 2 * scale, 6 * scale, 4 * scale];
+            var design = new DesignMatrixBuilder()
+                .Continuous("early", [1d, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0])
+                .Continuous("late", [0d, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]).Build();
+            var fit = GeneralizedLinearModel.FitGaussian(
+                new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+            return fit.WithErrors(ErrorMethod.NearbyPeriods(Months(12))).GetCoefficientTest(0).StandardError;
+        }
+    }
+
+    [Fact]
+    public void ACountWithAVanishingWeightKeepsItsScore()
+    {
+        // The scores are 2, -1, 0 and -1, and the information is 5. A mean of e to the power -1000 rounds to zero.
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson([2, 0, 1, 2]), Link.Log,
+            Offset.Fixed([-1000d, 0, 0, Math.Log(3)]))).GetFitOrThrow();
+        var errors = fit.WithErrors(ErrorMethod.NearbyPeriods(Months(4)));
+        var term = 2 * Math.Cos(Math.PI / 8) - Math.Cos(3 * Math.PI / 8) + Math.Cos(Math.PI / 8);
+        Assert.Equal(2 * term * term / 25, errors.Covariance[0, 0], 9);
+    }
+
+    [Fact]
     public void AMonthDroppedForAMissingValueIsNamed()
     {
         // The library never drops a row. A missing value gives no fit, so the caller has to drop March.

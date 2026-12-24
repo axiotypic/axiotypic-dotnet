@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -391,6 +391,48 @@ internal sealed class ImportanceWeights
             }
         }
 
-        return (center * scale, Math.Sqrt(Math.Max(0, sum / mass)) * scale);
+        // Each step above rounds the center.
+        var mean = center * scale;
+        var deviation = Math.Sqrt(Math.Max(0, sum / mass)) * scale;
+        return (CorrectMean(mean, deviation, values, weights, mass), deviation);
+    }
+
+    /// <summary>Adds the average deviation from a rounded mean to it, which puts back what rounding lost.</summary>
+    /// <param name="mean">The rounded mean.</param>
+    /// <param name="standardDeviation">The standard deviation, or NaN for a single draw.</param>
+    /// <param name="values">The draws.</param>
+    /// <param name="weights">The weights, or null if all are equal.</param>
+    /// <param name="mass">The sum of the weights, or the number of draws.</param>
+    internal static double CorrectMean(double mean, double standardDeviation, double[] values, double[]? weights, double mass)
+    {
+        // The deviations round too. If they are larger than the mean, that can add more error than it removes.
+        // The comparison is false for NaN.
+        if (!(Math.Abs(mean) >= standardDeviation))
+        {
+            return mean;
+        }
+
+        // A power of two near the mean keeps the sum in range for very large draws, and the products with the weights
+        // for very small ones. It changes no digits otherwise. The limits keep the unit and its reciprocal finite.
+        var unit = Math.ScaleB(1, -Math.Clamp(Math.ILogB(mean), -1000, 1000));
+        var sum = 0.0;
+        if (weights is null)
+        {
+            sum = InterleavedSums.Deviations(values, mean, unit).Sum;
+        }
+        else
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (weights[i] > 0)
+                {
+                    sum += weights[i] * ((values[i] - mean) * unit);
+                }
+            }
+        }
+
+        // A single deviation can still overflow, if draws near the largest double have both signs.
+        var corrected = mean + sum / mass / unit;
+        return double.IsFinite(corrected) ? corrected : mean;
     }
 }

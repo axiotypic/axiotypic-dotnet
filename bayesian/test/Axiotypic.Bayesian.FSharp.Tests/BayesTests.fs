@@ -266,8 +266,11 @@ let ``Named dimensions and a standalone correlation matrix register in the curre
     let model = build program
     Assert.Equal("joint.z", model.Compile().Parameters[0].Name)
     let density, gradient = evaluate model [| 0.; 1.; 0. |]
-    Assert.True(Double.IsFinite density)
-    Assert.Equal(3, gradient.Length)
+
+    // Two standard normal priors, two likelihood terms one deviation away, and an LKJ(2) prior at a correlation of 0.
+    // The last has the density 3/4 there, and the coordinate changes the correlation at the rate 1/2.
+    Assert.Equal(-1.5 - 2. * log (2. * Math.PI) + log 0.375, density, 12)
+    Assert.Equal<float>([| 1.; -2.; 0. |], gradient)
 
 [<Fact>]
 let ``The graph rejects foreign symbols and duplicate or malformed paths`` () =
@@ -294,7 +297,17 @@ let ``Fixed likelihoods honor the response family and coefficient schema`` () =
             do! observeGaussianWithEffects "x2" gaussian a (Expr.FromDouble 2.) intercept
         }
     let density, _ = evaluate (build valid) [| 0.1; -0.1; 0.3 |]
-    Assert.True(Double.IsFinite density)
+    let normal mean sd (x: float) = -0.5 * ((x - mean) / sd) ** 2. - log sd - 0.5 * log (2. * Math.PI)
+    let binomial k t =
+        let choose = log (float (Seq.fold (fun c i -> c * (10 - i) / (i + 1)) 1 [ 0 .. k - 1 ]))
+        choose + float k * t - 10. * log (1. + exp t)
+    let ages = [| -1.; -1.; 0.; 1.; 1.; 0. |]
+    let expected =
+        Array.sumBy (normal 0. 1.) [| 0.1; -0.1; 0.3 |]
+        + Array.sum (Array.map2 (fun k x -> binomial k (0.1 - 0.1 * x)) [| 3; 4; 5; 7; 8; 5 |] ages)
+        + Array.sumBy (normal 0.3 1.) ages
+        + Array.sumBy (normal 1.3 2.) ages
+    Assert.Equal(expected, density, 11)
     let invalid =
         bayes {
             let! b = coefficients "beta" (counts.On(line)).Design.Schema prior

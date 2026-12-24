@@ -8,14 +8,16 @@ using System.Runtime.InteropServices;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-///     An <see cref="IReadOnlyCollection{T}"/> that defines equality based on the equality of the items it contains.
+/// An <see cref="IReadOnlyCollection{T}"/> that defines equality based on the equality of the items it contains.
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 /// <remarks>
-///     <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and
-///     <c>Clear</c> can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
-///     <see cref="IList"/> supports data binding, and its members that would change the collection also throw.
-///     <c>==</c> compares contents, as <c>Equals</c> does.
+/// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and
+/// <c>Clear</c> can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
+/// <see cref="IList"/> supports data binding, and its members that would change the collection also throw.
+/// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueCollection), nameof(ReadOnlyValueCollection.Create))]
 public class ReadOnlyValueCollection<T>
@@ -36,9 +38,8 @@ public class ReadOnlyValueCollection<T>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueCollection{T}"/>.
     /// </summary>
-    public ReadOnlyValueCollection()
+    public ReadOnlyValueCollection() : this(isReadOnly: false)
     {
-        _items = [];
     }
 
     private ReadOnlyValueCollection(bool isReadOnly)
@@ -73,14 +74,14 @@ public class ReadOnlyValueCollection<T>
     /// <param name="noCopy">Must be true.</param>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="noCopy"/> is <c>false</c>.</exception>
-#pragma warning disable CA1002 // Do not expose generic lists
+#pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     protected ReadOnlyValueCollection(List<T> items, bool noCopy)
     {
         ArgumentNullException.ThrowIfNull(items);
         Guard.IsTrue(noCopy);
         _items = items;
     }
-#pragma warning restore CA1002 // Do not expose generic lists
+#pragma warning restore CA1002
 
     /// <inheritdoc/>
     public int Count => _items.Count;
@@ -96,9 +97,9 @@ public class ReadOnlyValueCollection<T>
         return _items.IndexOf(item);
     }
 
-#pragma warning disable CA1033 // Interface methods should be callable by child types
+#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool ICollection<T>.IsReadOnly => _isReadOnly; // JsonSerialization
+    bool ICollection<T>.IsReadOnly => _isReadOnly;
 
     bool IList.IsFixedSize => true;
 
@@ -116,6 +117,7 @@ public class ReadOnlyValueCollection<T>
 
     /// <summary>
     /// Returns a <see cref="ReadOnlySpan{T}"/> over the underlying storage of the collection.
+    /// Do not change the collection through <see cref="ICollection{T}"/> while using this span.
     /// </summary>
     public ReadOnlySpan<T> AsSpan()
     {
@@ -126,14 +128,14 @@ public class ReadOnlyValueCollection<T>
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        _items.Add(item); // JsonSerialization
+        _items.Add(item);
     }
 
     void ICollection<T>.Clear()
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        _items.Clear(); // JsonSerialization
+        _items.Clear();
     }
 
     bool ICollection<T>.Remove(T item)
@@ -141,7 +143,7 @@ public class ReadOnlyValueCollection<T>
         throw ReadOnlyGuard.Error();
     }
 
-#pragma warning restore CA1033 // Interface methods should be callable by child types
+#pragma warning restore CA1033
 
     /// <inheritdoc/>
     public bool Contains(T item)
@@ -158,7 +160,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyValueCollection<T>? other)
     {
-        return ReferenceEquals(this, other) || (other is not null && AsSpan().SequenceEqual(other.AsSpan()));
+        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueCollection.ContentEquals(AsSpan(), other.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -255,7 +257,7 @@ public class ReadOnlyValueCollection<T>
         return collection.Count == 0 ? Empty : new(collection);
     }
 
-#pragma warning disable CA2225 // Operator overloads have named alternates
+#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified array.
@@ -304,7 +306,7 @@ public class ReadOnlyValueCollection<T>
     {
         return Copy(collection);
     }
-#pragma warning restore CA2225 // Operator overloads have named alternates
+#pragma warning restore CA2225
 
     /// <summary>
     /// An enumerator over a <see cref="ReadOnlyValueCollection{T}"/>.

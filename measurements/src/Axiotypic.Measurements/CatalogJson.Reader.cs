@@ -28,7 +28,11 @@ public static partial class CatalogJson
     }
 
     /// <summary>Reads a version 1 definitions array from a containing JSON document.</summary>
-    /// <remarks>The caller bounds bytes and depth when parsing the document. Both counts cover the entire array.</remarks>
+    /// <remarks>
+    /// The caller bounds bytes and depth when parsing the document. Both counts cover the entire array. The path of an error
+    /// starts with <c>$.definitions</c>, whatever the containing document calls the array.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A count limit is negative.</exception>
     /// <exception cref="JsonException">The definitions are invalid, conflicting or exceed a count limit.</exception>
     public static VariableCatalog ReadDefinitions(JsonElement element, int maxDefinitions, int maxCategories)
     {
@@ -39,19 +43,16 @@ public static partial class CatalogJson
         var definitions = new IVariableDefinition[length];
         int remainingCategories = maxCategories;
         int i = 0;
-        foreach (var item in array.Value.EnumerateArray())
+        foreach (var item in array.Items())
         {
-            var field = array.At(item, i);
             try
             {
-                definitions[i] = ReadDefinition(field, ref remainingCategories);
+                definitions[i++] = ReadDefinition(item, ref remainingCategories);
             }
             catch (ArgumentException ex)
             {
-                throw Error(field.Path, "Invalid definition.", ex);
+                throw Error(item.Path, "Invalid definition.", ex);
             }
-
-            i++;
         }
 
         try
@@ -147,11 +148,11 @@ public static partial class CatalogJson
         IVariableDefinition Categories<T>(JsonField entries, Func<JsonField, T> read) where T : notnull
         {
             var choices = new Category<T>[entries.Value.GetArrayLength()];
+            var entry = new JsonRecord("key", "code", "label");
             int index = 0;
-            foreach (var element in entries.Value.EnumerateArray())
+            foreach (var category in entries.Items())
             {
-                var entry = entries.At(element, index);
-                entry.CheckObject("key", "code", "label");
+                entry.Read(category);
                 choices[index++] = new Category<T>(entry.Required("key").Nonblank(),
                     read(entry.Required("code")), entry.Required("label").Nonblank());
             }

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -36,7 +37,8 @@ public sealed partial class GaussianFit
         }
     }
 
-    private protected override void ReadScores(Span<double> basis, Span<double> residuals)
+    private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
+        Span<double> leverage)
     {
         if (IsExact)
         {
@@ -44,11 +46,14 @@ public sealed partial class GaussianFit
         }
 
         var design = Specification.Design;
+        var offset = Specification.Offset;
         var sigma = Sigma;
-        for (var i = 0; i < residuals.Length; i++)
+        for (var i = 0; i < scores.Length; i++)
         {
-            residuals[i] = new Scaled(Solution.Residuals[i], 0).Ratio(sigma);
-            var row = basis.Slice(i * Rank, Rank);
+            scores[i] = Standardize(Solution.Residuals[i]);
+            sizes[i] = Math.Abs(scores[i]) + Math.Abs(Standardize(Solution.FittedValues[i])) +
+                (offset is null ? 0 : Math.Abs(Standardize(offset.Values[i])));
+            var row = rows.Slice(i * Rank, Rank);
             if (State.Slopes is { } slopes)
             {
                 // With a residual standard deviation of one, the covariance factor gives the rows of Q.
@@ -60,7 +65,11 @@ public sealed partial class GaussianFit
             {
                 row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
             }
+
+            leverage[i] = TensorPrimitives.Dot<double>(row, row);
         }
+
+        double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
     }
 
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
