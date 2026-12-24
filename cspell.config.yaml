@@ -5,7 +5,7 @@ language: en-US
 enableGlobDot: true
 useGitignore: true
 files:
-  - '**/*.{md,py,r,R,rmd,Rmd,qmd,yml,yaml,ps1,psm1,psd1}'
+  - '**/*.{md,py,r,R,rmd,Rmd,qmd,yml,yaml,ps1,psm1,psd1,mjs}'
   # Scripts in C#, and their tests.
   - 'docs/plotting-contracts/*.cs'
   - 'eng/**/*.cs'
@@ -23,7 +23,7 @@ ignoreRegExpList:
   - /\bAX[A-Z]{2}\d+\b/g
 overrides:
   # Code and link targets keep the spelling of the APIs and files they name.
-  - filename: '**/*.md'
+  - filename: '**/*.{md,qmd}'
     # British spellings that the US dictionary accepts.
     flagWords:
       - analyse->analyze
@@ -50,6 +50,11 @@ overrides:
       - /^\s*```[\s\S]*?^\s*```/gm
       - /`[^`\n]+`/g
       - /\]\([^)\s]+\)/g
+  # Mathematics, and the attributes of figures and tables.
+  - filename: '**/*.qmd'
+    ignoreRegExpList:
+      - /\$[^$\n]+\$/g
+      - /\{[#.\w][^}\n]*\}/g
 words:
   - alef
   - Alefeld
@@ -65,6 +70,7 @@ words:
   - axiotypic
   - backpressure
   - baydin
+  - bdiag
   - betabinom
   - betaln
   - betancourt
@@ -78,12 +84,14 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - broyden
   - bvls
   - byref
   - cdist
   - Chandrupatla
   - chisquare
   - chwirut
+  - citeproc
   - cityblock
   - cnotin
   - codebook
@@ -94,6 +102,7 @@ words:
   - configfile
   - corrcoef
   - crossref
+  - csljson
   - cutoff
   - cval
   - DACFX
@@ -107,6 +116,7 @@ words:
   - derivs
   - diag
   - docfx
+  - dois
   - dormand
   - doublings
   - drit
@@ -143,8 +153,10 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - Fstat
   - ftol
   - funcs
+  - fval
   - Garbow
   - gdef
   - gelman
@@ -158,6 +170,7 @@ words:
   - glmer
   - gmean
   - golay
+  - goldfarb
   - gpos
   - gsub
   - gtol
@@ -177,6 +190,7 @@ words:
   - iend
   - ifft
   - ifftshift
+  - ILGPU
   - indelvi
   - inspectable
   - interp
@@ -189,6 +203,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - jsonlite
   - kahan
   - KaTeX
   - keepdims
@@ -226,6 +241,7 @@ words:
   - lstsq
   - marquardt
   - Marsaglia
+  - mathml
   - matérn
   - mavro
   - maxclust
@@ -237,6 +253,7 @@ words:
   - michelso
   - minibatch
   - minibatches
+  - minqa
   - misalign
   - misra
   - Modrák
@@ -251,6 +268,7 @@ words:
   - multiword
   - mvvm
   - nedev
+  - netcore
   - netstandard
   - neumaier
   - nfev
@@ -342,6 +360,7 @@ words:
   - roundings
   - roundoff
   - royston
+  - Rscript
   - rtol
   - rvalue
   - samp
@@ -355,6 +374,7 @@ words:
   - sfnt
   - shadda
   - shampine
+  - shanno
   - shellcheck
   - significands
   - skia
@@ -370,6 +390,7 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - strang
   - subinterval
   - subintervals
   - submodel
@@ -406,6 +427,7 @@ words:
   - unlisting
   - unpenalized
   - unpivoted
+  - unprofiled
   - unsmoothed
   - upem
   - vander
@@ -414,6 +436,7 @@ words:
   - wampler
   - warmups
   - warnaserror
+  - webassembly
   - weibull
   - wilk
   - winkler
@@ -424,6 +447,7 @@ words:
   - wwwroot
   - xatol
   - xoshiro
+  - xrefmap
   - xtol
   - ybar
   - zenodo

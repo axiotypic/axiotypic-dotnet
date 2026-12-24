@@ -105,16 +105,10 @@ public sealed class RegressionPermutationTests
             RegressionPermutationTest.Compare(small, spec, 8, 7, blocks, cancellationToken: token));
         var test = RegressionPermutationTest.Compare(small, spec, 8, 7, blocks,
             PermutationScheme.FreedmanLane, cancellationToken: token);
-        // R 4.6.2, v = fitted(small) + resid(small)[order], anova(lm(v~x+offset(off)), lm(v~x+z+offset(off)))[2, "F"].
-        double[] expected = [3.126901669758817, 3.3904580941307003, 2.9549032107046029, 3.3869313360430495,
-            0.5302705366887858, 10.1870845535169448, 0.5023685804791329, 10.8893326430685722];
         Assert.True(test.IsExact);
         Assert.Equal(8, test.Permutations);
         Assert.Equal(5.0 / 8, test.PValue);
-        for (var i = 0; i < expected.Length; i++)
-        {
-            Assert.Equal(expected[i], test.Statistics[i], 10);
-        }
+        ModelReference.Linear("freedmanLane").CheckVector("statistics", [.. test.Statistics], 5e-11);
     }
 
     [Fact]

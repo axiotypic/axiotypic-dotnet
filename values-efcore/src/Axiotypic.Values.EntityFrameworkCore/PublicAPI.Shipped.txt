@@ -1,1 +1,91 @@
 #nullable enable
+Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt16Converter
+Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt16Converter.AgeInMonthsToInt16Converter() -> void
+Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt32Converter
+Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt32Converter.AgeInMonthsToInt32Converter() -> void
+Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter
+Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter.AlphaCodeToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter
+Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter.AlphaNumericCodeToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter
+Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.BinaryValueToBase64StringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter
+Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.BinaryValueToByteArrayConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter
+Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter.CodeToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter
+Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter.DateMonthOnlyToDateOnlyConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.EmailAddressToStringConverter
+Axiotypic.Values.EntityFrameworkCore.EmailAddressToStringConverter.EmailAddressToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.IdentifierToStringConverter
+Axiotypic.Values.EntityFrameworkCore.IdentifierToStringConverter.IdentifierToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter
+Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter.LabelToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter
+Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter.LengthToDoubleConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter
+Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.LikePatternToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter
+Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter.MassToDoubleConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.TagToStringConverter
+Axiotypic.Values.EntityFrameworkCore.TagToStringConverter.TagToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.UriAsciiPathToStringConverter
+Axiotypic.Values.EntityFrameworkCore.UriAsciiPathToStringConverter.UriAsciiPathToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.UriSlugToStringConverter
+Axiotypic.Values.EntityFrameworkCore.UriSlugToStringConverter.UriSlugToStringConverter() -> void
+Axiotypic.Values.EntityFrameworkCore.YearDateToStringConverter
+Axiotypic.Values.EntityFrameworkCore.YearDateToStringConverter.YearDateToStringConverter() -> void
+static Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt16Converter.FromStore(short value) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt16Converter.ToStore(Axiotypic.Values.AgeInMonths value) -> short
+static Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt32Converter.FromStore(int value) -> Axiotypic.Values.AgeInMonths
+static Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt32Converter.ToStore(Axiotypic.Values.AgeInMonths value) -> int
+static Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter.FromStore(string! value) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter.ToStore(Axiotypic.Values.AlphaCode value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter.FromStore(string! value) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter.ToStore(Axiotypic.Values.AlphaNumericCode value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.FromStore(string! value) -> Axiotypic.BinaryValue
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.ToStore(Axiotypic.BinaryValue value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.FromStore(byte[]! value) -> Axiotypic.BinaryValue
+static Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.ToStore(Axiotypic.BinaryValue value) -> byte[]!
+static Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter.FromStore(string! value) -> Axiotypic.Values.Code
+static Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter.ToStore(Axiotypic.Values.Code value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter.FromStore(System.DateOnly value) -> Axiotypic.Values.DateMonthOnly
+static Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter.ToStore(Axiotypic.Values.DateMonthOnly value) -> System.DateOnly
+static Axiotypic.Values.EntityFrameworkCore.EmailAddressToStringConverter.FromStore(string! value) -> Axiotypic.Values.EmailAddress
+static Axiotypic.Values.EntityFrameworkCore.EmailAddressToStringConverter.ToStore(Axiotypic.Values.EmailAddress value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.IdentifierToStringConverter.FromStore(string! value) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.EntityFrameworkCore.IdentifierToStringConverter.ToStore(Axiotypic.Values.Identifier value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter.FromStore(string! value) -> Axiotypic.Values.Label
+static Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter.ToStore(Axiotypic.Values.Label value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter.FromStore(double value) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter.ToStore(Axiotypic.Values.Units.Length value) -> double
+static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.FromStore(string! value) -> Axiotypic.Values.Text.LikePattern
+static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.ToStore(Axiotypic.Values.Text.LikePattern value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter.FromStore(double value) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter.ToStore(Axiotypic.Values.Units.Mass value) -> double
+static Axiotypic.Values.EntityFrameworkCore.TagToStringConverter.FromStore(string! value) -> Axiotypic.Values.Tag
+static Axiotypic.Values.EntityFrameworkCore.TagToStringConverter.ToStore(Axiotypic.Values.Tag value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.UriAsciiPathToStringConverter.FromStore(string! value) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.EntityFrameworkCore.UriAsciiPathToStringConverter.ToStore(Axiotypic.Values.UriAsciiPath value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.UriSlugToStringConverter.FromStore(string! value) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.EntityFrameworkCore.UriSlugToStringConverter.ToStore(Axiotypic.Values.UriSlug value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.YearDateToStringConverter.FromStore(string! value) -> Axiotypic.Values.YearDate
+static Axiotypic.Values.EntityFrameworkCore.YearDateToStringConverter.ToStore(Axiotypic.Values.YearDate value) -> string!
+static readonly Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt16Converter.Default -> Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt16Converter!
+static readonly Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt32Converter.Default -> Axiotypic.Values.EntityFrameworkCore.AgeInMonthsToInt32Converter!
+static readonly Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.AlphaCodeToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.AlphaNumericCodeToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.BinaryValueToBase64StringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter.Default -> Axiotypic.Values.EntityFrameworkCore.BinaryValueToByteArrayConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.CodeToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter.Default -> Axiotypic.Values.EntityFrameworkCore.DateMonthOnlyToDateOnlyConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.EmailAddressToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.EmailAddressToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.IdentifierToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.IdentifierToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter.Default -> Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter.Default -> Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.TagToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.TagToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.UriAsciiPathToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.UriAsciiPathToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.UriSlugToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.UriSlugToStringConverter!
+static readonly Axiotypic.Values.EntityFrameworkCore.YearDateToStringConverter.Default -> Axiotypic.Values.EntityFrameworkCore.YearDateToStringConverter!

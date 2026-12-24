@@ -27,7 +27,7 @@ computation expression.
 
 ## What exists and what remains
 
-Everything in the middle column runs from source. Releases after 0.20.0 include Modeling and Regression as packages.
+Everything in the middle column runs from source. Modeling and Regression are packages from version 0.21.0.
 Bayesian and its F# companion have no package yet.
 
 | Project | Available | Remaining |
@@ -57,7 +57,7 @@ The table describes the intended dependencies. Bayesian references Modeling and 
 - Keep `LinearRegression.Fit`, `LeastSquares` and `MultipleLinearRegression.Fit` in Numerics. Regression adds
   schema-aware predictions, joint term tests and model comparison. Bayesian differentiates the
   likelihood, specifies priors and represents joint draws.
-- Use the [family layout](../README.md#layout-of-a-family). Add each project and its `*.Tests` project to
+- Use the [family layout](development.md#layout-of-a-family). Add each project and its `*.Tests` project to
   [the solution](../Axiotypic.slnx) and the appropriate family filter. Include referenced projects in each
   filter. Put shared reference cases in a single set of test assets, with no dependency between the fits.
 - Every package shares [one version](versioning.md). The [publisher](../.github/workflows/publish.yml)
@@ -66,7 +66,7 @@ The table describes the intended dependencies. Bayesian references Modeling and 
 - Modeling ships before the [Bayesian family](../bayesian/bayesian.slnf). Once Bayesian ships, each release must include
   the matching version of Modeling. A packable Bayesian package therefore needs Modeling to be packable too. Verify
   dependencies from packed packages in a fresh consumer before the release. See
-  [release rules](../README.md#releases).
+  [release rules](versioning.md#publish-a-release).
 - Before the first package of either family, restore the packages in a small consumer and run the shared example
   below without referencing either source tree.
 
@@ -270,9 +270,9 @@ bayesian/
   Compare scalar regression against `LinearRegression.Fit`. Use certified results, analytic examples and
   external reference cases alongside cross-package checks. Set numerical tolerances before observing results.
   The [validation plan](numerical-validation.md) lists the datasets and reference software to add.
-- Run the [build and tests](../README.md#build-and-test) in Release for the solution and affected family filters.
+- Run the [build and tests](../CONTRIBUTING.md#build-and-test) in Release for the solution and affected family filters.
   Validate the public examples against the packed libraries. Keep tests and benchmarks out of the packages.
 - Measure time and allocations before and after each numerical change with the
-  [benchmark suite](../README.md#run-benchmarks). Cover tall and wide designs, repeated predictions,
+  [benchmark suite](development.md#run-benchmarks). Cover tall and wide designs, repeated predictions,
   likelihood and gradient evaluations, chain exports and repeated refits. Record solver failure counts
   and effective samples per second alongside elapsed time.

@@ -3,12 +3,13 @@
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>full</TrimMode>
     <SelfContained>true</SelfContained>
-    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <!-- The browser SDK sets its own platform before it reads this project. -->
+    <RuntimeIdentifier Condition=" '$(RuntimeIdentifier)' == '' ">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Axiotypic.Observations" />
-    <None Include="$(FixtureDirectory)/observations-v1.json"
-          Link="observations-v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- A program in the browser has no files beside it. -->
+    <EmbeddedResource Include="$(FixtureDirectory)/observations-v1.json" LogicalName="observations-v1.json" />
   </ItemGroup>
 </Project>
