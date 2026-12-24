@@ -133,6 +133,9 @@ public sealed partial class UpdateModel
         => _graph.RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
 
     /// <summary>Evaluates this batch's derived quantities and conditional response means.</summary>
+    /// <remarks>
+    /// It leaves out a response whose mean does not exist in every draw. See <see cref="Predictions"/>.
+    /// </remarks>
     public Predictions Predict(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 

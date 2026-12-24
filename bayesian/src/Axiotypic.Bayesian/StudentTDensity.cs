@@ -22,8 +22,11 @@ internal static class StudentTDensity
 
     private static readonly Terms s_ofValue = new(ofLogSize: false);
     private static readonly Terms s_ofLogSize = new(ofLogSize: true);
-    private static readonly MeanSizeFunction s_meanSize = new("A Student t mean needs more than 1 degree of freedom.");
-    private static readonly MeanSizeFunction s_cauchyMeanSize = new("A half-Cauchy distribution has no mean.");
+    private static readonly MeanSizeFunction s_mean = new(isSize: false,
+        "The mean of a Student t distribution needs more than 1 degree of freedom in every draw.");
+    private static readonly MeanSizeFunction s_meanSize = new(isSize: true,
+        "The mean of a half-Student t distribution needs more than 1 degree of freedom in every draw.");
+    private static readonly MeanSizeFunction s_cauchyMeanSize = new(isSize: true, "A half-Cauchy distribution has no mean.");
 
     /// <summary>Returns the log density of each value.</summary>
     internal static Expr OfValue(Expr values, Expr degreesOfFreedom) =>
@@ -32,6 +35,9 @@ internal static class StudentTDensity
     /// <summary>Returns the log density of <c>w = ln |t|</c>, including the change of variables.</summary>
     internal static Expr OfLogSize(Expr logSizes, Expr degreesOfFreedom) =>
         s_ofLogSize.Of(Math.Max(logSizes.Length, degreesOfFreedom.Length), logSizes, degreesOfFreedom);
+
+    /// <summary>Returns the mean, which is zero, or no value for 1 degree of freedom or fewer.</summary>
+    internal static Expr Mean(Expr degreesOfFreedom) => s_mean.Of(degreesOfFreedom.Length, degreesOfFreedom);
 
     /// <summary>Returns the mean of <c>|t|</c>, which has no value for 1 degree of freedom or fewer.</summary>
     internal static Expr MeanSize(Expr degreesOfFreedom) => s_meanSize.Of(degreesOfFreedom.Length, degreesOfFreedom);
@@ -174,10 +180,9 @@ internal static class StudentTDensity
     }
 
     // Only a prediction uses this, so it has no derivatives.
-    private sealed class MeanSizeFunction(string reason) : RowFunction
+    private sealed class MeanSizeFunction(bool isSize, string reason) : RowFunction
     {
-        internal override string FailureMessage => reason +
-            " To predict other quantities, declare them in an update of the draws without this outcome.";
+        internal override string MissingReason => reason;
 
         internal override void Evaluate(Expr node, int first, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
             Span<double> output)
@@ -185,7 +190,7 @@ internal static class StudentTDensity
             for (var i = 0; i < output.Length; i++)
             {
                 var nu = x[i];
-                output[i] = nu > 1 && IsValid(nu) ? 2 * Math.Exp(LogPeak(nu)) * (nu / (nu - 1)) : double.NaN;
+                output[i] = !(nu > 1 && IsValid(nu)) ? double.NaN : !isSize ? 0 : 2 * Math.Exp(LogPeak(nu)) * (nu / (nu - 1));
             }
         }
 

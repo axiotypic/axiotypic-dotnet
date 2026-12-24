@@ -11,8 +11,8 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 internal abstract class RowFunction
 {
-    /// <summary>Gets what an error says if a prediction needs this value and it does not exist.</summary>
-    internal virtual string? FailureMessage => null;
+    /// <summary>Gets why a mean that is not a number does not exist, or null if such a value is an error.</summary>
+    internal virtual string? MissingReason => null;
 
     /// <summary>Creates the node that applies this function.</summary>
     /// <param name="rows">The number of results.</param>

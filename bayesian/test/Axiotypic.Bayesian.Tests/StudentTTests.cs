@@ -157,44 +157,80 @@ public sealed class StudentTTests
     }
 
     [Fact]
-    public void APredictionNeedsAMeanThatExists()
+    public void APredictionLeavesOutAResponseWithoutAMean()
     {
         var token = TestContext.Current.CancellationToken;
-        foreach (var distribution in new RealDistribution[]
-            { new StudentT(1, 2, 3), new StudentT(0.5, 2, 3), new HalfStudentT(1, 3), new HalfStudentT(0.5, 3), new HalfCauchy(3) })
+        foreach (var (distribution, reason) in new (RealDistribution, string)[]
+        {
+            (new StudentT(1, 2, 3), "mean of a Student t"), (new StudentT(0.5, 2, 3), "mean of a Student t"),
+            (new HalfStudentT(1, 3), "half-Student t"), (new HalfStudentT(0.5, 3), "half-Student t"),
+            (new HalfCauchy(3), "half-Cauchy distribution has no mean"),
+        })
         {
             var model = new Model();
-            model.Parameter("unused", new Normal(0, 1));
+            var center = model.Parameter("center", new Normal(0, 1));
+            model.Deterministic("twice", 2 * center);
+            model.Outcome("before", new Normal(center, 1), 1);
             model.Outcome("y", distribution, 2);
+            model.Outcome("after", new Normal(3 * center, 1), 1);
             var prior = model.SamplePrior(5, 1, token);
-            var error = Assert.Throws<ArithmeticException>(() => model.Predict(prior, token));
-            Assert.Contains("'y'", error.Message, StringComparison.Ordinal);
-            Assert.Contains(distribution is HalfCauchy ? "A half-Cauchy distribution has no mean" : "more than 1 degree of freedom",
-                error.Message, StringComparison.Ordinal);
+            var means = model.Predict(prior, token);
+            Assert.Equal(["twice", "before", "after"], means.Variables.Select(v => v.Name));
+            Assert.Equal(3, means.Summary().Count);
+            Assert.Equal(prior["center"].Draws().Select(x => 3 * x), means["after"].Draws());
+            foreach (var ask in new Action[] { () => _ = means["y"], () => _ = means.GetDraw(0, 0)["y"] })
+            {
+                var error = Assert.Throws<InvalidOperationException>(ask);
+                Assert.Contains("'y'", error.Message, StringComparison.Ordinal);
+                Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+            }
+
+            Assert.Throws<KeyNotFoundException>(() => means["z"]);
             // A value can be simulated all the same.
             Assert.All(model.Simulate(prior, 2, token)["y"].Draws(), x => Assert.True(double.IsFinite(x)));
+
+            // An update does the same. Without anything else to predict, the call itself gives the reason.
+            var batch = prior.BeginUpdate();
+            batch.Retain("center");
+            batch.Outcome("next", distribution, 1);
+            var updated = batch.Update(cancellationToken: token);
+            Assert.Contains("'next'", Assert.Throws<InvalidOperationException>(() => batch.Predict(updated, token)).Message,
+                StringComparison.Ordinal);
         }
+    }
 
-        // The advice in the message works: an update predicts another quantity from the same draws.
-        var both = new Model();
-        var center = both.Parameter("center", new Normal(0, 1));
-        both.Outcome("y", new StudentT(1, center, 3), 1);
-        both.Outcome("other", new Normal(2 * center, 1), 1);
-        var draws = both.SamplePrior(5, 1, token);
-        var stopped = Assert.Throws<ArithmeticException>(() => both.Predict(draws, token));
-        Assert.Contains("'y'", stopped.Message, StringComparison.Ordinal);
-        Assert.Contains("in an update of the draws", stopped.Message, StringComparison.Ordinal);
-        var batch = draws.BeginUpdate();
-        batch.Outcome("other", new Normal(2 * batch.Retain("center"), 1), 1);
-        var means = batch.Predict(batch.Update(cancellationToken: token), token)["other"].Draws();
-        Assert.Equal(draws["center"].Draws().Select(x => 2 * x), means);
+    [Fact]
+    public void OneDrawWithoutAMeanLeavesOutTheResponse()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var freedom = model.Parameter("freedom", new LogNormal(1.5, 1));
+        model.Outcome("y", new StudentT(freedom, 2, 3), 1);
+        model.Outcome("z", new StudentT(1 + freedom, 2, 3), 1);
+        var prior = model.SamplePrior(200, 1, token);
+        Assert.InRange(prior["freedom"].Draws().Count(x => x <= 1), 1, 100);
+        var means = model.Predict(prior, token);
+        Assert.Throws<InvalidOperationException>(() => means["y"]);
+        Assert.All(means["z"].Draws(), x => Assert.Equal(2, x));
 
+        // An input that is not allowed is still an error, and not a missing mean.
+        var bad = new Model();
+        bad.Parameter("x", new Normal(0, 1));
+        bad.Outcome("y", new StudentT(bad.Parameter("nu", new Normal(-5, 0.1)), 0, 1), 1);
+        bad.Outcome("other", new Normal(0, 1), 1);
+        Assert.Throws<ArithmeticException>(() => bad.Predict(bad.SamplePrior(3, 1, token), token));
+    }
+
+    [Fact]
+    public void AMeanThatExistsIsTheLocation()
+    {
+        var token = TestContext.Current.CancellationToken;
         var valid = new Model();
         valid.Parameter("unused", new Normal(0, 1));
         valid.Outcome("y", new StudentT(Expr.Constant([1.01, 40]), 2, 3), 2);
-        var locations = valid.Predict(valid.SamplePrior(1, 1, token), token)["y"];
-        Assert.Equal(2, locations.Draws(0)[0]);
-        Assert.Equal(2, locations.Draws(1)[0]);
+        var means = valid.Predict(valid.SamplePrior(1, 1, token), token)["y"];
+        Assert.Equal(2, means.Draws(0)[0]);
+        Assert.Equal(2, means.Draws(1)[0]);
     }
 
     [Fact]

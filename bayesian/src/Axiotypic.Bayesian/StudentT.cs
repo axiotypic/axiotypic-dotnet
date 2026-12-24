@@ -47,8 +47,7 @@ public sealed class StudentT : RealDistribution
     internal override string Range => "finite";
     internal override string InputName => "degrees of freedom or scale";
 
-    // Adding zero times the mean size gives the location, or no value where the mean does not exist.
-    internal override Expr Mean => _location + (0 * StudentTDensity.MeanSize(_degreesOfFreedom));
+    internal override Expr Mean => _location + StudentTDensity.Mean(_degreesOfFreedom);
 
     internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogTerms(values));
 
