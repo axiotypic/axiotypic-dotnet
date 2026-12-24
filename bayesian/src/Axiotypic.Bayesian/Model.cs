@@ -85,11 +85,17 @@ public sealed class Normal : RealDistribution
         _sd = sd;
     }
 
+    internal override string Name => "Normal";
     internal override Support Support => Support.Real;
+    internal override string Range => "finite";
     internal override Expr Mean => _mean;
     internal override string InputName => "scale";
 
     internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogTerms(values));
+
+    internal override bool Contains(double value) => true;
+
+    internal override Expr ObservedTerms(Expr observed) => LogTerms(observed);
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[1] > 0;
 
@@ -138,13 +144,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(prior);
         prior.Validate(_owner, dimension?.Length ?? 1, dimension);
-        var transform = prior.Support switch
-        {
-            Support.Real => ParameterTransform.Identity,
-            Support.Positive => ParameterTransform.Log,
-            Support.Unit => ParameterTransform.Logit,
-            _ => throw new InvalidOperationException("Unknown support."),
-        };
+        var transform = TransformOf(prior.Support);
         var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
         var values = transform switch
         {
@@ -156,6 +156,14 @@ public sealed partial class Model
         return values;
     }
 
+    internal static ParameterTransform TransformOf(Support support) => support switch
+    {
+        Support.Real => ParameterTransform.Identity,
+        Support.Positive => ParameterTransform.Log,
+        Support.Unit => ParameterTransform.Logit,
+        _ => throw new InvalidOperationException("Unknown support."),
+    };
+
     /// <summary>Declares a Gaussian coefficient vector in schema order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior)
     {
@@ -164,24 +172,33 @@ public sealed partial class Model
         return new CoefficientExpr(schema, values);
     }
 
-    /// <summary>Copies observations and adds their independent Gaussian log likelihoods.</summary>
-    public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed)
+    /// <summary>Copies observations and adds their independent log likelihoods, with every constant.</summary>
+    /// <remarks>
+    /// Each value must be one that the distribution can give. A <see cref="HalfNormal"/> value is 0 or more, a
+    /// <see cref="LogNormal"/> value is more than 0, and a <see cref="Beta"/> value is more than 0 and less than 1.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
+    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         likelihood.Validate(_owner, observed.Length);
         var data = Expr.Constant(observed, nameof(observed));
-        var terms = likelihood.LogTerms(data);
+        likelihood.CheckObserved(data.Data!, nameof(observed));
+        var terms = likelihood.ObservedTerms(data);
         Reserve(name);
         _outcomes.Add(new(name, observed.Length, likelihood.Mean, null, Distribution: likelihood));
-        _observations.Add(new(name, "Normal", LikelihoodKind.Density, terms, data.Data!, null));
+        _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null));
         AddFactor(Functions.Sum(terms));
     }
 
-    /// <summary>Converts observations of any number type to doubles and adds their independent Gaussian log likelihoods.</summary>
+    /// <summary>Converts observations of any number type to doubles and adds their independent log likelihoods.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
-    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    /// <exception cref="ArgumentException">
+    /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
+    /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, Normal likelihood, ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T> =>
         Observe(name, likelihood, NumericValues.ToDoubles(observed, nameof(observed)));
 
     /// <summary>Copies counts and adds their independent beta-binomial log likelihoods, with every constant.</summary>

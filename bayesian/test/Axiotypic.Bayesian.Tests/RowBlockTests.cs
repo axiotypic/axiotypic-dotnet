@@ -70,12 +70,17 @@ public sealed class RowBlockTests
     [InlineData("counts, fixed second shape")]
     [InlineData("beta, common shapes")]
     [InlineData("beta, one shape by row")]
+    [InlineData("half-normal data")]
+    [InlineData("log-normal data")]
+    [InlineData("beta data, common shapes")]
+    [InlineData("beta data, one shape by row")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
     {
         const int Rows = 5000;
         var random = new Philox(7);
         var data = Expr.Constant(Uniform(random, Rows));
+        var shares = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => (i + 0.5) / Rows)]);
         var counts = Response.Binomial([.. Enumerable.Range(0, Rows).Select(i => i % 7)], 9);
         Compare(random, Rows, model =>
         {
@@ -97,6 +102,10 @@ public sealed class RowBlockTests
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),
+                "half-normal data" => new HalfNormal(Exp(a)).ObservedTerms(shares),
+                "log-normal data" => new LogNormal(row, Exp(a)).ObservedTerms(shares),
+                "beta data, common shapes" => new Beta(Exp(a), 2).ObservedTerms(shares),
+                "beta data, one shape by row" => new Beta(positive, Exp(a)).ObservedTerms(shares),
                 _ => 1 - (data * data),
             };
             return [Sum(terms), Sum(-0.5 * (row * row))];

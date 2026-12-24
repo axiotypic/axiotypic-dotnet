@@ -67,6 +67,29 @@ LOG_NORMAL = [
     (700.0, 2.0, 705.0), (-700.0, 2.0, -705.0), (1.0, 0.1, -20.0),
 ]  # fmt: skip
 
+SMALLEST, LARGEST = 5e-324, 1.7976931348623157e308
+
+# Scale, then an observed value.
+HALF_NORMAL_DATA = [
+    (1.0, 0.0), (0.7, 0.0), (0.7, 0.3), (2.0, 5.5), (1e-8, 3e-8), (1e6, 600.0), (1e200, 3e199), (1.0, SMALLEST),
+    (1e300, LARGEST), (1e-300, 2e-300), (3.0, 90.0),
+]  # fmt: skip
+
+# Log mean, log standard deviation, then an observed value.
+LOG_NORMAL_DATA = [
+    (0.0, 1.0, 1.0), (0.3, 0.5, 5.0), (-2.0, 3.0, 1e-4), (0.0, 1e-8, 1.00000003), (5.0, 1e-3, 150.0), (0.0, 1e6, 1e260),
+    (700.0, 2.0, 1e306), (-740.0, 2.0, SMALLEST), (709.0, 1.0, LARGEST), (1.0, 0.1, 2e-9), (0.0, 10.0, 1 + 2**-30),
+]  # fmt: skip
+
+# Shapes, then an observed value.
+BETA_DATA = [
+    (2.0, 3.0, 0.4), (1.0, 1.0, 0.5), (1.0, 1.0, 1e-300), (1.0, 1.0, 1 - 2**-53), (0.5, 0.5, 0.82), (30.0, 4.0, 0.9),
+    (30.0, 4.0, 0.05), (2.0, 8.0, 0.25), (2.0, 8.0, 0.75), (0.5, 2.0, SMALLEST), (3.0, 0.5, SMALLEST),
+    (0.5, 3.0, 1 - 2**-53), (3.0, 0.5, 1 - 2**-53), (1e-10, 2.0, 0.007), (1e-300, 1.5, 0.45), (0.01, 0.02, 1e-200),
+    (1e-3, 1e6, 1e-13), (1e6, 1e6, 0.50025), (1e6, 3e6, 0.2498), (1e12, 2e12, 0.33333333),
+    (1e15, 1e15, 0.5 + 2**-28), (1e15, 2.5, 1 - 2**-50),
+]  # fmt: skip
+
 
 def misfit(observed, expected):
     """O ln(O / E) - O + E, which is E for an O of zero."""
@@ -206,6 +229,68 @@ def log_normal_case(log_mean, log_sd, log_value):
     )
 
 
+def half_normal_data_case(scale, observed):
+    s, x = mpf(scale), mpf(observed)
+    z = x / s
+    value = log(2 / pi) / 2 - log(s) - z * z / 2
+    name = f"scale={scale!r} observed={observed!r}"
+    if 1e-6 < scale < 1e6:
+        check(name, value, stats.halfnorm.logpdf(observed, scale=scale))
+    return case(
+        name,
+        [scale, observed],
+        value,
+        1 + fabs(log(s)) + z * z,
+        [(z * z - 1) / s],
+        [(1 + z * z) / s],
+    )
+
+
+def log_normal_data_case(log_mean, log_sd, observed):
+    mu, sigma, x = mpf(log_mean), mpf(log_sd), mpf(observed)
+    u = log(x)
+    z = (u - mu) / sigma
+    value = -u - log(sigma) - log(2 * pi) / 2 - z * z / 2
+    # A double holds the logarithm of the value with a relative error, and the density depends on it through z.
+    shift = fabs(u) / sigma
+    name = f"logMean={log_mean!r} logSd={log_sd!r} observed={observed!r}"
+    if 1e-20 < observed < 1e20 and log_sd > 1e-6:
+        check(name, value, stats.lognorm.logpdf(observed, log_sd, scale=float(exp(mu))))
+    return case(
+        name,
+        [log_mean, log_sd, observed],
+        value,
+        1 + fabs(log(sigma)) + z * z + fabs(u) + fabs(z) * shift,
+        [z / sigma, (z * z - 1) / sigma],
+        [(fabs(z) + shift) / sigma, (1 + z * z + 2 * fabs(z) * shift) / sigma],
+        jacobian=float(u),
+    )
+
+
+def beta_data_case(alpha, beta, observed):
+    a, b, x = mpf(alpha), mpf(beta), mpf(observed)
+    log_x, log_y = log(x), log1p(-x)
+    y, u, total = 1 - x, log_x - log_y, a + b
+    value = (a - 1) * log_x + (b - 1) * log_y + loggamma(total) - loggamma(a) - loggamma(b)
+    # The density of the log odds, whose tolerance the prior already has. A double holds the log odds with a relative
+    # error, and the change of variables adds the size of its two logarithms.
+    prior = beta_case(alpha, beta, u)
+    scales = [mpf(t) / (ROUNDINGS * EPSILON) for t in [prior["tolerance"], *prior["gradientTolerance"]]]
+    excess = fabs(b * x - a * y)
+    name = f"alpha={alpha!r} beta={beta!r} observed={observed!r}"
+    if max(alpha, beta) <= 1e4 and min(alpha, beta) >= 1e-3 and 1e-10 < observed < 1 - 1e-10:
+        check(name, value, stats.beta.logpdf(observed, alpha, beta))
+    return case(
+        name,
+        [alpha, beta, observed],
+        value,
+        scales[0] + excess * fabs(u) + fabs(log_x) + fabs(log_y),
+        [log_x - psi(0, a) + psi(0, total), log_y - psi(0, b) + psi(0, total)],
+        [scales[1] + y * fabs(u), scales[2] + x * fabs(u)],
+        jacobian=float(log_x + log_y),
+    )
+
+
 def main():
     # A log gamma value near 1e303 minus another must keep the digits of a double after the point.
     mp.dps = 700
@@ -217,6 +302,9 @@ def main():
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
         "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
+        "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
+        "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],
+        "betaData": [beta_data_case(*c) for c in BETA_DATA],
     }
     path = Path(__file__).with_name("distributions.json")
     path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")

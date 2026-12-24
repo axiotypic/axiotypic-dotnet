@@ -76,15 +76,19 @@ public sealed partial class UpdateModel
     /// <summary>Records a derived quantity on the updated draws.</summary>
     public Expr Deterministic(string name, Expr value, Dimension? dimension = null) => _graph.Deterministic(name, value, dimension);
 
-    /// <summary>Adds new Gaussian observations.</summary>
-    public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
+    /// <summary>Adds new observations with any continuous distribution.</summary>
+    /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
+    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed) =>
         _graph.Observe(name, likelihood, observed);
 
     /// <summary>Converts new observations of any number type to doubles and adds them.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
-    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    /// <exception cref="ArgumentException">
+    /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
+    /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, Normal likelihood, ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T> =>
         _graph.Observe(name, likelihood, observed);
 
     /// <summary>Adds new beta-binomial counts.</summary>
@@ -111,8 +115,8 @@ public sealed partial class UpdateModel
         _increments.Add(increment);
     }
 
-    /// <summary>Declares future Gaussian responses without adding evidence.</summary>
-    public void Outcome(string name, Normal distribution, int count) => _graph.Outcome(name, distribution, count);
+    /// <summary>Declares future responses with any continuous distribution, without adding evidence.</summary>
+    public void Outcome(string name, RealDistribution distribution, int count) => _graph.Outcome(name, distribution, count);
 
     /// <summary>Declares future beta-binomial counts without adding evidence.</summary>
     public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials) =>

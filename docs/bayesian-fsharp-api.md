@@ -248,7 +248,7 @@ parameter                 : string -> RealDistribution -> Step<Expr>
 parameterOn               : string -> Dimension -> RealDistribution -> Step<Expr>
 parameterBy               : string -> GroupIndex -> RealDistribution -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
-observeValues             : string -> Normal -> float array -> Step<unit>
+observeValues             : string -> RealDistribution -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
 
@@ -284,7 +284,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 - `observeBinomial` adds a binomial likelihood whose logit or probability is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
-  snapshots the array at step creation and delegates to `Model.Observe`. The core validates support and shape.
+  snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
+  refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).
 - `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and
   symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
   holds fixed values. Reject a vector from another schema even if its width matches.

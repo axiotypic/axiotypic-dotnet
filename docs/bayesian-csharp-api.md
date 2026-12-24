@@ -219,7 +219,7 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
 | `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`. |
-| `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. |
+| `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. `Observe` takes any `RealDistribution` for continuous data. |
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
 
 Keep a single implementation of graph registration and validation. The scope exposes construction

@@ -108,14 +108,7 @@ public sealed partial class PosteriorVariable
         var destination = _values[chain].AsSpan(draw * Length, Length);
         for (var i = 0; i < Length; i++)
         {
-            var value = transform switch
-            {
-                ParameterTransform.Log => Math.Exp(values[i]),
-                // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
-                ParameterTransform.Logit when double.IsFinite(values[i]) => Logistic(values[i]),
-                ParameterTransform.Logit => double.NaN,
-                _ => values[i],
-            };
+            var value = FromCoordinate(values[i], transform);
             if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
             {
                 throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
@@ -124,6 +117,15 @@ public sealed partial class PosteriorVariable
             destination[i] = value;
         }
     }
+
+    internal static double FromCoordinate(double coordinate, ParameterTransform transform) => transform switch
+    {
+        ParameterTransform.Log => Math.Exp(coordinate),
+        // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
+        ParameterTransform.Logit when double.IsFinite(coordinate) => Logistic(coordinate),
+        ParameterTransform.Logit => double.NaN,
+        _ => coordinate,
+    };
 
     // The raw log weight is permanently negative infinity. No new value exists at this index.
     internal void MarkExcluded(int chain, int draw)

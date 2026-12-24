@@ -177,6 +177,7 @@ words:
   - gsub
   - gtol
   - halekoh
+  - halfnorm
   - harfbuzz
   - harfbuzzjs
   - hazen

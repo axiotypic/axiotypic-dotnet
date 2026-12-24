@@ -187,6 +187,15 @@ public sealed partial class CompiledModel
                     var values = buffer.AsSpan(0, variable.Length);
                     var noise = _outcomes[i].UseDrawStream ? future : rng;
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
+                    if (noise is not null && _outcomes[i].Distribution is { } distribution)
+                    {
+                        var transform = Model.TransformOf(distribution.Support);
+                        foreach (ref var value in values)
+                        {
+                            value = PosteriorVariable.FromCoordinate(value, transform);
+                        }
+                    }
+
                     variable.Store(chain, draw, values, ParameterTransform.Identity);
                 }
             }
