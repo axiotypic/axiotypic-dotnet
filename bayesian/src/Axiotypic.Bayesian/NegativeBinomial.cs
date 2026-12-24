@@ -50,10 +50,11 @@ public sealed class NegativeBinomial : CountDistribution
     internal Expr Mean { get; }
     internal Expr Overdispersion { get; }
 
-    internal void Validate(object owner, int count) =>
-        DistributionInputs.Validate(owner, count, null, Mean, Overdispersion);
+    internal void Validate(object owner, int count, string parameter) =>
+        DistributionInputs.Validate(owner, count, null, parameter, Mean, Overdispersion);
 
-    internal Expr LogTerms(ReadOnlySpan<int> counts) => NegativeBinomialProbability.Of(counts, _logMean, Overdispersion);
+    internal Expr LogTerms(PoissonResponse counts) =>
+        NegativeBinomialProbability.Of(counts.Counts, _logMean, Overdispersion);
 
     /// <summary>Draws the rate of one row. The count is a Poisson count with this mean.</summary>
     internal static double NextRate(IRandomSource rng, double mean, double overdispersion)
@@ -80,14 +81,14 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count);
+        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         var missing = counts.Missing.IndexOf(true);
         if (missing >= 0)
         {
             throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
         }
 
-        var terms = likelihood.LogTerms(counts.Counts);
+        var terms = likelihood.LogTerms(counts);
         Reserve(name);
         _outcomes.Add(OutcomeSpec.Counts(name, likelihood, counts.Count));
         double[] data = Array.ConvertAll(counts.Counts.ToArray(), y => (double)y);
@@ -103,7 +104,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        distribution.Validate(_owner, count);
+        distribution.Validate(_owner, count, nameof(distribution));
         Reserve(name);
         _outcomes.Add(OutcomeSpec.Counts(name, distribution, count));
     }

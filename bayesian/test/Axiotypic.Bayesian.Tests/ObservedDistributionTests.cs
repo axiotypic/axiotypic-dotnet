@@ -287,7 +287,15 @@ public sealed class ObservedDistributionTests
         model.Outcome("y", Create(name, input), 1);
         var prior = model.SamplePrior(50, 3, token);
         var error = Assert.Throws<ArithmeticException>(() => model.Simulate(prior, 4, token));
-        Assert.Contains("'y'", error.Message, StringComparison.Ordinal);
+        var called = name switch
+        {
+            "Beta" => "shape",
+            "StudentT" or "HalfStudentT" => "degrees of freedom or scale",
+            "Gamma" => "shape or rate",
+            "Exponential" => "rate",
+            _ => "scale",
+        };
+        Assert.StartsWith($"Invalid {called} for 'y'", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArithmeticException>(() => model.Predict(prior, token));
     }
 

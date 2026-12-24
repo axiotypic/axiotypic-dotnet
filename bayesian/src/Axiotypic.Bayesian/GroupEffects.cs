@@ -202,7 +202,7 @@ public sealed partial class Model
         // Preflight every prior and name before appending any node to the graph.
         foreach (var scale in prior.Scales)
         {
-            scale.Validate(_owner, 1);
+            scale.Validate(_owner, 1, nameof(prior));
         }
 
         var paths = new string[q];

@@ -52,7 +52,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);
-        distribution.Validate(_owner, trials.Length);
+        distribution.Validate(_owner, trials.Length, nameof(distribution));
         Reserve(name);
         _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
     }
@@ -65,7 +65,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);
-        distribution.Validate(_owner, trials.Length);
+        distribution.Validate(_owner, trials.Length, nameof(distribution));
         Reserve(name);
         _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
     }
@@ -82,7 +82,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        distribution.Validate(_owner, count);
+        distribution.Validate(_owner, count, nameof(distribution));
         Reserve(name);
         _outcomes.Add(new(name, count, distribution.Mean, null, useDrawStream, Distribution: distribution));
     }
@@ -130,7 +130,7 @@ public sealed partial class Model
         if (spec.Response is GaussianResponse)
         {
             ArgumentNullException.ThrowIfNull(standardDeviation);
-            ContinuousOutcome(name, new Normal(mean, standardDeviation), rows.RowCount, useDrawStream);
+            ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
             return;
         }
 

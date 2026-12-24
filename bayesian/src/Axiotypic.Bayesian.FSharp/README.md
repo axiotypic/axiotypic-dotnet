@@ -185,7 +185,9 @@ let schools (spec: RegressionSpec) =
 ```
 
 A scale prior can be any continuous distribution that gives only positive values. Give an array that you bind to a
-name the type `RealDistribution array`, as above. An array written inside the call needs no type.
+name the type `RealDistribution array`, as above. An array written inside a call to
+`Correlated` needs no type. `Diagonal` takes the priors as separate arguments, as in
+`GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
 
 For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,

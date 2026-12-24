@@ -51,7 +51,8 @@ public sealed class BinomialLikelihood : CountDistribution
     internal override string Name => "Binomial";
     internal Expr Probability { get; }
 
-    internal void Validate(object owner, int count) => DistributionInputs.Validate(owner, count, null, Probability);
+    internal void Validate(object owner, int count, string parameter) =>
+        DistributionInputs.Validate(owner, count, null, parameter, Probability);
 
     internal Expr LogTerms(BinomialResponse counts)
     {

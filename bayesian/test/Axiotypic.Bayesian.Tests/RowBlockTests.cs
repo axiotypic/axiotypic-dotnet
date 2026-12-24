@@ -92,7 +92,7 @@ public sealed class RowBlockTests
         var data = Expr.Constant(Uniform(random, Rows));
         var shares = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => (i + 0.5) / Rows)]);
         var counts = Response.Binomial([.. Enumerable.Range(0, Rows).Select(i => i % 7)], 9);
-        int[] events = [.. Enumerable.Range(0, Rows).Select(i => i % 13)];
+        var events = Response.Poisson([.. Enumerable.Range(0, Rows).Select(i => i % 13)]);
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));

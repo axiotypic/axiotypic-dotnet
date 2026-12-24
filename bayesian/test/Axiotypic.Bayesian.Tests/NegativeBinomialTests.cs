@@ -225,9 +225,10 @@ public sealed class NegativeBinomialTests
         Assert.Throws<ArgumentOutOfRangeException>("overdispersion", () => new NegativeBinomial(1, double.PositiveInfinity));
         Assert.Throws<ArgumentNullException>("overdispersion", () => new NegativeBinomial(1, null!));
         Assert.Throws<ArgumentException>("counts", () => model.Observe("y", new NegativeBinomial(mean, 1), missing));
-        Assert.Throws<ArgumentException>(() => model.Observe("y", new NegativeBinomial(foreign, 1), counts));
-        Assert.Throws<ArgumentException>(() => model.Observe("y", new NegativeBinomial(mean, foreign), counts));
-        Assert.Throws<ArgumentException>(() => model.Observe("y", new NegativeBinomial(mean, Expr.Constant([1, 2, 3])), counts));
+        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("y", new NegativeBinomial(foreign, 1), counts));
+        Assert.Throws<ArgumentException>("distribution", () => model.Outcome("y", new NegativeBinomial(mean, foreign), 2));
+        Assert.Throws<ArgumentException>("likelihood",
+            () => model.Observe("y", new NegativeBinomial(mean, Expr.Constant([1, 2, 3])), counts));
         Assert.Throws<ArgumentOutOfRangeException>("count", () => model.Outcome("y", new NegativeBinomial(mean, 1), 0));
         Assert.Equal(before, model.Compile().Evaluate([0.3], new double[1]));
 
