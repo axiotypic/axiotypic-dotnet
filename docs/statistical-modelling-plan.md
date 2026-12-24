@@ -27,7 +27,7 @@ computation expression.
 
 ## What exists and what remains
 
-Everything in the middle column runs from source. Modeling and Regression are packages from version 0.21.0.
+Everything in the middle column runs from source. Modeling and Regression are packages.
 Bayesian and its F# companion have no package yet.
 
 | Project | Available | Remaining |
@@ -217,8 +217,8 @@ functions available for operations that rely on C# extension operators.
 4. **Multiple slopes.** [Graph checks](../bayesian/test/Axiotypic.Bayesian.Tests/CorrelationPriorTests.cs)
    cover orders 2, 3, 4 and 8, the factor density plus Jacobian and prior marginals. The three-column
    fixture checks the saved correlations and 18 derivatives at three positions. Keep the independent
-   [LKJ reference](multiple-varying-slopes.md#run-the-reference) and develop the standalone Numerics
-   [factor transform and inverse](multiple-varying-slopes.md#delivery-sequence) separately.
+   [LKJ reference](multiple-varying-slopes.md#run-the-reference). Numerics has the standalone
+   [factor transform, inverse, density and sampler](multiple-varying-slopes.md#delivery-sequence).
 
 The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
 fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation. It uses the same

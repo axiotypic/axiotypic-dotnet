@@ -536,6 +536,201 @@ public sealed class HypothesisTestExactTests
         Assert.Equal(-1e200 * Math.Sqrt(3.0), TTest.OneSample(x, 1e200).Statistic, 1e185);
     }
 
+    [Theory]
+    // The digits and the power of ten from which both samples start.
+    [InlineData(1_000_000, -7)]
+    [InlineData(1_234_567_890_123_450, -15)]
+    [InlineData(-9_999_999_999_998_000, 20)]
+    // These are near the largest double.
+    [InlineData(1_700_000_000_000_000, 293)]
+    public void TTests_OfDecimal64AndAnotherType_MatchTheExactAnswer(long start, int exponent)
+    {
+        Check<Decimal64, NaFloat<Decimal64>>();
+        Check<NaFloat<Decimal64>, Decimal64>();
+
+        void Check<T, TOther>()
+            where T : struct, INumber<T>
+            where TOther : struct, INumber<TOther>
+        {
+            for (var seed = 0; seed < Samples / 10; seed++)
+            {
+                var name = $"{typeof(T).Name}, seed {seed}";
+                var limit = seed % 2 == 0 ? 10 : 1_000;
+                var digitsX = CreateNear(start, 2 * seed, 3 + (seed % 7), limit);
+                var digitsY = CreateNear(start, (2 * seed) + 1, 3 + (seed % 5), limit);
+                var x = Array.ConvertAll(digitsX, v => ParseDecimal<T>(v, exponent));
+                var exactX = Array.ConvertAll(digitsX, v => Exact(v) * PowerOfTen(exponent));
+                var exactY = Array.ConvertAll(digitsY, v => Exact(v) * PowerOfTen(exponent));
+
+                // Most of these doubles need 17 digits, and a Decimal64 has 16.
+                var mean = new ExactSample(exactX).Mean.ToDouble();
+
+                foreach (var tested in new[] { mean, Math.BitIncrement(mean), exactX[0].ToDouble() })
+                {
+                    CheckOneSample(exactX, tested, TTest.OneSample(x, tested), 1L, $"{name}, mean {tested:R}");
+                }
+
+                var doubles = Array.ConvertAll(exactY, v => v.ToDouble());
+                CheckBoth(doubles, Fractions(doubles));
+                CheckBoth(ParseY<TOther>(), exactY);
+                CheckBoth(ParseY<Decimal128>(), exactY);
+
+                // The other samples are outside the range of a decimal, and too long for a Decimal32.
+                if (exponent < 0)
+                {
+                    CheckBoth(ParseY<decimal>(), exactY);
+                }
+
+                if (start == 1_000_000)
+                {
+                    CheckBoth(ParseY<Decimal32>(), exactY);
+                }
+
+                TY[] ParseY<TY>()
+                    where TY : struct, INumber<TY>
+                {
+                    return Array.ConvertAll(digitsY, v => ParseDecimal<TY>(v, exponent));
+                }
+
+                void CheckBoth<TY>(TY[] y, ExactFraction[] fractions)
+                    where TY : struct, INumber<TY>
+                {
+                    var pair = $"{name}, with {typeof(TY).Name}";
+                    var gap = (exactX[0] - fractions[0]).ToDouble();
+
+                    foreach (var difference in new[] { 0.0, gap })
+                    {
+                        foreach (var equal in new[] { false, true })
+                        {
+                            var forward = TTest.TwoSample(x, y, difference, equalVariances: equal);
+                            CheckTwoSample(exactX, fractions, difference, forward, pair, equal);
+                            var backward = TTest.TwoSample(y, x, -difference, equalVariances: equal);
+                            CheckTwoSample(fractions, exactX, -difference, backward, $"{pair}, exchanged", equal);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TTests_OfDecimal64NearBothEndsOfTheRangeOfADouble_MatchTheExactAnswer()
+    {
+        // The distance from the mean to the lowest value of x is too large for a double.
+        BigInteger[] digits = [-1_700_000_000_000_001, 1_600_000_000_000_003, 1_700_000_000_000_007];
+        var x = Array.ConvertAll(digits, v => ParseDecimal<Decimal64>(v, 293));
+        var exactX = Array.ConvertAll(digits, v => Exact(v) * PowerOfTen(293));
+        double[] y = [1e307, 2e307, 4e307];
+
+        CheckOneSample(exactX, 1e307, TTest.OneSample(x, 1e307), 1L, "One sample");
+        CheckTwoSample(exactX, Fractions(y), 0.0, TTest.TwoSample(x, y), "Two samples");
+    }
+
+    [Fact]
+    public void TwoSample_OfDecimal64AndALongerDecimal_KeepsTheLastDigitsOfBoth()
+    {
+        // The second sample differs only in the last digit of its type, far below the last digit of a Decimal64.
+        Check<Decimal128>(-34);
+        Check<NaFloat<Decimal128>>(-34);
+        Check<decimal>(-28);
+
+        static void Check<T>(int exponent)
+            where T : struct, INumber<T>
+        {
+            var tenth = BigInteger.Pow(10, -exponent - 1);
+            Decimal64[] x = [ParseDecimal<Decimal64>(1, -1), ParseDecimal<Decimal64>(1, -1)];
+            ExactFraction[] exactX = [0.1m, 0.1m];
+
+            foreach (var last in new BigInteger[] { 1, 4 })
+            {
+                BigInteger[] digits = [tenth - 1, tenth, tenth + last];
+                var y = Array.ConvertAll(digits, v => ParseDecimal<T>(v, exponent));
+                var exactY = Array.ConvertAll(digits, v => Exact(v) * PowerOfTen(exponent));
+                var name = $"{typeof(T).Name}, {last}";
+
+                CheckTwoSample(exactX, exactY, 0.0, TTest.TwoSample(x, y), name);
+                CheckTwoSample(exactY, exactX, 0.0, TTest.TwoSample(y, x), $"{name}, exchanged");
+            }
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfTheSmallestNormalDoubles_KeepsWhatTheirMeanLost()
+    {
+        // The double nearest to 5e-308 is 4.5e-324 away from it, which is less than the smallest double.
+        const double Value = 5e-308;
+        Decimal64[] x = [ParseDecimal<Decimal64>(5, -308), ParseDecimal<Decimal64>(5, -308)];
+        double[] y = [Value, Math.BitIncrement(Value)];
+        var exactX = Array.ConvertAll(x, _ => Exact(5) * PowerOfTen(-308));
+        var result = TTest.TwoSample(x, y);
+
+        CheckTwoSample(exactX, Fractions(y), 0.0, result, "Small");
+        Assert.Equal(-result.Statistic, TTest.TwoSample(y, x).Statistic);
+
+        // A power of two changes nothing but the size. These doubles have room for every digit.
+        const double Scale = 1L << 48;
+        var large = Array.ConvertAll(x, v => v * (Decimal64)(1L << 48));
+        Assert.Equal(TTest.TwoSample(large, Array.ConvertAll(y, v => v * Scale)).Statistic, result.Statistic, 1e-14);
+    }
+
+    [Fact]
+    public void TwoSample_OfDecimal64_FindsNoDistanceWhereThereIsNone()
+    {
+        // Zero divided by zero is undefined. Any rounding left over would give a p-value of zero instead.
+        Check<Decimal64>();
+        Check<NaFloat<Decimal64>>();
+
+        static void Check<T>()
+            where T : struct, INumber<T>
+        {
+            // The same value in both samples. A decimal has too few places for what the mean of the first lost.
+            CheckConstants<T, decimal>((1, -12), (1, -12), 0.0);
+            CheckConstants<T, decimal>((1, -1), (1, -1), 0.0);
+            CheckConstants<T, Decimal32>((2_844_185, -8), (2_844_185, -8), 0.0);
+            CheckConstants<T, Decimal64>((1_234_567_890_123_457, -9), (1_234_567_890_123_457, -9), 0.0);
+            CheckConstants<T, Decimal128>((1_234_567_890_123_457, -9), (1_234_567_890_123_457, -9), 0.0);
+            CheckConstants<T, long>((1_234_567_890_123_457, 3), (1_234_567_890_123_457, 3), 0.0);
+            CheckConstants<T, BigInteger>((1_234_567_890_123_457, 44), (1_234_567_890_123_457, 44), 0.0);
+
+            // The means round to doubles by different amounts.
+            CheckConstants<T, NaFloat<Decimal64>>((1_600_007, -5), (7, -5), 16.0);
+            CheckConstants<T, Decimal64>((7, -1), (2, -1), 0.5);
+            CheckConstants<T, Decimal128>((7, -1), (2, -1), 0.5);
+            CheckConstants<T, decimal>((762, -1), (742, -1), 2.0);
+        }
+
+        static void CheckConstants<TX, TY>(
+            (long Digits, int Exponent) x, (long Digits, int Exponent) y, double difference)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            var first = Enumerable.Repeat(ParseDecimal<TX>(x.Digits, x.Exponent), 2).ToArray();
+            var second = Enumerable.Repeat(ParseDecimal<TY>(y.Digits, y.Exponent), 3).ToArray();
+
+            foreach (var pooled in new[] { false, true })
+            {
+                CheckUndefined(TTest.TwoSample(first, second, difference, equalVariances: pooled), difference);
+                CheckUndefined(TTest.TwoSample(second, first, -difference, equalVariances: pooled), -difference);
+            }
+        }
+
+        static void CheckUndefined(TTestResult result, double difference)
+        {
+            Assert.Equal((difference, 0.0), (result.Estimate, result.StandardError));
+            Assert.Equal((double.NaN, double.NaN), (result.Statistic, result.PValue));
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfConstantsOfTwoTypes_ComparesTheirExactValues()
+    {
+        // The double nearest to 0.1 is 0.1000000000000000055511151231257827...
+        Decimal64[] x = [ParseDecimal<Decimal64>(1, -1), ParseDecimal<Decimal64>(1, -1)];
+        var result = TTest.TwoSample(x, new[] { 0.1, 0.1 });
+        Assert.Equal(-5.5511151231257827e-18, result.Estimate, 1e-32);
+        Assert.Equal((double.NegativeInfinity, 0.0), (result.Statistic, result.PValue));
+    }
+
     [Fact]
     public void GoodnessOfFit_MatchesTheExactAnswer()
     {

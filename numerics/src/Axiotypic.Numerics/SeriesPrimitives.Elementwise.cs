@@ -9,11 +9,12 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Operations over <see cref="IReadOnlySeries{T}"/>. An element-wise member allocates a new series for the result and
-/// calls the matching <see cref="TensorPrimitives"/> method, except where that method is inaccurate or overflows:
-/// <c>Sinh</c>, <c>Cosh</c>, <c>Tanh</c>, <c>SoftMax</c>, and <c>Sigmoid</c> for <see cref="Half"/>. The result has
-/// the name of the series, or of the left one of two. It has no categories or value labels, which need not fit the new
-/// values. The statistics call the <see cref="SpanPrimitives"/> kernels. To write into an existing buffer or to work in
-/// place, call <see cref="TensorPrimitives"/> with the spans of the series.
+/// calls the matching <see cref="TensorPrimitives"/> method, except where that method is inaccurate, overflows or
+/// depends on the memory address: <c>Sinh</c>, <c>Cosh</c>, <c>Tanh</c>, <c>Exp</c>, <c>Sin</c>, <c>Cos</c>, <c>Tan</c>,
+/// <c>Sigmoid</c> and <c>SoftMax</c>. The result has the name of the series, or of the left one of two. It has no
+/// categories or value labels, which need not fit the new values. The statistics call the <see cref="SpanPrimitives"/>
+/// kernels. To write into an existing buffer or to work in place, call <see cref="TensorPrimitives"/> with the spans of
+/// the series.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,6 +25,12 @@ namespace Axiotypic.Numerics;
 /// integer division by zero throws. For the smallest signed integer, <c>Abs</c>, <c>CopySign</c> with a positive sign
 /// and, in 32 bits or more, division by -1 throw. For <see cref="NaInt{T}"/>, a division by zero gives NA, and a result
 /// that is the value that marks NA throws. <c>Difference</c> compares rows of one series, and it is checked.
+/// </para>
+/// <para>
+/// <c>Exp</c>, <c>Sin</c>, <c>Cos</c>, <c>Tan</c>, <c>Sigmoid</c> and <c>SoftMax</c> give the same bits at any memory
+/// address, on the same processor and runtime. The TensorPrimitives methods with these names can give different last bits
+/// at another address, and so from one run to the next. They choose a method for several neighboring elements at once, and
+/// the address decides which ones.
 /// </para>
 /// </remarks>
 public static partial class SeriesPrimitives
