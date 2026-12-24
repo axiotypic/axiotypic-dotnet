@@ -6,9 +6,9 @@ with `quickstart.json`. The .NET build and tests only read the file, so they do 
 
 ## Origin
 
-The model and the data come from
-[`samples/QuickStart/Program.cs`](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/samples/QuickStart/Program.cs) in
-NetMC at commit `8ab0ff35f58d`. NetMC has another license. Its author
+The model and the data come from the NetMC sample
+[QuickStart](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/samples/QuickStart/Program.cs) at commit
+`8ab0ff35f58d`. NetMC has another license. Its author
 [agreed](https://github.com/axiotypic/axiotypic-dotnet/issues/52) that this repository can use its samples under the MIT
 license.
 
@@ -38,6 +38,19 @@ These rules were committed before the first run of the samples here.
 
 The bounds for one run can catch a wrong model. NetMC itself falls outside them if the prior scale of the spread is 1.5
 instead of 1, or if the prior standard deviation of the average is 0.5 instead of 1.5.
+
+## What more runs showed
+
+These figures came after the bounds, and did not change them.
+
+- **200 seeds here.** All 76 averages agree within 2.5 standard errors of the difference. The bound is 5.
+- **1,000 seeds in each library.** Five runs of each fell outside the bounds for one run. The errors are therefore not
+  quite normal. Now and then a chain stays in one place for many draws, which often shows as divergences. Of the 1,000
+  runs, 28 had a divergence in NetMC and 26 here.
+
+A new platform, or a change to the sampler, can give other draws for seed 1. If the test then fails, look at the
+divergences and R-hat, and try other seeds. A wrong result fails for nearly every seed, and a stuck chain for about one
+in 200.
 
 ## The program
 

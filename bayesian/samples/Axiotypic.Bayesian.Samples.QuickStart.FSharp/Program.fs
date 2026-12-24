@@ -42,15 +42,14 @@ let predictNewGroup (fit: Posterior) =
 let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
 
 // A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
-let fit =
-    model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95))
+let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95))
 
 let prediction = predictNewGroup fit
 
-// R-hat compares the chains, and should be close to 1. The new group has none, because its draws are not a chain.
+// R-hat compares the chains, and should be close to 1. Draws from an update have none.
 printfn "variable           mean       sd       5%%      95%%      ess   r-hat"
 
-for row in rows fit @ rows prediction do
+for row in rows fit @ [ prediction["newRate"].Summary() ] do
     printfn
         "%-14s %8.4f %8.4f %8.4f %8.4f %8.0f %7.3f"
         row.Name

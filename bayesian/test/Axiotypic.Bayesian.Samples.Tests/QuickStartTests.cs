@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -14,6 +15,9 @@ public sealed class QuickStartTests
 {
     private const string CSharp = "Axiotypic.Bayesian.Samples.QuickStart";
     private const string FSharp = "Axiotypic.Bayesian.Samples.QuickStart.FSharp";
+
+    // Each sample runs once, and every test reads the same output.
+    private static readonly ConcurrentDictionary<string, Lazy<Task<string[]>>> Outputs = new();
 
     [Theory]
     [InlineData(CSharp)]
@@ -37,7 +41,7 @@ public sealed class QuickStartTests
                     $"{row.Name}, column {i + 1}: {printed[i]} is not within {bound:F4} of {row.Average[i]}.");
             }
 
-            // R-hat needs a chain, so the new group has none.
+            // The new group comes from an update, which gives no R-hat.
             Assert.True(row.Name == "newRate" ? double.IsNaN(printed[5]) : printed[5] < 1.05, $"{row.Name}: R-hat {printed[5]}");
         }
     }
@@ -58,7 +62,10 @@ public sealed class QuickStartTests
             .Select(text => double.Parse(text, CultureInfo.InvariantCulture))];
     }
 
-    private static async Task<string[]> Run(string sample)
+    private static Task<string[]> Run(string sample) =>
+        Outputs.GetOrAdd(sample, static name => new Lazy<Task<string[]>>(() => Start(name))).Value;
+
+    private static async Task<string[]> Start(string sample)
     {
         // Every project has the same layout below its own folder.
         var folder = AppContext.BaseDirectory.Replace(

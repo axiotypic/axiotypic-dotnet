@@ -27,7 +27,7 @@ model.Observe("successes", BinomialLikelihood.FromProbability(rate), Response.Bi
 // A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
 var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95 });
 var prediction = PredictNewGroup(fit);
-Print([.. fit.Summary(), .. prediction.Summary()]);
+Print([.. fit.Summary(), prediction["newRate"].Summary()]);
 Console.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
 
 // Save the draws, so that another program can use them without fitting again.
@@ -57,7 +57,7 @@ static UpdatedPosterior PredictNewGroup(Posterior fit)
     return next.Update();
 }
 
-// R-hat compares the chains, and should be close to 1. The new group has none, because its draws are not a chain.
+// R-hat compares the chains, and should be close to 1. Draws from an update have none.
 static void Print(IEnumerable<ElementSummary> rows)
 {
     Console.WriteLine("variable           mean       sd       5%      95%      ess   r-hat");
