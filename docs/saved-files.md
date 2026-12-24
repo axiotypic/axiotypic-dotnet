@@ -251,6 +251,9 @@ defaults also loads with them.
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
 
 The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
+The reader adds up the designs of those blocks as it reads them. It stops at the first one that goes over the limit.
+In a file of draws, the limit covers the columns of all the designs together. Many large designs fit in 16 MiB of text,
+and each column needs far more memory than its name.
 
 An array also cannot have more elements than a .NET array allows, which is 2,147,483,591.
 
@@ -271,6 +274,10 @@ size, a shift or a number of steps, such as an exponent.
 covariance, so the time grows with the cube of the columns. In a trial, 1,000 columns took 0.3 seconds and 4,000 took
 half a minute. The default limits allow about 8,000. A program that loads files from other people should lower the limit
 on columns or on the whole file.
+
+**A long name can have many uses.** A name has no limit of its own, and a short reference such as `[0, 1]` can use it
+again. Look up each name once, then compare positions or objects. Do not store text that repeats a name for each use,
+such as the name of an interaction.
 
 **Dimensions must agree.** Each format lists the sizes that must match, such as coefficients and columns.
 

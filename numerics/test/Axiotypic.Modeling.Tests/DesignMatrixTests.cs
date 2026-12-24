@@ -238,6 +238,82 @@ public sealed class DesignMatrixTests
     }
 
     [Fact]
+    public void TransformReadsEachColumnOfTheFrameOnce()
+    {
+        const int Inputs = 50;
+        var builder = new DesignMatrixBuilder();
+        var series = new List<IReadOnlySeries>();
+        for (var i = 0; i < Inputs; i++)
+        {
+            builder.Continuous($"x{i}", [0d]);
+            series.Add(ReadOnlySeries.Create([(double)i], name: $"x{i}"));
+        }
+
+        // Another order, an unnamed column and a repeated name that the design does not use.
+        series.Reverse();
+        series.AddRange([ReadOnlySeries.Create([1d]), ReadOnlySeries.Create([1d], name: "other"), ReadOnlySeries.Create([1d], name: "other")]);
+        var frame = new CountingFrame(series);
+        var row = builder.Build().Schema.Transform(frame).RowSpan(0);
+        Assert.Equal(Enumerable.Range(0, Inputs).Select(i => (double)i), row.ToArray());
+        Assert.Equal(series.Count, frame.Reads);
+    }
+
+    [Fact]
+    public void TransformNamesTheInputThatTheFrameLacksRepeatsOrStoresAsAnotherType()
+    {
+        var schema = new DesignMatrixBuilder().Continuous("x", [1d, 2]).Categorical("g", ["a", "b"], ["a", "b"], Coding.Sum()).Build().Schema;
+        var x = ReadOnlySeries.Create([1d], name: "x");
+        var g = ReadOnlySeries.Create(["a"], name: "g");
+        AssertError("Missing input 'g'.", [x]);
+        AssertError("Ambiguous input 'x'.", [x, g, x]);
+        AssertError("Input 'x' requires Double values.", [ReadOnlySeries.Create([1], name: "x"), g]);
+        AssertError("Input 'g' requires String values.", [x, ReadOnlySeries.Create([1], name: "g")]);
+
+        void AssertError(string message, ReadOnlyDataFrame frame) =>
+            Assert.StartsWith(message, Assert.Throws<ArgumentException>("data", () => schema.Transform(frame)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryLayoutOfTheDestinationReceivesTheSameDesign()
+    {
+        double[] x = [1, double.NaN, 4, 7];
+        string[] g = ["a", "b", "c", "d"];
+        string[] h = ["r", "s", "t", "r"];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x, Center.At(1), Scale.By(3))
+            .Categorical("g", g, g, Coding.Treatment("b")).Categorical("h", h, ["r", "s", "t"], Coding.Sum())
+            .Interaction("x", "g").Interaction("h", "x").Build();
+        ReadOnlyDataFrame frame =
+            [ReadOnlySeries.Create(h, name: "h"), ReadOnlySeries.Create(x, name: "x"), ReadOnlySeries.Create(g, name: "g")];
+        const double No = double.NaN;
+        double[] expected =
+        [
+            1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+            1, No, 0, 0, 0, 0, 1, No, No, No, No, No,
+            1, 1, 0, 1, 0, -1, -1, 0, 1, 0, -1, -1,
+            1, 2, 0, 0, 1, 1, 0, 0, 0, 2, 2, 0,
+        ];
+        var actual = new double[expected.Length];
+        design.AsTensorSpan().FlattenTo(actual);
+        Assert.Equal(expected, actual);
+
+        // Dense rows, padded rows, and columns after each other.
+        foreach (var (rowStride, columnStride) in new[] { (12, 1), (15, 1), (1, 4), (26, 2) })
+        {
+            var storage = new double[110];
+            Array.Fill(storage, -77);
+            design.Schema.TransformInto(frame, new TensorSpan<double>(storage, [4, 12], [rowStride, columnStride]));
+            for (var i = 0; i < expected.Length; i++)
+            {
+                var place = (i / 12 * rowStride) + (i % 12 * columnStride);
+                Assert.Equal(expected[i], storage[place]);
+                storage[place] = -77;
+            }
+
+            Assert.All(storage, value => Assert.Equal(-77, value));
+        }
+    }
+
+    [Fact]
     public void InvalidDeclarationsDoNotCorruptTheBuilder()
     {
         var x = Series.Create([1d, 2], name: "x");
@@ -263,5 +339,27 @@ public sealed class DesignMatrixTests
         Assert.Equal(3, prediction.RowCount);
         Assert.Equal(1, prediction[2, 0]);
         Assert.Throws<ArgumentOutOfRangeException>(() => prediction.RowSpan(3));
+    }
+
+    private sealed class CountingFrame(List<IReadOnlySeries> series) : IReadOnlyDataFrame
+    {
+        public int Reads { get; private set; }
+
+        public string? Name => null;
+
+        public int Count => series.Count;
+
+        public IReadOnlySeries this[int index]
+        {
+            get
+            {
+                Reads++;
+                return series[index];
+            }
+        }
+
+        public IReadOnlySeries? this[string name] => throw new NotSupportedException();
+
+        public IEnumerable<IReadOnlySeries> GetReadOnlySeriesEnumerable() => throw new NotSupportedException();
     }
 }

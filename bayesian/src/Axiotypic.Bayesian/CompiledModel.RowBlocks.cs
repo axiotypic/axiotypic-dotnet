@@ -48,7 +48,7 @@ public sealed partial class CompiledModel
 
         // The members are the nodes that only this factor uses, one row at a time, in evaluation order. The last is
         // the operand of the sum. The positions locate every other operand in the workspace of the whole graph.
-        internal RowBlocks(List<Expr> members, Dictionary<Expr, int> positions, HashSet<Expr> active)
+        internal RowBlocks(List<Expr> members, Dictionary<Expr, int> positions, HashSet<Expr> active, HashSet<Expr> zeros)
         {
             _rows = members[^1].Length;
             _active = active.Contains(members[^1]);
@@ -75,7 +75,8 @@ public sealed partial class CompiledModel
             for (var i = 0; i < _steps.Length; i++)
             {
                 var node = members[i];
-                _steps[i] = new BlockStep(node, i * BlockRows, Locate(node, node.Left), Locate(node, node.Right));
+                _steps[i] = new BlockStep(node, i * BlockRows, Locate(node, node.Left), Locate(node, node.Right),
+                    zeros.Contains(node));
                 offsets.Add(node, i * BlockRows);
                 work += Work(node);
             }
@@ -271,9 +272,15 @@ public sealed partial class CompiledModel
                 foreach (var step in _steps)
                 {
                     var output = blockValues.Slice(step.Offset, count);
-                    Step.ForwardRows(step.Node, first, step.Left.Values(step.Node.Left, first, count, values, blockValues),
-                        step.Right.Values(step.Node.Right, first, count, values, blockValues), output);
-                    if (!VectorKernels.AllFinite(output))
+                    var left = step.Left.Values(step.Node.Left, first, count, values, blockValues);
+                    var right = step.Right.Values(step.Node.Right, first, count, values, blockValues);
+                    Step.ForwardRows(step.Node, first, left, right, output);
+                    if (step.AllowsLogOfZero)
+                    {
+                        Step.RefuseOverflow(step.Node, left, right, output);
+                    }
+
+                    if (!IsAccepted(output, step.AllowsLogOfZero))
                     {
                         return double.NaN;
                     }
@@ -333,7 +340,7 @@ public sealed partial class CompiledModel
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.BetaBinomial => true,
-            Operation.Gather or Operation.Dot => true,
+            Operation.Gather or Operation.Dot or Operation.LogAddExp => true,
             // The right operand holds both shapes. Only a pair of single values is the same for every block.
             Operation.BetaLogit => node.Right!.Length == 2,
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
@@ -345,6 +352,7 @@ public sealed partial class CompiledModel
         {
             Operation.Dot => node.Left!.Length,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic => 8,
+            Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaBinomial => 64,
             _ => 1,
@@ -359,7 +367,8 @@ public sealed partial class CompiledModel
             Whole,
         }
 
-        private readonly record struct BlockStep(Expr Node, int Offset, Operand Left, Operand Right);
+        private readonly record struct BlockStep(Expr Node, int Offset, Operand Left, Operand Right,
+            bool AllowsLogOfZero);
 
         // Where a block finds an operand: in the data of a constant, among the values of the block, in the same rows of a
         // whole vector, or as a whole vector that every block shares. The target is the matching place for derivatives.

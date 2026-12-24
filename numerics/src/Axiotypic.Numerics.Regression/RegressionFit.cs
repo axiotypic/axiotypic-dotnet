@@ -84,17 +84,21 @@ public abstract class RegressionFit
 
     private protected ContrastEstimate Estimate(Contrast contrast, string parameter)
     {
-        ValidateContrast(contrast, parameter);
-        return new ContrastEstimate(contrast, this);
+        return new ContrastEstimate(CheckContrast(contrast, parameter), this);
     }
 
-    private void ValidateContrast(Contrast contrast, string parameter)
+    /// <summary>Returns the contrast if this fit can evaluate it.</summary>
+    /// <param name="contrast">The contrast.</param>
+    /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>
+    internal Contrast CheckContrast(Contrast contrast, string parameter)
     {
         RequireInference();
         if (contrast.Schema != Schema)
         {
             throw new ArgumentException("Use a contrast from the fitted schema.", parameter);
         }
+
+        return contrast;
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
@@ -104,7 +108,7 @@ public abstract class RegressionFit
     {
         var contrast = hypothesis.Contrast;
         var count = contrast.RowCount;
-        ValidateContrast(contrast, nameof(hypothesis));
+        CheckContrast(contrast, nameof(hypothesis));
         if (count > Rank)
         {
             throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));

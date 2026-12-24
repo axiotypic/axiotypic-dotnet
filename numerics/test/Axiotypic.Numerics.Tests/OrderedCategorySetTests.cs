@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -11,6 +12,75 @@ namespace Axiotypic.Numerics;
 public sealed class OrderedCategorySetTests
 {
     private static readonly string[] s_stages = ["not_yet", "emerging", "achieved"];
+
+    [Fact]
+    public void ABulkOperationThatFailsChangesNothing()
+    {
+        var set = CategorySet.CreateOrdered("low", "high");
+        Assert.Throws<ArgumentException>("other", () => set.UnionWith(["mid", null!, "top"]));
+        Assert.Throws<ArgumentException>("other", () => set.SymmetricExceptWith(["low", "mid", null!]));
+        Assert.Equal(["low", "high"], set);
+
+        var numbers = CategorySet.CreateOrdered(1.0, 2.0);
+        Assert.Throws<ArgumentException>("other", () => numbers.UnionWith([3, double.NaN]));
+        Assert.Throws<ArgumentException>("other", () => numbers.SymmetricExceptWith([1, double.NaN]));
+        Assert.Equal([1.0, 2.0], numbers);
+
+        var integers = CategorySet.CreateOrdered<NaInt<int>>(1, 2);
+        Assert.Throws<ArgumentException>("other", () => integers.UnionWith([3, NaInt<int>.Na]));
+        Assert.Throws<ArgumentException>("other", () => integers.SymmetricExceptWith([1, NaInt<int>.Na]));
+        Assert.Equal<NaInt<int>>([1, 2], integers);
+
+        // Neither of these adds anything, so a value that cannot be a category does no harm.
+        set.ExceptWith(["low", null!]);
+        Assert.Equal(["high"], set);
+        numbers.IntersectWith([2, double.NaN]);
+        Assert.Equal([2.0], numbers);
+    }
+
+    [Fact]
+    public void ABulkOperationKeepsTheOrderOfTheOtherCategories()
+    {
+        Assert.Equal(["c", "a"], Change(set => set.ExceptWith(["d", "b", "x"])));
+        Assert.Equal(["c", "b"], Change(set => set.IntersectWith(["b", "x", "c"])));
+        Assert.Equal(["c", "b", "y", "x"], Change(set => set.SymmetricExceptWith(["a", "y", "d", "x", "y"])));
+        Assert.Equal(["c", "a", "d", "b", "x"], Change(set => set.UnionWith(["b", "x", "x"])));
+
+        // The other collection can be the set itself.
+        Assert.Empty(Change(set => set.ExceptWith(set)));
+        Assert.Empty(Change(set => set.SymmetricExceptWith(set)));
+        Assert.Equal(["c", "a", "d", "b"], Change(set => set.IntersectWith(set)));
+        Assert.Equal(["c", "a", "d", "b"], Change(set => set.UnionWith(set)));
+
+        static CategorySet<string> Change(Action<CategorySet<string>> change)
+        {
+            var set = CategorySet.CreateOrdered("c", "a", "d", "b");
+            change(set);
+            Assert.Equal(Enumerable.Range(0, set.Count), set.Select(set.IndexOf));
+            return set;
+        }
+    }
+
+    [Fact]
+    public void RemovingManyCategoriesTakesOnePass()
+    {
+        // One removal at a time moves the later categories each time. The three calls then take at least 8 seconds.
+        const int Count = 80_000;
+        var half = Enumerable.Range(0, Count / 2).ToArray();
+        var rest = Enumerable.Range(Count / 2, Count / 2).ToArray();
+        var watch = Stopwatch.StartNew();
+        AssertRest(set => set.ExceptWith(half));
+        AssertRest(set => set.IntersectWith(rest));
+        AssertRest(set => set.SymmetricExceptWith(half));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+
+        void AssertRest(Action<CategorySet<int>> change)
+        {
+            var set = new CategorySet<int>(Enumerable.Range(0, Count).ToArray(), true);
+            change(set);
+            Assert.Equal(rest, set);
+        }
+    }
 
     [Fact]
     public void CreateOrdered_KeepsTheOrderGiven()
@@ -333,31 +403,6 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentNullException>(() => set.IsSupersetOf(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.IsProperSupersetOf(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.Overlaps(null!));
-    }
-
-    [Fact]
-    public void AFailedSetOperation_LeavesTheCategoriesUnchanged()
-    {
-        Check(["low", "high"], ["mid", null!, "top"]);
-        Check(["low", "high"], ["low", null!, "top"]);
-        Check([1.0, 2.0], [3.0, double.NaN]);
-        Check([1.0, 2.0], [1.0, double.NaN]);
-        Check<NaInt<int>>([1, 2], [1, 3, NaInt<int>.Na]);
-
-        static void Check<T>(T[] categories, T[] other)
-            where T : IEquatable<T>
-        {
-            var set = new CategorySet<T>(categories, ordered: true);
-
-            var union = Assert.Throws<ArgumentException>(() => set.UnionWith(other));
-            Assert.Equal(categories, set);
-            Assert.Equal("other", union.ParamName);
-
-            var symmetric = Assert.Throws<ArgumentException>(() => set.SymmetricExceptWith(other));
-            Assert.Equal(categories, set);
-            Assert.Equal("other", symmetric.ParamName);
-            Assert.Equal(categories.Length - 1, set.IndexOf(categories[^1]));
-        }
     }
 
     [Fact]

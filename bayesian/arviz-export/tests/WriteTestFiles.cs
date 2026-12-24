@@ -70,8 +70,8 @@ static Model Mixed()
     var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 1, 2]).Build();
     var model = new Model();
     var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-    var scale = model.HalfNormal("scale", 1);
-    model.Beta("rate", 2, 3, new Dimension("site", ["Leeds", "Köln"]));
+    var scale = model.Parameter("scale", new HalfNormal(1));
+    model.Parameter("rate", new Beta(2, 3), new Dimension("site", ["Leeds", "Köln"]));
     model.Observe("y", design, beta, [0.5, 1.5, 1.0], scale);
     model.Deterministic("double", 2 * beta.Values);
     return model;
@@ -110,7 +110,7 @@ static Model Dimensions()
     model.Parameter("cost/benefit", new Normal(8, 1));
 
     // The curve has a value for each of four training rows, and curve.z one for each of three different inputs.
-    model.GaussianProcess("curve", [-1, 0, 0, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+    model.GaussianProcess("curve", [-1, 0, 0, 2], model.Parameter("length", new HalfNormal(1)), 1, jitter: 1e-6);
     return model;
 }
 

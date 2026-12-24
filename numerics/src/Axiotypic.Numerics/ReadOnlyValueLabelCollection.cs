@@ -66,8 +66,8 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// <summary>The shared empty collection.</summary>
     public static readonly ReadOnlyValueLabelCollection<T> Empty = new([]);
 
-    private readonly Dictionary<T, int> _valueIndexLookup;
-    private readonly Dictionary<string, int> _labelIndexLookup;
+    private readonly Dictionary<T, string> _labels;
+    private readonly Dictionary<string, T> _values;
     private readonly ReadOnlyListCollection<ValueLabel<T>> _valueLabels;
 
     /// <summary>Creates a read-only collection with a copy of the pairs in <paramref name="valueLabels"/>.</summary>
@@ -86,7 +86,7 @@ public sealed class ReadOnlyValueLabelCollection<T>
 
     internal ReadOnlyValueLabelCollection(ReadOnlyListCollection<ValueLabel<T>> valueLabels, string parameterName)
     {
-        (_valueIndexLookup, _labelIndexLookup) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan(), parameterName);
+        (_labels, _values) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan(), parameterName);
 
         _valueLabels = valueLabels;
     }
@@ -104,7 +104,7 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// <summary>Returns <see langword="true"/> when <paramref name="item"/> matches a registered pair.</summary>
     public bool Contains(ValueLabel<T> item)
     {
-        return TryGetIndex(item.Value, out var index) && _valueLabels[index].Equals(item);
+        return TryGetLabel(item.Value, out var label) && label == item.Label;
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="label"/> is registered for any value.</summary>
@@ -112,13 +112,13 @@ public sealed class ReadOnlyValueLabelCollection<T>
     public bool ContainsLabel(string label)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return _labelIndexLookup.ContainsKey(label);
+        return _values.ContainsKey(label);
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="value"/> has a registered label.</summary>
     public bool ContainsValue(T value)
     {
-        return TryGetIndex(value, out _);
+        return TryGetLabel(value, out _);
     }
 
     /// <summary>Returns an enumerator over the value-label pairs.</summary>
@@ -140,9 +140,10 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// </summary>
     public bool TryGetLabel(T value, out string label)
     {
-        if (TryGetIndex(value, out var index))
+        // A default pair has a null value when T is a reference type, and a dictionary rejects null keys.
+        if (value is not null && _labels.TryGetValue(value, out var found))
         {
-            label = _valueLabels[index].Label;
+            label = found;
             return true;
         }
 
@@ -159,22 +160,7 @@ public sealed class ReadOnlyValueLabelCollection<T>
     public bool TryGetValue(string label, out T value)
     {
         ArgumentNullException.ThrowIfNull(label);
-
-        if (_labelIndexLookup.TryGetValue(label, out var index))
-        {
-            value = _valueLabels[index].Value;
-            return true;
-        }
-
-        value = default!;
-        return false;
-    }
-
-    // A default pair has a null value when T is a reference type, and a dictionary rejects null keys.
-    private bool TryGetIndex(T value, out int index)
-    {
-        index = -1;
-        return value is not null && _valueIndexLookup.TryGetValue(value, out index);
+        return _values.TryGetValue(label, out value!);
     }
 
     /// <summary>

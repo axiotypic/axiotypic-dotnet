@@ -139,7 +139,7 @@ internal static class FitFormat
             throw content.Required("iterations").Invalid("a number of iterations that the solver can take");
         }
 
-        var schema = SchemaFormat.Read(content.Required("schema"), limits);
+        var schema = SchemaFormat.Read(content.Required("schema"), limits.MaxColumns);
         return schema.Population is { } population && schema.Groups.Count == 0
             ? new FitSummary(population, link, exposure, observations, iterations)
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent,

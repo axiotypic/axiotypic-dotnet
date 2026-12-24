@@ -748,6 +748,9 @@ with varying blocks. Pass that to the
 Expose the schema, coefficient estimates and covariance, rank, residual degrees of freedom,
 deviance and log likelihood where defined. Preserve declared column order even when a factorization pivots.
 Report aliasing or separation before supplying tests that rely on finite, identifiable estimates.
+An aliased design needs an explicit call to
+[`FitEstimable`](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design), which
+refuses each contrast that the data cannot estimate.
 
 `spec.Without(term)` creates a reduced specification by projecting the encoded columns. Preserve observations,
 their order, offsets, family, link and learned transforms. Keep a map back to the full columns. Check nesting

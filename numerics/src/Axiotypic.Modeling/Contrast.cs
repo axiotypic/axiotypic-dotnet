@@ -10,8 +10,12 @@ public sealed class Contrast
 {
     private readonly double[] _weights;
 
-    private Contrast(DesignSchema schema, double[] weights, string[] labels)
+    // The two rows that a difference came from, or null. The array itself is null if no row is a difference.
+    private readonly (double[] First, double[] Second)?[]? _sources;
+
+    private Contrast(DesignSchema schema, double[] weights, string[] labels, (double[] First, double[] Second)?[]? sources = null)
     {
+        _sources = sources;
         Schema = schema;
         _weights = weights;
         Labels = Array.AsReadOnly(labels);
@@ -32,6 +36,16 @@ public sealed class Contrast
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, RowCount);
         return _weights.AsSpan(row * ColumnCount, ColumnCount);
+    }
+
+    /// <summary>Gets the two encoded rows that <see cref="Difference"/> subtracted to make a row of this contrast.</summary>
+    /// <remarks>The weights alone do not show how large the rounding in those rows is.</remarks>
+    internal bool TryGetSourceRows(int row, out ReadOnlySpan<double> first, out ReadOnlySpan<double> second)
+    {
+        var source = _sources?[row];
+        first = source?.First;
+        second = source?.Second;
+        return source is not null;
     }
 
     /// <summary>Borrows the restriction by coefficient matrix.</summary>
@@ -82,7 +96,7 @@ public sealed class Contrast
 
         label ??= $"Row {first} minus row {second}";
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        return new Contrast(rows.Schema, weights, [label]);
+        return new Contrast(rows.Schema, weights, [label], [(a.ToArray(), b.ToArray())]);
     }
 
     /// <summary>Copies one finite weight per coefficient, including any intercept.</summary>
@@ -106,6 +120,7 @@ public sealed class Contrast
         var schema = rows[0].Schema;
         var labels = new string[rows.Length];
         var weights = new double[checked(rows.Length * schema.ColumnCount)];
+        var sources = new (double[] First, double[] Second)?[rows.Length];
         for (var i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
@@ -115,10 +130,11 @@ public sealed class Contrast
             }
 
             labels[i] = row.Labels[0];
+            sources[i] = row._sources?[0];
             row.RowSpan(0).CopyTo(weights.AsSpan(i * schema.ColumnCount));
         }
 
-        return new Contrast(schema, weights, labels);
+        return new Contrast(schema, weights, labels, sources);
     }
 
     /// <summary>Evaluates Lβ. Fixed offsets and hypothesis targets do not enter this calculation.</summary>
@@ -158,21 +174,36 @@ public sealed class Contrast
             throw new ArgumentException("Supply distinct storage for each restriction pair.", nameof(destination));
         }
 
-        var matrix = new double[checked(ColumnCount * ColumnCount)];
-        covariance.FlattenTo(matrix);
-        if (!TensorPrimitives.IsFiniteAll<double>(matrix))
-        {
-            throw new ArgumentException("Covariance entries must be finite.", nameof(covariance));
-        }
-
-        // Complete L V before writing so that a destination may reuse the input buffer.
+        // Complete L V before writing so that a destination may reuse the input buffer. Most weights are usually zero, so
+        // add a multiple of each row of V only where there is a weight.
+        var width = ColumnCount;
         var product = new double[_weights.Length];
-        for (var i = 0; i < RowCount; i++)
+        var copy = new double[width];
+        for (var k = 0; k < width; k++)
         {
-            var row = product.AsSpan(i * ColumnCount, ColumnCount);
-            for (var k = 0; k < ColumnCount; k++)
+            if (!covariance.TryGetSpan([k, 0], width, out var values))
             {
-                TensorPrimitives.MultiplyAdd(matrix.AsSpan(k * ColumnCount, ColumnCount), _weights[i * ColumnCount + k], row, row);
+                for (var j = 0; j < copy.Length; j++)
+                {
+                    copy[j] = covariance[k, j];
+                }
+
+                values = copy;
+            }
+
+            if (!TensorPrimitives.IsFiniteAll(values))
+            {
+                throw new ArgumentException("Covariance entries must be finite.", nameof(covariance));
+            }
+
+            for (var i = 0; i < RowCount; i++)
+            {
+                var weight = _weights[(i * width) + k];
+                if (weight != 0)
+                {
+                    var sums = product.AsSpan(i * width, width);
+                    TensorPrimitives.MultiplyAdd(values, weight, sums, sums);
+                }
             }
         }
 

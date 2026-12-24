@@ -256,16 +256,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
             return candidate;
         }
 
-        // Every name from here up can be taken, so do not search the columns again for each one.
-        var names = new HashSet<string>(_columns.Count, StringComparer.Ordinal);
-        foreach (var column in _columns.AsSpan())
-        {
-            if (column.Name is { } name)
-            {
-                _ = names.Add(name);
-            }
-        }
-
+        // Many of the next numbers can be names too, so collect the names once rather than search for each number.
+        var names = _columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
         do
         {
             preferredIndex++;

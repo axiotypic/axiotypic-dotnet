@@ -188,6 +188,45 @@ public sealed class RegressionSpecTests
     }
 
     [Fact]
+    public void CovarianceMatchesTheDefinitionInEveryLayout()
+    {
+        // The matrix is not symmetric, so that an exchange of its rows and columns changes the answer.
+        const int Size = 6;
+        var design = Groups();
+        double[][] weights = [[0, 0, 1, 0, 0, 0], [0.5, 0, -2, 0, 0, 3], [1, 2, 3, 4, 5, 6]];
+        var contrast = Contrast.Stack([.. weights.Select(row => Contrast.Linear(design.Schema, row))]);
+        foreach (var (rowStride, columnStride) in new[] { (6, 1), (8, 1), (1, 6), (14, 2) })
+        {
+            var storage = new double[90];
+            var covariance = new TensorSpan<double>(storage, [Size, Size], [rowStride, columnStride]);
+            var expected = new double[weights.Length * weights.Length];
+            for (var k = 0; k < Size; k++)
+            {
+                for (var l = 0; l < Size; l++)
+                {
+                    // Small integers, so that every sum is exact.
+                    var value = (((k * 7) + (l * l * 5)) % 11) - 5;
+                    covariance[k, l] = value;
+                    for (var i = 0; i < expected.Length; i++)
+                    {
+                        expected[i] += weights[i / weights.Length][k] * value * weights[i % weights.Length][l];
+                    }
+                }
+            }
+
+            // The destination can be part of the input.
+            contrast.TransformCovariance(covariance, new TensorSpan<double>(storage, [weights.Length, weights.Length]));
+            Assert.Equal(expected, storage[..expected.Length]);
+        }
+
+        // An entry without a weight must be finite too.
+        var invalid = new double[Size * Size];
+        invalid[0] = double.PositiveInfinity;
+        Assert.Throws<ArgumentException>("covariance", () => Contrast.ForColumn(design.Schema.Columns[2])
+            .TransformCovariance(new ReadOnlyTensorSpan<double>(invalid, [Size, Size]), new double[1].AsTensorSpan([1, 1])));
+    }
+
+    [Fact]
     public void SchemaIdentityAndFiniteRestrictionsAreMandatory()
     {
         var design = GaussianDesign();
