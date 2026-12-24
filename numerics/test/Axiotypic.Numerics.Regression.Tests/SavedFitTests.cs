@@ -390,6 +390,25 @@ public sealed class SavedFitTests
     }
 
     [Fact]
+    public void EveryInfiniteVarianceOfAWideFitLoads()
+    {
+        // The factor is diagonal, so each variance depends on a different term of its sum. Each square is just too large
+        // for a double, so no other part of the check is infinite.
+        const int Columns = 17;
+        int[] keys = [.. Enumerable.Range(0, Columns)];
+        var design = new DesignMatrixBuilder().Categorical<int>("k", [.. keys, .. keys], keys, Coding.Indicators()).Build();
+        double[] response = [.. keys.Select(_ => 1.5e154), .. keys.Select(_ => -1.5e154)];
+        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian(response), Link.Identity)).GetFitOrThrow();
+        for (var i = 0; i < Columns; i++)
+        {
+            Assert.Equal(double.PositiveInfinity, fit.Covariance[i, i]);
+        }
+
+        var bytes = Save(fit);
+        Assert.Equal(bytes, Save(Load<GaussianFit>(bytes)));
+    }
+
+    [Fact]
     public void ACovarianceIsInfiniteOnlyWhereADoubleCannotHoldIt()
     {
         // The first variance is 2e400. The factor gives 1e350 - 1e350 for the pair, so a direct sum is not a number.

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -207,8 +208,15 @@ public abstract class RegressionFit
         {
             // Only a variance that a double cannot hold is infinite. A sum for two coefficients can also leave the
             // range on the way to a result within it, and then it can be infinite or not a number.
-            var magnitude = 0.0;
-            for (var k = 0; k < row.Length; k++)
+            var sums = Vector<double>.Zero;
+            var k = 0;
+            for (; k <= row.Length - Vector<double>.Count; k += Vector<double>.Count)
+            {
+                sums += Vector.Abs(new Vector<double>(row[k..]) * new Vector<double>(other[k..]));
+            }
+
+            var magnitude = Vector.Sum(sums);
+            for (; k < row.Length; k++)
             {
                 magnitude += Math.Abs(row[k] * other[k]);
             }
