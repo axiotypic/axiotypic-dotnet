@@ -32,6 +32,8 @@ internal static partial class PosteriorFormat
         // Rows with a raw log weight of negative infinity, or null if there are none.
         private bool[]? _excluded;
 
+        private ParticleLineage? _lineage;
+
         private int[] Rows => [_chains, _draws];
 
         public ParameterDraws Read()
@@ -72,7 +74,7 @@ internal static partial class PosteriorFormat
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves), sampler,
-                importance, ReadSources(original), ReadRowIds());
+                importance, _lineage, ReadRowIds(original));
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -179,14 +181,19 @@ internal static partial class PosteriorFormat
                 }
             }
 
+            // The check counts the sources before a later selection. After one, some of them can be gone.
+            _lineage = ReadSources(original);
+            var rows = (int)Math.Min((long)_chains * original, int.MaxValue);
+            var remaining = _lineage?.Counts.Length ?? rows;
+            var most = kind == UpdatedKind ? remaining : rows;
             return new UpdateDiagnostics(number, original, input, output, field.Required("seed").Integer<ulong>(),
-                ReadWeightCheck(_content.Required("weightCheck"), (double)_chains * original))
+                ReadWeightCheck(_content.Required("weightCheck"), number == 1 ? rows : remaining, most))
             {
                 EarlierWeightFailure = earlier,
             };
         }
 
-        private static WeightCheck ReadWeightCheck(SavedField field, double sources)
+        private static WeightCheck ReadWeightCheck(SavedField field, int fewest, int most)
         {
             field.CheckObject("effectiveSampleSize", "maximumWeight", "paretoK", "threshold", "smoothed", "tiedMaximum");
             var size = field.Required("effectiveSampleSize");
@@ -196,12 +203,13 @@ internal static partial class PosteriorFormat
             var tied = field.Required("tiedMaximum").Boolean();
             var smoothed = field.Required("smoothed");
             var check = new WeightCheck(
-                size.FiniteNumber() is >= 1 - WeightTolerance and var effective && effective <= sources
-                    ? effective : throw size.Invalid("a number from 1 to the number of original draws"),
+                size.FiniteNumber() is >= 1 - WeightTolerance and var effective && effective <= most
+                    ? effective : throw size.Invalid("a number from 1 to the number of sources"),
                 maximum.FiniteNumber() is > 0 and <= 1 and var largest
                     ? largest : throw maximum.Invalid("a positive number up to 1"),
                 shape.Number(),
-                threshold.Number() is <= 0.7 and var limit ? limit : throw threshold.Invalid("a number up to 0.7"),
+                threshold.Number() is var limit && limit >= Threshold(fewest, -1) && limit <= Threshold(most, 1)
+                    ? limit : throw threshold.Invalid("the threshold for the number of sources"),
                 smoothed.Boolean())
             {
                 HasTiedMaximum = tied,
@@ -215,6 +223,9 @@ internal static partial class PosteriorFormat
 
             return !check.Smoothed || double.IsFinite(check.ParetoK)
                 ? check : throw smoothed.Invalid("false for a tail with no finite shape");
+
+            // The threshold grows with the number of sources. Another platform can round its logarithm differently.
+            static double Threshold(int count, int side) => ParetoLeaveOneOut.Threshold(count) + (side * 1e-12);
         }
 
         private ImportanceWeights ReadWeights(SavedField field, UpdateDiagnostics update, bool independent)
@@ -287,6 +298,16 @@ internal static partial class PosteriorFormat
             var steps = Values<int>(field.Required("leapfrogSteps"), shape, value => value >= 1, "positive numbers");
             var codes = Values<byte>(field.Required("termination"), shape, value => value < terminations.Length,
                 "positions in the list of terminations");
+
+            // The sampler stops with a divergence exactly when the energy increases by more than the limit.
+            for (var i = 0; i < codes.Length; i++)
+            {
+                if ((terminations[codes[i]] == NutsTermination.Divergence) != (increase[i] > options.MaxEnergyIncrease))
+                {
+                    throw field.Required("termination").Invalid("a divergence exactly where the energy increase is above the maximum");
+                }
+            }
+
             var chains = new ReadOnlyMemory<NutsDrawDiagnostics>[_chains];
             for (var chain = 0; chain < chains.Length; chain++)
             {
@@ -525,8 +546,31 @@ internal static partial class PosteriorFormat
             return new ParticleLineage(sources);
         }
 
-        private int[]? ReadRowIds() => _content.Optional("rowIds") is { } field
-            ? Values<int>(field, Rows, value => value >= 0, "numbers of zero or more") : null;
+        private int[]? ReadRowIds(int originalDraws)
+        {
+            if (_content.Optional("rowIds") is not { } field)
+            {
+                return null;
+            }
+
+            var rows = Values<int>(field, Rows, value => value >= 0, "numbers of zero or more");
+            CheckCopies(field, rows, _lineage!.Groups, _draws / originalDraws, "one source for all copies of a row");
+            return rows;
+        }
+
+        // Copies of one row have the same history. Otherwise a later weight check would count them as separate draws.
+        private static void CheckCopies(SavedField field, int[] rows, int[] values, int repeats, string expected)
+        {
+            var first = new Dictionary<int, int>();
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var value = values[i / repeats];
+                if (!first.TryAdd(rows[i], value) && first[rows[i]] != value)
+                {
+                    throw field.Invalid(expected);
+                }
+            }
+        }
 
         private ResampledPosterior ReadResampled(SavedDraws saved, UpdateDiagnostics update, MoveDiagnostics? moves)
         {
@@ -535,8 +579,20 @@ internal static partial class PosteriorFormat
             var candidates = (long)_chains * update.OutputDraws;
             var ancestors = Values<int>(field.Required("ancestors"), Rows, value => value >= 0 && value < candidates,
                 "positions of draws before the selection");
-            var resampling = new ResamplingDiagnostics(field.Required("seed").Integer<ulong>(), ancestors.Length,
-                Whole(field.Required("distinctAncestors"), 1, ancestors.Length));
+            var count = field.Required("distinctAncestors");
+            var distinct = Whole(count, 1, ancestors.Distinct().Count());
+
+            // A move can replace the parent of a row, so only a selection without moves links each ancestor to its row.
+            if (saved.RowIds is { } rows)
+            {
+                CheckCopies(field.Required("ancestors"), ancestors, rows, 1, "one row number for all copies of an ancestor");
+                if (distinct != rows.Distinct().Count())
+                {
+                    throw count.Invalid("the number of different row numbers");
+                }
+            }
+
+            var resampling = new ResamplingDiagnostics(field.Required("seed").Integer<ulong>(), ancestors.Length, distinct);
             return new ResampledPosterior(saved, update, resampling, moves, ancestors);
         }
 

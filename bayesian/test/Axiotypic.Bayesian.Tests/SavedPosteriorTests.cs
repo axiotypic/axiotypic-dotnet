@@ -210,6 +210,12 @@ public sealed class SavedPosteriorTests
         Assert.Contains(fit.Statistics(0).ToArray(), record => double.IsPositiveInfinity(record.MaximumEnergyIncrease));
         AssertSame(fit, Reload(fit));
         Assert.True(Reload(fit).Divergences > 0);
+
+        // Another reason to stop would hide the divergence, and a small increase cannot cause one.
+        AssertWord("InvalidValue", Change(Save(fit), (manifest, _) =>
+            manifest["content"]!["sampler"]!["terminations"] = new JsonArray("turning")));
+        AssertWord("InvalidValue", Change(Save(fit), (_, arrays) =>
+            BinaryPrimitives.WriteDoubleLittleEndian(arrays["sampler.maximumEnergyIncrease"].Bytes, 0)));
     }
 
     [Fact]
@@ -366,6 +372,56 @@ public sealed class SavedPosteriorTests
             RemoveArrays(content[part], arrays);
             content.Remove(part);
         };
+    }
+
+    [Fact]
+    public void CopiesOfOneRowKeepOneHistory()
+    {
+        // Every particle is a copy of draw 0, so the next check has one source and a threshold of minus infinity.
+        var one = Mixed().SamplePrior(40, 11, Token)
+            .Reweight(draw => draw.Draw == 0 ? 0 : double.NegativeInfinity, cancellationToken: Token).Resample(5, Token);
+        AssertSame(one, Reload(one));
+        AssertWord("InvalidValue", Change(Save(one), Count("sources")));
+        AssertWord("InvalidValue", Change(Save(one), Count("rowIds")));
+        AssertWord("InvalidValue", Change(Save(one), (manifest, _) =>
+            manifest["content"]!["resampling"]!["distinctAncestors"] = 2));
+        var next = one.Reweight(_ => 0, cancellationToken: Token);
+        Assert.Equal(double.NegativeInfinity, next.UpdateDiagnostics.WeightCheck.Threshold);
+        AssertSame(next, Reload(next));
+        AssertWord("InvalidValue", Change(Save(next), Count("sources")));
+
+        // A later selection uses fewer sources than the check before it.
+        var later = next.Resample(6, Token);
+        AssertSame(later, Reload(later));
+        var some = Weighted(Weighted(Fit(Mixed())).Resample(5, Token)).Resample(6, Token);
+        AssertSame(some, Reload(some));
+
+        static Action<JsonObject, Dictionary<string, FileArray>> Count(string name) => (_, arrays) =>
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(arrays[name].Bytes.AsSpan(4 * i), i);
+            }
+        };
+    }
+
+    [Fact]
+    public void TheThresholdFitsTheNumberOfSources()
+    {
+        var updated = Mixed().SamplePrior(40, 11, Token).Reweight(draw => 0.4 * draw.Draw, cancellationToken: Token);
+        var threshold = updated.UpdateDiagnostics.WeightCheck.Threshold;
+        foreach (var draws in new ParameterDraws[] { updated, updated.Resample(5, Token) })
+        {
+            AssertWord("InvalidValue", Change(Save(draws), Set(0.7)));
+            AssertWord("InvalidValue", Change(Save(draws), Set(0.1)));
+
+            // Another platform can round the last digit differently.
+            _ = Change(Save(draws), Set(Math.BitIncrement(threshold)))();
+            _ = Change(Save(draws), Set(Math.BitDecrement(threshold)))();
+        }
+
+        static Action<JsonObject, Dictionary<string, FileArray>> Set(double value) => (manifest, _) =>
+            manifest["content"]!["weightCheck"]!["threshold"] = value;
     }
 
     [Fact]
