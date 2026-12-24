@@ -1,8 +1,83 @@
 # Axiotypic.Typography
 
-This library reads a font that you supply and gives the shape of each glyph, with no native library or installed font.
-The project is in development and has packaging disabled. It cannot lay out text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add it, in order.
+This library measures a line of text and places its glyphs, in a font that you supply. It needs no native library or
+installed font. The project is in development and has packaging disabled. The
+[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes still to come, in order.
+
+## Lay out a line
+
+Choose a font and a size once, and use the style for any number of lines. This prints the width of a label and the place
+of each glyph.
+
+```csharp
+using Axiotypic.Typography;
+
+using var stream = File.OpenRead("NotoSans-Regular.ttf");
+var style = new TextStyle(FontFace.Load(stream), size: 16);
+var line = TextLayout.SingleLine("AV office", style);
+
+Console.WriteLine($"{line.Advance:F3} wide"); // 64.864 wide
+foreach (var run in line.Runs)
+{
+    foreach (var (glyph, range) in run.Glyphs.Zip(run.TextRanges))
+    {
+        Console.WriteLine($"Glyph {glyph.GlyphId} at {glyph.OriginX:F3} shows '{line.Text.Substring(range.Start, range.Length)}'");
+    }
+}
+```
+
+```fsharp
+open Axiotypic.Typography
+open System.IO
+
+let style =
+    use stream = File.OpenRead "NotoSans-Regular.ttf"
+    TextStyle(FontFace.Load stream, size = 16.)
+
+let line = TextLayout.SingleLine("AV office", style)
+
+printfn $"%.3f{line.Advance} wide" // 64.864 wide
+
+for run in line.Runs do
+    for glyph, range in Seq.zip run.Glyphs run.TextRanges do
+        printfn $"Glyph {glyph.GlyphId} at %.3f{glyph.OriginX} shows '{line.Text.Substring(range.Start, range.Length)}'"
+```
+
+The font joins the letters `ffi` into one glyph, and its range has all three. Lengths have the unit of the size. They
+count from the start of the baseline, with y pointing down.
+
+- **`Advance`** is the distance to the next pen position, with any spaces at the end.
+- **`Ascent` and `Descent`** are the space that the font asks for above and below the baseline, whatever the text.
+- **`InkBounds`** has the edges of what the line paints. It has no value for an empty text or one of spaces.
+
+### Text that it cannot set
+
+`SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
+with a code and a range of the text. The library never leaves out a character that it cannot set.
+
+A rule in the font can remove a glyph, for example to join two letters. The line then has no diagnostic if another glyph
+nearby is left, and the range of that glyph takes in the removed text.
+
+| Text | Result |
+| --- | --- |
+| Latin, Greek and Cyrillic, with digits and symbols | A line, if the font has the characters |
+| Other scripts, and any text from right to left | `UnsupportedScript`, with the fonts tried, and the script if there is one |
+| A letter with a mark that only other scripts use, such as a Hebrew point | `UnsupportedScript`, with the script if it is known |
+| Private-use characters, even if the font has them | `UnsupportedScript`, with the script `Zzzz`, which means unknown |
+| A character that the font lacks, or a control character such as a tab | `MissingGlyph`, with the fonts tried |
+| An invisible character that the font lacks, or gives ink or a width, such as a soft hyphen | `MissingGlyph` |
+| Half of a surrogate pair | `InvalidText` |
+| A line break | `LineBreak` |
+| A size so large or small that a `double` cannot hold the positions | `LimitExceeded` |
+
+To show the font's box in place of such text, set `UnsupportedText` to `UnsupportedText.Replace`. The line then lists
+each range that it replaced in `Diagnostics`. These still stop it: a line break, a size that is too large or too
+small, a language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks,
+and a limit on the work.
+
+The library refuses invisible characters only until the plan's
+[T10 and T11](../../../docs/plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done. Then
+joiners, zero-width spaces, soft hyphens and variation selectors will add no ink, width or box.
 
 ## Read a font
 
@@ -62,6 +137,7 @@ file made to cause harm.
 
 ## Scope
 
-See the [typography design](../../../docs/typography.md) for the proposed API and its scope.
+The library sets one horizontal line in one font. It does not break lines into paragraphs or look for another font. See
+the [typography design](../../../docs/typography.md) for what comes later.
 
 Typography references no other Axiotypic library. An application can measure text without Drawing or Plot.
