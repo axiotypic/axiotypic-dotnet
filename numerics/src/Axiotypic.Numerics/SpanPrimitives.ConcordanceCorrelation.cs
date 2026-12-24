@@ -24,9 +24,9 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The result is from -1 to 1 and measures how close the pairs lie to the line y = x. It is 1 only if both values
-    /// of every pair are the same. The Pearson correlation is also 1 if one sequence is higher than the other by the
-    /// same amount in every pair, or is twice the other. This one is never further from zero than that.
+    /// The result is from -1 to 1 and measures how close the pairs lie to the line y = x. Apart from rounding, it is 1
+    /// only if both values of every pair are the same. The Pearson correlation is also 1 if one sequence is higher than
+    /// the other by the same amount in every pair, or is twice the other. This one is never further from zero than that.
     /// </para>
     /// <para>
     /// The variances and the covariance have the number of pairs n as their divisor, as in
