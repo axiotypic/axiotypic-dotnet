@@ -22,6 +22,10 @@ two-sided test and interval. Its degrees of freedom are absent for a normal refe
 
 For varying intercepts or slopes, see [mixed-effects models](#fit-a-mixed-effects-model).
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, `Axiotypic.Numerics`, which this package
+uses, can return wrong values, with no error. The [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Fit a Gaussian model
 
 The builder, series formula and named frame formula all return a `RegressionSpec`.

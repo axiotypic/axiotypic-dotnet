@@ -3,6 +3,10 @@
 `Sequence` accepts `IEnumerable<T>` inputs, `SpanPrimitives` accepts spans and tensor spans, and `SeriesPrimitives`
 accepts series.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, comparisons such as `GreaterThan` can
+return wrong values, with no error. The [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 `SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes
 to a caller's span or returns a value. Median, quantiles, `Describe` and Spearman correlation rent scratch buffers,
 and mode builds a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.

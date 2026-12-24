@@ -166,8 +166,9 @@ project:
 <UseMonoRuntime>false</UseMonoRuntime>
 ```
 
-Without the property, the .NET 11 SDK chooses the Mono runtime, which these checks do not cover. .NET 12 removes Mono
-for the browser.
+Without the property, the .NET 11 SDK chooses the Mono runtime. These checks do not cover it, and
+[some Numerics results are wrong there](../../README.md#use-a-package-in-a-browser-app). .NET 12 removes Mono for the
+browser.
 
 An application also gets short keys in place of .NET's own exception messages, unless it sets `UseSystemResourceKeys` to
 `false`. The check sets it, so that a consumer can print a message.

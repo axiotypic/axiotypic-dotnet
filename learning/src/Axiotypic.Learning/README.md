@@ -7,6 +7,10 @@ the intercept to the regressor.
 
 It works in trimmed programs and with Native AOT.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, `Axiotypic.Numerics`, which this package
+uses, can return wrong values, with no error. The [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Fit and predict in C#
 
 ```csharp

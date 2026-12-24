@@ -24,3 +24,7 @@ Correlation is Pearson's. Rate uses F# division and rejects zero exposure.
 
 F# units are checked at compile time. A series stores the underlying numeric type and its
 JSON carries no unit. Keep the runtime unit definition alongside data when exchanging it.
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, `Axiotypic.Numerics`, which this package
+uses, can return wrong values, with no error. The [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
