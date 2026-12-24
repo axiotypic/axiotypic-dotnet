@@ -369,6 +369,9 @@ let replaced = [ for item in layout.Diagnostics -> item.Label ] // Dose שלום
 
 - **One for each range.** A label with two such parts gives two diagnostics, in the order of the text. Only the labels
   on the page count, not those of ticks that did not fit.
+- **Arabic and Persian cultures.** Many write a decimal separator or a minus sign that Typography declines, so a tick label
+  such as -1.0 stops the layout. Leave out `WithCulture` to use the invariant culture, or set another separator and sign on
+  a copy of the culture. A style with replacement draws the figure, but shows boxes in those labels.
 - **What replacement cannot fix.** A line break, a problem with the style and a damaged font stop the layout with either
   style.
 - **A page that is also too small.** Both problems are reported, with the labels first. The room for such a label is
