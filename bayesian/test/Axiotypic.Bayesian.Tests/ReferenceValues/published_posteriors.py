@@ -51,6 +51,11 @@ def close(summary, values):
 
 
 def posterior_case(name, fields):
+    # Python can run without its assert statements, so raise an error instead.
+    def check(condition, problem):
+        if not condition:
+            raise ValueError(f"{name}: {problem}")
+
     info = read_json(f"posteriors/{name}.json")
     # The posterior can point to the reference of an equivalent one.
     reference = info["reference_posterior_name"]
@@ -59,20 +64,24 @@ def posterior_case(name, fields):
     squares = read_json(
         f"reference_posteriors/summary_statistics/mean_squared_value/mean_squared_value/{reference}.json")
     names = means["names"]
-    assert squares["names"] == names
-    assert sum(run["diagnostics"]["divergent_transitions"]) == 0
+    check(squares["names"] == names, "the means and mean squares list different parameters")
+    for summary, field in ((means, "mean_value"), (means, "mcse_mean"),
+                           (squares, "mean_squared_value"), (squares, "mcse_mean")):
+        check(len(summary[field]) == len(names), f"{field} does not have one value for each parameter")
+    check(sum(run["diagnostics"]["divergent_transitions"]) == 0, "the reference run has divergences")
 
     # posteriordb names a license in this file only if it differs from its own.
     data_info = read_json(f"data/info/{info['data_name']}.info.json")
-    assert not {"licence", "license"} & data_info.keys()
+    check(not {"licence", "license"} & data_info.keys(), "the data has its own license")
     data = read_zip(f"data/data/{info['data_name']}.json.zip")
 
     chains = read_zip(f"reference_posteriors/draws/draws/{reference}.json.zip")
     for i, parameter in enumerate(names):
         draws = [float(v) for chain in chains for v in chain[parameter]]
-        assert len(draws) == run["diagnostics"]["ndraws"]
-        assert close(means["mean_value"][i], draws), parameter
-        assert close(squares["mean_squared_value"][i], [v * v for v in draws]), parameter
+        check(len(draws) == run["diagnostics"]["ndraws"], f"{parameter} has {len(draws)} draws")
+        check(close(means["mean_value"][i], draws), f"the mean of {parameter} differs from its draws")
+        check(close(squares["mean_squared_value"][i], [v * v for v in draws]),
+              f"the mean square of {parameter} differs from its draws")
 
     return {
         "name": name,
