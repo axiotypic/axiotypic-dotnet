@@ -13,7 +13,7 @@ public partial class SeriesStorageTests
     {
         Series<T> series = [.. elements];
         Assert.Equal(elements.Length, series.Length);
-        Assert.Equivalent(elements, series.ToArray());
+        Assert.Equal(elements, series.ToArray());
         return series;
     }
 
@@ -27,8 +27,7 @@ public partial class SeriesStorageTests
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -440,8 +439,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -457,8 +455,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.SourceGenerated);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -474,9 +471,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.Reflected);
 
-        Assert.NotNull(deserialized);
-        var series2 = Assert.IsType<Series<int>>(deserialized);
-        Assert.Equivalent(series, series2);
+        RoundTrip.AssertSeries(series, Assert.IsType<Series<int>>(deserialized));
     }
 
     [Fact]
@@ -492,9 +487,7 @@ public partial class SeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated);
 
-        Assert.NotNull(deserialized);
-        var series2 = Assert.IsType<Series<int>>(deserialized);
-        Assert.Equivalent(series, series2);
+        RoundTrip.AssertSeries(series, Assert.IsType<Series<int>>(deserialized));
     }
 
     [Fact]

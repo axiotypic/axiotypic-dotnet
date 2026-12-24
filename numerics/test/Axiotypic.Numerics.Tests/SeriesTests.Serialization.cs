@@ -18,8 +18,7 @@ public partial class SeriesTests
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     private static void TestSerializeDeserialize<T>(T[] elements, T[] categories, JsonSerializerOptions serializerOptions)
@@ -32,9 +31,7 @@ public partial class SeriesTests
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
-        Assert.Equivalent(series.Categories, deserialized.Categories);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     private static void TestSerializeDeserialize<T>(T[] elements, T[] categories, ValueLabel<T>[] valueLabels, JsonSerializerOptions serializerOptions)
@@ -47,10 +44,7 @@ public partial class SeriesTests
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
-        Assert.Equivalent(series.Categories, deserialized.Categories);
-        Assert.Equivalent(series.ValueLabels, deserialized.ValueLabels);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]

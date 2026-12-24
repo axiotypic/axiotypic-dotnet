@@ -16,7 +16,7 @@ public sealed class ReadOnlySeriesStorageTests
 
         Assert.NotNull(series);
         Assert.Equal(elements.Length, series.Length);
-        Assert.Equivalent(elements, series.ToArray());
+        Assert.Equal(elements, series.ToArray());
     }
 
     private static void TestSerializeDeserializeNumeric<T>(T[] elements, JsonSerializerOptions serializerOptions)
@@ -32,8 +32,7 @@ public sealed class ReadOnlySeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     private static void TestSerializeDeserializeReadOnlyNumeric<T>(T[] elements, JsonSerializerOptions serializerOptions)
@@ -49,8 +48,7 @@ public sealed class ReadOnlySeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<ReadOnlySeries<T>>(json, serializerOptions);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
