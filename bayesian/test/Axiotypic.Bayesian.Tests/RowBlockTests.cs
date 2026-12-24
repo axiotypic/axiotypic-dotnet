@@ -221,6 +221,18 @@ public sealed class RowBlockTests
         Assert.Equal(blocks, model.Compile().WorkspaceLength != whole);
     }
 
+    // The kernel of a new operation can need all its rows. It must say that it takes a range before blocks use it.
+    [Fact]
+    public void AnOperationThatBlocksDoNotKnowRunsAsAWhole()
+    {
+        const int Rows = 5000;
+        var model = new Model();
+        var row = model.Parameter("row", new Dimension("row", Rows));
+        model.AddLogDensity(Sum(new Expr((Operation)int.MaxValue, Rows, row)));
+        // The whole graph holds the parameter, the operation and the sum, each with a derivative.
+        Assert.Equal(2 * (Rows + Rows + 1), model.Compile().WorkspaceLength);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(4)]

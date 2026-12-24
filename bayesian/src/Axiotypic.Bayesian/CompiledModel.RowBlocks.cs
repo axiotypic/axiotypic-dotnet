@@ -12,6 +12,8 @@ public sealed partial class CompiledModel
     /// The factor is added straight into the density, so its own derivative is one. Each block can therefore run
     /// forward and backward in turn, while its values are still in the processor's cache. Both happen at the factor's
     /// place in the reverse pass, so derivatives of other factors arrive in the same order as without blocks.
+    /// Inside the factor, the nodes that run in blocks add their derivatives before the nodes that run as a whole. If
+    /// a whole node then adds far larger terms that cancel, rounding can lose the smaller derivatives.
     /// The blocks form parts. A part adds up its rows in order, and the parts are added in order. Both divisions
     /// depend only on the model, so the result has the same bits for any number of workers.
     /// </remarks>
@@ -323,16 +325,19 @@ public sealed partial class CompiledModel
             node.Operation is not (Operation.Dot or Operation.Gather) && operand.Length == node.Length;
 
         private static bool IsFactor(Expr node) => node.Operation == Operation.Sum && node.Left!.Length >= MinimumRows
-            && node.Left.Operation != Operation.Constant && CanSplit(node.Left);
+            && CanSplit(node.Left);
 
+        // Add an operation here only if ForwardRows and ReverseRows give the right result for any range of its rows.
         private static bool CanSplit(Expr node) => node.Operation switch
         {
-            // The position is already in the workspace, so a copy would gain nothing.
-            Operation.Parameter or Operation.Fitted => false,
-            Operation.Sum or Operation.Concat or Operation.PredictiveNormal or Operation.GaussianProcess => false,
+            Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
+            Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
+            Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.BetaBinomial => true,
+            Operation.Gather or Operation.Dot => true,
             // The right operand holds both shapes. Only a pair of single values is the same for every block.
             Operation.BetaLogit => node.Right!.Length == 2,
-            _ => true,
+            // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
+            _ => false,
         };
 
         // Approximate cost per row, relative to one elementwise addition. It decides only whether to use workers.
