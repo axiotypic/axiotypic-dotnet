@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Testing;
 using Axiotypic.Typography.Internal.Unicode;
 using static Axiotypic.Typography.Tests.LayoutFont;
 
@@ -189,15 +190,29 @@ public class TextLayoutTests
     }
 
     [Theory]
-    [InlineData("a\u200Fb", 1, 1)] // The right-to-left mark
-    [InlineData("a\u202Eb", 1, 1)] // An override, which would turn the b around
-    [InlineData("a\u2067b", 1, 1)] // An isolate
-    [InlineData("a \u202Bb", 2, 1)] // An embedding
-    [InlineData("\u061F", 0, 1)] // The Arabic question mark, which several scripts share
-    public void TextFromRightToLeftStopsTheLine(string text, int start, int length)
+    [InlineData("a\u200Fb", 1, 1, null)] // The right-to-left mark
+    [InlineData("a\u202Eb", 1, 1, null)] // An override, which would turn the b around
+    [InlineData("a\u2067b", 1, 1, null)] // An isolate
+    [InlineData("a \u202Bb", 2, 1, null)] // An embedding
+    [InlineData("\u06DD", 0, 1, null)] // A sign for Arabic numbers. Unicode gives it no script.
+    [InlineData("\u061F", 0, 1, "Arab")] // The Arabic question mark, which several scripts share
+    [InlineData("a\u061F", 1, 1, "Arab")]
+    [InlineData("a\u0640", 1, 1, "Arab")] // The stroke that lengthens a word
+    public void TextFromRightToLeftStopsTheLine(string text, int start, int length, string? script)
     {
         var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.UnsupportedScript, start, length, text, new(s_dejaVu, 12)));
 
+        Assert.Equal(script, diagnostic.Script);
+        Assert.Same(s_dejaVu, Assert.Single(diagnostic.Faces));
+    }
+
+    [Fact]
+    public void APrivateUseCharacterStopsTheLineEvenIfTheFontHasIt()
+    {
+        Assert.NotEqual(0, s_dejaVu.GetGlyphId(0xEF00));
+
+        var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.UnsupportedScript, 1, 1, "a\uEF00", new(s_dejaVu, 12)));
+        Assert.Equal("Zzzz", diagnostic.Script);
         Assert.Same(s_dejaVu, Assert.Single(diagnostic.Faces));
     }
 
@@ -362,6 +377,101 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void ALetterIsReplacedWithItsMarkWhenARuleLosesOnlyTheMark()
+    {
+        // The font has a letter for A, a mark for U+0301 and a rule that turns the mark into glyph 0.
+        var file = Create(500, 400, 0);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'A', 1), (0x301, 0x301, 2))));
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], Replace(2, 0));
+        var face = file.Load();
+
+        _ = AssertFails(TextDiagnosticCode.MissingGlyph, 1, 2, "AA\u0301A", new(face, 1000));
+
+        var line = TextLayout.SingleLine("AA\u0301A", new(face, 1000) { UnsupportedText = UnsupportedText.Replace });
+        AssertGlyphs(line, [(1, 400), (0, 500), (1, 400)], [new(0, 1), new(1, 2), new(3, 1)]);
+        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 2)], Summaries(line.Diagnostics));
+    }
+
+    [Fact]
+    public void TextThatARuleRemovesIsNotLost()
+    {
+        // The rule replaces A with no glyphs.
+        var file = Create(500, 400, 400);
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], Expand(1, 0));
+        var face = file.Load();
+        var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+
+        Assert.Equal([0, 1], AssertFails(TextDiagnosticCode.MissingGlyph, 0, 1, "AA", new(face, 1000)).Select(problem => problem.Start));
+        AssertGlyphs(TextLayout.SingleLine("AA", replacing), [(0, 500), (0, 500)], [new(0, 1), new(1, 1)]);
+
+        // A font can also use such a rule to join letters, so a glyph beside the text covers it.
+        AssertGlyphs(TextLayout.SingleLine("BA", new(face, 1000)), [(2, 400)], [new(0, 2)]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFontHasOneLimitForAllTheRunsOfALine(bool isNested)
+    {
+        // Each A makes 4,096 glyphs, in three steps of 16, or runs a lookup that changes nothing 4,096 times. The limit for
+        // a short text is 16,384, so four of them reach it, and no part between two tabs comes near it.
+        var file = Create(500, 1);
+        file.Tables["GSUB"] = isNested
+            ? TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], RunAt([1], [.. Enumerable.Repeat((0, 1), 4096)]), Replace(2, 2))
+            : TableOf([new("latn", null, null, 0)], [new("ccmp", 0, 1, 2)], Expand(1, 16), Expand(1, 16), Expand(1, 16));
+        var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
+
+        var line = TextLayout.SingleLine("A\tA\tA\tA\t", style);
+        Assert.Equal(4 + (isNested ? 4 : 16_384), line.Runs.Sum(run => run.Glyphs.Length));
+        _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 0, "A\tA\tA\tA\tA", style);
+    }
+
+    [Fact]
+    public void ARuleCanRemoveAGlyphAfterTheLimitIsReached()
+    {
+        // The first part uses all 16,384 glyphs. The second is longer than what is left, and only gets shorter.
+        var file = Create(500, 1, 1, 1);
+        file.Tables["GSUB"] = TableOf(
+            [new("latn", null, null, 0)], [new("ccmp", 0, 1, 2, 3)],
+            Expand(1, 32), Expand(1, 32), Expand(1, 16), Expand(2, 0));
+        var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
+
+        var line = TextLayout.SingleLine("A\tBBBC", style);
+
+        Assert.Equal(new TextRange(2, 4), line.Runs[^1].TextRanges[^1]);
+    }
+
+    [Fact]
+    public void TheHeightsArePositiveWhateverTheirSignsInTheFont()
+    {
+        // HarfBuzz 15.0.0 also takes the size of each number and ignores its sign.
+        foreach (var (ascender, descender) in new[] { (800, -200), (800, 200), (-800, 200) })
+        {
+            var file = Create(500, 500);
+            file.Tables["hhea"] = TrueTypeFile.Words([1, 0, ascender, descender, 90, .. new int[12], 2]);
+            var line = TextLayout.SingleLine("A", new(file.Load(), 1000));
+
+            Assert.Equal((800, 200), (line.Ascent, line.Descent));
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\t")]
+    [InlineData("\u05D0")]
+    public void AStyleIsCheckedEvenIfNothingIsShaped(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
+        {
+            Assert.Single(AssertFails(
+                TextDiagnosticCode.UnsupportedLanguage, 0, text.Length, text, new(s_noto, 12) { Language = "zz", UnsupportedText = unsupported }));
+            Assert.Single(AssertFails(
+                TextDiagnosticCode.UnsupportedFeature, 0, text.Length, text, new(s_noto, 12) { Features = [new("salt")], UnsupportedText = unsupported }));
+        }
+    }
+
+    [Fact]
     public void AStyleThatCannotBeFollowedStopsTheLineEvenWithReplacement()
     {
         foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
@@ -448,16 +558,23 @@ public class TextLayoutTests
 
     [Fact]
     [Trait("Tier", "Slow")]
-    public void ALongTextTakesLinearTime()
+    public void TheWorkGrowsWithTheTextAndNotWithItsSquare()
     {
-        // Quadratic work on these would take minutes: many runs, many replacements, many halves, and one long run.
-        const int Count = 50_000;
+        // The bytes that a line allocates stand for its work, because a clock depends on the machine. Four times the text
+        // takes four times the bytes, and work on the whole text for each part of it would take sixteen times as many.
         foreach (var part in new[] { "a\u03B1", "a\t", "a\uD800", "ab", "\u05D0\u05B8", "a\u0301" })
         {
-            var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat(part, Count)), s_replacing);
-
-            Assert.Equal(2 * Count, line.Text.Length);
+            var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat(part, 4_096)), s_replacing);
+            Assert.Equal(2 * 4_096, line.Text.Length);
             AssertCovers(line);
+
+            Assert.InRange((double)BytesFor(part, 4_096) / BytesFor(part, 1_024), 3, 5);
+        }
+
+        static long BytesFor(string part, int count)
+        {
+            var text = string.Concat(Enumerable.Repeat(part, count));
+            return AllocationCounter.Allocated(() => TextLayout.SingleLine(text, s_replacing));
         }
     }
 

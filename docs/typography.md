@@ -311,14 +311,19 @@ shaped by a default path that is wrong for the script. A caller can ask for a vi
 replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then lists
 the replaced ranges. A letter and its marks are replaced together.
 
-Some problems stop the line with either choice. They are a hard line break, an unknown language, an
-unsupported feature, a damaged font and an exhausted limit. A break means that the text is more than
-one line, and the others are not about the text.
+Some problems stop the line with either choice. They are a line break, a size that is too large or
+too small, a language or a feature that is not supported, a damaged font, a layout rule of a kind
+that the library lacks, and a limit on the work. A break means that the text is more than one line,
+and the others are not about the text.
 
-Three more kinds of text count as unsupported. The first is a character that can turn part of a line
-from right to left, even if it belongs to no script. The second is a control character such as a tab,
-which never has a glyph. The third is an invisible character that the font lacks, or gives ink or a
-width, as many fonts do for the soft hyphen.
+Some characters count as unsupported although the font may have them. One is a character that can
+turn part of a line from right to left, even if it belongs to no script. Another is a control
+character such as a tab, which never has a glyph. Private-use characters have no known script.
+
+Until [T10 and T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done, an
+invisible character also counts as unsupported if the font lacks it, or gives it ink or a width, as
+many fonts do for the soft hyphen. Those changes bring the behavior that the table above asks for.
+
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 
 Pin the [Unicode data](https://www.unicode.org/reports/tr44/) and matching tests together. Record

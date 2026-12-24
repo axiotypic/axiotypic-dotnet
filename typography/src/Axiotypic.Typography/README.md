@@ -58,7 +58,8 @@ with a code and a range of the text. You never get a line with some glyphs left 
 | Text | Result |
 | --- | --- |
 | Latin, Greek and Cyrillic, with digits and symbols | A line, if the font has the characters |
-| Other scripts, and any text from right to left | `UnsupportedScript`, with the fonts tried, and the script if that is the reason |
+| Other scripts, and any text from right to left | `UnsupportedScript`, with the fonts tried, and the script if there is one |
+| Private-use characters, even if the font has them | `UnsupportedScript`, with the script `Zzzz`, which means unknown |
 | A character that the font lacks, or a control character such as a tab | `MissingGlyph`, with the fonts tried |
 | An invisible character that the font lacks, or gives ink or a width, such as a soft hyphen | `MissingGlyph` |
 | Half of a surrogate pair | `InvalidText` |
@@ -66,7 +67,13 @@ with a code and a range of the text. You never get a line with some glyphs left 
 | A size so large or small that a `double` cannot hold the positions | `LimitExceeded` |
 
 To show the font's box in place of such text, set `UnsupportedText` to `UnsupportedText.Replace`. The line then lists
-each range that it replaced in `Diagnostics`. A line break and a size out of range still fail.
+each range that it replaced in `Diagnostics`. These still stop it: a line break, a size that is too large or too small, a
+language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks, and a limit
+on the work.
+
+The library refuses invisible characters only until the plan's
+[T10 and T11](../../../docs/plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done. Then
+joiners, zero-width spaces, soft hyphens and variation selectors will add no ink, width or box.
 
 ## Read a font
 

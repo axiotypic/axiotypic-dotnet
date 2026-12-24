@@ -82,6 +82,14 @@ internal static class UnicodeLookup
     }
 
     /// <summary>
+    /// Gets whether Arabic uses a character, perhaps with other scripts, such as the Arabic question mark.
+    /// </summary>
+    public static bool UsesArabic(uint scalar)
+    {
+        return UnicodeScripts.HasScriptExtension(checked((int)scalar), UnicodeScript.Arabic);
+    }
+
+    /// <summary>
     /// Gets whether a character normally draws nothing, such as a joiner or a variation selector. A face often has no
     /// glyph for one.
     /// </summary>

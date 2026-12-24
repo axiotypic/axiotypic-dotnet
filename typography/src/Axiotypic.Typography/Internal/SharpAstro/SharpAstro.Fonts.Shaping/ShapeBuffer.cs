@@ -79,6 +79,7 @@ internal sealed class ShapeBuffer
     private int _maxLength = int.MaxValue;
     private int _nestedLookupsLeft = int.MaxValue;
     private int _comparisonsLeft = int.MaxValue;
+    private bool _sharesLimits;
 
     // Largest input codepoint added since Clear (AddText), and whether any GPOS mark/cursive
     // attachment was recorded — cheap signals that let the shaper skip the canonical-mark passes
@@ -131,6 +132,11 @@ internal sealed class ShapeBuffer
     /// <summary>Reset to an empty buffer (keeps capacity). Direction is preserved.</summary>
     public void Clear()
     {
+        if (_sharesLimits)
+        {
+            _maxLength -= _length;
+        }
+
         _length = 0;
         _gapLength = 0;
         _maxCodepoint = 0;
@@ -142,9 +148,28 @@ internal sealed class ShapeBuffer
     /// </summary>
     internal void StartLimits()
     {
-        _maxLength = Limit(MaxGlyphsPerCharacter);
-        _nestedLookupsLeft = Limit(MaxNestedLookupsPerCharacter);
-        _comparisonsLeft = Limit(MaxComparisonsPerCharacter);
+        if (!_sharesLimits)
+        {
+            SetLimits(_length);
+        }
+    }
+
+    /// <summary>
+    /// Set how much work a font can ask for in all the runs of one text together. Otherwise each run could use the
+    /// smallest limit again, however short it is. Use a new buffer for each text.
+    /// </summary>
+    /// <param name="length">The length of the whole text.</param>
+    internal void ShareLimits(int length)
+    {
+        SetLimits(length);
+        _sharesLimits = true;
+    }
+
+    private void SetLimits(int length)
+    {
+        _maxLength = Limit(length, MaxGlyphsPerCharacter);
+        _nestedLookupsLeft = Limit(length, MaxNestedLookupsPerCharacter);
+        _comparisonsLeft = Limit(length, MaxComparisonsPerCharacter);
     }
 
     /// <summary>
@@ -171,8 +196,8 @@ internal sealed class ShapeBuffer
         }
     }
 
-    private int Limit(int perCharacter)
-        => (int)Math.Clamp((long)_length * perCharacter, MinLimit, int.MaxValue);
+    private static int Limit(int length, int perCharacter)
+        => (int)Math.Clamp((long)length * perCharacter, MinLimit, int.MaxValue);
 
     /// <summary>
     /// Append one run of text as unshaped codepoints. Ill-formed UTF-16 yields U+FFFD
@@ -306,7 +331,7 @@ internal sealed class ShapeBuffer
     {
         var n = glyphs.Length;
         var delta = n - 1;
-        if (delta > _maxLength - _length)
+        if (delta > 0 && delta > _maxLength - _length)
         {
             throw FontError.TooLarge("The font makes too many glyphs from this text.");
         }

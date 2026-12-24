@@ -41,8 +41,9 @@ internal sealed class LineBuilder(string text, TextStyle style)
     /// <exception cref="TypographyException">The library cannot set the text in this style.</exception>
     public TextLine Build()
     {
-        CheckSize();
+        CheckStyle();
         CheckLineBreaks();
+        _buffer.ShareLimits(text.Length);
         var source = Read();
         foreach (var run in source.SplitRuns())
         {
@@ -53,16 +54,23 @@ internal sealed class LineBuilder(string text, TextStyle style)
         return new(
             text,
             Scale(_pen),
-            Scale(style.Face.Ascender),
-            Scale(-style.Face.Descender),
+            // Some fonts store a distance below the baseline as a positive number. HarfBuzz ignores both signs too.
+            Scale(Math.Abs(style.Face.Ascender)),
+            Scale(Math.Abs(style.Face.Descender)),
             _ink is { } ink ? new(Scale(ink.Left), Scale(0 - ink.Top), Scale(ink.Right), Scale(0 - ink.Bottom)) : null,
             _runs.ToImmutable(),
             _problems.ToImmutable());
     }
 
-    // Below this size, one font unit has fewer correct digits than a double normally holds, or is zero.
-    private void CheckSize()
+    // Finds what is wrong with the style whatever the text, even if there is nothing to shape.
+    private void CheckStyle()
     {
+        if (ShapePlanner.FindProblem(style) is { } problem)
+        {
+            throw new TypographyException(new TextDiagnostic(problem.Code, problem.Message, new SourceRange(0, text.Length)));
+        }
+
+        // Below this size, one font unit has fewer correct digits than a double normally holds, or is zero.
         if (!double.IsNormal(_scale))
         {
             throw new TypographyException(new TextDiagnostic(
@@ -139,30 +147,14 @@ internal sealed class LineBuilder(string text, TextStyle style)
         var shapedTo = 0;
         for (var first = 0; first < characters.Length;)
         {
-            var last = first + 1;
-            while (last < characters.Length && characters[last].Cluster == characters[first].Cluster)
-            {
-                last++;
-            }
-
-            var end = last < characters.Length ? characters[last].Cluster : run.Source.End;
-            var cluster = new SourceRange(characters[first].Cluster, end - characters[first].Cluster);
+            var cluster = ClusterAt(mapped, first, out var last);
             var problem = isSupported ? FindProblem(source, characters.AsSpan()[first..last], cluster) : null;
             if (problem is not null || !isSupported)
             {
                 // Shaping can find a problem too, so do it first to keep the problems in the order of the text.
                 Shape(mapped, shapedTo, first);
                 shapedTo = last;
-                if (problem is not null)
-                {
-                    _problems.Add(problem);
-                }
-
-                if (_replaces)
-                {
-                    var advance = style.Face.GetAdvance(MissingGlyph);
-                    Add(new ShapedGlyph(MissingGlyph, cluster.Start, advance, 0, 0), cluster);
-                }
+                Replace(cluster, problem);
             }
 
             first = last;
@@ -170,6 +162,34 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
         Shape(mapped, shapedTo, characters.Length);
         Finish();
+    }
+
+    // Gets the original text of the cluster that starts at a character, and the character after it.
+    private static SourceRange ClusterAt(MappedRun run, int first, out int last)
+    {
+        var characters = run.Characters;
+        var start = characters[first].Cluster;
+        last = first + 1;
+        while (last < characters.Length && characters[last].Cluster == start)
+        {
+            last++;
+        }
+
+        return new(start, (last < characters.Length ? characters[last].Cluster : run.Run.Source.End) - start);
+    }
+
+    // Lists a problem, unless its run has one already, and shows one box for the cluster if the style asks for it.
+    private void Replace(SourceRange cluster, TextDiagnostic? problem)
+    {
+        if (problem is not null)
+        {
+            _problems.Add(problem);
+        }
+
+        if (_replaces)
+        {
+            Add(new ShapedGlyph(MissingGlyph, cluster.Start, style.Face.GetAdvance(MissingGlyph), 0, 0), cluster);
+        }
     }
 
     private TextDiagnostic? FindProblem(SourceText source, ReadOnlySpan<MappedCharacter> cluster, SourceRange range)
@@ -188,6 +208,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
                     $"The library does not lay out text from right to left, as U+{scalar:X4} asks.",
                     range)
                 {
+                    Script = UnicodeLookup.UsesArabic(scalar) ? "Arab" : null,
                     Faces = [style.Face],
                 };
             }
@@ -227,16 +248,36 @@ internal sealed class LineBuilder(string text, TextStyle style)
         part.AddTo(_buffer);
         var glyphs = RunShaper.Shape(font, plan, _buffer);
         var sources = part.GetGlyphSources(_buffer);
-        for (var i = 0; i < glyphs.Length; i++)
+        for (var i = 0; i < glyphs.Length;)
         {
-            // A layout rule of the font can also give the box for a missing character.
-            if (glyphs[i].GlyphId == MissingGlyph
-                && (i == 0 || glyphs[i - 1].GlyphId != MissingGlyph || sources[i - 1] != sources[i]))
+            var next = i + 1;
+            while (next < glyphs.Length && sources[next] == sources[i])
             {
-                _problems.Add(NoGlyph("The font has no glyph for these characters together.", sources[i]));
+                next++;
             }
 
-            Add(glyphs[i], sources[i]);
+            // A layout rule of the font can also give the box for a missing character, perhaps only for a mark.
+            var cluster = glyphs[i..next];
+            if (cluster.Any(glyph => glyph.GlyphId == MissingGlyph))
+            {
+                Replace(sources[i], NoGlyph("The font has no glyph for these characters together.", sources[i]));
+            }
+            else
+            {
+                foreach (var glyph in cluster)
+                {
+                    Add(glyph, sources[i]);
+                }
+            }
+
+            i = next;
+        }
+
+        // A rule can remove glyphs. The range of a glyph that is left covers their text. If none is left, the text is lost.
+        for (var i = 0; glyphs.IsEmpty && i < part.Characters.Length;)
+        {
+            var cluster = ClusterAt(part, i, out i);
+            Replace(cluster, NoGlyph("The font removes every glyph for these characters.", cluster));
         }
     }
 

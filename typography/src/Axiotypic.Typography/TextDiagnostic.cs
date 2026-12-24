@@ -44,8 +44,11 @@ public sealed class TextDiagnostic
     /// <summary>The length of the problem, counted in UTF-16 units. Zero for a problem with the font itself.</summary>
     public int Length { get; }
 
-    /// <summary>The ISO 15924 code of the script, such as <c>Hebr</c>, where one applies.</summary>
-    public string? Script { get; }
+    /// <summary>
+    /// The ISO 15924 code of the script, such as <c>Hebr</c>, where one applies. It is <see langword="null"/> for a
+    /// character that asks for text from right to left and belongs to no script, such as the right-to-left mark.
+    /// </summary>
+    public string? Script { get; internal init; }
 
     /// <summary>
     /// The fonts that layout tried, in order, for a script or a character that it cannot set. Empty for any other problem.
