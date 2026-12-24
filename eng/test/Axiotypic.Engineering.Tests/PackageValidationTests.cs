@@ -14,7 +14,8 @@ public sealed class PackageValidationTests : IDisposable
 {
     public const string Variable = "AXIOTYPIC_PACKAGE_TESTS";
 
-    internal const string Reason = $"Set {Variable} to true. These tests build packages and need nuget.org.";
+    internal const string Reason =
+        $"Set {Variable} to true. These tests build packages and need nuget.org, a C compiler and Node.js.";
 
     private readonly TemporaryDirectory _directory = new();
 

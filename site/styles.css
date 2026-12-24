@@ -1,0 +1,5 @@
+/* Quarto writes the works that a chapter cites at its end, but hides them. The rule needs !important because the
+   element has an inline style. */
+#refs {
+  display: block !important;
+}

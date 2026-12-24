@@ -11,6 +11,10 @@ namespace Axiotypic.Engineering;
 /// <summary>Prepares assemblies for docfx, and finds what docfx reports or leaves out.</summary>
 internal static partial class ApiReference
 {
+    /// <summary>Matches the source link of a member whose file is under <c>obj</c>.</summary>
+    [GeneratedRegex(@"\r?\n  source:\r?\n    href: [^\r\n]*/obj/[^\r\n]*")]
+    private static partial Regex GeneratedSource { get; }
+
     /// <summary>Matches a documentation ID with a count of type parameters, such as <c>M:A.B.mean``1(System.Double[])</c>.</summary>
     [GeneratedRegex(@"^M:(?<type>[^(]+)\.(?<name>[^.(]+)``\d+(?=\(|$)")]
     private static partial Regex GenericMethodId { get; }
@@ -19,21 +23,22 @@ internal static partial class ApiReference
     [GeneratedRegex(@"^(- |  )(?<key>uid|commentId|summary): (?<value>.+)$", RegexOptions.Multiline)]
     private static partial Regex ItemLine { get; }
 
-    /// <summary>Matches a link in the text of a comment, or in its <c>seealso</c> list.</summary>
-    [GeneratedRegex(@"<xref href=\\?""(?<name>[^""\\]+)|^\s+(- )?linkId: (?<name>.+)$", RegexOptions.Multiline)]
+    /// <summary>Matches a link in the text of a comment, or in its list of <c>seealso</c> links or exceptions.</summary>
+    [GeneratedRegex(@"<xref href=\\?""(?<name>[^""\\]+)|^\s+(- )?linkId: (?<name>.+)$|^\s+- type: (?<name>.+)$", RegexOptions.Multiline)]
     private static partial Regex Reference { get; }
 
     [GeneratedRegex(@"\b(warning|error)( \w+)?:", RegexOptions.IgnoreCase)]
     private static partial Regex Problem { get; }
 
-    // LevenbergMarquardt.Minimize documents these parameters and also inherits their text. docfx keeps the method's own
-    // text, which is right. It does not name the method, so allow each parameter once. The C# compiler rejects a real
-    // duplicate, but the F# compiler does not.
-    private static readonly string[] s_inheritedParameters =
-    [
-        .. new[] { "function", "initialPoint", "options", "residualCount" }
-            .Select(static name => $"warning: Duplicate parameter '{name}' found in comments, the latter one is ignored."),
-    ];
+    // docfx says this when a method documents a parameter and also inherits its text. It keeps the first text, and
+    // FindInheritedFirst checks that the method's own text is first. The C# compiler rejects a real duplicate, and
+    // FindRepeatedParameters finds those that the F# compiler accepts.
+    [GeneratedRegex(@"^warning: Duplicate (type )?parameter '\w+' found in comments, the latter one is ignored\.$")]
+    private static partial Regex InheritedParameter { get; }
+
+    // docfx does not know the pages that Quarto writes. MethodPages.FindBrokenLinks checks that they exist.
+    [GeneratedRegex(@"warning InvalidFileLink: Invalid file link:\(~/\.\./methods/[^)]+\)\.$")]
+    private static partial Regex MethodLink { get; }
 
     /// <summary>
     /// Corrects the documentation IDs of F# functions that take units of measure. F# counts a unit as a type parameter
@@ -56,6 +61,9 @@ internal static partial class ApiReference
 
         document.Save(documentation);
     }
+
+    /// <summary>Removes the source link of each member that a source generator wrote. Its file is not in the repository.</summary>
+    public static string RemoveGeneratedSources(string page) => GeneratedSource.Replace(page, "");
 
     /// <summary>
     /// Lists the documented members of an F# library that have no entry in the output of docfx, or have lost their summary.
@@ -98,13 +106,31 @@ internal static partial class ApiReference
     /// <summary>Lists the warnings and errors in the output of docfx.</summary>
     public static IReadOnlyList<string> FindProblems(string output)
     {
-        var problems = output.Split('\n', StringSplitOptions.TrimEntries).Where(static line => Problem.IsMatch(line)).ToList();
-        foreach (var warning in s_inheritedParameters)
-        {
-            problems.Remove(warning);
-        }
+        return [.. output.Split('\n', StringSplitOptions.TrimEntries)
+            .Where(static line => Problem.IsMatch(line) && !InheritedParameter.IsMatch(line) && !MethodLink.IsMatch(line))];
+    }
 
-        return problems;
+    /// <summary>Lists the members of an F# library that describe a parameter more than once. docfx drops the later text.</summary>
+    public static IReadOnlyList<string> FindRepeatedParameters(string documentation)
+    {
+        return [.. XDocument.Load(documentation).Descendants("member")
+            .SelectMany(static member => member.Elements()
+                .Where(static element => element.Name.LocalName is "param" or "typeparam")
+                .GroupBy(static element => (element.Name, Parameter: element.Attribute("name")?.Value))
+                .Where(static group => group.Count() > 1)
+                .Select(group => $"{member.Attribute("name")!.Value} describes '{group.Key.Parameter}' more than once."))];
+    }
+
+    /// <summary>
+    /// Lists the members that inherit text before they give their own. docfx keeps the first text and drops the later one.
+    /// </summary>
+    public static IReadOnlyList<string> FindInheritedFirst(string documentation)
+    {
+        return [.. XDocument.Load(documentation).Descendants("member")
+            .Where(static member => member.Elements("inheritdoc").FirstOrDefault() is { } inherited
+                && inherited.ElementsAfterSelf().Any(static element => element.Name.LocalName
+                    is "summary" or "remarks" or "returns" or "value" or "example" or "param" or "typeparam"))
+            .Select(static member => $"{member.Attribute("name")!.Value} has text of its own after <inheritdoc>.")];
     }
 
     /// <summary>Reads the items that a page of docfx output describes, and not those that it only refers to.</summary>

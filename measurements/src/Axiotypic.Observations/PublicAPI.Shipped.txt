@@ -45,7 +45,7 @@ Axiotypic.Observations.ObservationContext.SourceKey.get -> string?
 Axiotypic.Observations.ObservationContext.TargetKey.get -> string?
 Axiotypic.Observations.ObservationDataset
 Axiotypic.Observations.ObservationDataset.Batches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Observations.IObservationBatch!>!
-Axiotypic.Observations.ObservationDataset.Catalogue.get -> Axiotypic.Measurements.VariableCatalogue!
+Axiotypic.Observations.ObservationDataset.Catalog.get -> Axiotypic.Measurements.VariableCatalog!
 Axiotypic.Observations.ObservationDatasetLimits
 Axiotypic.Observations.ObservationDatasetLimits.MaxBatches.get -> int
 Axiotypic.Observations.ObservationDatasetLimits.MaxBytes.get -> int
@@ -79,8 +79,8 @@ static Axiotypic.Observations.ObservationBatch.Create<T>(Axiotypic.Measurements.
 static Axiotypic.Observations.ObservationBatch.Create<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, System.Collections.Generic.IEnumerable<Axiotypic.Observations.Observation<T>!>! rows) -> Axiotypic.Observations.ObservationBatch<T>!
 static Axiotypic.Observations.ObservationContext.operator !=(Axiotypic.Observations.ObservationContext? left, Axiotypic.Observations.ObservationContext? right) -> bool
 static Axiotypic.Observations.ObservationContext.operator ==(Axiotypic.Observations.ObservationContext? left, Axiotypic.Observations.ObservationContext? right) -> bool
-static Axiotypic.Observations.ObservationDataset.Create(Axiotypic.Measurements.VariableCatalogue! catalogue, params Axiotypic.Observations.IObservationBatch![]! batches) -> Axiotypic.Observations.ObservationDataset!
-static Axiotypic.Observations.ObservationJson.ReadBatch<T>(System.IO.Stream! source, Axiotypic.Measurements.VariableCatalogue! catalogue, Axiotypic.Observations.ObservationJsonLimits! limits) -> Axiotypic.Observations.ObservationBatch<T>!
+static Axiotypic.Observations.ObservationDataset.Create(Axiotypic.Measurements.VariableCatalog! catalog, params Axiotypic.Observations.IObservationBatch![]! batches) -> Axiotypic.Observations.ObservationDataset!
+static Axiotypic.Observations.ObservationJson.ReadBatch<T>(System.IO.Stream! source, Axiotypic.Measurements.VariableCatalog! catalog, Axiotypic.Observations.ObservationJsonLimits! limits) -> Axiotypic.Observations.ObservationBatch<T>!
 static Axiotypic.Observations.ObservationJson.ReadDataset(System.IO.Stream! source, Axiotypic.Observations.ObservationDatasetLimits! limits) -> Axiotypic.Observations.ObservationDataset!
 static Axiotypic.Observations.ObservationJson.WriteBatch<T>(System.IO.Stream! destination, Axiotypic.Observations.ObservationBatch<T>! batch) -> void
 static Axiotypic.Observations.ObservationJson.WriteDataset(System.IO.Stream! destination, Axiotypic.Observations.ObservationDataset! dataset) -> void

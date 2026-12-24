@@ -1,0 +1,112 @@
+---
+title: L-BFGS
+description: Minimize a smooth function of many variables without storing a matrix.
+apis:
+  - Axiotypic.Numerics.Optimization.Lbfgs
+  - Axiotypic.Numerics.Optimization.LbfgsOptions
+  - Axiotypic.Numerics.Optimization.LbfgsResult
+  - Axiotypic.Numerics.Optimization.ObjectiveGradient
+---
+
+## Definition
+
+Let $f : \mathbb{R}^n \to \mathbb{R}$ be a smooth function with gradient $g(x) = \nabla f(x)$. The method looks for a
+point $x$ where $f$ has a local minimum. There are no constraints on $x$.
+
+The caller supplies $f$ and $g$ together. Both must be deterministic, which means that the same point always gives the
+same values.
+
+## Algorithm
+
+The method is the limited-memory version of the Broyden–Fletcher–Goldfarb–Shanno (BFGS) method. It follows
+@liu1989 [Algorithm 2.1]. From the point $x_k$ with gradient $g_k$, each iteration takes the step
+
+$$ x_{k+1} = x_k + \alpha_k d_k, \qquad d_k = -H_k g_k . $$ {#eq-lbfgs-step}
+
+The matrix $H_k$ approximates the inverse of the matrix of second derivatives. The number $\alpha_k > 0$ is the step
+length.
+
+### Direction
+
+Write $s_k = x_{k+1} - x_k$ for the change in the point and $y_k = g_{k+1} - g_k$ for the change in the gradient. The
+BFGS update of @liu1989 [equation 2.1] is
+
+$$ H_{k+1} = V_k^\top H_k V_k + \rho_k s_k s_k^\top , $$ {#eq-lbfgs-update}
+
+where $\rho_k = 1 / (y_k^\top s_k)$ and $V_k = I - \rho_k y_k s_k^\top$.
+
+The limited-memory version never stores $H_k$. It keeps the last $m$ pairs $(s_i, y_i)$ and applies @eq-lbfgs-update
+to them in order, starting from a multiple of the identity matrix. The multiple is chosen again at each iteration
+[@liu1989, equation 4.1, scaling M3]:
+
+$$ H_k^{(0)} = \gamma_k I, \qquad \gamma_k = \frac{y_{k-1}^\top s_{k-1}}{y_{k-1}^\top y_{k-1}} . $$ {#eq-lbfgs-scale}
+
+The code calculates $H_k g_k$ with two loops over the pairs, and forms no matrix. @liu1989 [section 2] credit this
+formula to Strang and refer to @nocedal1980. One direction takes time and storage in proportion to $mn$.
+
+### Step length
+
+The search tries $\alpha_k = 1$ first, except along a steepest descent direction. It accepts a step that meets the
+strong Wolfe conditions:
+
+$$ f(x_k + \alpha d_k) \le f(x_k) + c_1 \alpha\, g_k^\top d_k , $$ {#eq-lbfgs-decrease}
+
+$$ \lvert g(x_k + \alpha d_k)^\top d_k \rvert \le -c_2\, g_k^\top d_k . $$ {#eq-lbfgs-slope}
+
+The first condition asks for a sufficient decrease in $f$ and the second for a flatter slope. These are conditions 2.4
+and 3.1 of @liu1989, with the values from section 3 of the paper, $c_1 = 10^{-4}$ and $c_2 = 0.9$.
+
+If a trial fails, the search first finds an interval that contains an acceptable step and then narrows it. The source
+code names Algorithms 3.5 and 3.6 of @nocedal2006 as the basis for this part. A search fails after
+`MaxLineSearchEvaluations` trials, which is 40 by default.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The two algorithm numbers in @nocedal2006 come from a comment in the source code. Nobody has yet checked them against
+the book for this page.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The first direction, and any restart, is $-g$ divided by its largest absolute component. The first trial step is at least 1, and larger if the matching coordinate of $x$ is larger. The paper starts from the identity matrix. | A step of a fixed size can be lost to rounding when a coordinate is large. |
+| Until the search has an interval, each trial doubles the step. After that, trials come from a quadratic fit, limited to between a tenth and nine tenths of the interval, or from bisection when the interval shrinks slowly. If the value at one end is not finite, the code bisects. If no step has yet given a sufficient decrease, it divides the interval by ten instead. The paper uses a routine based on cubic interpolation. | A steep value at one end would otherwise make the interval shrink slowly. A value that is not finite gives no curvature, and the domain can be far smaller than the step. |
+| A step can pass without a sufficient decrease. The predicted and actual changes must both be within $2^{-46}\lvert f(x_k)\rvert$, and the largest gradient component must at least halve. The slope condition still applies. | Close to a minimum, the decrease can be smaller than the rounding error in $f$. |
+| If a search fails, the code drops every pair and tries steepest descent once from the same point. | Not recorded in the source code. |
+| The code also drops every pair if $\gamma_k$ is not positive and finite, or if the new direction does not point downhill. It then uses steepest descent. | The curvature must be positive, and rounding or scaling can destroy it. |
+| A trial with a value or gradient that is not finite counts as too long a step. | The function can then return infinity or NaN outside its domain. |
+| The search stops when the largest absolute component of $g$ is at most `GradientTolerance`. The paper compares the Euclidean length of $g$ with $10^{-5} \max(1, \lVert x \rVert)$ [@liu1989, equation 2.8]. | Not recorded in the source code. |
+
+: Differences from Liu and Nocedal {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Local minimum only.** A small gradient cannot tell a minimum from a saddle point. If $f$ is not convex, compare
+  several starting points.
+- **Convergence.** @liu1989 [Theorem 6.1] prove convergence to the unique minimum when $f$ is twice continuously
+  differentiable and its second derivatives are bounded above and away from zero on a convex region that contains the
+  search. The proof covers their algorithm and not the departures above.
+- **Rounding error in $f$.** If $f$ has more rounding error than the departures allow for, the search can end near the
+  minimum with the status `LineSearchFailed` or `Stagnation`.
+- **Scale.** The tolerance applies to every variable, so give the variables similar scales.
+
+Always check `Converged` or `Status` before using the result.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1 and NumPy 2.5.5.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Seven Rosenbrock problems with 2 to 128 variables | SciPy's `L-BFGS-B` with no bounds | $5 \times 10^{-6}$ in each coordinate and $10^{-10}$ in $f$ |
+| Four linear least-squares problems, two of them with more than one solution | NumPy's `lstsq`, which gives the shortest solution | $10^{-7}$ in each coordinate |
+
+: Comparisons with other software {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Optimization/LbfgsReferenceTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/lbfgs.py).
+
+## References {.unnumbered}

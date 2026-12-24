@@ -5,8 +5,6 @@ Fit Gaussian identity-link, binomial logit-link and Poisson log-link models usin
 [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
 and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-Releases after 0.20.0 include this package.
-
 A fit cannot be saved yet. To use one in a later run, keep the training data and fit the model again. Then encode new
 rows with `fit.Schema.Transform(frame)`. You can
 [save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
