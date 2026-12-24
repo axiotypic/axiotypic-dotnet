@@ -15,11 +15,9 @@ namespace Axiotypic.Collections.Generic;
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// <see cref="ICollection{T}"/> and <see cref="ISet{T}"/> are implemented explicitly to support deserialization.
-/// From .NET 11, System.Text.Json deserializes any <see cref="IReadOnlySet{T}"/> that is not also an
-/// <see cref="ISet{T}"/> with a converter that can create only the interface, so without <see cref="ISet{T}"/>
-/// this type would fail to deserialize there. The explicit <see cref="ISet{T}.Add"/>,
-/// <see cref="ICollection{T}.Add"/> and <see cref="ICollection{T}.Clear"/> members can mutate the set;
-/// the other mutators throw <see cref="NotSupportedException"/>.
+/// Their <c>Add</c> and <c>Clear</c> can change the set, and their other members that would change it throw
+/// <see cref="NotSupportedException"/>. System.Text.Json cannot deserialize this type with
+/// <see cref="ICollection{T}"/> alone, because it is also an <see cref="IReadOnlySet{T}"/>.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueSet), nameof(ReadOnlyValueSet.Create))]
 public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<T>>, ICollection<T>, ISet<T>
@@ -82,22 +80,22 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <inheritdoc/>
     public int Count => _set.Count;
 
-#pragma warning disable CA1033 // Interface methods should be callable by child types
+#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool ICollection<T>.IsReadOnly => _isReadOnly; // JsonSerialization
+    bool ICollection<T>.IsReadOnly => _isReadOnly;
 
     void ICollection<T>.Add(T item)
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        _ = _set.Add(item); // JsonSerialization
+        _ = _set.Add(item);
     }
 
     void ICollection<T>.Clear()
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        _set.Clear(); // JsonSerialization
+        _set.Clear();
     }
 
     bool ICollection<T>.Remove(T item)
@@ -109,7 +107,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        return _set.Add(item); // JsonSerialization
+        return _set.Add(item);
     }
 
     void ISet<T>.ExceptWith(IEnumerable<T> other)
@@ -132,7 +130,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         throw ReadOnlyGuard.Error();
     }
 
-#pragma warning restore CA1033 // Interface methods should be callable by child types
+#pragma warning restore CA1033
 
     /// <inheritdoc/>
     public bool Contains(T item)
@@ -241,7 +239,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         return collection.Count == 0 ? Empty : new(collection);
     }
 
-#pragma warning disable CA2225 // Operator overloads have named alternates
+#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyValueSet{T}"/> containing the distinct elements of the specified array.
@@ -292,5 +290,5 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         return Copy(collection);
     }
 
-#pragma warning restore CA2225 // Operator overloads have named alternates
+#pragma warning restore CA2225
 }

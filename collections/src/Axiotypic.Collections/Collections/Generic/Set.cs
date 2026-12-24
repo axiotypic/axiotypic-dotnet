@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Collections.Generic;
@@ -9,8 +10,8 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// Provides factory methods for creating <see cref="Set{T}"/> instances.
 /// </summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming",
-    "CA1716:Identifiers should not match keywords", Justification = "Preferred name.")]
+[SuppressMessage("Naming", "CA1716:Identifiers should not match keywords",
+    Justification = "Only Visual Basic reserves this word, and its code can write [Set].")]
 public static class Set
 {
     /// <summary>
@@ -47,8 +48,8 @@ public static class Set
 /// <remarks>Equality is by reference. Use <see cref="ValueSet{T}"/> for a set that compares its contents.</remarks>
 /// <typeparam name="T">The type of element stored in the set.</typeparam>
 [CollectionBuilder(typeof(Set), nameof(Set.Create))]
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming",
-    "CA1716:Identifiers should not match keywords", Justification = "Preferred name.")]
+[SuppressMessage("Naming", "CA1716:Identifiers should not match keywords",
+    Justification = "Only Visual Basic reserves this word, and its code can write [Set].")]
 public class Set<T> : ISet<T>
 {
     private readonly ISet<T> _inner;

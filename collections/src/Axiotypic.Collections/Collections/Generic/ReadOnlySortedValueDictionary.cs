@@ -21,7 +21,8 @@ namespace Axiotypic.Collections.Generic;
 /// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
 /// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 /// </remarks>
-[SuppressMessage("Design", "CA1033:Interface methods should be callable by child types", Justification = "Required")]
+[SuppressMessage("Design", "CA1033:Interface methods should be callable by child types",
+    Justification = "A derived class can cast itself to the interface, as other callers do.")]
 public class ReadOnlySortedValueDictionary<TKey, TValue>
     : IReadOnlyDictionary<TKey, TValue>,
       IDictionary<TKey, TValue>,
@@ -59,6 +60,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// For any other source, including a <see cref="SortedDictionary{TKey, TValue}"/>, keys sort by the default comparer.
     /// Pass the source's comparer to keep its order.
     /// </remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ReadOnlySortedValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -89,6 +91,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// For any other source, including a <see cref="SortedDictionary{TKey, TValue}"/>, keys sort by the default comparer.
     /// Pass the source's comparer to keep its order.
     /// </remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ReadOnlySortedValueDictionary(IDictionary<TKey, TValue> source, IComparer<TKey>? comparer = null)
         : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable(), comparer)
     {
@@ -236,7 +239,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         return new(value);
     }
 
-#pragma warning disable CA2225 // Operator overloads have named alternates
+#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
 
     /// <summary>
     /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified array.
@@ -271,5 +274,5 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         return Copy(value);
     }
 
-#pragma warning restore CA2225 // Operator overloads have named alternates
+#pragma warning restore CA2225
 }

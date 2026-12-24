@@ -48,6 +48,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="collection"/>.
     /// </summary>
     /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -58,6 +59,7 @@ public sealed class ValueDictionary<TKey, TValue>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="source"/>.
     /// </summary>
     /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ValueDictionary(IDictionary<TKey, TValue> source)
         : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable())
     {

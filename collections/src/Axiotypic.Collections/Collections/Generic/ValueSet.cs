@@ -121,9 +121,9 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     /// <inheritdoc/>
     public int Count => _set.Count;
 
-#pragma warning disable CA1033 // Interface methods should be callable by child types
+#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
     bool ICollection<T>.IsReadOnly => _isReadOnly;
-#pragma warning restore CA1033 // Interface methods should be callable by child types
+#pragma warning restore CA1033
 
     /// <inheritdoc/>
     public bool Add(T item)
