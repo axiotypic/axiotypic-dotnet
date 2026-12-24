@@ -15,10 +15,12 @@ namespace Axiotypic.Collections.Generic;
 /// For example, string keys "a" and "A" are distinct even in case-insensitive dictionaries.
 /// Comparisons take expected linear time, but the time grows with the square of the count if most keys share a hash
 /// code. Dictionaries that are sorted, have custom comparers or are of an unknown type can also need temporary storage
-/// for the entries that follow the first difference in their order. Two sorted dictionaries need neither storage nor
-/// hash codes if both use the default order of a primitive type, an enum, <see cref="decimal"/>,
-/// <see cref="Int128"/>, <see cref="UInt128"/>, <see cref="Guid"/> or a date or time type, or if both use
-/// <see cref="StringComparer.Ordinal"/> or both use <see cref="StringComparer.OrdinalIgnoreCase"/>.
+/// for the entries that follow the first difference in their order.
+/// Two sorted dictionaries do not need that storage if each is a <see cref="SortedDictionary{TKey, TValue}"/>, a
+/// <see cref="SortedList{TKey, TValue}"/> or a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>, but not a type
+/// derived from one, and both use the same one of these orders: the default order of a primitive type, an enum,
+/// <see cref="decimal"/>, <see cref="Int128"/>, <see cref="UInt128"/>, <see cref="Guid"/> or a date or time type,
+/// <see cref="StringComparer.Ordinal"/>, or <see cref="StringComparer.OrdinalIgnoreCase"/>.
 /// Comparing or hashing dictionaries that are nested too deeply for the stack throws
 /// <see cref="InsufficientExecutionStackException"/>.
 /// </remarks>
