@@ -12,6 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Keys and values use default equality; iteration order does not affect equality or hashing.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// </remarks>
 public sealed class ValueDictionary<TKey, TValue>
     : IDictionary<TKey, TValue>,

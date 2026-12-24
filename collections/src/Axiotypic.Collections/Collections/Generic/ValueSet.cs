@@ -24,12 +24,19 @@ public static class ValueSet
 
     internal static bool ContentEquals<T>(HashSet<T> left, HashSet<T> right)
     {
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
         // Comparing the backing sets lets HashSet use the same-comparer path without a temporary bitmap.
-        return ReferenceEquals(left, right) || (left.Comparer.Equals(right.Comparer) && left.SetEquals(right));
+        NestingGuard.EnsureStack<T>();
+        return left.Comparer.Equals(right.Comparer) && left.SetEquals(right);
     }
 
     internal static int ContentHashCode<T>(HashSet<T> items)
     {
+        NestingGuard.EnsureStack<T>();
         var hash = 0;
         var comparer = items.Comparer;
         foreach (var item in items)
@@ -49,6 +56,8 @@ public static class ValueSet
 /// <remarks>
 /// Equality requires equal element comparers as well as equal contents.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// </remarks>
 [CollectionBuilder(typeof(ValueSet), nameof(ValueSet.Create))]
 public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>

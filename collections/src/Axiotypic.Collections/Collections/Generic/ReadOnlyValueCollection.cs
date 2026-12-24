@@ -63,8 +63,15 @@ public static class ReadOnlyValueCollection
     }
 #pragma warning restore CA1002 // Do not expose generic lists
 
+    internal static bool ContentEquals<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right)
+    {
+        NestingGuard.EnsureStack<T>();
+        return left.SequenceEqual(right);
+    }
+
     internal static int ContentHashCode<T>(ReadOnlySpan<T> items)
     {
+        NestingGuard.EnsureStack<T>();
         var hash = new HashCode();
 
         foreach (var item in items)

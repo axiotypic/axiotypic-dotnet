@@ -19,6 +19,8 @@ namespace Axiotypic.Collections.Generic;
 /// hash codes if both use the default order of a primitive type, an enum, <see cref="decimal"/>,
 /// <see cref="Int128"/>, <see cref="UInt128"/>, <see cref="Guid"/> or a date or time type, or if both use
 /// <see cref="StringComparer.Ordinal"/> or both use <see cref="StringComparer.OrdinalIgnoreCase"/>.
+/// Comparing or hashing dictionaries that are nested too deeply for the stack throws
+/// <see cref="InsufficientExecutionStackException"/>.
 /// </remarks>
 /// <typeparam name="TKey">The dictionary key type.</typeparam>
 /// <typeparam name="TValue">The dictionary value type.</typeparam>
@@ -82,6 +84,8 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
         {
             return true;
         }
+
+        NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>();
 
         // Both sources must have unique keys under default equality before lookup can match their entries.
         var dictionaryX = BackingDictionary.Find(x);
@@ -256,6 +260,7 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
 
     private int GetHashCodeCore(IEnumerable<KeyValuePair<TKey, TValue>> dictionary, int count)
     {
+        NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>();
         var hashCode = 0;
 
         foreach (var kvp in dictionary)

@@ -12,6 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
 /// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
 /// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.

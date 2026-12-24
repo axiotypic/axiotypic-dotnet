@@ -11,6 +11,8 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <remarks>
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
 /// can change the collection unless a derived class created it as read-only. Its <c>Remove</c> always throws
 /// <see cref="NotSupportedException"/>.
@@ -177,6 +179,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
             return false;
         }
 
+        NestingGuard.EnsureStack<TValue>();
         var left = _dictionary.Values.GetEnumerator();
         var right = other._dictionary.Values.GetEnumerator();
         while (left.MoveNext() && right.MoveNext())
@@ -215,6 +218,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
+        NestingGuard.EnsureStack<TValue>();
         var hash = new HashCode();
 
         foreach (var i in _dictionary.Values)

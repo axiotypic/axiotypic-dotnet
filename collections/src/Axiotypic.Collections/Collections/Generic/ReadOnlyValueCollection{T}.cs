@@ -16,6 +16,8 @@ namespace Axiotypic.Collections.Generic;
 ///     <c>Clear</c> can change the collection, and its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 ///     <see cref="IList"/> supports data binding, and its members that would change the collection also throw.
 ///     <c>==</c> compares contents, as <c>Equals</c> does.
+///     These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested
+///     too deeply for the stack.
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlyValueCollection), nameof(ReadOnlyValueCollection.Create))]
 public class ReadOnlyValueCollection<T>
@@ -158,7 +160,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public virtual bool Equals(ReadOnlyValueCollection<T>? other)
     {
-        return ReferenceEquals(this, other) || (other is not null && AsSpan().SequenceEqual(other.AsSpan()));
+        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueCollection.ContentEquals(AsSpan(), other.AsSpan()));
     }
 
     /// <inheritdoc/>

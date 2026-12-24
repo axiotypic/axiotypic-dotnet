@@ -52,6 +52,9 @@ let same =
 Dictionaries compare keys and values by default equality, whatever comparer they use for lookup or sorting.
 Do not change a collection while it is a key in a dictionary, because its hash code changes with its contents.
 
+If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
+throw `InsufficientExecutionStackException`.
+
 ## Views and copies
 
 `Set<T>.AsReadOnly()` gives a live view. `ListCollection<T>.AsReadOnly()` and

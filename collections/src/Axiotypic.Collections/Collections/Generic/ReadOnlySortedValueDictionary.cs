@@ -12,6 +12,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the sort comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
 /// If the culture changes later, lookups can miss keys that are present. Pass <see cref="StringComparer.Ordinal"/>
 /// for an order and lookups that do not depend on the culture.

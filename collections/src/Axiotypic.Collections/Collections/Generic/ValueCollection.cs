@@ -7,7 +7,11 @@ namespace Axiotypic.Collections.Generic;
 /// A mutable <see cref="ListCollection{T}"/> that defines equality based on its sequence of elements.
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
-/// <remarks><c>==</c> compares contents, as <c>Equals</c> does.</remarks>
+/// <remarks>
+/// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
+/// </remarks>
 public sealed class ValueCollection<T>
     : ListCollection<T>,
       IEquatable<ValueCollection<T>>
@@ -38,7 +42,7 @@ public sealed class ValueCollection<T>
     /// <inheritdoc/>
     public bool Equals(ValueCollection<T>? other)
     {
-        return ReferenceEquals(this, other) || (other is not null && AsSpan().SequenceEqual(other.AsSpan()));
+        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueCollection.ContentEquals(AsSpan(), other.AsSpan()));
     }
 
     /// <inheritdoc/>

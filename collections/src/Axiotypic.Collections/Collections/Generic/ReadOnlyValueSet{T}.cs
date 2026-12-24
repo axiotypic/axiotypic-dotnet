@@ -13,6 +13,8 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality requires equal element comparers as well as equal contents.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// <see cref="ICollection{T}"/> and <see cref="ISet{T}"/> are implemented explicitly to support deserialization.
 /// From .NET 11, System.Text.Json deserializes any <see cref="IReadOnlySet{T}"/> that is not also an
 /// <see cref="ISet{T}"/> with a converter that can create only the interface, so without <see cref="ISet{T}"/>
