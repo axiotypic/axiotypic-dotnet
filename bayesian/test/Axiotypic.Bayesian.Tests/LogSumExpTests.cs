@@ -217,6 +217,11 @@ public sealed class LogSumExpTests
             var logs = LogOf(x);
             return LogSumExp(logs) + Sum(logs);
         }, [-800, 1]));
+        Assert.True(Rejects(x =>
+        {
+            var logs = LogOf(x);
+            return Sum(LogAddExp(logs, x)) + Gather(logs, [1]) + Gather(logs, [0]);
+        }, [-800, 1]));
         // Neither can plus infinity or NaN pass, here from an overflow and from the log of a negative number.
         Assert.True(Rejects(x => LogSumExp(Gather(Exp(x), [0, 1])), [800, 1]));
         Assert.True(Rejects(x => LogSumExp(Log(x)), [-1, 1]));
