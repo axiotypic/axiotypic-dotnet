@@ -70,6 +70,7 @@ words:
   - axiotypic
   - backpressure
   - Bakirov
+  - Bateman
   - baydin
   - bdiag
   - betabinom
@@ -80,6 +81,7 @@ words:
   - bfmi
   - bidi
   - binom
+  - Biometrika
   - biserial
   - bitgen
   - bitstream
@@ -106,6 +108,8 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Crombie
+  - Cronbach
   - crossref
   - csljson
   - cutoff
@@ -177,9 +181,11 @@ words:
   - gmean
   - golay
   - goldfarb
+  - Gosset
   - gpos
   - gsub
   - gtol
+  - haemacytometer
   - halekoh
   - harfbuzz
   - harfbuzzjs
@@ -203,6 +209,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - intraclass
   - irank
   - irfft
   - isneginf
@@ -220,6 +227,7 @@ words:
   - Kleene
   - Koehler
   - krmodcomp
+  - kron
   - kronrod
   - Kurowicka
   - lanczos
@@ -263,6 +271,7 @@ words:
   - mcse
   - meziantou
   - michelso
+  - Milnes
   - minibatch
   - minibatches
   - minqa
@@ -377,6 +386,7 @@ words:
   - roszman
   - roundings
   - roundoff
+  - rowvar
   - royston
   - Rscript
   - rstv
@@ -390,6 +400,7 @@ words:
   - scanline
   - Schittkowski
   - sdcb
+  - Sealy
   - semidefinite
   - sfnt
   - shadda
