@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Security.Cryptography;
 using System.Text;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -185,6 +186,14 @@ public sealed class SavedMixedFitTests
         Rejected<NotSupportedException>(GeneralizedLinearMixedModel.Fit(new RegressionSpec(design, Response.Gaussian([1d, 2, 3, 6, 7, 9]), Link.Identity)
             .WithVarying(groups, design)).GetFitOrThrow(), "UnsupportedComparer. ", null);
 
+        // The sum of squares of this predictor overflows, so the matrices for the tests are not finite.
+        double[] x = [.. Enumerable.Range(0, 40).Select(i => 1e163 * Math.Cos(1.3 * i))];
+        double[] y = [.. Enumerable.Range(0, 40).Select(i => Math.Sin(1.7 * (i / 5)) + (0.5 * Math.Sin(12.9898 * i)))];
+        var schools = GroupIndex.Create(Series.Create([.. Enumerable.Range(0, 40).Select(i => i / 5)], name: "school"), [0, 1, 2, 3, 4, 5, 6, 7]);
+        Rejected<NotSupportedException>(GeneralizedLinearMixedModel.Fit(new RegressionSpec(
+            new DesignMatrixBuilder().Intercept().Continuous("x", x).Build(), Response.Gaussian(y), Link.Identity)
+            .WithVarying(schools, new DesignMatrixBuilder(40).Intercept().Build())).GetFitOrThrow(), "InvalidValue. ", null);
+
         static void Rejected<TException>(MixedModelFit fit, string start, SavedFileLimits? limits, bool includeKenwardRoger = false)
             where TException : Exception
         {
@@ -303,6 +312,7 @@ public sealed class SavedMixedFitTests
         Gaussian("InvalidValue", "satterthwaite.scales", [2, 0], 2);
         Gaussian("InvalidValue", "satterthwaite.information", [1, 0.5, 0.25, 1], 2, 2);
         Gaussian("InvalidValue", "satterthwaite.information", [1, 2, 2, 1], 2, 2); // Not positive definite.
+        Gaussian("InvalidValue", "kenwardRoger.covariance", [-1], 1, 1);
         Gaussian("InvalidValue", "kenwardRoger.weights", [1, 0.5, 0.25, 1], 2, 2);
         Count("InvalidValue", "covariance", [1, 0.5, 0.5000000000000001, 1], 2, 2);
         Count("InvalidValue", "covariance", [1, 1.00001, 1.00001, 1], 2, 2); // A correlation above one.
@@ -321,6 +331,55 @@ public sealed class SavedMixedFitTests
         {
             arrays[name] = (values, shape);
             return arrays;
+        }
+    }
+
+    [Fact]
+    public void AnImpossibleAdjustedCovarianceGivesAnErrorAndNeverNaN()
+    {
+        var fit = MixedFitExamples.All["dense"]();
+        var bytes = Save(fit, includeKenwardRoger: true);
+        var adjusted = fit.KenwardRoger.Covariance;
+        var (first, second) = (Math.Sqrt(adjusted[0, 0]), Math.Sqrt(adjusted[1, 1]));
+        AssertWord("InvalidValue", WithPair(5 * first * second));
+
+        // The reader allows this much for rounding, and the variance of this difference is then below zero.
+        var loaded = Load(WithPair(first * second * (1 + 5e-10)));
+        var difference = Contrast.Linear(loaded.Schema, [1 / first, -1 / second]).EqualTo();
+        Assert.Contains("not estimable", Assert.Throws<InvalidOperationException>(() => loaded.KenwardRoger.TTest(difference)).Message,
+            StringComparison.Ordinal);
+
+        byte[] WithPair(double value)
+        {
+            var changed = bytes.ToArray();
+            var old = BitConverter.GetBytes(fit.KenwardRoger.Covariance[0, 1]);
+            for (var copies = 0; copies < 2; copies++)
+            {
+                var position = changed.AsSpan().IndexOf(old);
+                Assert.True(position > 0);
+                BitConverter.GetBytes(value).CopyTo(changed, position);
+            }
+
+            SHA256.HashData(changed.AsSpan(..^32)).CopyTo(changed, changed.Length - 32);
+            return changed;
+        }
+    }
+
+    [Fact]
+    public void AModeOfAGroupWithOneRowGivesItsCountBack()
+    {
+        // The documentation warns of this. The slope of the log likelihood is zero at the mode, so y = mean + mode / variance.
+        int[] counts = [3, 0, 7, 1, 12, 2, 5, 0, 4, 9, 1, 30];
+        int[] people = [.. Enumerable.Range(1, counts.Length)];
+        var design = new DesignMatrixBuilder(counts.Length).Intercept().Build();
+        var fit = Load(Save(GeneralizedLinearMixedModel.Fit(new RegressionSpec(design, Response.Poisson(counts), Link.Log)
+            .WithVarying(GroupIndex.Create(Series.Create(people, name: "person"), people), design)).GetFitOrThrow()));
+        Assert.Equal(SavedTrainingData.None, fit.TrainingData);
+        var effects = fit.Varying[0];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            var mode = effects.Modes[i, 0];
+            Assert.Equal(counts[i], Math.Exp(fit.Coefficients.AsReadOnlySpan()[0] + mode) + (mode / effects.Covariance[0, 0]), 1e-3);
         }
     }
 

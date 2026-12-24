@@ -424,4 +424,15 @@ internal readonly struct FitWriter(Utf8JsonWriter json, List<SavedArray> arrays)
         SavedJson.WriteReference(Json, field, name);
         arrays.Add(SavedArray.Create(name, values, shape));
     }
+
+    /// <summary>Writes a reference to an array that the reader accepts only if every value is finite.</summary>
+    public void WriteFiniteArray(string field, string name, ReadOnlyMemory<double> values, params ReadOnlySpan<int> shape)
+    {
+        if (!VectorKernels.AllFinite(values.Span))
+        {
+            throw SavedFileError.Save(SavedFileError.InvalidValue, $"The array '{name}' must be finite.");
+        }
+
+        WriteArray(field, name, values, shape);
+    }
 }

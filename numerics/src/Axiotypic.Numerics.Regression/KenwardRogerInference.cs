@@ -55,7 +55,7 @@ public sealed partial class KenwardRogerInference
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
         var estimate = contrast.Evaluate(_fit.Coefficients)[0];
-        var error = Math.Sqrt(Transform(contrast, Covariance)[0]);
+        var error = StandardErrors(Transform(contrast, Covariance), 1)[0];
         var (df, _) = Reference(contrast);
         var t = (estimate - hypothesis.Target[0] / scales[0]) / error;
         return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));

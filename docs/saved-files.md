@@ -471,13 +471,17 @@ over all rows, and none has a value for each row or each group. They add 8 ((s +
 Satterthwaite's method, and as many again, less 8 (s + 1), for the adjustment. For a random intercept and slope with
 two coefficients that is 288 and 256 bytes. They depend on the predictors and on the sizes of the groups, and can tell
 more about both than the covariance does. With very few rows or groups, they can narrow down single values. The modes
-describe single groups in every mixed fit.
+describe single groups in every mixed fit. If a group has only one row, its mode describes that row. In a count model
+with one group for each row, the modes, the predictors and any offsets give the responses back, although the file says
+`none`. Do not share such a file if no single response may be known.
 
 **Checks.** Every number must be finite, and each covariance symmetric with no negative variance. A pair can exceed
 the product of its two standard errors only by a relative 1e-9. The reader does not check this for a variance below
-1e-290, or below 1e-290 times the dispersion for the coefficients, because such a number has lost digits. A diagonal
-block must have no covariance between its columns. `root` needs a positive diagonal and `information` must be positive
-definite. The reader does not check that the matrices agree with the estimates.
+1e-290, because such a number has lost digits. For the two covariances of the coefficients, this limit is multiplied by
+the dispersion if that is above 1. A diagonal block must have no covariance between its columns. `root` needs a positive
+diagonal and `information` must be positive definite. The reader does not check that the matrices agree with the
+estimates. `Save` fails with `InvalidValue` if a number in an array is not finite. This happens if the squares of a
+predictor overflow.
 
 **Loading.** `GeneralizedLinearMixedModel.Load` fails with `UnsupportedContent` for a fixed-effect fit, and
 `GeneralizedLinearModel.Load` does so for a mixed one.

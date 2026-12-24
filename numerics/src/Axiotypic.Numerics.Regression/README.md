@@ -701,9 +701,10 @@ the same error.
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
   In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
   file had 8.8 KB with the adjustment and 8.1 KB without it.
-- **Privacy.** The file has no training rows and no value for each row. Each mode describes one group, and a group key
-  can name a person. For a Gaussian fit, `fit.TrainingData` is `Derived`, because the matrices for the tests are sums
-  over the rows. See [the fields of a mixed
+- **Privacy.** The file has no training rows. Each mode describes one group, and a group key can name a person. If a
+  group has only one row, its mode describes that row. In a count model with one group for each row, the modes and the
+  predictors can give the responses back. For a Gaussian fit, `fit.TrainingData` is `Derived`, because the matrices for
+  the tests are sums over the rows. See [the fields of a mixed
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
 - **Errors and limits** are those of [other fits](#save-and-load-a-fit).
 

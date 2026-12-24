@@ -55,8 +55,8 @@ internal static class MixedFitFormat
             json.WriteString("factorization", s_factorizations.Single(item => item.Factorization == fit.Factorization).Name);
             SavedJson.WriteFiniteNumber(json, "dispersion", fit.Dispersion);
             SavedJson.WriteFiniteNumber(json, "logLikelihood", fit.LogLikelihood);
-            writer.WriteArray<double>("coefficients", "coefficients", fit.Coefficients.AsReadOnlySpan().ToArray(), p);
-            writer.WriteArray("covariance", "covariance", fit.CovarianceMemory, p, p);
+            writer.WriteFiniteArray("coefficients", "coefficients", fit.Coefficients.AsReadOnlySpan().ToArray(), p);
+            writer.WriteFiniteArray("covariance", "covariance", fit.CovarianceMemory, p, p);
             json.WriteStartArray("varying");
             for (var i = 0; i < fit.Varying.Count; i++)
             {
@@ -65,8 +65,8 @@ internal static class MixedFitFormat
                 var name = FormattableString.Invariant($"varying.{i}");
                 json.WriteStartObject();
                 json.WriteBoolean("singular", effects.IsSingular);
-                writer.WriteArray("covariance", name + ".covariance", effects.CovarianceMemory, q, q);
-                writer.WriteArray("modes", name + ".modes", effects.ModeMemory, effects.Groups.Count, q);
+                writer.WriteFiniteArray("covariance", name + ".covariance", effects.CovarianceMemory, q, q);
+                writer.WriteFiniteArray("modes", name + ".modes", effects.ModeMemory, effects.Groups.Count, q);
                 json.WriteEndObject();
             }
 
@@ -76,10 +76,10 @@ internal static class MixedFitFormat
                 WriteOutcome(json, "satterthwaite", satterthwaite, summary =>
                 {
                     var s = summary.Scales.Length - 1;
-                    writer.WriteArray("root", "satterthwaite.root", summary.Root, p, p);
-                    writer.WriteArray("products", "satterthwaite.products", summary.Products, s, p, p);
-                    writer.WriteArray("scales", "satterthwaite.scales", summary.Scales, s + 1);
-                    writer.WriteArray("information", "satterthwaite.information", summary.Information, s + 1, s + 1);
+                    writer.WriteFiniteArray("root", "satterthwaite.root", summary.Root, p, p);
+                    writer.WriteFiniteArray("products", "satterthwaite.products", summary.Products, s, p, p);
+                    writer.WriteFiniteArray("scales", "satterthwaite.scales", summary.Scales, s + 1);
+                    writer.WriteFiniteArray("information", "satterthwaite.information", summary.Information, s + 1, s + 1);
                 });
             }
 
@@ -88,9 +88,9 @@ internal static class MixedFitFormat
                 WriteOutcome(json, "kenwardRoger", fit.KenwardRogerOutcome, summary =>
                 {
                     var s = summary.Components;
-                    writer.WriteArray("covariance", "kenwardRoger.covariance", summary.Adjusted, p, p);
-                    writer.WriteArray("derivatives", "kenwardRoger.derivatives", summary.Derivatives, s, p, p);
-                    writer.WriteArray("weights", "kenwardRoger.weights", summary.Weights, s + 1, s + 1);
+                    writer.WriteFiniteArray("covariance", "kenwardRoger.covariance", summary.Adjusted, p, p);
+                    writer.WriteFiniteArray("derivatives", "kenwardRoger.derivatives", summary.Derivatives, s, p, p);
+                    writer.WriteFiniteArray("weights", "kenwardRoger.weights", summary.Weights, s + 1, s + 1);
                 });
             }
 
@@ -172,7 +172,7 @@ internal static class MixedFitFormat
                 throw adjustment.Invalid("no adjustment, because the fit is not REML");
             }
 
-            kenwardRoger = ReadOutcome(adjustment, field => ReadKenwardRoger(file, field, covariance, p, components));
+            kenwardRoger = ReadOutcome(adjustment, field => ReadKenwardRoger(file, field, covariance, dispersion, p, components));
             if (singular != (kenwardRoger.Problem == SmallSampleProblem.Singular))
             {
                 throw adjustment.Invalid("the word 'singular' for a singular fit, and only for one");
@@ -314,15 +314,13 @@ internal static class MixedFitFormat
     }
 
     private static KenwardRogerSummary ReadKenwardRoger(SavedFile file, SavedField field, ReadOnlyMemory<double> covariance,
-        int p, int s)
+        double dispersion, int p, int s)
     {
         field.CheckObject("covariance", "derivatives", "weights");
         var weightsField = field.Required("weights");
         var weights = FitFormat.Finite(file, weightsField, s + 1, s + 1);
         FitFormat.CheckSymmetric(weightsField, weights.Span, s + 1);
-        var adjustedField = field.Required("covariance");
-        var adjusted = FitFormat.Finite(file, adjustedField, p, p);
-        FitFormat.CheckSymmetric(adjustedField, adjusted.Span, p);
+        var adjusted = ReadCovariance(file, field.Required("covariance"), p, dispersion);
         return new KenwardRogerSummary(p, s, adjusted, FitFormat.Finite(file, field.Required("derivatives"), s, p, p),
             covariance, weights);
     }
