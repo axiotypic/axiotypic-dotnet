@@ -52,6 +52,7 @@ public static class ReadOnlyDataFrameExtensions
     /// The dates are not <see cref="DateTimeOffset"/> values, or the values are not of type <typeparamref name="T"/>.
     /// </exception>
     /// <exception cref="NotSupportedException">The frequency or method is unknown.</exception>
+    /// <exception cref="OverflowException">A sum overflows.</exception>
     // RS0027 keeps a call from matching two overloads if a later release adds a parameter to one of them. The other
     // overload differs only in its required options, so no call matches both.
 #pragma warning disable RS0027 // API with optional parameter(s) should have the most parameters amongst its public overloads

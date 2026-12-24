@@ -1124,8 +1124,9 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
 The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, and an integer mean
-throws `OverflowException` if its sum does not fit, so widen narrow integers first.
+drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers of a period are added in
+order. A running total that does not fit throws `OverflowException`, even if the final one would fit, so widen narrow
+integers first.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
 April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
