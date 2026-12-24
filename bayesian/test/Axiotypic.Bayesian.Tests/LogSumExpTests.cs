@@ -1,0 +1,356 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using static Axiotypic.Bayesian.Functions;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>
+/// Compares sums of logarithms with high-precision values. <c>ReferenceValues/README.md</c> derives the tolerances,
+/// which come from the inputs and not from our results.
+/// </summary>
+public sealed class LogSumExpTests
+{
+    private const double Infinity = double.PositiveInfinity;
+
+    private static readonly JsonElement s_data = ReferenceFile.Load("log_sum_exp.json");
+
+    public static TheoryData<string> Vectors => ReferenceFile.Names(s_data.GetProperty("vectors"));
+    public static TheoryData<string> Pairs => ReferenceFile.Names(s_data.GetProperty("pairs"));
+    public static TheoryData<string> Spreads => ReferenceFile.Names(s_data.GetProperty("spreads"));
+
+    [Theory]
+    [MemberData(nameof(Vectors))]
+    public void ASumAndItsDerivativesMatch(string name)
+    {
+        var test = ReferenceFile.Find(s_data.GetProperty("vectors"), name);
+        var terms = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var (value, gradient) = Evaluate(LogSumExp, terms);
+        Check(test, value, gradient);
+        CheckTotal(gradient);
+        if (terms.Length == 1)
+        {
+            Assert.Equal(terms[0], value);
+            Assert.Equal(1, gradient[0]);
+        }
+
+        if (Array.TrueForAll(terms, x => x == terms[0]))
+        {
+            Assert.All(gradient, share => Assert.Equal(1.0 / terms.Length, share));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Spreads))]
+    public void ASumOfThousandsOfTermsMatches(string name)
+    {
+        var test = ReferenceFile.Find(s_data.GetProperty("spreads"), name);
+        var count = test.GetProperty("count").GetInt32();
+        var center = test.GetProperty("center").GetDouble();
+        var width = test.GetProperty("width").GetDouble();
+        var terms = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            terms[i] = center + (width * (i * 7919L % count / (double)count));
+        }
+
+        var (value, gradient) = Evaluate(LogSumExp, terms);
+        CheckTotal(gradient);
+        Check(test, value, [.. test.GetProperty("rows").EnumerateArray().Select(row => gradient[row.GetInt32()])]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Pairs))]
+    public void APairAndItsDerivativesMatch(string name)
+    {
+        var test = ReferenceFile.Find(s_data.GetProperty("pairs"), name);
+        var terms = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var (value, gradient) = Evaluate(x => LogAddExp(Gather(x, [0]), Gather(x, [1])), terms);
+        Check(test, value, gradient);
+        CheckTotal(gradient);
+    }
+
+    // The rows cross the end of a chunk of scratch space.
+    [Fact]
+    public void PairsInAVectorMatchPairsAlone()
+    {
+        var pairs = s_data.GetProperty("pairs").EnumerateArray().ToArray();
+        const int Rows = 600;
+        var left = new double[Rows];
+        var right = new double[Rows];
+        for (var i = 0; i < Rows; i++)
+        {
+            var inputs = ReferenceFile.Doubles(pairs[i % pairs.Length].GetProperty("inputs"));
+            (left[i], right[i]) = (inputs[0], inputs[1]);
+        }
+
+        var output = new double[Rows];
+        LogSumKernels.LogAddExp(left, right, output);
+        var upstream = new double[Rows];
+        Array.Fill(upstream, 1);
+        var (dx, dy) = (new double[Rows], new double[Rows]);
+        LogSumKernels.AccumulateLogAddExpDerivatives(upstream, left, right, dx, dy);
+        for (var i = 0; i < Rows; i++)
+        {
+            Check(pairs[i % pairs.Length], output[i], [dx[i], dy[i]]);
+        }
+    }
+
+    [Fact]
+    public void ASingleValuePairsWithEveryElement()
+    {
+        double[] position = [0.4, -1, 0.4, 3];
+        var (value, gradient) = Evaluate(x => Sum(LogAddExp(Gather(x, [0]), Gather(x, [1, 2, 3]))), position);
+        var (swapped, other) = Evaluate(x => Sum(LogAddExp(Gather(x, [1, 2, 3]), Gather(x, [0]))), position);
+        var shares = position[1..].Select(x => 1 / (1 + Math.Exp(x - 0.4))).ToArray();
+        Assert.Equal(position[1..].Sum(x => Math.Log(Math.Exp(0.4) + Math.Exp(x))), value, 14);
+        Assert.Equal(shares.Sum(), gradient[0], 14);
+        for (var i = 0; i < shares.Length; i++)
+        {
+            Assert.Equal(1 - shares[i], gradient[i + 1], 14);
+        }
+
+        Assert.Equal(value, swapped);
+        Assert.Equal(gradient, other);
+        Assert.Throws<ArgumentException>(() => LogAddExp(Expr.Constant([1, 2]), Expr.Constant([1, 2, 3])));
+    }
+
+    [Fact]
+    public void TheDerivativesOfWhatFollowsReachEveryTerm()
+    {
+        var (value, gradient) = Evaluate(x => 3 * LogSumExp(x), [2, 2]);
+        Assert.Equal(6 + (3 * Math.Log(2)), value, 14);
+        Assert.Equal([1.5, 1.5], gradient);
+        (value, gradient) = Evaluate(x => Sum(Expr.Constant([3, 5]) * LogAddExp(x, x)), [2, 1]);
+        Assert.Equal(11 + (8 * Math.Log(2)), value, 13);
+        Assert.Equal([3, 5], gradient);
+    }
+
+    [Fact]
+    public void AnExpressionCanBeBothOperands()
+    {
+        var (value, gradient) = Evaluate(x => Sum(LogAddExp(x, x)), [1e6, -3]);
+        Assert.Equal(1e6 - 3 + (2 * Math.Log(2)), value, 9);
+        Assert.Equal([1, 1], gradient);
+    }
+
+    [Theory]
+    [InlineData(new double[0], -Infinity)]
+    [InlineData(new[] { -Infinity }, -Infinity)]
+    [InlineData(new[] { -Infinity, -Infinity, -Infinity }, -Infinity)]
+    [InlineData(new[] { -Infinity, -3, -Infinity }, -3)]
+    [InlineData(new[] { 2, Infinity, -Infinity }, Infinity)]
+    [InlineData(new[] { Infinity, Infinity }, Infinity)]
+    [InlineData(new[] { 2, double.NaN, Infinity }, double.NaN)]
+    [InlineData(new[] { double.MaxValue, -double.MaxValue }, double.MaxValue)]
+    public void AnInfiniteTermFollowsArithmeticAndNaNGivesNaN(double[] terms, double expected)
+    {
+        ArgumentNullException.ThrowIfNull(terms);
+        Assert.Equal(expected, LogSumKernels.LogSumExp(terms));
+        if (terms.Length == 2)
+        {
+            var output = new double[1];
+            LogSumKernels.LogAddExp(terms.AsSpan(0, 1), terms.AsSpan(1), output);
+            Assert.Equal(expected, output[0]);
+        }
+    }
+
+    [Fact]
+    public void AnExpressionWithNoElementsCannotExist()
+    {
+        Assert.Throws<ArgumentException>(() => LogSumExp(Expr.Constant(ReadOnlySpan<double>.Empty)));
+        Assert.Throws<ArgumentNullException>(() => LogSumExp(null!));
+        Assert.Throws<ArgumentNullException>(() => LogAddExp(null!, 1));
+    }
+
+    // At −800 the exponential rounds to zero, so its logarithm is minus infinity.
+    [Fact]
+    public void AnImpossibleTermHasNoShare()
+    {
+        var (value, gradient) = Evaluate(x => LogSumExp(LogOf(Gather(x, [0, 1, 2]))), [-800, 0.5, -0.5]);
+        Assert.Equal(Math.Log(Math.Exp(0.5) + Math.Exp(-0.5)) - Math.Log(2), value, 14);
+        Assert.Equal(0, gradient[0]);
+        CheckTotal(gradient);
+
+        var (pair, slopes) = Evaluate(x => LogAddExp(LogOf(Gather(x, [0])), Gather(x, [1])), [-800, 0.5]);
+        Assert.Equal(0.5, pair);
+        Assert.Equal([0, 1], slopes);
+    }
+
+    [Fact]
+    public void AnImpossibleTermPassesThroughSumsAndLookups()
+    {
+        // The first two rows make up one total and the third row the other.
+        var (value, gradient) = Evaluate(x =>
+        {
+            var logs = LogOf(x);
+            var first = Sum(Gather(logs, [0, 1])) + Gather(x, [2]) - 1;
+            return LogAddExp(first, Gather(logs, [2]) - 4);
+        }, [-800, 1, 2]);
+        Assert.Equal(2 - Math.Log(2) - 4, value, 14);
+        Assert.Equal([0, 0, 1], gradient);
+    }
+
+    [Fact]
+    public void OnlyImpossibleTermsRejectThePositionUnlessAnotherSumTakesThem()
+    {
+        Assert.True(Rejects(x => LogSumExp(LogOf(x)), [-800, -900]));
+        Assert.True(Rejects(x => Sum(LogAddExp(LogOf(x), LogOf(x - 1))), [-800, 0]));
+
+        // The inner total is impossible, and the outer one leaves it out.
+        var (value, gradient) = Evaluate(x => LogAddExp(LogSumExp(LogOf(Gather(x, [0, 1]))), Gather(x, [2])), [-800, -900, 3]);
+        Assert.Equal(3, value);
+        Assert.Equal([0, 0, 1], gradient);
+    }
+
+    [Fact]
+    public void AnInfiniteValueWithAnotherUseRejectsThePosition()
+    {
+        // The product, the right side of a subtraction and the density itself cannot take a log of zero.
+        Assert.True(Rejects(x => LogSumExp(2 * LogOf(x)), [-800, 1]));
+        Assert.True(Rejects(x => LogSumExp(1 - LogOf(x)), [-800, 1]));
+        Assert.True(Rejects(x =>
+        {
+            var logs = LogOf(x);
+            return LogSumExp(logs) + Sum(logs);
+        }, [-800, 1]));
+        // Neither can plus infinity or NaN pass, here from an overflow and from the log of a negative number.
+        Assert.True(Rejects(x => LogSumExp(Gather(Exp(x), [0, 1])), [800, 1]));
+        Assert.True(Rejects(x => LogSumExp(Log(x)), [-1, 1]));
+        Assert.False(Rejects(x => LogSumExp(Log(x)), [0, 1]));
+        // This holds even where the rest of the calculation would hide them.
+        Assert.True(Rejects(x => LogSumExp(1 - (x + x)), [1e308, 1]));
+        Assert.True(Rejects(x => LogSumExp(Gather(Log(x), [1, 1])), [-1, 1]));
+    }
+
+    [Fact]
+    public void AnImpossibleCountHasNoShare()
+    {
+        // With a probability of zero, only the last count is possible. The other part has a probability of 1/2.
+        var counts = Response.Binomial([1, 2, 0], 2);
+        var model = new Model();
+        var x = model.Parameter("x");
+        // Subtracting this gives a probability of exactly 0 that depends on the parameter.
+        var zero = BinomialLikelihood.FromProbability(x - 0.25).LogTerms(counts);
+        var zeroOfLog = BinomialLikelihood.FromProbability(Exp(-1000 - x)).LogTerms(counts);
+        var half = BinomialLikelihood.FromProbability(2 * x).LogTerms(counts);
+        model.AddLogDensity(Sum(LogAddExp(LogAddExp(zero, zeroOfLog), half)));
+        var gradient = new double[1];
+        var value = model.Compile().Evaluate([0.25], gradient);
+        // The second operand is e^-1000 for the first count, and its double probability is 0.
+        Assert.Equal(Math.Log(0.5) + Math.Log(0.25) + Math.Log(2.25), value, 14);
+        // The counts have probabilities 4x(1 − 2x), 4x² and (1 − (x − 1/4))² + 1 + (1 − 2x)².
+        Assert.Equal(0 + (2 / 0.25) + ((-2 - 2) / 2.25), gradient[0], 12);
+    }
+
+    [Fact]
+    public void AModelWithoutLogSumsStillRejectsTheLogOfZero() =>
+        Assert.True(Rejects(x => Sum(LogOf(x)), [-800, 1]));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void ImpossibleRowsInBlocksMatchTheOtherOperand(int workers)
+    {
+        const int Rows = 20_000;
+        var shifts = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => i % 3 == 0 ? -1000.0 : -1)]);
+        var other = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => -(i % 5) / 4.0)]);
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(Sum(LogAddExp(LogOf(x + shifts), other)));
+        var target = model.Compile();
+        Assert.True(target.WorkspaceLength < Rows);
+        Assert.True(target.RepaysWorkers);
+        var gradient = new double[1];
+        var value = target.Evaluate([0.3], gradient, workers, out _);
+        double expected = 0, slope = 0;
+        for (var i = 0; i < Rows; i++)
+        {
+            var first = i % 3 == 0 ? 0 : 0.5 * Math.Exp(0.3 - 1);
+            var second = Math.Exp(-(i % 5) / 4.0);
+            expected += Math.Log(first + second);
+            slope += first / (first + second);
+        }
+
+        Assert.Equal(expected, value, 1e-9);
+        Assert.Equal(slope, gradient[0], 1e-9);
+
+        // A single row where both are impossible rejects the position.
+        var values = Enumerable.Repeat(-1000.0, Rows).ToArray();
+        values[0] = 0;
+        var impossible = new Model();
+        var y = impossible.Parameter("y");
+        impossible.AddLogDensity(Sum(LogAddExp(LogOf(y + shifts), LogOf(y - Expr.Constant(values)))));
+        Assert.Equal(double.NegativeInfinity, impossible.Compile().Evaluate([0], gradient, workers, out var rejection));
+        Assert.False(rejection.FiniteDensity);
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(5000)]
+    public void AnEvaluationAllocatesNothing(int rows)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Dimension("row", rows));
+        model.AddLogDensity(LogSumExp(x) + Sum(LogAddExp(x, 0.5)));
+        var target = model.Compile();
+        var position = Enumerable.Range(0, rows).Select(i => i * 0.01).ToArray();
+        var gradient = new double[rows];
+        var workspace = new double[target.WorkspaceLength];
+        target.Evaluate(position, gradient, workspace);
+        var before = AllocationCounter.Start();
+        target.Evaluate(position, gradient, workspace);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    // The logarithm of half of each exponential. The product keeps the graph from joining the two functions.
+    private static Expr LogOf(Expr x) => Log(0.5 * Exp(x));
+
+    private static CompiledModel Compile(Func<Expr, Expr> density, int count)
+    {
+        var model = new Model();
+        model.AddLogDensity(density(model.Parameter("x", new Dimension("element", count))));
+        return model.Compile();
+    }
+
+    private static (double Value, double[] Gradient) Evaluate(Func<Expr, Expr> density, double[] position)
+    {
+        var gradient = new double[position.Length];
+        var value = Compile(density, position.Length).Evaluate(position, gradient);
+        Assert.True(double.IsFinite(value));
+        return (value, gradient);
+    }
+
+    private static bool Rejects(Func<Expr, Expr> density, double[] position)
+    {
+        var gradient = new double[position.Length];
+        var value = Compile(density, position.Length).Evaluate(position, gradient);
+        Assert.Equal(value == double.NegativeInfinity, Array.TrueForAll(gradient, double.IsNaN));
+        return value == double.NegativeInfinity;
+    }
+
+    // Each share is rounded once or twice, and the rounding errors of a long sum add up.
+    private static void CheckTotal(double[] gradient) =>
+        Assert.True(Math.Abs(gradient.Sum() - 1) <= 4 * Math.ScaleB(1, -52) * (1 + Math.Sqrt(gradient.Length)),
+            $"The shares add up to {gradient.Sum():R}.");
+
+    private static void Check(JsonElement test, double value, ReadOnlySpan<double> gradient)
+    {
+        Near("value", test.GetProperty("value").GetDouble(), value, test.GetProperty("tolerance").GetDouble());
+        var expected = ReferenceFile.Doubles(test.GetProperty("gradient"));
+        var tolerance = ReferenceFile.Doubles(test.GetProperty("gradientTolerance"));
+        Assert.Equal(expected.Length, gradient.Length);
+        for (var i = 0; i < gradient.Length; i++)
+        {
+            Near($"derivative {i}", expected[i], gradient[i], tolerance[i]);
+        }
+    }
+
+    // The smallest numbers have fewer digits, so allow one step between them.
+    private static void Near(string what, double expected, double actual, double tolerance) =>
+        Assert.True(Math.Abs(actual - expected) <= Math.Max(tolerance, double.Epsilon),
+            $"The {what} is {actual:R}. Expected {expected:R} within {tolerance:R}.");
+}

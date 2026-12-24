@@ -1,0 +1,149 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Adds numbers that are stored as natural logarithms, and returns the logarithm of the total.</summary>
+/// <remarks>
+/// The largest term is taken out first, so each exponential is at most 1 and the total cannot overflow or round to zero.
+/// See Blanchard, Higham and Higham, Accurately computing the log-sum-exp and softmax functions (2021),
+/// https://doi.org/10.1093/imanum/draa038. Minus infinity stands for a zero and changes nothing. Infinite terms that are
+/// equal to the largest one count as ties. A NaN gives NaN.
+/// </remarks>
+internal static class LogSumKernels
+{
+    // Scratch for exponentials, small enough for the stack.
+    private const int Chunk = 256;
+
+    /// <summary>Returns ln Σ exp(x). No terms give minus infinity, the logarithm of zero.</summary>
+    public static double LogSumExp(ReadOnlySpan<double> x)
+    {
+        if (x.IsEmpty)
+        {
+            return double.NegativeInfinity;
+        }
+
+        // This finds a NaN if there is one.
+        var largest = TensorPrimitives.IndexOfMax(x);
+        return double.IsFinite(x[largest]) ? x[largest] + CompiledModel.LogOnePlus(SumOfOthers(x, largest)) : x[largest];
+    }
+
+    /// <summary>Adds upstream × exp(x) / Σ exp(x) to the target. These weights add up to one, also between ties.</summary>
+    public static void AccumulateLogSumExpDerivative(Span<double> target, double upstream, ReadOnlySpan<double> x)
+    {
+        // The weights use the same total as each other. Dividing by exp(LogSumExp(x)) instead would leave its rounding
+        // error in their sum, which is large for a large x.
+        var largest = TensorPrimitives.IndexOfMax(x);
+        var total = 1 + SumOfOthers(x, largest);
+        Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var weights = scratch[..Math.Min(Chunk, x.Length - start)];
+            Ratios(x.Slice(start, weights.Length), x[largest], weights);
+            var output = target.Slice(start, weights.Length);
+            for (var i = 0; i < weights.Length; i++)
+            {
+                output[i] += upstream * (weights[i] / total);
+            }
+        }
+    }
+
+    /// <summary>Writes ln(exp(x) + exp(y)) for each row. An operand with one value has it in every row.</summary>
+    public static void LogAddExp(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
+    {
+        Span<double> scratch = stackalloc double[Math.Min(Chunk, destination.Length)];
+        for (var start = 0; start < destination.Length; start += Chunk)
+        {
+            var output = destination.Slice(start, Math.Min(Chunk, destination.Length - start));
+            var tail = scratch[..output.Length];
+            var left = Rows(x, start, output.Length);
+            var right = Rows(y, start, output.Length);
+            Difference(left, right, tail);
+            TensorPrimitives.CopySign(tail, -1.0, tail);
+            VectorFunctions.Exp(tail, tail);
+            VectorFunctions.LogOnePlus(tail, tail);
+            for (var i = 0; i < output.Length; i++)
+            {
+                output[i] = Math.Max(left[left.Length == 1 ? 0 : i], right[right.Length == 1 ? 0 : i]) + tail[i];
+            }
+        }
+    }
+
+    /// <summary>Adds the derivatives of <see cref="LogAddExp"/>. An empty target needs none.</summary>
+    public static void AccumulateLogAddExpDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> x,
+        ReadOnlySpan<double> y, Span<double> dx, Span<double> dy)
+    {
+        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, upstream.Length)];
+        for (var start = 0; start < upstream.Length; start += Chunk)
+        {
+            var rows = upstream.Slice(start, Math.Min(Chunk, upstream.Length - start));
+            // The weight of x is the inverse logit of x − y.
+            Accumulate(dx, x, y, rows, start, scratch[..(2 * rows.Length)]);
+            Accumulate(dy, y, x, rows, start, scratch[..(2 * rows.Length)]);
+        }
+
+        static void Accumulate(Span<double> target, ReadOnlySpan<double> own, ReadOnlySpan<double> other,
+            ReadOnlySpan<double> upstream, int start, Span<double> scratch)
+        {
+            if (target.IsEmpty)
+            {
+                return;
+            }
+
+            var differences = scratch[..upstream.Length];
+            var weights = scratch[upstream.Length..];
+            Difference(Rows(own, start, weights.Length), Rows(other, start, weights.Length), differences);
+            VectorFunctions.Logistic(differences, weights);
+            VectorKernels.AccumulateProduct(target.Length == 1 ? target : target.Slice(start, weights.Length), upstream, weights);
+        }
+    }
+
+    // Writes x − y, or 0 for equal values. The difference of two equal infinities is NaN.
+    private static void Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
+    {
+        var (sx, sy) = (x.Length == 1 ? 0 : 1, y.Length == 1 ? 0 : 1);
+        for (var i = 0; i < destination.Length; i++)
+        {
+            var (left, right) = (x[i * sx], y[i * sy]);
+            destination[i] = left == right ? 0 : left - right;
+        }
+    }
+
+    private static ReadOnlySpan<double> Rows(ReadOnlySpan<double> values, int start, int count) =>
+        values.Length == 1 ? values : values.Slice(start, count);
+
+    // Adds exp(x − largest) over every other term. Adding up each chunk alone limits the rounding error.
+    private static double SumOfOthers(ReadOnlySpan<double> x, int largest)
+    {
+        Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
+        var total = 0.0;
+        for (var start = 0; start < x.Length; start += Chunk)
+        {
+            var ratios = scratch[..Math.Min(Chunk, x.Length - start)];
+            Ratios(x.Slice(start, ratios.Length), x[largest], ratios);
+            if (largest >= start && largest - start < ratios.Length)
+            {
+                ratios[largest - start] = 0;
+            }
+
+            var sum = 0.0;
+            foreach (var ratio in ratios)
+            {
+                sum += ratio;
+            }
+
+            total += sum;
+        }
+
+        return total;
+    }
+
+    // Writes exp(x − largest), which is 1 for each tie.
+    private static void Ratios(ReadOnlySpan<double> x, double largest, Span<double> destination)
+    {
+        Difference(x, new ReadOnlySpan<double>(in largest), destination);
+        VectorFunctions.Exp(destination, destination);
+    }
+}

@@ -129,6 +129,12 @@ internal static class BinomialKernels
         var rows = upstream.Length;
         for (var i = 0; i < rows; i++)
         {
+            if (upstream[i] == 0)
+            {
+                // A log-sum gives no weight to an impossible count, whose own derivative is infinite.
+                continue;
+            }
+
             var row = input.Length == 1 ? 0 : i;
             var x = input[row];
             // With x = ln p the derivatives of ln p and ln(1 − p) are 1 and −1 / (1 / p − 1).
