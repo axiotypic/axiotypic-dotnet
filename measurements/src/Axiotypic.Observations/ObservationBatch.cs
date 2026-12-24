@@ -11,10 +11,12 @@ namespace Axiotypic.Observations;
 public static class ObservationBatch
 {
     /// <summary>Snapshots an array of observations in order, retaining repeated attempts.</summary>
+    /// <exception cref="ObservationBatchException">A row is null or does not match the definition.</exception>
     public static ObservationBatch<T> Create<T>(VariableDefinition<T> definition,
         params Observation<T>[] rows) where T : notnull => new(definition, rows);
 
     /// <summary>Consumes the source once, stopping at the first incompatible row.</summary>
+    /// <exception cref="ObservationBatchException">A row is null or does not match the definition.</exception>
     public static ObservationBatch<T> Create<T>(VariableDefinition<T> definition,
         IEnumerable<Observation<T>> rows) where T : notnull => new(definition, rows);
 }
@@ -94,7 +96,7 @@ public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObserv
     bool IMeasuredValues<T>.TryGetValue(int index, [MaybeNullWhen(false)] out T value) =>
         items[index].TryGetValue(out value);
 
-    /// <inheritdoc/>
+    /// <summary>Lists the observations in order.</summary>
     public List<Observation<T>>.Enumerator GetEnumerator() => items.GetEnumerator();
 
     IEnumerator<Observation<T>> IEnumerable<Observation<T>>.GetEnumerator() => GetEnumerator();
