@@ -1255,6 +1255,20 @@ calculations. If one has a value for each training row, leave it out with `Keep`
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
 
+### Open saved draws in ArviZ
+
+A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plot and check the draws. It needs
+[uv](https://docs.astral.sh/uv/) and a copy of this repository. Run it from `bayesian/arviz-export`:
+
+```shell
+uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
+```
+
+The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
+would ignore the weights. Call `Resample()` first and save the result. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
+tree in Python, and explains why some diagnostics differ from those of .NET.
+
 ### Save log likelihoods for LOO and WAIC
 
 [LOO and WAIC](#compare-predictive-accuracy) need the log likelihood of each observation, which needs the training data.
