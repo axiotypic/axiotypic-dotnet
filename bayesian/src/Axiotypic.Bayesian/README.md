@@ -1093,6 +1093,7 @@ source. When those draws miss a population region, refit jointly with all the da
 - Particles share ancestors. Storage order does not define a Markov chain, so R-hat, chain
   ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
   reweightings. The weight ESS measures concentration of mass only.
+  [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
 
 See the [executable F# example](../../../docs/design-graph.fsx) and
 [Gaussian reference checks](../../test/Axiotypic.Bayesian.Tests/ResampleMoveTests.cs).
@@ -1330,7 +1331,7 @@ number of updates. A later step uses them with the new scheme, unless you give a
 draws and the same update of the converted file give the same bits.
 
 **What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
-`imported.Import` has the statistics, the number of divergences and the number of updates.
+`imported.Import` has the statistics and the number of divergences, updates and moves.
 
 **What the file does not say.** The library does not guess:
 
@@ -1341,13 +1342,32 @@ draws and the same update of the converted file give the same bits.
   earlier update can then have failed its weight check and moved the draws.
 - **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
 
+**Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. They differ from the draws of
+[`ResampleAndMove`](#resample-and-move) here:
+
+| | Imported draws that moved | Draws of `ResampleAndMove` |
+| --- | --- | --- |
+| Selection | Within each chain | Across all chains |
+| R-hat | Yes, with two or more chains | NaN, because the chains can share ancestors |
+| Effective sample size | NaN | NaN |
+| `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
+
+Check R-hat for every variable before you use such draws. A high value means that the chains disagree. The moves can be
+too few, the original fit can be too short, or the new data can favor values that it seldom drew. More moves help only
+with the first. NetMC also gives an effective sample size. The import does not, because copies of one draw need not be
+neighbors, and the estimate could then be too high.
+
+The file does not say which rows are copies of one draw. A later update therefore counts each row as separate, and its
+weight check can look better than it should.
+
 **Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
 `CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
 `CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
 file does not hold either one if it was a constant in the model.
 
 **Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
-the same as in NetMC, apart from rounding. With weights, two rules differ:
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
 
 - **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
   corrects the bias of a small sample. Axiotypic does not divide, so its value is lower. In the test file, with 64 draws,
@@ -1357,9 +1377,8 @@ the same as in NetMC, apart from rounding. With weights, two rules differ:
   NetMC and −0.46 here, and the mean differs by 0.06% of its Monte Carlo standard error.
 
 **What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
-fixed words as for [other saved files](../../../docs/saved-files.md#errors). If NetMC resampled and moved the draws, the
-import fails with `UnsupportedContent`. Those draws need a rule for their chains that is not decided yet. The largest
-file is 256 MiB unless you pass other `SavedFileLimits`.
+fixed words as for [other saved files](../../../docs/saved-files.md#errors). The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
 
 ## Compare predictive accuracy
 
@@ -1489,5 +1508,3 @@ dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explic
 
 To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
 [validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
-
-The import of NetMC draws that moved remains planned work.

@@ -5,6 +5,19 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Bayesian;
 
+/// <summary>What the position of a row says about the rows near it.</summary>
+internal enum RowOrder
+{
+    /// <summary>The rows of a chain are the steps of its sampler, in order.</summary>
+    Steps,
+
+    /// <summary>Each chain selected from its own draws. R-hat can compare the chains, but copies need not be neighbors.</summary>
+    SelectedWithinChains,
+
+    /// <summary>The selection ran across all chains, so they can share ancestors.</summary>
+    SelectedAcrossChains,
+}
+
 /// <summary>Named variables with a common set of joint chain and draw indices.</summary>
 public abstract class DrawSet
 {
@@ -12,15 +25,17 @@ public abstract class DrawSet
 
     internal ImportanceWeights? Importance { get; }
 
-    internal bool ParticleRows { get; }
+    internal RowOrder Order { get; }
 
-    private protected DrawSet(PosteriorVariable[] variables, ImportanceWeights? importance = null, bool particleRows = false)
+    internal bool ParticleRows => Order != RowOrder.Steps;
+
+    private protected DrawSet(PosteriorVariable[] variables, ImportanceWeights? importance = null, RowOrder order = RowOrder.Steps)
     {
         Importance = importance;
-        ParticleRows = particleRows;
-        if (importance is not null || particleRows)
+        Order = order;
+        if (importance is not null || ParticleRows)
         {
-            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalized, particleRows));
+            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalized, order));
         }
 
         Variables = Array.AsReadOnly(variables);
@@ -114,7 +129,7 @@ public abstract partial class ParameterDraws : DrawSet
 {
     private protected ParameterDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
         ImportanceWeights? importance = null, ParameterDraws? source = null, bool resampled = false, int moves = 0)
-        : base(variables, importance, resampled || source?.ParticleRows == true)
+        : base(variables, importance, resampled ? RowOrder.SelectedAcrossChains : source?.Order ?? RowOrder.Steps)
     {
         Seed = seed;
         Parameters = parameters;
@@ -153,6 +168,7 @@ public abstract partial class ParameterDraws : DrawSet
     public SamplerDiagnostics? Sampler { get; private protected init; }
 
     /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>
+    /// <remarks>It includes <see cref="ImportedRun.MoveCount"/>, and no moves that an import does not know about.</remarks>
     public int MoveCount { get; }
 
     /// <summary>Gets the user seed for the original draws.</summary>
@@ -173,7 +189,7 @@ public sealed class PriorDraws : ParameterDraws
 public sealed class Predictions : DrawSet
 {
     internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables)
-        : base(variables, source.Importance, source.ParticleRows) => (Source, Seed) = (source, seed);
+        : base(variables, source.Importance, source.Order) => (Source, Seed) = (source, seed);
 
     /// <summary>Gets the parameter draws used for this prediction.</summary>
     public ParameterDraws Source { get; }
