@@ -129,7 +129,7 @@ public sealed class Expr
 
             if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or
                 Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or
-                Operation.LogGamma))
+                Operation.LogGamma or Operation.RowFunction))
             {
                 continue;
             }

@@ -33,7 +33,7 @@ public sealed class HalfCauchy : RealDistribution
     internal override Support Support => _distribution.Support;
     internal override string Range => _distribution.Range;
     internal override string InputName => "scale";
-    internal override Expr Mean => _distribution.Mean;
+    internal override Expr Mean => Inputs[1] * StudentTDensity.CauchyMeanSize();
 
     internal override Expr LogDensity(Expr coordinates, Expr values) => _distribution.LogDensity(coordinates, values);
 

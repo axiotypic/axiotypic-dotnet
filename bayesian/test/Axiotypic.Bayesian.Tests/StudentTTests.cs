@@ -147,6 +147,15 @@ public sealed class StudentTTests
         }
     }
 
+    // The group keys and the element names of an input must survive, so that a result can have them too.
+    [Fact]
+    public void TermsKeepTheGroupsAndTheOrderOfAnInput()
+    {
+        CheckInputNames(x => new StudentT(4, x, 1));
+        CheckInputNames(x => new StudentT(Functions.Exp(x), 0, 1));
+        CheckInputNames(x => new HalfStudentT(Functions.Exp(x), 1));
+    }
+
     [Fact]
     public void APredictionNeedsAMeanThatExists()
     {
@@ -160,7 +169,8 @@ public sealed class StudentTTests
             var prior = model.SamplePrior(5, 1, token);
             var error = Assert.Throws<ArithmeticException>(() => model.Predict(prior, token));
             Assert.Contains("'y'", error.Message, StringComparison.Ordinal);
-            Assert.Contains("more than 1 degree of freedom", error.Message, StringComparison.Ordinal);
+            Assert.Contains(distribution is HalfCauchy ? "A half-Cauchy distribution has no mean" : "more than 1 degree of freedom",
+                error.Message, StringComparison.Ordinal);
             // A value can be simulated all the same.
             Assert.All(model.Simulate(prior, 2, token)["y"].Draws(), x => Assert.True(double.IsFinite(x)));
         }
@@ -252,6 +262,17 @@ public sealed class StudentTTests
     [InlineData(true)]
     public void AGroupSpreadCanHaveAHeavyTail(bool cauchy) =>
         CheckGroupSpread(cauchy ? new HalfCauchy(0.5) : new HalfStudentT(3, 0.5), TestContext.Current.CancellationToken);
+
+    internal static void CheckInputNames(Func<Expr, RealDistribution> create)
+    {
+        var groups = Dimension.ForGroups(GroupIndex.Create(Series.Create(["a", "b", "c"], name: "site"), ["a", "b", "c"]));
+        var data = Expr.Constant([0.2, 0.4, 0.6]);
+        var model = new Model();
+        model.Deterministic("grouped", create(model.Parameter("x", groups)).ObservedTerms(data), groups);
+        var named = model.Parameter("named", new Dimension("site", ["a", "b", "c"]));
+        Assert.Throws<ArgumentException>("dimension", () => model.Deterministic("reordered",
+            create(named).ObservedTerms(data), new Dimension("site", ["c", "b", "a"])));
+    }
 
     // A row can run on any thread, and a chain can too. The model needs enough rows to use several workers.
     internal static void AssertSameDraws(Model model, CancellationToken token)

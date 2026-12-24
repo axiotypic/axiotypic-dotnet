@@ -182,6 +182,13 @@ public sealed class GammaTests
     public void AGroupSpreadCanBeGammaOrExponential(bool exponential) =>
         StudentTTests.CheckGroupSpread(exponential ? new Exponential(2) : new Gamma(2, 4), TestContext.Current.CancellationToken);
 
+    [Fact]
+    public void TermsKeepTheGroupsAndTheOrderOfAnInput()
+    {
+        StudentTTests.CheckInputNames(x => new Gamma(Functions.Exp(x), 1));
+        StudentTTests.CheckInputNames(x => new Gamma(2, Functions.Exp(x)));
+    }
+
     private static void CheckFraction(double[] draws, double quantile, double probability)
     {
         var limit = 5 * Math.Sqrt(probability * (1 - probability) / draws.Length);

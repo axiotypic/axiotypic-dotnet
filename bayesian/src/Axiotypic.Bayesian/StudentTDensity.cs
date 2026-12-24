@@ -22,7 +22,8 @@ internal static class StudentTDensity
 
     private static readonly Terms s_ofValue = new(ofLogSize: false);
     private static readonly Terms s_ofLogSize = new(ofLogSize: true);
-    private static readonly MeanSizeFunction s_meanSize = new();
+    private static readonly MeanSizeFunction s_meanSize = new("A Student t mean needs more than 1 degree of freedom.");
+    private static readonly MeanSizeFunction s_cauchyMeanSize = new("A half-Cauchy distribution has no mean.");
 
     /// <summary>Returns the log density of each value.</summary>
     internal static Expr OfValue(Expr values, Expr degreesOfFreedom) =>
@@ -34,6 +35,9 @@ internal static class StudentTDensity
 
     /// <summary>Returns the mean of <c>|t|</c>, which has no value for 1 degree of freedom or fewer.</summary>
     internal static Expr MeanSize(Expr degreesOfFreedom) => s_meanSize.Of(degreesOfFreedom.Length, degreesOfFreedom);
+
+    /// <summary>Returns the mean of the size of a Cauchy value, which never has a value. An error gives the reason.</summary>
+    internal static Expr CauchyMeanSize() => s_cauchyMeanSize.Of(1, 1);
 
     /// <summary>
     /// Draws half the logarithm of a chi-squared value over its degrees of freedom. A normal value over the exponential
@@ -170,10 +174,10 @@ internal static class StudentTDensity
     }
 
     // Only a prediction uses this, so it has no derivatives.
-    private sealed class MeanSizeFunction : RowFunction
+    private sealed class MeanSizeFunction(string reason) : RowFunction
     {
-        internal override string FailureMessage => "A Student t mean needs more than 1 degree of freedom. " +
-            "To predict other quantities, declare them in an update of the draws without this outcome.";
+        internal override string FailureMessage => reason +
+            " To predict other quantities, declare them in an update of the draws without this outcome.";
 
         internal override void Evaluate(Expr node, int first, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
             Span<double> output)

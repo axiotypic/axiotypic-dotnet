@@ -19,8 +19,13 @@ internal abstract class RowFunction
     /// <param name="x">The first operand.</param>
     /// <param name="y">The second operand, if the function has one.</param>
     /// <param name="data">Fixed columns with one value for each row, one column after another.</param>
-    internal Expr Of(int rows, Expr x, Expr? y = null, double[]? data = null) =>
-        new(Operation.RowFunction, rows, x, y, data) { Function = this };
+    internal Expr Of(int rows, Expr x, Expr? y = null, double[]? data = null)
+    {
+        // The result keeps the groups that an operand has one value for, as elementwise arithmetic does.
+        var groups = x.GroupDimension is { } first && first.Length == rows ? first
+            : y?.GroupDimension is { } second && second.Length == rows ? second : null;
+        return new(Operation.RowFunction, rows, x, y, data, dimension: groups) { Function = this };
+    }
 
     /// <summary>Writes consecutive rows of a node, starting at the given row.</summary>
     /// <remarks>An operand with one value per row holds the same rows as the output.</remarks>

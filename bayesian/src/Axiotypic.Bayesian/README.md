@@ -490,7 +490,8 @@ let robust =
 | `HalfStudentT(ν, s)` | `student_t(ν, 0, s)`, with `<lower=0>` | `HalfStudentT(nu=ν, sigma=s)` | `2 * dt(x / s, df = ν) / s` | Twice the density of `t(df=ν, scale=s)` |
 | `HalfCauchy(s)` | `cauchy(0, s)`, with `<lower=0>` | `HalfCauchy(beta=s)` | `2 * dcauchy(x, scale = s)` | `halfcauchy(scale=s)` |
 
-A Stan program with `<lower=0>` leaves out the factor of 2, which changes the log density by a constant and nothing else.
+In Stan, a half distribution is the full one for a variable with `<lower=0>`. Its log density leaves out ln 2 for each
+value, unless the program truncates the distribution. The draws are the same.
 
 ### Use gamma and exponential distributions
 
@@ -722,7 +723,7 @@ let center (calls: PoissonResponse) =
 ```
 
 - **Other programs** often take the shape 1/k, written φ, α, θ or `size`. To use a shape from one of them, pass
-  `1 / shape` as the overdispersion.
+  `1 / shape` as the overdispersion. The α of statsmodels is the overdispersion itself, so pass it as it is.
 - **Regression.** Pass the mean of a Poisson regression, which includes any exposure: `spec.PredictMean(beta)`. The model
   then uses the linear predictor itself, so a mean too small or too large for a `double` keeps its logarithm.
 - **The counts** are a `PoissonResponse`, although this is not a Poisson model. That type from Modeling only holds counts
