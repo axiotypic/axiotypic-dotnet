@@ -120,7 +120,10 @@ public static partial class SeriesPrimitives
         var comparers = CategorySet.GetComparers(categories);
         var sort = comparers.Sort;
         hiddenComparer = comparers.Equality is null && sort is null;
-        var equality = comparers.GetTableEquality(categories.Count);
+
+        // Default equality may merge values that a set with a hidden comparer tells apart, so only an exact match is
+        // trusted without asking the set.
+        var equality = hiddenComparer ? ExactEqualityComparer<T>.Instance : comparers.GetTableEquality(categories.Count);
         IDictionary<CategoryKey<T>, int> positions = sort is null
             ? new Dictionary<CategoryKey<T>, int>(categories.Count,
                 equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
@@ -140,8 +143,8 @@ public static partial class SeriesPrimitives
             var key = new CategoryKey<T>(category);
             if (hiddenComparer && positions is Dictionary<CategoryKey<T>, int> dictionary)
             {
-                // The set may distinguish values that default equality merges, such as signed
-                // zeros. No single position can be cached for such a key.
+                // The set may distinguish values that its table merges, such as two strings with the
+                // same text. No single position can be cached for such a key.
                 if (!dictionary.TryAdd(key, position))
                 {
                     dictionary[key] = -1;
