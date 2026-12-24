@@ -302,6 +302,9 @@ public sealed partial class PosteriorVariable
             var size = _particleRows ? double.NaN
                 : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
+            mean = CorrectMean(mean, values, _weights);
+
+            // This sorts the values, which then no longer match their weights.
             var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
             return new ElementSummary(label, mean, deviation, lower, upper, size, double.NaN);
         }
@@ -309,7 +312,7 @@ public sealed partial class PosteriorVariable
         // Resampling creates dependent particles. Their storage order is not a Markov chain.
         var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
         var ranks = _particleRows ? RankDiagnostics.Undefined : ChainDiagnostics.EvaluateRanks(matrix);
-        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
+        return new ElementSummary(label, CorrectMean(SpanPrimitives.Mean<double>(values), values, null),
             values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
@@ -318,6 +321,31 @@ public sealed partial class PosteriorVariable
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
+    }
+
+    /// <summary>Adds the average deviation from a mean to the mean, which removes most of its rounding error.</summary>
+    /// <remarks>
+    /// Draws can be large for their spread. Rounding in a plain sum can then move the mean by more than the standard
+    /// deviation, but each deviation is small and keeps its digits.
+    /// </remarks>
+    private static double CorrectMean(double mean, double[] values, double[]? weights)
+    {
+        var sum = 0.0;
+        var mass = 0.0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            // An excluded draw has no weight, and its value is NaN.
+            var weight = weights?[i] ?? 1;
+            if (weight > 0)
+            {
+                sum += weight * (values[i] - mean);
+                mass += weight;
+            }
+        }
+
+        // The deviations of the largest values can overflow although their mean is finite.
+        var corrected = mean + sum / mass;
+        return double.IsFinite(corrected) ? corrected : mean;
     }
 
     private void CheckElement(int element)
