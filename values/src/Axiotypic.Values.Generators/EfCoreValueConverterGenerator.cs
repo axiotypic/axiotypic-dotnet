@@ -48,6 +48,18 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
             return null;
         }
 
+        // While code is being edited, more than one part may have the attribute. Only the first part acts, and the compiler
+        // reports the others. Two files of one name would make the generator fail and lose every converter.
+        var marker = context.Attributes[0].ApplicationSyntaxReference;
+        var first = converter.GetAttributes()
+            .First(attribute => SymbolEqualityComparer.Default.Equals(
+                attribute.AttributeClass?.OriginalDefinition, attributeClass.OriginalDefinition))
+            .ApplicationSyntaxReference;
+        if (first?.SyntaxTree != marker?.SyntaxTree || first?.Span != marker?.Span)
+        {
+            return null;
+        }
+
         var valueType = attributeClass.TypeArguments[0];
         var storeType = attributeClass.TypeArguments[1];
         var compilation = (CSharpCompilation)context.SemanticModel.Compilation;
