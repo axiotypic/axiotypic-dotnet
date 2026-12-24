@@ -270,16 +270,55 @@ public sealed class CategorySetComparerTests
     [Fact]
     public void AnOpaqueSet_IsComparedFirstWithTheCategoriesThatDefaultEqualityMatches()
     {
-        // Default equality merges the zeros and the set hides its comparer, so each zero is looked up in the set.
-        double[] categories = [.. Enumerable.Range(1, 50), 0.0, -0.0];
-        var source = new OpaqueSet<double>(categories, new TotalOrderIeee754Comparer<double>());
+        // Default equality merges the zeros, so the zero that the set does not list is looked up in the set, once.
+        double[] categories = [.. Enumerable.Range(1, 50), 0.0];
+        var source = new OpaqueSet<double>(categories, EqualityComparer<double>.Default);
         var series = new ReadOnlySeries<double>([0.0, -0.0, -0.0, 7.0], categories: ReadOnlyCategorySet.Create(source));
 
         var counts = series.CategoryCounts();
 
-        Assert.Equal([1, 2], counts[^2..]);
+        Assert.Equal(3, counts[^1]);
         Assert.Equal(1, counts[6]);
-        Assert.InRange(source.Comparisons, 3, 6);
+        Assert.Equal(1, source.Comparisons);
+    }
+
+    [Fact]
+    public void HiddenComparer_DecidesAboutLabelsThatDefaultEqualityMerges()
+    {
+        var noon = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        AssertTwoGroups(noon, noon.ToOffset(TimeSpan.FromHours(1)), noon.AddHours(1), time => time.Hour);
+        AssertTwoGroups<NaValue<DateTimeOffset>>(
+            noon, noon.ToOffset(TimeSpan.FromHours(1)), noon.AddHours(1), time => time.Value.Hour);
+
+        var local = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Local);
+        var utc = DateTime.SpecifyKind(local, DateTimeKind.Utc);
+        AssertTwoGroups(local, utc, utc.AddDays(1), time => (int)time.Kind);
+        AssertTwoGroups<NaValue<DateTime>>(local, utc, utc.AddDays(1), time => (int)time.Value.Kind);
+
+        AssertTwoGroups(1m, 1.0m, 2.0m, number => number.Scale);
+
+        AssertTwoGroups(0.0, -0.0, -1.0, number => double.IsNegative(number) ? 1 : 0);
+        AssertTwoGroups(0f, -0f, -1f, number => float.IsNegative(number) ? 1 : 0);
+        AssertTwoGroups(Half.Zero, Half.NegativeZero, Half.NegativeOne, number => Half.IsNegative(number) ? 1 : 0);
+        AssertTwoGroups<NaFloat<double>>(0.0, -0.0, -1.0, number => double.IsNegative((double)number) ? 1 : 0);
+        AssertTwoGroups<NaFloat<float>>(0f, -0f, -1f, number => float.IsNegative((float)number) ? 1 : 0);
+        AssertTwoGroups<NaFloat<Half>>(
+            Half.Zero, Half.NegativeZero, Half.NegativeOne, number => Half.IsNegative((Half)number) ? 1 : 0);
+
+        // The set lists the first label. It puts the second, which default equality merges with the first, in the
+        // category of the third.
+        static void AssertTwoGroups<T>(T first, T second, T third, Func<T, int> getGroup)
+            where T : IEquatable<T>
+        {
+            Assert.Equal(first, second);
+            var comparer = EqualityComparer<T>.Create((x, y) => getGroup(x!) == getGroup(y!), getGroup);
+            var source = new OpaqueSet<T>([first, third], comparer);
+            var groups = new ReadOnlySeries<T>(
+                [first, second, first, second], categories: ReadOnlyCategorySet.Create(source));
+
+            Assert.Equal([2, 2], groups.CategoryCounts());
+            Assert.Equal(1.0, groups.CorrelationRatio(Series.Create([1.0, 2.0, 1.0, 2.0])));
+        }
     }
 
     [Fact]
