@@ -104,6 +104,12 @@ let ``Array observations are captured when the step is made and seeded sampling 
     let reference = direct.Sample(options)
     let actual = model.Sample(options)
     Assert.Equal<float>(reference["mu"].Draws(), actual["mu"].Draws())
+    // The sampler diagnostics are the same members in both languages.
+    let energies = [| for draw in actual.Statistics(1).ToArray() -> draw.Energy |]
+    Assert.Equal<float>([| for draw in reference.Statistics(1).ToArray() -> draw.Energy |], energies)
+    let mean = Array.average energies
+    let changes = energies |> Array.pairwise |> Array.sumBy (fun (a, b) -> (b - a) ** 2.)
+    Assert.Equal(changes / Array.sumBy (fun energy -> (energy - mean) ** 2.) energies, actual.Ebfmi 1, 12)
 
 let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 let private school =

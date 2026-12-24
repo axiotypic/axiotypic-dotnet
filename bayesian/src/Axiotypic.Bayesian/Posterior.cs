@@ -58,6 +58,8 @@ public sealed partial class Posterior : ParameterDraws
     public int Divergences => Sampler!.Divergences;
     /// <summary>Gets the number of retained transitions stopped by the depth limit.</summary>
     public int MaximumDepthHits => Sampler!.MaximumDepthHits;
+    /// <inheritdoc cref="SamplerDiagnostics.Ebfmi"/>
+    public double Ebfmi(int chain) => Sampler!.Ebfmi(chain);
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     public Posterior Keep(params string[] names)

@@ -74,6 +74,7 @@ words:
   - betabinom
   - betancourt
   - bfgs
+  - bfmi
   - bidi
   - bitgen
   - bitstream
@@ -120,6 +121,7 @@ words:
   - doublings
   - drit
   - dxsm
+  - ebfmi
   - ecdf
   - eckerle
   - efron

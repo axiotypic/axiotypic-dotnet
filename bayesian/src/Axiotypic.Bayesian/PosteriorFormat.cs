@@ -300,6 +300,7 @@ internal static partial class PosteriorFormat
             var options = sampler.Options;
             var count = options.Chains * options.Draws;
             var logDensity = new double[count];
+            var energy = new double[count];
             var termination = new byte[count];
             var depth = new int[count];
             var steps = new int[count];
@@ -310,6 +311,7 @@ internal static partial class PosteriorFormat
                 var (chain, draw) = Math.DivRem(i, options.Draws);
                 var record = sampler.Statistics(chain)[draw];
                 logDensity[i] = record.LogDensity;
+                energy[i] = record.Energy;
                 termination[i] = (byte)record.Termination;
                 depth[i] = record.Depth;
                 steps[i] = record.LeapfrogSteps;
@@ -331,6 +333,7 @@ internal static partial class PosteriorFormat
             SavedJson.WriteFiniteNumber(json, "maxEnergyIncrease", options.MaxEnergyIncrease);
             int[] shape = [options.Chains, options.Draws];
             WriteArray<double>("logDensity", "sampler.logDensity", logDensity, shape);
+            WriteArray<double>("energy", "sampler.energy", energy, shape);
             WriteArray<double>("meanAcceptance", "sampler.meanAcceptance", acceptance, shape);
             WriteArray<double>("maximumEnergyIncrease", "sampler.maximumEnergyIncrease", increase, shape);
             WriteArray<int>("depth", "sampler.depth", depth, shape);
