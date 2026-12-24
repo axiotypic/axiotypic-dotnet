@@ -157,6 +157,125 @@ public sealed class ElementOrderTests
     }
 
     [Fact]
+    public void ANamedCalculationKeepsItsNamesAsAnInput()
+    {
+        var site = new Dimension("site", s_names);
+        var reversed = new Dimension("site", s_reversed);
+        var model = new Model();
+        var original = model.Parameter("x", new Normal(0, 1), new Dimension("site", 3)) + 1;
+        var named = model.Deterministic("named", original, site);
+        var inScope = model.Scope("part").Deterministic("named", original, site);
+        var positive = model.Deterministic("positive", Functions.Exp(original), site);
+        var share = model.Deterministic("share", Functions.Logistic(original), site);
+        var renamed = model.Deterministic("renamed", named, new Dimension("other", ["p", "q", "r"]));
+        Expr[] inputs =
+        [
+            // The logarithm of an exponential or an inverse logit is simplified, and must keep the names.
+            named, inScope, 2 * named, renamed, Functions.Log(positive), Functions.Log(share), Functions.Log(1 - share),
+        ];
+        foreach (var input in inputs)
+        {
+            Assert.Throws<ArgumentException>("prior", () => model.Parameter("y", new Normal(input, 1), reversed));
+            Assert.Throws<ArgumentException>("dimension", () => model.Deterministic("y", input, reversed));
+        }
+
+        var second = model.Parameter("second", new HalfNormal(1), reversed);
+        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("y", new Normal(named, second), [1d, 2, 3]));
+
+        // The same order fits, Gather removes the names, and the expression that was passed never had any.
+        model.Parameter("same", new Normal(named, 1), site);
+        model.Parameter("gathered", new Normal(Functions.Gather(named, s_reverse), 1), reversed);
+        model.Parameter("original", new Normal(original, 1), reversed);
+
+        // An update reads the names from the draws, and gives them to its own calculations.
+        var batch = model.SamplePrior(4, 1, Token).BeginUpdate();
+        var fitted = batch.Fitted("named");
+        var next = batch.Deterministic("next", batch.Fitted("x") + 1, site);
+        foreach (var input in new[] { fitted, next })
+        {
+            Assert.Throws<ArgumentException>("prior", () => batch.Parameter("y", new Normal(input, 1), reversed));
+        }
+    }
+
+    [Fact]
+    public void NamesOnACalculationDoNotChangeTheDensityOrTheDraws()
+    {
+        var site = new Dimension("site", s_names);
+        var (named, namedDraws) = Fit(true);
+        var (plain, plainDraws) = Fit(false);
+        Assert.Equal(plain, named);
+        Assert.Equal(plainDraws, namedDraws);
+
+        // The density reads the calculation through both expressions, so a second node would change the gradient's sums.
+        (double[], double[]) Fit(bool useNames)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Normal(0.1, 0.7), new Dimension("site", 3));
+            var original = Functions.Exp(x / 3);
+            var returned = model.Deterministic("d", original, site);
+            var value = useNames ? returned : original;
+            model.Parameter("y", new Normal(value, original), site);
+            model.Observe("z", new Normal(x * value, Functions.Exp(Functions.Log(value))), [0.3, -1.1, 2.7]);
+            var total = model.Deterministic("total", Functions.Sum(value), new Dimension("all", ["sum"]));
+            model.AddLogDensity(useNames ? -0.1 * total : -0.1 * Functions.Sum(value));
+            var compiled = model.Compile();
+            var gradient = new double[6];
+            var density = compiled.Evaluate([0.3, -0.4, 1.2, 0.7, 0.1, -2.3], gradient);
+            var options = new NutsOptions(5) { Chains = 1, Warmup = 50, Draws = 20 };
+            var fit = model.Sample(options, cancellationToken: Token);
+            return ([density, compiled.WorkspaceLength, .. gradient],
+                [.. fit.Variables.SelectMany(v => Enumerable.Range(0, v.Length).SelectMany(v.Draws))]);
+        }
+    }
+
+    [Fact]
+    public void AnInputThatCombinesTwoOrdersHasNoneToCompare()
+    {
+        var model = new Model();
+        var site = new Dimension("site", s_names);
+        var a = model.Parameter("a", new HalfNormal(1), site);
+        var b = model.Parameter("b", new HalfNormal(1), Create(s_reversed, keys: true));
+        var sum = a + b;
+        double[] y = [1, 2, 3];
+        model.Observe("same", new Normal(sum, sum), y);
+        model.Observe("function", new Normal(sum, Functions.Exp(sum)), y);
+        model.Observe("rebuilt", new Normal(a + b, Functions.Exp(a + b)), y);
+        model.Parameter("free", new Normal(sum, sum), new Dimension("item", 3));
+
+        // The names of a new parameter still have to match every part.
+        foreach (var names in new[] { s_names, s_reversed })
+        {
+            Assert.Throws<ArgumentException>("prior",
+                () => model.Parameter("z", new Normal(sum, sum), new Dimension("site", names)));
+        }
+
+        // Another list of names in the same calculation still has one order.
+        var c = model.Parameter("c", new HalfNormal(1), new Dimension("item", ["p", "q", "r"]));
+        var d = model.Parameter("d", new HalfNormal(1), new Dimension("item", ["r", "q", "p"]));
+        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("z", new Normal(sum + c, d), y));
+    }
+
+    [Fact]
+    public void TheCostOfTheCheckFollowsTheSizeOfTheInputs()
+    {
+        const int Terms = 256;
+        var model = new Model();
+        Expr left = 0, right = 0;
+        for (var i = 0; i < Terms; i++)
+        {
+            left += model.Parameter($"m{i}", new Normal(0, 1), new Dimension("site", [$"m{i}", "other"]));
+            right += model.Parameter($"s{i}", new Normal(0, 1), new Dimension("site", [$"s{i}", "other"]));
+        }
+
+        var distribution = new Normal(left, Functions.Exp(right));
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        model.Outcome("future", distribution, 2);
+
+        // One search for each input needs about 0.25 MB. One for each pair of names needs 35 MB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0, 2_000_000);
+    }
+
+    [Fact]
     public void AReloadedFitKeepsTheOrder()
     {
         var model = new Model();

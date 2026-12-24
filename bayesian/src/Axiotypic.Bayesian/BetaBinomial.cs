@@ -94,33 +94,50 @@ internal static class DistributionInputs
         CheckOrder(dimension, parameter, inputs);
     }
 
-    // The density pairs elements by position, so the same names in another order would pair the wrong ones. This looks
-    // only at vectors, because one value pairs with every element. It leaves arithmetic inside one input alone.
+    // The density pairs elements by position, so the same names in another order would pair the wrong ones. Arithmetic can
+    // combine two orders in one input. That input has no order to compare with another input, but each of its orders must
+    // still match a new parameter.
     private static void CheckOrder(Dimension? dimension, string parameter, ReadOnlySpan<(string Name, Expr Value)> inputs)
     {
         const string Fix = "Use the same order, or change the order of an input with Functions.Gather.";
-        for (var i = 0; i < inputs.Length; i++)
+        var hasLabels = dimension is { HasLabels: true };
+        var vectors = 0;
+        foreach (var (_, input) in inputs)
         {
-            var (name, input) = inputs[i];
+            vectors += input.Length == 1 ? 0 : 1;
+        }
+
+        if (vectors == 0 || (vectors == 1 && !hasLabels))
+        {
+            return;
+        }
+
+        var found = new List<(string Name, ElementOrders Orders)>(vectors);
+        foreach (var (name, input) in inputs)
+        {
+            // One value pairs with every element.
             if (input.Length == 1)
             {
                 continue;
             }
 
-            if (dimension is { HasLabels: true } && input.HasOtherOrder(dimension))
+            var orders = new ElementOrders(input);
+            if (hasLabels && orders.Reorders(dimension!))
             {
                 throw new ArgumentException(
                     $"The input '{name}' has the element names of the new parameter in another order. {Fix}", parameter);
             }
 
-            foreach (var (otherName, other) in inputs[..i])
+            foreach (var (other, earlier) in found)
             {
-                if (other.Length != 1 && other.ElementDimensions().Exists(input.HasOtherOrder))
+                if (orders.Reorders(earlier))
                 {
                     throw new ArgumentException(
-                        $"The inputs '{otherName}' and '{name}' have the same element names in different orders. {Fix}", parameter);
+                        $"The inputs '{other}' and '{name}' have the same element names in different orders. {Fix}", parameter);
                 }
             }
+
+            found.Add((name, orders));
         }
     }
 }

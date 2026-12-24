@@ -105,39 +105,6 @@ public sealed partial class Dimension
     /// <summary>Gets whether something other than a position identifies each element.</summary>
     internal bool HasLabels => ElementNames is not null || Groups is not null;
 
-    /// <summary>Finds whether the other dimension has the element names of this one in another order.</summary>
-    /// <remarks>
-    /// The keys of a group dimension count as names if the other dimension has names. Two group dimensions share a
-    /// lookup or do not match at all, so their keys are never compared as text.
-    /// </remarks>
-    internal bool Reorders(Dimension other)
-    {
-        if (other.Length != Length || (ElementNames ?? other.ElementNames) is null)
-        {
-            return false;
-        }
-
-        var labels = Labels();
-        var others = other.Labels();
-        return !labels.SequenceEqual(others) && new HashSet<string?>(labels, StringComparer.Ordinal).SetEquals(others);
-    }
-
-    /// <summary>Finds whether the other dimension has the same names in the same order, or the same group lookup.</summary>
-    internal bool HasSameElements(Dimension other) => ReferenceEquals(this, other) ||
-        (Groups is not null && other.Groups is not null && Groups.SharesLevels(other.Groups)) ||
-        (ElementNames is not null && other.ElementNames is not null && ElementNames.SequenceEqual(other.ElementNames));
-
-    private string?[] Labels()
-    {
-        var labels = new string?[Length];
-        for (var i = 0; i < labels.Length; i++)
-        {
-            labels[i] = ElementLabel(i);
-        }
-
-        return labels;
-    }
-
     private static string[] KeyTexts(GroupIndex groups)
     {
         var texts = new string[groups.Count];
@@ -486,9 +453,13 @@ public sealed partial class Model
     }
 
     /// <summary>Records an expression to evaluate on each retained joint draw, outside the density.</summary>
+    /// <returns>
+    /// The same values. If the dimension has element names, the result carries them, so a prior can check their order.
+    /// The expression that you passed keeps only the names that it had.
+    /// </returns>
     /// <remarks>
-    /// If the dimension has element names, a parameter in the expression cannot have the same names in another order.
-    /// Its group keys count as names. To change the order, use <see cref="Functions.Gather"/>.
+    /// If the dimension has element names, a parameter or a named calculation in the expression cannot have the same
+    /// names in another order. Group keys count as names. To change the order, use <see cref="Functions.Gather"/>.
     /// A curve at its training inputs and the coefficients of an approximate curve stay marked as such under any name.
     /// </remarks>
     /// <exception cref="ArgumentException">
@@ -512,16 +483,17 @@ public sealed partial class Model
             throw new ArgumentException("The output belongs to a different group dimension.", nameof(dimension));
         }
 
-        if (dimension?.ElementNames is not null && value.HasOtherOrder(dimension))
+        if (dimension?.ElementNames is not null && new ElementOrders(value).Reorders(dimension))
         {
-            throw new ArgumentException("A parameter in the expression has the same element names in another order. " +
-                "Use the order of the parameter, or change the order of the values with Functions.Gather.", nameof(dimension));
+            throw new ArgumentException("A parameter or a calculation in the expression has the same element names in another order. " +
+                "Use the same order, or change the order of the values with Functions.Gather.", nameof(dimension));
         }
 
+        var names = dimension?.ElementNames is null ? null : dimension;
         dimension = Dimension.ForRecord(dimension ?? value.GroupDimension, value.Dimension);
         Reserve(name);
         _outputs.Add(new NamedOutput(name, value, dimension));
-        return value;
+        return names is null ? value : value.WithNames(names);
     }
 
     /// <summary>Compiles the current graph and draws a named posterior on the declared parameter scales.</summary>

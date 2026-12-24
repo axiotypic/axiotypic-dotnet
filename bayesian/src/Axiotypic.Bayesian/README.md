@@ -527,10 +527,14 @@ let towns =
   other way round.
 - Two inputs of one distribution, such as a mean and a standard deviation, also need the same order. This applies to
   `Observe` and `Outcome` too. Observed values have no names, so check yourself that they are in the order of the inputs.
-- A calculation keeps the names of the parameters in it. A result of `Functions.Gather` has no names.
+- A calculation keeps the names of the parameters in it. If you give it names of its own with `Deterministic`, the
+  expression that `Deterministic` returns has those too. The expression that you passed does not, so use the returned one
+  as the input. A result of `Functions.Gather` has no names.
 - Names that differ, or that only overlap, pair by position. So do elements without names.
-- Arithmetic such as `level + other` pairs by position and compares no names. If you use the result as an input, the
-  prior compares each parameter in it with the new parameter.
+- Arithmetic such as `level + other` pairs by position and compares no names. If it combines two orders of the same names,
+  the result has no order of its own, so it is not compared with another input. `new Normal(sum, sum)` and
+  `new Normal(sum, Functions.Exp(sum))` are therefore accepted. A new parameter with those names still needs every
+  parameter in the calculation to have its order.
 
 ### Estimate the scale of several positive values
 
@@ -916,8 +920,8 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
   give the same text, the summary shows positions for all of them.
 - A saved file keeps the names and the keys.
-- If a calculation has the same names as a parameter in it, or the same group keys, they must be in the same order.
-  Another order gives an error. To change the order of the values, use `Functions.Gather`.
+- If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
+  in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
 ## Check convergence and sampling precision
 
