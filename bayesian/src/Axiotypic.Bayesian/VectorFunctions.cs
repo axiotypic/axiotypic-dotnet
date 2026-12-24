@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -9,32 +10,13 @@ namespace Axiotypic.Bayesian;
 /// <remarks>
 /// Each kernel applies the same formula as the scalar code it replaces. Only the exponential and logarithm
 /// differ: their vector approximations are within a few units in the last place of <see cref="Math"/>.
-/// The result for an element does not depend on the address of the data or on the values beside it.
+/// The result for an element does not depend on the address of the data or on the values beside it, because
+/// <see cref="ExponentialKernels"/> takes the exponentials.
 /// </remarks>
 internal static class VectorFunctions
 {
     // Scratch for intermediate results, small enough for the stack.
     private const int Chunk = 256;
-
-    // TensorPrimitives.Exp calculates a whole hardware vector with Math.Exp if any element in it is NaN or beyond
-    // ±708. The two methods round differently, and the address decides which elements share a vector. This limit is
-    // lower, in case another version of the library changes its own.
-    private const double OrdinaryExponent = 700;
-
-    /// <summary>
-    /// Writes e raised to each value. The destination may be the input, but must not overlap it in any other way.
-    /// </summary>
-    public static void Exp(ReadOnlySpan<double> x, Span<double> destination)
-    {
-        // MaxMagnitude keeps the sign of the value. It returns NaN if there is one, which fails the comparison.
-        if (x.IsEmpty || Math.Abs(TensorPrimitives.MaxMagnitude(x)) <= OrdinaryExponent)
-        {
-            TensorPrimitives.Exp(x, destination);
-            return;
-        }
-
-        ExpWithExtremes(x, destination);
-    }
 
     /// <summary>Writes the inverse logit, choosing the form that stays accurate in each tail.</summary>
     public static void Logistic(ReadOnlySpan<double> x, Span<double> destination)
@@ -94,7 +76,7 @@ internal static class VectorFunctions
         {
             var terms = scratch[..Math.Min(Chunk, x.Length - start)];
             TensorPrimitives.Subtract(shift, x.Slice(start, terms.Length), terms);
-            Exp(terms, terms);
+            ExponentialKernels.Exp(terms, terms);
             total += TensorPrimitives.Sum(terms);
         }
 
@@ -160,31 +142,6 @@ internal static class VectorFunctions
     private static void Tail(ReadOnlySpan<double> x, Span<double> destination)
     {
         TensorPrimitives.CopySign(x, -1.0, destination);
-        Exp(destination, destination);
-    }
-
-    // Calculates each value beyond the limit alone, so that no ordinary value shares a vector with one.
-    private static void ExpWithExtremes(ReadOnlySpan<double> x, Span<double> destination)
-    {
-        // TensorPrimitives.Exp uses Math.Exp for a span of one value. A second value keeps the last value of a
-        // longer input on the vector path, wherever the chunks end.
-        Span<double> scratch = stackalloc double[Math.Clamp(x.Length, 2, Chunk)];
-        for (var start = 0; start < x.Length; start += Chunk)
-        {
-            var values = x.Slice(start, Math.Min(Chunk, x.Length - start));
-            var output = destination.Slice(start, values.Length);
-            var ordinary = scratch[..Math.Max(2, values.Length)];
-            ordinary.Clear();
-            for (var i = 0; i < values.Length; i++)
-            {
-                ordinary[i] = Math.Abs(values[i]) <= OrdinaryExponent ? values[i] : 0;
-            }
-
-            TensorPrimitives.Exp(ordinary, ordinary);
-            for (var i = 0; i < values.Length; i++)
-            {
-                output[i] = Math.Abs(values[i]) <= OrdinaryExponent ? ordinary[i] : Math.Exp(values[i]);
-            }
-        }
+        ExponentialKernels.Exp(destination, destination);
     }
 }

@@ -11,6 +11,7 @@
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
   </ItemGroup>
