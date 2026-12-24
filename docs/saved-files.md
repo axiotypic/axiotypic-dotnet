@@ -186,6 +186,8 @@ it.
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
 - **A newer library must read every version that a stable release has written.** Previews carry no promise.
+- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A
+  file from an earlier build may not load, and the error may name a field and not the version.
 
 | Option for older versions | Result |
 | --- | --- |
@@ -533,7 +535,7 @@ counted from 0. Two effects that use the same groups therefore still share them 
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, or `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional, and never together: `schema`, the position of its groups; `elementNames`, a different name for each element, in order; or `trainingRows`, which is `true` if there is one value for each training row. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -632,9 +634,9 @@ Every format can follow every rule. Three need care:
   details.
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
   updates and predictions from fitted values need no model. For other predictions the caller declares the model again,
-  and Bayesian checks names, lengths, transforms, dimensions, schemas, group keys and the values of latent curves. A
-  Gaussian process also predicts from its training data, so Bayesian compares the total log density of the model with
-  the saved `logDensity` of every original draw. Other predictions cannot show that the priors, data or formulas are
-  the same.
+  and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys and
+  the values of latent curves. A Gaussian process also predicts from its training data, so Bayesian compares the total
+  log density of the model with the saved `logDensity` of every original draw. Other predictions cannot show that the
+  priors, data or formulas are the same.
 - **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.
