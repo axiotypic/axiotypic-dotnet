@@ -240,6 +240,42 @@ public sealed class HypothesisTestExactTests
             CheckTwoSample(exactX, exactY, difference, TTest.TwoSample(longX, longY, difference), $"Seed {seed}");
             CheckTwoSample(exactY, exactX, -difference, TTest.TwoSample(longY, longX, -difference), $"Seed {seed}");
         }
+
+        // The gap between values of opposite sign can be too large for their type.
+        foreach (var power in new[] { 120, 126 })
+        {
+            var half = BigInteger.One << power;
+
+            for (var seed = 0; seed < Samples; seed++)
+            {
+                var x = CreateNear(half + rest, 2 * seed, 5, 10);
+                var y = CreateNear(rest - half, (2 * seed) + 1, 4, 10);
+                var (exactX, exactY) = (Array.ConvertAll(x, Exact), Array.ConvertAll(y, Exact));
+                var (longX, longY) = (Array.ConvertAll(x, v => (Int128)v), Array.ConvertAll(y, v => (Int128)v));
+                var tested = 2.0 * (double)half;
+                var name = $"2^{power}, seed {seed}";
+
+                CheckTwoSample(exactX, exactY, tested, TTest.TwoSample(longX, longY, tested), name);
+                CheckTwoSample(exactY, exactX, -tested, TTest.TwoSample(longY, longX, -tested), name);
+            }
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfADifferenceThatADecimalTypeRounds_MatchesTheExactAnswer()
+    {
+        for (var seed = 0; seed < Samples; seed++)
+        {
+            // A Decimal64 has 16 digits. It holds these values and must round the difference tested.
+            var tested = 1.4e18 + (256 * seed);
+            var x = Array.ConvertAll(
+                GeneratedSamples.CreateChoices(2 * seed, 5, 20), v => 1_400_000_000_000_000_000 + (1_000L * v));
+            var y = Array.ConvertAll(GeneratedSamples.CreateChoices((2 * seed) + 1, 4, 20), v => 1_000L * v);
+            var (exactX, exactY) = (Array.ConvertAll(x, v => (ExactFraction)v), Array.ConvertAll(y, v => (ExactFraction)v));
+            var (decimalX, decimalY) = (Array.ConvertAll(x, v => (Decimal64)v), Array.ConvertAll(y, v => (Decimal64)v));
+
+            CheckTwoSample(exactX, exactY, tested, TTest.TwoSample(decimalX, decimalY, tested), $"Seed {seed}");
+        }
     }
 
     [Fact]

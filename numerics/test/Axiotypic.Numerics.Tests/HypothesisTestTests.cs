@@ -276,14 +276,61 @@ public sealed class HypothesisTestTests
     [Fact]
     public void TwoSample_OfADifferenceThatADecimalTypeRounds_KeepsItsDigits()
     {
-        // A Decimal64 has 16 digits, so it can hold these values but not the difference tested.
+        // A Decimal64 has 16 digits, so it can hold these values but not the differences tested.
         const long Origin = 1_400_000_000_000_000_000;
+        const long Gap = 100_000_000_000_000;
+        var error = 1_000.0 * Math.Sqrt(2.0 / 3.0);
         Decimal64[] x = [(Decimal64)(Origin - 1_000), (Decimal64)Origin, (Decimal64)(Origin + 1_000)];
-        Decimal64[] y = [-1_000, 0, 1_000];
+        Decimal64[] small = [-1_000, 0, 1_000];
+        Decimal64[] near = Array.ConvertAll(x, v => v - (Decimal64)Gap);
 
-        var result = TTest.TwoSample(x, y, Origin + 768);
+        var result = TTest.TwoSample(x, small, Origin + 768);
         Assert.Equal((double)Origin, result.Estimate);
-        Assert.Equal(-0.768 / Math.Sqrt(2.0 / 3.0), result.Statistic, 1e-14);
+        Assert.Equal(-768.0 / error, result.Statistic, 1e-14);
+        Assert.Equal(-0.75 / error, TTest.TwoSample(x, near, Gap + 0.75).Statistic, 1e-17);
+
+        // Without any spread, only the sign counts. The means differ by 384 less than this.
+        var high = Decimal64.Parse("1.000500000000001e22", CultureInfo.InvariantCulture);
+        var low = Decimal64.Parse("1e22", CultureInfo.InvariantCulture);
+        var constant = TTest.TwoSample([high, high], [low, low], 5_000_000_000_010_000_384.0);
+        Assert.Equal((double.NegativeInfinity, 0.0), (constant.Statistic, constant.PValue));
+    }
+
+    [Fact]
+    public void Paired_OfLongDifferencesThatFitInADouble_KeepsTheirSpread()
+    {
+        // The differences are 2⁵³ and 2⁵³ + 2. The second has a value of x that differs from the first value of y by
+        // 2⁵³ + 5, which a double cannot hold.
+        const long Gap = 1L << 53;
+        var h = Int128.One << 106;
+        Check([h + Gap, h + Gap + 5], [h, h + 3]);
+
+        var origin = (decimal)(Int128.One << 95);
+        Check([origin + Gap, origin + Gap + 5], [origin, origin + 3]);
+
+        static void Check<T>(T[] x, T[] y)
+            where T : struct, INumber<T>
+        {
+            var forward = TTest.Paired(x, y, Gap);
+            Assert.Equal((1.0, 1.0), (forward.Statistic, forward.StandardError));
+            var backward = TTest.Paired(y, x, -Gap);
+            Assert.Equal((-1.0, 1.0), (backward.Statistic, backward.StandardError));
+        }
+    }
+
+    [Fact]
+    public void ComplexNumbers_WithRealDifferences_GiveNaN()
+    {
+        Complex[] x = [new(2, 1), new(4, 1), new(6, 1)];
+        Complex[] y = [new(1, 1), new(2, 1), new(3, 1)];
+        Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
+        Assert.Equal(double.NaN, TTest.TwoSample(x, y).Statistic);
+
+        // Those without an imaginary part are ordinary numbers.
+        x = Array.ConvertAll(x, v => new Complex(v.Real, 0));
+        y = Array.ConvertAll(y, v => new Complex(v.Real, 0));
+        Assert.Equal(Math.Sqrt(12.0), TTest.Paired(x, y).Statistic, 1e-14);
+        Assert.Equal(2.0 / Math.Sqrt(5.0 / 3.0), TTest.TwoSample(x, y).Statistic, 1e-14);
     }
 
     [Fact]
@@ -295,6 +342,7 @@ public sealed class HypothesisTestTests
 
         Assert.Equal(Math.Sqrt(12.0), TTest.Paired(x, y).Statistic, 1e-14);
         Assert.Equal(2.0 / Math.Sqrt(5.0 / 3.0), TTest.TwoSample(x, y).Statistic, 1e-14);
+        Assert.Equal(1.0 / Math.Sqrt(5.0 / 3.0), TTest.TwoSample(x, y, 1.0).Statistic, 1e-14);
     }
 
     [Fact]

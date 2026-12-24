@@ -15,9 +15,9 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
 /// so that the differences between close values are kept.</para>
-/// <para>Two samples of the same type are subtracted from each other in that type, so their values can even be too large
-/// for a <see cref="double"/>. Samples of two types are not. If they hold integers of more than 25 digits that are close
-/// together, convert one sample to the type of the other first.</para>
+/// <para>Two samples of the same type are subtracted from each other before they are converted, so their values can even
+/// be too large for a <see cref="double"/>. Samples of two types are not. If they hold integers of more than 25 digits
+/// that are close together, convert one sample to the type of the other first.</para>
 /// </remarks>
 public static class TTest
 {
@@ -238,18 +238,10 @@ public static class TTest
 
         if (typeof(TX) == typeof(TY)
             && LosesDigits<TX>(scaledRestX, scaledRestY, double.ScaleB(standardError, errorExponent - exponent))
+            && (ExactUnits<TX>.IsExact || double.IsNaN(distance))
             && TryGetMeanDifference(x, y, difference, out var close))
         {
-            estimate = close.Estimate;
-
-            // A decimal type can round a tested difference about as large as the values. This distance is then no
-            // better than the one above.
-            if (NumericsNumberHelper.IsIntegerType<TX>()
-                || double.IsNaN(distance)
-                || Math.Abs(difference * scale) <= 1.0 / (1L << 10))
-            {
-                (distance, distanceExponent) = (close.Distance, close.Exponent);
-            }
+            (estimate, distance, distanceExponent) = close;
         }
 
         return CreateResult(
@@ -418,11 +410,11 @@ public static class TTest
 
     /// <summary>
     /// Gets the difference between the means of two samples of the same type, and its scaled distance from the one
-    /// tested. It subtracts an origin of each sample from the other in that type, before anything rounds, and then adds
-    /// the mean offsets from the origins. Every value must be finite.
+    /// tested. It subtracts an origin of each sample from the other before anything rounds, and then adds the mean
+    /// offsets from the origins. Every value must be finite.
     /// </summary>
-    /// <returns><see langword="false"/> if the origins have opposite signs, or if the distance between them is too large
-    /// for a <see cref="double"/>.</returns>
+    /// <returns><see langword="false"/> if the distance between the origins is too large for a <see cref="double"/>, or
+    /// if they have opposite signs in a type that cannot be read exactly.</returns>
     private static bool TryGetMeanDifference<TX, TY>(
         ReadOnlySpan<TX> x,
         ReadOnlySpan<TY> y,
@@ -435,22 +427,28 @@ public static class TTest
         var centerY = new SampleCenter<TY, double>(y);
         var originX = centerX.Origin;
         var originY = (TX)(object)centerY.Origin;
+        (double Value, int Exponent) gap;
+        (double Value, int Exponent) fromTested;
         result = default;
 
-        // Subtracting values of opposite sign can wrap. Their difference is at least as large as either, so the caller's
-        // own calculation rounds it by little.
-        if (TX.IsNegative(originX) != TX.IsNegative(originY))
+        if (ExactUnits<TX>.IsExact)
+        {
+            // The number type itself could wrap, or round the difference tested.
+            gap = ExactUnits.GetDistance(originX, originY, 0.0);
+            fromTested = double.IsFinite(difference) ? ExactUnits.GetDistance(originX, originY, difference) : default;
+        }
+        else if (TX.IsNegative(originX) == TX.IsNegative(originY))
+        {
+            // A caller's own type may not convert from a double, so subtract the difference tested in double.
+            gap = (NumericsNumberHelper.SubtractSameSign(originX, originY), 0);
+            fromTested = (gap.Value - difference, 0);
+        }
+        else
         {
             return false;
         }
 
-        // Subtract the smaller magnitude from the larger, because an unsigned type cannot hold the opposite.
-        var isLarger = TX.MaxMagnitude(originX, originY) == originX;
-        var gap = isLarger ? originX - originY : originY - originX;
-        var sign = isLarger ? 1.0 : -1.0;
-        var convertedGap = NumericsNumberHelper.ConvertInputChecked<TX, double>(gap);
-
-        if (!double.IsFinite(convertedGap))
+        if (!double.IsFinite(double.ScaleB(gap.Value, gap.Exponent)))
         {
             return false;
         }
@@ -459,31 +457,26 @@ public static class TTest
         var restX = GetRemainder(x, centerX);
         var restY = GetRemainder(y, centerY);
 
-        var (estimate, estimateExponent) = GetDistanceFrom(0.0);
-        var (distance, exponent) = double.IsFinite(difference) ? GetDistanceFrom(difference) : (-difference, 0);
+        var offsetExponent = Math.Max(centerX.Exponent, centerY.Exponent);
+        var (estimate, estimateExponent) = AddOffsets(gap);
+        var (distance, exponent) = double.IsFinite(difference) ? AddOffsets(fromTested) : (-difference, 0);
         result = (double.ScaleB(estimate, estimateExponent), distance, exponent);
         return true;
 
-        (double Distance, int Exponent) GetDistanceFrom(double tested)
+        (double Sum, int Exponent) AddOffsets((double Value, int Exponent) distance)
         {
-            var exponent = Math.Max(
-                GetExponent(Math.Max(Math.Abs(convertedGap), Math.Abs(tested))),
-                Math.Max(centerX.Exponent, centerY.Exponent));
-            var scale = double.ScaleB(1.0, -exponent);
+            var exponent = distance.Value == 0.0
+                ? offsetExponent
+                : Math.Max(Math.ILogB(distance.Value) + distance.Exponent, offsetExponent);
 
-            // Zero needs no conversion to the type of the samples, which a caller's own type may not support.
-            var gapDistance = tested == 0.0
-                ? convertedGap * scale
-                : NumericsNumberHelper.GetDistance(gap, sign * tested, scale);
-
-            var distance = Sum(
-                sign * gapDistance,
+            var sum = Sum(
+                double.ScaleB(distance.Value, distance.Exponent - exponent),
                 double.ScaleB(centerX.MeanOffset, centerX.Exponent - exponent),
                 -double.ScaleB(centerY.MeanOffset, centerY.Exponent - exponent),
                 double.ScaleB(restX, centerX.Exponent - exponent),
                 -double.ScaleB(restY, centerY.Exponent - exponent));
 
-            return (distance, exponent);
+            return (sum, exponent);
         }
 
         static double GetRemainder<T>(ReadOnlySpan<T> values, SampleCenter<T, double> center)
@@ -522,29 +515,28 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        var origin = NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
-        var difference = NumericsNumberHelper.GetDistance(x, origin, scale);
-
-        if (NumericsNumberHelper.ConvertsExactlyToDouble<TY>())
-        {
-            return difference;
-        }
-
-        difference -= NumericsNumberHelper.GetDistance(y, origin, scale);
-
-        // Both distances round, which matters only if the values are closer together than neighboring doubles. An origin
-        // too large for a double gives NaN, which the comparison also accepts.
+        // A difference between complex numbers can be real when they are not.
         if (typeof(TX) == typeof(TY)
-            && !(Math.Abs(difference) >= Math.Abs(origin * scale) / (1L << 53))
+            && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>()
             && (TX)(object)y is var other
+            && TX.IsRealNumber(x)
+            && TX.IsRealNumber(other)
             && TX.IsNegative(x) == TX.IsNegative(other))
         {
-            // This is not finite if a value is missing or infinite, or if the difference is too large as well.
-            var direct = NumericsNumberHelper.SubtractSameSign(x, other) * scale;
-            return double.IsFinite(direct) ? direct : difference;
+            var difference = NumericsNumberHelper.SubtractSameSign(x, other) * scale;
+
+            if (double.IsFinite(difference))
+            {
+                return difference;
+            }
         }
 
-        return difference;
+        var origin = NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
+        var distance = NumericsNumberHelper.GetDistance(x, origin, scale);
+
+        return NumericsNumberHelper.ConvertsExactlyToDouble<TY>()
+            ? distance
+            : distance - NumericsNumberHelper.GetDistance(y, origin, scale);
     }
 
     /// <summary>Adds values that can nearly cancel.</summary>
