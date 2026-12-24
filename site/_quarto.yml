@@ -1,0 +1,38 @@
+# The guides and method pages. site/Build.cs renders them, because Quarto exits with code 0 after a broken reference.
+project:
+  type: book
+  output-dir: obj/book
+
+book:
+  title: Axiotypic
+  chapters:
+    - index.qmd
+    - part: Optimization
+      chapters:
+        - methods/optimization/lbfgs.qmd
+        - methods/optimization/levenberg-marquardt.qmd
+    - references.qmd
+  navbar:
+    left:
+      - text: Methods
+        href: index.qmd
+      - text: API reference
+        href: api/index.html
+
+bibliography: references.bib
+
+filters:
+  - filters/apis.lua
+  # After Quarto's own filters, which number the equations.
+  - at: post-quarto
+    path: filters/mathml.lua
+
+format:
+  html:
+    theme:
+      light: [cosmo, theme/fonts.scss]
+      dark: [darkly, theme/fonts.scss]
+    css: styles.css
+    toc: true
+    # Browsers draw MathML themselves, so a page loads no script from another server.
+    html-math-method: mathml
