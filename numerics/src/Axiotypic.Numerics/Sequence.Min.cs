@@ -7,7 +7,10 @@ namespace Axiotypic.Numerics;
 
 public static partial class Sequence
 {
-    /// <summary>Returns the minimum value in <paramref name="values"/> using the type's natural ordering.</summary>
+    /// <summary>
+    /// Returns the minimum value in <paramref name="values"/> using the type's natural ordering. If a value is NaN
+    /// or NA, so is the result.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="values"/> is empty.</exception>
     public static T Min<T>(IEnumerable<T> values)
