@@ -35,7 +35,7 @@ double[] y = [1, 4, 4];
 var query = Tensor.Create(new double[] { 2 }, [1, 1]);
 
 var kernel = Kernels.Constant(variance: 1) + Kernels.Linear(variance: 1);
-var model = GaussianProcess.Exact(kernel, noiseVariance: 1).Fit(x, y);
+var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1).Fit(x, y);
 
 double mean = model.Predict(query)[0];                          // 4.25
 double latent = model.PredictLatent(query).Variance[0];         // 19/12, about 1.583
@@ -58,7 +58,7 @@ let y = [| 1.; 4.; 4. |]
 let query = column [| 2. |]
 
 let kernel = Kernels.Constant(variance = 1.) + Kernels.Linear(variance = 1.)
-let model = GaussianProcess.Exact(kernel, noiseVariance = 1.).Fit(x, y)
+let model = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.).Fit(x, y)
 
 let mean = model.Predict(query)[0] // 4.25
 let latent = model.PredictLatent(query).Variance[0] // 19/12, about 1.583
@@ -96,7 +96,7 @@ standard deviation before you pass it as `noiseVariance`.
 using Axiotypic.Learning;
 
 var pipeline = Pipeline.Start(Transforms.Standardize())
-    .Then(GaussianProcess.Exact(kernel, noiseVariance: 1))
+    .Then(GaussianProcessRegressors.Exact(kernel, noiseVariance: 1))
     .Fit(x, y);
 double fromPipeline = pipeline.Predict(query)[0];
 
@@ -111,7 +111,7 @@ open Axiotypic.Learning
 let pipeline =
     Pipeline
         .Start(Transforms.Standardize())
-        .Then(GaussianProcess.Exact(kernel, noiseVariance = 1.))
+        .Then(GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.))
         .Fit(x, y)
 
 let fromPipeline = pipeline.Predict(query)[0]
@@ -131,9 +131,9 @@ nothing. To predict in another program, keep the training data and the parameter
 
 ## Size, time and errors
 
-For n training rows, a fit takes time in proportion to n³ and memory in proportion to n². At 10,000 rows, one matrix of
-doubles takes about 763 MiB, and a fit needs two. `GaussianProcess.EstimateExactFitBytes` estimates the memory before you
-start.
+For n training rows, a fit takes time in proportion to n³ and memory in proportion to n². At 10,000 rows, one matrix
+of doubles takes about 763 MiB, and a fit needs two. `GaussianProcessRegressors.EstimateExactFitBytes` estimates the
+memory before you start.
 
 Little noise makes the matrix close to singular, which means that rounding errors grow. The model then recalculates the
 affected results at higher precision. That can take seconds for a few hundred rows. The first such prediction is the

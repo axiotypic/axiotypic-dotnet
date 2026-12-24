@@ -601,7 +601,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // A subnormal prior (including one rounded to zero) has spacing double.Epsilon.
         var tolerance = prior == 0
             ? 32.0 * solved.Length * double.Epsilon
-            : GaussianProcess.RelativeTolerance(solved.Length, prior) * prior;
+            : GaussianProcessRegressors.RelativeTolerance(solved.Length, prior) * prior;
         if (-variance > tolerance)
         {
             throw new InvalidOperationException("The posterior variance is significantly negative.");

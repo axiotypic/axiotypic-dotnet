@@ -43,7 +43,7 @@ double[][] covariance =
 
 var kernel = Kernels.Constant(variance: 2.5) + Kernels.Linear(variance: 0.7)
     + Kernels.SquaredExponential(variance: 1.8, lengthScale: 0.9);
-var model = GaussianProcess.Exact(kernel, noiseVariance: 0.3).Fit(x, y);
+var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 0.3).Fit(x, y);
 Near("log marginal likelihood", [-25.756948316093943], [model.LogMarginalLikelihood], [2.64e-12]);
 Near("mean", mean, model.Predict(queries), meanTolerance);
 
@@ -72,14 +72,14 @@ for (var i = 0; i < covariance.Length; i++)
 // With a constant kernel of variance 1 and noise s, three responses leave the variance s / (3 + s). Here s is 2^-40, so
 // the subtraction 1 - 3 / (3 + s) loses about 12 of 16 digits. The model then uses its higher-precision arithmetic.
 var noise = Math.ScaleB(1, -40);
-var level = GaussianProcess.Exact(Kernels.Constant(variance: 1), noise).Fit(Matrix([0, 1, 2], 1), [1, 2, 6]);
+var level = GaussianProcessRegressors.Exact(Kernels.Constant(variance: 1), noise).Fit(Matrix([0, 1, 2], 1), [1, 2, 6]);
 Near("variance with little noise, per unit of noise", [1 / (3 + noise)],
     [level.PredictLatent(Matrix([5], 1)).Variance[0] / noise], [1e-12]);
 
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.
 var pipeline = Pipeline.Start(Transforms.Standardize())
-    .Then(GaussianProcess.Exact(Kernels.Constant(variance: 1) + Kernels.Linear(variance: 2 / 3d), noiseVariance: 1))
+    .Then(GaussianProcessRegressors.Exact(Kernels.Constant(variance: 1) + Kernels.Linear(variance: 2 / 3d), noiseVariance: 1))
     .Fit(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 var query = Matrix([2], 1);
 var standardized = pipeline.Standardizer.Transform(query);

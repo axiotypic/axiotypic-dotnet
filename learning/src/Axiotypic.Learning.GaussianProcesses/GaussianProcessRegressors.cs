@@ -8,7 +8,7 @@ using Axiotypic.Numerics.GaussianProcesses;
 namespace Axiotypic.Learning.GaussianProcesses;
 
 /// <summary>Gaussian process regression for one real-valued response.</summary>
-public static class GaussianProcess
+public static class GaussianProcessRegressors
 {
     /// <summary>
     /// Configures exact conditioning with zero prior mean, a fixed kernel and independent Gaussian
@@ -96,7 +96,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     {
         var n = targets.Length;
         var width = checked((int)features.Lengths[1]);
-        GaussianProcess.EstimateExactFitBytes(n, width);
+        GaussianProcessRegressors.EstimateExactFitBytes(n, width);
         var matrix = new double[checked(n * n)];
         Kernel.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
@@ -150,7 +150,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             }
 
             // Every pivot can depend on the least precise entry in the training diagonal.
-            var tolerance = GaussianProcess.RelativeTolerance(n, variance);
+            var tolerance = GaussianProcessRegressors.RelativeTolerance(n, variance);
             if (tolerance >= 1)
             {
                 throw new InvalidOperationException(

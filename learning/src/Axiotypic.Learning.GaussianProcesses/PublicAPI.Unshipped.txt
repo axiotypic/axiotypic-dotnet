@@ -13,10 +13,10 @@ Axiotypic.Learning.GaussianProcesses.GaussianMarginals
 Axiotypic.Learning.GaussianProcesses.GaussianMarginals.ClampedVarianceCount.get -> int
 Axiotypic.Learning.GaussianProcesses.GaussianMarginals.Mean.get -> System.ReadOnlySpan<double>
 Axiotypic.Learning.GaussianProcesses.GaussianMarginals.Variance.get -> System.ReadOnlySpan<double>
-Axiotypic.Learning.GaussianProcesses.GaussianProcess
+Axiotypic.Learning.GaussianProcesses.GaussianProcessRegressors
 Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction
 Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction.ClampedVarianceCount.get -> int
 Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction.Mean.get -> System.ReadOnlySpan<double>
-static Axiotypic.Learning.GaussianProcesses.GaussianProcess.EstimateExactFitBytes(int observationCount, int featureCount) -> long
-static Axiotypic.Learning.GaussianProcesses.GaussianProcess.Exact(Axiotypic.Numerics.GaussianProcesses.Kernel! kernel, double noiseVariance) -> Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessRegressor!
+static Axiotypic.Learning.GaussianProcesses.GaussianProcessRegressors.EstimateExactFitBytes(int observationCount, int featureCount) -> long
+static Axiotypic.Learning.GaussianProcesses.GaussianProcessRegressors.Exact(Axiotypic.Numerics.GaussianProcesses.Kernel! kernel, double noiseVariance) -> Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessRegressor!

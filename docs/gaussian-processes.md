@@ -31,7 +31,7 @@ using Axiotypic.Learning.GaussianProcesses;
 using Axiotypic.Numerics.GaussianProcesses;
 
 var kernel = Kernels.Constant(variance: 1.0) + Kernels.Linear(variance: 1.0);
-var gp = GaussianProcess.Exact(kernel, noiseVariance: 1.0);
+var gp = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1.0);
 var fit = gp.Fit(x, y);
 
 double[] mean = fit.Predict(query);
@@ -45,7 +45,7 @@ open Axiotypic.Learning.GaussianProcesses
 open Axiotypic.Numerics.GaussianProcesses
 
 let kernel = Kernels.Sum(Kernels.Constant(1.0), Kernels.Linear(1.0))
-let gp = GaussianProcess.Exact(kernel, noiseVariance = 1.0)
+let gp = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.0)
 let fit = gp.Fit(x, y)
 
 let latent = fit.PredictLatent(query)
@@ -140,7 +140,7 @@ kernel operation. Compute the full covariance only on explicit request.
   variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
   about 47 to 67 length scales, if the exact prior variance lies halfway between two doubles.
   A noiseless observation has zero posterior variance at its input.
-  The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),
+  The comments in [GaussianProcessRegressors](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessRegressors.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
   [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
@@ -154,7 +154,7 @@ kernel operation. Compute the full covariance only on explicit request.
   variance is zero.
 * **Cost.** Exact factorization takes O(n³) time and O(n²) storage. At 10,000 rows one full double matrix
   occupies about 763 MiB, and a fit needs the covariance and the factor.
-  `GaussianProcess.EstimateExactFitBytes(observationCount, featureCount)` estimates the array storage,
+  `GaussianProcessRegressors.EstimateExactFitBytes(observationCount, featureCount)` estimates the array storage,
   excluding caller inputs, object headers, temporary arithmetic allocations and the covariances kept after a
   refined prediction.
 * Test noiseless interpolation on distinct points with a strictly positive definite kernel,

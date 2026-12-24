@@ -102,7 +102,7 @@ let kernel =
     + Kernels.Linear(variance = 0.7)
     + Kernels.SquaredExponential(variance = 1.8, lengthScale = 0.9)
 
-let model = GaussianProcess.Exact(kernel, noiseVariance = 0.3).Fit(x, y)
+let model = GaussianProcessRegressors.Exact(kernel, noiseVariance = 0.3).Fit(x, y)
 near "log marginal likelihood" [| -25.756948316093943 |] [| 2.64e-12 |] [| model.LogMarginalLikelihood |]
 near "mean" mean meanTolerance (model.Predict queries)
 
@@ -131,7 +131,9 @@ for i in 0 .. covariance.Length - 1 do
 let noise = Math.ScaleB(1., -40)
 
 let level =
-    GaussianProcess.Exact(Kernels.Constant(variance = 1.), noise).Fit(matrix 1 [| 0.; 1.; 2. |], [| 1.; 2.; 6. |])
+    GaussianProcessRegressors
+        .Exact(Kernels.Constant(variance = 1.), noise)
+        .Fit(matrix 1 [| 0.; 1.; 2. |], [| 1.; 2.; 6. |])
 
 [| level.PredictLatent(matrix 1 [| 5. |]).Variance[0] / noise |]
 |> near "variance with little noise, per unit of noise" [| 1. / (3. + noise) |] [| 1e-12 |]
@@ -143,7 +145,7 @@ let pipeline =
 
     Pipeline
         .Start(Transforms.Standardize())
-        .Then(GaussianProcess.Exact(kernel, noiseVariance = 1.))
+        .Then(GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.))
         .Fit(matrix 1 [| -1.; 0.; 1. |], [| 1.; 4.; 4. |])
 
 let query = matrix 1 [| 2. |]

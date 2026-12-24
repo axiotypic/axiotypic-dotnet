@@ -83,7 +83,7 @@ the required lower bound on correlation eigenvalues. Fits with little or no nois
 require additional checks of the correlation matrix using the same storage. For small
 pivots or eigenvalues, the higher precision likelihood calculation also uses three
 temporary doubles per training row.
-`GaussianProcess.EstimateExactFitBytes` includes space for optional weight exponents
+`GaussianProcessRegressors.EstimateExactFitBytes` includes space for optional weight exponents
 and excludes object headers and arithmetic temporaries. It also excludes the training
 covariances that a model keeps after a refined prediction.
 
