@@ -37,7 +37,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-300 to 1e300, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |

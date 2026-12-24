@@ -49,6 +49,28 @@ public sealed class PredictiveTests
     }
 
     [Fact]
+    public void AnOutcomeThatOverflowsNamesItsDraw()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        model.Outcome("future", new Normal(Functions.Exp(1000 * x), 1), 1);
+        var draws = model.SamplePrior(40, 3, token);
+
+        // The exponential function overflows above 709.78.
+        var first = Array.FindIndex(draws["x"].Draws(), value => value > 0.70979);
+        Assert.InRange(first, 1, 39);
+        foreach (var error in new[]
+        {
+            Assert.Throws<ArithmeticException>(() => model.Predict(draws, token)),
+            Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 5, token)),
+        })
+        {
+            Assert.Equal($"Invalid 'future' at chain 0, draw {first}.", error.Message);
+        }
+    }
+
+    [Fact]
     public void ScalarGaussianBroadcastsWithSharedUncertaintyAndIndependentNoise()
     {
         var token = TestContext.Current.CancellationToken;

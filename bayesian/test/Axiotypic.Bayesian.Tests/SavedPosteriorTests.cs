@@ -1028,6 +1028,7 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void ADamagedFileGivesNoOtherException()
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.

@@ -35,7 +35,7 @@ public sealed class GaussianProcessTests
         Assert.Equal(7.0 / 16, stabilized.PredictObservations(query).Variance[0], 12);
     }
 
-    // scikit-learn GaussianProcessRegressor(1.4 * kernel, alpha=0.15, optimizer=None)
+    // scikit-learn 1.10.0 GaussianProcessRegressor(1.4 * kernel, alpha=0.15, optimizer=None)
     // fitted to y - 0.3. predict(return_cov=True) and log_marginal_likelihood
     // with eval_gradient=True give the latent moments and log-parameter scores.
     [Theory]
@@ -74,7 +74,7 @@ public sealed class GaussianProcessTests
         Assert.Equal(likelihood, compiled.Evaluate(point, gradient), 11);
         Assert.Equal(scaleScore, gradient[0], 11);
         Assert.Equal(varianceScore, gradient[1], 11);
-        CheckGradient(compiled, point);
+        GraphTests.CheckGradient(compiled, point, 2e-7);
         point[2] = 0;
         Assert.Equal(double.NegativeInfinity, compiled.Evaluate(point, gradient));
         Assert.All(gradient, value => Assert.True(double.IsNaN(value)));
@@ -96,7 +96,7 @@ public sealed class GaussianProcessTests
         Assert.Throws<ArgumentException>(() => curve.At([1]));
         var graph = model.Compile();
         Assert.Equal(5, graph.CoordinateCount);
-        CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45]);
+        GraphTests.CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45], 2e-7);
         var prior = graph.SamplePrior(6, 123, TestContext.Current.CancellationToken);
         Assert.Equal(prior["f"].Draws(0), prior["f"].Draws(2));
         Assert.Equal(prior["f"].Draws(3), prior["selected"].Draws(0));
@@ -343,6 +343,37 @@ public sealed class GaussianProcessTests
         Assert.Equal(marginal.Variance.ToArray(), joint.Variance.ToArray());
         Assert.All(marginal.Variance.ToArray(), v => Assert.InRange(v, 0, 1));
         Assert.All(joint.Sample(new Philox(81)), value => Assert.True(double.IsFinite(value)));
+        Assert.Throws<InvalidOperationException>(() => marginal.Sample(new Philox(81)));
+
+        // The data have no noise, so the mean follows the curve between the training points. The matrix is close to
+        // singular, so rounding takes most of the digits, and how many depends on the processor.
+        for (var i = 0; i < q; i++)
+        {
+            if (query[i] is >= 0 and <= 1)
+            {
+                Assert.Equal(Math.Sin(query[i]), marginal.Mean[i], 1e-3);
+            }
+        }
+
+        Assert.InRange(marginal.ClampedVariances, 0, marginal.Variance.Count(0.0));
+        Assert.Equal(marginal.ClampedVariances, joint.ClampedVariances);
+    }
+
+    [Fact]
+    public void AVarianceThatRoundsBelowZeroIsClampedAndCounted()
+    {
+        // The variance at a point without noise is zero. Rounding decides the sign of what the calculation leaves, so
+        // some of a hundred different curves come out below zero.
+        var clamped = 0;
+        for (var variance = 1; variance <= 100; variance++)
+        {
+            var prediction = GaussianProcess.Condition([0], [1], 1, variance, 0).PredictLatent([0]);
+            Assert.InRange(prediction.Variance[0], 0, 1e-14 * variance);
+            Assert.InRange(prediction.ClampedVariances, 0, prediction.Variance[0] == 0 ? 1 : 0);
+            clamped += prediction.ClampedVariances;
+        }
+
+        Assert.InRange(clamped, 1, 99);
     }
 
     [Fact]
@@ -382,23 +413,5 @@ public sealed class GaussianProcessTests
         Assert.Throws<ArgumentException>(() => model.GaussianProcess("f", [0, 1], other, 1));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1], [0], 1, 1, 1, other));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1, 1], [0, 0], 1, 1, 0));
-    }
-
-    private static void CheckGradient(CompiledModel model, double[] point)
-    {
-        var gradient = new double[point.Length];
-        var work = Enumerable.Repeat(double.NaN, model.WorkspaceLength).ToArray();
-        Assert.True(double.IsFinite(model.Evaluate(point, gradient, work)));
-        var scratch = new double[point.Length];
-        for (var j = 0; j < point.Length; j++)
-        {
-            var old = point[j];
-            point[j] = old + 1e-5;
-            var plus = model.Evaluate(point, scratch, work);
-            point[j] = old - 1e-5;
-            var minus = model.Evaluate(point, scratch, work);
-            point[j] = old;
-            Assert.InRange(Math.Abs(gradient[j] - (plus - minus) / 2e-5), 0, 2e-7);
-        }
     }
 }
