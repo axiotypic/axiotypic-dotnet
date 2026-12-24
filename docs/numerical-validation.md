@@ -211,8 +211,9 @@ groups.
 
 ### 4. Reproducible R and ArviZ fixtures
 
-Several expected values from R are constants in C# files. The R scripts print values for someone to copy. Follow the
-Python pattern instead:
+A constant that someone copied from R or ArviZ into a C# file is hard to check. Follow the Python pattern instead. The
+[Regression guide](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values)
+shows how to check values from R.
 
 - Write JSON from committed scripts and record package versions in it.
 - Lock R packages with [renv](https://rstudio.github.io/renv/).
