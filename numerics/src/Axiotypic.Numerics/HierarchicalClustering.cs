@@ -38,8 +38,8 @@ public static class HierarchicalClustering
     }
 
     /// <summary>Clusters a copy of a condensed distance vector. For Ward linkage supply observations to Fit.</summary>
-    /// <exception cref="NumericsArgumentException">The length is not a number of pairs, a distance is negative or not
-    /// finite, or the method is Ward linkage.</exception>
+    /// <exception cref="NumericsArgumentException">There are no distances, the length is not a number of pairs, a
+    /// distance is negative or not finite, or the method is Ward linkage.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named one.</exception>
     public static Dendrogram FromDistances(ReadOnlySpan<double> distances, LinkageMethod method = LinkageMethod.Single)
     {

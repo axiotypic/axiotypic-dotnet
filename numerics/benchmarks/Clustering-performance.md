@@ -10,7 +10,8 @@ The measurements below used an Intel Core i9-14900K, Windows 11, .NET SDK 11.0.1
 on that processor. Leave that option out on another. BenchmarkDotNet ran one launch with three
 warmup iterations and five measurement iterations, targeting 200 ms per iteration. These short
 runs give an indication of scale. Machine load, CPU frequency and garbage collection can affect
-timings.
+timings. The Cross Manhattan times and all the linkage times predate the current code, which is
+faster.
 
 ## Results
 
@@ -33,8 +34,6 @@ Euclidean distances and include the cost of copying them to protect the caller's
 
 The distance cases reported zero managed bytes allocated per call after warmup. Cosine and
 correlation reuse pooled buffers for scaled rows and squared lengths, up to 8 MiB of workspace.
-When it was added, reusing the rows made 1,024 rows of cosine distances about 19 times as fast
-as scaling both rows for every pair.
 
 Clustering allocated about 21,440 bytes per call at 64 rows, 282,000 at 256 and 4,272,000 at
 1,024. At 1,024 rows, the 523,776 condensed distances alone require 4,190,208 bytes. The chain,

@@ -179,6 +179,7 @@ public static partial class Distances
     /// <summary>Expands a condensed vector into a row-major symmetric matrix with a zero diagonal.</summary>
     /// <exception cref="NumericsArgumentException">The input length is not a number of pairs, or the destination is
     /// too short or overlaps the input.</exception>
+    /// <exception cref="OverflowException">There are more than 46,340 rows.</exception>
     public static void ToSquare(ReadOnlySpan<double> condensed, Span<double> destination)
     {
         var n = RowCount(condensed, nameof(condensed));
