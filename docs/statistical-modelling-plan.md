@@ -125,10 +125,24 @@ which now accompany the original-scale diagnostics.
    before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach original
    trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and moves by
    itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so its moved
-   draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and R-hat is
-   undefined for its draws. [Decide](https://github.com/axiotypic/axiotypic-dotnet/issues/51) which behavior to keep
-   before importing the moved files. Whatever is decided for new draws, the importer must keep the chains of those
-   files apart and report R-hat, to preserve the warning in the ten-move file.
+   draws still have R-hat.
+
+   `ResampleAndMove` stays a separate call, as [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/51) on
+   24 December 2026, because moves can take much longer than the update. It will tune itself in sweeps before the
+   counted ones, then keep its settings fixed. A step size from the caller turns the tuning off.
+
+   It will also keep the chains apart. Each chain selects from its own weighted draws, and proposes fitted rows only
+   from its own source draws, so its moved draws share no ancestor with another chain and R-hat can compare them:
+
+   - R-hat stays undefined for a single chain, and for draws whose source went through `Resample`, which selects
+     across all chains.
+   - A chain with no valid start is an error that names the chain.
+   - The effective sample size stays undefined, because copies of one draw need not be neighbors.
+   - A saved file records whether the chains were kept apart. Settle this before the first release.
+
+   R-hat does not replace the other checks. It can miss a poor step size that divergences and the number of distinct
+   parents show. The importer must also keep the chains of the moved files apart and report R-hat, to preserve the
+   warning in the ten-move file.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
