@@ -16,8 +16,8 @@ public sealed class HalfNormalTests
     public void AnEstimatedScaleAddsEveryTermOncePerValue(double logScale, double a, double b, double c)
     {
         var model = new Model();
-        var scale = model.HalfNormal("scale", 2);
-        model.HalfNormal("spread", scale, s_site);
+        var scale = model.Parameter("scale", new HalfNormal(2));
+        model.Parameter("spread", new HalfNormal(scale), s_site);
         var target = model.Compile();
         double[] point = [logScale, a, b, c];
         var expected = LogDensity(logScale, 2);
@@ -37,13 +37,13 @@ public sealed class HalfNormalTests
         double[] logs = [0.3, -0.7, 1.1];
         double[] values = [-0.2, 0.5, 0.9];
         var constant = new Model();
-        constant.HalfNormal("spread", Expr.Constant(fixedScales), s_site);
+        constant.Parameter("spread", new HalfNormal(Expr.Constant(fixedScales)), s_site);
         Assert.Equal(values.Zip(fixedScales, LogDensity).Sum(), constant.Compile().Evaluate(values, new double[3]), 12);
         GraphTests.CheckGradient(constant.Compile(), [.. values]);
 
         var estimated = new Model();
-        var scale = estimated.HalfNormal("scale", 1, s_site);
-        estimated.HalfNormal("spread", scale, s_site);
+        var scale = estimated.Parameter("scale", new HalfNormal(1), s_site);
+        estimated.Parameter("spread", new HalfNormal(scale), s_site);
         var expected = logs.Sum(u => LogDensity(u, 1)) + values.Zip(logs, (u, s) => LogDensity(u, Math.Exp(s))).Sum();
         double[] point = [.. logs, .. values];
         Assert.Equal(expected, estimated.Compile().Evaluate(point, new double[6]), 12);
@@ -56,11 +56,11 @@ public sealed class HalfNormalTests
         // The hand-built factor is the graph that the scalar declaration has always produced.
         var original = new Model();
         var u = original.Parameter("s");
-        original.AddLogDensity(new Normal(0, 0.7).LogDensity(Functions.Exp(u)) + Math.Log(2) + u);
+        original.AddLogDensity(Functions.Sum(new Normal(0, 0.7).LogTerms(Functions.Exp(u))) + Math.Log(2) + u);
         var number = new Model();
-        number.HalfNormal("s", 0.7);
+        number.Parameter("s", new HalfNormal(0.7));
         var expression = new Model();
-        expression.HalfNormal("s", Expr.Constant(0.7));
+        expression.Parameter("s", new HalfNormal(Expr.Constant(0.7)));
         var expected = new double[1];
         var actual = new double[1];
         foreach (var model in new[] { number, expression })
@@ -83,10 +83,10 @@ public sealed class HalfNormalTests
     public void PriorDrawsTheScaleBeforeEveryValue()
     {
         var model = new Model();
-        var scale = model.HalfNormal("scale", 0.5);
-        model.HalfNormal("spread", scale, s_site);
+        var scale = model.Parameter("scale", new HalfNormal(0.5));
+        model.Parameter("spread", new HalfNormal(scale), s_site);
         var elementwise = Expr.Constant([1, 10, 100]);
-        model.HalfNormal("wide", scale * elementwise, s_site);
+        model.Parameter("wide", new HalfNormal(scale * elementwise), s_site);
         var draws = model.SamplePrior(40, 67, TestContext.Current.CancellationToken);
         Assert.Same(s_site, draws["spread"].Dimension);
         var rng = InferenceStreams.Create(67, InferenceOperation.Prior, 0, 0);
@@ -109,7 +109,7 @@ public sealed class HalfNormalTests
     {
         double[] scales = [0.5, 1, 2];
         var model = new Model();
-        model.HalfNormal("spread", Expr.Constant(scales), s_site);
+        model.Parameter("spread", new HalfNormal(Expr.Constant(scales)), s_site);
         var fit = model.Sample(new NutsOptions(29) { Chains = 4, Warmup = 500, Draws = 1000 },
             cancellationToken: TestContext.Current.CancellationToken);
         var spread = fit["spread"];
@@ -130,12 +130,12 @@ public sealed class HalfNormalTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.HalfNormal("scale", 1);
+        model.Parameter("scale", new HalfNormal(1));
         var source = model.SamplePrior(400, 31, token);
         var batch = source.BeginUpdate();
-        var spread = batch.HalfNormal("spread", batch.Retain("scale"), s_site);
-        var fresh = batch.HalfNormal("fresh", 2);
-        batch.HalfNormal("nested", fresh, s_site);
+        var spread = batch.Parameter("spread", new HalfNormal(batch.Retain("scale")), s_site);
+        var fresh = batch.Parameter("fresh", new HalfNormal(2));
+        batch.Parameter("nested", new HalfNormal(fresh), s_site);
         batch.Observe("y", new Normal(spread, 1), [0.5, 1, 1.5]);
         var updated = batch.Update(2, 77, cancellationToken: token);
         Assert.Same(s_site, updated["spread"].Dimension);
@@ -170,30 +170,34 @@ public sealed class HalfNormalTests
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
         var others = GroupIndex.Create(Series.Create(["c", "d", "d"], name: "class"), ["c", "d"]);
         var model = new Model();
-        var scale = model.HalfNormal("scale", 1);
-        var bySchool = model.HalfNormal("bySchool", scale, Dimension.ForGroups(groups));
+        var scale = model.Parameter("scale", new HalfNormal(1));
+        var bySchool = model.Parameter("bySchool", new HalfNormal(scale), Dimension.ForGroups(groups));
         var before = model.Compile();
         foreach (var bad in new[] { 0, -1, double.NaN, double.PositiveInfinity })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.HalfNormal("x", bad));
+            Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.Parameter("x", new HalfNormal(bad)));
         }
 
-        Assert.Throws<ArgumentNullException>("scale", () => model.HalfNormal("x", null!, s_site));
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.HalfNormal("x", 0, s_site));
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.HalfNormal("x", Expr.Constant([1, 0, 2]), s_site));
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.HalfNormal("x", Expr.Constant([1, 2, -1]), s_site));
-        Assert.Throws<ArgumentException>(() => model.HalfNormal("x", Expr.Constant([1, double.NaN, 1]), s_site));
-        Assert.Throws<ArgumentException>(() => model.HalfNormal("x", Expr.Constant([1, 2]), s_site));
-        Assert.Throws<ArgumentException>(() => model.HalfNormal("x", Expr.Constant([1, 2])));
-        Assert.Throws<ArgumentException>(() => model.HalfNormal("x", new Model().HalfNormal("scale", 1), s_site));
-        Assert.Throws<ArgumentException>(() => model.HalfNormal("x", bySchool, Dimension.ForGroups(others)));
-        Assert.Throws<ArgumentException>(() => model.HalfNormal("scale", scale, s_site));
+        Assert.Throws<ArgumentNullException>("scale", () => model.Parameter("x", new HalfNormal(null!), s_site));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.Parameter("x", new HalfNormal(0), s_site));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.Parameter("x",
+            new HalfNormal(Expr.Constant([1, 0, 2])), s_site));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.Parameter("x",
+            new HalfNormal(Expr.Constant([1, 2, -1])), s_site));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new HalfNormal(Expr.Constant([1, double.NaN, 1])),
+            s_site));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new HalfNormal(Expr.Constant([1, 2])), s_site));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new HalfNormal(Expr.Constant([1, 2]))));
+        var foreign = new Model().Parameter("scale", new HalfNormal(1));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new HalfNormal(foreign), s_site));
+        Assert.Throws<ArgumentException>(() => model.Parameter("x", new HalfNormal(bySchool), Dimension.ForGroups(others)));
+        Assert.Throws<ArgumentException>(() => model.Parameter("scale", new HalfNormal(scale), s_site));
 
         var after = model.Compile();
         Assert.Equal(before.Parameters, after.Parameters);
         double[] point = [0.1, 0.2, 0.3];
         Assert.Equal(before.Evaluate(point, new double[3]), after.Evaluate(point, new double[3]));
-        model.HalfNormal("x", bySchool, Dimension.ForGroups(groups));
+        model.Parameter("x", new HalfNormal(bySchool), Dimension.ForGroups(groups));
         Assert.Equal(5, model.Compile().CoordinateCount);
     }
 
@@ -202,7 +206,7 @@ public sealed class HalfNormalTests
     {
         var model = new Model();
         var scale = model.Parameter("scale", new Normal(0, 1));
-        model.HalfNormal("spread", scale, s_site);
+        model.Parameter("spread", new HalfNormal(scale), s_site);
         var target = model.Compile();
         var gradient = new double[4];
         foreach (var bad in new[] { 0, -1.0 })
@@ -220,7 +224,7 @@ public sealed class HalfNormalTests
     {
         var model = new Model();
         var scope = model.Scope("study");
-        scope.HalfNormal("spread", scope.HalfNormal("scale", 1), s_site);
+        scope.Parameter("spread", new HalfNormal(scope.Parameter("scale", new HalfNormal(1))), s_site);
         var block = model.Compile().Parameters[1];
         Assert.Equal("study.spread", block.Name);
         Assert.Same(s_site, block.Dimension);

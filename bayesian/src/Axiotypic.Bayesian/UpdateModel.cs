@@ -65,22 +65,9 @@ public sealed partial class UpdateModel
         return new CoefficientExpr(schema, Fitted(name));
     }
 
-    /// <summary>Draws a new parameter from its conditional Gaussian prior.</summary>
-    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) => _graph.Parameter(name, prior, dimension);
-
-    /// <summary>Draws a new positive scalar from a half-normal prior.</summary>
-    public Expr HalfNormal(string name, double scale) => _graph.HalfNormal(name, scale);
-
-    /// <summary>Draws new positive values from a half-normal prior, conditional on its scale.</summary>
-    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) => _graph.HalfNormal(name, scale, dimension);
-
-    /// <summary>Draws new positive values whose logarithms have a Gaussian prior, conditional on its inputs.</summary>
-    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null) =>
-        _graph.LogNormal(name, logMean, logSd, dimension);
-
-    /// <summary>Draws new values between 0 and 1 from a beta prior, conditional on its shapes.</summary>
-    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null) =>
-        _graph.Beta(name, alpha, beta, dimension);
+    /// <summary>Draws a new parameter from any continuous prior, conditional on the inputs of the prior.</summary>
+    public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+        _graph.Parameter(name, prior, dimension);
 
     /// <summary>Draws a new coefficient vector in design order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>

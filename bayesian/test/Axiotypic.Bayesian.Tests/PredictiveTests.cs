@@ -15,7 +15,7 @@ public sealed class PredictiveTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var location = model.Parameter("mu", new Normal(3, 2));
-        var scale = model.HalfNormal("sigma", 0.5);
+        var scale = model.Parameter("sigma", new HalfNormal(0.5));
         var groups = new Dimension("group", 2);
         var effects = model.Parameter("effect", new Normal(location, scale), groups);
         model.Deterministic("logSigma", Functions.Log(scale));

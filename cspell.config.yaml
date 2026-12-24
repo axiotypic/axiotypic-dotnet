@@ -64,12 +64,15 @@ words:
   - anticorrelation
   - arctan
   - arev
+  - ascontiguousarray
   - autocorrelations
   - autocovariance
   - autocovariances
   - axiotypic
   - backpressure
+  - backslashreplace
   - Bakirov
+  - Bateman
   - baydin
   - bdiag
   - betabinom
@@ -79,6 +82,7 @@ words:
   - bfmi
   - bidi
   - binom
+  - Biometrika
   - biserial
   - bitgen
   - bitstream
@@ -105,6 +109,8 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Crombie
+  - Cronbach
   - crossref
   - csljson
   - cutoff
@@ -112,6 +118,7 @@ words:
   - DACFX
   - DACPAC
   - DACPACs
+  - datatree
   - davison
   - ddof
   - dendrogram
@@ -158,6 +165,7 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - frombuffer
   - Fstat
   - ftol
   - funcs
@@ -176,9 +184,11 @@ words:
   - gmean
   - golay
   - goldfarb
+  - Gosset
   - gpos
   - gsub
   - gtol
+  - haemacytometer
   - halekoh
   - harfbuzz
   - harfbuzzjs
@@ -195,6 +205,7 @@ words:
   - iend
   - ifft
   - ifftshift
+  - iinfo
   - ILGPU
   - indelvi
   - inspectable
@@ -202,6 +213,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - intraclass
   - irank
   - irfft
   - isneginf
@@ -218,6 +230,7 @@ words:
   - kidscore
   - Kleene
   - krmodcomp
+  - kron
   - kronrod
   - Kurowicka
   - lanczos
@@ -261,6 +274,7 @@ words:
   - mcse
   - meziantou
   - michelso
+  - Milnes
   - minibatch
   - minibatches
   - minqa
@@ -283,6 +297,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - newbyteorder
   - nextafter
   - nfev
   - nfkc
@@ -344,9 +359,11 @@ words:
   - pvalue
   - pwrss
   - pytensor
+  - pytestmark
   - pᵀaᵀr
   - quadpack
   - ranef
+  - rankdata
   - rasterizer
   - rasterizes
   - rasterizing
@@ -377,6 +394,7 @@ words:
   - roszman
   - roundings
   - roundoff
+  - rowvar
   - royston
   - Rscript
   - rstv
@@ -390,6 +408,7 @@ words:
   - scanline
   - Schittkowski
   - sdcb
+  - Sealy
   - semidefinite
   - sfnt
   - shadda
@@ -430,6 +449,7 @@ words:
   - tobytes
   - toeplitz
   - treebank
+  - triang
   - tridiagonal
   - tril
   - trimmable

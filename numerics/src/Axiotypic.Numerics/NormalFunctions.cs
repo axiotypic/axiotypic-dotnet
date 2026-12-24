@@ -10,9 +10,10 @@ internal static class NormalFunctions
     public const double SqrtTwoPi = 2.5066282746310005;
 
     /// <summary>
-    /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative.
+    /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative,
+    /// plus a <paramref name="remainder"/> too small to change it.
     /// </summary>
-    public static double Tail(double y)
+    public static double Tail(double y, double remainder = 0.0)
     {
         // The smallest subnormal number is about exp(-38.6² / 2).
         if (y > 40.0)
@@ -21,7 +22,7 @@ internal static class NormalFunctions
         }
 
         var (exponent, correction) = HalfSquare(y);
-        return Math.Exp(exponent) * correction * ScaledTail(y);
+        return Math.Exp(exponent) * correction * (ScaledTail(y) - (remainder / SqrtTwoPi));
     }
 
     /// <summary>

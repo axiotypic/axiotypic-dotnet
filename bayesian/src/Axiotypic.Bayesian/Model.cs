@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -150,18 +151,18 @@ public sealed class CoefficientExpr
 }
 
 /// <summary>Independent Gaussian values with a common or elementwise mean and standard deviation.</summary>
-public sealed class Normal
+public sealed class Normal : RealDistribution
 {
     private readonly Expr _mean;
     private readonly Expr _sd;
 
     /// <summary>Specifies a fixed mean and positive standard deviation.</summary>
-    public Normal(double mean, double sd) : this(Expr.Constant(mean), Expr.Constant(sd))
+    public Normal(double mean, double sd) : this(DistributionInputs.Constant(mean, nameof(mean)), DistributionInputs.Constant(sd, nameof(sd)))
     {
     }
 
     /// <summary>Specifies a mean and standard deviation that can depend on other parameters.</summary>
-    public Normal(Expr mean, Expr sd)
+    public Normal(Expr mean, Expr sd) : base(mean, sd)
     {
         ArgumentNullException.ThrowIfNull(mean);
         ArgumentNullException.ThrowIfNull(sd);
@@ -170,13 +171,16 @@ public sealed class Normal
         _sd = sd;
     }
 
-    internal Expr Mean => _mean;
-    internal Expr StandardDeviation => _sd;
+    internal override Support Support => Support.Real;
+    internal override Expr Mean => _mean;
+    internal override string InputName => "scale";
 
-    internal void Validate(object owner, int count, Dimension? dimension = null) =>
-        DistributionInputs.Validate(owner, count, dimension, _mean, _sd);
+    internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogTerms(values));
 
-    internal Expr LogDensity(Expr values) => Functions.Sum(LogTerms(values));
+    internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[1] > 0;
+
+    internal override double Draw(ReadOnlySpan<double> inputs, IRandomSource rng) =>
+        Math.FusedMultiplyAdd(inputs[1], NormalDistribution.Standard.Sample(rng), inputs[0]);
 
     internal Expr LogTerms(Expr values)
     {
@@ -203,94 +207,46 @@ public sealed partial class Model
     /// <summary>Declares unconstrained real coordinates. Supply their log density explicitly.</summary>
     public Expr Parameter(string name, Dimension? dimension = null) => Declare(name, dimension, ParameterTransform.Identity, default);
 
-    /// <summary>Declares real coordinates with independent Gaussian priors.</summary>
-    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) =>
-        GaussianParameter(name, prior, dimension, null);
+    /// <summary>Declares independent values with any continuous prior.</summary>
+    /// <param name="name">The name of the parameter.</param>
+    /// <param name="prior">The distribution. Its inputs can depend on parameters that are already declared.</param>
+    /// <param name="dimension">The elements, or null for one value.</param>
+    /// <returns>The values, on the scale of the prior.</returns>
+    /// <remarks>
+    /// The sampler moves along the whole real line. The model therefore chooses a coordinate from the values that the
+    /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
+    /// number, the logarithm for a positive number and the log odds for a number between 0 and 1.
+    /// </remarks>
+    public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+        DeclarePrior(name, prior, dimension, null);
 
-    private Expr GaussianParameter(string name, Normal prior, Dimension? dimension, DesignSchema? schema)
+    private Expr DeclarePrior(string name, RealDistribution prior, Dimension? dimension, DesignSchema? schema)
     {
         ArgumentNullException.ThrowIfNull(prior);
-        prior.Validate(_owner, dimension?.Length ?? 1, dimension);
-        var values = Declare(name, dimension, ParameterTransform.Identity, new ParameterPrior(prior), schema);
-        AddFactor(prior.LogDensity(values));
-        return values;
-    }
-
-    /// <summary>Declares a positive scalar on the log scale, including the change-of-variables term.</summary>
-    public Expr HalfNormal(string name, double scale)
-    {
-        if (!double.IsFinite(scale) || scale <= 0)
+        prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
+        var transform = prior.Support switch
         {
-            throw new ArgumentOutOfRangeException(nameof(scale));
-        }
-
-        return HalfNormal(name, Expr.Constant(scale));
-    }
-
-    /// <summary>Declares independent positive values on the log scale, with a common or elementwise half-normal scale.</summary>
-    /// <remarks>
-    /// The scale can depend on parameters that are already declared. It is the standard deviation of the normal
-    /// distribution before the sign is dropped. Without a dimension this declares one value.
-    /// </remarks>
-    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null)
-    {
-        ArgumentNullException.ThrowIfNull(scale);
-        DistributionInputs.CheckPositive(scale, nameof(scale));
-        var prior = new Normal(0, scale);
-        var count = dimension?.Length ?? 1;
-        prior.Validate(_owner, count, dimension);
-        var logValues = Declare(name, dimension, ParameterTransform.Log, new ParameterPrior(prior, Folded: true));
-        var values = Functions.Exp(logValues);
-        // Each value has its own factor of two and its own change of variables, d exp(u) / du = exp(u).
-        AddFactor(prior.LogDensity(values) + (count * Math.Log(2)) + Functions.Sum(logValues));
+            Support.Real => ParameterTransform.Identity,
+            Support.Positive => ParameterTransform.Log,
+            Support.Unit => ParameterTransform.Logit,
+            _ => throw new InvalidOperationException("Unknown support."),
+        };
+        var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
+        var values = transform switch
+        {
+            ParameterTransform.Log => Functions.Exp(coordinates),
+            ParameterTransform.Logit => Functions.Logistic(coordinates),
+            _ => coordinates,
+        };
+        AddFactor(prior.LogDensity(coordinates, values));
         return values;
-    }
-
-    /// <summary>Declares independent positive values whose logarithms have a Gaussian prior.</summary>
-    /// <remarks>
-    /// With <paramref name="logMean"/> μ and <paramref name="logSd"/> σ the median is exp(μ), the mean is
-    /// exp(μ + σ² / 2) and the variance is (exp(σ²) − 1) exp(2 μ + σ²). The unconstrained coordinate is the logarithm.
-    /// Both inputs can depend on parameters that are already declared, with one value for all elements or one each.
-    /// Without a dimension this declares one value.
-    /// </remarks>
-    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null)
-    {
-        ArgumentNullException.ThrowIfNull(logMean);
-        DistributionInputs.CheckPositive(logSd, nameof(logSd));
-        var prior = new Normal(logMean, logSd);
-        prior.Validate(_owner, dimension?.Length ?? 1, dimension);
-        var logValues = Declare(name, dimension, ParameterTransform.Log, new ParameterPrior(prior));
-        // The density of x has a factor 1 / x, and the change of variables d exp(u) / du = exp(u) cancels it.
-        AddFactor(prior.LogDensity(logValues));
-        return Functions.Exp(logValues);
-    }
-
-    /// <summary>Declares independent values between 0 and 1 with a beta prior.</summary>
-    /// <remarks>
-    /// With shapes α and β the mean is α / (α + β) and the variance is α β / ((α + β)² (α + β + 1)). To set a mean m
-    /// and a concentration k = α + β, pass m k and (1 − m) k. The unconstrained coordinate is the log odds. Both shapes
-    /// can depend on parameters that are already declared, with one value for all elements or one each. Without a
-    /// dimension this declares one value.
-    /// </remarks>
-    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null)
-    {
-        DistributionInputs.CheckPositive(alpha, nameof(alpha));
-        DistributionInputs.CheckPositive(beta, nameof(beta));
-        var count = dimension?.Length ?? 1;
-        DistributionInputs.Validate(_owner, count, dimension, alpha, beta);
-        var logits = Declare(name, dimension, ParameterTransform.Logit,
-            new ParameterPrior(Shapes: new BetaShapes(alpha, beta)));
-        // One operation holds the density and the change of variables, because their large parts cancel.
-        var shapes = new Expr(Operation.Concat, checked(alpha.Length + beta.Length), alpha, beta);
-        AddFactor(Functions.Sum(new Expr(Operation.BetaLogit, count, logits, shapes)));
-        return Functions.Logistic(logits);
     }
 
     /// <summary>Declares a Gaussian coefficient vector in schema order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior)
     {
         ArgumentNullException.ThrowIfNull(schema);
-        var values = GaussianParameter(name, prior, new Dimension("coefficient", schema.ColumnCount), schema);
+        var values = DeclarePrior(name, prior, new Dimension("coefficient", schema.ColumnCount), schema);
         return new CoefficientExpr(schema, values);
     }
 
@@ -298,11 +254,11 @@ public sealed partial class Model
     public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
-        likelihood.Validate(_owner, observed.Length);
+        likelihood.Validate(_owner, observed.Length, nameof(likelihood));
         var data = Expr.Constant(observed, nameof(observed));
         var terms = likelihood.LogTerms(data);
         Reserve(name);
-        _outcomes.Add(new(name, observed.Length, likelihood.Mean, likelihood.StandardDeviation, null));
+        _outcomes.Add(new(name, observed.Length, likelihood.Mean, null, Distribution: likelihood));
         _observations.Add(new(name, "Normal", LikelihoodKind.Density, terms, data.Data!, null));
         AddFactor(Functions.Sum(terms));
     }
@@ -323,10 +279,10 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count);
+        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         CheckComplete(counts);
         var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
-        AddCounts("BetaBinomial", likelihood.LogTerms(counts), counts, outcome);
+        AddCounts(likelihood, likelihood.LogTerms(counts), counts, outcome);
     }
 
     /// <summary>Copies counts and adds their independent binomial log likelihoods, with every constant.</summary>
@@ -338,7 +294,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count);
+        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         CheckComplete(counts);
         AddBinomial(name, likelihood, counts);
     }
@@ -355,15 +311,15 @@ public sealed partial class Model
     }
 
     private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
-        AddCounts("Binomial", likelihood.LogTerms(counts), counts,
+        AddCounts(likelihood, likelihood.LogTerms(counts), counts,
             OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));
 
-    private void AddCounts(string distribution, Expr terms, BinomialResponse counts, OutcomeSpec outcome)
+    private void AddCounts(CountDistribution likelihood, Expr terms, BinomialResponse counts, OutcomeSpec outcome)
     {
         Reserve(outcome.Name);
         var hits = Array.ConvertAll(counts.Successes.ToArray(), x => (double)x);
         _outcomes.Add(outcome);
-        _observations.Add(new(outcome.Name, distribution, LikelihoodKind.Probability, terms, hits, outcome.Trials));
+        _observations.Add(new(outcome.Name, likelihood.Name, LikelihoodKind.Probability, terms, hits, outcome.Trials));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -418,7 +374,7 @@ public sealed partial class Model
 
             var terms = Expr.Constant(y) * eta - Functions.Exp(eta) - Expr.Constant(factorials);
             Reserve(name);
-            _outcomes.Add(new(name, events.Count, Functions.Exp(eta), null, null));
+            _outcomes.Add(new(name, events.Count, Functions.Exp(eta), null));
             _observations.Add(new(name, "Poisson", LikelihoodKind.Probability, terms, y, null));
             AddFactor(Functions.Sum(terms));
             return;
@@ -457,7 +413,16 @@ public sealed partial class Model
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
         var mean = spec.PredictMean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
 
-        Observe(name, new Normal(mean, standardDeviation), response.Values);
+        Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
+    }
+
+    // Checks the inputs of a Gaussian regression here, so that an error names what the caller passed.
+    private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
+    {
+        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
+        DistributionInputs.Validate(_owner, rows, null, "coefficients", mean);
+        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), mean, standardDeviation);
+        return new Normal(mean, standardDeviation);
     }
 
     /// <summary>Adds a Gaussian likelihood using a design and coefficients from the same schema.</summary>
@@ -471,7 +436,7 @@ public sealed partial class Model
         }
 
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        Observe(name, new Normal(Functions.Dot(design, coefficients), standardDeviation), observed);
+        Observe(name, RegressionResponse(Functions.Dot(design, coefficients), standardDeviation, design.RowCount), observed);
     }
 
     /// <summary>Adds one scalar log factor. Use <see cref="Functions.Sum"/> for vector contributions.</summary>
@@ -571,9 +536,8 @@ public sealed partial class Model
     }
 }
 
-/// <summary>How to draw a block. A folded normal drops the sign and takes the logarithm.</summary>
-internal readonly record struct ParameterPrior(Normal? Gaussian = null, double[]? PartialShapes = null,
-    BetaShapes? Shapes = null, bool Folded = false);
+/// <summary>How to draw a block. Neither value is set for a parameter without a prior.</summary>
+internal readonly record struct ParameterPrior(RealDistribution? Distribution = null, double[]? PartialShapes = null);
 
 internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
 {
