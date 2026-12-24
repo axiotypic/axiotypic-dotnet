@@ -488,14 +488,12 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
-{
-    var population = fit.Coefficients[0];             // 4
-    var schools = fit.Varying[0];
-    var variance = schools.Covariance[0, 0];         // 19 / 3
-    var deviation = schools.Modes[0, 0];             // -2.85
-    var conditional = fit.FittedValues[0];           // 1.15
-}
+var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+var population = fit.Coefficients[0];     // 4
+var schools = fit.Varying[0];
+var variance = schools.Covariance[0, 0];  // 19 / 3
+var deviation = schools.Modes[0, 0];      // -2.85
+var conditional = fit.FittedValues[0];    // 1.15
 ```
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated

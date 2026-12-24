@@ -20,7 +20,7 @@ throughput decisions.
 | Write frame JSON | 37.58 µs | 18.50 µs | 5,248 B | 5,248 B |
 | Read frame JSON | 31.24 µs | 31.75 µs | 8,800 B | 16,992 B |
 
-`Unsafe.SizeOf<SeriesValue>()` was 24 bytes both in 0.9.0 and with decimal support.
+A `SeriesValue` takes 24 bytes.
 Decimal cells use the existing reference field and box once per read in this benchmark.
 Choose a typed span for repeated calculations on the same column.
 
