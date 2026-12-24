@@ -52,14 +52,33 @@ namespace Axiotypic.Plot
                 where T : notnull => throw null!;
         }
 
-        extension(Figure figure)
+        extension(PreparedFigure figure)
         {
-            /// <exception cref="PlotException">The figure has a fault. The exception lists every one that was found.</exception>
-            public PreparedFigure Prepare() => throw null!;
+            /// <exception cref="PlotException">A label cannot be drawn, or the size leaves no room for the plot.</exception>
+            public PlotLayout Layout(SizeD size, TextStyle style) => throw null!;
 
-            public bool TryPrepare(
-                [NotNullWhen(true)] out PreparedFigure? prepared,
+            /// <summary>On success, <paramref name="diagnostics"/> equals <see cref="PlotLayout.Diagnostics"/>.</summary>
+            public bool TryLayout(
+                SizeD size,
+                TextStyle style,
+                [NotNullWhen(true)] out PlotLayout? layout,
                 out ImmutableArray<PlotDiagnostic> diagnostics) => throw null!;
+        }
+
+        extension(PlotDiagnostic diagnostic)
+        {
+            /// <summary>The whole text of the label behind an <c>UnsupportedLabel</c>.</summary>
+            public string? Label => throw null!;
+
+            /// <summary>The Typography diagnostic for that label. Its range counts from the start of the label.</summary>
+            public TextDiagnostic? Text => throw null!;
+        }
+
+        extension(PlotDiagnosticCode)
+        {
+            public static PlotDiagnosticCode UnsupportedLabel => throw null!;
+
+            public static PlotDiagnosticCode NotEnoughSpace => throw null!;
         }
     }
 
@@ -94,28 +113,6 @@ namespace Axiotypic.Plot
         Both,
     }
 
-    public sealed class PreparedFigure
-    {
-        private PreparedFigure() { }
-
-        public PreparedTable Table(string key) => throw null!;
-
-        /// <exception cref="PlotException">A label cannot be drawn, or the size leaves no room for the plot.</exception>
-        public PlotLayout Layout(SizeD size, TextStyle style) => throw null!;
-
-        /// <summary>On success, <paramref name="diagnostics"/> equals <see cref="PlotLayout.Diagnostics"/>.</summary>
-        public bool TryLayout(
-            SizeD size,
-            TextStyle style,
-            [NotNullWhen(true)] out PlotLayout? layout,
-            out ImmutableArray<PlotDiagnostic> diagnostics) => throw null!;
-    }
-
-    public sealed class PreparedTable
-    {
-        private PreparedTable() { }
-    }
-
     /// <summary>A figure at one logical size. P4 adds the transforms between values and positions.</summary>
     public sealed class PlotLayout
     {
@@ -124,43 +121,6 @@ namespace Axiotypic.Plot
         public Picture Picture => throw null!;
 
         /// <summary>The labels that show a replacement glyph. Empty unless the style asks for replacement.</summary>
-        public ImmutableArray<PlotDiagnostic> Diagnostics => throw null!;
-    }
-
-    public enum PlotDiagnosticCode
-    {
-        InvalidData,
-        AxisTypeMismatch,
-        UnsupportedLabel,
-        NotEnoughSpace,
-    }
-
-    /// <summary>One problem with a figure. Each location is absent where it does not apply.</summary>
-    public sealed class PlotDiagnostic
-    {
-        private PlotDiagnostic() { }
-
-        public PlotDiagnosticCode Code => throw null!;
-
-        public string Message => throw null!;
-
-        public string? Panel => throw null!;
-
-        public string? Layer => throw null!;
-
-        public string? Channel => throw null!;
-
-        public int? Row => throw null!;
-
-        /// <summary>The whole text of the label behind an <see cref="PlotDiagnosticCode.UnsupportedLabel"/>.</summary>
-        public string? Label => throw null!;
-
-        /// <summary>The Typography diagnostic for that label. Its range counts from the start of <see cref="Label"/>.</summary>
-        public TextDiagnostic? Text => throw null!;
-    }
-
-    public sealed class PlotException : Exception
-    {
         public ImmutableArray<PlotDiagnostic> Diagnostics => throw null!;
     }
 }

@@ -23,6 +23,8 @@ public sealed class SavedPosteriorTests
         ["prior"] = () => Mixed().SamplePrior(60, 11, Token),
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
+        ["named"] = () => Fit(Named()),
+        ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(Regression()),
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
@@ -73,6 +75,7 @@ public sealed class SavedPosteriorTests
         var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
         model.Observe("y", design, beta, [0.5, 1.5], 1);
         model.Deterministic("shifted", effect + 1);
+        model.Parameter("site", new Normal(0, 1), new Dimension("place", ["Leeds", "Köln"]));
         var fit = model.Sample(new NutsOptions(18446744073709551615) { Chains = 2, Warmup = 5, Draws = 3 },
             cancellationToken: Token);
         var (manifest, arrays) = Parts(Save(fit));
@@ -109,18 +112,21 @@ public sealed class SavedPosteriorTests
                 ],
                 "dimensions": [
                   { "name": "coefficient", "length": 2 },
-                  { "name": "school", "length": 2, "schema": 1 }
+                  { "name": "school", "length": 2, "schema": 1 },
+                  { "name": "place", "length": 2, "elementNames": ["Leeds", "Köln"] }
                 ],
                 "parameters": [
                   { "name": "beta", "length": 2, "dimension": 0, "schema": 0, "transform": "identity" },
                   { "name": "scale", "length": 1, "transform": "log" },
-                  { "name": "effect", "length": 2, "dimension": 1, "transform": "identity" }
+                  { "name": "effect", "length": 2, "dimension": 1, "transform": "identity" },
+                  { "name": "site", "length": 2, "dimension": 2, "transform": "identity" }
                 ],
                 "variables": [
                   { "parameter": 0, "values": { "array": "values.0" } },
                   { "parameter": 1, "values": { "array": "values.1" }, "coordinates": { "array": "coordinates.1" } },
                   { "parameter": 2, "values": { "array": "values.2" } },
-                  { "name": "shifted", "length": 2, "dimension": 1, "values": { "array": "values.3" } }
+                  { "parameter": 3, "values": { "array": "values.3" } },
+                  { "name": "shifted", "length": 2, "dimension": 1, "values": { "array": "values.4" } }
                 ],
                 "sampler": {
                   "method": "nuts",
@@ -480,6 +486,132 @@ public sealed class SavedPosteriorTests
         static GroupIndex<int> Groups() => GroupIndex.Create(Series.Create([3, 1], name: "g"), [1, 2, 3]);
     }
 
+    [Theory]
+    [InlineData("rows")]
+    [InlineData("groups")]
+    [InlineData("counts")]
+    [InlineData("process")]
+    public void ASavedLogLikelihoodGivesTheSameScores(string kind)
+    {
+        var model = kind switch
+        {
+            "counts" => Hierarchical().Model,
+            "process" => MarginalProcess(),
+            _ => Regression(),
+        };
+        var name = kind == "counts" ? "successes" : "y";
+        var fit = Fit(model);
+        var rows = model.LogLikelihood(fit, name, Token);
+        var expected = kind == "groups" ? rows.ByGroup([7, 3, 7, 3]) : rows;
+        var actual = Reload(fit.WithLogLikelihoods(expected)).LogLikelihood(name);
+        Assert.Equal((expected.Name, expected.Distribution, expected.Kind), (actual.Name, actual.Distribution, actual.Kind));
+        Assert.Equal(expected.Units, actual.Units);
+        Assert.Equal(Bits(Flat(expected.AsTensorSpan())), Bits(Flat(actual.AsTensorSpan())));
+        AssertSameScore(expected.Loo(Token), actual.Loo(Token));
+        AssertSameScore(expected.Waic(Token), actual.Waic(Token));
+
+        // Rows can still be grouped after a reload, and groups cannot be grouped again.
+        if (kind is "rows" or "counts")
+        {
+            int[] groups = [.. Enumerable.Range(0, rows.Units.Count).Select(row => row % 3)];
+            AssertSameScore(expected.ByGroup(groups).Loo(Token), actual.ByGroup(groups).Loo(Token));
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => actual.ByGroup(new int[actual.Units.Count]));
+        }
+
+        static void AssertSameScore(PredictiveScore expected, PredictiveScore actual)
+        {
+            Assert.Equal(expected.Pointwise, actual.Pointwise);
+            Assert.Equal((expected.Criterion, expected.Elpd, expected.StandardError, expected.EffectiveParameters, expected.WarningCount),
+                (actual.Criterion, actual.Elpd, actual.StandardError, actual.EffectiveParameters, actual.WarningCount));
+        }
+    }
+
+    [Fact]
+    public void AReloadedScoreCannotShowThatTheResponsesAreTheSame()
+    {
+        var scored = Scored(Mixed());
+        var original = scored.LogLikelihood("y").Loo(Token);
+        Assert.Equal(0, ModelComparison.Compare(original, original).ElpdDifference);
+        var reloaded = Reload(scored).LogLikelihood("y").Loo(Token);
+        foreach (var (reference, candidate) in new[] { (original, reloaded), (reloaded, original), (reloaded, reloaded) })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => ModelComparison.Compare(reference, candidate));
+            Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ALogLikelihoodStaysWithItsOwnDraws()
+    {
+        var model = Mixed();
+        var fit = Fit(model);
+        var score = model.LogLikelihood(fit, "y", Token);
+        var kept = fit.Keep("beta").WithLogLikelihoods(score);
+        Assert.Same(kept, kept.LogLikelihood("y").Source);
+        Assert.Equal(["beta"], Reload(kept).Variables.Select(variable => variable.Name));
+        Assert.Throws<ArgumentException>(() => Fit(model).WithLogLikelihoods(score));
+        Assert.Throws<ArgumentException>(() => Reload(fit).WithLogLikelihoods(score));
+        Assert.Throws<ArgumentException>(() => kept.WithLogLikelihoods(score));
+        Assert.Throws<ArgumentException>(() => fit.WithLogLikelihoods(score, score));
+
+        // A new selection leaves the values out, and the file then says that it has none.
+        Assert.Equal((SavedTrainingData.None, SavedTrainingData.Derived), (fit.TrainingData, kept.TrainingData));
+        Assert.Equal(SavedTrainingData.None, kept.Keep("beta").TrainingData);
+        Assert.StartsWith("These draws have no log likelihood named 'y'.",
+            Assert.Throws<InvalidOperationException>(() => fit.LogLikelihood("y")).Message, StringComparison.Ordinal);
+        Assert.StartsWith("TrainingDataRequired. ",
+            Assert.Throws<InvalidOperationException>(() => Reload(fit).LogLikelihood("y")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALogLikelihoodHasTheDocumentedFields()
+    {
+        var model = Regression();
+        var fit = Fit(model);
+        var rows = model.LogLikelihood(fit, "y", Token);
+        var (manifest, arrays) = Parts(Save(fit.WithLogLikelihoods(rows.ByGroup([7, 3, 7, 3]))));
+        Assert.Equal("derived", (string)manifest["trainingData"]!);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(
+            """
+            [{
+              "name": "y", "distribution": "Normal", "kind": "density", "length": 2,
+              "groups": { "array": "logLikelihoods.groups.0" }, "values": { "array": "logLikelihoods.values.0" }
+            }]
+            """), manifest["content"]!["logLikelihoods"]));
+        Assert.Equal([2], arrays["logLikelihoods.groups.0"].Shape);
+        Assert.Equal([2, 20, 2], arrays["logLikelihoods.values.0"].Shape);
+        var (plain, _) = Parts(Save(fit.WithLogLikelihoods(rows)));
+        Assert.Null(plain["content"]!["logLikelihoods"]![0]!["groups"]);
+        Assert.Null(Parts(Save(fit)).Manifest["content"]!["logLikelihoods"]);
+
+        var bytes = Save(fit.WithLogLikelihoods(rows.ByGroup([7, 3, 7, 3])));
+        AssertWord("InvalidValue", Change(bytes, (_, changed) =>
+            BinaryPrimitives.WriteInt32LittleEndian(changed["logLikelihoods.groups.0"].Bytes, 3)));
+        AssertWord("InvalidValue", Change(bytes, (content, _) => content["trainingData"] = "none"));
+        AssertWord("InvalidValue", Change(Save(Weighted(fit)), (content, _) =>
+            content["content"]!["logLikelihoods"] = new JsonArray()));
+    }
+
+    [Fact]
+    public void ALogLikelihoodIsFoundByItsName()
+    {
+        var model = Mixed();
+        model.Observe("z", new BetaBinomial(1 + model.HalfNormal("shape", 1), 2), Response.Binomial([4, 0, 3], [10, 5, 10]));
+        var fit = Fit(model);
+        var (y, z) = (model.LogLikelihood(fit, "y", Token), model.LogLikelihood(fit, "z", Token));
+        var bytes = Save(fit.WithLogLikelihoods(y).WithLogLikelihoods(z));
+        var loaded = Load<Posterior>(bytes);
+        Assert.Equal(Bits(Flat(y.AsTensorSpan())), Bits(Flat(loaded.LogLikelihood("y").AsTensorSpan())));
+        Assert.Equal(Bits(Flat(z.AsTensorSpan())), Bits(Flat(loaded.LogLikelihood("z").AsTensorSpan())));
+        Assert.Equal((LikelihoodKind.Density, LikelihoodKind.Probability),
+            (loaded.LogLikelihood("y").Kind, loaded.LogLikelihood("z").Kind));
+        AssertWord("InvalidValue", Change(bytes, (manifest, _) =>
+            manifest["content"]!["logLikelihoods"]![1]!["name"] = "y"));
+    }
+
     [Fact]
     public void AnOperationThatNeedsTheDataSaysSo()
     {
@@ -526,6 +658,9 @@ public sealed class SavedPosteriorTests
         var model = new Model();
         model.Parameter("a\ud800", new Normal(0, 1));
         AssertNotSaved("InvalidText", model.SamplePrior(2, 1, Token));
+        var named = new Model();
+        named.Parameter("a", new Normal(0, 1), new Dimension("site", ["a\ud800"]));
+        AssertNotSaved("InvalidText", named.SamplePrior(2, 1, Token));
         var prior = Mixed().SamplePrior(2, 1, Token);
         AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxFileBytes = 100 });
         AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxArrays = 4 });
@@ -619,7 +754,23 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "UnknownType", "sampler", "terminations", "[\"other\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[\"turning\",\"turning\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[]")]
+    [InlineData("scored", "InvalidValue", "", "logLikelihoods", "[]", "InvalidReference")]
+    [InlineData("scored", "InvalidValue", "logLikelihoods.0", "name", "\" \"")]
+    [InlineData("scored", "InvalidValue", "logLikelihoods.0", "distribution", "\"\"")]
+    [InlineData("scored", "UnknownType", "logLikelihoods.0", "kind", "\"other\"")]
+    [InlineData("scored", "UnknownField", "logLikelihoods.0", "data", "1")]
+    [InlineData("scored", "InvalidValue", "logLikelihoods.0", "length", "0")]
+    [InlineData("scored", "DimensionMismatch", "logLikelihoods.0", "length", "3")]
+    [InlineData("scored", "MissingField", "logLikelihoods.0", "values", null)]
     [InlineData("prior", "InvalidValue", "", "kind", "\"updated\"", "MissingField")]
+    [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[\"Leeds\"]")]
+    [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\"Leeds\"]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\" \"]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "true")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "schema", "0")]
@@ -702,6 +853,8 @@ public sealed class SavedPosteriorTests
     [InlineData("posterior", "sampler.depth", 11)]
     [InlineData("posterior", "sampler.leapfrogSteps", 0)]
     [InlineData("posterior", "sampler.termination", 3)]
+    [InlineData("scored", "logLikelihoods.values.0", double.NegativeInfinity)]
+    [InlineData("scored", "logLikelihoods.values.0", double.NaN)]
     [InlineData("expanded", "weights.rawLogWeights", double.NaN)]
     [InlineData("expanded", "weights.rawLogWeights", double.PositiveInfinity)]
     [InlineData("expanded", "weights.normalized", -0.5)]
@@ -748,7 +901,7 @@ public sealed class SavedPosteriorTests
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
         var random = new Philox(20261223);
-        foreach (var name in new[] { "posterior", "hierarchical", "expanded", "moved", "weightedParticles" })
+        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles" })
         {
             var bytes = Save(s_examples[name]());
             for (var i = 0; i < 300; i++)
@@ -778,6 +931,16 @@ public sealed class SavedPosteriorTests
         var rate = model.Beta("rate", 2, 3);
         model.Deterministic("double", 2 * beta);
         model.Observe("y", new Normal(beta + rate, scale), [0.4, -0.7]);
+        return model;
+    }
+
+    private static Model Named()
+    {
+        var model = new Model();
+        var site = new Dimension("site", ["Leeds", "York"]);
+        var rate = model.Beta("rate", 2, 3, site);
+        model.Deterministic("double", 2 * rate, site);
+        model.Observe("y", new Normal(rate, 1), [0.4, 0.7]);
         return model;
     }
 
@@ -823,6 +986,12 @@ public sealed class SavedPosteriorTests
 
     private static Posterior Fit(Model model) =>
         model.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 }, cancellationToken: Token);
+
+    private static Posterior Scored(Model model)
+    {
+        var fit = Fit(model);
+        return fit.WithLogLikelihoods(model.LogLikelihood(fit, "y", Token));
+    }
 
     // Excludes the first draw, and gives the others unequal weights.
     private static UpdatedPosterior Weighted(ParameterDraws draws) => draws.Reweight(

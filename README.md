@@ -39,6 +39,34 @@ The [versioning policy](docs/versioning.md) says what a new version can change. 
 [`NuGet.config`](docs/versioning.md#use-the-feed) that takes only Axiotypic packages from this feed, so that no other
 package can come from it.
 
+## Use a package in a browser app
+
+If an app targets .NET 11 and runs in the browser, such as a Blazor WebAssembly app, add this property to the app's
+project file:
+
+```xml
+<PropertyGroup>
+  <UseMonoRuntime>false</UseMonoRuntime>
+</PropertyGroup>
+```
+
+**Without the property, an app that uses `Axiotypic.Numerics` does not build, and gives the error `AXNU0001`.** The same
+is true if another package brings in Numerics. .NET 11 runs these apps on the Mono runtime by default, and a fault there
+makes comparisons return wrong values. In a test app, every call to `series.GreaterThan(50)` on `double` values gave a
+wrong answer after the first 512 calls.
+
+**Versions up to 0.22.0 do not stop the build.** An app that uses one of them without the property can get the wrong
+values, with no error.
+
+The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
+.NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
+
+CI runs small programs on CoreCLR in Node.js. They use the Learning, Learning.GaussianProcesses, Measurements, Modeling,
+Numerics, Numerics.FSharp, Numerics.GaussianProcesses, Numerics.Regression and Observations packages. The other packages
+are not tested for the browser. Microsoft [planned an early
+preview](https://github.com/dotnet/runtime/issues/121511) of CoreCLR in the browser for .NET 11, so test your app well
+before you release it.
+
 ## Families
 
 Each directory holds a family of related libraries. Each link opens a guide. A library marked "in development" has no
@@ -50,13 +78,13 @@ package yet, but you can build it from source.
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
-| `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) |
+| `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) and [session tokens carried between processes](cosmos/src/Axiotypic.Cosmos.SessionTokens/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
 | `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md) |
 | `globalization-efcore/` | [EF Core value converters for language tags and ISO codes](globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) |
 | `language-efcore/` | [EF Core value converters for linguistic annotations](language-efcore/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
-| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md). [Exact Gaussian processes](docs/gaussian-processes.md) (in development, no package yet) |
+| `learning/` | [Dense regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian process regression](learning/src/Axiotypic.Learning.GaussianProcesses/README.md) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
 | `numerics/` | [Labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md), [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) and [Gaussian process kernels](numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) (in development, no package yet) |

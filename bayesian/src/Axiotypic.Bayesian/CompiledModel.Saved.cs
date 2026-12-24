@@ -73,6 +73,12 @@ public sealed partial class CompiledModel
         {
             throw Mismatch($"The groups of '{name}' have other keys, or another order, in the file.");
         }
+
+        // If only one has names, positions are all there is to compare.
+        if (dimension?.ElementNames is { } names && saved?.ElementNames is { } others && !names.SequenceEqual(others))
+        {
+            throw Mismatch($"The elements of '{name}' have other names, or another order, in the file.");
+        }
     }
 
     // The parameters alone do not show how a varying block encodes its rows, or where a latent curve has its points.
@@ -180,19 +186,16 @@ public sealed partial class CompiledModel
             {
                 token.ThrowIfCancellationRequested();
                 RestorePosition(inputs, position, chain, draw * copies);
-                foreach (var step in _steps)
-                {
-                    step.Forward(position, workspace.AsSpan(0, _size), workspace.AsSpan(step.Start, step.Node.Length));
-                }
 
                 // The gradient takes several times as long as the density, and only the tolerance needs it.
                 var saved = sampler.Statistics(chain)[draw].LogDensity;
-                if (Math.Abs(saved - workspace[_size - 1]) <= RecomputedTolerance * Math.Max(1, Math.Abs(saved)))
+                var recomputed = EvaluateDensity(position, workspace);
+                if (Math.Abs(saved - recomputed) <= RecomputedTolerance * Math.Max(1, Math.Abs(saved)))
                 {
                     continue;
                 }
 
-                var density = EvaluateCore(position, gradient, workspace, out var rejection);
+                var density = EvaluateCore(position, gradient, workspace, null, 1, out var rejection);
                 if (rejection.Process is { } process)
                 {
                     throw CannotFactor(process, chain, draw * copies);

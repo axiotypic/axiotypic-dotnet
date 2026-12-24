@@ -15,6 +15,7 @@
       "numerics/test/Axiotypic.Modeling.FSharp.Tests/Axiotypic.Modeling.FSharp.Tests.fsproj",
       "numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj",
       "numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj",
+      "numerics/test/Axiotypic.Numerics.Regression.FSharp.Tests/Axiotypic.Numerics.Regression.FSharp.Tests.fsproj",
       "numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj",
       "numerics/test/Axiotypic.Numerics.FSharp.Tests/Axiotypic.Numerics.FSharp.Tests.fsproj",
       "numerics/benchmarks/Axiotypic.Numerics.Benchmarks/Axiotypic.Numerics.Benchmarks.csproj"

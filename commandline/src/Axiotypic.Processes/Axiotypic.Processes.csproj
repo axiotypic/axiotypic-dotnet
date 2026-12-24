@@ -4,6 +4,8 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Finds, runs and stops other programs. Looks only in PATH, never uses a shell, keeps the output after a timeout and stops what a program started.</Description>
     <PackageTags>process;command-line;cli;subprocess</PackageTags>
+    <!-- A browser cannot start another program. -->
+    <CheckBrowserCalls>false</CheckBrowserCalls>
     <!-- LibraryImport generates unsafe code. .NET has no methods for the system calls that find and stop programs. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

@@ -11,7 +11,8 @@
       "bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj",
       "bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj",
       "bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj",
-      "bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj"
+      "bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj",
+      "bayesian/benchmarks/Axiotypic.Bayesian.Benchmarks/Axiotypic.Bayesian.Benchmarks.csproj"
     ]
   }
 }

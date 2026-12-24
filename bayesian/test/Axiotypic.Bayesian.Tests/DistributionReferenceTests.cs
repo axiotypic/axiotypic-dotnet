@@ -18,6 +18,8 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> LogGamma => ReferenceFile.Names(s_data.GetProperty("logGamma"));
     public static TheoryData<string> Beta => ReferenceFile.Names(s_data.GetProperty("beta"));
     public static TheoryData<string> BetaBinomial => ReferenceFile.Names(s_data.GetProperty("betaBinomial"));
+    public static TheoryData<string> BinomialProbability => ReferenceFile.Names(s_data.GetProperty("binomialProbability"));
+    public static TheoryData<string> BinomialLogit => ReferenceFile.Names(s_data.GetProperty("binomialLogit"));
     public static TheoryData<string> LogNormal => ReferenceFile.Names(s_data.GetProperty("logNormal"));
 
     [Theory]
@@ -58,6 +60,24 @@ public sealed class DistributionReferenceTests
         var model = new Model();
         var likelihood = new BetaBinomial(model.Parameter("alpha"), model.Parameter("beta"));
         model.Observe("hits", likelihood, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
+        Check(test, model, inputs[2..]);
+    }
+
+    [Theory]
+    [MemberData(nameof(BinomialProbability))]
+    public void TheBinomialLikelihoodOfAProbabilityMatches(string name) =>
+        CheckBinomial(Find("binomialProbability", name), BinomialLikelihood.FromProbability);
+
+    [Theory]
+    [MemberData(nameof(BinomialLogit))]
+    public void TheBinomialLikelihoodOfALogitMatches(string name) =>
+        CheckBinomial(Find("binomialLogit", name), BinomialLikelihood.FromLogit);
+
+    private static void CheckBinomial(JsonElement test, Func<Expr, BinomialLikelihood> create)
+    {
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        model.Observe("hits", create(model.Parameter("x")), Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
     }
 

@@ -64,6 +64,11 @@ let spreads =
 
 For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
 
+To show names in a summary, give the dimension one name per element, such as
+`Dimension("site", [| "Leeds"; "York"; "Hull" |])`. The first line for `spread` is then `spread[Leeds]`. `parameterBy`
+shows the group keys. See
+[Name the elements in a summary](../Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary).
+
 ## Log-normal and beta priors
 
 `logNormal` declares a positive value from the mean and standard deviation of its logarithm. `beta` declares a value
@@ -84,6 +89,23 @@ let passes (counts: BinomialResponse) =
 See the core README for the
 [mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
 [beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
+
+## Binomial counts with any probability
+
+`observe` takes the probability of a count from a regression specification. `observeBinomial` takes it from any
+expression. Pass the log odds if you have them, because they stay accurate near 0 and 1.
+
+```fsharp
+let cures (doses: Expr) (counts: BinomialResponse) =
+    bayes {
+        let! middle = parameter "middle" (Normal(2., 1.))
+        let! slope = logNormal "slope" 0. 0.5
+        do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
+    }
+```
+
+Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
+[limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
 ## Varying intercepts and slopes
 
@@ -124,6 +146,17 @@ let save (path: string) (draws: ParameterDraws) =
 let load (path: string) =
     use file = File.OpenRead path
     ParameterDraws.Load<Posterior> file
+```
+
+To use LOO or WAIC after a reload, [save the log
+likelihoods](../Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic) with the draws. The file then has values
+that can reveal the responses:
+
+```fsharp
+let saveScored path (model: Model) (fit: Posterior) =
+    save path (fit.WithLogLikelihoods(model.LogLikelihood(fit, "y")))
+
+let score path = (load path).LogLikelihood("y").Loo()
 ```
 
 Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
