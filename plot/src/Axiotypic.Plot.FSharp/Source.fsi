@@ -8,7 +8,8 @@ open Axiotypic.Numerics
 open Axiotypic.Plot
 
 /// Reads typed columns from a data frame. A source copies each column the first time that it is asked for, and returns the
-/// same copy after that. Do not change the frame until you have asked for every column that you need.
+/// same copy after that. A value that changes before the first call shows in the figure, and one that changes after it does
+/// not. Do not change the frame until you have asked for every column that you need.
 [<RequireQualifiedAccess>]
 module Source =
     /// A source for the columns that a frame has now. It copies no values yet.

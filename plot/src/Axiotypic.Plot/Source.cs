@@ -12,8 +12,11 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// A source remembers the columns that the frame has, and their names, when the source is made. It copies the values of a
-/// column the first time that a caller asks for it, and returns the same copy after that. Do not change the frame until you
-/// have asked for every column that you need. A later change has no effect on a column or on a figure.
+/// column the first time that a caller asks for it, and returns the same copy after that.
+/// </para>
+/// <para>
+/// A value that changes before that first call shows in the figure. A value that changes after it does not. So do not change
+/// the frame until you have asked for every column that you need.
 /// </para>
 /// <para>Threads can share a source.</para>
 /// </remarks>

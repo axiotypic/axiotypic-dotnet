@@ -45,6 +45,15 @@ let ``A wrong name or type fails when the column is bound`` () =
     Assert.Same(Source.column<float> "response" source, Source.columnAt<float> 1 source)
 
 [<Fact>]
+let ``The C# methods take a name or a position from F#`` () =
+    let source = Source.FromFrame frame
+
+    Assert.Equal<float>([ 10.; -7.; 22. ], source.Column<float>("response").Values)
+    Assert.Same(source.Column<float>("response"), source.Column<float>(1))
+
+    Assert.Throws<ArgumentOutOfRangeException>("index", (fun () -> source.Column<float>(-1) |> ignore)) |> ignore
+
+[<Fact>]
 let ``A strided tensor gives the values that it shows`` () =
     let view = ReadOnlyTensorSpan<float>([| 1.; 2.; 3.; 4.; 5. |], ReadOnlySpan [| 3n |], ReadOnlySpan [| 2n |])
 
