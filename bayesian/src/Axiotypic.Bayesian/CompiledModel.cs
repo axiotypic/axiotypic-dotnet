@@ -415,7 +415,37 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         {
             var x = values.Slice(Left, Node.Left?.Length ?? 0);
             var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
-            Forward(position, values, x, y, output);
+            switch (Node.Operation)
+            {
+                case Operation.Parameter:
+                case Operation.Fitted:
+                    position.Slice(Node.Offset, Node.Length).CopyTo(output);
+                    return;
+                case Operation.GaussianProcess:
+                    var process = Node.Process!;
+                    process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
+                    return;
+                case Operation.Concat:
+                    x.CopyTo(output);
+                    y.CopyTo(output[x.Length..]);
+                    return;
+                case Operation.Sum:
+                    var sum = 0.0;
+                    foreach (var value in x)
+                    {
+                        sum += value;
+                    }
+
+                    output[0] = sum;
+                    break;
+                case Operation.LogSumExp:
+                    output[0] = LogSumKernels.LogSumExp(x);
+                    return;
+                default:
+                    ForwardRows(Node, 0, x, y, output);
+                    break;
+            }
+
             if (AllowsLogOfZero)
             {
                 RefuseOverflow(Node, x, y, output);
@@ -454,41 +484,6 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 {
                     output[i] = double.NaN;
                 }
-            }
-        }
-
-        private void Forward(ReadOnlySpan<double> position, Span<double> values, ReadOnlySpan<double> x,
-            ReadOnlySpan<double> y, Span<double> output)
-        {
-            switch (Node.Operation)
-            {
-                case Operation.Parameter:
-                case Operation.Fitted:
-                    position.Slice(Node.Offset, Node.Length).CopyTo(output);
-                    return;
-                case Operation.GaussianProcess:
-                    var process = Node.Process!;
-                    process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
-                    return;
-                case Operation.Concat:
-                    x.CopyTo(output);
-                    y.CopyTo(output[x.Length..]);
-                    return;
-                case Operation.Sum:
-                    var sum = 0.0;
-                    foreach (var value in x)
-                    {
-                        sum += value;
-                    }
-
-                    output[0] = sum;
-                    return;
-                case Operation.LogSumExp:
-                    output[0] = LogSumKernels.LogSumExp(x);
-                    return;
-                default:
-                    ForwardRows(Node, 0, x, y, output);
-                    return;
             }
         }
 
