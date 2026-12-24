@@ -13,6 +13,7 @@ public sealed class DesignMatrixBuilder
     private readonly List<double[]> _values = [];
     private readonly List<IReadOnlySeries?> _sources = [];
     private readonly List<(int Left, int Right)> _terms = [];
+    private readonly HashSet<(int, int)> _pairs = [];
     private int? _rows;
     private bool _intercept;
 
@@ -157,7 +158,7 @@ public sealed class DesignMatrixBuilder
 
         var terms = order is null ? _terms : order.ConvertAll(index => _terms[index]);
         var schema = new DesignSchema([.. _inputs], _intercept, terms);
-        return schema.Create(_rows.Value, _values);
+        return schema.Create(_rows.Value, [.. _values]);
     }
 
     private static string SeriesName(IReadOnlySeries series)
@@ -245,7 +246,8 @@ public sealed class DesignMatrixBuilder
 
     private DesignMatrixBuilder Interaction(int left, int right)
     {
-        if (left == right || _terms.Contains((left, right)) || _terms.Contains((right, left)))
+        var pair = (Math.Min(left, right), Math.Max(left, right));
+        if (left == right || _pairs.Contains(pair))
         {
             throw new ArgumentException("An interaction needs two distinct inputs and can occur only once.");
         }
@@ -255,6 +257,7 @@ public sealed class DesignMatrixBuilder
             throw new InvalidOperationException("Full-indicator interactions duplicate the other main effect.");
         }
 
+        _pairs.Add(pair);
         _terms.Add((left, right));
         return this;
     }

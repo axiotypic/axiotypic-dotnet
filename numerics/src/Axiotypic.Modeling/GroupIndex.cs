@@ -80,16 +80,14 @@ public abstract class GroupIndex
 
         // The factor may use a different key order, reference or contrast coding.
         // Compare the fitted encoding of each key, never the raw group codes.
-        var columns = design.Schema.Term(Name).ColumnIndices;
+        var first = design.Schema.Term(Name).ColumnIndices[0];
+        var expected = new double[shared.ColumnCount];
         for (var row = 0; row < RowCount; row++)
         {
-            var value = shared.ReadGroupKey(this, row);
-            for (var j = 0; j < columns.Count; j++)
+            if (!shared.TryEncode(shared.ReadGroupKey(this, row), expected) ||
+                !design.RowSpan(row).Slice(first, expected.Length).SequenceEqual(expected))
             {
-                if (shared.Encode(value, j) != design[row, columns[j]])
-                {
-                    throw new ArgumentException($"Conflicting values of '{Name}' at row {row}.", nameof(design));
-                }
+                throw new ArgumentException($"Conflicting values of '{Name}' at row {row}.", nameof(design));
             }
         }
     }

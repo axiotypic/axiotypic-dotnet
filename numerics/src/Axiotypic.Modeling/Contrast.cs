@@ -158,26 +158,36 @@ public sealed class Contrast
             throw new ArgumentException("Supply distinct storage for each restriction pair.", nameof(destination));
         }
 
-        // Complete L V before writing so that a destination may reuse the input buffer.
+        // Complete L V before writing so that a destination may reuse the input buffer. Most weights are usually zero, so
+        // add a multiple of each row of V only where there is a weight.
+        var width = ColumnCount;
         var product = new double[_weights.Length];
-        for (var i = 0; i < RowCount; i++)
+        var copy = new double[width];
+        for (var k = 0; k < width; k++)
         {
-            var row = RowSpan(i);
-            for (var j = 0; j < ColumnCount; j++)
+            if (!covariance.TryGetSpan([k, 0], width, out var values))
             {
-                var sum = 0.0;
-                for (var k = 0; k < ColumnCount; k++)
+                for (var j = 0; j < copy.Length; j++)
                 {
-                    var value = covariance[k, j];
-                    if (!double.IsFinite(value))
-                    {
-                        throw new ArgumentException("Covariance entries must be finite.", nameof(covariance));
-                    }
-
-                    sum += row[k] * value;
+                    copy[j] = covariance[k, j];
                 }
 
-                product[(i * ColumnCount) + j] = sum;
+                values = copy;
+            }
+
+            if (!TensorPrimitives.IsFiniteAll(values))
+            {
+                throw new ArgumentException("Covariance entries must be finite.", nameof(covariance));
+            }
+
+            for (var i = 0; i < RowCount; i++)
+            {
+                var weight = _weights[(i * width) + k];
+                if (weight != 0)
+                {
+                    var sums = product.AsSpan(i * width, width);
+                    TensorPrimitives.MultiplyAdd(values, weight, sums, sums);
+                }
             }
         }
 
