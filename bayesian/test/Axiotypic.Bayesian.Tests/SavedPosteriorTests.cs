@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Numerics.Tensors;
 using System.Security.Cryptography;
 using System.Text;
@@ -820,13 +821,14 @@ public sealed class SavedPosteriorTests
     [InlineData("scored", "DimensionMismatch", "logLikelihoods.0", "length", "3")]
     [InlineData("scored", "MissingField", "logLikelihoods.0", "values", null)]
     [InlineData("prior", "InvalidValue", "", "kind", "\"updated\"", "MissingField")]
+    [InlineData("prior", "InvalidValue", "", "chains", "2")]
     [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[\"Leeds\"]")]
     [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\"Leeds\"]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\" \"]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
-    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "true")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "false")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
@@ -858,6 +860,7 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "InvalidValue", "moves", "distinctParents", "0")]
     [InlineData("moved", "InvalidValue", "resampling", "distinctAncestors", "41")]
     [InlineData("moved", "InvalidValue", "", "moveCount", "1")]
+    [InlineData("resampled", "InvalidValue", "resampling", "distinctAncestors", "1")]
     [InlineData("moved", "MissingField", "", "moves", null)]
     [InlineData("imported", "MissingField", "", "import", null)]
     [InlineData("imported", "InvalidValue", "", "kind", "\"posterior\"")]
@@ -920,6 +923,29 @@ public sealed class SavedPosteriorTests
                 target[field] = JsonNode.Parse(json);
             }
         }));
+    }
+
+    [Fact]
+    public void ANewerImportGivesItsVersionAndNotItsFields() =>
+        AssertWord("UnknownVersion", Change(Save(s_examples["imported"]()), (manifest, _) =>
+        {
+            manifest["content"]!["import"]!["version"] = 2;
+            manifest["content"]!["import"]!["energy"] = 1;
+        }));
+
+    [Fact]
+    public void KeysThatShareAHashCodeDoNotSlowALoad()
+    {
+        // A hash table for this many keys has as many buckets. The default hash code of a number is the number itself, so
+        // it puts all of these keys in one bucket, and the load takes a minute. It takes about a second with a random seed.
+        const int Length = 43_627;
+        var keys = Enumerable.Range(0, Length).Select(i => i * Length).ToArray();
+        var fit = Mixed().Sample(new NutsOptions(7) { Chains = 1, Warmup = 2, Draws = 1 }, cancellationToken: Token);
+        var bytes = Save(fit.WithLogLikelihoods([.. Enumerable.Range(0, 40).Select(i =>
+            new PointwiseLogLikelihood(fit, $"y{i}", "Normal", LikelihoodKind.Density, new double[Length], Length, keys))]));
+        var watch = Stopwatch.StartNew();
+        _ = Load<Posterior>(bytes);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 
     [Fact]
@@ -1002,6 +1028,7 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void ADamagedFileGivesNoOtherException()
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.

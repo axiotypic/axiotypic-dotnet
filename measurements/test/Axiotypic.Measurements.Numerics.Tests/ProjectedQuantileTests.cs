@@ -32,6 +32,32 @@ public class ProjectedQuantileTests
         }
     }
 
+    [Fact]
+    public void EveryNumericTypeOfASeriesMatchesASortedCopy()
+    {
+        var random = new Pcg64Dxsm(43);
+        var values = Generate(200, Pattern.Random, () => random.NextInt32(int.MinValue, int.MaxValue));
+        Check<sbyte>();
+        Check<byte>();
+        Check<short>();
+        Check<ushort>();
+        Check<int>();
+        Check<uint>();
+        Check<long>();
+        Check<ulong>();
+        Check<Int128>();
+        Check<UInt128>();
+        Check<char>();
+        Check<DateTime64>();
+        Check<float>();
+        Check<double>();
+        Check<decimal>();
+        AssertMatchesSort(Array.ConvertAll(values, v => (Half)(v >> 16)), (x, y) => x == y);
+
+        // The truncated bits of the narrow and unsigned types fill their whole range.
+        void Check<T>() where T : INumber<T> => AssertMatchesSort(Array.ConvertAll(values, T.CreateTruncating), (x, y) => x == y);
+    }
+
     [Theory]
     [MemberData(nameof(Lengths))]
     public void FloatingQuantilesKeepTheZeroASortKeeps(int length)

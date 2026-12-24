@@ -41,8 +41,10 @@ A netCDF file holds the group keys and element names, just as the saved draws do
 | `Posterior` | `posterior`, `sample_stats` | `chain`, `draw` |
 | `ResampledPosterior` | `posterior` | `sample` |
 | `UpdatedPosterior` | Refused, because the draws have weights and ArviZ would ignore them | |
+| `ImportedPosterior`, and any draws that began with one | Refused, because the script does not read them | |
 
-For weighted draws, call `Resample()` in .NET, save the result and open that file.
+For weighted draws that did not begin with an import, call `Resample()` in .NET, save the result and open that file.
+Draws that began with an import keep a record of it after `Resample()`, so the script refuses them too.
 
 **`sample_stats`** has one value for each draw of a fit:
 

@@ -54,7 +54,52 @@ public sealed partial class CholeskyFactorization
         // reported. A single block needs no other column before then.
         var values = new double[n * n];
         var isValid = TryCopy(matrix, n, values, cancellationToken) && IsSymmetric(values, n, cancellationToken);
+        var scales = isValid ? ChooseScales(original, n, 1) : null;
+        if (scales is not null)
+        {
+            ScaleMatrix(values, n, scales, cancellationToken);
+            CopyDiagonal(values, original, residuals);
+        }
+
         var permutation = DenseMatrix.IdentityPermutation(n);
+        if (!TryFactorPivoted(matrix, relativeTolerance, isValid, values, original, residuals, scales, permutation,
+            cancellationToken))
+        {
+            // The matrix is not positive definite. Without scales the entry that overflowed can be finite, and another
+            // fault is then found later. Report the one that is found without them.
+            if (scales is not null && TryCopy(matrix, n, values, cancellationToken))
+            {
+                CopyDiagonal(values, original, residuals);
+                TryFactorPivoted(matrix, relativeTolerance, isValid, values, original, residuals, scales: null,
+                    permutation, cancellationToken);
+            }
+
+            ThrowNotPositiveDefinite();
+        }
+
+        if (scales is not null)
+        {
+            RestoreFactor(values, n, scales, cancellationToken);
+        }
+
+        return (new CholeskyFactorization(values, n), permutation);
+    }
+
+    private static void CopyDiagonal(ReadOnlySpan<double> values, Span<double> original, Span<double> residuals)
+    {
+        for (var i = 0; i < original.Length; i++)
+        {
+            original[i] = residuals[i] = values[i * (original.Length + 1)];
+        }
+    }
+
+    // Replaces the matrix with its factor, and reorders the permutation and the scales with the rows. Returns false if
+    // an entry of the factor is not finite.
+    private static bool TryFactorPivoted<T>(in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, bool isValid,
+        double[] values, Span<double> original, Span<double> residuals, double[]? scales, int[] permutation,
+        CancellationToken cancellationToken) where T : struct, INumberBase<T>
+    {
+        var n = permutation.Length;
         // Without vectors the blocks cost more than they save.
         var width = isValid && Vector128.IsHardwareAccelerated ? PivotedBlockWidth : n;
         var start = 0;
@@ -76,6 +121,11 @@ public sealed partial class CholeskyFactorization
                     (permutation[i], permutation[pivot]) = (permutation[pivot], permutation[i]);
                     (original[i], original[pivot]) = (original[pivot], original[i]);
                     (residuals[i], residuals[pivot]) = (residuals[pivot], residuals[i]);
+                    if (scales is not null)
+                    {
+                        (scales[i], scales[pivot]) = (scales[pivot], scales[i]);
+                    }
+
                     Swap(values, n, start, i, pivot);
                 }
 
@@ -84,7 +134,10 @@ public sealed partial class CholeskyFactorization
                     ReadColumn(matrix, permutation.AsSpan(i + 1), permutation[i], values.AsSpan(i * n + i + 1));
                 }
 
-                FactorColumn(values, n, start, i, residuals);
+                if (!FactorColumn(values, n, start, i, residuals))
+                {
+                    return false;
+                }
             }
 
             CopyMirrorImage(values, n, start, end, toLower: true);
@@ -112,7 +165,7 @@ public sealed partial class CholeskyFactorization
 
         // Later pivots reordered only the rows of L, so its mirror image is out of date in all but the last block.
         CopyMirrorImage(values, n, 0, start, toLower: false);
-        return (new CholeskyFactorization(values, n), permutation);
+        return true;
     }
 
     // Returns the first row with the largest ratio, or -1 if none exceeds the tolerance.
@@ -203,8 +256,9 @@ public sealed partial class CholeskyFactorization
         }
     }
 
-    // Finishes one column of L from the columns of its block, and subtracts its squares from the residuals.
-    private static void FactorColumn(double[] values, int n, int start, int column, Span<double> residuals)
+    // Finishes one column of L from the columns of its block, and subtracts its squares from the residuals. Returns
+    // false if an entry is not finite.
+    private static bool FactorColumn(double[] values, int n, int start, int column, Span<double> residuals)
     {
         var pivot = Math.Sqrt(residuals[column]);
         values[column * n + column] = pivot;
@@ -218,10 +272,17 @@ public sealed partial class CholeskyFactorization
 
         for (var i = 0; i < entries.Length; i++)
         {
-            var entry = CheckEntry(entries[i] / pivot);
+            var entry = entries[i] / pivot;
+            if (!double.IsFinite(entry))
+            {
+                return false;
+            }
+
             entries[i] = entry;
             residuals[i] = Math.FusedMultiplyAdd(-entry, entry, residuals[i]);
         }
+
+        return true;
     }
 
     // Copies the given columns of L between the two places that hold them, a few rows at a time. A column has each

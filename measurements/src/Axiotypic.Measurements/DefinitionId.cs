@@ -23,6 +23,11 @@ public readonly record struct DefinitionId
     /// <summary>The revision of the definition.</summary>
     public int Revision { get; }
 
+    // The hash that the compiler writes adds the revision to the hash of the key. The author of a catalog could then
+    // choose revisions that all fall into one bucket of its table.
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(key, Revision);
+
     internal static void Validate(DefinitionId id)
     {
         if (id == default)
