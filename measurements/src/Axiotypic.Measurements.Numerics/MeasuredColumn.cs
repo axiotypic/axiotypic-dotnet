@@ -204,10 +204,13 @@ public static class MeasuredColumn
             return new ReadOnlySeries<T>(values, name);
         }
 
-        var codes = new T[domain.Categories.Count];
-        var labels = new ValueLabel<T>[codes.Length];
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < codes.Length; i++)
+        // The codes may come from a file, so Numerics hashes those of a large codebook with random keys.
+        int count = domain.Categories.Count;
+        var equality = new CategoryComparers<T>(SeededEqualityComparer<T>.Instance).GetTableEquality(count);
+        ISet<T> codes = domain.IsOrdered ? new OrderedCategories<T>(count, equality) : new HashSet<T>(count, equality);
+        var valueLabels = new ValueLabel<T>[count];
+        var distinctLabels = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < count; i++)
         {
             var category = domain.Categories[i];
             if (IsNaN(category.Code))
@@ -215,16 +218,13 @@ public static class MeasuredColumn
                 throw new NotSupportedException("NaN cannot represent a category in a measured series.");
             }
 
-            codes[i] = category.Code;
-            labels[i] = new ValueLabel<T>(category.Code, category.Label);
-            seen.Add(category.Label);
+            codes.Add(category.Code);
+            valueLabels[i] = new ValueLabel<T>(category.Code, category.Label);
+            distinctLabels.Add(category.Label);
         }
 
-        var categories = domain.IsOrdered
-            ? ReadOnlyCategorySet.CreateOrdered<T>(codes)
-            : ReadOnlyCategorySet.Create<T>(codes);
         // The Numerics lookup must be reversible. Never drop levels or invent unique display text.
-        var lookup = seen.Count == codes.Length ? ReadOnlyValueLabelCollection.Create<T>(labels.AsSpan()) : null;
-        return new ReadOnlySeries<T>(values, name, categories, lookup);
+        var lookup = distinctLabels.Count == count ? ReadOnlyValueLabelCollection.Create<T>(valueLabels.AsSpan()) : null;
+        return new ReadOnlySeries<T>(values, name, new CategorySet<T>(codes).AsReadOnly(), lookup);
     }
 }

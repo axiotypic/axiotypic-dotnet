@@ -19,7 +19,7 @@
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. Measurements.Numerics
-         shares Selection. -->
+         shares Selection and the rules for tables of categories. -->
     <InternalsVisibleTo Include="Axiotypic.Bayesian" />
     <InternalsVisibleTo Include="Axiotypic.Forecasting" />
     <InternalsVisibleTo Include="Axiotypic.Learning" />
