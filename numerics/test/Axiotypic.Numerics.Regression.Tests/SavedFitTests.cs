@@ -397,7 +397,11 @@ public sealed class SavedFitTests
         var solver = AllocationCounter.Allocated(() => MultipleLinearRegression.Fit(spec.Design.AsTensorSpan(),
             ((GaussianResponse)spec.Response).Values, includeIntercept: false));
         var fit = AllocationCounter.Allocated(() => GeneralizedLinearModel.FitGaussian(spec));
-        Assert.InRange(fit - solver, 0, Columns * Columns * sizeof(double) / 8);
+
+        // One copied matrix would add 131,072 bytes. Garbage collections that parallel tests cause can move either count by
+        // about 11,000, so the difference can also be below zero.
+        const int Limit = Columns * Columns * sizeof(double) / 4;
+        Assert.InRange(fit - solver, -Limit, Limit);
     }
 
     [Fact]
