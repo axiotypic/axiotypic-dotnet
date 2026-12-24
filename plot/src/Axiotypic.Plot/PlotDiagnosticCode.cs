@@ -12,4 +12,7 @@ public enum PlotDiagnosticCode
     /// <summary>An axis cannot place the type of a layer's values or of its own limits, such as text or categories on a linear
     /// axis.</summary>
     AxisTypeMismatch,
+
+    /// <summary>The page is too small for a title, or for a plot area with at least two labels on each axis.</summary>
+    NotEnoughSpace,
 }

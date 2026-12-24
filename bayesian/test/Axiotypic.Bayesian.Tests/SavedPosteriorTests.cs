@@ -39,6 +39,14 @@ public sealed class SavedPosteriorTests
         ["weightedParticles"] = () => Weighted(Weighted(Fit(Mixed())).Resample(5, Token)),
         ["expandedParticles"] = () => Expand(Move(Expand(Fit(Mixed()))), "third").Updated,
         ["failedCheck"] = () => FailedCheck().Resample(3, Token).Reweight(_ => 0, cancellationToken: Token),
+        ["imported"] = () => NetMCImportTests.Import("original"),
+        ["importedCurve"] = () => NetMCImportTests.Import("curve"),
+        ["importedWeights"] = () => NetMCImportTests.Import("weighted"),
+        ["importedAndExpanded"] = () => Expand(NetMCImportTests.Import("trimmed")).Updated,
+        ["importedMoves"] = () => NetMCImportTests.Import("moved"),
+        ["importedMovesAndExpanded"] = () => Expand(NetMCImportTests.Import("moved")).Updated,
+        ["importedMovesAndMoved"] = () => Move(Expand(NetMCImportTests.Import("moved"))),
+        ["importedAndMoved"] = () => Move(Expand(NetMCImportTests.Import("weighted"))),
     };
 
     public static TheoryData<string> Examples => [.. s_examples.Keys];
@@ -850,6 +858,45 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "InvalidValue", "resampling", "distinctAncestors", "41")]
     [InlineData("moved", "InvalidValue", "", "moveCount", "1")]
     [InlineData("moved", "MissingField", "", "moves", null)]
+    [InlineData("imported", "MissingField", "", "import", null)]
+    [InlineData("imported", "InvalidValue", "", "kind", "\"posterior\"")]
+    [InlineData("imported", "InvalidValue", "", "parameters", "[{\"name\":\"p\",\"length\":1,\"transform\":\"identity\"}]")]
+    [InlineData("imported", "InvalidValue", "", "weightCheck", "{}")]
+    [InlineData("imported", "InvalidValue", "", "moveCount", "1")]
+    [InlineData("imported", "UnknownType", "import", "format", "\"other\"")]
+    [InlineData("imported", "UnknownVersion", "import", "version", "2")]
+    [InlineData("imported", "UnknownField", "import", "energy", "1")]
+    [InlineData("imported", "MissingField", "import", "updates", null)]
+    [InlineData("imported", "InvalidValue", "import", "updates", "-1")]
+    [InlineData("imported", "DimensionMismatch", "import", "originalDraws", "16")]
+    [InlineData("imported", "DimensionMismatch", "import", "originalDraws", "64")]
+    [InlineData("imported", "InvalidValue", "import", "originalDraws", "0")]
+    [InlineData("imported", "InvalidValue", "variables.0", "imported", "false")]
+    [InlineData("imported", "InvalidValue", "variables.0", "imported", null)]
+    [InlineData("imported", "InvalidValue", "variables.0", "name", "\"twice\"")]
+    [InlineData("importedCurve", "InvalidValue", "variables.1.curveBasis", "halfWidth", "0")]
+    [InlineData("importedCurve", "InvalidValue", "variables.1.curveBasis", "center", "\"NaN\"")]
+    [InlineData("importedCurve", "MissingField", "variables.1.curveBasis", "center", null)]
+    [InlineData("importedWeights", "InvalidValue", "import", "updates", "0")]
+    [InlineData("importedWeights", "MissingField", "", "weightCheck", null)]
+    [InlineData("importedWeights", "InvalidValue", "", "weights", null)]
+    [InlineData("importedWeights", "InvalidValue", "weightCheck", "effectiveSampleSize", "65")]
+    [InlineData("imported", "MissingField", "import", "moves", null)]
+    [InlineData("imported", "InvalidValue", "import", "moves", "-1")]
+    [InlineData("imported", "InvalidValue", "import", "moves", "1")]
+    [InlineData("importedWeights", "InvalidValue", "import", "moves", "1")]
+    [InlineData("importedMoves", "InvalidValue", "import", "moves", "9")]
+    [InlineData("importedMoves", "InvalidValue", "import", "updates", "0")]
+    [InlineData("importedMoves", "InvalidValue", "", "moveCount", "0")]
+    [InlineData("importedMovesAndExpanded", "InvalidValue", "", "moveCount", "9")]
+    [InlineData("importedMovesAndExpanded", "MissingField", "", "moveCount", "11")]
+    [InlineData("importedMovesAndExpanded", "DimensionMismatch", "update", "originalDraws", "16")]
+    [InlineData("importedMovesAndMoved", "InvalidValue", "", "moveCount", "10")]
+    [InlineData("importedMovesAndMoved", "MissingField", "", "sources", null)]
+    [InlineData("importedAndExpanded", "InvalidValue", "import", "updates", "2")]
+    [InlineData("importedAndExpanded", "DimensionMismatch", "update", "originalDraws", "16")]
+    [InlineData("importedAndExpanded", "MissingField", "", "import", null)]
+    [InlineData("expanded", "InvalidValue", "variables.0", "imported", "true")]
     public void AChangedManifestFailsWithItsWord(string example, string word, string path, string field, string? json,
         string? other = null)
     {
@@ -913,6 +960,13 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "sources", 1)]
     [InlineData("moved", "resampling.ancestors", 160)]
     [InlineData("resampled", "rowIds", -1)]
+    [InlineData("imported", "import.logDensity", double.NaN)]
+    [InlineData("imported", "import.meanAcceptance", 1.5)]
+    [InlineData("imported", "import.stepSize", 0.0)]
+    [InlineData("imported", "import.depth", 32)]
+    [InlineData("imported", "import.leapfrogSteps", 0)]
+    [InlineData("imported", "import.diverged", 2)]
+    [InlineData("imported", "values.0", double.NaN)]
     public void AnArrayWithABadValueFails(string example, string name, object value)
     {
         AssertWord("InvalidValue", Change(Save(s_examples[example]()), (_, arrays) =>
@@ -951,7 +1005,8 @@ public sealed class SavedPosteriorTests
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
         var random = new Philox(20261223);
-        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles" })
+        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles",
+            "importedWeights", "importedAndMoved", "importedMoves", "importedMovesAndMoved" })
         {
             var bytes = Save(s_examples[name]());
             for (var i = 0; i < 300; i++)
@@ -1051,7 +1106,7 @@ public sealed class SavedPosteriorTests
     private static UpdatedPosterior FailedCheck() =>
         Fit(Mixed()).Reweight(draw => 60.0 * draw["beta", 0], cancellationToken: Token);
 
-    private static (UpdateModel Batch, UpdatedPosterior Updated) Expand(ParameterDraws draws, string name = "added")
+    internal static (UpdateModel Batch, UpdatedPosterior Updated) Expand(ParameterDraws draws, string name = "added")
     {
         var batch = draws.BeginUpdate();
         batch.RetainAll();
@@ -1065,7 +1120,7 @@ public sealed class SavedPosteriorTests
         return (batch, batch.Update(4, cancellationToken: Token));
     }
 
-    private static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
+    internal static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
         step.Batch.ResampleAndMove(step.Updated, 2, 0.2, cancellationToken: Token);
 
     private static Predictions PredictFrom(ParameterDraws draws)
@@ -1075,17 +1130,17 @@ public sealed class SavedPosteriorTests
         return batch.Simulate(draws, 33, Token);
     }
 
-    private static byte[] Save(ParameterDraws draws)
+    internal static byte[] Save(ParameterDraws draws)
     {
         using var stream = new MemoryStream();
         draws.Save(stream);
         return stream.ToArray();
     }
 
-    private static TDraws Load<TDraws>(byte[] bytes) where TDraws : ParameterDraws =>
+    internal static TDraws Load<TDraws>(byte[] bytes) where TDraws : ParameterDraws =>
         ParameterDraws.Load<TDraws>(new MemoryStream(bytes, writable: false));
 
-    private static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
+    internal static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
     {
         var bytes = Save(draws);
         var loaded = Load<TDraws>(bytes);
@@ -1094,7 +1149,7 @@ public sealed class SavedPosteriorTests
     }
 
     // The file covers the internal state, so equal files mean equal state. The rest checks what a caller sees.
-    private static void AssertSame(ParameterDraws expected, ParameterDraws actual)
+    internal static void AssertSame(ParameterDraws expected, ParameterDraws actual)
     {
         Assert.Equal(expected.GetType(), actual.GetType());
         Assert.Equal(Save(expected), Save(actual));
@@ -1106,10 +1161,21 @@ public sealed class SavedPosteriorTests
             Assert.Equal(expected.Sampler.Statistics(chain).ToArray(), actual.Sampler!.Statistics(chain).ToArray());
         }
 
+        Assert.Equal((expected.Import?.UpdateCount, expected.Import?.MoveCount, expected.Import?.Divergences),
+            (actual.Import?.UpdateCount, actual.Import?.MoveCount, actual.Import?.Divergences));
+        for (var chain = 0; chain < (expected.Import is null ? 0 : expected.Chains); chain++)
+        {
+            Assert.Equal(expected.Import!.Statistics(chain).ToArray(), actual.Import!.Statistics(chain).ToArray());
+        }
+
         switch (expected, actual)
         {
             case (UpdatedPosterior first, UpdatedPosterior second):
                 Assert.Equal(first.UpdateDiagnostics, second.UpdateDiagnostics);
+                Assert.Equal(Bits(Flat(first.RawLogWeights())), Bits(Flat(second.RawLogWeights())));
+                break;
+            case (ImportedPosterior first, ImportedPosterior second):
+                Assert.Equal(first.WeightCheck, second.WeightCheck);
                 Assert.Equal(Bits(Flat(first.RawLogWeights())), Bits(Flat(second.RawLogWeights())));
                 break;
             case (ResampledPosterior first, ResampledPosterior second):
@@ -1121,7 +1187,7 @@ public sealed class SavedPosteriorTests
         }
     }
 
-    private static void AssertSameValues(DrawSet expected, DrawSet actual)
+    internal static void AssertSameValues(DrawSet expected, DrawSet actual)
     {
         Assert.Equal(Bits(expected.Weights()), Bits(actual.Weights()));
         Assert.Equal(expected.Summary(), actual.Summary());
@@ -1130,6 +1196,8 @@ public sealed class SavedPosteriorTests
         {
             Assert.Equal((first.Name, first.Length, first.IsDeterministic), (second.Name, second.Length, second.IsDeterministic));
             Assert.Equal((first.Dimension?.Name, first.Dimension?.Length), (second.Dimension?.Name, second.Dimension?.Length));
+            Assert.Equal((first.IsImported, first.CurveBasis?.Center, first.CurveBasis?.HalfWidth, first.CurveBasis?.Count),
+                (second.IsImported, second.CurveBasis?.Center, second.CurveBasis?.HalfWidth, second.CurveBasis?.Count));
             for (var element = 0; element < first.Length; element++)
             {
                 Assert.Equal(Bits(first.Draws(element)), Bits(second.Draws(element)));
@@ -1137,16 +1205,16 @@ public sealed class SavedPosteriorTests
         }
     }
 
-    private static double[] Flat(ReadOnlyTensorSpan<double> values)
+    internal static double[] Flat(ReadOnlyTensorSpan<double> values)
     {
         var flat = new double[values.FlattenedLength];
         values.FlattenTo(flat);
         return flat;
     }
 
-    private static long[] Bits(double[] values) => Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
+    internal static long[] Bits(double[] values) => Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
 
-    private static void AssertWord(string word, Func<object> load)
+    internal static void AssertWord(string word, Func<object> load)
     {
         var error = Assert.Throws<FormatException>(load);
         Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
@@ -1170,7 +1238,7 @@ public sealed class SavedPosteriorTests
     }
 
     /// <summary>Makes a file with a correct layout and checksum from the changed parts of another.</summary>
-    private static Func<ParameterDraws> Change(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
+    internal static Func<ParameterDraws> Change(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
     {
         var (manifest, arrays) = Parts(bytes);
         change(manifest, arrays);
@@ -1208,7 +1276,7 @@ public sealed class SavedPosteriorTests
         }
     }
 
-    private static (JsonObject Manifest, Dictionary<string, FileArray> Arrays) Parts(byte[] bytes)
+    internal static (JsonObject Manifest, Dictionary<string, FileArray> Arrays) Parts(byte[] bytes)
     {
         var headerLength = (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
         var header = JsonNode.Parse(bytes.AsSpan(8, headerLength))!.AsObject();
@@ -1226,5 +1294,5 @@ public sealed class SavedPosteriorTests
         return (manifest, arrays);
     }
 
-    private sealed record FileArray(string Type, int[] Shape, byte[] Bytes);
+    internal sealed record FileArray(string Type, int[] Shape, byte[] Bytes);
 }

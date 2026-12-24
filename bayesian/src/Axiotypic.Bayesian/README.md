@@ -1093,6 +1093,7 @@ source. When those draws miss a population region, refit jointly with all the da
 - Particles share ancestors. Storage order does not define a Markov chain, so R-hat, chain
   ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
   reweightings. The weight ESS measures concentration of mass only.
+  [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
 
 See the [executable F# example](../../../docs/design-graph.fsx) and
 [Gaussian reference checks](../../test/Axiotypic.Bayesian.Tests/ResampleMoveTests.cs).
@@ -1163,7 +1164,8 @@ using var saved = File.OpenRead("schools.axiotypic");
 var loaded = ParameterDraws.Load<Posterior>(saved);
 ```
 
-Use `UpdatedPosterior`, `ResampledPosterior` or `PriorDraws` for the other kinds, or `ParameterDraws` for any of them.
+Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
+`ParameterDraws` for any of them.
 With the same seed, a reloaded posterior gives the same summaries, updates and simulated outcomes as the original,
 bit for bit. This holds for the same version of the library on the same platform.
 
@@ -1253,6 +1255,20 @@ calculations. If one has a value for each training row, leave it out with `Keep`
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
 
+### Open saved draws in ArviZ
+
+A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plot and check the draws. It needs
+[uv](https://docs.astral.sh/uv/) and a copy of this repository. Run it from `bayesian/arviz-export`:
+
+```shell
+uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
+```
+
+The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
+would ignore the weights. Call `Resample()` first and save the result. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
+tree in Python, and explains why some diagnostics differ from those of .NET.
+
 ### Save log likelihoods for LOO and WAIC
 
 [LOO and WAIC](#compare-predictive-accuracy) need the log likelihood of each observation, which needs the training data.
@@ -1285,6 +1301,98 @@ save. If you know that both files have the same rows in the same order, `Pointwi
 damaged or unknown file throws `FormatException` with a word for the reason. The
 [file layout](../../../docs/saved-files.md#the-fields-of-a-posterior) describes every field. It can still change before
 the first stable release.
+
+### Import a fit from NetMC
+
+[NetMC](https://github.com/frankbuckley/netmc) saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
+it with a call of its own and save the result to a new file:
+
+```csharp
+ImportedPosterior imported;
+using (var netmc = File.OpenRead("fit.json"))
+{
+    imported = ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme);
+}
+
+using (var file = new FileStream("fit.axiotypic", FileMode.CreateNew))
+{
+    imported.Save(file);
+}
+
+var next = imported.BeginUpdate();
+next.Observe("hits", BinomialLikelihood.FromProbability(next.Retain("p")), Response.Binomial([7], 10));
+var updated = next.Update();
+```
+
+```fsharp
+let imported =
+    using (File.OpenRead "fit.json") (fun netmc -> ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme))
+
+using (new FileStream("fit.axiotypic", FileMode.CreateNew)) imported.Save
+
+let next = imported.BeginUpdate()
+next.Observe("hits", BinomialLikelihood.FromProbability(next.Retain "p"), Response.Binomial([| 7 |], 10))
+let updated = next.Update()
+```
+
+The import only reads the original file. `FileMode.CreateNew` fails if the new file exists, so it cannot replace
+anything. Keep the original, because only NetMC can repeat its own steps from it.
+
+**Random numbers.** The second argument is the scheme for every later step, and `PhiloxStreams.Scheme` is the only one.
+You have to name it because NetMC uses another generator, xoshiro256++. The same seed therefore gives other draws here
+than in NetMC. The old seed alone cannot reproduce what NetMC would have drawn next. The import keeps the seed and the
+number of updates. A later step uses them with the new scheme, unless you give another seed. An update of the imported
+draws and the same update of the converted file give the same bits.
+
+**What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
+`imported.Import` has the statistics and the number of divergences, updates and moves.
+
+**What the file does not say.** The library does not guess:
+
+- **The role of a variable.** Each one has `IsImported`, and no dimension, design or group keys. The file does not say
+  which ones are parameters, so `Model.Predict` and similar methods throw. Read the variables by name in `BeginUpdate`.
+- **The settings, energies and warm-up of the sampler.** `Sampler` is null.
+- **Earlier updates.** The file describes only the last one. If there were more, `Import.HasUnknownUpdates` is true. An
+  earlier update can then have failed its weight check and moved the draws.
+- **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
+
+**Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. They differ from the draws of
+[`ResampleAndMove`](#resample-and-move) here:
+
+| | Imported draws that moved | Draws of `ResampleAndMove` |
+| --- | --- | --- |
+| Selection | Within each chain | Across all chains |
+| R-hat | Yes, with two or more chains | NaN, because the chains can share ancestors |
+| Effective sample size | NaN | NaN |
+| `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
+
+Check R-hat for every variable before you use such draws. A high value means that the chains disagree. The moves can be
+too few, the original fit can be too short, or the new data can favor values that it seldom drew. More moves help only
+with the first. NetMC also gives an effective sample size. The import does not, because copies of one draw need not be
+neighbors, and the estimate could then be too high.
+
+The file does not say which rows are copies of one draw. A later update therefore counts each row as separate, and its
+weight check can look better than it should.
+
+**Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
+`CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
+`CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
+file does not hold either one if it was a constant in the model.
+
+**Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
+
+- **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
+  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower. In the test file, with 64 draws,
+  it is 1.5% lower.
+- **Smoothing.** Both fit a Pareto tail to the largest weights, up to a fifth of them. NetMC rounds the number of weights
+  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ. In the test file k is −0.38 in
+  NetMC and −0.46 here, and the mean differs by 0.06% of its Monte Carlo standard error.
+
+**What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
+fixed words as for [other saved files](../../../docs/saved-files.md#errors). The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
 
 ## Compare predictive accuracy
 
@@ -1414,5 +1522,3 @@ dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explic
 
 To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
 [validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
-
-NetMC import remains planned work.

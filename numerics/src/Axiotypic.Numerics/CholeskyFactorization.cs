@@ -16,31 +16,30 @@ public sealed partial class CholeskyFactorization
     // L with its mirror image above the diagonal, so that both triangular solves read along rows.
     private readonly double[] _factor;
 
-    private CholeskyFactorization(int order)
+    private CholeskyFactorization(double[] factor, int order)
     {
         Order = order;
-        _factor = new double[checked(order * order)];
+        _factor = factor;
     }
 
-    private CholeskyFactorization(double[] matrix, int order)
+    // Factors the diagonal block of the given rows. The products of the columns before it are already subtracted.
+    private static void FactorRows(double[] matrix, int order, int start, int count, bool checkSymmetry)
     {
-        Order = order;
-        _factor = matrix;
-        for (var i = 0; i < order; i++)
+        for (var i = start; i < start + count; i++)
         {
-            for (var j = 0; j <= i; j++)
+            for (var j = start; j <= i; j++)
             {
                 var index = i * order + j;
                 var sum = matrix[index];
-                if (sum != matrix[j * order + i])
+                if (checkSymmetry && sum != matrix[j * order + i])
                 {
                     throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
                 }
 
                 // A vectorized product has a fixed cost that short rows do not repay.
-                var x = matrix.AsSpan(i * order, j);
-                var y = matrix.AsSpan(j * order, j);
-                if (j < 32)
+                var x = matrix.AsSpan(i * order + start, j - start);
+                var y = matrix.AsSpan(j * order + start, j - start);
+                if (x.Length < 32)
                 {
                     for (var k = 0; k < x.Length; k++)
                     {
@@ -54,7 +53,8 @@ public sealed partial class CholeskyFactorization
 
                 if (i == j)
                 {
-                    if (sum <= 0)
+                    // The sum can be NaN if an earlier block has an entry that is not finite.
+                    if (!(sum > 0))
                     {
                         ThrowNotPositiveDefinite();
                     }
@@ -95,7 +95,19 @@ public sealed partial class CholeskyFactorization
     public static CholeskyFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
-        return new CholeskyFactorization(DenseMatrix.Copy(matrix, order, order), order);
+        var factor = DenseMatrix.Copy(matrix, order, order);
+        if (order >= MinBlockedOrder && Vector.IsHardwareAccelerated && !HasTinyDiagonal(factor, order) &&
+            IsSymmetric(factor, order))
+        {
+            FactorInBlocks(factor, order);
+        }
+        else
+        {
+            // This also reports the first fault of a matrix that is not symmetric.
+            FactorRows(factor, order, 0, order, checkSymmetry: true);
+        }
+
+        return new CholeskyFactorization(factor, order);
     }
 
     /// <summary>Factors a symmetric positive definite matrix with scaled diagonal pivoting.</summary>
@@ -112,112 +124,6 @@ public sealed partial class CholeskyFactorization
     public static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance) where T : struct, INumberBase<T> =>
         CreatePivoted(matrix, relativeTolerance, CancellationToken.None);
-
-    internal static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
-        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, CancellationToken cancellationToken)
-        where T : struct, INumberBase<T>
-    {
-        if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0 || relativeTolerance >= 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
-        }
-
-        var (n, _) = DenseMatrix.Shape(matrix, square: true);
-        var factor = new CholeskyFactorization(n);
-        var lower = factor._factor;
-        var permutation = DenseMatrix.IdentityPermutation(n);
-        for (var i = 0; i < n; i++)
-        {
-            var diagonal = DenseMatrix.Read(matrix[i, i], nameof(matrix));
-            if (diagonal <= 0)
-            {
-                throw new NumericsArgumentException("The diagonal must be positive.", nameof(matrix));
-            }
-
-            lower[i * n + i] = diagonal;
-        }
-
-        // Row k above the diagonal holds column k of L, so that each update reads and writes contiguous entries. The
-        // diagonal of an unfinished row holds its current residual. Read off-diagonal entries through the permutation
-        // as each new column is needed.
-        for (var i = 0; i < n; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            factor.Pivot(matrix, permutation, i, relativeTolerance);
-            // Row i is now in its final position. Mirror its prefix for the lower solve.
-            for (var k = 0; k < i; k++)
-            {
-                lower[i * n + k] = lower[k * n + i];
-            }
-
-            var column = permutation[i];
-            var pivot = Math.Sqrt(lower[i * n + i]);
-            lower[i * n + i] = pivot;
-            var entries = lower.AsSpan(i * n + i + 1, n - i - 1);
-            for (var j = 0; j < entries.Length; j++)
-            {
-                var row = permutation[i + 1 + j];
-                entries[j] = DenseMatrix.Read(matrix[row, column], nameof(matrix));
-                if (entries[j] != DenseMatrix.Read(matrix[column, row], nameof(matrix)))
-                {
-                    throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
-                }
-            }
-
-            for (var k = 0; k < i; k++)
-            {
-                TensorPrimitives.FusedMultiplyAdd(lower.AsSpan(k * n + i + 1, entries.Length), -lower[k * n + i],
-                    entries, entries);
-            }
-
-            for (var j = 0; j < entries.Length; j++)
-            {
-                var entry = CheckEntry(entries[j] / pivot);
-                entries[j] = entry;
-                ref var residual = ref lower[(i + 1 + j) * (n + 1)];
-                residual = Math.FusedMultiplyAdd(-entry, entry, residual);
-            }
-        }
-
-        return (factor, permutation);
-    }
-
-    private void Pivot<T>(in ReadOnlyTensorSpan<T> matrix, int[] permutation, int start, double relativeTolerance)
-        where T : struct, INumberBase<T>
-    {
-        var best = relativeTolerance;
-        var pivot = -1;
-        for (var i = start; i < Order; i++)
-        {
-            var row = permutation[i];
-            var ratio = _factor[i * Order + i] / DenseMatrix.Read(matrix[row, row], nameof(matrix));
-            if (ratio > best)
-            {
-                best = ratio;
-                pivot = i;
-            }
-        }
-
-        if (pivot < 0)
-        {
-            throw new NumericsArgumentException(
-                $"No remaining diagonal exceeds the relative tolerance at pivot {start}.", nameof(matrix));
-        }
-
-        if (pivot != start)
-        {
-            (permutation[start], permutation[pivot]) = (permutation[pivot], permutation[start]);
-            for (var k = 0; k < start; k++)
-            {
-                var row = k * Order;
-                (_factor[row + start], _factor[row + pivot]) = (_factor[row + pivot], _factor[row + start]);
-            }
-
-            var first = start * (Order + 1);
-            var second = pivot * (Order + 1);
-            (_factor[first], _factor[second]) = (_factor[second], _factor[first]);
-        }
-    }
 
     private ReadOnlyTensorSpan<double> FactorView => new(_factor, [Order, Order]);
 

@@ -7,32 +7,36 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics;
 
 /// <summary>Validate rank-two destinations and reject aliasing before the first write.</summary>
+/// <remarks>An exception names the argument that the caller passes as the destination.</remarks>
 internal static class MatrixOutput
 {
-    internal static void Validate<T>(in TensorSpan<T> destination, int rows, int columns) where T : struct
+    internal static void Validate<T>(in TensorSpan<T> destination, int rows, int columns,
+        [CallerArgumentExpression(nameof(destination))] string? name = null) where T : struct
     {
         if (destination.Rank != 2 || destination.Lengths[0] != rows || destination.Lengths[1] != columns)
         {
-            throw new NumericsArgumentException("The destination must have the result shape.", nameof(destination));
+            throw new NumericsArgumentException("The destination must have the result shape.", name);
         }
 
-        TensorViews.ValidateDestination(destination);
+        TensorViews.ValidateDestination(destination, name);
     }
 
     internal static bool Identical<T>(in ReadOnlyTensorSpan<T> input, in TensorSpan<T> destination) where T : struct =>
         input.Lengths.SequenceEqual(destination.Lengths) && input.Strides.SequenceEqual(destination.Strides)
         && (input.IsEmpty || Unsafe.AreSame(in input[0, 0], in destination[0, 0]));
 
-    internal static void Disjoint<T, U>(in ReadOnlyTensorSpan<T> input, Span<U> destination)
+    internal static void Disjoint<T, U>(in ReadOnlyTensorSpan<T> input, Span<U> destination,
+        [CallerArgumentExpression(nameof(destination))] string? name = null)
         where T : struct where U : struct
     {
         if (!destination.IsEmpty)
         {
-            Disjoint(input, new TensorSpan<U>(destination, [destination.Length, 1]));
+            Disjoint(input, new TensorSpan<U>(destination, [destination.Length, 1]), name);
         }
     }
 
-    internal static void Disjoint<T, U>(in ReadOnlyTensorSpan<T> input, in TensorSpan<U> destination)
+    internal static void Disjoint<T, U>(in ReadOnlyTensorSpan<T> input, in TensorSpan<U> destination,
+        [CallerArgumentExpression(nameof(destination))] string? name = null)
         where T : struct where U : struct
     {
         if (input.IsEmpty || destination.IsEmpty)
@@ -70,7 +74,7 @@ internal static class MatrixOutput
             }
             else
             {
-                throw new NumericsArgumentException("The destination overlaps an input.", nameof(destination));
+                throw new NumericsArgumentException("The destination overlaps an input.", name);
             }
         }
         while (true);
