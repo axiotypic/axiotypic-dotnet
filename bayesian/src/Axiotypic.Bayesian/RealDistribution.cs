@@ -39,8 +39,8 @@ public abstract class RealDistribution
     /// <summary>Draws one unconstrained coordinate, which can stay finite where the value itself rounds to a limit.</summary>
     internal abstract double Draw(ReadOnlySpan<double> inputs, IRandomSource rng);
 
-    internal void Validate(object owner, int count, Dimension? dimension = null) =>
-        DistributionInputs.Validate(owner, count, dimension, Inputs);
+    internal void Validate(object owner, int count, string parameter, Dimension? dimension = null) =>
+        DistributionInputs.Validate(owner, count, dimension, parameter, Inputs);
 }
 
 /// <summary>The values that a continuous distribution can give.</summary>

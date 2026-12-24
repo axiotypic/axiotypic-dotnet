@@ -26,8 +26,8 @@ public sealed class BetaBinomial : CountDistribution
     internal override string Name => "BetaBinomial";
     internal BetaShapes Shapes { get; }
 
-    internal void Validate(object owner, int count) =>
-        DistributionInputs.Validate(owner, count, null, Shapes.Alpha, Shapes.Beta);
+    internal void Validate(object owner, int count, string parameter) =>
+        DistributionInputs.Validate(owner, count, null, parameter, Shapes.Alpha, Shapes.Beta);
 
     internal Expr LogTerms(BinomialResponse counts)
     {
@@ -64,19 +64,20 @@ internal static class DistributionInputs
         }
     }
 
-    internal static void Validate(object owner, int count, Dimension? dimension, params ReadOnlySpan<Expr> inputs)
+    internal static void Validate(object owner, int count, Dimension? dimension, string parameter,
+        params ReadOnlySpan<Expr> inputs)
     {
         var groups = dimension?.Groups;
         foreach (var input in inputs)
         {
             if (input.Owner is not null && input.Owner != owner)
             {
-                throw new ArgumentException("The distribution refers to another model.");
+                throw new ArgumentException("The distribution refers to another model.", parameter);
             }
 
             if (input.Length != 1 && input.Length != count)
             {
-                throw new ArgumentException("The distribution must match the number of values.");
+                throw new ArgumentException("The distribution must match the number of values.", parameter);
             }
 
             if (input.GroupDimension?.Groups is { } inputGroups)
@@ -84,7 +85,8 @@ internal static class DistributionInputs
                 groups ??= inputGroups;
                 if (!groups.SharesLevels(inputGroups))
                 {
-                    throw new ArgumentException("Use the same fitted group dimension for the parameter and its distribution.");
+                    throw new ArgumentException(
+                        "Use the same fitted group dimension for the parameter and its distribution.", parameter);
                 }
             }
         }
