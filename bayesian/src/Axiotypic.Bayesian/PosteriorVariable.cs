@@ -298,9 +298,9 @@ public sealed partial class PosteriorVariable
 
         var values = Draws(element);
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
-        var label = Schema is not null ? $"{Name}[{Schema.Columns[element].DisplayName}]"
-            : Length == 1 && Dimension is null ? Name
-            : Dimension?.ElementLabel(element) is { } text ? $"{Name}[{text}]" : $"{Name}[{element}]";
+        var label = Schema is not null ? Schema.Columns[element].DisplayName
+            : Length == 1 && Dimension is null ? null
+            : Dimension?.ElementLabel(element) ?? $"{element}";
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {
@@ -308,7 +308,7 @@ public sealed partial class PosteriorVariable
                 : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
             var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
-            return new ElementSummary(label, mean, deviation, lower, upper, size, double.NaN);
+            return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
         }
 
         // Resampling creates dependent particles. Their storage order is not a Markov chain, so they have no effective
@@ -321,11 +321,13 @@ public sealed partial class PosteriorVariable
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
             _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
         };
-        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
-            values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
+        var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
+        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        return new ElementSummary(Name, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
+            Element = label,
             RankNormalizedRHat = ranks.RankNormalizedRHat,
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,

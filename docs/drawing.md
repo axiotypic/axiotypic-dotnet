@@ -87,9 +87,8 @@ result. A method that takes a span has an overload that takes an array, because 
 inside the call to a span. Keep the mutable builder local and single-threaded. Frozen pictures are shareable
 across threads. Never retain a borrowed span or invoke caller code during replay.
 
-The library has the geometry, transform, path, color, pen and picture types and the SVG writer. The [contract
-signatures](plotting-contracts/README.md) hold the text bridge as C# that compiles, with the members that the examples
-and the other families use.
+The library has the geometry, transform, path, color, pen and picture types and the SVG writer.
+[`Axiotypic.Drawing.Text`](../drawing/src/Axiotypic.Drawing.Text/README.md) has the text bridge.
 
 ### Shapes that touch or repeat
 
@@ -231,13 +230,15 @@ Correct numbers are not enough, because viewers have limits.
   nested picture was drawn at between 1/4000 and 500 times its size, and lay within 100,000 units of the page. Beyond
   that, at least one of them lost or misplaced marks.
 
-Once the text bridge exists, the writer carries labels in one of these ways.
+The writer carries labels as outlines. Two other ways can come later.
 
-* **Outlines** are the default. They use the recorded paths and placements, with one definition
-  for each distinct glyph. Put the original string in a title on each label's group, and in the
-  description of the document. The figure then looks the same in every viewer, needs no font on
-  the reader's machine and matches the later bitmap. A viewer's find command will not match an
-  outlined label, and the file can be larger.
+* **Outlines** are the default. They use the recorded paths and placements, with one definition for
+  each distinct glyph. A glyph stays in font units, and its group is scaled, so one definition
+  serves every size. Put the original string in a title on each label's group, and in the
+  description of the document. The description lists each different string once, in paint order,
+  after the caller's own. Write U+FFFD for a character that XML does not allow. The figure then
+  looks the same in every viewer, needs no font on the reader's machine and matches the later
+  bitmap. A viewer's find command will not match an outlined label, and the file can be larger.
 * **Text elements**, later, can be an option. They use [SVG text](https://www.w3.org/TR/SVG2/text.html)
   with the original string and direction. The label stays selectable, but the viewer picks the
   font and shapes it again, so widths and line ends can differ from the layout. Name a font family

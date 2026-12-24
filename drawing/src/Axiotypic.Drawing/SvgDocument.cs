@@ -36,18 +36,21 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
             xml.WriteElementString("title", Svg, options.Title);
         }
 
-        if (options.Description is not null)
+        // Many viewers show or read out only the description of the whole file, so it lists the texts too.
+        var texts = SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal).ToArray();
+        var description = string.Join('\n', options.Description is null ? texts : texts.Prepend(options.Description));
+        if (description.Length > 0)
         {
-            xml.WriteElementString("desc", Svg, options.Description);
+            xml.WriteElementString("desc", Svg, description);
         }
 
-        WriteDefinitions();
+        WriteDefinitions(hasText: texts.Length > 0);
         WriteMarks(picture);
         xml.WriteEndElement();
         xml.WriteWhitespace("\n");
     }
 
-    private void WriteDefinitions()
+    private void WriteDefinitions(bool hasText)
     {
         if (plan.Symbols.Count == 0 && plan.Clips.Count == 0 && plan.Shared.Count == 0)
         {
@@ -55,6 +58,12 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         }
 
         xml.WriteStartElement("defs", Svg);
+        if (hasText && plan.Shared.Count > 0)
+        {
+            // Chromium offers the titles in here to a screen reader, as well as those of each copy on the page.
+            xml.WriteAttributeString("aria-hidden", "true");
+        }
+
         foreach (var symbol in plan.Symbols)
         {
             xml.WriteStartElement("path", Svg);
@@ -122,8 +131,9 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         var transform = plan.TransformOf(nested, parent);
         var clip = plan.IdOfClip(nested);
 
-        // A group with no attributes changes nothing, and some viewers reject more than 255 elements inside each other.
-        var hasElement = id is not null || transform is not null || clip is not null;
+        // A group with no attributes and no title changes nothing, and some viewers reject more than 255 elements inside
+        // each other.
+        var hasElement = id is not null || transform is not null || clip is not null || nested.Text is not null;
         if (hasElement)
         {
             xml.WriteStartElement(id is null ? "g" : "use", Svg);
@@ -145,6 +155,11 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
             xml.WriteAttributeString("clip-path", $"url(#{clip})");
         }
 
+        if (nested.Text is not null)
+        {
+            xml.WriteElementString("title", Svg, ToXml(nested.Text));
+        }
+
         if (id is null)
         {
             open.Push((nested.Picture, 0, hasElement));
@@ -153,6 +168,26 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             xml.WriteEndElement();
         }
+    }
+
+    /// <summary>Puts U+FFFD in place of each character that XML does not allow.</summary>
+    /// <remarks>Text can hold a control character or half of a surrogate pair when its outlines show a box there.</remarks>
+    private static string ToXml(string text)
+    {
+        var characters = text.ToCharArray();
+        for (var i = 0; i < characters.Length; i++)
+        {
+            if (i + 1 < characters.Length && XmlConvert.IsXmlSurrogatePair(characters[i + 1], characters[i]))
+            {
+                i++;
+            }
+            else if (!XmlConvert.IsXmlChar(characters[i]))
+            {
+                characters[i] = '\uFFFD';
+            }
+        }
+
+        return new(characters);
     }
 
     private void WriteMark(PictureCommand command, PointD origin, double scale)

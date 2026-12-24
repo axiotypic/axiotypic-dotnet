@@ -115,6 +115,29 @@ let cures (doses: Expr) (counts: BinomialResponse) =
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
+## Smooth curves
+
+`approximateGaussianProcess` declares a smooth curve for any likelihood. The basis gives the interval and the number of
+functions.
+
+```fsharp
+open Axiotypic.Numerics.GaussianProcesses
+
+let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+let curve =
+    bayes {
+        let! length = parameter "length" (LogNormal(log 4., 0.25))
+        let! sd = parameter "sd" (HalfNormal 1.)
+        let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
+        do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
+    }
+```
+
+`draws.PredictCurve("trend", [| 1.; 3. |])` evaluates the curve at new inputs, and `FittedCurve` gives it to an
+[update](../Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve).
+
+See [how to choose the basis](../Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions).
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,
@@ -134,9 +157,8 @@ let schools (spec: RegressionSpec) =
 ```
 
 A scale prior can be any continuous distribution that gives only positive values. Give an array that you bind to a
-name the type `RealDistribution array`, as above. An array written inside a call to
-`Correlated` needs no type. `Diagonal` takes the priors as separate arguments, as in
-`GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
+name the type `RealDistribution array`, as above. An array written inside a call to `Correlated` needs no type.
+`Diagonal` takes the priors as separate arguments, as in `GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
 
 For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,

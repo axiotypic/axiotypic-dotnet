@@ -452,9 +452,10 @@ internal static class GposApplier
             return false;
         }
 
-        // The base mark is the immediately preceding glyph WITH marks visible (HarfBuzz
-        // clears only IgnoreMarks); it must itself be a mark to stack onto.
-        var prevFlags = lookup.Flags & ~LookupFlags.IgnoreMarks;
+        // The mark below must be the glyph just before this one, apart from marks that the lookup filters out. HarfBuzz
+        // clears all three flags too. Skipping a letter would stack the mark on one that belongs to an earlier letter.
+        var prevFlags = lookup.Flags
+            & ~(LookupFlags.IgnoreBaseGlyphs | LookupFlags.IgnoreLigatures | LookupFlags.IgnoreMarks);
         var prev = GlyphIterator.Prev(buffer, font.Gdef, prevFlags, lookup.MarkFilteringSet, i);
         if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark)
         {
@@ -666,6 +667,8 @@ internal static class GposApplier
         // Mark: fold in the parent's offset, then account for the advances spanning parent and
         // mark. The parent precedes the mark in logical order either way; what changes is which
         // side of the pen the parent sits on (horizontal layout → y-advance 0 throughout).
+        // HarfBuzz 15 adds the parent's height earlier, when a lookup attaches the mark. If the font stacks marks before it
+        // places the lowest one, HarfBuzz leaves the upper mark too low. Adding it here does not depend on that order.
         xOffsets[i] += xOffsets[j];
         yOffsets[i] += yOffsets[j];
         xOffsets[i] += backward ? pens[i + 1] - pens[j + 1] : pens[j] - pens[i];

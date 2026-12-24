@@ -279,6 +279,58 @@ public sealed class ObservedDistributionTests
         Assert.Throws<ArithmeticException>(() => model.Predict(prior, token));
     }
 
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void AnInputCanAddUpLogarithmsWithAnImpossibleTerm(string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        // The input is x + 0, added up as logarithms. The log of zero has no weight, so the input is x.
+        var actual = Build(x => Functions.LogAddExp(Functions.Log(x), Functions.Log(0 * x)));
+        var expected = Build(Functions.Log);
+        foreach (var u in new[] { -0.9, 0.2, 1.1 })
+        {
+            var gradient = new double[1];
+            var expectedGradient = new double[1];
+            Assert.Equal(expected.Compile().Evaluate([u], expectedGradient), actual.Compile().Evaluate([u], gradient), 12);
+            Assert.Equal(expectedGradient[0], gradient[0], 12);
+        }
+
+        var settings = new NutsOptions(29) { Chains = 1, Warmup = 100, Draws = 20 };
+        var fit = actual.Sample(settings, cancellationToken: token);
+        var log = actual.LogLikelihood(fit, "y", token).AsTensorSpan();
+        var means = actual.Predict(fit, token)["next"].Draws();
+        var simulated = actual.Simulate(fit, 9, token)["next"].Draws();
+        var inputs = fit["input"].Draws();
+        for (var draw = 0; draw < inputs.Length; draw++)
+        {
+            Assert.Equal(LogDensity(name, inputs[draw], s_observed[1]), log[0, draw, 1], 11);
+            var mean = Moments(name, inputs[draw]).Mean;
+            Assert.Equal(mean, means[draw], 1e-12 * Math.Max(1, mean));
+            Assert.True(double.IsFinite(simulated[draw]));
+        }
+
+        // If every term is impossible, the fit rejects the position, and a prediction throws.
+        var impossible = Build(x => Functions.LogAddExp(Functions.Log(0 * x), Functions.Log(0 * x)));
+        var rejected = new double[1];
+        Assert.Equal(double.NegativeInfinity, impossible.Compile().Evaluate([0.2], rejected));
+        Assert.True(double.IsNaN(rejected[0]));
+        var draws = new Model();
+        var free = draws.Parameter("input", new LogNormal(0, 1));
+        draws.Outcome("next", Create(name, Functions.Exp(Functions.LogAddExp(Functions.Log(0 * free), Functions.Log(0 * free)))), 1);
+        var prior = draws.SamplePrior(3, 5, token);
+        Assert.Throws<ArithmeticException>(() => draws.Predict(prior, token));
+        Assert.Throws<ArithmeticException>(() => draws.Simulate(prior, 5, token));
+
+        Model Build(Func<Expr, Expr> logInput)
+        {
+            var model = new Model();
+            var distribution = Create(name, Functions.Exp(logInput(model.Parameter("input", new LogNormal(0, 1)))));
+            model.Observe("y", distribution, s_observed);
+            model.Outcome("next", distribution, 1);
+            return model;
+        }
+    }
+
     private static Model Declare(string name)
     {
         var model = new Model();

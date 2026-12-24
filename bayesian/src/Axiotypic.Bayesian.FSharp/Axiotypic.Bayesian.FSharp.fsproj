@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="Bayes.fsi" />
     <Compile Include="Bayes.fs" />
+    <Compile Include="Curves.fsi" />
+    <Compile Include="Curves.fs" />
     <Compile Include="Predictions.fsi" />
     <Compile Include="Predictions.fs" />
     <None Include="README.md" />

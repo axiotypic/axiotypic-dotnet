@@ -133,25 +133,21 @@ public sealed class LeapfrogIntegrator
             throw new ArgumentOutOfRangeException(nameof(stepSize));
         }
 
+        // p = p + (h / 2) g and q = q + h W p, then the second half of the momentum after the new gradient.
         var q = state.TrialPosition;
         var p = state.TrialMomentum;
-        var gradient = state.TrialGradient;
-        for (var i = 0; i < CoordinateCount; i++)
+        state.Momentum.CopyTo(p);
+        VectorKernels.AccumulateProduct(p, state.Gradient, new ReadOnlySpan<double>(in half));
+        VectorKernels.Multiply(_inverseMass, p, q);
+        VectorKernels.Multiply(q, new ReadOnlySpan<double>(in stepSize), q);
+        VectorKernels.Add(state.Position, q, q);
+        if (!VectorKernels.AllFinite(q) || !VectorKernels.AllFinite(p))
         {
-            p[i] = state.Momentum[i] + (half * state.Gradient[i]);
-            q[i] = state.Position[i] + (stepSize * (_inverseMass[i] * p[i]));
-            if (!double.IsFinite(q[i]) || !double.IsFinite(p[i]))
-            {
-                return false;
-            }
+            return false;
         }
 
         var logDensity = EvaluateTrial(state);
-        for (var i = 0; i < CoordinateCount; i++)
-        {
-            p[i] += half * gradient[i];
-        }
-
+        VectorKernels.AccumulateProduct(p, state.TrialGradient, new ReadOnlySpan<double>(in half));
         return CommitIfFinite(state, logDensity);
     }
 
@@ -170,10 +166,12 @@ public sealed class LeapfrogIntegrator
         }
 
         var kinetic = 0.0;
-        for (var i = 0; i < CoordinateCount; i++)
+        ReadOnlySpan<double> inverseMass = _inverseMass;
+        var momentum = state.TrialMomentum[..inverseMass.Length];
+        for (var i = 0; i < inverseMass.Length; i++)
         {
-            var p = state.TrialMomentum[i];
-            kinetic += (0.5 * p) * (_inverseMass[i] * p);
+            var p = momentum[i];
+            kinetic += (0.5 * p) * (inverseMass[i] * p);
         }
 
         var energy = kinetic - logDensity;

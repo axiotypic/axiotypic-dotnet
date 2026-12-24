@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -11,6 +12,70 @@ namespace Axiotypic.Numerics;
 public sealed class OrderedCategorySetTests
 {
     private static readonly string[] s_stages = ["not_yet", "emerging", "achieved"];
+
+    [Fact]
+    public void ABulkOperationThatFailsChangesNothing()
+    {
+        var set = CategorySet.CreateOrdered("low", "high");
+        Assert.Throws<ArgumentException>("other", () => set.UnionWith(["mid", null!, "top"]));
+        Assert.Throws<ArgumentException>("other", () => set.SymmetricExceptWith(["low", "mid", null!]));
+        Assert.Equal(["low", "high"], set);
+
+        var numbers = CategorySet.CreateOrdered(1.0, 2.0);
+        Assert.Throws<ArgumentException>("other", () => numbers.UnionWith([3, double.NaN]));
+        Assert.Throws<ArgumentException>("other", () => numbers.SymmetricExceptWith([1, double.NaN]));
+        Assert.Equal([1.0, 2.0], numbers);
+
+        // Neither of these adds anything, so a value that cannot be a category does no harm.
+        set.ExceptWith(["low", null!]);
+        Assert.Equal(["high"], set);
+        numbers.IntersectWith([2, double.NaN]);
+        Assert.Equal([2.0], numbers);
+    }
+
+    [Fact]
+    public void ABulkOperationKeepsTheOrderOfTheOtherCategories()
+    {
+        Assert.Equal(["c", "a"], Change(set => set.ExceptWith(["d", "b", "x"])));
+        Assert.Equal(["c", "b"], Change(set => set.IntersectWith(["b", "x", "c"])));
+        Assert.Equal(["c", "b", "y", "x"], Change(set => set.SymmetricExceptWith(["a", "y", "d", "x", "y"])));
+        Assert.Equal(["c", "a", "d", "b", "x"], Change(set => set.UnionWith(["b", "x", "x"])));
+
+        // The other collection can be the set itself.
+        Assert.Empty(Change(set => set.ExceptWith(set)));
+        Assert.Empty(Change(set => set.SymmetricExceptWith(set)));
+        Assert.Equal(["c", "a", "d", "b"], Change(set => set.IntersectWith(set)));
+        Assert.Equal(["c", "a", "d", "b"], Change(set => set.UnionWith(set)));
+
+        static CategorySet<string> Change(Action<CategorySet<string>> change)
+        {
+            var set = CategorySet.CreateOrdered("c", "a", "d", "b");
+            change(set);
+            Assert.Equal(Enumerable.Range(0, set.Count), set.Select(set.IndexOf));
+            return set;
+        }
+    }
+
+    [Fact]
+    public void RemovingManyCategoriesTakesOnePass()
+    {
+        // One removal at a time moves the later categories each time. The three calls then take at least 8 seconds.
+        const int Count = 80_000;
+        var half = Enumerable.Range(0, Count / 2).ToArray();
+        var rest = Enumerable.Range(Count / 2, Count / 2).ToArray();
+        var watch = Stopwatch.StartNew();
+        AssertRest(set => set.ExceptWith(half));
+        AssertRest(set => set.IntersectWith(rest));
+        AssertRest(set => set.SymmetricExceptWith(half));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+
+        void AssertRest(Action<CategorySet<int>> change)
+        {
+            var set = new CategorySet<int>(Enumerable.Range(0, Count).ToArray(), true);
+            change(set);
+            Assert.Equal(rest, set);
+        }
+    }
 
     [Fact]
     public void CreateOrdered_KeepsTheOrderGiven()

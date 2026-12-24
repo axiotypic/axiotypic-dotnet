@@ -57,9 +57,9 @@ public sealed class SamplerEnergyTests
     [Fact]
     public void AFixedSeedStillGivesTheRecordedDraws()
     {
-        // The draws of the library before it recorded energies. The sampler uses logarithms and exponentials, and
-        // another platform can round them differently. The tolerance allows for that. A sampler that takes one random
-        // number more or fewer gives draws that differ in the first digits.
+        // These are draws of this library, so they do not show that the sampler is right. They show whether it still
+        // takes the same random numbers. One number more or fewer changes the first digits. The sampler uses logarithms
+        // and exponentials, which another platform can round differently, and the tolerance allows for that.
         double[][] expected =
         [
             [-0.0611623313969816, -0.0998963035299687, 0.2541592541909829, 0.9351593133877938],

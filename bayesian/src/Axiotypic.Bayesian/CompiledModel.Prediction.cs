@@ -30,7 +30,7 @@ public sealed partial class CompiledModel
             variables[i] = new PosteriorVariable(1, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
         }
 
-        AllocateOutputs(variables, Parameters.Count, 1, draws);
+        AllocateOutputs(Outputs, variables, Parameters.Count, 1, draws);
         var rng = InferenceStreams.Create(seed, InferenceOperation.Prior, 0, 0);
         var position = new double[CoordinateCount];
         var workspace = new double[Math.Max(OutputWorkspaceLength, laws.Max(law => law.Size))];
@@ -90,7 +90,7 @@ public sealed partial class CompiledModel
 
         if (!seed.HasValue)
         {
-            AllocateOutputs(variables, 0, source.Chains, source.Draws);
+            AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);
         }
 
         var laws = new Law[_outcomes.Length];
@@ -284,11 +284,21 @@ public sealed partial class CompiledModel
         return inputs;
     }
 
-    internal void AllocateOutputs(PosteriorVariable[] variables, int start, int chains, int draws)
+    // Runs every step of a forward plan. It does not check that the values are finite.
+    private static void Run(Step[] plan, ReadOnlySpan<double> position, Span<double> workspace)
     {
-        for (var i = 0; i < Outputs.Count; i++)
+        foreach (var step in plan)
         {
-            var output = Outputs[i];
+            step.Forward(position, workspace, workspace.Slice(step.Start, step.Node.Length));
+        }
+    }
+
+    internal static void AllocateOutputs(IReadOnlyList<NamedOutput> outputs, PosteriorVariable[] variables, int start,
+        int chains, int draws)
+    {
+        for (var i = 0; i < outputs.Count; i++)
+        {
+            var output = outputs[i];
             variables[start + i] = new PosteriorVariable(chains, draws, output.Name, output.Expression.Length,
                 output.Dimension, null, true)
             {
@@ -389,17 +399,11 @@ public sealed partial class CompiledModel
                     step.Forward(position, workspace, output);
                 }
 
-                foreach (var value in output)
+                if (!IsAccepted(output, step.AllowsLogOfZero))
                 {
-                    if (!double.IsFinite(value))
-                    {
-                        if (step.Node.Process is { } processNode)
-                        {
-                            throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
-                        }
-
-                        throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
-                    }
+                    throw new ArithmeticException(step.Node.Process is { } processNode
+                        ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
+                        : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
                 }
             }
 

@@ -41,9 +41,8 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 
 `CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
 columns. Each block first subtracts the products of all the columns before it, in one
-matrix product. The rest of the work then stays in cache. Smaller matrices, matrices with
-a diagonal entry below 1e-302, and processors without vectors use the earlier method,
-which computes one entry at a time.
+matrix product. The rest of the work then stays in cache. Smaller matrices, and processors
+without vectors, use the earlier method, which computes one entry at a time.
 
 [CholeskyBenchmarks](Axiotypic.Numerics.Benchmarks/CholeskyBenchmarks.cs) factors
 matrices of order n with entries exp(-|i - j| / n), plus 0.01 on the diagonal. These
@@ -100,6 +99,31 @@ the median of three runs.
 | 492 | 127.8 | 87.2 |
 
 In the same test at order 512, a rejection took at most 0.5 ms longer.
+
+### Tiny entries
+
+If a diagonal entry is below 1e-302, both methods first multiply its row and column by a
+power of two. This separate test compares commit `3460621` with the current code on the
+matrices of the benchmark multiplied by 2⁻¹⁰²⁴, on the same machine. That makes their
+entries about 5.6e-309. Each time is the median of three runs.
+
+| Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.120 | 0.121 | 0.201 | 0.168 |
+| 2 | 0.262 | 0.268 | 0.435 | 0.331 |
+| 16 | 33.2 | 11.8 | 38.5 | 12.2 |
+| 64 | 1,165 | 210 | 865 | 194 |
+| 256 | 33,027 | 3,509 | 29,871 | 3,656 |
+| 512 | 242,332 | 15,087 | 211,118 | 16,637 |
+
+The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
+work on them. `Create` takes up to 6 ns longer at orders 1 and 2.
+
+If no diagonal entry is below 1e-302, both methods only check the diagonal. A program that
+holds both versions timed them at orders 1, 4, 8 and 16. The runtime compiles the code to suit
+the first matrices that a program factors, so the test began with four different sets of them.
+The median time of `CreatePivoted` changed by -4% to +4%. That of `Create` rose by 1% to 16%,
+which is 3 to 28 ns.
 
 ## Sparse right-hand sides
 

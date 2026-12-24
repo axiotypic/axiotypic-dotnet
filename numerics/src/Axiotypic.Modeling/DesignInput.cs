@@ -25,9 +25,12 @@ public abstract class DesignInput
     public int ColumnCount { get; }
 
     internal abstract TermKind TermKind { get; }
-    internal abstract double[] Read(IReadOnlyDataFrame frame);
+    internal abstract double[] Read(IReadOnlySeries data);
     internal abstract double ReadGroupKey(GroupIndex groups, int row);
-    internal abstract double Encode(double value, int column);
+
+    /// <summary>Writes every main-effect column for one value. A missing value gives NaN in each.</summary>
+    /// <returns>False if a column overflows.</returns>
+    internal abstract bool TryEncode(double value, Span<double> columns);
     internal virtual string Label(int column) => Name;
     internal virtual bool UsesIndicators => false;
     internal virtual bool UsesDefaultCoding => false;
@@ -70,15 +73,17 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
     internal override double ReadGroupKey(GroupIndex groups, int row) => double.CreateChecked(groups.KeyAt<T>(row));
     internal override bool SameTransform(DesignInput other) =>
         other is ContinuousInput<T> numeric && Center == numeric.Center && Divisor == numeric.Divisor;
-    internal override double[] Read(IReadOnlyDataFrame frame) =>
-        NumericInput.Copy(Name, frame.RequireUniqueSeries<T>(Name));
+    internal override double[] Read(IReadOnlySeries data) =>
+        NumericInput.Copy(Name, data.RequireType<T>(Name, nameof(data)));
     internal override void CheckSaved() => _ = SavedNumberType.Of<T>(Name);
     internal override void Write(Utf8JsonWriter writer) => SavedNumberType.Of<T>(Name).Write(writer, this);
 
-    internal override double Encode(double value, int column)
+    internal override bool TryEncode(double value, Span<double> columns)
     {
         var difference = value - Center;
-        return double.IsInfinity(difference) ? (value / Divisor) - (Center / Divisor) : difference / Divisor;
+        var result = double.IsInfinity(difference) ? (value / Divisor) - (Center / Divisor) : difference / Divisor;
+        columns[0] = result;
+        return !double.IsInfinity(result);
     }
 }
 
@@ -118,8 +123,8 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
     internal override bool UsesIndicators => Kind == CodingKind.Indicators;
     internal override bool UsesDefaultCoding { get; }
 
-    internal override double[] Read(IReadOnlyDataFrame frame) =>
-        Snapshot(frame.RequireUniqueSeries<T>(Name).AsReadOnlySpan());
+    internal override double[] Read(IReadOnlySeries data) =>
+        Snapshot(data.RequireType<T>(Name, nameof(data)).AsReadOnlySpan());
 
     internal override double ReadGroupKey(GroupIndex groups, int row)
     {
@@ -157,19 +162,29 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
 
     internal override string Label(int column) => $"{Name}[{Levels.Keys[Level(column)]}]";
 
-    internal override double Encode(double value, int column)
+    internal override bool TryEncode(double value, Span<double> columns)
     {
         if (double.IsNaN(value))
         {
-            return double.NaN;
+            columns.Fill(double.NaN);
+            return true;
         }
 
-        if (Kind == CodingKind.Sum && value == Levels.Keys.Count - 1)
+        // Only sum coding has a level after its last column and no reference.
+        var level = (int)value;
+        if (Kind == CodingKind.Sum && level == columns.Length)
         {
-            return -1;
+            columns.Fill(-1);
+            return true;
         }
 
-        return value == Level(column) ? 1 : 0;
+        columns.Clear();
+        if (level != ReferenceIndex)
+        {
+            columns[level > ReferenceIndex ? level - 1 : level] = 1;
+        }
+
+        return true;
     }
 }
 
@@ -188,18 +203,18 @@ public static class FrameExtensions
             var series = frame[i];
             if (string.Equals(series.Name, name, StringComparison.Ordinal))
             {
-                if (match is not null)
-                {
-                    throw new ArgumentException($"Ambiguous input '{name}'.", nameof(frame));
-                }
-
-                match = series;
+                match = match is null ? series : throw Ambiguous(name, nameof(frame));
             }
         }
 
-        return match is null
-            ? throw new ArgumentException($"Missing input '{name}'.", nameof(frame))
-            : match as IReadOnlySeries<T>
-                ?? throw new ArgumentException($"Input '{name}' requires {typeof(T).Name} values.", nameof(frame));
+        return (match ?? throw Missing(name, nameof(frame))).RequireType<T>(name, nameof(frame));
     }
+
+    internal static IReadOnlySeries<T> RequireType<T>(this IReadOnlySeries series, string name, string parameter)
+        where T : IEquatable<T> =>
+        series as IReadOnlySeries<T> ?? throw new ArgumentException($"Input '{name}' requires {typeof(T).Name} values.", parameter);
+
+    internal static ArgumentException Ambiguous(string name, string parameter) => new($"Ambiguous input '{name}'.", parameter);
+
+    internal static ArgumentException Missing(string name, string parameter) => new($"Missing input '{name}'.", parameter);
 }

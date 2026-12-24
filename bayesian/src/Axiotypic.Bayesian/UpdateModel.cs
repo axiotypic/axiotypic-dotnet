@@ -225,12 +225,7 @@ public sealed partial class CompiledModel
         }
 
         var outputStart = start + laws.Length;
-        for (var i = 0; i < plan.Outputs.Length; i++)
-        {
-            var output = plan.Outputs[i];
-            variables[outputStart + i] = new PosteriorVariable(source.Chains, draws, output.Name, output.Expression.Length,
-                output.Dimension, null, true);
-        }
+        AllocateOutputs(plan.Outputs, variables, outputStart, source.Chains, draws);
 
         // Only the new likelihoods enter the ratio. Shared subexpressions are evaluated once per proposal.
         var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence).ToArray();
@@ -265,10 +260,7 @@ public sealed partial class CompiledModel
                     DrawPrior(plan.Parameters[i], laws[i], variables[start + i], position, workspace, rng, c, d);
                 }
 
-                foreach (var step in steps)
-                {
-                    step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
-                }
+                Run(steps, position, workspace);
 
                 for (var i = 0; i < plan.Outputs.Length; i++)
                 {

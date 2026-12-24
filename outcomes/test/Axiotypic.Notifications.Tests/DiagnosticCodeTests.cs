@@ -20,6 +20,7 @@ public sealed class DiagnosticCodeTests
 
     public static TheoryData<string> InvalidCodes { get; } =
     [
+        "",
         "AB123456",
         "AB1234567",
         "AB12345678",
@@ -27,17 +28,86 @@ public sealed class DiagnosticCodeTests
         "ABCD12345",
         "ABCD123456789",
         "ABC123456789",
+        "ABCDE123456",
         "zzz000000",
         "xxx1111111",
+        "ABCd123456",
+        "AbC123456",
+        // The characters on either side of the letters and the digits.
+        "@BC123456",
+        "[BC123456",
+        "ABC12345/",
+        "ABC12345:",
         "WWWW11111!1",
+        "ABC12A456",
+        " ABC123456",
+        "ABC123456\n",
+        "ABCD12345\u00A9",
+        // A letter and digits that are not ASCII.
+        "\uFF21BC123456",
+        "ABC\u0661\u0662\u0663\u0664\u0665\u0666",
     ];
 
     [Theory]
     [MemberData(nameof(ValidCodes))]
-    public void InitializeWithValidCode(string code)
+    public void Every_way_to_read_a_valid_code_keeps_its_text(string text)
     {
-        var diagnosticCode = new DiagnosticCode(code);
-        Assert.Equal(code, diagnosticCode.ToString());
+        Assert.True(DiagnosticCode.IsValid(text));
+        Assert.True(DiagnosticCode.TryParse(text, out var fromText));
+        Assert.True(DiagnosticCode.TryParse(text.AsSpan(), out var fromSpan));
+        DiagnosticCode[] codes =
+        [
+            fromText,
+            fromSpan,
+            new(text),
+            new(text.AsSpan()),
+            text,
+            DiagnosticCode.FromString(text),
+            DiagnosticCode.Parse(text, null),
+            DiagnosticCode.Parse(text.AsSpan(), null),
+            DiagnosticCode.ParseInvariant(text),
+            DiagnosticCode.ParseInvariant(text.AsSpan()),
+        ];
+
+        Assert.All(codes, code =>
+        {
+            Assert.Equal(text, code.ToString());
+            Assert.Equal(text, (string)code);
+            Assert.Equal(text, code.AsSpan().ToString());
+            Assert.Equal(text.Length, code.Length);
+            Assert.Equal((object)fromText, code);
+            Assert.Equal(fromText.GetHashCode(), code.GetHashCode());
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidCodes))]
+    public void Every_way_to_read_an_invalid_code_refuses_it(string text)
+    {
+        Assert.False(DiagnosticCode.IsValid(text));
+        Assert.False(DiagnosticCode.TryParse(text, out _));
+        Assert.False(DiagnosticCode.TryParse(text.AsSpan(), out _));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new DiagnosticCode(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new DiagnosticCode(text.AsSpan()));
+        _ = Assert.Throws<FormatException>(() => DiagnosticCode.ParseInvariant(text));
+        _ = Assert.Throws<FormatException>(() => DiagnosticCode.ParseInvariant(text.AsSpan()));
+    }
+
+    [Fact]
+    public void Null_text_is_refused()
+    {
+        Assert.False(DiagnosticCode.TryParse((string?)null, out _));
+        _ = Assert.Throws<ArgumentNullException>("code", () => new DiagnosticCode((string)null!));
+        _ = Assert.Throws<ArgumentNullException>("s", () => DiagnosticCode.ParseInvariant((string)null!));
+    }
+
+    [Fact]
+    public void The_empty_code_is_the_default_and_has_no_text()
+    {
+        Assert.Equal(default, DiagnosticCode.Empty);
+        Assert.Equal("", DiagnosticCode.Empty.ToString());
+        Assert.Equal(0, DiagnosticCode.Empty.Length);
+        Assert.True(DiagnosticCode.Empty.AsSpan().IsEmpty);
     }
 
     [Fact]
@@ -70,60 +140,28 @@ public sealed class DiagnosticCodeTests
         });
     }
 
-    [Fact]
-    public void New_WithNullString_Throws()
-    {
-        _ = Assert.Throws<ArgumentNullException>("code", () => new DiagnosticCode((string)null!));
-    }
-
     [Theory]
     [InlineData("WWWW11111111", "WWWW11111111", true)]
     [InlineData("ABC1234567", "ABC1234567", true)]
     [InlineData("ABCD12345678", "ABCD1234567", false)]
     [InlineData("ABCD12345678", "ABCD12345679", false)]
     [InlineData("XBCD12345678", "ABCD12345678", false)]
-    public void EqualsTest(string c1, string c2, bool eq)
+    public void Codes_are_equal_only_if_their_text_is(string first, string second, bool expected)
     {
-        var code1 = new DiagnosticCode(c1);
-        var code2 = new DiagnosticCode(c2);
-        if (eq)
-        {
-            Assert.Equal(code1, code2);
-        }
-        else
-        {
-            Assert.NotEqual(code1, code2);
-        }
-    }
+        var left = new DiagnosticCode(first);
+        var right = new DiagnosticCode(second);
 
-    [Theory]
-    [MemberData(nameof(ValidCodes))]
-    public void Equal_codes_have_equal_hashes(string text)
-    {
-        var first = new DiagnosticCode(text);
-        var second = DiagnosticCode.ParseInvariant(text.AsSpan());
-
-        Assert.Equal(first.GetHashCode(), second.GetHashCode());
-    }
-
-    [Fact]
-    public void EmptyTest()
-    {
-        Assert.Equal(DiagnosticCode.Empty, new());
-    }
-
-    [Fact]
-    public void EqualsStringOperatorTest()
-    {
-        Assert.True(DiagnosticCode.Empty == string.Empty);
-        Assert.True(new DiagnosticCode("ABCD12345678") == "ABCD12345678");
-        Assert.False((DiagnosticCode)"ABCD12345678" == "ABD12345678");
+        Assert.Equal(expected, left.Equals(right));
+        Assert.Equal(expected, left.Equals((object)right));
+        Assert.Equal(expected, left == right);
+        Assert.Equal(!expected, left != right);
     }
 
     [Theory]
     [InlineData("", "", true)]
     [InlineData("ABCD12345678", "ABCD12345678", true)]
     [InlineData("ABCD12345678", "", false)]
+    [InlineData("ABCD12345678", "ABCD12345679", false)]
     [InlineData("ABCD12345678", "not a code", false)]
     [InlineData("ABCD12345678", null, false)]
     [InlineData("", null, true)]
@@ -131,6 +169,8 @@ public sealed class DiagnosticCodeTests
     {
         var code = string.IsNullOrEmpty(value) ? DiagnosticCode.Empty : new DiagnosticCode(value);
 
+        Assert.Equal(expected, code.Equals(text));
+        Assert.Equal(expected, code.Equals(text.AsSpan()));
         Assert.Equal(expected, code == text);
         Assert.Equal(expected, text == code);
         Assert.Equal(!expected, code != text);
@@ -158,7 +198,7 @@ public sealed class DiagnosticCodeTests
         Assert.Equal(!expected, text != code);
     }
 
-    // Each comparison must also compile: conversions in both directions once made several of them ambiguous.
+    // Each comparison must also compile. Implicit conversions in both directions would make several of them ambiguous.
     [Fact]
     public void Codes_compare_with_literals_nullable_codes_null_and_default()
     {
@@ -191,143 +231,18 @@ public sealed class DiagnosticCodeTests
         };
     }
 
-    [Fact]
-    public void NotEqualsStringOperatorTest()
-    {
-        Assert.False(DiagnosticCode.Empty != string.Empty);
-        Assert.False(new DiagnosticCode("ABCD12345678") != "ABCD12345678");
-        Assert.True(new DiagnosticCode("ABCD12345678") != "ABCD45678");
-    }
-
-    [Fact]
-    public void New_WithCodeLongerThanMaxLength_ShouldThrowArgumentException()
-    {
-        // Arrange
-        var code = "ABCD123456789";
-
-        // Assert
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new DiagnosticCode(code));
-    }
-
     [Theory]
-    [MemberData(nameof(InvalidCodes))]
-    public void New_WithInvalidCodes_ShouldThrowArgumentException(string code)
+    [InlineData("ABC123456", 12, true)]
+    [InlineData("ABC123456", 9, true)]
+    [InlineData("ABC123456", 8, false)]
+    [InlineData("", 0, true)]
+    public void TryFormat_writes_the_whole_code_or_nothing(string text, int size, bool expected)
     {
-        // Assert
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new DiagnosticCode(code));
-    }
+        var code = string.IsNullOrEmpty(text) ? DiagnosticCode.Empty : new DiagnosticCode(text);
+        var buffer = new char[size];
 
-    [Fact]
-    public void Parse_WithNonAsciiChar_ShouldThrowFormatException()
-    {
-        // Arrange
-        const string code = "ABCD12345\u00A9";
-
-        // Act
-        _ = Assert.Throws<FormatException>(() => DiagnosticCode.Parse(code.AsSpan(), null));
-    }
-
-    [Theory]
-    [MemberData(nameof(ValidCodes))]
-    public void TryParse_WithValidCode_ShouldReturnTrue(string code)
-    {
-        // Act
-        var result = DiagnosticCode.TryParse(code.AsSpan(), null, out var alphaNumericCode);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(code, alphaNumericCode.ToString());
-    }
-
-    [Fact]
-    public void TryParse_WithNonAsciiChar_ShouldReturnFalse()
-    {
-        // Arrange
-        const string code = "ABCD12345\u00A9";
-
-        // Act
-        Assert.False(DiagnosticCode.TryParse(code.AsSpan(), null, out _));
-    }
-
-    [Theory]
-    [MemberData(nameof(ValidCodes))]
-    public void TryFormat_WithValidCode_ShouldReturnTrue(string codeStr)
-    {
-        ArgumentNullException.ThrowIfNull(codeStr);
-
-        // Arrange
-        var code = new DiagnosticCode(codeStr);
-        Span<char> buffer = stackalloc char[DiagnosticCode.MaxLength];
-
-        // Act
-        var result = code.TryFormat(buffer, out var charsWritten, null, null);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(codeStr.Length, charsWritten);
-        Assert.Equal(codeStr, buffer[..charsWritten].ToString());
-    }
-
-    [Fact]
-    public void TryFormat_WithInsufficientBuffer_ShouldReturnFalse()
-    {
-        // Arrange
-        var code = new DiagnosticCode("ABC123456");
-        Span<char> buffer = stackalloc char[8];
-
-        // Act
-        var result = code.TryFormat(buffer, out var charsWritten, null, null);
-
-        // Assert
-        Assert.False(result);
-        Assert.Equal(0, charsWritten);
-    }
-
-    [Theory]
-    [MemberData(nameof(ValidCodes))]
-    public void Span_ShouldReturnSpan(string codeStr)
-    {
-        // Arrange
-        var code = new DiagnosticCode(codeStr);
-
-        // Act
-        var span = code.AsSpan();
-
-        // Assert
-        Assert.Equal(codeStr, span.ToString());
-    }
-
-    [Fact]
-    public void TryFormat_WithEmptyCode_ShouldReturnTrueWithNothingWritten()
-    {
-        // Arrange
-        var code = DiagnosticCode.Empty;
-        var buffer = new char[1];
-
-        // Act
-        var success = code.TryFormat(buffer, out var charsWritten, default, default);
-
-        // Assert
-        Assert.True(success);
-        Assert.Equal(0, charsWritten);
-    }
-
-    [Theory]
-    [MemberData(nameof(ValidCodes))]
-    public void EqualValuesAreEqual(string code)
-    {
-        var v1 = DiagnosticCode.Parse(code, null);
-        var v2 = new DiagnosticCode(v1.ToString());
-        Assert.Equal(v1, v2);
-    }
-
-    [Theory]
-    [MemberData(nameof(ValidCodes))]
-    public void EqualValuesAsObjectsAreEqual(string code)
-    {
-        var v1 = (object)DiagnosticCode.Parse(code, null);
-        var v2 = (object)new DiagnosticCode(v1.ToString()!);
-        Assert.Equal(v1, v2);
+        Assert.Equal(expected, code.TryFormat(buffer, out var charsWritten, default, null));
+        Assert.Equal(expected ? text : "", new string(buffer, 0, charsWritten));
     }
 
     // Ordinal order: digits before letters, and a code before a longer one that starts with it.
