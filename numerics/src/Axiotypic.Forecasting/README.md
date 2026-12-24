@@ -56,8 +56,10 @@ is no fault.
 - **The range of the year is not the sum of the monthly ranges.** Adding up the 12 low ends and the 12 high ends gives
   4718 to 5340 here, which is more than three times too wide for this method. Some months come in high and others low,
   and part of that cancels. Ask for `Total()` instead.
-- **Steady growth makes the ranges miss.** Both methods assume that the changes average zero, so neither expects growth.
-  If a series climbs by about the same amount each month, the outcomes come in high, and more so further ahead.
+- **Steady growth makes ranges miss.** Both methods assume that the changes average zero, so neither expects growth. If
+  a series climbs by about the same amount each month, the outcomes come in high. With `LastValue`, they are further off
+  each month ahead, and its ranges soon miss. With `LastSeason`, each month of the next year is off by about a year's
+  growth. Its monthly ranges can be wide enough to hold that, but its range for the year is far too narrow.
 - **A range rests on an assumption.** `LastValue` assumes that each month's change is a fresh surprise: it does not
   depend on earlier changes, is as likely to be up as down, and is of the usual size. `LastSeason` assumes the same of
   each month's change from a year before.
