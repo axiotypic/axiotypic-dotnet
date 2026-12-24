@@ -41,8 +41,9 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 
 `CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
 columns. Each block first subtracts the products of all the columns before it, in one
-matrix product. The rest of the work then stays in cache. Smaller matrices, and
-processors without vectors, use the earlier method, which computes one entry at a time.
+matrix product. The rest of the work then stays in cache. Smaller matrices, matrices with
+a diagonal entry below 1e-302, and processors without vectors use the earlier method,
+which computes one entry at a time.
 
 [CholeskyBenchmarks](Axiotypic.Numerics.Benchmarks/CholeskyBenchmarks.cs) factors
 matrices of order n with entries exp(-|i - j| / n), plus 0.01 on the diagonal. These

@@ -26,7 +26,8 @@ public sealed partial class CholeskyFactorization
     {
         Order = order;
         _factor = matrix;
-        if (order >= MinBlockedOrder && Vector.IsHardwareAccelerated && IsSymmetric(matrix, order))
+        if (order >= MinBlockedOrder && Vector.IsHardwareAccelerated && !HasTinyDiagonal(matrix, order) &&
+            IsSymmetric(matrix, order))
         {
             FactorInBlocks(matrix, order);
         }
