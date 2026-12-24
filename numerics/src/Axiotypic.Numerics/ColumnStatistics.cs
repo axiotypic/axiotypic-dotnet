@@ -1,0 +1,407 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>Measures how the columns of a table vary together, for every pair of columns at once.</summary>
+/// <remarks>
+/// <para>
+/// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series for
+/// each column. For p columns, each method returns the p by p values of a symmetric matrix, so the value for columns i
+/// and j is at index <c>i * p + j</c>, and also at <c>j * p + i</c>. All results are in double precision.
+/// </para>
+/// <para>
+/// The methods take a buffer of one double for each value in the table from
+/// <see cref="System.Buffers.ArrayPool{T}.Shared"/>, and so throw an <see cref="OverflowException"/> for a table of more
+/// than <see cref="int.MaxValue"/> values.
+/// </para>
+/// </remarks>
+public static partial class ColumnStatistics
+{
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. One
+    // overload takes a tensor and the other a list of series, so no call can match both.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+
+    /// <summary>
+    /// Gets the sample covariance of every two columns. The diagonal holds the variance of each column.
+    /// </summary>
+    /// <remarks>
+    /// The divisor is one less than the number of rows. A missing or infinite value makes the row and the column of the
+    /// result for its own column NaN, and leaves the others as they are. A covariance too large for a
+    /// <see cref="double"/> is infinite.
+    /// </remarks>
+    /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows or no
+    /// columns.</exception>
+    public static double[] CovarianceMatrix<T>(in ReadOnlyTensorSpan<T> observations)
+        where T : struct, INumber<T>
+    {
+        var (rows, columns) = GetShape(observations);
+        using var values = new PooledBuffer<double>(checked(rows * columns));
+        var table = new CenteredColumns(values.Values, rows, columns);
+        table.Fill(observations, CorrelationMethod.Pearson);
+        return GetCovariance(table);
+    }
+
+    /// <inheritdoc cref="CovarianceMatrix{T}(in ReadOnlyTensorSpan{T})"/>
+    /// <param name="columns">The columns of the table, which all have the same length of at least two.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> or one of them is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer than
+    /// two values.</exception>
+    public static double[] CovarianceMatrix<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
+        where T : struct, INumber<T>
+    {
+        var rows = GetRowCount(columns);
+        using var values = new PooledBuffer<double>(checked(rows * columns.Count));
+        var table = new CenteredColumns(values.Values, rows, columns.Count);
+        table.Fill(columns, CorrelationMethod.Pearson);
+        return GetCovariance(table);
+    }
+
+    /// <summary>Gets the correlation of every two columns.</summary>
+    /// <remarks>
+    /// Each value is from -1 to 1, and the diagonal is 1. If the values of a column are all the same, the row and the
+    /// column of the result for that column are NaN, including the diagonal. A missing value has the same effect. So does
+    /// an infinite one with <see cref="CorrelationMethod.Pearson"/>. The other results stay as they are.
+    /// </remarks>
+    /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
+    /// <param name="method">The kind of correlation.</param>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows or no
+    /// columns.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
+    public static double[] CorrelationMatrix<T>(
+        in ReadOnlyTensorSpan<T> observations, CorrelationMethod method = CorrelationMethod.Pearson)
+        where T : struct, INumber<T>
+    {
+        ValidateMethod(method);
+        var (rows, columns) = GetShape(observations);
+        using var values = new PooledBuffer<double>(checked(rows * columns));
+        var table = new CenteredColumns(values.Values, rows, columns);
+        table.Fill(observations, method);
+        return GetCorrelation(table);
+    }
+
+    /// <inheritdoc cref="CorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/>
+    /// <param name="columns">The columns of the table, which all have the same length of at least two.</param>
+    /// <param name="method">The kind of correlation.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> or one of them is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer than
+    /// two values.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
+    public static double[] CorrelationMatrix<T>(
+        IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method = CorrelationMethod.Pearson)
+        where T : struct, INumber<T>
+    {
+        ValidateMethod(method);
+        var rows = GetRowCount(columns);
+        using var values = new PooledBuffer<double>(checked(rows * columns.Count));
+        var table = new CenteredColumns(values.Values, rows, columns.Count);
+        table.Fill(columns, method);
+        return GetCorrelation(table);
+    }
+
+    /// <summary>Gets the partial correlation of every two columns, which allows for all the other columns.</summary>
+    /// <remarks>
+    /// <para>
+    /// This is the correlation of what is left of the two columns after a linear regression of each on all the other
+    /// columns, with an intercept. With <see cref="CorrelationMethod.Spearman"/>, ranks take the place of the values. To
+    /// allow for fewer columns, leave the others out of the table. Each value is from -1 to 1, and the diagonal is 1. With
+    /// two columns there is nothing to allow for, and the result is their correlation.
+    /// </para>
+    /// <para>
+    /// A result is NaN if the other columns determine one of the two, because nothing is left of it. This includes a
+    /// column whose values are all the same, for which the diagonal is NaN too. If the two columns determine each other
+    /// once the others are allowed for, the result is -1 or 1. A table needs more rows than columns. With as many rows as
+    /// columns, or fewer, columns determine each other whatever they measure.
+    /// </para>
+    /// <para>
+    /// Every result uses every column, so a single missing value makes them all NaN. So does an infinite one with
+    /// <see cref="CorrelationMethod.Pearson"/>. Rounding hides whether one column determines another exactly, so
+    /// differences about as small as the rounding of the values count as none.
+    /// </para>
+    /// </remarks>
+    /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
+    /// <param name="method">The kind of correlation.</param>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows or no
+    /// columns.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
+    public static double[] PartialCorrelationMatrix<T>(
+        in ReadOnlyTensorSpan<T> observations, CorrelationMethod method = CorrelationMethod.Pearson)
+        where T : struct, INumber<T>
+    {
+        ValidateMethod(method);
+        var (rows, columns) = GetShape(observations);
+        using var values = new PooledBuffer<double>(checked(rows * columns));
+        var table = new CenteredColumns(values.Values, rows, columns);
+        table.Fill(observations, method);
+        return GetPartialCorrelation(table);
+    }
+
+    /// <inheritdoc cref="PartialCorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/>
+    /// <param name="columns">The columns of the table, which all have the same length of at least two.</param>
+    /// <param name="method">The kind of correlation.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> or one of them is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer than
+    /// two values.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
+    public static double[] PartialCorrelationMatrix<T>(
+        IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method = CorrelationMethod.Pearson)
+        where T : struct, INumber<T>
+    {
+        ValidateMethod(method);
+        var rows = GetRowCount(columns);
+        using var values = new PooledBuffer<double>(checked(rows * columns.Count));
+        var table = new CenteredColumns(values.Values, rows, columns.Count);
+        table.Fill(columns, method);
+        return GetPartialCorrelation(table);
+    }
+
+#pragma warning restore RS0026
+
+    private static double[] GetCovariance(in CenteredColumns table)
+    {
+        var count = table.Count;
+        var result = table.GetProducts();
+
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                result[(i * count) + j] = result[(j * count) + i] = double.ScaleB(
+                    result[(i * count) + j] / (table.Length - 1), table.Exponents[i] + table.Exponents[j]);
+            }
+        }
+
+        return result;
+    }
+
+    private static double[] GetCorrelation(in CenteredColumns table)
+    {
+        var result = table.GetProducts();
+        Normalize(result, table.Count);
+        return result;
+    }
+
+    /// <summary>
+    /// Divides each product by the lengths of its two vectors. A vector of length zero gives NaN, and the diagonal is
+    /// otherwise exactly 1.
+    /// </summary>
+    private static void Normalize(Span<double> products, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                var length = Math.Sqrt(products[(i * count) + i] * products[(j * count) + j]);
+
+                // Rounding can carry a perfect correlation just past one. Clamp keeps NaN.
+                products[(i * count) + j] = products[(j * count) + i] =
+                    Math.Clamp(products[(i * count) + j] / length, -1.0, 1.0);
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            products[(i * count) + i] = products[(i * count) + i] > 0.0 ? 1.0 : double.NaN;
+        }
+    }
+
+    private static void ValidateMethod(CorrelationMethod method)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)method, (uint)CorrelationMethod.Spearman, nameof(method));
+    }
+
+    private static (int Rows, int Columns) GetShape<T>(in ReadOnlyTensorSpan<T> observations)
+    {
+        var (rows, columns) = TensorViews.Dimensions(observations);
+
+        if (rows < 2 || columns == 0)
+        {
+            throw new NumericsArgumentException(
+                "Expected at least two rows and one column.", nameof(observations));
+        }
+
+        return (rows, columns);
+    }
+
+    private static int GetRowCount<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
+        where T : struct, INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+
+        if (columns.Count == 0)
+        {
+            throw new NumericsArgumentException("Expected at least one column.", nameof(columns));
+        }
+
+        foreach (var column in columns)
+        {
+            ArgumentNullException.ThrowIfNull(column, nameof(columns));
+        }
+
+        var rows = columns[0].Count;
+
+        if (columns.Any(column => column.Count != rows))
+        {
+            throw new NumericsArgumentException("The columns must have the same length.", nameof(columns));
+        }
+
+        return rows < 2
+            ? throw new NumericsArgumentException("The columns need at least two values.", nameof(columns))
+            : rows;
+    }
+
+    /// <summary>
+    /// Holds how far each value lies from the mean of its column, divided by a power of two that brings the largest near
+    /// one. A column with a missing value holds NaN, and one whose values are all the same holds zeros.
+    /// </summary>
+    private readonly ref struct CenteredColumns(Span<double> values, int length, int count)
+    {
+        private readonly Span<double> _values = values;
+
+        public int Length => length;
+
+        public int Count => count;
+
+        public int[] Exponents { get; } = new int[count];
+
+        /// <summary>
+        /// Gets how far the rounding of its values can move each column, as a multiple of the column's standard deviation.
+        /// It is zero for exact values.
+        /// </summary>
+        public double[] Roundings { get; } = new double[count];
+
+        public Span<double> this[int column] => _values.Slice(column * length, length);
+
+        public void Fill<T>(in ReadOnlyTensorSpan<T> observations, CorrelationMethod method)
+            where T : struct, INumber<T>
+        {
+            using var scratch = new PooledBuffer<T>(length);
+
+            for (var i = 0; i < count; i++)
+            {
+                Fill(i, TensorViews.ReadLane(observations, [0, i], 0, scratch.Values), method);
+            }
+        }
+
+        public void Fill<T>(IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method)
+            where T : struct, INumber<T>
+        {
+            for (var i = 0; i < count; i++)
+            {
+                Fill(i, columns[i].AsReadOnlySpan(), method);
+            }
+        }
+
+        private void Fill<T>(int column, ReadOnlySpan<T> source, CorrelationMethod method)
+            where T : struct, INumber<T>
+        {
+            if (method != CorrelationMethod.Spearman)
+            {
+                Center(column, source);
+                Roundings[column] = GetRounding(column, source);
+                return;
+            }
+
+            using var ranks = new PooledBuffer<double>(length);
+
+            if (SpanPrimitives.TryGetMeanRanks(source, ranks.Values))
+            {
+                Center<double>(column, ranks.Values);
+            }
+            else
+            {
+                this[column].Fill(double.NaN);
+            }
+        }
+
+        private void Center<T>(int column, ReadOnlySpan<T> source)
+            where T : struct, INumber<T>
+        {
+            var center = new SampleCenter<T, double>(source);
+            var destination = this[column];
+            Exponents[column] = center.Exponent;
+
+            for (var i = 0; i < destination.Length; i++)
+            {
+                destination[i] = center.GetDeviation(source[i]);
+            }
+        }
+
+        private double GetRounding<T>(int column, ReadOnlySpan<T> source)
+            where T : struct, INumber<T>
+        {
+            var step = GetStep<T>();
+
+            if (step == 0.0)
+            {
+                return 0.0;
+            }
+
+            var largest = 0.0;
+            var isWhole = true;
+
+            foreach (var value in source)
+            {
+                largest = Math.Max(largest, Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(value)));
+                isWhole &= T.IsInteger(value);
+            }
+
+            // Whole numbers are exact up to the size where they get further apart than one.
+            if (isWhole && largest * step <= 2.0)
+            {
+                return 0.0;
+            }
+
+            var spread = TensorPrimitives.Norm<double>(this[column]) / Math.Sqrt(length);
+            return step * double.ScaleB(largest, -Exponents[column]) / spread;
+        }
+
+        /// <summary>
+        /// Gets the distance from one to the next number that the type can hold, such as 2⁻⁵² for a <see cref="double"/>
+        /// and 2⁻²³ for a <see cref="float"/>. It is zero for whole-number types, and for types with more digits than a
+        /// <see cref="double"/>.
+        /// </summary>
+        private static double GetStep<T>()
+            where T : struct, INumber<T>
+        {
+            var half = T.One / (T.One + T.One);
+            var step = half;
+
+            for (var power = 1; power <= 53 && !T.IsZero(step); power++)
+            {
+                if (T.One + step == T.One)
+                {
+                    return double.ScaleB(1.0, 1 - power);
+                }
+
+                step *= half;
+            }
+
+            return 0.0;
+        }
+
+        /// <summary>Gets a view with one observation in each row.</summary>
+        public ReadOnlyTensorSpan<double> AsTensor()
+        {
+            return TensorViews.AsMatrix(_values, length, count, 1, length);
+        }
+
+        /// <summary>Gets the sum of the products of every two columns, as a symmetric matrix.</summary>
+        public double[] GetProducts()
+        {
+            var products = new double[checked(count * count)];
+            Matrix.Gram(
+                new ReadOnlyTensorSpan<double>(_values, [count, length]),
+                new TensorSpan<double>(products, [count, count]),
+                transpose: true);
+            return products;
+        }
+    }
+}

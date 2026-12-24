@@ -1,0 +1,200 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+public static partial class ColumnStatistics
+{
+    // The partial correlations come from the inverse of the correlation matrix C: that of columns i and j is
+    // -P[i, j] / √(P[i, i] P[j, j]) with P = C⁻¹. Forming C would square the condition number and lose half the digits of
+    // columns that nearly determine each other. With Z = QR for the centered columns Z, scaled to length one, C = RᵀR and
+    // P = WWᵀ, where W is the inverse of R. So each result is minus the cosine of the angle between two rows of W, and the
+    // length of row i is one over the length of what is left of column i after a regression on the rest.
+    private static double[] GetPartialCorrelation(CenteredColumns table)
+    {
+        var count = table.Count;
+        var result = new double[checked(count * count)];
+        var isConstant = new bool[count];
+        var rounding = 0.0;
+
+        for (var i = 0; i < count; i++)
+        {
+            var column = table[i];
+            var length = TensorPrimitives.Norm<double>(column);
+
+            if (!double.IsFinite(length))
+            {
+                Array.Fill(result, double.NaN);
+                return result;
+            }
+
+            if (length == 0.0)
+            {
+                isConstant[i] = true;
+                continue;
+            }
+
+            TensorPrimitives.Divide(column, length, column);
+            rounding = Math.Max(rounding, table.Roundings[i]);
+        }
+
+        var qr = QrFactorization.Create(table.AsTensor(), pivotColumns: true);
+
+        // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size of the
+        // table, and that of the values with the number of columns that add up. In random tables of up to 100,000 rows, the
+        // two together stayed below the size in brackets. The factor leaves room for tables that do worse.
+        var tolerance = RoundingFactor * ((Epsilon * Math.Max(table.Length, count)) + (rounding * count));
+        var basis = new Basis(qr, tolerance);
+
+        for (var i = 0; i < count; i++)
+        {
+            var row = qr.ColumnPermutation[i];
+            result[(row * count) + row] = isConstant[row] ? double.NaN : 1.0;
+
+            for (var j = 0; j < i; j++)
+            {
+                var column = qr.ColumnPermutation[j];
+                result[(row * count) + column] = result[(column * count) + row] = basis.GetPartialCorrelation(i, j);
+            }
+        }
+
+        return result;
+    }
+
+    private const double Epsilon = 1.0 / (1L << 52);
+
+    private const double RoundingFactor = 4.0;
+
+    /// <summary>
+    /// The columns that the factorization chose first, which are independent, and the others in terms of them.
+    /// </summary>
+    /// <remarks>
+    /// A dependent column k is a sum of basis columns i, each times a weight. That gives one relation between the columns
+    /// for each k, with the weights for the basis columns, minus one for k and zero for the other dependent columns.
+    /// Together these are all the relations. Take the two numbers that each relation has for columns i and j:
+    /// <list type="bullet">
+    /// <item>If they are always zero, no relation involves i or j. The dependent columns then add nothing to allow for
+    /// that the basis does not have.</item>
+    /// <item>If those of i are always a fixed multiple of those of j, what is left of the two columns is equal up to that
+    /// multiple, and the correlation is -1 or 1.</item>
+    /// <item>Otherwise some sum of relations involves only one of the two. The other columns determine that one, and nothing
+    /// is left of it.</item>
+    /// </list>
+    /// </remarks>
+    private readonly ref struct Basis
+    {
+        private readonly int _rank;
+        private readonly int _dependentCount;
+        private readonly double[] _correlations;
+        private readonly double[] _weights; // For each column, those of the relations, scaled to length one
+        private readonly double[] _errors; // How far rounding can turn each row of weights, or infinity for a row of zeros
+
+        public Basis(QrFactorization qr, double tolerance)
+        {
+            var count = qr.ColumnCount;
+            var r = qr.GetR();
+            _rank = 0;
+
+            while (_rank < Math.Min(qr.RowCount, count) && Math.Abs(r[(_rank * count) + _rank]) > tolerance)
+            {
+                _rank++;
+            }
+
+            _dependentCount = count - _rank;
+            _correlations = new double[_rank * _rank];
+            _weights = new double[checked(count * _dependentCount)];
+            _errors = new double[count];
+
+            if (_rank == 0)
+            {
+                return;
+            }
+
+            // Solve R₁₁ [W T] = [I R₁₂] for the inverse W and the weights T.
+            var solution = new double[_rank * count];
+
+            for (var i = 0; i < _rank; i++)
+            {
+                solution[(i * count) + i] = 1.0;
+                r.AsSpan((i * count) + _rank, _dependentCount).CopyTo(solution.AsSpan((i * count) + _rank));
+            }
+
+            var view = new TensorSpan<double>(solution, [_rank, count]);
+            Triangular.SolveMany(
+                TensorViews.AsMatrix(r, _rank, _rank, count, 1), view, view, Triangle.Upper);
+
+            Matrix.Gram(
+                TensorViews.AsMatrix(solution, _rank, _rank, count, 1),
+                new TensorSpan<double>(_correlations, [_rank, _rank]),
+                transpose: true);
+
+            for (var i = 0; i < _rank; i++)
+            {
+                var weights = _weights.AsSpan(i * _dependentCount, _dependentCount);
+                solution.AsSpan((i * count) + _rank, _dependentCount).CopyTo(weights);
+
+                // A weight matters only for the part of column i that the rest of the basis cannot supply.
+                var remainder = 1.0 / Math.Sqrt(_correlations[(i * _rank) + i]);
+                var length = TensorPrimitives.Norm<double>(weights);
+                _errors[i] = length * remainder > tolerance ? tolerance / (length * remainder) : double.PositiveInfinity;
+                TensorPrimitives.Divide(weights, length, weights);
+            }
+
+            Normalize(_correlations, _rank);
+        }
+
+        /// <summary>Gets the partial correlation of the columns at two different places in the order of the factorization.</summary>
+        public double GetPartialCorrelation(int i, int j)
+        {
+            var (isFreeI, isFreeJ) = (IsFree(i), IsFree(j));
+
+            if (isFreeI && isFreeJ)
+            {
+                return 0.0 - _correlations[(i * _rank) + j];
+            }
+
+            if (isFreeI || isFreeJ)
+            {
+                return double.NaN;
+            }
+
+            // The sine of the angle between the two rows of weights is zero if one is a multiple of the other.
+            var cosine = 0.0;
+
+            for (var k = 0; k < _dependentCount; k++)
+            {
+                cosine += GetWeight(i, k) * GetWeight(j, k);
+            }
+
+            var squares = 0.0;
+
+            for (var k = 0; k < _dependentCount; k++)
+            {
+                var difference = GetWeight(i, k) - (cosine * GetWeight(j, k));
+                squares += difference * difference;
+            }
+
+            return Math.Sqrt(squares) <= GetError(i) + GetError(j) + (4.0 * Epsilon) ? -Math.Sign(cosine) : double.NaN;
+        }
+
+        // Whether no relation involves the column.
+        private bool IsFree(int column)
+        {
+            return column < _rank && double.IsPositiveInfinity(_errors[column]);
+        }
+
+        private double GetError(int column)
+        {
+            return column < _rank ? _errors[column] : 0.0;
+        }
+
+        private double GetWeight(int column, int relation)
+        {
+            return column < _rank ? _weights[(column * _dependentCount) + relation]
+                : column - _rank == relation ? -1.0
+                : 0.0;
+        }
+    }
+}

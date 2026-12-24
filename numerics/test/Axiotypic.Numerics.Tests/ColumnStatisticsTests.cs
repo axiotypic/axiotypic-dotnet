@@ -1,0 +1,518 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+#pragma warning disable CA5394 // Test data needs a repeatable sequence, not a secure one.
+
+public sealed class ColumnStatisticsTests
+{
+    private const double Tolerance = 1e-14;
+
+    public static TheoryData<CorrelationMethod> Methods => [.. Enum.GetValues<CorrelationMethod>()];
+
+    [Fact]
+    public void Covariance_OfThreeColumns_MatchesTheHandCalculation()
+    {
+        // The deviations are (-1, 0, 1), (-3, 0, 3) and (1, -2, 1), and the divisor is 2.
+        var table = CreateTable<double>([1, 2, 3], [10, 13, 16], [4, 1, 4]);
+
+        double[] expected = [1, 3, 0, 3, 9, 0, 0, 0, 3];
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(table));
+    }
+
+    [Fact]
+    public void PartialCorrelation_WhenEveryCorrelationIsAHalf_IsAThird()
+    {
+        // With r = 1/2 for every pair, the formula for three columns gives (r - r²) / (1 - r²) = 1/3.
+        var table = CreateTable<int>([1, -1, 0, 0], [1, 0, -1, 0], [1, 0, 0, -1]);
+
+        AssertClose([1, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 1], ColumnStatistics.CorrelationMatrix(table), Tolerance);
+
+        const double Third = 1.0 / 3.0;
+        AssertClose(
+            [1, Third, Third, Third, 1, Third, Third, Third, 1],
+            ColumnStatistics.PartialCorrelationMatrix(table),
+            Tolerance);
+    }
+
+    [Fact]
+    public void PartialCorrelation_CanHaveTheOppositeSign()
+    {
+        // Within each level of the third column y falls as x rises, although both rise with that column.
+        double[] x = [2, 1, 12, 11, 22, 21];
+        double[] y = [1, 2, 11, 12, 21, 22];
+        double[] level = [0, 0, 1, 1, 2, 2];
+        var table = CreateTable(x, y, level);
+
+        Assert.True(ColumnStatistics.CorrelationMatrix(table)[1] > 0.98);
+        Assert.Equal(-1.0, ColumnStatistics.PartialCorrelationMatrix(table)[1], Tolerance);
+    }
+
+    [Fact]
+    public void Matrices_MatchTheStatisticsOfEachPair()
+    {
+        // More columns than the matrix product takes at once, with ties and very different sizes.
+        var random = new Random(20);
+        var columns = Enumerable.Range(0, 21)
+            .Select(j => Enumerable.Range(0, 67)
+                .Select(_ => Math.ScaleB(random.Next(-9, 10), (30 * j) - 300))
+                .ToArray())
+            .ToArray();
+        var table = CreateTable(columns);
+        var covariance = ColumnStatistics.CovarianceMatrix(table);
+        var pearson = ColumnStatistics.CorrelationMatrix(table);
+        var spearman = ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman);
+
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var variance = SpanPrimitives.Variance<double>(columns[i]);
+            Assert.Equal(1.0, covariance[(i * columns.Length) + i] / variance, Tolerance);
+
+            for (var j = 0; j < columns.Length; j++)
+            {
+                var index = (i * columns.Length) + j;
+                var expected = SpanPrimitives.PearsonCorrelation<double>(columns[i], columns[j]);
+                Assert.Equal(expected, pearson[index], Tolerance);
+                Assert.Equal(
+                    expected,
+                    covariance[index] / SpanPrimitives.StandardDeviation<double>(columns[i])
+                        / SpanPrimitives.StandardDeviation<double>(columns[j]),
+                    Tolerance);
+                Assert.Equal(
+                    SpanPrimitives.SpearmanCorrelation<double>(columns[i], columns[j]), spearman[index], Tolerance);
+            }
+        }
+    }
+
+    [Fact]
+    public void Covariance_IsWithinRoundingOfTheExactAnswer()
+    {
+        // Values near a large number, where a calculation with their plain products would lose every digit.
+        var random = new Random(21);
+
+        for (var seed = 0; seed < 50; seed++)
+        {
+            double[][] columns =
+            [
+                .. Enumerable.Range(0, 3)
+                    .Select(j => Enumerable.Range(0, 12).Select(_ => (j * 1e9) + random.NextDouble()).ToArray()),
+            ];
+            var exact = ExactAssociation.CovarianceMatrix(columns);
+            var actual = ColumnStatistics.CovarianceMatrix(CreateTable(columns));
+
+            for (var i = 0; i < 3; i++)
+            {
+                for (var j = 0; j < 3; j++)
+                {
+                    var scale = Math.Sqrt(exact[i][i].ToDouble() * exact[j][j].ToDouble());
+                    Assert.Equal(exact[i][j].ToDouble() / scale, actual[(i * 3) + j] / scale, Tolerance);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void PartialCorrelation_MatchesTheExactAnswer_ForAnyDependence()
+    {
+        // Small whole numbers, so that columns often determine each other. Some tables have fewer rows than columns.
+        var random = new Random(22);
+        var (numbers, units, undefined) = (0, 0, 0);
+
+        for (var trial = 0; trial < 1_500; trial++)
+        {
+            var rows = random.Next(2, 9);
+            var columns = new double[random.Next(1, 7)][];
+
+            for (var j = 0; j < columns.Length; j++)
+            {
+                var (first, second, weight) = (random.Next(Math.Max(j, 1)), random.Next(Math.Max(j, 1)), random.Next(-2, 3));
+                columns[j] =
+                [
+                    .. Enumerable.Range(0, rows).Select(row => j == 0 || trial % 3 == 0 || random.Next(4) > 0 == trial % 2 > 0
+                        ? random.Next(-2, 3)
+                        : columns[first][row] + (weight * columns[second][row]) + 1),
+                ];
+            }
+
+            var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(columns));
+
+            for (var i = 0; i < columns.Length; i++)
+            {
+                for (var j = 0; j < i; j++)
+                {
+                    var exact = ExactAssociation.PartialCorrelation(columns, i, j)?.ToDouble();
+                    var name = $"Trial {trial}, columns {i} and {j}: "
+                        + string.Join("; ", columns.Select(c => string.Join(" ", c)));
+                    var value = actual[(i * columns.Length) + j];
+                    Assert.Equal(value, actual[(j * columns.Length) + i]);
+
+                    if (exact is not { } expected)
+                    {
+                        Assert.True(double.IsNaN(value), $"{name}. Expected NaN, got {value:R}.");
+                        undefined++;
+                        continue;
+                    }
+
+                    Assert.True(Math.Abs(expected - value) < 1e-12, $"{name}. Expected {expected:R}, got {value:R}.");
+                    _ = Math.Abs(expected) == 1.0 ? units++ : numbers++;
+                }
+            }
+        }
+
+        // The tables cover all three cases.
+        Assert.True(numbers > 1_000 && units > 1_000 && undefined > 1_000, $"{numbers}, {units}, {undefined}");
+    }
+
+    [Fact]
+    public void PartialCorrelation_OfColumnsThatNearlyDetermineEachOther_KeepsItsDigits()
+    {
+        // The second column differs from the first by about a millionth. The inverse of the correlation matrix, taken
+        // directly, would leave about four correct digits.
+        var random = new Random(23);
+        var first = Enumerable.Range(0, 30).Select(_ => random.NextDouble()).ToArray();
+        double[][] columns =
+        [
+            first,
+            [.. first.Select(v => v + (1e-6 * random.NextDouble()))],
+            [.. first.Select(v => v + random.NextDouble())],
+        ];
+        var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(columns));
+
+        foreach (var i in new[] { 0, 1 })
+        {
+            var expected = ExactAssociation.PartialCorrelation(columns, 2, i)!.Value.ToDouble();
+            Assert.InRange(Math.Abs(expected), 0.01, 0.9);
+            Assert.Equal(expected, actual[(2 * 3) + i], 1e-9);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1_000.0)]
+    [InlineData(1_000_000.0)]
+    public void PartialCorrelation_AllowsForATotalThatIsRounded(double offset)
+    {
+        // Decimal fractions add up only to within rounding, which is larger beside a large offset. The total is the sum
+        // of the first two columns, so allowing for it leaves them exactly opposed and nothing of the other pairs.
+        var random = new Random(24);
+        var a = Enumerable.Range(0, 40).Select(_ => offset + (random.Next(1_000) / 1_000.0)).ToArray();
+        var b = Enumerable.Range(0, 40).Select(_ => offset + (random.Next(1_000) / 1_000.0)).ToArray();
+        var other = Enumerable.Range(0, 40).Select(_ => random.NextDouble()).ToArray();
+        var total = a.Zip(b, (x, y) => x + y).ToArray();
+        var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(a, b, total, other));
+
+        const double NaN = double.NaN;
+        AssertClose([1, -1, 1, NaN, -1, 1, 1, NaN, 1, 1, 1, NaN, NaN, NaN, NaN, 1], actual, 0.0);
+    }
+
+    [Fact]
+    public void PartialCorrelation_AllowsForTheRoundingOfNarrowTypes()
+    {
+        // A float holds a total to about seven digits, and a decimal holds this one exactly.
+        var random = new Random(26);
+        var a = Enumerable.Range(0, 40).Select(_ => 100 + (random.Next(1_000) / 1_000m)).ToArray();
+        var b = Enumerable.Range(0, 40).Select(_ => 100 + (random.Next(1_000) / 1_000m)).ToArray();
+        decimal[] total = [.. a.Zip(b, (x, y) => x + y)];
+        float[][] narrow = [Array.ConvertAll(a, v => (float)v), Array.ConvertAll(b, v => (float)v), []];
+        narrow[2] = [.. narrow[0].Zip(narrow[1], (x, y) => x + y)];
+
+        double[] expected = [1, -1, 1, -1, 1, 1, 1, 1, 1];
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(CreateTable(narrow)));
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(CreateTable(a, b, total)));
+
+        // Decimals keep a difference far too small for a double to hold beside values of this size.
+        total[0] += 1e-14m;
+        var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(a, b, total));
+        Assert.InRange(actual[1], -1.0, -0.99);
+    }
+
+    [Fact]
+    public void PartialCorrelation_OfManyTimestamps_KeepsASmallDifference()
+    {
+        // Seconds since 1970, over about a second. A tolerance that multiplied the size of these values by the number of
+        // rows would take the two columns for copies.
+        var random = new Random(27);
+        var first = Enumerable.Range(0, 5_000).Select(_ => 1.7e9 + random.NextDouble()).ToArray();
+        var second = first.Select(v => v + (0.002 * random.NextDouble())).ToArray();
+        var table = CreateTable(first, second);
+
+        var expected = ColumnStatistics.CorrelationMatrix(table)[1];
+        Assert.InRange(expected, 0.99999, 0.999999);
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(table)[1], 1e-12);
+    }
+
+    [Fact]
+    public void PartialCorrelation_OfLargeWholeNumbers_TakesThemAsExact()
+    {
+        // Doubles hold whole numbers of this size exactly, although fractions beside them would be rounded.
+        double[] x = [1, 2, 3, 4, 5, 6];
+        double[] y = [2, 1, 4, 3, 6, 5];
+        var far = CreateTable(Array.ConvertAll(x, v => 4e15 + v), Array.ConvertAll(y, v => 4e15 + v));
+
+        Assert.Equal(29.0 / 35.0, ColumnStatistics.PartialCorrelationMatrix(far)[1], Tolerance);
+    }
+
+    [Fact]
+    public void PartialCorrelation_FindsADependentColumn_AmongManyRows()
+    {
+        // A few whole numbers many times over, for which the rounding of the factorization builds up most.
+        var random = new Random(28);
+        var columns = Enumerable.Range(0, 5)
+            .Select(_ => Enumerable.Range(0, 20_000).Select(_ => (double)random.Next(-50, 51)).ToArray())
+            .ToList();
+        columns.Add([.. Enumerable.Range(0, 20_000).Select(i => columns[0][i] - (2 * columns[1][i]) + columns[2][i])]);
+        var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable([.. columns]));
+
+        Assert.Equal(1.0, actual[1]);
+        Assert.Equal(-1.0, actual[2]);
+        Assert.Equal(double.NaN, actual[3]);
+        Assert.InRange(actual[(3 * 6) + 4], -0.05, 0.05);
+    }
+
+    [Fact]
+    public void PartialCorrelation_IgnoresARepeatedColumnToAllowFor()
+    {
+        // An age in years and in months. Allowing for both is the same as allowing for one.
+        double[] x = [3, 1, 4, 1, 5, 9, 2, 6];
+        double[] y = [2, 7, 1, 8, 2, 8, 1, 8];
+        double[] years = [1, 2, 3, 4, 5, 6, 7, 9];
+        double[] months = [.. years.Select(v => 12 * v)];
+        double[] same = [5, 5, 5, 5, 5, 5, 5, 5];
+
+        var expected = ColumnStatistics.PartialCorrelationMatrix(CreateTable(x, y, years))[1];
+        var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(x, y, years, months, same));
+
+        Assert.Equal(expected, actual[1], Tolerance);
+        Assert.Equal(1.0, actual[(2 * 5) + 3]);
+        Assert.Equal(double.NaN, actual[2]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public void PartialCorrelation_OfTwoColumns_IsTheirCorrelation(CorrelationMethod method)
+    {
+        var table = CreateTable<double>([3, 1, 4, 1, 5], [9, 2, 6, 5, 3]);
+        AssertClose(
+            ColumnStatistics.CorrelationMatrix(table, method),
+            ColumnStatistics.PartialCorrelationMatrix(table, method),
+            Tolerance);
+    }
+
+    [Fact]
+    public void PartialCorrelation_WithSpearman_UsesTheRanks()
+    {
+        double[][] columns = [[3, 1, 4, 1, 5, 90], [2, 7, 1, 8, 20, 8], [1, 6, 1, 8, 0, 3]];
+        double[][] ranks = [[3, 1.5, 4, 1.5, 5, 6], [2, 3, 1, 4.5, 6, 4.5], [2.5, 5, 2.5, 6, 1, 4]];
+
+        AssertClose(
+            ColumnStatistics.PartialCorrelationMatrix(CreateTable(ranks)),
+            ColumnStatistics.PartialCorrelationMatrix(CreateTable(columns), CorrelationMethod.Spearman),
+            Tolerance);
+    }
+
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public void AMissingValue_AffectsOnlyItsOwnColumn(CorrelationMethod method)
+    {
+        // Enough columns that several share one step of the matrix product.
+        var random = new Random(25);
+        var columns = Enumerable.Range(0, 11)
+            .Select(_ => Enumerable.Range(0, 19).Select(_ => random.NextDouble()).ToArray())
+            .ToArray();
+        var table = CreateTable(columns);
+        var complete = (Covariance: ColumnStatistics.CovarianceMatrix(table),
+            Correlation: ColumnStatistics.CorrelationMatrix(table, method));
+        columns[4][7] = double.NaN;
+        table = CreateTable(columns);
+
+        AssertOnlyColumnIsNaN(complete.Covariance, ColumnStatistics.CovarianceMatrix(table));
+        AssertOnlyColumnIsNaN(complete.Correlation, ColumnStatistics.CorrelationMatrix(table, method));
+        Assert.All(ColumnStatistics.PartialCorrelationMatrix(table, method), v => Assert.Equal(double.NaN, v));
+
+        void AssertOnlyColumnIsNaN(double[] before, double[] after)
+        {
+            for (var i = 0; i < before.Length; i++)
+            {
+                Assert.Equal(i / 11 == 4 || i % 11 == 4 ? double.NaN : before[i], after[i]);
+            }
+        }
+    }
+
+    [Fact]
+    public void NullableNumbers_CanBeMissing()
+    {
+        ReadOnlySeries<NaInt<int>> x = new([1, 2, 3]);
+        ReadOnlySeries<NaInt<int>> y = new([2, NaInt<int>.Na, 5]);
+
+        const double NaN = double.NaN;
+        Assert.Equal([1, NaN, NaN, NaN], ColumnStatistics.CovarianceMatrix([x, y]));
+        Assert.Equal([1, NaN, NaN, NaN], ColumnStatistics.CorrelationMatrix([x, y]));
+        Assert.Equal([1, NaN, NaN, NaN], ColumnStatistics.CorrelationMatrix([x, y], CorrelationMethod.Spearman));
+    }
+
+    [Fact]
+    public void AnInfinity_HasARankButNoCovariance()
+    {
+        const double NaN = double.NaN;
+        var table = CreateTable<double>([1, 2, 3], [1, 2, double.PositiveInfinity]);
+
+        AssertClose([1, NaN, NaN, NaN], ColumnStatistics.CovarianceMatrix(table), 0.0);
+        AssertClose([1, NaN, NaN, NaN], ColumnStatistics.CorrelationMatrix(table), 0.0);
+        AssertClose([NaN, NaN, NaN, NaN], ColumnStatistics.PartialCorrelationMatrix(table), 0.0);
+        AssertClose([1, 1, 1, 1], ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman), Tolerance);
+        AssertClose(
+            [1, 1, 1, 1], ColumnStatistics.PartialCorrelationMatrix(table, CorrelationMethod.Spearman), Tolerance);
+    }
+
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public void AConstantColumn_HasNoCorrelation(CorrelationMethod method)
+    {
+        const double NaN = double.NaN;
+        var table = CreateTable([0.1, 0.1, 0.1], [1, 2, 4], [4, 4, 1]);
+        var expected = SpanPrimitives.SpearmanCorrelation<double>([1, 2, 4], [4, 4, 1]);
+
+        if (method == CorrelationMethod.Pearson)
+        {
+            expected = SpanPrimitives.PearsonCorrelation<double>([1, 2, 4], [4, 4, 1]);
+        }
+
+        double[] correlations = [NaN, NaN, NaN, NaN, 1, expected, NaN, expected, 1];
+        AssertClose(correlations, ColumnStatistics.CorrelationMatrix(table, method), Tolerance);
+        AssertClose(correlations, ColumnStatistics.PartialCorrelationMatrix(table, method), Tolerance);
+
+        var covariance = ColumnStatistics.CovarianceMatrix(table);
+        Assert.Equal([0, 0, 0], covariance[..3]);
+        Assert.Equal(3.0, covariance[8], Tolerance);
+    }
+
+    [Fact]
+    public void OneColumn_GivesOneValue()
+    {
+        var table = CreateTable<double>([1, 2, 6]);
+
+        Assert.Equal([7.0], ColumnStatistics.CovarianceMatrix(table));
+        Assert.Equal([1.0], ColumnStatistics.CorrelationMatrix(table));
+        Assert.Equal([1.0], ColumnStatistics.PartialCorrelationMatrix(table));
+        Assert.Equal([double.NaN], ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([2, 2, 2])));
+    }
+
+    [Fact]
+    public void VeryLargeAndSmallValues_KeepTheirCorrelations()
+    {
+        double[] x = [1, 2, 4, 3];
+        double[] y = [2, 1, 3, 5];
+        double[] z = [1, 0, 0, 3];
+        var plain = CreateTable(x, y, z);
+        var scaled = CreateTable(Scale(x, 1000), Scale(y, -1060), Scale(z, 0));
+
+        Assert.Equal(ColumnStatistics.CorrelationMatrix(plain), ColumnStatistics.CorrelationMatrix(scaled));
+        Assert.Equal(ColumnStatistics.PartialCorrelationMatrix(plain), ColumnStatistics.PartialCorrelationMatrix(scaled));
+
+        var covariance = ColumnStatistics.CovarianceMatrix(scaled);
+        Assert.Equal(double.PositiveInfinity, covariance[0]);
+        Assert.Equal(Math.ScaleB(ColumnStatistics.CovarianceMatrix(plain)[1], -60), covariance[1]);
+
+        static double[] Scale(double[] values, int exponent)
+        {
+            return [.. values.Select(v => Math.ScaleB(v, exponent))];
+        }
+    }
+
+    [Fact]
+    public void LargeIntegersCloseTogether_KeepTheirDifferences()
+    {
+        var origin = BigInteger.One << 1100;
+        BigInteger[] far = [origin, origin + 2, origin + 1, origin + 5];
+        BigInteger[] near = [0, 2, 1, 5];
+        BigInteger[] other = [3, 1, 4, 1];
+
+        Assert.Equal(
+            ColumnStatistics.CovarianceMatrix(CreateTable(near, other)),
+            ColumnStatistics.CovarianceMatrix(CreateTable(far, other)));
+        Assert.Equal(
+            ColumnStatistics.PartialCorrelationMatrix(CreateTable(near, other)),
+            ColumnStatistics.PartialCorrelationMatrix(CreateTable(far, other)));
+    }
+
+    [Fact]
+    public void ATableInAnyLayout_GivesTheSameMatrices()
+    {
+        double[][] columns = [[1, 2, 4, 3, 0], [2, 1, 3, 5, 9], [1, 0, 0, 3, 2]];
+        var dense = CreateTable(columns);
+
+        // The columns one after another, and then with a gap after each value and each column.
+        var byColumn = new ReadOnlyTensorSpan<double>(columns.SelectMany(c => c).ToArray(), [5, 3], [1, 5]);
+        var spaced = new double[3 * 12];
+        Array.Fill(spaced, double.NaN);
+
+        for (var i = 0; i < 15; i++)
+        {
+            spaced[(i / 5 * 12) + (i % 5 * 2)] = columns[i / 5][i % 5];
+        }
+
+        var padded = new ReadOnlyTensorSpan<double>(spaced, [5, 3], [2, 12]);
+        var expected = ColumnStatistics.PartialCorrelationMatrix(dense);
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(byColumn));
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(padded));
+        Assert.Equal(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(padded));
+        Assert.Equal(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(byColumn));
+
+        var series = columns.Select(c => Series.Create(c)).ToArray();
+        Assert.Equal(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(series));
+        Assert.Equal(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(series));
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(series));
+    }
+
+    [Fact]
+    public void InvalidArguments_AreNamed()
+    {
+        Assert.Throws<NumericsArgumentException>("observations", () => ColumnStatistics.CovarianceMatrix(CreateTable<double>([1], [2])));
+        Assert.Throws<NumericsArgumentException>(
+            "observations", () => ColumnStatistics.CorrelationMatrix(new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [2, 0])));
+        Assert.Throws<NumericsArgumentException>(
+            "observations", () => ColumnStatistics.PartialCorrelationMatrix(new ReadOnlyTensorSpan<double>([1, 2])));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "method", () => ColumnStatistics.CorrelationMatrix(CreateTable<double>([1, 2]), (CorrelationMethod)2));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "method", () => ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([1, 2]), (CorrelationMethod)(-1)));
+
+        var series = Series.Create([1.0, 2.0]);
+        Assert.Throws<ArgumentNullException>(
+            "columns", () => ColumnStatistics.CovarianceMatrix((IReadOnlyList<IReadOnlySeries<double>>)null!));
+        Assert.Throws<ArgumentNullException>("columns", () => ColumnStatistics.CorrelationMatrix([series, null!]));
+        Assert.Throws<NumericsArgumentException>(
+            "columns", () => ColumnStatistics.CorrelationMatrix(Array.Empty<IReadOnlySeries<double>>()));
+        Assert.Throws<NumericsArgumentException>(
+            "columns", () => ColumnStatistics.PartialCorrelationMatrix([series, Series.Create([1.0])]));
+        Assert.Throws<NumericsArgumentException>(
+            "columns", () => ColumnStatistics.CovarianceMatrix([Series.Create([1.0])]));
+    }
+
+    private static ReadOnlyTensorSpan<T> CreateTable<T>(params T[][] columns)
+    {
+        var rows = columns[0].Length;
+        var values = new T[rows * columns.Length];
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = columns[i % columns.Length][i / columns.Length];
+        }
+
+        return new ReadOnlyTensorSpan<T>(values, [rows, columns.Length]);
+    }
+
+    private static void AssertClose(double[] expected, double[] actual, double tolerance)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], actual[i], tolerance);
+        }
+    }
+}

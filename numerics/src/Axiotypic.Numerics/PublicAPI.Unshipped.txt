@@ -1,4 +1,14 @@
 #nullable enable
+Axiotypic.Numerics.ColumnStatistics
+Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.CorrelationMethod.Spearman = 1 -> Axiotypic.Numerics.CorrelationMethod
+static Axiotypic.Numerics.ColumnStatistics.CorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> double[]!
+static Axiotypic.Numerics.ColumnStatistics.CorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> double[]!
+static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns) -> double[]!
+static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> double[]!
+static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> double[]!
+static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> double[]!
 static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
 static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.CorrelationRatio<TGroup, T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TGroup>! groups, Axiotypic.Numerics.IReadOnlySeries<T>! values) -> TResult
