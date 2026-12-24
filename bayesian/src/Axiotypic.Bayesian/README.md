@@ -238,8 +238,9 @@ var fit = model.Sample(new NutsOptions(123) { Chains = 2, Warmup = 500, Draws = 
 var rho = fit["school.correlation"].Summary();
 ```
 
-The local design defines coefficient order. Each block gets one half-normal scale prior per
-column. A single coefficient uses `GaussianGroupPrior.Diagonal(new HalfNormal(1))`. For independent
+The local design defines coefficient order. Each block gets one scale prior per column. It can be any
+continuous distribution that gives only positive values, such as `HalfNormal` or `LogNormal`.
+A single coefficient uses `GaussianGroupPrior.Diagonal(new HalfNormal(1))`. For independent
 intercepts and slopes use `Varying(line, school, Covariance.Diagonal)` and
 `GaussianGroupPrior.Diagonal(new HalfNormal(1), new HalfNormal(0.5))`. Give each crossed or
 nested block its own name and pass all effects to `Observe` in declaration order. Gaussian

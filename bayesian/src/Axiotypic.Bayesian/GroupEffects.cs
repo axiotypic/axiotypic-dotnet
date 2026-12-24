@@ -6,9 +6,13 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Bayesian;
 
 /// <summary>Scale priors in local column order and an optional joint correlation prior.</summary>
+/// <remarks>
+/// A scale is the standard deviation of the group effects. Its prior can be any continuous distribution that gives only
+/// positive values, such as <see cref="HalfNormal"/> or <see cref="LogNormal"/>.
+/// </remarks>
 public sealed class GaussianGroupPrior
 {
-    private GaussianGroupPrior(HalfNormal[] scales, CorrelationPrior? correlation)
+    private GaussianGroupPrior(RealDistribution[] scales, CorrelationPrior? correlation)
     {
         ArgumentNullException.ThrowIfNull(scales);
         if (scales.Length == 0 || Array.Exists(scales, scale => scale is null))
@@ -16,20 +20,27 @@ public sealed class GaussianGroupPrior
             throw new ArgumentException("Supply one prior per group scale.", nameof(scales));
         }
 
+        if (Array.Exists(scales, scale => scale.Support == Support.Real))
+        {
+            throw new ArgumentException("A group scale needs a prior that gives only positive values.", nameof(scales));
+        }
+
         Scales = Array.AsReadOnly(scales.ToArray());
         Correlation = correlation;
     }
 
     /// <summary>Gets the priors in local column order.</summary>
-    public IReadOnlyList<HalfNormal> Scales { get; }
+    public IReadOnlyList<RealDistribution> Scales { get; }
     /// <summary>Gets the correlation prior, or null for independent deviations.</summary>
     public CorrelationPrior? Correlation { get; }
 
     /// <summary>Specifies conditionally independent deviations.</summary>
-    public static GaussianGroupPrior Diagonal(params HalfNormal[] scales) => new(scales, null);
+    /// <exception cref="ArgumentException">A prior is missing, or can give a value that is not positive.</exception>
+    public static GaussianGroupPrior Diagonal(params RealDistribution[] scales) => new(scales, null);
 
     /// <summary>Specifies one correlation matrix shared across all groups.</summary>
-    public static GaussianGroupPrior Correlated(HalfNormal[] scales, CorrelationPrior correlation)
+    /// <exception cref="ArgumentException">A prior is missing, or can give a value that is not positive.</exception>
+    public static GaussianGroupPrior Correlated(RealDistribution[] scales, CorrelationPrior correlation)
     {
         ArgumentNullException.ThrowIfNull(correlation);
         return new GaussianGroupPrior(scales, correlation);
