@@ -13,9 +13,8 @@ namespace Axiotypic.Forecasting;
 /// The trial reported errors of 2.06 for shuffled 5-fold validation, 3.96 for the line over the next 12 months and 2.59
 /// for the last value. It recorded neither its seed nor its random numbers, so this cannot give the same digits. Each is
 /// a root mean squared error over all series and months, and has an exact expected value, because every error is a
-/// weighted sum of the steps. NumPy gives 2.0805, 4.0219 and 2.5495, with standard errors of 0.0147, 0.0569 and 0.0330
-/// for 2,000 series. The figures of the trial are within 1.5 standard errors of these. The bounds are four standard
-/// errors, set before the first run.
+/// weighted sum of the steps. <c>simulations.py</c> works these out, with the standard error for 2,000 series. The bounds
+/// are four standard errors, set before the first run.
 /// </remarks>
 public sealed class RandomWalkTrialTests
 {
@@ -44,9 +43,9 @@ public sealed class RandomWalkTrialTests
             scaledLastValue[run] = report.LastValue.Overall.MeanAbsoluteScaledError;
         });
 
-        Assert.Equal(2.0805, Math.Sqrt(shuffled.Average()), 4 * 0.0147);
-        Assert.Equal(4.0219, Math.Sqrt(line.Average()), 4 * 0.0569);
-        Assert.Equal(2.5495, Math.Sqrt(lastValue.Average()), 4 * 0.0330);
+        AssertError("shuffledFiveFold", reported: 2.06, Math.Sqrt(shuffled.Average()));
+        AssertError("straightLine", reported: 3.96, Math.Sqrt(line.Average()));
+        AssertError("lastValue", reported: 2.59, Math.Sqrt(lastValue.Average()));
         Assert.True(scaledLastValue.Average() < scaledLine.Average());
     }
 
@@ -67,6 +66,17 @@ public sealed class RandomWalkTrialTests
         Assert.True(report.LastValue.Overall.MeanAbsoluteError < report.Method.Overall.MeanAbsoluteError);
         Assert.True(report.LastValue.Overall.MeanAbsoluteScaledError < report.Method.Overall.MeanAbsoluteScaledError);
         Assert.True(report.LastValue.Total.MeanAbsoluteError < report.Method.Total.MeanAbsoluteError);
+    }
+
+    /// <summary>Checks this run, and the figure that the trial reported, against the expected value.</summary>
+    private static void AssertError(string name, double reported, double actual)
+    {
+        var expected = ReferenceFile.Load("simulations.json").GetProperty("trial").GetProperty(name);
+        var error = expected.GetProperty("error").GetDouble();
+        var allowed = 4 * expected.GetProperty("standardError").GetDouble();
+
+        Assert.Equal(error, actual, allowed);
+        Assert.Equal(error, reported, allowed);
     }
 
     private static double MeanSquaredError(BacktestResult result) =>

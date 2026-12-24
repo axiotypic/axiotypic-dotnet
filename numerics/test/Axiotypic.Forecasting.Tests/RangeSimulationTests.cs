@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Forecasting;
@@ -14,6 +15,11 @@ public sealed class RangeSimulationTests
 {
     private const int Runs = 20_000;
     private const double Level = 0.9;
+
+    private static readonly string[] s_names = ["fixed_level", "trend", "correlated_steps", "moving_level"];
+    private static readonly JsonElement s_file = ReferenceFile.Load("simulations.json");
+
+    public static TheoryData<string> Names => [.. s_names];
 
     /// <summary>The ranges are exact when the assumption holds, however short the history.</summary>
     [Theory]
@@ -52,24 +58,22 @@ public sealed class RangeSimulationTests
     }
 
     /// <summary>
-    /// The README gives these shares. They come from a separate NumPy simulation of 400,000 series for each row, with 60
-    /// months of history: one month ahead, 12 months ahead and the total of 12 months.
+    /// The README gives these shares, for 60 months of history: one month ahead, 12 months ahead and the total of 12.
     /// </summary>
     [Theory]
-    [InlineData("Independent months around a fixed level", 0.900, 1.000, 1.000)]
-    [InlineData("A trend of half a typical step each month", 0.900, 0.550, 0.627)]
-    [InlineData("Steps with a correlation of 0.5 between months", 0.897, 0.688, 0.700)]
-    public void RangesAreWrongWhenTheAssumptionIsFalse(string series, double first, double last, double total)
+    [MemberData(nameof(Names))]
+    public void RangesAreWrongWhenTheAssumptionIsFalse(string name)
     {
-        var held = Count(Forecasters.LastValue(), 60, 12, draws =>
+        var expected = ReferenceFile.Find(s_file.GetProperty("shares"), name);
+        var held = Count(Forecasters.LastSeason(expected.GetProperty("season").GetInt32()), 60, 12, draws =>
         {
-            switch (series)
+            switch (name)
             {
-                case "Independent months around a fixed level":
+                case "fixed_level":
                     return draws;
-                case "A trend of half a typical step each month":
+                case "trend":
                     return RandomNumbers.Accumulate(Array.ConvertAll(draws, step => step + 0.5));
-                default:
+                case "correlated_steps":
                     draws[0] /= Math.Sqrt(0.75);
                     for (var i = 1; i < draws.Length; i++)
                     {
@@ -77,31 +81,26 @@ public sealed class RangeSimulationTests
                     }
 
                     return RandomNumbers.Accumulate(draws);
+                default:
+                    // The level moves, so the changes over a year are alike in neighboring months.
+                    return RandomNumbers.Accumulate(draws);
             }
         });
 
-        AssertShare(first, held.First);
-        AssertShare(last, held.Last);
-        AssertShare(total, held.Total);
+        AssertShare(expected.GetProperty("first").GetDouble(), held.First);
+        AssertShare(expected.GetProperty("last").GetDouble(), held.Last);
+        AssertShare(expected.GetProperty("total").GetDouble(), held.Total);
     }
 
-    /// <summary>
-    /// The level of the whole series moves, so the changes over a year are alike in neighboring months. The shares come
-    /// from the same kind of simulation as above, and the README gives them too.
-    /// </summary>
     [Fact]
-    public void TheTotalOfLastSeasonIsTooNarrowWhenAllMonthsMoveTogether()
+    public void TheFileHoldsEveryCase()
     {
-        var held = Count(Forecasters.LastSeason(12), 60, 12, RandomNumbers.Accumulate);
-
-        AssertShare(0.882, held.First);
-        AssertShare(0.862, held.Last);
-        AssertShare(0.424, held.Total);
+        Assert.Equal(s_names, s_file.GetProperty("shares").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
     }
 
     private static void AssertShare(double expected, double actual)
     {
-        // The last term allows for expected shares that are rounded to three decimals.
+        // The last term allows for the reference, which counts 20 times as many series.
         var allowed = (4 * Math.Sqrt(expected * (1 - expected) / Runs)) + 0.001;
         Assert.True(Math.Abs(actual - expected) <= allowed, $"The share is {actual}, not {expected} within {allowed}.");
     }
