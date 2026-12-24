@@ -96,6 +96,7 @@ Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Count.g
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.IEnumerator<TValue>!
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Keys.get -> System.Collections.Generic.IReadOnlyCollection<TKey>!
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection() -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(bool isReadOnly) -> void
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! list) -> void
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.this[TKey key].get -> TValue
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ToDictionary() -> System.Collections.Generic.Dictionary<TKey, TValue>!

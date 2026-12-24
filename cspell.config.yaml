@@ -70,6 +70,7 @@ words:
   - axiotypic
   - backpressure
   - baydin
+  - bdiag
   - betabinom
   - betancourt
   - bfgs
@@ -151,8 +152,10 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - Fstat
   - ftol
   - funcs
+  - fval
   - Garbow
   - gdef
   - gelman
@@ -198,6 +201,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - jsonlite
   - kahan
   - KaTeX
   - keepdims
@@ -244,6 +248,7 @@ words:
   - michelso
   - minibatch
   - minibatches
+  - minqa
   - misalign
   - misra
   - Modrák
@@ -349,6 +354,7 @@ words:
   - roundings
   - roundoff
   - royston
+  - Rscript
   - rtol
   - rvalue
   - samp
@@ -415,6 +421,7 @@ words:
   - unlisting
   - unpenalized
   - unpivoted
+  - unprofiled
   - unsmoothed
   - upem
   - vander
