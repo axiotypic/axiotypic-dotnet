@@ -1,12 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// The package checks also publish this program trimmed and with Native AOT. It uses no printf, and no union or record of
-// its own, because printf and the methods that F# adds to those types use reflection. The trimmer and the Native AOT
-// compiler both warn about it.
+// The package checks also publish this program trimmed, with Native AOT and for the browser. It uses no printf, and no
+// union or record of its own, because printf and the methods that F# adds to those types use reflection. The trimmer and
+// the Native AOT compiler both warn about it.
 
 open System
 open System.IO
+open System.Reflection
 open System.Text
 open Axiotypic.Measurements
 open Axiotypic.Observations
@@ -15,8 +16,11 @@ open Axiotypic.Values.Units
 let limits = ObservationDatasetLimits(16384, 12, 2, 3, 2, 4)
 
 let archived =
-    use source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "observations-v1.json"))
-    ObservationJson.ReadDataset(source, limits)
+    match Assembly.GetExecutingAssembly().GetManifestResourceStream("observations-v1.json") with
+    | null -> failwith "The program does not hold the archived results."
+    | resource ->
+        use source = resource
+        ObservationJson.ReadDataset(source, limits)
 
 let practice = archived.Catalog.Resolve<decimal>(DefinitionId("training.practice", 1))
 

@@ -7,6 +7,10 @@ using System.Security.Cryptography;
 namespace Axiotypic.Learning;
 
 /// <summary>Settings shared by the steps of one training or validation run.</summary>
+/// <remarks>
+/// The source generator for configuration binding, which trimmed and Native AOT programs use, does not set these
+/// properties and gives no warning. In such a program, read the values from the configuration and set them yourself.
+/// </remarks>
 public sealed record FitOptions
 {
     /// <summary>Seed for reproducible random choices, or null to choose a fresh seed per run.</summary>

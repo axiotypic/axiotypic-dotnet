@@ -2,9 +2,10 @@ name: Publish
 
 # Publishes every package to the Axiotypic feed on feedz.io when a release tag, v<version>, is pushed. The tag
 # must be on main and match eng/Version.props, as docs/versioning.md describes. Only the publish job can push,
-# and only the release job can write to the repository. Nothing is pushed until the full checks and the long
-# calibration pass on the tagged commit. A manual run from main rehearses the release: it makes the same checks,
-# packs every package and compares the packages with the feed, but pushes nothing.
+# because the release environment holds the feed's token and accepts only v* tags. Only the release job can write
+# to the repository. Nothing is pushed until the full checks and the long calibration pass on the tagged commit. A
+# manual run from main rehearses the release: it makes the same checks, packs every package and compares the
+# packages with the feed, but pushes nothing.
 
 on:
   push:
@@ -104,6 +105,7 @@ jobs:
     if: github.event_name == 'push'
     needs: [version, full, calibration, pack]
     runs-on: ubuntu-26.04
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

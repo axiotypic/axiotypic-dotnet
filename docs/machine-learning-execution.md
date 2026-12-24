@@ -86,9 +86,10 @@ splits do not guarantee bitwise floating-point agreement across hardware or runt
 
 ### Random streams
 
-Use `FitOptions.Seed` as the single seed for a Learning run. Validation passes the same options
-to splitting and training. Standalone fits and neural training take the same options. When the
-seed is omitted, generate it once at the outer call and record it with the results.
+Use `FitOptions.Seed` as the single seed for a Learning run. Validation uses it to split the rows
+and passes it to every fit. The worker limit applies to the folds, so each fit gets a limit of one.
+Standalone fits and neural training take the same options. When the seed is omitted, generate it
+once at the outer call and record it with the results.
 
 [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) owns the versioned operation
 registry and validates each field. [Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
@@ -129,9 +130,74 @@ trimmed and AOT-published consumer before claiming support. If a dependency prev
 set `IsAotCompatible` to `false` only in the affected adapter project, document the specific blocker
 there and publish the tested deployment modes. Keep the core checks enabled.
 
-For future GPUs keep operation semantics, shape and dtype independent of CPU scheduling. Revisit
-buffer placement, transfers, asynchronous completion and precision together once real workloads
-justify it.
+## GPU execution
+
+**Recommendation: do not add a GPU package yet.** Every library here runs on the CPU. A trial looked at
+[ILGPU](https://github.com/m4rs-mt/ILGPU), which compiles C# methods, called kernels, into GPU code. It fits one of our
+interfaces well. But the released version does not work with Native AOT, and the next version is not on NuGet.
+
+### What the ILGPU trial covered
+
+| | ILGPU 1.5.3 | ILGPU 2.0 |
+| --- | --- | --- |
+| Source | [NuGet](https://www.nuget.org/packages/ILGPU/1.5.3), July 2025 | Built from a [commit of December 2026](https://github.com/m4rs-mt/ILGPU/tree/136c544e20928ee8936ae25e32c16bf4d3df2432) |
+| Compiles kernels | While the program runs | When you build |
+| .NET 11 with JIT compilation | Works | Works if the kernels are in a `net10.0` library written in C# 13. The kernel compiler cannot read a `net11.0` project. |
+| Native AOT | Publishes with warnings, then throws `PlatformNotSupportedException` at startup, because it generates code at run time | Works on its CPU backend. OpenCL was not tried. |
+| Devices | NVIDIA through CUDA, and OpenCL | The same, with AMD through ROCm and Apple through Metal. For NVIDIA and AMD, the build needs the vendor's compiler or a compile service. |
+
+**No GPU was available.** The kernels ran on Linux x64, on ILGPU's CPU backend and on an OpenCL driver that uses the CPU.
+The trial therefore says nothing about speed or rounding on a GPU. It showed this:
+
+* **Random numbers.** Both versions gave the same 400,000 words as `Philox`. By default, version 2.0 lets GPU compilers
+  assume that integers never overflow, and `Philox` relies on overflow. Build it with `--signed-overflow Wrap`.
+* **Log density.** A logistic log density and its gradient, for 20,000 rows and 16 features, agreed with a loop in C# to
+  a relative difference of 1e-14.
+* **CPU backend.** That gradient took 20 to 30 ms on ILGPU's CPU backend and 0.8 ms in the loop. Use the backend to find
+  faults in kernels. Our own code must stay the CPU path.
+
+### Where a GPU could help
+
+| Work | Expectation |
+| --- | --- |
+| Log densities of large regression models | Good. The data stays on the GPU, and each step moves only the position and the gradient. In [tests of Stan](https://arxiv.org/abs/1907.01063) against a laptop CPU, logistic regression with four chains ran 10 to 14 times faster for more than a million rows and 10 features. It ran 19 to 30 times faster for 10,000 rows and 2,000 features. |
+| Neural training | Good, because `float` is enough. |
+| Small models | Poor. Starting each kernel and moving data can cost more than the work itself. |
+| Exact Gaussian processes | Not with ILGPU alone. It has no Cholesky factorization, and it does not wrap NVIDIA's cuSOLVER library, which has one. |
+
+Precision limits the rest. Statistical fits here use `double`. A consumer GPU can be slow at it: the
+[NVIDIA AD102](https://images.nvidia.com/aem-dam/Solutions/geforce/ada/nvidia-ada-gpu-architecture.pdf) runs `double` at
+1/64 of the rate of `float`. [Metal](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf) has no
+`double`. Ridge and Gaussian process fits also change to exact arithmetic when rounding matters, and that code must stay
+on the CPU.
+
+### How it would fit the libraries
+
+| Existing API | Fit |
+| --- | --- |
+| [`ILogDensity`](../bayesian/src/Axiotypic.Bayesian/ILogDensity.cs) | Best. An adapter can implement it, and `NutsSampler` needs no change. Chains call it at the same time, so each call needs its own queue and buffers. The draws have no parameter names, because names come only from a `CompiledModel`. |
+| `DifferentiationPlan<T>` | Good, but later. It has six operations and plans its memory in advance. Its results are views of CPU memory, so a GPU needs its own evaluation type. |
+| `Matrix` operations on spans | Poor. Each call would copy its data to the GPU and back. |
+| `Kernel` for Gaussian processes | None. Another assembly cannot derive from it. |
+| `IRegressor<TModel>` | Possible, within the precision limits above. |
+
+Follow these rules in any design:
+
+* Put it in an adapter assembly of its own. The core libraries must not refer to it.
+* Give GPU memory its own types, which the caller creates and disposes. Do not hide a copy inside a span method.
+* Let the caller choose the device. Never change the device silently, because the last digits of a result differ.
+* Keep the meaning, shape and element type of an operation the same on every device.
+* Keep the NUTS sampler on the CPU. Its chains take different numbers of steps. If a GPU runs them together, each waits
+  for the slowest, unless the sampler is [rewritten to avoid that](https://arxiv.org/abs/2503.17405).
+
+### When to look again
+
+Look again when ILGPU 2.0 is on NuGet, its compiler reads `net11.0` projects and a user has a model that is too slow on
+the CPU. NuGet lists one maintainer for ILGPU, so check its activity too. Then write one logistic `ILogDensity`, and time
+it on a real GPU against all cores of a CPU. Go further only if it is faster at the sizes that users have.
+
+If neural training is the main reason, compare [TorchSharp](https://www.nuget.org/packages/TorchSharp) first. It has GPU
+operations and automatic differentiation, but it needs the native LibTorch libraries.
 
 ## Sharing derivatives
 
