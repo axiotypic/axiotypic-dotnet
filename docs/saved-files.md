@@ -233,7 +233,8 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
   table of letters. If a later .NET changes that table, two keys could become equal. The load then fails and does not
   merge them.
 - Integer keys from a file go into a lookup with a random seed, as the Numerics JSON readers do now. Otherwise a file
-  could list many keys that share one hash and make the load very slow.
+  could list many keys that share one hash and make the load very slow. The row numbers, ancestors and groups of a
+  posterior do the same.
 
 ## Limits
 
@@ -698,7 +699,7 @@ different row numbers. After a move, only its upper limit is checked. `threshold
 transition ends with `divergence` exactly when its energy increase is above `maxEnergyIncrease`. `paretoK` is NaN
 exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later
 parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`.
+`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
 
 **What the file leaves out:**
 

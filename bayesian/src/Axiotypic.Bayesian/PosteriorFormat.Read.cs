@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
 using Axiotypic.Numerics.Serialization;
 
@@ -169,8 +170,7 @@ internal static partial class PosteriorFormat
 
         private ImportedRun ReadImport(SavedField field, string kind)
         {
-            field.CheckObject("format", "version", "updates", "moves", "originalDraws", "logDensity", "meanAcceptance",
-                "stepSize", "depth", "leapfrogSteps", "diverged");
+            // A later version can have other fields, so check the version before them.
             var format = field.Required("format");
             if (format.Text() != NetMC)
             {
@@ -182,6 +182,9 @@ internal static partial class PosteriorFormat
             {
                 throw SavedFileError.Load(SavedFileError.UnknownVersion, $"The version at {version.Path} is unknown.");
             }
+
+            field.CheckObject("format", "version", "updates", "moves", "originalDraws", "logDensity", "meanAcceptance",
+                "stepSize", "depth", "leapfrogSteps", "diverged");
 
             // An update can repeat each original draw, and nothing before an update can weight or repeat one.
             var updates = (uint)Whole(field.Required("updates"), 0);
@@ -625,7 +628,7 @@ internal static partial class PosteriorFormat
                 };
                 var length = Whole(item.Required("length"), 1);
                 var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]) : null;
-                if (groups is not null && groups.Distinct().Count() != length)
+                if (groups is not null && CountDistinct(groups) != length)
                 {
                     throw item.Required("groups").Invalid("a different key for each group");
                 }
@@ -656,8 +659,8 @@ internal static partial class PosteriorFormat
             }
 
             // Only these terms can vary, and each has one column.
-            var term = schema.Terms.First(term => term.ColumnIndices.Contains(index));
-            return block.Dimension?.Groups is not null && term.Kind is TermKind.Intercept or TermKind.Continuous
+            var kind = schema.Terms[schema.Columns[index].TermId].Kind;
+            return block.Dimension?.Groups is not null && kind is TermKind.Intercept or TermKind.Continuous
                 ? schema.Columns[index]
                 : throw column.Invalid("an intercept or a continuous input, for a variable with one value per group");
         }
@@ -750,10 +753,13 @@ internal static partial class PosteriorFormat
             return rows;
         }
 
+        // The author of a file can choose many numbers with the same default hash code.
+        private static int CountDistinct(int[] values) => values.Distinct(SeededEqualityComparer<int>.Instance).Count();
+
         // Copies of one row have the same history. Otherwise a later weight check would count them as separate draws.
         private static void CheckCopies(SavedField field, int[] rows, int[] values, int repeats, string expected)
         {
-            var first = new Dictionary<int, int>();
+            var first = new Dictionary<int, int>(SeededEqualityComparer<int>.Instance);
             for (var i = 0; i < rows.Length; i++)
             {
                 var value = values[i / repeats];
@@ -772,13 +778,13 @@ internal static partial class PosteriorFormat
             var ancestors = Values<int>(field.Required("ancestors"), Rows, value => value >= 0 && value < candidates,
                 "positions of draws before the selection");
             var count = field.Required("distinctAncestors");
-            var distinct = Whole(count, 1, ancestors.Distinct().Count());
+            var distinct = Whole(count, 1, CountDistinct(ancestors));
 
             // A move can replace the parent of a row, so only a selection without moves links each ancestor to its row.
             if (saved.RowIds is { } rows)
             {
                 CheckCopies(field.Required("ancestors"), ancestors, rows, 1, "one row number for all copies of an ancestor");
-                if (distinct != rows.Distinct().Count())
+                if (distinct != CountDistinct(rows))
                 {
                     throw count.Invalid("the number of different row numbers");
                 }
@@ -820,14 +826,7 @@ internal static partial class PosteriorFormat
                 return [];
             }
 
-            var items = new T[field.Count()];
-            var index = 0;
-            foreach (var element in field.Value.EnumerateArray())
-            {
-                items[index] = read(field.At(element, index));
-                index++;
-            }
-
+            var items = field.Items(read);
             return items.Length != 0 ? items : throw field.Invalid("at least one item");
         }
 
