@@ -62,6 +62,7 @@ nearby is left, and the range of that glyph takes in the removed text.
 | --- | --- |
 | Latin, Greek and Cyrillic, with digits and symbols | A line, if the font has the characters |
 | Other scripts, and any text from right to left | `UnsupportedScript`, with the fonts tried, and the script if there is one |
+| A letter with a mark that only other scripts use, such as a Hebrew point | `UnsupportedScript`, with the script if it is known |
 | Private-use characters, even if the font has them | `UnsupportedScript`, with the script `Zzzz`, which means unknown |
 | A character that the font lacks, or a control character such as a tab | `MissingGlyph`, with the fonts tried |
 | An invisible character that the font lacks, or gives ink or a width, such as a soft hyphen | `MissingGlyph` |

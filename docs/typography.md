@@ -318,7 +318,8 @@ and the others are not about the text.
 
 Some characters count as unsupported although the font may have them. One is a character that can
 turn part of a line from right to left, even if it belongs to no script. Another is a control
-character such as a tab, which never has a glyph. Private-use characters have no known script.
+character such as a tab, which never has a glyph. Private-use characters have no known script. A mark
+that only other scripts use, such as a Hebrew point, makes the letter before it unsupported too.
 
 Until [T10 and T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done, an
 invisible character also counts as unsupported if the font lacks it, or gives it ink or a width, as
