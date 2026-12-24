@@ -193,7 +193,7 @@ internal static class ExactLinearRegression
         // Whether Count reads every value without rounding. The caller's own integer may not convert to BigInteger.
         public static bool IsExact { get; } = IsIntegerType
             ? INumberConversion<T>.ToChecked(T.Zero, out BigInteger _)
-            : typeof(T) == typeof(decimal) || NumericsNumberHelper.IsComputedInDouble<T>();
+            : typeof(T) == typeof(decimal) || IsDecimalFloatingPoint || NumericsNumberHelper.IsComputedInDouble<T>();
 
         // Reading one of these through a double would round its fraction, and merge values that differ only in the last
         // of their digits.

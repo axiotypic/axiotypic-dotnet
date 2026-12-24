@@ -141,25 +141,27 @@ public sealed class LinearRegressionTests
     [Theory]
     [InlineData(0, 1, 2, 4)]
     [InlineData(0, 1, 3, 2)]
-    public void Decimals_BeyondTheRangeOfADouble_LeaveTheInterceptUndefined(params int[] y)
+    public void Decimals_BeyondTheRangeOfADouble_KeepTheirIntercept(params int[] y)
     {
-        int[] offsets = [0, 1, 2, 4];
-        var x = Array.ConvertAll(offsets, v => Decimal128.CreateChecked(1000 + v) * Decimal128.CreateChecked(1e307));
-        var expected = LinearRegression.Fit(offsets, y);
+        // The same fit in a unit of 10^307, which keeps the values in range.
+        int[] whole = [1000, 1001, 1002, 1004];
+        var x = Array.ConvertAll(whole, v => ParseDecimal<Decimal128>(v, 307));
+        var expected = LinearRegression.Fit(whole, y);
         var fit = LinearRegression.Fit(x, y);
 
         Assert.Equal(expected.Slope, fit.Slope * 1e307, 1e-14);
         Assert.Equal(expected.Correlation, fit.Correlation, 1e-14);
         Assert.Equal(expected.ResidualStandardDeviation, fit.ResidualStandardDeviation, 1e-14);
         Assert.Equal(expected.PValue, fit.PValue, 1e-14);
-        Assert.Equal((double.NaN, double.NaN), (fit.Intercept, fit.InterceptStandardError));
+        Assert.Equal(expected.Intercept, fit.Intercept, 1e-11);
+        Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError, 1e-11);
 
-        // The standard error of the intercept does not depend on how far the responses lie from zero.
-        expected = LinearRegression.Fit(y, offsets);
+        // As the response they give an intercept that is itself too large for a double.
+        expected = LinearRegression.Fit(y, whole);
         fit = LinearRegression.Fit(y, x);
         Assert.Equal(expected.Slope, fit.Slope / 1e307, 1e-14);
         Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError / 1e307, 1e-14);
-        Assert.Equal(double.NaN, fit.Intercept);
+        Assert.Equal(double.PositiveInfinity, fit.Intercept);
     }
 
     [Fact]
@@ -194,23 +196,10 @@ public sealed class LinearRegressionTests
     }
 
     [Fact]
-    public void DifferentDecimals_ThatRoundToOneDouble_AreNotAConstantResponse()
-    {
-        Decimal64[] y = [
-            Decimal64.Parse("9007199254740992", CultureInfo.InvariantCulture),
-            Decimal64.Parse("9007199254740993", CultureInfo.InvariantCulture),
-        ];
-        Assert.Equal(double.CreateChecked(y[0]), double.CreateChecked(y[1]));
-
-        // NaN would say that the response has no spread.
-        Assert.False(double.IsNaN(LinearRegression.Fit([0, 1], y).Correlation));
-    }
-
-    [Fact]
     public void IntegersOfTheCaller_NeedNoOtherConversion()
     {
         // The exact sums read these, and nothing needs a conversion from double.
-        OneWayInteger<BigInteger>[] x = [new(1), new(2), new(3), new(5)];
+        OneWayNumber<BigInteger, BigInteger>[] x = [new(1), new(2), new(3), new(5)];
         var fit = LinearRegression.Fit(x, new[] { 3.0, 5.0, 7.0, 11.0 });
         Assert.Equal((2.0, 1.0, 0.0), (fit.Slope, fit.Intercept, fit.ResidualStandardDeviation));
         fit = LinearRegression.Fit(x.AsSpan(0, 2), [3.0, 5.0]);
@@ -219,16 +208,54 @@ public sealed class LinearRegressionTests
         Assert.Equal((2.0, 0.0), (fit.Slope, fit.ResidualStandardDeviation));
 
         // The exact sums cannot read these. A line through zero needs no other conversion.
-        OneWayInteger<double>[] near = [new(1), new(2), new(3), new(5)];
+        OneWayNumber<BigInteger, double>[] near = [new(1), new(2), new(3), new(5)];
         fit = LinearRegression.Fit(near, new[] { 2.0, 4.0, 6.0, 10.0 }, includeIntercept: false);
         Assert.Equal(2.0, fit.Slope, 1e-14);
 
         // Beyond the range of a double, that leaves the intercept undefined.
         var h = BigInteger.One << 1100;
-        OneWayInteger<double>[] far = [new(h), new(h + 1), new(h + 2), new(h + 4)];
+        OneWayNumber<BigInteger, double>[] far = [new(h), new(h + 1), new(h + 2), new(h + 4)];
         fit = LinearRegression.Fit(far, new[] { 0, 1, 3, 2 });
         Assert.Equal(18.0 / 35.0, fit.Slope, 1e-14);
         Assert.Equal(double.NaN, fit.Intercept);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 2, 4)]
+    [InlineData(0, 1, 3, 2)]
+    public void FractionsOfTheCaller_BeyondTheRangeOfADouble_LeaveTheInterceptUndefined(params int[] y)
+    {
+        // The fit cannot know how to read these exactly, only that they are not whole numbers.
+        int[] offsets = [0, 1, 2, 4];
+        var x = Array.ConvertAll(
+            offsets, v => new OneWayNumber<Decimal128, double>(ParseDecimal<Decimal128>(1000 + v, 307)));
+        var expected = LinearRegression.Fit(offsets, y);
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal(expected.Slope, fit.Slope * 1e307, 1e-14);
+        Assert.Equal(expected.Correlation, fit.Correlation, 1e-14);
+        Assert.Equal(expected.PValue, fit.PValue, 1e-14);
+        Assert.Equal((double.NaN, double.NaN), (fit.Intercept, fit.InterceptStandardError));
+
+        // The standard error of the intercept does not depend on how far the responses lie from zero.
+        expected = LinearRegression.Fit(y, offsets);
+        fit = LinearRegression.Fit(y, x);
+        Assert.Equal(expected.Slope, fit.Slope / 1e307, 1e-14);
+        Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError / 1e307, 1e-14);
+        Assert.Equal(double.NaN, fit.Intercept);
+    }
+
+    [Fact]
+    public void FractionsOfTheCaller_ThatRoundToOneDouble_AreNotAConstantResponse()
+    {
+        OneWayNumber<Decimal128, double>[] y =
+        [
+            new(ParseDecimal<Decimal128>(9007199254740992, 0)),
+            new(ParseDecimal<Decimal128>(9007199254740993, 0)),
+        ];
+        Assert.Equal(double.CreateChecked(y[0]), double.CreateChecked(y[1]));
+
+        // NaN would say that the response has no spread.
+        Assert.False(double.IsNaN(LinearRegression.Fit([0, 1], y).Correlation));
     }
 
     [Fact]
