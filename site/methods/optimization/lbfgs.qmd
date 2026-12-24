@@ -46,7 +46,8 @@ formula to Strang and refer to @nocedal1980. One direction takes time and storag
 
 ### Step length
 
-The search tries $\alpha_k = 1$ first. It accepts a step that meets the strong Wolfe conditions:
+The search tries $\alpha_k = 1$ first, except along a steepest descent direction. It accepts a step that meets the
+strong Wolfe conditions:
 
 $$ f(x_k + \alpha d_k) \le f(x_k) + c_1 \alpha\, g_k^\top d_k , $$ {#eq-lbfgs-decrease}
 
@@ -56,7 +57,8 @@ The first condition asks for a sufficient decrease in $f$ and the second for a f
 and 3.1 of @liu1989, with the values from section 3 of the paper, $c_1 = 10^{-4}$ and $c_2 = 0.9$.
 
 If a trial fails, the search first finds an interval that contains an acceptable step and then narrows it. The source
-code names Algorithms 3.5 and 3.6 of @nocedal2006 as the basis for this part.
+code names Algorithms 3.5 and 3.6 of @nocedal2006 as the basis for this part. A search fails after
+`MaxLineSearchEvaluations` trials, which is 40 by default.
 
 ::: {.callout-note}
 
@@ -71,11 +73,12 @@ the book for this page.
 | Difference | Reason |
 | --- | --- |
 | The first direction, and any restart, is $-g$ divided by its largest absolute component. The first trial step is at least 1, and larger if the matching coordinate of $x$ is larger. The paper starts from the identity matrix. | A step of a fixed size can be lost to rounding when a coordinate is large. |
-| Trial steps come from a quadratic fit, limited to between a tenth and nine tenths of the interval, or from bisection when the interval shrinks slowly. The paper uses cubic interpolation. | A steep value at one end would otherwise make the interval shrink slowly. |
+| Until the search has an interval, each trial doubles the step. After that, trials come from a quadratic fit, limited to between a tenth and nine tenths of the interval, or from bisection when the interval shrinks slowly. If the value at one end is not finite, the code bisects. If no step has yet given a sufficient decrease, it divides the interval by ten instead. The paper uses a routine based on cubic interpolation. | A steep value at one end would otherwise make the interval shrink slowly. A value that is not finite gives no curvature, and the domain can be far smaller than the step. |
 | A step can pass without a sufficient decrease. The predicted and actual changes must both be within $2^{-46}\lvert f(x_k)\rvert$, and the largest gradient component must at least halve. The slope condition still applies. | Close to a minimum, the decrease can be smaller than the rounding error in $f$. |
-| If a search fails, the code drops every pair and tries steepest descent once from the same point. It also drops them if $y_k^\top s_k$ is not positive. | Pairs from far away can describe the wrong curvature. |
+| If a search fails, the code drops every pair and tries steepest descent once from the same point. | Not recorded in the source code. |
+| The code also drops every pair if $\gamma_k$ is not positive and finite, or if the new direction does not point downhill. It then uses steepest descent. | The curvature must be positive, and rounding or scaling can destroy it. |
 | A trial with a value or gradient that is not finite counts as too long a step. | The function can then return infinity or NaN outside its domain. |
-| The search stops when the largest absolute component of $g$ is at most `GradientTolerance`. The paper compares the Euclidean length of $g$ with the length of $x$. | The tolerance then has the units of one gradient component and does not depend on $n$. |
+| The search stops when the largest absolute component of $g$ is at most `GradientTolerance`. The paper compares the Euclidean length of $g$ with $10^{-5} \max(1, \lVert x \rVert)$ [@liu1989, equation 2.8]. | Not recorded in the source code. |
 
 : Differences from Liu and Nocedal {tbl-colwidths="[60,40]"}
 

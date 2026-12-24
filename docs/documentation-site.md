@@ -118,7 +118,7 @@ Each method page has the same sections.
 | --- | --- |
 | Definition | The quantity or problem, in mathematical notation, with its assumptions |
 | Algorithm | What the code does, with a citation and locator for each step taken from a source |
-| Departures | Each difference from the source and the reason for it, or a statement that there is none |
+| Departures | Each difference from the source and the reason for it if known, or a statement that there is none |
 | Accuracy and limits | Valid inputs, known failures and expected error |
 | Validation | The reference implementation or published values, with versions and tolerances |
 | References | Generated from the citations on the page |

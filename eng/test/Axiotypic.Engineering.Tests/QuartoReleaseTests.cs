@@ -33,4 +33,16 @@ public class QuartoReleaseTests
         QuartoRelease.Verify([], Empty);
         Assert.Throws<InvalidDataException>(() => QuartoRelease.Verify([0], Empty));
     }
+
+    [Theory]
+    [InlineData("ubuntu.26.10-x64", true, "linux-x64")]
+    [InlineData("fedora.44-arm64", true, "linux-arm64")]
+    [InlineData("linux-x64", true, "linux-x64")]
+    [InlineData("linux-musl-x64", true, "linux-musl-x64")]
+    [InlineData("alpine.3.23-x64", true, "alpine.3.23-x64")]
+    [InlineData("osx-arm64", false, "osx-arm64")]
+    public void ReadsTheNameThatALinuxDistributionGivesItsRuntime(string runtime, bool isLinux, string expected)
+    {
+        Assert.Equal(expected, QuartoRelease.GetPortable(runtime, isLinux));
+    }
 }

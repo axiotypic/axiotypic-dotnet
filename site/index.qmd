@@ -20,7 +20,7 @@ Each page has the same sections.
 
 - **Definition** states the problem in mathematical notation, with its assumptions.
 - **Algorithm** describes what the code does, and cites the equation or algorithm that each step follows.
-- **Departures** lists each difference from the source, with the reason.
+- **Departures** lists each difference from the source, with the reason if it is known.
 - **Accuracy and limits** gives valid inputs and known failures.
 - **Validation** names the reference software or published values, and the tolerances.
 

@@ -27,33 +27,39 @@ $r + Jp$ and looks for the best step $p$ of limited length [@more1978, equation 
 
 $$ \min_p \; \lVert r + J p \rVert \quad \text{subject to} \quad \lVert D p \rVert \le \Delta . $$ {#eq-lm-region}
 
-The region of allowed steps is called the trust region, and $\Delta$ is its radius.
+The region of allowed steps is called the trust region, and $\Delta$ is its radius. The paper does not say how to choose
+the first radius. The code uses $\lVert D x \rVert$ at the starting point, but at least $0.01 \lVert r \rVert$, because
+a very small start needs room to grow. If every parameter starts at zero, there is no typical size, and the first radius
+is $\lVert r \rVert$.
 
 **Scaling.** $D$ is a diagonal matrix. Its entry $d_j$ is the largest length that column $j$ of the Jacobian has had so
-far [@more1978, equation 6.3]. The iterations then do not depend on the units of the parameters.
+far [@more1978, equation 6.3]. If the column is zero at the starting point, $d_j$ starts at 1 and can only grow. In all
+other cases, and with derivatives from the caller, the iterations do not depend on the units of the parameters.
 
 **Step.** If the columns of $J$ are linearly independent and the undamped least-squares step fits in the region, the
 code takes that step. Otherwise it takes
 
 $$ p(\lambda) = -\left( J^\top J + \lambda D^\top D \right)^{-1} J^\top r $$ {#eq-lm-step}
 
-for a damping $\lambda > 0$ [@more1978, equation 2.4]. The code does not form $J^\top J$. It factors $J$ once, with
-Householder QR and column pivoting. Givens rotations then add each value of $\lambda$ to the triangular factor
-[@more1978, equations 3.3 to 3.5].
+for a damping $\lambda > 0$ [@more1978, equation 2.4]. The code does not form $J^\top J$. It divides each column of $J$
+by its scale $d_j$ and factors the result once, with Householder QR and column pivoting. Givens rotations then add each
+value of $\lambda$ to the triangular factor, as in @more1978 [equations 3.3 to 3.5]. The scaling does not change the
+meaning of $\lambda$ in @eq-lm-step.
 
 **Damping.** The exact solution is then on the boundary of the region. The code accepts a value of $\lambda$ that gives
 a step within 10% of the radius. It improves $\lambda$ by Newton's method on $1 / \lVert D p(\lambda) \rVert$, which is
 the iteration of @more1978 [equation 5.4].
 
 **Dependent columns.** The columns of $J$ can be linearly dependent, to within rounding error. They always are if there
-are fewer residuals than parameters. The code then never tries the undamped step. It starts from a very small $\lambda$,
-which is $10^{-12}$ times the square of the largest diagonal entry of the triangular factor. It accepts that value if
-the step is at most 10% longer than the radius, even if the step is much shorter. If the step is longer, the code
-searches for $\lambda$ as above.
+are fewer residuals than parameters. The code then never tries the undamped step. It starts from a very small $\lambda$.
+To get this value, it divides the current length of each column by its scale $d_j$. It takes the largest of these
+ratios, which is at most 1, and multiplies its square by $10^{-12}$. It accepts that value if the step is at most 10%
+longer than the radius, even if the step is much shorter. If the step is longer, the code searches for $\lambda$ as
+above.
 
 **Acceptance.** The ratio
 
-$$ \rho = \frac{\|r(x)\|^2 - \|r(x + p)\|^2}{\|r(x)\|^2 - \|r(x) + J p\|^2} $$ {#eq-lm-ratio}
+$$ \rho = \frac{\lVert r(x) \rVert^2 - \lVert r(x + p) \rVert^2}{\lVert r(x) \rVert^2 - \lVert r(x) + J p \rVert^2} $$ {#eq-lm-ratio}
 
 compares the actual reduction with the predicted one [@more1978, equation 4.1]. The code calculates the denominator as
 $\lVert Jp \rVert^2 + 2 \lambda \lVert Dp \rVert^2$, which cannot be negative [@more1978, equation 4.3]. It accepts the
@@ -64,15 +70,18 @@ $\rho > 3/4$.
 
 | Difference | Reason |
 | --- | --- |
-| The residuals are divided by their length before each step, and the radius has the same units. | The steps then do not depend on the scale of the residuals. |
+| The residuals are divided by their length before each step, and the radius has the same units. | The steps then do not depend on the scale of the residuals, unless a column of $J$ is zero at the starting point. |
+| The code divides the columns of $J$ by their scales before it factors the matrix. The paper factors $J$ itself, and $D$ enters only with $\lambda$ [@more1978, equations 3.3 and 3.4]. The pivot order and the test for dependent columns therefore use the scaled columns. | Not recorded in the source code. |
+| If a column of $J$ is zero at the starting point, its scale starts at 1. The rule in the paper gives zero, but the paper also needs a $D$ with an inverse [@more1978, section 2 and equation 6.3]. The steps then depend on the units of that parameter and on the scale of the residuals. | Not recorded in the source code. |
 | The undamped step must fit inside the radius. The paper allows it to be 10% longer. | Not recorded in the source code. |
 | If the columns of $J$ are linearly dependent, the step always has some damping. The paper takes an undamped step if it fits, calculated with a generalized inverse of $J$ [@more1978, Algorithm 7.1]. | The small damping hides the rounding errors in dependent columns. |
 | If a Newton step for $\lambda$ leaves its bounds, the code bisects them. The paper uses the geometric mean of the bounds, or a thousandth of the upper bound [@more1978, Algorithm 5.5]. The lower bound is the largest $\lambda$ that gave too long a step, where the paper also raises it with each Newton step. The code stops after 20 values of $\lambda$. | Not recorded in the source code. |
 | If $\rho < 1/4$, the next radius is a fraction of the step length. The paper takes the same range of fractions, 0.1 to 0.5, of the radius [@more1978, Algorithm 7.1]. The code therefore shrinks the region more after an undamped step that is shorter than the radius. | Not recorded in the source code. |
 | If the sum of squares rises, the radius becomes the step length times $\tfrac{1}{2} P / (P - A)$, limited to between 0.1 and 0.5. $P$ is the predicted reduction and $A$ is the actual one. The paper uses a different factor, the minimum of a quadratic [@more1978, equation 4.5]. | Not recorded in the source code. Both factors have the same limits. |
-| If $\rho$ is between 1/4 and 3/4, the radius does not change. The paper doubles the length of an undamped step to get the next radius. | Not recorded in the source code. |
+| If $\rho$ is between 1/4 and 3/4, the radius does not change. The paper doubles the length of an undamped step to get the next radius. The paper also treats a ratio that equals $10^{-4}$, 1/4 or 3/4 exactly in the opposite way. | Not recorded in the source code. |
 | If a trial gives a value that is not finite, the radius becomes a tenth of the step length. | The residuals can then be undefined for some parameters. |
-| If the caller gives no derivatives, the code uses central differences. | The paper takes the Jacobian as given. |
+| If the caller gives no derivatives, the code uses central differences. If the residuals on one side are not finite, it uses the other side and the current point. | The paper takes the Jacobian as given. |
+| The function test needs the predicted and the actual relative reduction to be at most `FunctionTolerance`, and $\rho \le 2$. The paper tests only the predicted one [@more1978, equation 8.4]. The step test uses the step length $\lVert D p \rVert$, where the paper uses the radius $\Delta$ [@more1978, equation 8.3]. The paper has no test of the gradient. | Not recorded in the source code. |
 
 : Differences from Moré {tbl-colwidths="[65,35]"}
 
@@ -83,9 +92,10 @@ $\rho > 3/4$.
   are continuously differentiable. The result covers the algorithm in the paper and not the departures above.
 - **Parameters that the data cannot separate.** If the columns of $J$ are linearly dependent, several parameter vectors
   can fit equally well, and the method returns one of them.
-- **Stopping.** The fit stops when one of three tests passes. `GradientTolerance` limits the cosine of the angle between
-  the residuals and each column of $J$. `FunctionTolerance` limits the relative change in the sum of squares, and
-  `StepTolerance` the relative length of the step.
+- **Stopping.** The fit stops when one of three tests passes, or when every residual is zero. `GradientTolerance` limits
+  the cosine of the angle between the residuals and each column of $J$. `FunctionTolerance` limits both the predicted
+  and the actual relative change in the sum of squares. `StepTolerance` limits $\lVert D p \rVert$ relative to
+  $\lVert D x \rVert$.
 - **Storage.** The method is dense. It needs storage in proportion to $mn + n^2$.
 
 ## Validation

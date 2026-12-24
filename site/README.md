@@ -31,11 +31,15 @@ build fails when:
 - docfx reports a warning or an error, such as an unknown API name in a page
 - docfx leaves out a documented member of an F# library, or its summary
 - a comment in an F# library describes a parameter twice, so that docfx would drop the later text
+- a comment has text of its own after `<inheritdoc>`, so that docfx would drop that text
 - a comment refers to a name in our libraries that does not exist
 - Quarto reports a warning or an error, such as an unknown citation key, equation or section
-- a work in `references.bib` has no DOI and no URL, or two works have the same DOI
+- a page has no title, has an empty list of APIs, or is not a chapter in `_quarto.yml`
+- two pages give the same label to an equation, section, figure or table, or a shortcode such as `{{< include >}}` is
+  not closed
+- a work in `references.bib` has no DOI and no URL, or two works have the same key or DOI
 - a source file, script or page in the repository, outside `eng/`, contains a DOI that is not in `references.bib`
-- a method page lists an API that is not in the API reference
+- a method page lists an API that is not in the API reference, or whose page cannot link back
 - a link or an image in the finished site points to a file in the site that does not exist
 
 The last check does not look at the part of a link after `#`, and nothing here checks links to other sites.
@@ -47,7 +51,7 @@ The script allows three things:
 
 - **Internal types.** Some comments on public types name internal ones, which have no page. `Build.cs` lists them.
 - **Inherited parameters.** docfx reports a duplicate when a method documents a parameter and also inherits its text with
-  `<inheritdoc>`. It keeps the method's own text. The C# compiler rejects a real duplicate.
+  `<inheritdoc>`. It keeps the first text, so `<inheritdoc>` must come last. The C# compiler rejects a real duplicate.
 - **Links to method pages.** docfx does not know the pages that Quarto builds, so it reports each link to one. The check
   of the finished site covers these links.
 
@@ -56,7 +60,8 @@ The script allows three things:
 1. Write `methods/<area>/<method>.qmd` with the sections that the
    [plan](../docs/documentation-site.md#method-pages) lists, and add it to `_quarto.yml`.
 2. List the APIs in the front matter, by the name that docfx gives them. The names are the `uid` values in
-   `artifacts/site/api/xrefmap.yml`. The script links the page to each API and each API to the page.
+   `artifacts/site/api/xrefmap.yml`. The script links the page to each API and each API to the page. An enum member or
+   a group of overloads, whose name ends in `*`, has no place for the link back, so list the type or one overload.
 3. Add each new work to `references.bib`. Copy the details from the publisher or from Crossref, not from memory.
 4. Write a numbered equation on one line, as in `$$ y = x $$ {#eq-name}`. The Markdown lint reads the longer form as an
    equation that never ends and then skips the rest of the page.
@@ -65,4 +70,4 @@ The script allows three things:
 
 1. Add its project to the list in `Build.cs`. If it is an F# library, add its name to the F# list too.
 2. Add its assembly to `api/docfx.json`. If it has no package, or if it is an F# library, add a notice there.
-3. Add it to the table in `api/index.md`.
+3. Add it to the tables in `index.qmd` and `api/index.md`, and correct the number of libraries in `api/index.md`.

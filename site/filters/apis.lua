@@ -1,5 +1,6 @@
--- Adds links to the APIs that a page lists in its front matter. site/Build.cs checks the names and writes the links to
--- obj/apis.json, relative to the root of the site.
+-- Adds links to the APIs that a page lists in its front matter. site/Build.cs checks the names and writes the links of
+-- each page to obj/apis.json. The filter does not read the names itself, because pandoc reads front matter as Markdown
+-- and removes the backticks from the name of a generic method.
 
 local function read_links()
   local path = pandoc.path.join({ quarto.project.directory, "obj", "apis.json" })
@@ -13,18 +14,18 @@ local function read_links()
 end
 
 function Pandoc(document)
-  local apis = document.meta.apis
-  if apis == nil then
+  if document.meta.apis == nil then
     return nil
   end
 
-  local links = read_links()
+  local page = pandoc.path.make_relative(quarto.doc.input_file, quarto.project.directory):gsub("\\", "/")
+  local links = read_links()[page]
+  if links == nil then
+    error("There are no links for the page " .. page .. ".")
+  end
+
   local content = { pandoc.Strong("API:") }
-  for index, api in ipairs(apis) do
-    local link = links[pandoc.utils.stringify(api)]
-    if link == nil then
-      error("There is no link for the API " .. pandoc.utils.stringify(api) .. ".")
-    end
+  for index, link in ipairs(links) do
     content[#content + 1] = index == 1 and pandoc.Space() or pandoc.Str(", ")
     content[#content + 1] = pandoc.Link(pandoc.Code(link.name), quarto.project.offset .. "/" .. link.href)
   end
