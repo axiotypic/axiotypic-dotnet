@@ -9,7 +9,10 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Writes and reads the <c>axiotypic.regression-fit</c> format. See <c>docs/saved-files.md</c> for its fields.</summary>
-/// <remarks>Version 1 holds fixed-effect fits. Mixed-effects fits need more fields, and so a new version.</remarks>
+/// <remarks>
+/// Version 1 holds fixed-effect fits. Version 2 adds mixed-effects fits, which <see cref="MixedFitFormat"/> writes and
+/// reads. The fields of a fixed-effect fit are the same in both.
+/// </remarks>
 internal static class FitFormat
 {
     // The units of the predictors and the response are powers of two within the range of a double. A residual is a
@@ -17,7 +20,7 @@ internal static class FitFormat
     private const int SmallestExponent = -1074;
     private const int LargestExponent = 1023;
 
-    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 1,
+    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 2,
         SavedElementType.Float64, SavedElementType.Int32);
 
     private static readonly (Link Link, string Family, string Name)[] s_links =
@@ -43,37 +46,72 @@ internal static class FitFormat
         ArgumentNullException.ThrowIfNull(destination);
         var schema = new ModelSchema(fit.Schema);
         SchemaFormat.Check(schema, limits);
+        Write(destination, fit.TrainingData, limits, writer =>
+        {
+            var json = writer.Json;
+            WriteSummary(json, fit.Summary);
+            json.WriteNumber("degreesOfFreedom", fit.DegreesOfFreedom);
+            SavedJson.WriteNumber(json, "deviance", fit.Deviance);
+            SavedJson.WriteNumber(json, "logLikelihood", fit.LogLikelihood);
+            WriteEstimates(writer, fit);
+            json.WritePropertyName("schema");
+            SchemaFormat.Write(json, schema);
+        });
+    }
+
+    /// <summary>Writes one file of this format. The callback writes the fields after the version.</summary>
+    internal static void Write(Stream destination, SavedTrainingData trainingData, SavedFileLimits limits, Action<FitWriter> write)
+    {
         var content = new ArrayBufferWriter<byte>();
         var arrays = new List<SavedArray>();
         using (var json = new Utf8JsonWriter(content, SavedJson.Options))
         {
             json.WriteStartObject();
             s_format.Write(json);
-            WriteSummary(json, fit.Summary);
-            json.WriteNumber("degreesOfFreedom", fit.DegreesOfFreedom);
-            SavedJson.WriteNumber(json, "deviance", fit.Deviance);
-            SavedJson.WriteNumber(json, "logLikelihood", fit.LogLikelihood);
-            WriteEstimates(json, arrays, fit);
-            json.WritePropertyName("schema");
-            SchemaFormat.Write(json, schema);
+            write(new FitWriter(json, arrays));
             json.WriteEndObject();
         }
 
-        SavedFile.Write(destination, s_format, fit.TrainingData, writer => writer.WriteRawValue(content.WrittenSpan),
-            arrays, limits);
+        SavedFile.Write(destination, s_format, trainingData, writer => writer.WriteRawValue(content.WrittenSpan), arrays, limits);
+    }
+
+    /// <summary>Reads a file of any version that this library knows, before any check of its own fields.</summary>
+    internal static SavedFile Read(Stream source, SavedFileLimits limits, out int version)
+    {
+        var file = SavedFile.Read(source, s_format, limits);
+        version = s_format.Check(file.Content);
+        return file;
     }
 
     public static TFit Load<TFit>(Stream source, SavedFileLimits limits) where TFit : RegressionFit
     {
-        var file = SavedFile.Read(source, s_format, limits);
+        var file = Read(source, limits, out var version);
+        var content = file.Content;
+        if (version >= 2 && content.Optional("method") is not null)
+        {
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent,
+                "The file holds a mixed-effects fit. Load it with GeneralizedLinearMixedModel.Load.");
+        }
+
         if (file.TrainingData != SavedTrainingData.None)
         {
             throw SavedFileError.Load(SavedFileError.InvalidValue,
                 "A fixed-effect fit holds no training data, but this file says that it does.");
         }
 
-        var content = file.Content;
-        var summary = ReadSummary(content, limits);
+        var (summary, schema) = ReadSummary(content, limits);
+        content.CheckObject(summary.Link == Link.Identity ? s_gaussianFields : s_countFields);
+        if (schema.Groups.Count != 0)
+        {
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent, "A fixed-effect fit has no groups.");
+        }
+
+        // A Gaussian fit has a direct solution. The others take at least one step.
+        if (summary.Link == Link.Identity ? summary.Iterations != 0 : summary.Iterations < 1)
+        {
+            throw content.Required("iterations").Invalid("a number of iterations that the solver can take");
+        }
+
         RegressionFit fit = summary.Link switch
         {
             Link.Identity => new GaussianFit(summary, ReadGaussian(file, content, summary)),
@@ -89,7 +127,7 @@ internal static class FitFormat
             $"The file holds a '{fit.GetType().Name}', not a '{typeof(TFit).Name}'.");
     }
 
-    private static void WriteSummary(Utf8JsonWriter json, FitSummary summary)
+    internal static void WriteSummary(Utf8JsonWriter json, FitSummary summary)
     {
         var (_, family, link) = s_links.Single(item => item.Link == summary.Link);
         json.WriteString("family", family);
@@ -103,7 +141,8 @@ internal static class FitFormat
         json.WriteNumber("iterations", summary.Iterations);
     }
 
-    private static FitSummary ReadSummary(SavedField content, SavedFileLimits limits)
+    /// <summary>Reads the fields that every fit has. The caller checks the names of all fields.</summary>
+    internal static (FitSummary Summary, ModelSchema Schema) ReadSummary(SavedField content, SavedFileLimits limits)
     {
         var familyField = content.Required("family");
         var linkField = content.Required("link");
@@ -124,28 +163,20 @@ internal static class FitFormat
             }
         }
 
-        content.CheckObject(link == Link.Identity ? s_gaussianFields : s_countFields);
         var observations = content.Required("observations").Integer<int>();
         if (observations < 1)
         {
             throw content.Required("observations").Invalid("a positive number");
         }
 
-        // A Gaussian fit has a direct solution. The others take at least one step.
         var iterations = content.Required("iterations").Integer<int>();
-        if (link == Link.Identity ? iterations != 0 : iterations < 1)
-        {
-            throw content.Required("iterations").Invalid("a number of iterations that the solver can take");
-        }
-
         var schema = SchemaFormat.Read(content.Required("schema"), limits);
-        return schema.Population is { } population && schema.Groups.Count == 0
-            ? new FitSummary(population, link, exposure, observations, iterations)
-            : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
-                "A fixed-effect fit has population columns and no groups.");
+        return schema.Population is { } population
+            ? (new FitSummary(population, link, exposure, observations, iterations), schema)
+            : throw SavedFileError.Load(SavedFileError.UnsupportedContent, "A fit has population columns.");
     }
 
-    private static T ReadWord<T>(SavedField field, T[] items, Func<T, string> name) where T : struct
+    internal static T ReadWord<T>(SavedField field, T[] items, Func<T, string> name) where T : struct
     {
         var text = field.Text();
         foreach (var item in items)
@@ -159,14 +190,15 @@ internal static class FitFormat
         throw SavedFileError.Load(SavedFileError.UnknownType, $"The word at {field.Path} is unknown.");
     }
 
-    private static void WriteEstimates(Utf8JsonWriter json, List<SavedArray> arrays, RegressionFit fit)
+    private static void WriteEstimates(FitWriter writer, RegressionFit fit)
     {
+        var json = writer.Json;
         var p = fit.Rank;
         if (fit is CountFit { State: var count })
         {
-            WriteArray<double>("coefficients", count.Coefficients, p);
-            WriteArray<double>("covariance", count.Covariance, p, p);
-            WriteArray<double>("covarianceFactor", count.Factor, p, p);
+            writer.WriteArray<double>("coefficients", "coefficients", count.Coefficients, p);
+            writer.WriteArray<double>("covariance", "covariance", count.Covariance, p, p);
+            writer.WriteArray<double>("covarianceFactor", "covarianceFactor", count.Factor, p, p);
             return;
         }
 
@@ -174,8 +206,8 @@ internal static class FitFormat
         SavedJson.WriteNumber(json, "residualVariance", gaussian.ResidualVariance);
         SavedJson.WriteFiniteNumber(json, "residualNorm", gaussian.ResidualNorm.Value);
         json.WriteNumber("residualExponent", gaussian.ResidualNorm.Exponent);
-        WriteArray<double>("coefficients", gaussian.Coefficients, p);
-        WriteArray<double>("covariance", gaussian.Covariance, p, p);
+        writer.WriteArray<double>("coefficients", "coefficients", gaussian.Coefficients, p);
+        writer.WriteArray<double>("covariance", "covariance", gaussian.Covariance, p, p);
         if (gaussian.Slopes is not { } slopes)
         {
             return;
@@ -185,38 +217,32 @@ internal static class FitFormat
         json.WriteStartObject("solver");
         SavedJson.WriteFiniteNumber(json, "responseOrigin", estimates.ResponseOrigin);
         json.WriteNumber("responseExponent", estimates.ResponseExponent);
-        WriteArray<double>("weights", estimates.Weights, p);
+        writer.WriteArray<double>("weights", "weights", estimates.Weights, p);
         if (estimates.SmallWeights is { } small)
         {
-            WriteArray<double>("smallWeights", small, p);
+            writer.WriteArray<double>("smallWeights", "smallWeights", small, p);
         }
 
-        WriteArray<double>("origins", slopes.Predictor.Origins, p);
-        WriteArray<int>("exponents", slopes.Predictor.Exponents, p);
+        writer.WriteArray<double>("origins", "origins", slopes.Predictor.Origins, p);
+        writer.WriteArray<int>("exponents", "exponents", slopes.Predictor.Exponents, p);
         SavedJson.WriteNumber(json, "rSquared", slopes.RSquared);
         if (gaussian.DegreesOfFreedom > 0)
         {
             SavedJson.WriteNumber(json, "fStatistic", slopes.FStatistic);
-            WriteArray<double>("covarianceFactor", slopes.Factor, p, p);
-            WriteArray<double>("standardErrors", slopes.StandardErrors, p);
-            WriteArray<double>("statistics", slopes.Statistics, p);
+            writer.WriteArray<double>("covarianceFactor", "covarianceFactor", slopes.Factor, p, p);
+            writer.WriteArray<double>("standardErrors", "standardErrors", slopes.StandardErrors, p);
+            writer.WriteArray<double>("statistics", "statistics", slopes.Statistics, p);
         }
 
         json.WriteEndObject();
-
-        void WriteArray<T>(string name, ReadOnlyMemory<T> values, params ReadOnlySpan<int> shape) where T : unmanaged
-        {
-            SavedJson.WriteReference(json, name, name);
-            arrays.Add(SavedArray.Create(name, values, shape));
-        }
     }
 
     private static CountState ReadCount(SavedFile file, SavedField content, FitSummary summary)
     {
         var p = summary.Schema.ColumnCount;
         CheckDegreesOfFreedom(content, summary, p);
-        return new CountState(Finite(file, content.Required("coefficients"), p),
-            Finite(file, content.Required("covarianceFactor"), p, p), ReadCovariance(file, content, p),
+        return new CountState(FiniteArray(file, content.Required("coefficients"), p),
+            FiniteArray(file, content.Required("covarianceFactor"), p, p), ReadCovariance(file, content, p),
             content.Required("deviance").FiniteNumber() is >= 0 and var deviance ? deviance
                 : throw content.Required("deviance").Invalid("a number that is not negative"),
             content.Required("logLikelihood").FiniteNumber());
@@ -280,10 +306,10 @@ internal static class FitFormat
         string[] fields = ["responseOrigin", "responseExponent", "weights", "smallWeights", "origins", "exponents", "rSquared"];
         solver.CheckObject(freedom == 0 ? fields : [.. fields, "fStatistic", "covarianceFactor", "standardErrors", "statistics"]);
         var small = solver.Optional("smallWeights");
-        var estimates = new LeastSquares.Estimates(Finite(file, content.Required("coefficients"), p),
-            Finite(file, solver.Required("weights"), p), small is { } field ? Finite(file, field, p) : null,
+        var estimates = new LeastSquares.Estimates(FiniteArray(file, content.Required("coefficients"), p),
+            FiniteArray(file, solver.Required("weights"), p), small is { } field ? FiniteArray(file, field, p) : null,
             solver.Required("responseOrigin").FiniteNumber(), ReadExponent(solver.Required("responseExponent"), terms: 1));
-        var origins = Finite(file, solver.Required("origins"), p);
+        var origins = FiniteArray(file, solver.Required("origins"), p);
         var exponentsField = solver.Required("exponents");
         var exponents = file.Values<int>(exponentsField, p).ToArray();
         if (exponents.AsSpan().ContainsAnyExceptInRange(SmallestExponent, LargestExponent))
@@ -351,17 +377,19 @@ internal static class FitFormat
             : throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The exponent at {field.Path} is out of range.");
     }
 
-    private static double[] Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
+    private static double[] FiniteArray(SavedFile file, SavedField field, params ReadOnlySpan<int> shape) =>
+        Finite(file, field, shape).ToArray();
+
+    /// <summary>Gets the values of an array without a copy, and checks their type, shape and range.</summary>
+    internal static ReadOnlyMemory<double> Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
     {
-        var values = file.Values<double>(field, shape).ToArray();
-        return Array.TrueForAll(values, double.IsFinite) ? values : throw field.Invalid("finite numbers");
+        var values = file.Values<double>(field, shape);
+        return VectorKernels.AllFinite(values.Span) ? values : throw field.Invalid("finite numbers");
     }
 
-    /// <summary>Reads a symmetric matrix. <see cref="RegressionFit.CovarianceMatchesFactor"/> checks its values.</summary>
-    private static double[] ReadCovariance(SavedFile file, SavedField content, int p)
+    /// <summary>Checks that a matrix is symmetric in every bit but the sign of zero.</summary>
+    internal static void CheckSymmetric(SavedField field, ReadOnlySpan<double> values, int p)
     {
-        var field = content.Required("covariance");
-        var values = file.Values<double>(field, p, p).ToArray();
         for (var i = 0; i < p; i++)
         {
             for (var j = 0; j < i; j++)
@@ -372,7 +400,28 @@ internal static class FitFormat
                 }
             }
         }
+    }
 
+    /// <summary>Reads a symmetric matrix. <see cref="RegressionFit.CovarianceMatchesFactor"/> checks its values.</summary>
+    private static double[] ReadCovariance(SavedFile file, SavedField content, int p)
+    {
+        var field = content.Required("covariance");
+        var values = file.Values<double>(field, p, p).ToArray();
+        CheckSymmetric(field, values, p);
         return values;
+    }
+}
+
+/// <summary>Writes the fields of a fit and collects its arrays.</summary>
+internal readonly struct FitWriter(Utf8JsonWriter json, List<SavedArray> arrays)
+{
+    public Utf8JsonWriter Json { get; } = json;
+
+    /// <summary>Writes a reference to an array, which is written after the text.</summary>
+    public void WriteArray<T>(string field, string name, ReadOnlyMemory<T> values, params ReadOnlySpan<int> shape)
+        where T : unmanaged
+    {
+        SavedJson.WriteReference(Json, field, name);
+        arrays.Add(SavedArray.Create(name, values, shape));
     }
 }

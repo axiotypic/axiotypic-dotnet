@@ -18,8 +18,7 @@ public abstract class RegressionFit
 
     private protected RegressionFit(FitSummary summary) => Summary = summary;
 
-    private protected static InvalidOperationException TrainingDataRequired => new(
-        "TrainingDataRequired. This fit was loaded from a file, which holds no training rows. Fit the model again for this member or test.");
+    private protected static InvalidOperationException TrainingDataRequired => FitSummary.TrainingDataRequired();
 
     /// <summary>Throws the named error for a fit without its rows. Call it before any check of the estimates.</summary>
     internal void RequireTrainingData() => _ = Specification;

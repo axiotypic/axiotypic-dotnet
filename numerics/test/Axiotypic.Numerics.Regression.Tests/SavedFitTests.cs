@@ -2,13 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Testing;
+using static Axiotypic.Numerics.Regression.SavedFitFile;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -58,9 +57,11 @@ public sealed class SavedFitTests
     [Fact]
     public void ACountFileHasTheDocumentedText()
     {
-        var bytes = Wrap(VersionOneCount, CountArrays());
-        var fit = Load<PoissonFit>(bytes);
-        Assert.Equal(bytes, Save(fit));
+        // Version 2 has the same fields for a fit like this one, and a loaded fit saves as the newest version.
+        var fit = Load<PoissonFit>(Wrap(VersionOneCount, CountArrays()));
+        var newest = Wrap(Newest(VersionOneCount), CountArrays());
+        Assert.Equal(newest, Save(fit));
+        Assert.Equal(newest, Save(Load<PoissonFit>(newest)));
         Assert.Equal((8, 5, 2, 6), (fit.ObservationCount, fit.Iterations, fit.Rank, fit.DegreesOfFreedom));
         Assert.Equal((3.5, -12.25), (fit.Deviance, fit.LogLikelihood));
         Assert.Equal(SavedTrainingData.None, fit.TrainingData);
@@ -73,9 +74,10 @@ public sealed class SavedFitTests
     [Fact]
     public void AGaussianFileHasTheDocumentedText()
     {
-        var bytes = Wrap(VersionOneGaussian, GaussianArrays());
-        var fit = Load<GaussianFit>(bytes);
-        Assert.Equal(bytes, Save(fit));
+        var fit = Load<GaussianFit>(Wrap(VersionOneGaussian, GaussianArrays()));
+        var newest = Wrap(Newest(VersionOneGaussian), GaussianArrays());
+        Assert.Equal(newest, Save(fit));
+        Assert.Equal(newest, Save(Load<GaussianFit>(newest)));
         Assert.Equal((4, 2, 16, -11.5), (fit.ResidualVariance, fit.ResidualStandardDeviation, fit.ResidualSumOfSquares, fit.LogLikelihood));
         Assert.Equal([12d], fit.PredictMean(Rows(fit, 10)));
         var estimate = fit.Estimate(Contrast.Stack([.. fit.Schema.Columns.Select(Contrast.ForColumn)]));
@@ -84,6 +86,31 @@ public sealed class SavedFitTests
         Assert.Equal(1.25, estimate.Covariance[1, 1], 1e-14);
         Assert.Equal(0.4472135954999579, fit.GetCoefficientTest(1).Statistic);
         Assert.Equal((12, 1, 4), (fit.OverallTest!.Value.Statistic, fit.OverallTest.Value.NumeratorDegreesOfFreedom, fit.OverallTest.Value.DenominatorDegreesOfFreedom));
+    }
+
+    // The library wrote these files while version 1 was the newest. Every later version of the library must read them.
+    [Fact]
+    public void FilesOfVersionOneStillLoad()
+    {
+        // Three observations of 1, 4 and 4 after the offsets, at x = -1, 0 and 1. The line is 3 + 1.5 x with a residual
+        // sum of squares of 1.5 and one degree of freedom.
+        var gaussian = Load<GaussianFit>(File.ReadAllBytes(Path.Combine("SavedFits", "gaussian.v1.fit")));
+        Assert.Equal(6, gaussian.PredictMean(Rows(gaussian, 2), Offset.Fixed([0d]))[0], 1e-12);
+        Assert.Equal(1.5, gaussian.ResidualVariance, 1e-12);
+        Assert.Equal(3.5, Math.Pow(gaussian.Estimate(Contrast.Linear(gaussian.Schema, [1, 2]))[0].StandardError, 2), 1e-12);
+        var slope = gaussian.GetCoefficientTest(1);
+        Assert.Equal((1.5, Math.Sqrt(3)), (slope.Estimate, slope.Statistic), Within(1e-12));
+
+        // ReferenceValues/linear_models.R fits the same counts.
+        var poisson = Load<PoissonFit>(File.ReadAllBytes(Path.Combine("SavedFits", "poisson.v1.fit")));
+        var reference = ModelReference.Linear("poisson");
+        reference.CheckVector("coefficients", poisson.Coefficients.AsReadOnlySpan(), 1e-9);
+        reference.CheckMatrix("covariance", poisson.Covariance, 1e-8);
+        reference.Check("deviance", poisson.Deviance, 1e-9);
+        reference.Check("wald.pValue", poisson.WaldTest(Contrast.ForTerm(poisson.Schema.Term("g")).EqualTo()).PValue, 1e-7);
+
+        static IEqualityComparer<(double, double)> Within(double tolerance) =>
+            EqualityComparer<(double, double)>.Create((a, b) => Math.Abs(a.Item1 - b.Item1) <= tolerance && Math.Abs(a.Item2 - b.Item2) <= tolerance);
     }
 
     public static TheoryData<string> Examples => [.. FitExamples.All.Keys];
@@ -238,12 +265,14 @@ public sealed class SavedFitTests
     [Theory]
     [InlineData("UnknownFormat", "axiotypic.regression-fit", "axiotypic.pipeline")]
     [InlineData("UnknownFormat", "axiotypic.design-schema", "axiotypic.regression-fit")]
-    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":2,\"family\"")]
-    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":2,\"later\":0,\"family\"")]
+    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":3,\"family\"")]
+    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":3,\"later\":0,\"family\"")]
     [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":0,\"family\"")]
     [InlineData("UnknownVersion", "\"version\":1,\"intercept\"", "\"version\":2,\"intercept\"")]
     [InlineData("InvalidValue", "\"version\":1,\"family\"", "\"version\":\"1\",\"family\"")]
     [InlineData("UnknownField", "\"iterations\"", "\"later\":0,\"iterations\"")]
+    [InlineData("UnknownField", "\"iterations\"", "\"method\":\"laplace\",\"iterations\"")] // Version 1 has no mixed fits.
+    [InlineData("UnsupportedContent", "\"version\":1,\"family\"", "\"version\":2,\"method\":\"laplace\",\"family\"")]
     [InlineData("UnknownField", "\"iterations\"", "\"residualVariance\":1,\"iterations\"")]
     [InlineData("MissingField", "\"deviance\":3.5,", "")]
     [InlineData("MissingField", "\"degreesOfFreedom\":6,", "")]
@@ -543,15 +572,10 @@ public sealed class SavedFitTests
         Assert.Throws<ArgumentNullException>(() => GeneralizedLinearModel.Load<RegressionFit>(null!));
     }
 
+    private static string Newest(string content) => Replace(content, "\"version\":1,\"family\"", "\"version\":2,\"family\"");
+
     private static DesignMatrix Rows(RegressionFit fit, double x) =>
         fit.Schema.Transform(new ReadOnlyDataFrame([ReadOnlySeries.Create([x], name: "x")]));
-
-    private static string Replace(string content, string old, string replacement)
-    {
-        var changed = content.Replace(old, replacement, StringComparison.Ordinal);
-        Assert.NotEqual(content, changed);
-        return changed;
-    }
 
     private static void AssertWord(string word, byte[] bytes, SavedFileLimits? limits = null, string text = "")
     {
@@ -572,61 +596,5 @@ public sealed class SavedFitTests
         using var stream = new MemoryStream();
         fit.Save(stream);
         return stream.ToArray();
-    }
-
-    // Builds a file by hand, so that the tests do not depend on the writer. Larger values go first.
-    private static byte[] Wrap(string content, Dictionary<string, (Array Values, int[] Shape)> arrays, string trainingData = "none")
-    {
-        var manifest = Pad($$"""{"trainingData":"{{trainingData}}","content":{{content}}}""");
-        var end = manifest.Length;
-        var entries = new StringBuilder();
-        var data = new List<byte>(manifest);
-        foreach (var (name, (values, shape)) in arrays.OrderByDescending(item => SizeOf(item.Value.Values)))
-        {
-            var bytes = Bytes(values);
-            var type = (values is double[]) ? "F64" : (values is float[]) ? "F32" : "I32";
-            entries.Append(CultureInfo.InvariantCulture, $$""","{{name}}":{"dtype":"{{type}}","shape":[{{string.Join(',', shape)}}],"data_offsets":[{{end}},{{end + bytes.Length}}]}""");
-            end += bytes.Length;
-            data.AddRange(bytes);
-        }
-
-        var header = Pad($$$"""{"__metadata__":{"axiotypic":"1"},"manifest":{"dtype":"U8","shape":[{{{manifest.Length}}}],"data_offsets":[0,{{{manifest.Length}}}]}{{{entries}}},"sha256":{"dtype":"U8","shape":[32],"data_offsets":[{{{end}}},{{{end + 32}}}]}}""");
-        byte[] body = [.. BitConverter.GetBytes((long)header.Length), .. header, .. data];
-        return [.. body, .. SHA256.HashData(body)];
-
-        static int SizeOf(Array values) => (values is double[]) ? 8 : 4;
-
-        static byte[] Bytes(Array values) => values switch
-        {
-            double[] items => [.. items.SelectMany(BitConverter.GetBytes)],
-            float[] items => [.. items.SelectMany(BitConverter.GetBytes)],
-            _ => [.. ((int[])values).SelectMany(BitConverter.GetBytes)],
-        };
-    }
-
-    private static byte[] Pad(string text)
-    {
-        var bytes = Encoding.UTF8.GetBytes(text);
-        return [.. bytes, .. Enumerable.Repeat((byte)' ', (8 - (bytes.Length % 8)) % 8)];
-    }
-
-    // Reads the content back with a plain JSON parser.
-    private static string Content(byte[] bytes)
-    {
-        var header = (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
-        using var layout = JsonDocument.Parse(bytes.AsMemory(8, header));
-        var length = layout.RootElement.GetProperty("manifest").GetProperty("shape")[0].GetInt32();
-        using var manifest = JsonDocument.Parse(bytes.AsMemory(8 + header, length));
-        return manifest.RootElement.GetProperty("content").GetRawText();
-    }
-
-    /// <summary>A stream that cannot seek and returns only a few bytes at a time, like a network connection.</summary>
-    private sealed class ForwardOnlyStream(byte[] bytes) : MemoryStream(bytes)
-    {
-        public override bool CanSeek => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 7)]);
     }
 }

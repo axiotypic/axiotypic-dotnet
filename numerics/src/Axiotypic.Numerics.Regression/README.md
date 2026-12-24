@@ -5,10 +5,10 @@ Fit Gaussian identity-link, binomial logit-link and Poisson log-link models usin
 [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
 and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-You can [save a Gaussian, logistic or Poisson fit](#save-and-load-a-fit) and load it in a later run. A mixed-effects
-fit cannot be saved yet, so keep the training data and fit the model again. In both cases, encode new rows with
-`fit.Schema.Transform(frame)`. You can also
-[save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
+You can [save a fit](#save-and-load-a-fit) and load it in a later run, and so can you with a [mixed-effects
+fit](#save-and-load-a-mixed-effects-fit). Encode new rows with `fit.Schema.Transform(frame)`. You can also [save a
+design
+schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
 on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
 schema.
 
@@ -459,7 +459,7 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
-- **Mixed-effects fits** cannot be saved yet.
+- **Mixed-effects fits** have [methods of their own](#save-and-load-a-mixed-effects-fit).
 - **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
   file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
@@ -643,6 +643,69 @@ For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. D
 absent from training have zero conditional mode. Supply fresh offsets when the specification
 has an offset. Binomial means and residuals use proportions. `FittedValues` and `Residuals`
 condition on the group modes.
+
+### Save and load a mixed-effects fit
+
+This uses the `fit` from [Fit a mixed-effects model](#fit-a-mixed-effects-model). The file holds the estimates, the group
+covariances and modes, the schemas and the group keys.
+
+```csharp
+using (var file = File.Create("mixed.fit"))
+{
+    fit.Save(file, includeKenwardRoger: true);
+}
+
+using var saved = File.OpenRead("mixed.fit");
+var loaded = GeneralizedLinearMixedModel.Load(saved);
+var effects = loaded.Varying[0];
+var keys = ((GroupIndex<int>)effects.Groups).Map([4, 1]);
+var known = effects.ForRows(effects.Schema.Transform(2), keys);
+var forSchools = loaded.PredictMean(loaded.Schema.Transform(2), [known]);
+var forNewSchool = loaded.PredictPopulationMean(loaded.Schema.Transform(1));
+var interceptTest = loaded.GetCoefficientTest(0);
+```
+
+```fsharp
+let save (fit: MixedModelFit) path =
+    use file = File.Create path
+    fit.Save file
+
+let predict path (frame: IReadOnlyDataFrame) (schools: int array) =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearMixedModel.Load file
+    let effects = fit.Varying[0]
+    let keys = (effects.Groups :?> GroupIndex<int>).Map(ReadOnlySpan schools)
+    let known = effects.ForRows(effects.Schema.Transform frame, keys)
+    fit.PredictMean(fit.Schema.Transform frame, ReadOnlySpan [| known |])
+```
+
+The F# function suits a model with predictors in both designs. A design with an intercept alone takes a row count and
+not a frame, as in the C# example.
+
+Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
+did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
+results have the same bits as those of the original.
+
+| After a reload | Members |
+| --- | --- |
+| Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
+| Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
+| Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
+
+A member that needs the rows throws `InvalidOperationException` with a message that starts with
+`TrainingDataRequired`. If a fit has no small-sample tests, for example because it is singular, a loaded copy gives
+the same error.
+
+- **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
+  Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
+  In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
+  file had 8.8 KB with the adjustment and 8.1 KB without it.
+- **Privacy.** The file has no training rows and no value for each row. Each mode describes one group, and a group key
+  can name a person. For a Gaussian fit, `fit.TrainingData` is `Derived`, because the matrices for the tests are sums
+  over the rows. See [the fields of a mixed
+  fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
+- **Errors and limits** are those of [other fits](#save-and-load-a-fit).
 
 ### Estimation and limits
 

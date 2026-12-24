@@ -1,4 +1,10 @@
 #nullable enable
+Axiotypic.Numerics.Regression.FittedGroupEffects.Groups.get -> Axiotypic.Modeling.GroupIndex!
+Axiotypic.Numerics.Regression.FittedGroupEffects.Schema.get -> Axiotypic.Modeling.DesignSchema!
+Axiotypic.Numerics.Regression.FittedGroupEffects.Structure.get -> Axiotypic.Modeling.Covariance
+Axiotypic.Numerics.Regression.MixedModelFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null, bool includeKenwardRoger = false) -> void
+Axiotypic.Numerics.Regression.MixedModelFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Numerics.Regression.MixedModelFit!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!

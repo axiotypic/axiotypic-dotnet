@@ -21,18 +21,24 @@ public readonly record struct KenwardRogerFTest(double Statistic, int NumeratorD
 
 public sealed partial class MixedModelFit
 {
-    private readonly Lazy<KenwardRogerInference>? _kenwardRoger;
+    private readonly Lazy<SmallSampleOutcome<KenwardRogerSummary>>? _kenwardRoger;
+    private KenwardRogerInference? _kenwardRogerInference;
+
+    internal SmallSampleOutcome<KenwardRogerSummary> KenwardRogerOutcome => _kenwardRoger?.Value
+        ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
 
     /// <summary>Gets the cached Kenward-Roger adjustment for a nonsingular Gaussian REML fit.</summary>
-    public KenwardRogerInference KenwardRoger => _kenwardRoger?.Value
-        ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
+    /// <remarks>After a reload this needs a file that was saved with <c>includeKenwardRoger</c>.</remarks>
+    /// <exception cref="InvalidOperationException">The fit has no adjustment, or its file was saved without one.</exception>
+    public KenwardRogerInference KenwardRoger => LazyInitializer.EnsureInitialized(ref _kenwardRogerInference,
+        () => new(this, KenwardRogerOutcome.GetOrThrow(KenwardRogerInference.Describe)));
 }
 
 /// <summary>Small-sample inference for population coefficients in a Gaussian REML fit.</summary>
 public sealed partial class KenwardRogerInference
 {
     /// <summary>Gets the adjusted covariance in population schema order, leaving the original fit unchanged.</summary>
-    public ReadOnlyTensorSpan<double> Covariance => new(_adjusted, [_fit.Rank, _fit.Rank]);
+    public ReadOnlyTensorSpan<double> Covariance => new(_summary.Adjusted.Span, [_fit.Rank, _fit.Rank]);
 
     /// <summary>Tests one population coefficient against zero.</summary>
     public KenwardRogerTTest GetCoefficientTest(int index) =>
@@ -137,12 +143,13 @@ public sealed partial class KenwardRogerInference
 
         // U_i = (L Phi L')^-1 L (d Phi / d theta_i) L'.
         var factor = CholeskyFactorization.Create(matrix);
-        var s = _derivatives.Length;
+        var s = _summary.Components + 1;
+        var weights = _summary.Weights.Span;
         var products = new double[s][];
         var traces = new double[s];
         for (var i = 0; i < s; i++)
         {
-            var derivative = new ReadOnlyTensorSpan<double>(_derivatives[i], [_fit.Rank, _fit.Rank]);
+            var derivative = new ReadOnlyTensorSpan<double>(_summary.Derivative(i), [_fit.Rank, _fit.Rank]);
             products[i] = Transform(contrast, derivative);
             Standardize(products[i], errors);
             var product = new TensorSpan<double>(products[i], [q, q]);
@@ -159,7 +166,7 @@ public sealed partial class KenwardRogerInference
         {
             for (var j = 0; j < s; j++)
             {
-                var weight = _weights[i * s + j];
+                var weight = weights[i * s + j];
                 a1 += weight * traces[i] * traces[j];
                 var trace = 0.0;
                 for (var r = 0; r < q; r++)

@@ -164,8 +164,8 @@ internal sealed class MixedModelSolver
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance,
-                    _dispersion, -value, effects, parameters[.._design.ParameterCount], _design.Factorization);
-                return new MixedModelFit(_spec, _method, iterations, norm, estimates);
+                    _dispersion, -value, effects, _design.Factorization);
+                return new MixedModelFit(_spec, _method, iterations, norm, estimates, parameters[.._design.ParameterCount]);
             }
             catch (NumericsArgumentException)
             {

@@ -29,13 +29,14 @@ public sealed partial class ParametricBootstrapTest
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
         };
         cancellationToken.ThrowIfCancellationRequested();
+        // Without the rows no comparison is possible, whatever the methods are.
+        var small = reduced.Specification;
+        var large = full.Specification;
         if (reduced.Method != full.Method || reduced.Method == MixedModelMethod.RestrictedMaximumLikelihood)
         {
             throw new ArgumentException("Supply Gaussian ML fits or Laplace fits for both models.");
         }
 
-        var small = reduced.Specification;
-        var large = full.Specification;
         RegressionFit.CheckPopulationColumns(small, large, full.Rank);
         if (small.Varying.Count != large.Varying.Count)
         {
