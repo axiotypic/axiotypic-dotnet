@@ -5,17 +5,18 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, Expr? StandardDeviation, int[]? Trials,
-    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null)
+/// <summary>How to draw the rows of a response. The distribution is set only for a continuous one.</summary>
+internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Trials,
+    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null)
 {
     internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
     {
         var (alpha, beta) = distribution.Shapes;
-        return new(name, trials.Length, alpha / (alpha + beta), null, trials, Shapes: distribution.Shapes);
+        return new(name, trials.Length, alpha / (alpha + beta), trials, Shapes: distribution.Shapes);
     }
 
     internal static OutcomeSpec Counts(string name, BinomialLikelihood distribution, int[] trials) =>
-        new(name, trials.Length, distribution.Probability, null, trials);
+        new(name, trials.Length, distribution.Probability, trials);
 }
 
 public sealed partial class Model
@@ -76,7 +77,7 @@ public sealed partial class Model
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         distribution.Validate(_owner, count);
         Reserve(name);
-        _outcomes.Add(new(name, count, distribution.Mean, distribution.StandardDeviation, null, useDrawStream));
+        _outcomes.Add(new(name, count, distribution.Mean, null, useDrawStream, Distribution: distribution));
     }
 
     /// <summary>Declares prediction rows using a training specification and new inputs, without adding evidence.</summary>
@@ -132,6 +133,6 @@ public sealed partial class Model
         }
 
         Reserve(name);
-        _outcomes.Add(new(name, rows.RowCount, mean, null, trials.IsEmpty ? null : trials.ToArray(), useDrawStream));
+        _outcomes.Add(new(name, rows.RowCount, mean, trials.IsEmpty ? null : trials.ToArray(), useDrawStream));
     }
 }

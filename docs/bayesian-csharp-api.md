@@ -78,7 +78,7 @@ public static class Effects
     public static VaryingEffect Varying<T>(ModelScope scope, GroupIndex<T> groups, double priorScale)
         where T : notnull, IEquatable<T>
     {
-        var scale = scope.HalfNormal("scale", priorScale);
+        var scale = scope.Parameter("scale", new HalfNormal(priorScale));
         return AtScale(scope, groups, scale);
     }
 
@@ -155,7 +155,7 @@ coordinates.
 ```csharp
 static VaryingEffect Centered(ModelScope scope, GroupIndex<string> groups, double priorScale)
 {
-    var scale = scope.HalfNormal("scale", priorScale);
+    var scale = scope.Parameter("scale", new HalfNormal(priorScale));
     var effect = scope.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
     return new(scale, effect, Functions.ByRow(groups, effect));
 }
@@ -174,7 +174,7 @@ two parameterizations on the scale of the school effects and predictions.
 static (VaryingEffect First, VaryingEffect Second) Paired(
     ModelScope scope, GroupIndex<string> groups)
 {
-    var scale = scope.HalfNormal("scale", 1);
+    var scale = scope.Parameter("scale", new HalfNormal(1));
     VaryingEffect Part(ModelScope child) => Effects.AtScale(child, groups, scale);
     return (Part(scope.Scope("first")), Part(scope.Scope("second")));
 }
@@ -218,7 +218,7 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Root` | Obtain a `ModelScope` over this model with an empty prefix. |
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
-| `scope.Parameter`, `HalfNormal`, `LogNormal`, `Beta`, `Coefficients` | Qualify the name and delegate to the core declaration. |
+| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`. |
 | `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. |
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
 

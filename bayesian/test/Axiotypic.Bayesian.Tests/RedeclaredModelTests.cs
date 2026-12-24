@@ -133,14 +133,16 @@ public class RedeclaredModelTests
         static Model Marginal(double[] points)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", points, [0.2, -0.3, 0.1], model.LogNormal("length", -1.5, 2), 1, 0.5);
+            model.ObserveGaussianProcess("y", points, [0.2, -0.3, 0.1],
+                model.Parameter("length", new LogNormal(-1.5, 2)), 1, 0.5);
             return model;
         }
 
         static Model Latent(double[] points)
         {
             var model = new Model();
-            var curve = model.GaussianProcess("curve", points, model.LogNormal("length", -1.5, 2), 1, jitter: 1e-6);
+            var curve = model.GaussianProcess("curve", points, model.Parameter("length", new LogNormal(-1.5, 2)), 1,
+                jitter: 1e-6);
             model.Observe("y", new Normal(curve.Values, 1), [0.2, -0.3, 0.1]);
             return model;
         }
@@ -190,8 +192,8 @@ public class RedeclaredModelTests
         Model Smooth(double[] points, double[] observed)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", points, observed, model.HalfNormal("length", 1), size * size,
-                noise * size * size * (1 + model.HalfNormal("extra", 1)));
+            model.ObserveGaussianProcess("y", points, observed, model.Parameter("length", new HalfNormal(1)), size * size,
+                noise * size * size * (1 + model.Parameter("extra", new HalfNormal(1))));
             return model;
         }
     }
@@ -213,8 +215,8 @@ public class RedeclaredModelTests
             var model = new Model();
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", rows, Center.Mean).Build();
             var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-            model.Observe("rows", design, beta, rows, model.HalfNormal("sigma", 1));
-            model.ObserveGaussianProcess("y", s_inputs, s_values, model.HalfNormal("length", 1), 1, noise);
+            model.Observe("rows", design, beta, rows, model.Parameter("sigma", new HalfNormal(1)));
+            model.ObserveGaussianProcess("y", s_inputs, s_values, model.Parameter("length", new HalfNormal(1)), 1, noise);
             return model;
         }
     }
@@ -240,7 +242,8 @@ public class RedeclaredModelTests
         static Model Close(double[] inputs)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", inputs, [0.2, -0.3, 0.1], 1 + model.HalfNormal("length", 1), 1, 0, jitter: 1e-15);
+            model.ObserveGaussianProcess("y", inputs, [0.2, -0.3, 0.1],
+                1 + model.Parameter("length", new HalfNormal(1)), 1, 0, jitter: 1e-15);
             return model;
         }
     }
@@ -257,7 +260,8 @@ public class RedeclaredModelTests
         static Model Close(double[] inputs)
         {
             var model = new Model();
-            var curve = model.GaussianProcess("curve", inputs, 1 + model.HalfNormal("length", 1), 1, jitter: 1e-15);
+            var curve = model.GaussianProcess("curve", inputs, 1 + model.Parameter("length", new HalfNormal(1)), 1,
+                jitter: 1e-15);
             model.Observe("y", new Normal(curve.Values, 0.5), [0.2, -0.3, 0.1]);
             return model;
         }
@@ -268,7 +272,8 @@ public class RedeclaredModelTests
     {
         var loaded = Reload(Fit(Curve()));
         var model = new Model();
-        var curve = model.GaussianProcess("curve", [-1, 0, 0.5, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+        var curve = model.GaussianProcess("curve", [-1, 0, 0.5, 2], model.Parameter("length", new HalfNormal(1)), 1,
+            jitter: 1e-6);
         model.Deterministic("doubled", 2 * curve.Values, loaded["curve"].Dimension);
         var predictions = model.Predict(loaded, Token);
         Assert.Equal(2 * loaded["curve"].ChainValues(0)[3, 1], predictions["doubled"].ChainValues(0)[3, 1]);
@@ -293,14 +298,15 @@ public class RedeclaredModelTests
         Model Marginal(double jitter)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", inputs, values, 2 + model.HalfNormal("length", 1), 1, 0, jitter: jitter);
+            model.ObserveGaussianProcess("y", inputs, values, 2 + model.Parameter("length", new HalfNormal(1)), 1, 0,
+                jitter: jitter);
             return model;
         }
 
         Model Latent(double jitter)
         {
             var model = new Model();
-            _ = model.GaussianProcess("y", inputs, 2 + model.HalfNormal("length", 1), 1, jitter: jitter);
+            _ = model.GaussianProcess("y", inputs, 2 + model.Parameter("length", new HalfNormal(1)), 1, jitter: jitter);
             return model;
         }
     }
@@ -384,7 +390,7 @@ public class RedeclaredModelTests
         // The schema in the file needs no training rows.
         var model = new Model();
         _ = model.Coefficients("beta", loaded["beta"].Schema!, new Normal(0, 2));
-        model.Deterministic("scale", model.HalfNormal("sigma", 1));
+        model.Deterministic("scale", model.Parameter("sigma", new HalfNormal(1)));
         Assert.Equal(loaded["sigma"].Draws(), model.Predict(loaded, Token)["scale"].Draws());
         AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "other").Predict(loaded, Token));
         AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 5], "x").Predict(loaded, Token));
@@ -405,7 +411,7 @@ public class RedeclaredModelTests
         AssertMismatch("no parameter in that position", () =>
         {
             var model = Items();
-            model.Deterministic("extra.copy", model.HalfNormal("extra", 1));
+            model.Deterministic("extra.copy", model.Parameter("extra", new HalfNormal(1)));
             model.Predict(loaded, Token);
         });
 
@@ -444,8 +450,8 @@ public class RedeclaredModelTests
     {
         var model = new Model();
         var row = new Dimension(dimension, count);
-        var item = positive ? model.HalfNormal(name, 1, row) : model.Parameter(name, new Normal(0, 1), row);
-        var scale = model.HalfNormal("scale", 1);
+        var item = positive ? model.Parameter(name, new HalfNormal(1), row) : model.Parameter(name, new Normal(0, 1), row);
+        var scale = model.Parameter("scale", new HalfNormal(1));
         model.Deterministic("double", 2 * item);
         model.Observe("y", new Normal(item, scale), new double[count]);
         return model;
@@ -456,7 +462,7 @@ public class RedeclaredModelTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>(name, x, Center.Mean).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.HalfNormal("sigma", 1));
+        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 
@@ -483,15 +489,17 @@ public class RedeclaredModelTests
         GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
         var model = new Model();
-        model.ObserveGaussianProcess("y", inputs ?? s_inputs, values ?? s_values, model.HalfNormal("length", 1),
-            model.HalfNormal("variance", 1), model.HalfNormal("noise", noise), kernel: kernel);
+        model.ObserveGaussianProcess("y", inputs ?? s_inputs, values ?? s_values,
+            model.Parameter("length", new HalfNormal(1)),
+            model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(noise)), kernel: kernel);
         return model;
     }
 
     private static Model Curve(double[]? inputs = null, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
         var model = new Model();
-        var curve = model.GaussianProcess("curve", inputs ?? s_inputs, model.HalfNormal("length", 1), 1, kernel, jitter: 1e-6);
+        var curve = model.GaussianProcess("curve", inputs ?? s_inputs, model.Parameter("length", new HalfNormal(1)),
+            1, kernel, jitter: 1e-6);
         model.Observe("y", new Normal(curve.Values, 0.5), s_values);
         return model;
     }

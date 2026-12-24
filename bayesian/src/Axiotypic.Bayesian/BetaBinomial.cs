@@ -11,7 +11,7 @@ namespace Axiotypic.Bayesian;
 /// mean times (α + β + n) / (α + β + 1). To set the mean probability m and the concentration k = α + β, pass m k and
 /// (1 − m) k.
 /// </remarks>
-public sealed class BetaBinomial
+public sealed class BetaBinomial : CountDistribution
 {
     /// <summary>Specifies the two positive shapes, each common to all rows or with one value per row.</summary>
     /// <param name="alpha">The first shape α. Raising it raises the probability of success.</param>
@@ -23,6 +23,7 @@ public sealed class BetaBinomial
         Shapes = new BetaShapes(alpha, beta);
     }
 
+    internal override string Name => "BetaBinomial";
     internal BetaShapes Shapes { get; }
 
     internal void Validate(object owner, int count) =>
@@ -50,6 +51,10 @@ internal sealed record BetaShapes(Expr Alpha, Expr Beta);
 /// <summary>Checks shared by every distribution. They run before a name is reserved.</summary>
 internal static class DistributionInputs
 {
+    internal static Expr Constant(double value, string parameter) => double.IsFinite(value)
+        ? Expr.Constant(value)
+        : throw new ArgumentOutOfRangeException(parameter);
+
     internal static void CheckPositive(Expr value, string parameter)
     {
         ArgumentNullException.ThrowIfNull(value, parameter);
