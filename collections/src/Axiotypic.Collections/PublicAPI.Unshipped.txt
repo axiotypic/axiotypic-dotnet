@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*Axiotypic.Collections.Generic.IReadOnlyKeyedCollection<TKey, TItem>
+*REMOVED*Axiotypic.Collections.Generic.IReadOnlyKeyedCollection<TKey, TItem>.this[TKey key].get -> TItem
