@@ -1093,8 +1093,11 @@ check that it matches the file.
 - the order, names, lengths, transforms or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
-- the element names of a dimension, or their order, if both the model and the file have names
+- the element names of a parameter, or their order, if both the model and the file have names
 - the values of a latent curve, which the model calculates again for every draw
+
+These methods do not compare the element names of a calculation, because the model calculates its values again. If a
+calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
 
 If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
 parameters the update added.
@@ -1130,6 +1133,9 @@ Keep the code that declares the model with the file.
 anonymous, because group keys and element names can be names of people. The library cannot check your own
 calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
 `Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
+
+`Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
+with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The
