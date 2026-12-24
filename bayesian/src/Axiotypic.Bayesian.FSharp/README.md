@@ -126,6 +126,17 @@ let load (path: string) =
     ParameterDraws.Load<Posterior> file
 ```
 
+To use LOO or WAIC after a reload, [save the log
+likelihoods](../Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic) with the draws. The file then has values
+that can reveal the responses:
+
+```fsharp
+let saveScored path (model: Model) (fit: Posterior) =
+    save path (fit.WithLogLikelihoods(model.LogLikelihood(fit, "y")))
+
+let score path = (load path).LogLikelihood("y").Loo()
+```
+
 Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
 [predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws). Or build the model again and use it
 with the reloaded draws. It must match the file:
