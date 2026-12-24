@@ -4,6 +4,9 @@
     "projects": [
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
+      "numerics/src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj",
+      "numerics/test/Axiotypic.Forecasting.Tests/Axiotypic.Forecasting.Tests.csproj",
+      "numerics/test/Axiotypic.Forecasting.FSharp.Tests/Axiotypic.Forecasting.FSharp.Tests.fsproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
       "numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj",
       "numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests/Axiotypic.Numerics.AutomaticDifferentiation.Tests.csproj",
