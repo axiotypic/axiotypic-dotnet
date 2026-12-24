@@ -291,12 +291,74 @@ public sealed class GaussianFitTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    [InlineData(100)]
+    [InlineData(1e15)]
+    public void ColumnThatIsConstantApartFromRoundingIsRankDeficient(double total)
+    {
+        // The shares 0.6, 0.3 and 0.1 add up to the double just below 1.
+        var sum = 0.6 + 0.3 + 0.1;
+        Assert.Equal(Math.BitDecrement(1.0), sum);
+        double[] totals = [total, total, sum * total, total, total, total];
+        Assert.NotEqual(total, totals[2]);
+
+        Assert.IsType<RankDeficient>(FitWithTotal(totals).Value);
+    }
+
+    [Fact]
+    public void ColumnFitsOnceItsRangeIsMoreThanEightRoundingSteps()
+    {
+        var step = Math.BitIncrement(1.0) - 1;
+        Assert.IsType<RankDeficient>(FitWithTotal([1, 1, 1 + 8 * step, 1, 1, 1]).Value);
+        Assert.IsType<GaussianFit>(FitWithTotal([1, 1, 1 + 9 * step, 1, 1, 1]).Value);
+    }
+
+    [Fact]
+    public void NearlyConstantColumnFitsWithoutAnIntercept()
+    {
+        double[] totals = [1, 1, Math.BitDecrement(1.0), 1, 1, 1];
+        var fit = FitWithTotal(totals, intercept: false).GetFitOrThrow();
+        var expected = FitWithTotal([1, 1, 1, 1, 1, 1], intercept: false).GetFitOrThrow();
+        Assert.Equal(expected.Coefficients[0], fit.Coefficients[0], 12);
+        Assert.Equal(expected.Coefficients[1], fit.Coefficients[1], 12);
+    }
+
+    [Fact]
+    public void TimeStampsWithinOneMinuteFit()
+    {
+        // Milliseconds since 1970. The response rises by 2 per second.
+        const double Start = 1_766_534_400_000;
+        double[] offsets = [0, 7_000, 15_000, 31_000, 46_000, 59_000];
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("time", offsets.Select(offset => Start + offset).ToArray()).Build();
+        var y = offsets.Select(offset => 5 + 0.002 * offset).ToArray();
+        var fit = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity))
+            .GetFitOrThrow();
+        Assert.Equal(0.002, fit.Coefficients[1], 12);
+        Check(y, fit.FittedValues);
+    }
+
     [Fact]
     public void OverflowWhileSubtractingAnOffsetIsNotRankDeficiency()
     {
         var spec = new RegressionSpec(new DesignMatrixBuilder(1).Intercept().Build(),
             Response.Gaussian([double.MaxValue]), Link.Identity, Offset.Fixed([-double.MaxValue]));
         Assert.Throws<OverflowException>(() => GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow());
+    }
+
+    private static FitResult<GaussianFit> FitWithTotal(double[] totals, bool intercept = true)
+    {
+        var builder = new DesignMatrixBuilder();
+        if (intercept)
+        {
+            builder.Intercept();
+        }
+
+        var design = builder.Continuous<double>("x", [1, 2, 3, 4, 5, 6]).Continuous("total", totals).Build();
+        return GeneralizedLinearModel.FitGaussian(
+            new RegressionSpec(design, Response.Gaussian([1.1, 1.9, 3.2, 3.9, 5.1, 5.8]), Link.Identity));
     }
 
     private static void Check(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual)

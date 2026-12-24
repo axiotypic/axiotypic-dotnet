@@ -217,7 +217,8 @@ decimals.
 | Simulated series with known settings | Check how often the ranges hold the outcome, for months and for totals |
 
 Follow the [rules for every reference](numerical-validation.md#rules-for-every-reference). A monthly series with a season
-is still needed. Choose one under the [open decision on datasets](https://github.com/axiotypic/axiotypic-dotnet/issues/54).
+is still needed. Choose one by the rules in
+[Where real data comes from](numerical-validation.md#where-real-data-comes-from).
 
 ## Later or elsewhere
 

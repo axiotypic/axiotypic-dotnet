@@ -136,6 +136,31 @@ public static partial class SeriesPrimitives
     }
 
     /// <summary>
+    /// Gets Lin's concordance correlation of two series of the same length, with at least two pairs.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static T ConcordanceCorrelation<T>(this IReadOnlySeries<T> x, IReadOnlySeries<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return ConcordanceCorrelation<T, T, T>(x, y);
+    }
+
+    /// <summary>
+    /// Gets Lin's concordance correlation of two series of the same length, with at least two pairs, as a
+    /// <typeparamref name="TResult"/>.
+    /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.ConcordanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    public static TResult ConcordanceCorrelation<TX, TY, TResult>(this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(x.AsReadOnlySpan(), y.AsReadOnlySpan());
+    }
+
+    /// <summary>
     /// Gets the correlation ratio, η, of a series of numbers and the series of groups they belong to, with at least
     /// two observations.
     /// </summary>
