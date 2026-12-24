@@ -11,6 +11,11 @@ book:
       chapters:
         - methods/optimization/lbfgs.qmd
         - methods/optimization/levenberg-marquardt.qmd
+    - part: Bayesian model comparison
+      chapters:
+        - methods/bayesian-model-comparison/psis-loo.qmd
+        - methods/bayesian-model-comparison/waic.qmd
+        - methods/bayesian-model-comparison/comparison.qmd
     - references.qmd
   navbar:
     left:

@@ -207,10 +207,11 @@ public sealed class SavitzkyGolayTests
         var filter = SavitzkyGolay.Create(window, order, derivative);
         var signal = Enumerable.Range(0, 200).Select(i => Math.Sin(i * Math.PI / 10)).ToArray();
         var output = new double[signal.Length];
-        filter.Filter(signal, output);
-        var before = AllocationCounter.Start();
-        filter.Filter(signal, output);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            filter.Filter(signal, output);
+            return output;
+        }));
     }
 
     [Theory]

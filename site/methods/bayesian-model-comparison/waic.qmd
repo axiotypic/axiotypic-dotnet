@@ -1,0 +1,64 @@
+---
+title: Widely applicable information criterion
+description: Estimate predictive accuracy from the fit to the data and a penalty.
+apis:
+  - Axiotypic.Bayesian.PointwiseLogLikelihood.Waic(System.Threading.CancellationToken)
+  - Axiotypic.Bayesian.PredictiveScore
+  - Axiotypic.Bayesian.PointwiseScore
+---
+
+{{< include _no-package.qmd >}}
+
+## Definition
+
+The widely applicable information criterion (WAIC) estimates how well a model predicts new data. @watanabe2010
+[equation 6] gives it as the average loss on the observed data plus a penalty for the spread of the posterior.
+
+The code uses the scale of @vehtari2017 [equation 11], where a larger value means better prediction. For units
+$y_1, \dots, y_n$ and parameters $\theta$, the score $\mathrm{elpd}$ is the sum over
+the units of
+
+$$ \mathrm{elpd}_i = \log \mathrm{E}[p(y_i \mid \theta)] - \mathrm{Var}[\log p(y_i \mid \theta)] . $$ {#eq-waic}
+
+The mean and the variance are over the posterior of $\theta$. A unit is one observation, or one group of observations.
+For discrete data, read probability for density.
+
+## Algorithm
+
+The code has $S$ draws $\theta_1, \dots, \theta_S$ from the posterior.
+
+**Fit.** The first term for unit $i$ is $\log \bigl( \frac{1}{S} \sum_s p(y_i \mid \theta_s) \bigr)$
+[@vehtari2017, equation 3]. The code divides by the largest likelihood before it adds them, so that no exponential
+overflows.
+
+**Penalty.** The second term is the sample variance of $\log p(y_i \mid \theta_s)$ over the draws, with the divisor
+$S - 1$ [@vehtari2017, equation 13]. The sum of the penalties is the effective number of parameters.
+
+**Standard error.** For the total, it is $\sqrt{n}$ times the sample standard deviation of the $n$ scores
+[@vehtari2017, equation 23].
+
+`InformationCriterion` gives $-2\,\mathrm{elpd}$, where a smaller value is better.
+
+## Departures
+
+There is none from @vehtari2017. The criterion of @watanabe2010 has the opposite sign and is an average, so it is
+$-\mathrm{elpd} / n$ when its parameter $\beta$ is 1.
+
+## Accuracy and limits
+
+- **Large penalties.** The code flags a unit when its penalty is above 0.4. @vehtari2017 [section 2.2] found in
+  simulations that the criterion is unreliable above that value. There is no theory behind the limit.
+- **Weak priors.** The penalty can be much too small when the prior is weak [@vehtari2017, section 2.2].
+- **Prefer leave-one-out.** For large $n$, this criterion and
+  [leave-one-out cross-validation](psis-loo.qmd) agree closely [@watanabe2010, Corollary 1]. The leave-one-out
+  estimate has a better diagnostic, because its $k$ has a theory.
+- **Standard error.** It has the same limits as the one for [leave-one-out](psis-loo.qmd#accuracy-and-limits).
+
+## Validation
+
+The test compares each score and penalty with a direct calculation of @eq-waic in the test itself. It uses four
+observations and 240 draws, and requires 12 decimal places. No test compares the results with other software.
+
+See the [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ModelComparisonTests.cs).
+
+## References {.unnumbered}

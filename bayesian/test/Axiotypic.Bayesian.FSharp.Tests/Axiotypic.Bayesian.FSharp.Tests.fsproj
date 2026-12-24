@@ -6,9 +6,12 @@
   <ItemGroup>
     <Compile Include="BayesTests.fs" />
     <Compile Include="NumericInputTests.fs" />
+    <Compile Include="PosteriorExchangeTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
+    <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
+    <ProjectReference Include="../Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
