@@ -29,7 +29,7 @@ public class ValueLabelCollectionTests
         Assert.Throws<ArgumentNullException>("label", () => labels.Add("value", null!));
         Assert.Throws<ArgumentNullException>("label", () => labels.Add(new ValueLabel<string>(null!, "label")));
         Assert.Throws<ArgumentNullException>(
-            "valueLabels", () => new ValueLabelCollection<string>([new ValueLabel<string>(null!, "label")]));
+            "dataLabels", () => new ValueLabelCollection<string>([new ValueLabel<string>(null!, "label")]));
         Assert.Empty(labels);
     }
 

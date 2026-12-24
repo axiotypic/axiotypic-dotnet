@@ -30,7 +30,7 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
     {
         if (valueLabels is ReadOnlyListCollection<ValueLabel<T>> readOnlyValueLabels)
         {
-            return new ReadOnlyValueLabelCollection<T>(readOnlyValueLabels);
+            return new ReadOnlyValueLabelCollection<T>(readOnlyValueLabels, nameof(valueLabels));
         }
 
         return new ReadOnlyValueLabelCollection<T>(valueLabels);
@@ -47,7 +47,7 @@ public abstract class ReadOnlyValueLabelCollection : IReadOnlyValueLabelCollecti
             return ReadOnlyValueLabelCollection<T>.Empty;
         }
 
-        return new ReadOnlyValueLabelCollection<T>(ReadOnlyListCollection.Create(span));
+        return new ReadOnlyValueLabelCollection<T>(ReadOnlyListCollection.Create(span), nameof(span));
     }
 }
 
@@ -74,7 +74,7 @@ public sealed class ReadOnlyValueLabelCollection<T>
     /// <exception cref="ArgumentNullException">The collection, a value or a label is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public ReadOnlyValueLabelCollection(IEnumerable<ValueLabel<T>> valueLabels)
-        : this(ToReadOnlyCollection(valueLabels))
+        : this(ToReadOnlyCollection(valueLabels), nameof(valueLabels))
     {
     }
 
@@ -84,11 +84,9 @@ public sealed class ReadOnlyValueLabelCollection<T>
         return [.. valueLabels];
     }
 
-    internal ReadOnlyValueLabelCollection(ReadOnlyListCollection<ValueLabel<T>> valueLabels)
+    internal ReadOnlyValueLabelCollection(ReadOnlyListCollection<ValueLabel<T>> valueLabels, string parameterName)
     {
-        ArgumentNullException.ThrowIfNull(valueLabels);
-
-        (_valueIndexLookup, _labelIndexLookup) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan());
+        (_valueIndexLookup, _labelIndexLookup) = ValueLabelCollection<T>.BuildIndexes(valueLabels.AsSpan(), parameterName);
 
         _valueLabels = valueLabels;
     }

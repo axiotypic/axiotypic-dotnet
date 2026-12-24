@@ -255,9 +255,38 @@ public class CoverageDataValueLabelCollectionTests
         Assert.Equal("data", Assert.Throws<ArgumentNullException>(() => collection.Add(null!, "x")).ParamName);
         Assert.Equal("label", Assert.Throws<ArgumentNullException>(() => collection.Add(new ValueLabel<string>(null!, "x"))).ParamName);
         Assert.Equal(
-            "valueLabels",
+            "dataLabels",
             Assert.Throws<ArgumentNullException>(() => new ValueLabelCollection<string>([new(null!, "x")])).ParamName);
         Assert.Empty(collection);
+    }
+
+    [Fact]
+    public void AnInvalidPair_IsReportedUnderTheNameOfTheCallersParameter()
+    {
+        ValueLabel<int>[] duplicateValue = [(1, "a"), (1, "b")];
+        ValueLabel<int>[] duplicateLabel = [(1, "a"), (2, "a")];
+        ValueLabel<int>[] missingLabel = [(1, null!)];
+
+        Check("dataLabels", static pairs => new ValueLabelCollection<int>(pairs));
+        Check("valueLabels", static pairs => new ReadOnlyValueLabelCollection<int>(pairs));
+        Check("valueLabels", static pairs => ReadOnlyValueLabelCollection.Create((IEnumerable<ValueLabel<int>>)pairs));
+        Check("valueLabels", static pairs => ReadOnlyValueLabelCollection.Create(ReadOnlyListCollection.Create(pairs)));
+        Check("span", static pairs => ReadOnlyValueLabelCollection.Create(pairs.AsSpan()));
+
+        var collection = new ValueLabelCollection<int> { { 1, "a" } };
+        Assert.Equal("value", Assert.Throws<ArgumentException>(() => collection[1] = "b").ParamName);
+        Assert.Equal("value", Assert.Throws<ArgumentException>(() => collection[2] = "a").ParamName);
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(() => collection[2] = null!).ParamName);
+        Assert.Equal("label", Assert.Throws<ArgumentException>(() => collection.Add(1, "b")).ParamName);
+        Assert.Equal("label", Assert.Throws<ArgumentNullException>(() => collection.Add(2, null!)).ParamName);
+        Assert.Equal([new ValueLabel<int>(1, "a")], collection);
+
+        void Check(string expected, Func<ValueLabel<int>[], object> create)
+        {
+            Assert.Equal(expected, Assert.Throws<ArgumentException>(() => create(duplicateValue)).ParamName);
+            Assert.Equal(expected, Assert.Throws<ArgumentException>(() => create(duplicateLabel)).ParamName);
+            Assert.Equal(expected, Assert.Throws<ArgumentNullException>(() => create(missingLabel)).ParamName);
+        }
     }
 
     [Fact]
