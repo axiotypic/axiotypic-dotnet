@@ -208,7 +208,7 @@ type should fail. A portable model must reject a comparer it cannot serialize fa
 ## Evaluation and search
 
 ```csharp
-var options = new FitOptions(seed: 42);
+var options = new FitOptions { Seed = 42 };
 var folds = Splits.KFold(folds: 3);
 var report = Validation.CrossValidate(plan, x, y, folds, Metrics.RootMeanSquaredError, options);
 var outOfFold = report.Predictions;

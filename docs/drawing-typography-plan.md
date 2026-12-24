@@ -267,13 +267,13 @@ adoption. Keep external types behind internal adapters.
    and both plots. Exercise the SVG exporter, the default face, the separate application-side
    WinUI trial and the standalone clients. Defer bitmaps, further scripts, arbitrary path
    operations and codecs until these contracts work.
-4. **Release.** Use [family layout](../README.md#layout-of-a-family) for `typography/` and `drawing/`,
+4. **Release.** Use [family layout](development.md#layout-of-a-family) for `typography/` and `drawing/`,
    each with its own solution filter, source, `*.Tests` and benchmarks. Add the projects to
    `Axiotypic.slnx`. Inherit `$(LibraryTargetFrameworks)`, the shared version, central package versions,
    XML docs, AOT checks and warnings as errors. Merge Typography first, Drawing next and Plot last.
    The [publisher](../.github/workflows/publish.yml) packs every packable project in the solution, so set
    `IsPackable` to `false` in each library until it passes its release gates. Record its
-   [public API](../README.md#public-api-baselines) before it ships.
+   [public API](../CONTRIBUTING.md#public-api-baselines) before it ships.
 5. **Bitmap increment.** Release `Axiotypic.Drawing.Raster` with coverage, strokes, compositing,
    pixel buffers and PNG. The [cross-family order](plotting-plan.md#critical-path-and-estimates)
    places it straight after the first release.
@@ -283,7 +283,7 @@ adoption. Keep external types behind internal adapters.
    in the same tree. When a Typography change alters expected glyph data, review each difference before
    recording it.
 
-Use the standard build and test commands in the [repository guide](../README.md#build-and-test).
+Use the standard build and test commands in the [repository guide](../CONTRIBUTING.md#build-and-test).
 Require x64 and Arm64 coverage on Windows and Ubuntu, no installed fonts, no UI workload and no
 network during tests. Add a browser WebAssembly client built without the `wasm-tools` workload.
 Measure cold start, steady-state allocations, peak memory, output size and latency separately.

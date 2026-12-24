@@ -11,7 +11,7 @@ Axiotypic.Learning.CrossValidationResult.Seed.get -> ulong
 Axiotypic.Learning.FitOptions
 Axiotypic.Learning.FitOptions.<Clone>$() -> Axiotypic.Learning.FitOptions!
 Axiotypic.Learning.FitOptions.Equals(Axiotypic.Learning.FitOptions? other) -> bool
-Axiotypic.Learning.FitOptions.FitOptions(ulong? seed = null, int maxDegreeOfParallelism = 1) -> void
+Axiotypic.Learning.FitOptions.FitOptions() -> void
 Axiotypic.Learning.FitOptions.MaxDegreeOfParallelism.get -> int
 Axiotypic.Learning.FitOptions.MaxDegreeOfParallelism.init -> void
 Axiotypic.Learning.FitOptions.Seed.get -> ulong?
