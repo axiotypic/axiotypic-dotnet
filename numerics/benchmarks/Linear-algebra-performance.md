@@ -37,6 +37,30 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 | SolveCholesky | 64 | 2,733.9 ns | 11.19 ns | 0 B |
 | SolveLower | 64 | 1,404.8 ns | 6.12 ns | 0 B |
 
+## Large Cholesky factorizations
+
+`CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
+columns. Each block first subtracts the products of all the columns before it, in one
+matrix product. The rest of the work then stays in cache. Smaller matrices, matrices with
+a diagonal entry below 1e-302, and processors without vectors use the earlier method,
+which computes one entry at a time.
+
+[CholeskyBenchmarks](Axiotypic.Numerics.Benchmarks/CholeskyBenchmarks.cs) factors
+matrices of order n with entries exp(-|i - j| / n), plus 0.01 on the diagonal. These
+times compare the method at commit `592725e` with the current one, on one thread of a
+shared 4-core Intel Xeon virtual machine at 2.10 GHz, with Linux x64 and .NET 11.0.1. The
+runs with 256-bit vectors set `DOTNET_EnableAVX512=0`.
+
+| Order | Earlier (µs) | 256-bit (µs) | Speedup | 512-bit (µs) | Speedup |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 1.616 ± 0.050 | 1.567 ± 0.020 | 1.03× | 1.638 ± 0.138 | 0.99× |
+| 64 | 53.0 ± 0.3 | 52.9 ± 1.7 | 1.00× | 55.0 ± 1.3 | 0.96× |
+| 256 | 1,170.9 ± 4.3 | 719.1 ± 12.4 | 1.63× | 600.8 ± 17.6 | 1.95× |
+| 1,024 | 65,223 ± 573 | 19,023 ± 417 | 3.43× | 15,629 ± 430 | 4.17× |
+| 2,048 | 508,318 ± 3,247 | 131,829 ± 2,527 | 3.86× | 89,369 ± 1,521 | 5.69× |
+
+Orders 16 and 64 still use the earlier method, so their differences are noise.
+
 ## Sparse right-hand sides
 
 The [triangular solve benchmark](Axiotypic.Numerics.Benchmarks/TriangularSolveBenchmarks.cs)
@@ -58,14 +82,15 @@ with overflowing or subnormal numerators.
 
 The [benchmark source](Axiotypic.Numerics.Benchmarks/LinearAlgebraBenchmarks.cs) runs in
 Release mode. Mean and standard deviation are per call. Allocation is managed memory per
-call after warmup. The measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET
+call after warmup. The other measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET
 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. The run used one process
 on two performance cores, which `--affinity 12288` selects on that processor. Leave that
 option out on another. This short run is a local baseline. Machine load and runtime
 changes can affect the timings.
 
 From the repository root, run the following command. For the sparse comparison,
-replace `LinearAlgebraBenchmarks` with `TriangularSolveBenchmarks` in both places.
+replace `LinearAlgebraBenchmarks` with `TriangularSolveBenchmarks` in both places. For the
+large factorizations, replace it with `CholeskyBenchmarks`.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

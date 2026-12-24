@@ -55,11 +55,26 @@ internal sealed record PreparedLayer(
 internal readonly record struct RowRun(int Start, int Length);
 
 /// <summary>A named column. It is always a <see cref="PreparedColumn{T}"/>.</summary>
-internal abstract record PreparedColumn(string Name);
+internal abstract record PreparedColumn(string Name)
+{
+    /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
+    public abstract ExactNumber ReadExact(int row);
+}
 
 /// <summary>A named column in the caller's own type, with its missing rows still in place.</summary>
 internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : PreparedColumn(Name)
-    where T : notnull;
+    where T : notnull
+{
+    private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
+
+    /// <inheritdoc/>
+    public override ExactNumber ReadExact(int row)
+    {
+        return _reader is null
+            ? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.")
+            : _reader.ToExact(Values.Values[row]);
+    }
+}
 
 /// <summary>Where the rows of a layer come from.</summary>
 internal abstract record SourceMap;
