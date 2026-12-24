@@ -1,0 +1,16 @@
+[project]
+name = "axiotypic-forecasting-reference-values"
+version = "0"
+description = "Writes the Python results that the Forecasting reference tests compare with."
+# One minor version, so that everyone regenerates the same values.
+requires-python = "==3.14.*"
+dependencies = [
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "statsmodels==0.15.0",
+    "statsforecast==2.1.1",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false

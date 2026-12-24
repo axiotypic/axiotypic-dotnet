@@ -212,6 +212,7 @@ words:
   - kendalltau
   - kenward
   - Kleene
+  - Koehler
   - krmodcomp
   - kronrod
   - lanczos
@@ -394,6 +395,8 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - statespace
+  - statsforecast
   - strang
   - subinterval
   - subintervals
