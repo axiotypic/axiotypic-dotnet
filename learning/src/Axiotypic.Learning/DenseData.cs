@@ -40,6 +40,14 @@ internal static class DenseData
         return (width == 1 || features.Strides[1] == 1) && features.TryGetSpan([row, 0], width, out values);
     }
 
+    // Every value of a nonempty matrix in row order, if no padding or stride separates them.
+    private static bool TryGetValues<T>(in ReadOnlyTensorSpan<T> features, out ReadOnlySpan<T> values)
+    {
+        values = default;
+        return features.FlattenedLength is > 0 and <= int.MaxValue
+            && features.TryGetSpan([0, 0], (int)features.FlattenedLength, out values);
+    }
+
     // Checks a matrix to transform or predict from, and returns its row count. It can have no rows.
     internal static int CheckWidth(in ReadOnlyTensorSpan<double> features, int width)
     {
@@ -87,6 +95,12 @@ internal static class DenseData
     // Check logical elements only. Padding can contain arbitrary values or serve as the output.
     internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default)
     {
+        // Check a dense matrix all at once. If that finds a fault, the rows in order show which to report.
+        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && TensorPrimitives.IsFiniteAll(all))
+        {
+            return;
+        }
+
         var columns = (int)features.Lengths[1];
         for (var row = 0; row < features.Lengths[0]; row++)
         {
