@@ -1,4 +1,13 @@
 #nullable enable
+Axiotypic.Numerics.Regression.BlockBootstrap
+Axiotypic.Numerics.Regression.BlockBootstrap.BlockLength.get -> int
+Axiotypic.Numerics.Regression.BlockBootstrap.Failed.get -> int
+Axiotypic.Numerics.Regression.BlockBootstrap.Intervals.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.BootstrapResult>!
+Axiotypic.Numerics.Regression.BlockBootstrap.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Numerics.Regression.BlockBootstrap.Method.get -> string!
+Axiotypic.Numerics.Regression.BlockBootstrap.Replicates.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Regression.PairsBootstrapReplicate!>!
+Axiotypic.Numerics.Regression.BlockBootstrap.Seed.get -> ulong
+Axiotypic.Numerics.Regression.BlockBootstrap.ToDataFrame() -> Axiotypic.Numerics.ReadOnlyDataFrame!
 Axiotypic.Numerics.Regression.ErrorMethod
 Axiotypic.Numerics.Regression.ErrorMethod.Name.get -> string!
 Axiotypic.Numerics.Regression.LeverageCorrection
@@ -46,6 +55,7 @@ override Axiotypic.Numerics.Regression.RobustTest.ToString() -> string!
 override Axiotypic.Numerics.Regression.RobustWaldTest.Equals(object? obj) -> bool
 override Axiotypic.Numerics.Regression.RobustWaldTest.GetHashCode() -> int
 override Axiotypic.Numerics.Regression.RobustWaldTest.ToString() -> string!
+static Axiotypic.Numerics.Regression.BlockBootstrap.ConfidenceIntervals(Axiotypic.Numerics.Regression.RegressionFit! fit, Axiotypic.Numerics.PeriodSequence! periods, int blockLength, int replicates, ulong seed, Axiotypic.Modeling.Contrast? contrast = null, double level = 0.95, Axiotypic.Numerics.BootstrapIntervalMethod method = Axiotypic.Numerics.BootstrapIntervalMethod.Percentile, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided, int maxDegreeOfParallelism = -1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Regression.BlockBootstrap!
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups(Axiotypic.Modeling.GroupIndex! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups<T>(Axiotypic.Numerics.IReadOnlySeries<T>! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.Numerics.PeriodSequence! periods) -> Axiotypic.Numerics.Regression.ErrorMethod!
