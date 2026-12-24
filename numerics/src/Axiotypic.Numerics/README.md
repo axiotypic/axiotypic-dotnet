@@ -616,8 +616,8 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 
 ## Distributions
 
-`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
-Degrees of freedom can be fractions, from 0.01 to 1e15.
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution`, `FDistribution`, `TriangularDistribution` and
+`LogNormalDistribution` calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -636,12 +636,76 @@ var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% in
 For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
 is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
 `ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
-or infinite. These few exist only for very small degrees of freedom or probabilities.
+or infinite. These few exist only for very small degrees of freedom or probabilities, or a log-normal distribution
+with a very large or small median or a wide spread.
 
 Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the
 others it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
+
+### Uncertain amounts
+
+Two distributions describe an amount that is not known yet, such as next year's cost.
+
+| Distribution | Use it for | Parameters |
+| --- | --- | --- |
+| `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+
+```csharp
+var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
+var expected = cost.Mean;                   // 110, which is above the most likely cost.
+var overBudget = cost.UpperProbability(120); // 0.257
+var ninetieth = cost.Quantile(0.9);          // 131.3
+double[] costs = cost.Sample(10_000, new Philox(seed: 42));
+```
+
+```fsharp
+let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
+let expected = cost.Mean                   // 110, which is above the most likely cost.
+let overBudget = cost.UpperProbability 120. // 0.257
+let ninetieth = cost.Quantile 0.9           // 131.3
+let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
+pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
+finite and differ, because an amount that is known has no density.
+
+The parameters of a log-normal distribution are not the mean and standard deviation of the amount. Work them out from
+those, or from a range:
+
+```csharp
+// The amount has a mean of 200 and a standard deviation of 50.
+var square = Math.Log(1 + Math.Pow(50.0 / 200, 2));
+var income = new LogNormalDistribution(Math.Log(200) - square / 2, Math.Sqrt(square));
+var good = income.UpperProbability(250); // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var z = NormalDistribution.Standard.Quantile(0.95);
+var demand = new LogNormalDistribution(
+    (Math.Log(80) + Math.Log(150)) / 2, (Math.Log(150) - Math.Log(80)) / (2 * z));
+var middle = demand.Quantile(0.5); // 109.5
+```
+
+```fsharp
+// The amount has a mean of 200 and a standard deviation of 50.
+let square = log (1. + (50. / 200.) ** 2.)
+let income = LogNormalDistribution(log 200. - square / 2., sqrt square)
+let good = income.UpperProbability 250. // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let z = NormalDistribution.Standard.Quantile 0.95
+let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
+let middle = demand.Quantile 0.5 // 109.5
+```
+
+Triangular probabilities, densities and moments are within about ten roundings of the exact value, a relative 1e-15,
+even in a small tail. Log-normal probabilities are within a relative 2e-13 for a `logStandardDeviation` of 0.05 or more.
+With a smaller one, the rounding of the amount itself changes them by more. The checks cover probabilities down to
+1e-300. A quantile gives back its probability to a relative 2e-15 for the triangular distribution and 1e-12 for the
+log-normal, apart from the rounding of the quantile itself.
 
 ## Hypothesis tests
 
