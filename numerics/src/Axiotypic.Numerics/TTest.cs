@@ -424,7 +424,8 @@ public static class TTest
                     - (NumericsNumberHelper.ConvertInputChecked<T, double>(nearest) * scale));
         }
 
-        // What the mean lost is far smaller than the mean. If a double could not hold it, scale it first, which is slower.
+        // What the mean lost is far smaller than the mean. If a double could not hold it, scale it first, which is
+        // slower.
         var rounding = Math.Abs(mean) < 1e-290
             ? NumericsNumberHelper.SubtractInDecimal128(nearest, mean, scale)
             : NumericsNumberHelper.SubtractInDecimal128(nearest, mean) * scale;

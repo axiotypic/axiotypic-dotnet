@@ -106,8 +106,8 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> for the types that <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> converts without rounding,
-    /// apart from the digits of a <see cref="double"/> after the first 34.
+    /// Returns <see langword="true"/> for the types that <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> converts
+    /// without rounding, apart from the digits of a <see cref="double"/> after the first 34.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool FitsDecimal128<T>()
@@ -206,8 +206,8 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
-    /// Subtracts as <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> does, and scales the difference before it becomes a
-    /// <see cref="double"/>. A subnormal difference then keeps its digits.
+    /// Subtracts as <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> does, and scales the difference before it
+    /// becomes a <see cref="double"/>. A subnormal difference then keeps its digits.
     /// </summary>
     internal static double SubtractInDecimal128<TX, TY>(TX x, TY y, double scale)
         where TX : struct, INumberBase<TX>
