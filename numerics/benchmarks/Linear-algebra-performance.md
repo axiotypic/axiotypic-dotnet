@@ -61,6 +61,29 @@ runs with 256-bit vectors set `DOTNET_EnableAVX512=0`.
 
 Orders 16 and 64 still use the earlier method, so their differences are noise.
 
+### With pivoting
+
+`CholeskyFactorization.CreatePivoted` chooses its columns one at a time, so it cannot
+tell in advance which ones a block will hold. It factors 48 columns, and then subtracts
+their products from all of the matrix that is left. It makes the same subtractions as the
+earlier method, in the same order and with the same rounding, so the values of the factor
+and the permutation do not change. A matrix of order 71 or less fits in the first block.
+If the processor has no vectors, every matrix is a single block.
+
+The same benchmark compares the method at commit `0ac6e8e` with the current one, on the
+same machine.
+
+| Order | Earlier (µs) | 256-bit (µs) | Speedup | 512-bit (µs) | Speedup |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 3.022 ± 0.021 | 1.753 ± 0.005 | 1.72× | 1.757 ± 0.022 | 1.72× |
+| 64 | 68.7 ± 0.4 | 37.6 ± 1.2 | 1.83× | 35.7 ± 0.3 | 1.93× |
+| 256 | 1,976.1 ± 5.6 | 944.7 ± 5.6 | 2.09× | 864.5 ± 4.6 | 2.29× |
+| 1,024 | 88,665 ± 343 | 32,341 ± 216 | 2.74× | 23,841 ± 150 | 3.72× |
+| 2,048 | 680,434 ± 9,680 | 243,169 ± 4,080 | 2.80× | 150,263 ± 2,328 | 4.53× |
+
+One block holds every column at orders 16 and 64, so their gain comes from how the matrix
+is read and stored. In a separate test, orders 1 to 3 took up to 30 ns longer than before.
+
 ## Sparse right-hand sides
 
 The [triangular solve benchmark](Axiotypic.Numerics.Benchmarks/TriangularSolveBenchmarks.cs)

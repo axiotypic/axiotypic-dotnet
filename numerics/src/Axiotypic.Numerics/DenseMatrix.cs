@@ -27,11 +27,11 @@ internal static class DenseMatrix
     }
 
     public static double[] Copy<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor = false,
-        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+        [CallerArgumentExpression(nameof(matrix))] string? name = null, bool allowNonFinite = false)
         where T : struct, INumberBase<T>
     {
         var result = new double[checked(rows * columns)];
-        if (CopyRows(matrix, rows, columns, columnMajor, result, name))
+        if (CopyRows(matrix, rows, columns, columnMajor, result, name, allowNonFinite))
         {
             return result;
         }
@@ -40,7 +40,7 @@ internal static class DenseMatrix
         {
             for (var j = 0; j < columns; j++)
             {
-                result[columnMajor ? j * rows + i : i * columns + j] = Read(matrix[i, j], name);
+                result[columnMajor ? j * rows + i : i * columns + j] = Read(matrix[i, j], name, allowNonFinite);
             }
         }
 
@@ -50,7 +50,7 @@ internal static class DenseMatrix
     // Reads rows of adjacent entries as spans, as a dense, padded or broadcast view provides.
     // Entries are read in the order of the element loop. Returns false when the rows are not adjacent.
     private static bool CopyRows<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor,
-        double[] result, string? name) where T : struct, INumberBase<T>
+        double[] result, string? name, bool allowNonFinite) where T : struct, INumberBase<T>
     {
         var isDouble = typeof(T) == typeof(double);
         ReadOnlySpan<T> all = default;
@@ -90,13 +90,13 @@ internal static class DenseMatrix
                 for (var j = 0; j < columns; j++)
                 {
                     result[columnMajor ? j * rows + i : i * columns + j] =
-                        isDouble ? double.CreateTruncating(row[j]) : Read(row[j], name);
+                        isDouble ? double.CreateTruncating(row[j]) : Read(row[j], name, allowNonFinite);
                 }
             }
         }
 
         // A double needs no conversion, so one check of the copy finds any entry that Read rejects.
-        if (isDouble)
+        if (isDouble && !allowNonFinite)
         {
             CheckEntries(result, name);
         }
@@ -124,10 +124,10 @@ internal static class DenseMatrix
         }
     }
 
-    public static double Read<T>(T value, string? name) where T : struct, INumberBase<T>
+    public static double Read<T>(T value, string? name, bool allowNonFinite = false) where T : struct, INumberBase<T>
     {
         var number = NumericsNumberHelper.ConvertInputChecked<T, double>(value);
-        if (!double.IsFinite(number))
+        if (!allowNonFinite && !double.IsFinite(number))
         {
             throw new NumericsArgumentException(NonFiniteEntries, name);
         }
