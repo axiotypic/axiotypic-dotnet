@@ -149,26 +149,10 @@ public sealed class VectorFunctionsTests
     {
         // The predictors almost separate the outcomes, so the coefficients stay large. Some log odds are then beyond
         // 708 while others are near zero. One model alone may give the same draws by chance.
-        const int rows = 200;
         var options = new NutsOptions(Seed: 5) { Chains = 1, Warmup = 40, Draws = 20, MaxDepth = 6, MaxDegreeOfParallelism = 1 };
         for (var data = 0; data < 3; data++)
         {
-            var random = new Philox((ulong)data);
-            var x = new double[rows];
-            var z = new double[rows];
-            var y = new int[rows];
-            for (var i = 0; i < rows; i++)
-            {
-                x[i] = 300 * ((2 * random.NextDouble()) - 1);
-                z[i] = 300 * ((2 * random.NextDouble()) - 1);
-                y[i] = random.NextDouble() < 1 / (1 + Math.Exp((0.5 * z[i]) - x[i])) ? 1 : 0;
-            }
-
-            var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("z", z).Build();
-            var model = new Model();
-            var beta = model.Coefficients("beta", design.Schema, new Normal(0, 5));
-            model.Observe("y", new RegressionSpec(design, Response.Bernoulli<int>(y), Link.Logit), beta);
-            var target = model.Compile();
+            var target = AlmostSeparable(data, 200);
             var expected = Draws(target, 0);
             for (var depth = 1; depth < 4; depth++)
             {
@@ -183,6 +167,60 @@ public sealed class VectorFunctionsTests
                 new TensorSpan<double>(draws, [1, options.Draws, target.CoordinateCount])));
             return draws;
         }
+    }
+
+    [Fact]
+    public void BlocksOfRowsWithExtremeLogOddsGiveTheSameBitsForAnyNumberOfWorkers()
+    {
+        var target = AlmostSeparable(1, 5000);
+        Assert.True(target.RepaysWorkers);
+        var random = new Philox(11);
+        for (var i = 0; i < 100; i++)
+        {
+            // In the direction that made the data, few rows have a large term to hide a change in the last bit of another.
+            var slope = 2 + (2 * random.NextDouble());
+            double[] position = [random.NextDouble(), slope, -0.5 * slope];
+            var expected = Bits(position, 1, 0);
+            foreach (var workers in new[] { 1, 2, 4 })
+            {
+                for (var depth = 0; depth < 4; depth++)
+                {
+                    Assert.True(expected.SequenceEqual(Bits(position, workers, depth)),
+                        $"Position {i}, {workers} workers, stack depth {depth}.");
+                }
+            }
+        }
+
+        // The density, then its gradient.
+        long[] Bits(double[] position, int workers, int depth)
+        {
+            var gradient = new double[target.CoordinateCount];
+            var density = 0.0;
+            AtStackDepth(depth, () => density = target.Evaluate(position, gradient, workers, out _));
+            return Array.ConvertAll([density, .. gradient], BitConverter.DoubleToInt64Bits);
+        }
+    }
+
+    // A logistic model whose predictors almost separate the outcomes, so the coefficients stay large. Some log odds are
+    // then beyond 708 while others are near zero.
+    private static CompiledModel AlmostSeparable(int data, int rows)
+    {
+        var random = new Philox((ulong)data);
+        var x = new double[rows];
+        var z = new double[rows];
+        var y = new int[rows];
+        for (var i = 0; i < rows; i++)
+        {
+            x[i] = 300 * ((2 * random.NextDouble()) - 1);
+            z[i] = 300 * ((2 * random.NextDouble()) - 1);
+            y[i] = random.NextDouble() < 1 / (1 + Math.Exp((0.5 * z[i]) - x[i])) ? 1 : 0;
+        }
+
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("z", z).Build();
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 5));
+        model.Observe("y", new RegressionSpec(design, Response.Bernoulli<int>(y), Link.Logit), beta);
+        return model.Compile();
     }
 
     private static double[] OrdinaryValues(Philox random, int length)
