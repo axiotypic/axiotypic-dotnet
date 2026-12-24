@@ -1,0 +1,204 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed class EstimableFitTests
+{
+    // Groups A, B and C have 2, 3 and 3 rows with means 2, 6 and 12. The residual sum of squares is 24 on 5 degrees of
+    // freedom, so the variance is 4.8.
+    private static readonly string[] s_groups = ["A", "A", "B", "B", "B", "C", "C", "C"];
+    private static readonly double[] s_y = [1, 3, 4, 6, 8, 10, 11, 15];
+
+    [Fact]
+    public void GroupDifferencesMatchTheHandCalculationAndTheFullRankFit()
+    {
+        var spec = new RegressionSpec(EveryGroup(), Response.Gaussian(s_y), Link.Identity);
+        var fit = GeneralizedLinearModel.FitEstimable(spec).GetFitOrThrow();
+        Assert.Same(spec, fit.Specification);
+        Assert.Equal(3, fit.DesignRank.Rank);
+        Assert.Equal(5, fit.DegreesOfFreedom);
+        var differences = Contrast.Stack(
+            Contrast.Linear(spec.Design.Schema, [0, -1, 1, 0], "B - A"),
+            Contrast.Linear(spec.Design.Schema, [0, -1, 0, 1], "C - A"),
+            Contrast.Linear(spec.Design.Schema, [0, 0, -1, 1], "C - B"),
+            Contrast.Linear(spec.Design.Schema, [1, 1, 0, 0], "mean of A"));
+        var estimate = fit.Estimate(differences);
+        Assert.Same(differences, estimate.Contrast);
+        Check(4, 2, estimate[0]);
+        Check(10, 2, estimate[1]);
+        Check(6, Math.Sqrt(3.2), estimate[2]);
+        Check(2, Math.Sqrt(2.4), estimate[3]);
+        Assert.Equal(5, estimate[0].DegreesOfFreedom);
+
+        // Both differences share the mean of A, so their covariance is 4.8 / 2.
+        Assert.Equal(2.4, estimate.Covariance[0, 1], 1e-12);
+
+        var treatment = new DesignMatrixBuilder().Intercept().Categorical<string>("group", s_groups, ["A", "B", "C"]).Build();
+        var full = GeneralizedLinearModel.FitGaussian(new(treatment, Response.Gaussian(s_y), Link.Identity)).GetFitOrThrow();
+        for (var i = 0; i < 2; i++)
+        {
+            var expected = full.GetCoefficientTest(i + 1);
+            Check(expected.Estimate, expected.StandardError, estimate[i]);
+            Assert.Equal(expected.PValue, estimate[i].PValue, 1e-12);
+        }
+
+        // The sum of squares between the groups is 127.5 on 2 degrees of freedom, so F is 63.75 / 4.8.
+        var equal = Contrast.Stack(Contrast.Linear(spec.Design.Schema, [0, -1, 1, 0]),
+            Contrast.Linear(spec.Design.Schema, [0, -1, 0, 1])).EqualTo();
+        var test = fit.WaldTest(equal);
+        Assert.Equal(13.28125, test.Statistic, 1e-11);
+        Assert.Equal(2, test.NumeratorDegreesOfFreedom);
+        Assert.Equal(5, test.DenominatorDegreesOfFreedom);
+        Assert.Equal(0, fit.WaldTest(Contrast.Linear(spec.Design.Schema, [0, -1, 1, 0]).EqualTo([4])).Statistic, 1e-12);
+
+        static void Check(double value, double error, MarginalEstimate actual)
+        {
+            Assert.Equal(value, actual.Estimate, 1e-12);
+            Assert.Equal(error, actual.StandardError, 1e-12);
+            Assert.Equal(value / error, actual.Statistic, 1e-11);
+        }
+    }
+
+    [Fact]
+    public void ACoefficientThatIsNotEstimableIsRefusedByName()
+    {
+        var spec = new RegressionSpec(EveryGroup(), Response.Gaussian(s_y), Link.Identity);
+        var fit = GeneralizedLinearModel.FitEstimable(spec).GetFitOrThrow();
+        var difference = Contrast.Linear(spec.Design.Schema, [0, 1, -1, 0]);
+        foreach (var column in spec.Design.Schema.Columns)
+        {
+            var single = Contrast.ForColumn(column);
+            foreach (var error in new[]
+            {
+                Assert.Throws<ArgumentException>(() => fit.Estimate(single)),
+                Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.Stack(difference, single))),
+                Assert.Throws<ArgumentException>(() => fit.WaldTest(single.EqualTo())),
+            })
+            {
+                Assert.Contains($"'{column.DisplayName}' is not estimable", error.Message, StringComparison.Ordinal);
+                Assert.Contains("'in C' is a combination", error.Message, StringComparison.Ordinal);
+            }
+        }
+
+        // An ordinary fit of the same design still fails.
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.FitGaussian(spec).Value);
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(spec).Value);
+    }
+
+    [Fact]
+    public void ASlopeOverTimeStampsMatchesTheSlopeOverElapsedTime()
+    {
+        double[] elapsed = [0, 7_000, 12_000, 21_000, 33_000, 45_000, 52_000, 59_000];
+        var time = Array.ConvertAll(elapsed, value => 1_766_000_000_000 + value);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("ms", time)
+            .Continuous("s", Array.ConvertAll(time, value => value / 1000)).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, Response.Gaussian(s_y), Link.Identity)).GetFitOrThrow();
+        var change = fit.Estimate(Contrast.Linear(design.Schema, [0, 1000, 1]))[0];
+        var line = LinearRegression.Fit(elapsed, s_y);
+        Assert.Equal(1000 * line.Slope, change.Estimate, 1e-9 * Math.Abs(1000 * line.Slope));
+        Assert.Equal(1000 * line.SlopeStandardError, change.StandardError, 1e-9 * 1000 * line.SlopeStandardError);
+        Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.ForColumn(design.Schema.Columns[1])));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CountModelsMatchTheirFullRankFit(bool binomial)
+    {
+        Response response = binomial ? Response.Binomial([1, 3, 4, 6, 5, 7, 8, 6], 10) : Response.Poisson([1, 3, 4, 6, 8, 10, 11, 15]);
+        var link = binomial ? Link.Logit : Link.Log;
+        var offset = binomial ? null : Offset.LogExposure([1d, 2, 1, 1, 2, 1, 1, 3]);
+        var design = EveryGroup();
+        var treatment = new DesignMatrixBuilder().Intercept().Categorical<string>("group", s_groups, ["A", "B", "C"]).Build();
+        var full = GeneralizedLinearModel.Fit(new(treatment, response, link, offset)).GetFitOrThrow();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, response, link, offset)).GetFitOrThrow();
+        var expected = full.Estimate(Contrast.ForTerm(treatment.Schema.Term("group")));
+        var actual = fit.Estimate(Contrast.Stack(Contrast.Linear(design.Schema, [0, -1, 1, 0]),
+            Contrast.Linear(design.Schema, [0, -1, 0, 1])));
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Null(actual[i].DegreesOfFreedom);
+            Assert.Equal(expected[i].Estimate, actual[i].Estimate, 1e-9);
+            Assert.Equal(expected[i].StandardError, actual[i].StandardError, 1e-9);
+            Assert.Equal(expected[i].PValue, actual[i].PValue, 1e-9);
+        }
+
+        var test = fit.WaldTest(actual.Contrast.EqualTo());
+        Assert.Null(test.DenominatorDegreesOfFreedom);
+        Assert.Equal(full.WaldTest(expected.Contrast.EqualTo()).Statistic, test.Statistic, 1e-8);
+        Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.ForColumn(design.Schema.Columns[1])));
+    }
+
+    [Fact]
+    public void AFullRankDesignGivesTheOrdinaryEstimates()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Categorical<string>("group", s_groups, ["A", "B", "C"]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(s_y), Link.Identity);
+        var fit = GeneralizedLinearModel.FitEstimable(spec, rankTolerance: 1e-10).GetFitOrThrow();
+        Assert.Equal(1e-10, fit.DesignRank.Tolerance);
+        Assert.Empty(fit.DesignRank.AliasedColumns);
+        var contrast = Contrast.ForTerm(design.Schema.Term("group"));
+        var expected = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow().Estimate(contrast);
+        Assert.Equal(expected[0], fit.Estimate(contrast)[0]);
+        Assert.Equal(expected[1], fit.Estimate(contrast)[1]);
+    }
+
+    [Fact]
+    public void ADesignWithoutAnInterceptKeepsItsColumns()
+    {
+        // x and its double repeat each other. Through the origin, the slope over x is 14 / 14.
+        var design = new DesignMatrixBuilder().Continuous<double>("x", [1, 2, 3]).Continuous<double>("double", [2, 4, 6]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([2d, 0, 4]), Link.Identity);
+        var fit = GeneralizedLinearModel.FitEstimable(spec).GetFitOrThrow();
+        // The residuals are 1, -2 and 1, so the variance is 3 and the standard error is the root of 3 / 14.
+        var slope = fit.Estimate(Contrast.Linear(design.Schema, [1, 2]))[0];
+        Assert.Equal(1, slope.Estimate, 1e-14);
+        Assert.Equal(Math.Sqrt(3.0 / 14), slope.StandardError, 1e-14);
+        Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.Linear(design.Schema, [1, 1])));
+    }
+
+    [Fact]
+    public void FailuresKeepTheirReason()
+    {
+        var response = Response.Gaussian([1d, 2, 4]);
+        var missing = new DesignMatrixBuilder().Intercept().Continuous("x", [1, double.NaN, 3]).Build();
+        Assert.IsType<MissingData>(GeneralizedLinearModel.FitEstimable(new(missing, response, Link.Identity)).Value);
+        var zero = new DesignMatrixBuilder().Continuous<double>("x", [0, 0, 0]).Build();
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.FitEstimable(new(zero, response, Link.Identity)).Value);
+        var separated = new RegressionSpec(EveryGroup(), Response.Bernoulli([0, 0, 1, 1, 1, 1, 1, 1]), Link.Logit);
+        Assert.IsType<Separated>(GeneralizedLinearModel.FitEstimable(separated).Value);
+        Assert.Throws<ArgumentOutOfRangeException>("rankTolerance",
+            () => GeneralizedLinearModel.FitEstimable(new(missing, response, Link.Identity), 0));
+
+        var groups = GroupIndex.Create(Series.Create([1, 1, 2], name: "school"), [1, 2]);
+        var local = new DesignMatrixBuilder(3).Intercept().Build();
+        Assert.Throws<ArgumentException>("spec",
+            () => GeneralizedLinearModel.FitEstimable(new RegressionSpec(local, response, Link.Identity).WithVarying(groups, local)));
+    }
+
+    [Fact]
+    public void AWideDesignHasNoStandardErrors()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [1, 2]).Continuous<double>("z", [3, 7]).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, Response.Gaussian([1d, 2]), Link.Identity)).GetFitOrThrow();
+        Assert.Equal(0, fit.DegreesOfFreedom);
+        Assert.Equal(2, fit.DesignRank.Rank);
+        var difference = Contrast.Difference(design, 1, 0);
+        Assert.True(fit.DesignRank.IsEstimable(difference));
+        Assert.Throws<InvalidOperationException>(() => fit.Estimate(difference));
+    }
+
+    private static DesignMatrix EveryGroup()
+    {
+        var builder = new DesignMatrixBuilder().Intercept();
+        foreach (var group in new[] { "A", "B", "C" })
+        {
+            builder.Continuous($"in {group}", Array.ConvertAll(s_groups, value => value == group ? 1d : 0));
+        }
+
+        return builder.Build();
+    }
+}

@@ -365,6 +365,64 @@ Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
 in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
 
+## Estimate contrasts of an aliased design
+
+A design is aliased when a column is a combination of others. With an intercept and a column for every group, the data
+give the group means and their differences, but no single coefficient. `Fit` refuses this design. Call `FitEstimable`
+to get the contrasts that have one value.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept()
+    .Continuous("A", [1d, 1, 0, 0, 0])
+    .Continuous("B", [0d, 0, 1, 1, 1]).Build();
+var aliasedSpec = new RegressionSpec(design, Response.Gaussian([1d, 3, 4, 6, 8]), Link.Identity);
+var estimable = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow();
+
+int rank = estimable.DesignRank.Rank;                                  // 2
+string repeated = estimable.DesignRank.AliasedColumns[0].DisplayName;  // B
+var gap = Contrast.Linear(design.Schema, [0, -1, 1], "B - A");
+double estimate = estimable.Estimate(gap)[0].Estimate;                 // 4
+bool single = estimable.DesignRank.IsEstimable(Contrast.ForColumn(design.Schema.Columns[1]));  // false
+```
+
+```fsharp
+let fit = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow()
+let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.0; -1.0; 1.0 |], "B - A")
+
+if fit.DesignRank.IsEstimable gap then
+    printfn $"{fit.Estimate(gap)[0].Estimate}"
+```
+
+`Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
+several rows together. Both throw an `ArgumentException` that names the first row that is not estimable. The fit has no
+coefficient vector, because the numbers in it would depend on which columns were kept. Gaussian, binomial and Poisson
+models work. Mixed-effects models do not.
+
+To check a design without fitting it, call `DesignRank.Find(design)`.
+
+- **Which column is named.** The check takes the columns in order, and names the later one of a set that repeat each
+  other. An independent column can still have a coefficient that is not estimable, such as `A` above.
+- **Rule for a column.** Rebuild it as closely as possible from the independent columns before it. It is a combination of
+  them if the size of what is left is at most the tolerance times the size of the column plus the sizes of the pieces.
+  Size is the square root of the sum of squares. The answer does not depend on units or on the number of rows.
+- **Rule for a contrast.** Each aliased column implies a value for its entry: the sum of the other entries times their
+  coefficients in the combination. The contrast is estimable if each entry is close enough to that value. It
+  is never estimable if the difference is more than 1% of the largest entry, relative to the sizes of their columns.
+  [The API documentation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/DesignRank.cs)
+  gives both limits.
+- **Tolerance.** The default is 1e-13, and `DesignRank.Tolerance` reports the value used. It assumes that the data have
+  about 15 correct digits. If a combination was first rounded to 12 digits or to single precision, the check misses it
+  unless you pass a larger `rankTolerance`.
+- **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
+  microseconds about 100 µs apart. Use the duration instead of the end time, or a smaller tolerance.
+- **Columns that are only just independent.** The check can then accept a contrast with a small part that the data cannot
+  estimate, up to 1% of its largest entry. For example, take a start, an end and their midpoint in Unix microseconds,
+  with durations spread over 2,000 µs. The check refuses the coefficient of the start alone. It can accept that
+  coefficient beside an entry 100 times as large. Use the duration instead of the end time, or a tolerance of 1e-14.
+- **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
+  number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
+  `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.
+
 ## Handle a failed fit
 
 A failed fit has no estimates, so there is no fit object to read them from. `FitResult<TFit>` is a C# union of the fit
@@ -395,7 +453,7 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |

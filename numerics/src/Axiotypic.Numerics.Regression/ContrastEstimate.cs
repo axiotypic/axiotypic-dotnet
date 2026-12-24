@@ -38,7 +38,12 @@ public sealed class ContrastEstimate
     private readonly double[] _errors;
     private readonly int? _df;
 
-    internal ContrastEstimate(Contrast contrast, RegressionFit fit)
+    internal ContrastEstimate(Contrast contrast, RegressionFit fit) : this(contrast, fit, contrast)
+    {
+    }
+
+    /// <summary>Reports a contrast that the fit evaluates in the columns of its own schema.</summary>
+    internal ContrastEstimate(Contrast contrast, RegressionFit fit, Contrast fitted)
     {
         Contrast = contrast;
         _df = fit is GaussianFit ? fit.DegreesOfFreedom : null;
@@ -48,7 +53,7 @@ public sealed class ContrastEstimate
         var factors = new double[checked(contrast.RowCount * fit.Rank)];
         for (var i = 0; i < contrast.RowCount; i++)
         {
-            var weights = contrast.RowSpan(i);
+            var weights = fitted.RowSpan(i);
             var factor = factors.AsSpan(i * fit.Rank, fit.Rank);
             _values[i] = fit.EstimateRow(weights, factor);
             foreach (var component in factor)
