@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>
-/// One case of the R results in <c>ReferenceValues</c>. A path such as <c>wald.pValue</c> names a field inside another,
+/// One case of the results in <c>ReferenceValues</c>. A path such as <c>wald.pValue</c> names a field inside another,
 /// and <c>covariance.1.2</c> an element of a matrix. Each check allows an absolute difference.
 /// </summary>
 internal sealed class ModelReference
@@ -16,6 +16,8 @@ internal sealed class ModelReference
     private static readonly JsonElement s_linear = Cases("linear_models.json");
     private static readonly JsonElement s_mixed = Cases("mixed_models.json");
     private static readonly JsonElement s_robust = Cases("robust_errors.json");
+
+    private static readonly JsonElement s_cosine = Cases("cosine_errors.json");
 
     private readonly string _name;
     private readonly JsonElement _case;
@@ -36,8 +38,13 @@ internal sealed class ModelReference
     internal static ModelReference Robust(string name) => new(s_robust, name);
 
     /// <summary>Gets the names of every case that <c>robust_errors.R</c> writes, in order.</summary>
-    internal static string[] RobustNames() =>
-        [.. s_robust.EnumerateArray().Select(item => item.GetProperty("name").GetString()!)];
+    internal static string[] RobustNames() => Names(s_robust);
+
+    /// <summary>Finds a result of the equal-weighted cosine method, which <c>cosine_errors.py</c> writes.</summary>
+    internal static ModelReference Cosine(string name) => new(s_cosine, name);
+
+    /// <summary>Gets the names of every case that <c>cosine_errors.py</c> writes, in order.</summary>
+    internal static string[] CosineNames() => Names(s_cosine);
 
     internal double[] Vector(string path) => ReferenceFile.Doubles(Field(path));
 
@@ -73,6 +80,9 @@ internal sealed class ModelReference
         }
     }
 
+    private static string[] Names(JsonElement cases) =>
+        [.. cases.EnumerateArray().Select(item => item.GetProperty("name").GetString()!)];
+
     private static JsonElement Cases(string file) => ReferenceFile.Load(file).GetProperty("cases");
 
     private JsonElement Field(string path)
@@ -84,6 +94,6 @@ internal sealed class ModelReference
     private void Check(string path, double expected, double actual, double tolerance)
     {
         Assert.True(Math.Abs(actual - expected) <= tolerance,
-            $"{_name}.{path}: R gives {expected:R}, got {actual:R}. The tolerance is {tolerance:R}.");
+            $"{_name}.{path}: the reference is {expected:R}, got {actual:R}. The tolerance is {tolerance:R}.");
     }
 }

@@ -297,7 +297,7 @@ public sealed class RobustErrorTests
         Assert.Throws<InvalidOperationException>(() => exact.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0)));
     }
 
-    private static RegressionFit FitCase(string name, ModelReference reference)
+    internal static RegressionFit FitCase(string name, ModelReference reference)
     {
         var x = reference.Vector("data.x");
         var z = reference.Vector("data.z");
@@ -311,7 +311,7 @@ public sealed class RobustErrorTests
         var design = builder.Continuous("x", x).Continuous("z", z).Build();
         var spec = name switch
         {
-            "gaussian" => new RegressionSpec(design, Response.Gaussian(y), Link.Identity),
+            "gaussian" or "short" => new RegressionSpec(design, Response.Gaussian(y), Link.Identity),
             "gaussianNoInterceptOffset" => new RegressionSpec(design, Response.Gaussian(y), Link.Identity,
                 Offset.Fixed(reference.Vector("data.offset"))),
             "binomial" => new RegressionSpec(design, Response.Binomial(Counts(y), Counts(reference.Vector("data.trials"))), Link.Logit),
@@ -331,6 +331,6 @@ public sealed class RobustErrorTests
         return GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
     }
 
-    private static void CheckRelative(double expected, double actual) =>
-        Assert.True(Math.Abs(actual - expected) <= RelativeTolerance * Math.Abs(expected), $"R gives {expected:R}, got {actual:R}.");
+    internal static void CheckRelative(double expected, double actual) =>
+        Assert.True(Math.Abs(actual - expected) <= RelativeTolerance * Math.Abs(expected), $"The reference is {expected:R}, got {actual:R}.");
 }

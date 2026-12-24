@@ -830,6 +830,19 @@ let months =
   `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
   completeness, because a last entry on 3 April can belong to a complete month.
 
+`PeriodSequence.Create` checks that rows follow each other with one row for each period. It throws `ArgumentException`
+and names the first row that is out of order, or skips or repeats a period. Methods that depend on the order of the rows
+ask for its result. It takes the same types of date as `Resample`, with years that start in January.
+
+```csharp
+DateTime[] starts = [new(2024, 1, 1), new(2024, 2, 1), new(2024, 3, 1)];
+var checkedMonths = PeriodSequence.Create(starts, ResamplingFrequency.Monthly);   // Count: 3
+```
+
+```fsharp
+let checkedMonths = PeriodSequence.Create(ReadOnlySpan starts, ResamplingFrequency.Monthly)
+```
+
 ## Lags, changes and rolling statistics
 
 `Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and

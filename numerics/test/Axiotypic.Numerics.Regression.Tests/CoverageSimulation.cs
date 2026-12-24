@@ -35,6 +35,18 @@ internal static class CoverageSimulation
         return shares;
     }
 
+    /// <summary>Checks a share against a figure that another simulation gave, rounded to a whole percentage.</summary>
+    /// <remarks>
+    /// The limit is four standard errors of the difference between the two simulations, and half a point for the
+    /// rounding. If both simulate the same thing, about one check in 16,000 fails by chance.
+    /// </remarks>
+    internal static void Check(double published, int publishedCases, double share, int cases)
+    {
+        var limit = 4 * Math.Sqrt(published * (1 - published) * (1.0 / publishedCases + 1.0 / cases)) + 0.005;
+        Assert.True(Math.Abs(share - published) <= limit, string.Create(CultureInfo.InvariantCulture,
+            $"The other simulation held {published:P0}, and this one {share:P2}. The limit is {limit:P2}."));
+    }
+
     /// <summary>Fits a line. The response is the errors alone, so the true slope is zero.</summary>
     internal static GaussianFit FitLine(double[] driver, double[] errors)
     {

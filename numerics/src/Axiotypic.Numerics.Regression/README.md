@@ -128,6 +128,7 @@ errors.
 | Independent, with equal variance | None. Use the fit itself | |
 | Independent, but some vary more than others, such as large customers | `ErrorMethod.UnequalVariance()` | `HC3` |
 | In groups that share something, such as visits by one patient or pupils of one school | `ErrorMethod.Groups(keys)` | `Groups` |
+| One for each month, quarter or other period, in order | `ErrorMethod.NearbyPeriods(periods)` | `Equal-weighted cosine` |
 
 ```csharp
 var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
@@ -155,13 +156,16 @@ Gaussian fit. It takes the errors and the degrees of freedom from one method, so
 never changes its errors. There are no prediction intervals, because these methods do not say how much a new row varies.
 
 A committed [simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RobustErrorSimulationTests.cs)
-counts how often a 95% interval holds the true slope, in 10,000 sets of data:
+counts how often a 95% interval holds the true slope, in 10,000 sets of data. So does
+[another](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CosineErrorSimulationTests.cs)
+for months:
 
 | Data | Usual errors | Chosen method |
 | --- | ---: | ---: |
 | 50 rows whose standard deviation grows with the square of the predictor | 88% | 94% with `HC3` |
 | 40 groups of 10 rows, with a correlation of 0.5 in a group | 60% | 93% with `Groups` |
 | 6 groups of 10 rows, with the same correlation | 56% | 84% with `Groups` |
+| 120 months, with a correlation of 0.8 between neighboring months in the predictor and in the errors | 65% | 90% with `Equal-weighted cosine` |
 
 ### Unequal variance
 
@@ -192,6 +196,43 @@ counts how often a 95% interval holds the true slope, in 10,000 sets of data:
   far too small.
 - **Limits.** One group is refused. A joint test needs more groups than restrictions.
 
+### Nearby periods
+
+If income is high this month for a reason that the model does not know, it is often high next month too. Each month then
+tells you less than a new, independent row would. If the predictor also drifts slowly, the usual interval for its
+slope is far too short.
+
+```csharp
+DateTime[] dates = [.. Enumerable.Range(0, 10).Select(i => new DateTime(2024, 1, 1).AddMonths(i))];
+var months = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+var overTime = line.WithErrors(ErrorMethod.NearbyPeriods(months));
+var drift = overTime.GetCoefficientTest(1);
+```
+
+```fsharp
+let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+let drift = line.WithErrors(ErrorMethod.NearbyPeriods months).GetCoefficientTest 1
+```
+
+- **Order.** The method depends on the order of the rows. With the months of the simulation in a random order, the
+  interval held the slope in only 67% of cases. `PeriodSequence.Create` therefore throws `ArgumentException` if a row is
+  out of order, or skips or repeats a period, and names the row. A fit needs complete rows, so you may have dropped an
+  empty March. February and April are then neighbors, and the method is not valid. The periods are those of
+  [Resampler](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#resampling).
+- **Method.** It compares the residuals with slow waves, one for each of v cosine terms, and gives each wave the same
+  weight. For n rows, v is 0.4 n^(2/3) rounded down, and tests use a t distribution with v degrees of freedom. For 120
+  months, v is 9. Both follow
+  [Lazarus, Lewis, Stock and Watson (2018)](https://doi.org/10.1080/07350015.2018.1506926).
+- **Several coefficients.** `WaldTest` multiplies the F statistic by (v − q + 1) / v for q restrictions, and compares it
+  with an F distribution with q and v − q + 1 degrees of freedom. `Scaling` holds the factor. For two coefficients
+  and independent months, this test kept the true values in 95% of simulated cases, and 93% without the correction. A
+  test of more than v restrictions is refused.
+- **Short series.** Fewer than 4 rows are refused. From 4 to 11 rows give one term, and a 95% interval is then 12.7
+  standard errors on each side. From 12 to 20 rows give two terms and 4.3 standard errors. These intervals are honest
+  about how little a short history says, and are seldom useful.
+- **Still too short.** Even with 120 months, the interval held the slope in 90% of cases and not 95%. Stronger
+  dependence or fewer months make it worse. Treat a result near the limit as unsettled.
+
 These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has no
 row weights. It never drops a dependent column, so a fit that exists has an error for every coefficient.
 Mixed-effects fits have [methods of their own](#small-sample-inference).
@@ -199,7 +240,9 @@ Mixed-effects fits have [methods of their own](#small-sample-inference).
 R's sandwich agrees with each variant and with groups, for Gaussian, logistic and Poisson fits, with an
 offset and without an intercept. The
 [script and the values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
-are in the repository.
+are in the repository. A
+[separate script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/cosine_errors.py)
+with SciPy agrees on the cosine method for the same kinds of fit.
 
 ## Fit logistic regression
 

@@ -309,7 +309,7 @@ public static class Resampler
 
     /// <summary>Gets the ticks at which the period that holds a time starts, and at which the next one starts.</summary>
     /// <remarks>The last period can end after the last date that can be represented.</remarks>
-    private static (long Start, long End) GetPeriod(long ticks, ResamplingFrequency frequency, int firstMonthOfYear)
+    internal static (long Start, long End) GetPeriod(long ticks, ResamplingFrequency frequency, int firstMonthOfYear)
     {
         var day = new DateTime(ticks).Date;
 

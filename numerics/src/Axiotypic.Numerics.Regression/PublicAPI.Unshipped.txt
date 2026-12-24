@@ -48,6 +48,7 @@ override Axiotypic.Numerics.Regression.RobustWaldTest.GetHashCode() -> int
 override Axiotypic.Numerics.Regression.RobustWaldTest.ToString() -> string!
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups(Axiotypic.Modeling.GroupIndex! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.Groups<T>(Axiotypic.Numerics.IReadOnlySeries<T>! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
+static Axiotypic.Numerics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.Numerics.PeriodSequence! periods) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.ErrorMethod.UnequalVariance(Axiotypic.Numerics.Regression.LeverageCorrection correction = Axiotypic.Numerics.Regression.LeverageCorrection.HC3) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!
 static Axiotypic.Numerics.Regression.RobustTest.operator !=(Axiotypic.Numerics.Regression.RobustTest? left, Axiotypic.Numerics.Regression.RobustTest? right) -> bool

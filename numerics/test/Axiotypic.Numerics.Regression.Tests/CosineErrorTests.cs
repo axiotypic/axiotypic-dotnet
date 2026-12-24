@@ -1,0 +1,143 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Numerics.Regression;
+
+public sealed class CosineErrorTests
+{
+    // The script solves the normal equations with condition numbers below 100, so it keeps about 13 digits.
+    private const double Tolerance = 1e-11;
+
+    private static readonly string[] s_cases = ["gaussian", "gaussianNoInterceptOffset", "short", "binomial", "poisson"];
+
+    public static TheoryData<string> Cases() => new(s_cases);
+
+    [Fact]
+    public void TheReferenceFileHasExactlyTheCasesThatTheTestsRead() =>
+        Assert.Equal(s_cases, ModelReference.CosineNames());
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void ErrorsTestsAndIntervalsAgreeWithTheSeparateScript(string name)
+    {
+        var reference = ModelReference.Cosine(name);
+        var fit = RobustErrorTests.FitCase(name, reference);
+        var errors = fit.WithErrors(ErrorMethod.NearbyPeriods(Months(fit.ObservationCount)));
+        var terms = (int)reference.Number("terms");
+        Assert.Equal(terms, errors.DegreesOfFreedom);
+        reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), Tolerance);
+        reference.CheckMatrix("covariance", errors.Covariance, Tolerance);
+        var standardErrors = reference.Vector("standardErrors");
+        var pValues = reference.Vector("pValues");
+        for (var i = 0; i < fit.Rank; i++)
+        {
+            var test = errors.GetCoefficientTest(i);
+            RobustErrorTests.CheckRelative(standardErrors[i], test.StandardError);
+            RobustErrorTests.CheckRelative(pValues[i], test.PValue);
+            var (lower, upper) = test.GetConfidenceInterval();
+            RobustErrorTests.CheckRelative(2 * reference.Number("quantile") * standardErrors[i], upper - lower);
+            Assert.Equal("Equal-weighted cosine", test.Method);
+        }
+
+        var both = Contrast.Stack(Contrast.ForTerm(fit.Schema.Term("x")), Contrast.ForTerm(fit.Schema.Term("z")));
+        var joint = errors.WaldTest(both.EqualTo());
+        RobustErrorTests.CheckRelative(reference.Number("joint.statistic"), joint.Statistic);
+        RobustErrorTests.CheckRelative(reference.Number("joint.pValue"), joint.PValue);
+        Assert.Equal((2, (int?)reference.Number("joint.denominator"), (terms - 1.0) / terms, "Equal-weighted cosine"),
+            (joint.NumeratorDegreesOfFreedom, joint.DenominatorDegreesOfFreedom, joint.Scaling, joint.Method));
+    }
+
+    [Fact]
+    public void TheNumberOfTermsIsRoundedDownFromTheExactPower()
+    {
+        // The file has 0.4 n^(2/3) to 50 digits. For 125 rows it is exactly 10, and in double precision it is below 10.
+        var terms = ReferenceFile.Load("cosine_errors.json").GetProperty("terms");
+        Assert.Equal(1331, terms.GetArrayLength());
+        Assert.Equal(10, terms[124].GetInt32());
+        for (var rows = 4; rows <= terms.GetArrayLength(); rows++)
+        {
+            var values = new double[rows];
+            values[0] = 1;
+            var errors = FitMean(values).WithErrors(ErrorMethod.NearbyPeriods(Months(rows)));
+            Assert.Equal(terms[rows - 1].GetInt32(), errors.DegreesOfFreedom);
+        }
+    }
+
+    [Fact]
+    public void AMeanOfFourMonthsHasOneTerm()
+    {
+        // The residuals are -3, 1, -1 and 3. The single term adds them with the weights cos(pi/8), cos(3 pi/8) and
+        // their negatives, and the variance of the mean is 2 / 4² times its square.
+        var errors = FitMean([1, 5, 3, 7]).WithErrors(ErrorMethod.NearbyPeriods(Months(4)));
+        var sum = 6 * Math.Cos(Math.PI / 8) - 2 * Math.Cos(3 * Math.PI / 8);
+        Assert.Equal(sum * sum / 8, errors.Covariance[0, 0], 13);
+        Assert.Equal(1, errors.DegreesOfFreedom);
+    }
+
+    [Fact]
+    public void ThreeRowsAreTooFew()
+    {
+        var error = Assert.Throws<InvalidOperationException>(
+            () => FitMean([1, 5, 3]).WithErrors(ErrorMethod.NearbyPeriods(Months(3))));
+        Assert.Contains("at least 4 rows", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFitNeedsAsManyResidualDegreesOfFreedomAsTerms()
+    {
+        // Twelve rows give two terms, and eleven coefficients leave one residual degree of freedom.
+        double[] y = [1, 4, 2, 8, 5, 7, 1, 3, 9, 2, 6, 4];
+        var builder = new DesignMatrixBuilder().Intercept();
+        for (var j = 0; j < 10; j++)
+        {
+            builder = builder.Continuous($"x{j}", [.. Enumerable.Range(0, 12).Select(i => i == j ? 1d : 0)]);
+        }
+
+        var fit = GeneralizedLinearModel.FitGaussian(
+            new RegressionSpec(builder.Build(), Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+        var error = Assert.Throws<InvalidOperationException>(
+            () => fit.WithErrors(ErrorMethod.NearbyPeriods(Months(12))));
+        Assert.Contains("only 1 residual degrees of freedom", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AJointTestNeedsAsManyTermsAsRestrictions()
+    {
+        var reference = ModelReference.Cosine("short");
+        var fit = RobustErrorTests.FitCase("short", reference);
+        var errors = fit.WithErrors(ErrorMethod.NearbyPeriods(Months(14)));
+        var all = Contrast.Stack([.. fit.Schema.Columns.Select(Contrast.ForColumn)]);
+        Assert.Throws<ArgumentException>("hypothesis", () => errors.WaldTest(all.EqualTo()));
+    }
+
+    [Fact]
+    public void ThePeriodsMustCoverEveryRow() => Assert.Throws<ArgumentException>("method",
+        () => FitMean([1, 5, 3, 7]).WithErrors(ErrorMethod.NearbyPeriods(Months(5))));
+
+    [Fact]
+    public void ALoadedFitSaysThatItNeedsItsRows()
+    {
+        using var stream = new MemoryStream();
+        FitMean([1, 5, 3, 7]).Save(stream);
+        stream.Position = 0;
+        var loaded = GeneralizedLinearModel.Load<GaussianFit>(stream);
+        var error = Assert.Throws<InvalidOperationException>(
+            () => loaded.WithErrors(ErrorMethod.NearbyPeriods(Months(4))));
+        Assert.StartsWith("TrainingDataRequired.", error.Message, StringComparison.Ordinal);
+    }
+
+    internal static PeriodSequence Months(int count)
+    {
+        DateTime[] dates = [.. Enumerable.Range(0, count).Select(i => new DateTime(1900, 1, 1).AddMonths(i))];
+        return PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+    }
+
+    private static GaussianFit FitMean(double[] y)
+    {
+        var design = new DesignMatrixBuilder(y.Length).Intercept().Build();
+        return GeneralizedLinearModel.FitGaussian(
+            new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+    }
+}

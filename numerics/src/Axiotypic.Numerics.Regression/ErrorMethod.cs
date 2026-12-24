@@ -85,6 +85,22 @@ public abstract class ErrorMethod
         return Groups(GroupIndex.Create(name, groups, [.. keys]));
     }
 
+    /// <summary>Allows errors to depend on those of nearby periods, with the equal-weighted cosine method.</summary>
+    /// <remarks>
+    /// <para>For n rows it uses v terms, where v is 0.4 n^(2/3) rounded down, and a t distribution with v degrees of
+    /// freedom. That is 9 for 120 months. It needs at least 4 rows. From 4 to 11 rows give one term and from 12 to 20 give
+    /// two, so their intervals are very wide. The rows must leave at least v residual degrees of freedom.</para>
+    /// <para>A joint test of q coefficients needs q to be at most v. It multiplies the mean square by (v - q + 1) / v, and
+    /// uses an F distribution with q and v - q + 1 degrees of freedom.</para>
+    /// <para>With a strong dependence and a short history, the intervals are still too short.</para>
+    /// </remarks>
+    /// <param name="periods">The period of each training row.</param>
+    public static ErrorMethod NearbyPeriods(PeriodSequence periods)
+    {
+        ArgumentNullException.ThrowIfNull(periods);
+        return new CosineErrors(periods.Count);
+    }
+
     /// <inheritdoc/>
     public override string ToString() => Name;
 
@@ -129,6 +145,79 @@ public abstract class ErrorMethod
             }
 
             return new(parts, scores.IsGaussian ? scores.DegreesOfFreedom : null);
+        }
+    }
+
+    /// <summary>The equal-weighted cosine estimate of a long-run variance.</summary>
+    /// <remarks>
+    /// The number of terms and the t distribution are the recommendation of Lazarus, Lewis, Stock and Watson (2018),
+    /// https://doi.org/10.1080/07350015.2018.1506926.
+    /// </remarks>
+    private sealed class CosineErrors(int rows) : ErrorMethod("Equal-weighted cosine")
+    {
+        internal override int? RowCount => rows;
+
+        internal override ErrorParts GetParts(FitScores scores)
+        {
+            var terms = GetTerms(rows);
+            if (terms == 0)
+            {
+                throw new InvalidOperationException("The equal-weighted cosine method needs at least 4 rows.");
+            }
+
+            if (terms > scores.DegreesOfFreedom)
+            {
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"The equal-weighted cosine method uses {terms} terms for {rows} rows, and the fit leaves only {scores.DegreesOfFreedom} residual degrees of freedom."));
+            }
+
+            // Let s be the scores. The long-run variance is the mean over j of c c', where c is the sum over t of
+            // sqrt(2 / n) cos(pi j (t + 1/2) / n) s. The variance of the sum of the scores is n times that.
+            var p = scores.Rank;
+            var products = scores.GetProducts();
+            var parts = new double[checked(terms * p)];
+            var scale = Math.Sqrt(2.0 / terms);
+            for (var j = 0; j < terms; j++)
+            {
+                var part = parts.AsSpan(j * p, p);
+                for (var t = 0; t < rows; t++)
+                {
+                    // The whole numbers are exact, so the angle has one rounding.
+                    var weight = double.CosPi((j + 1.0) * (2.0 * t + 1) / (2.0 * rows));
+                    TensorPrimitives.MultiplyAdd(products.AsSpan(t * p, p), weight, part, part);
+                }
+
+                TensorPrimitives.Multiply(part, scale, part);
+            }
+
+            return new(parts, terms);
+        }
+
+        // With normal scores, v times the estimated covariance has a Wishart distribution with v degrees of freedom. The
+        // Wald sum of squares is then Hotelling's T-squared, which has this multiple of an F distribution.
+        internal override (int Denominator, double Scaling) GetJointReference(int degreesOfFreedom, int restrictions)
+        {
+            var denominator = degreesOfFreedom - restrictions + 1;
+            return (denominator, (double)denominator / degreesOfFreedom);
+        }
+
+        /// <summary>Gets the largest whole v that is at most 0.4 n^(2/3), or 125 v³ at most 8 n².</summary>
+        private static int GetTerms(int n)
+        {
+            // A power of 2/3 can round below a whole number. For 125 rows it would give 9 instead of 10.
+            var limit = 8 * (Int128)n * n;
+            var terms = (int)(0.4 * Math.Pow(n, 2.0 / 3));
+            while (125 * (Int128)(terms + 1) * (terms + 1) * (terms + 1) <= limit)
+            {
+                terms++;
+            }
+
+            while (125 * (Int128)terms * terms * terms > limit)
+            {
+                terms--;
+            }
+
+            return terms;
         }
     }
 
