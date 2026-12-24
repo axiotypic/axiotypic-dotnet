@@ -473,8 +473,8 @@ Satterthwaite's method, and as many again, less 8 (s + 1), for the adjustment. F
 two coefficients that is 288 and 256 bytes. They depend on the predictors and on the sizes of the groups, and can tell
 more about both than the covariance does. With very few rows or groups, they can narrow down single values. The modes
 describe single groups in every mixed fit. If a group has only one row, its mode describes that row. In a count model
-with one group for each row, the modes, the predictors and any offsets give the responses back, although the file says
-`none`. Do not share such a file if no single response may be known.
+with one group for each row, the file and the other inputs (predictors, offsets and trial counts) give the responses
+back, although the file says `none`. Do not share such a file if no single response may be known.
 
 **Checks.** Every number must be finite, and each covariance symmetric with no negative variance. A pair can exceed
 the product of its two standard errors only by a relative 1e-9. The reader does not check this for a variance below

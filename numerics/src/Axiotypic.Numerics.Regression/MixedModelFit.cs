@@ -197,8 +197,9 @@ public sealed partial class MixedModelFit
     /// <summary>Gets what a saved file of this fit keeps from the training rows.</summary>
     /// <remarks>
     /// This is <see cref="SavedTrainingData.Derived"/> for a Gaussian fit, whose file has matrices for small-sample tests,
-    /// and <see cref="SavedTrainingData.None"/> for counts. No file has training rows. A group mode describes one group,
-    /// so it describes a single row if the group has only one. A group key can name a person.
+    /// and <see cref="SavedTrainingData.None"/> for counts. Neither means that the rows are private. A group mode describes
+    /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
+    /// other inputs (predictors, offsets and trial counts) give back every response.
     /// </remarks>
     public SavedTrainingData TrainingData => Method == MixedModelMethod.Laplace ? SavedTrainingData.None : SavedTrainingData.Derived;
 
@@ -214,8 +215,9 @@ public sealed partial class MixedModelFit
     /// of the number of group effects, so it is left out by default.
     /// </param>
     /// <exception cref="ArgumentException">The adjustment is requested for a fit that is not Gaussian REML.</exception>
-    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, a number for the tests is not
-    /// finite, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, or the file exceeds a limit. The
+    /// message starts with <c>InvalidValue</c> if a number in the file would not be finite, as when the squares of a
+    /// predictor overflow.</exception>
     /// <exception cref="InvalidOperationException">The fit was loaded from a file without the requested adjustment.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null, bool includeKenwardRoger = false) =>
         MixedFitFormat.Save(destination, this, includeKenwardRoger, limits ?? SavedFileLimits.Default);

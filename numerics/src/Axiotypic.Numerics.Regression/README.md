@@ -701,12 +701,15 @@ the same error.
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
   In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
   file had 8.8 KB with the adjustment and 8.1 KB without it.
-- **Privacy.** The file has no training rows. Each mode describes one group, and a group key can name a person. If a
-  group has only one row, its mode describes that row. In a count model with one group for each row, the modes and the
-  predictors can give the responses back. For a Gaussian fit, `fit.TrainingData` is `Derived`, because the matrices for
-  the tests are sums over the rows. See [the fields of a mixed
+- **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
+  key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
+  each row, anyone who has the file and the other inputs (predictors, offsets and trial counts) can work out every
+  response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
+  tests are sums over the rows. See [the fields of a mixed
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
-- **Errors and limits** are those of [other fits](#save-and-load-a-fit).
+- **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
+  with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
+  It writes nothing. Divide the predictor by a constant and fit again.
 
 ### Estimation and limits
 
