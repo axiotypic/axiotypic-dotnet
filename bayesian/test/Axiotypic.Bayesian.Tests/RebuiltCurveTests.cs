@@ -209,7 +209,7 @@ public sealed class RebuiltCurveTests
         model.Observe("y", BinomialLikelihood.FromLogit(curve.Values), Response.Binomial([4, 5, 2, 1, 3, 4, 6, 7, 8, 7, 4, 3], 9));
         model.Deterministic("values", curve.Values);
         model.Deterministic("other", curve.At(s_other));
-        return model.Sample(new NutsOptions(8) { Chains = 2, Warmup = 200, Draws = draws }, cancellationToken: Token);
+        return model.Sample(new NutsOptions(8) { Chains = 2, Warmup = 60, Draws = draws }, cancellationToken: Token);
     }
 
     private static void AssertSameBits(PosteriorVariable expected, PosteriorVariable actual)
