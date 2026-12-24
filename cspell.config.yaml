@@ -73,6 +73,7 @@ words:
   - baydin
   - bdiag
   - betabinom
+  - betaln
   - betancourt
   - bfgs
   - bfmi
@@ -215,9 +216,12 @@ words:
   - keepdims
   - kendalltau
   - kenward
+  - kidiq
+  - kidscore
   - Kleene
   - krmodcomp
   - kronrod
+  - Kurowicka
   - lanczos
   - lapack
   - lastexitcode
@@ -225,7 +229,9 @@ words:
   - lbfgsb
   - leggauss
   - levenberg
+  - Lewandowski
   - lfilter
+  - licence
   - liga
   - linalg
   - linearization
@@ -250,9 +256,11 @@ words:
   - matérn
   - mavro
   - maxclust
+  - maxdegree
   - maxiter
   - maxls
   - mcmc
+  - mcse
   - meziantou
   - michelso
   - minibatch
@@ -261,6 +269,7 @@ words:
   - misalign
   - misra
   - Modrák
+  - momiq
   - monic
   - Moré
   - msbuild
@@ -272,6 +281,7 @@ words:
   - multiword
   - mvvm
   - nbinom
+  - ndraws
   - nedev
   - netcore
   - netstandard
@@ -282,6 +292,7 @@ words:
   - nocedal
   - nologo
   - nonblank
+  - noncentered
   - nonconstant
   - nonconvergence
   - nonconvex
@@ -378,6 +389,7 @@ words:
   - satterthwaite
   - savgol
   - savitzky
+  - sblrc
   - scanline
   - Schittkowski
   - sdcb
