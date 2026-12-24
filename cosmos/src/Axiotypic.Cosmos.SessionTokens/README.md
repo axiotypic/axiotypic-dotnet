@@ -117,7 +117,7 @@ split. Check that it fits where you put it. Browsers limit a cookie to about 4 K
 - **The SDK's merge setting.** The rules are the SDK's defaults. They do not follow the environment variable
   `AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE_DISABLED`, which changes how the SDK merges tokens after the
   regions of an account change.
-- **Memory.** The client keeps about 500 bytes for each container that it has used, until the client is disposed. That
-  includes deleted containers, so that a token from one is not used on its replacement. The SDK keeps about 5 KB for each.
+- **Deleted containers.** The client remembers the last 1,000 containers that it deleted, so that it can recognize their
+  tokens. A token from an earlier one is accepted until the client sees the ID of the container that replaced it.
 - **Testing.** The tests run the SDK in gateway mode against simulated responses. They do not use a live account, direct
   mode or an account with several regions.

@@ -9,8 +9,11 @@ namespace Axiotypic.Cosmos.SessionTokens;
 /// </summary>
 internal sealed class ContainerSession
 {
+    // A container is rarely created again with the same name, and only late responses need the older IDs.
+    private const int MaxRetiredOwners = 100;
+
     private readonly Lock _lock = new();
-    private readonly HashSet<string> _retiredOwners = new(StringComparer.Ordinal);
+    private readonly RecentIds _retiredOwners = new(MaxRetiredOwners);
 
     private string? _token;
     private string? _ownerId;
@@ -21,13 +24,28 @@ internal sealed class ContainerSession
 
     private int _ownerChanges;
 
+    // Requests that began with this session and have not ended.
+    private int _requests;
+
+    private bool _isQueuedForRemoval;
+    private bool _isRemoved;
+
     /// <summary>
-    /// Decides what to send for a request.
+    /// Decides what to send for a request. Call <see cref="End"/> when the request ends. Returns false if the session
+    /// was removed.
     /// </summary>
-    public PreparedRequest Prepare(SessionProgress carried)
+    public bool TryBegin(SessionProgress carried, out PreparedRequest request)
     {
         lock (_lock)
         {
+            if (_isRemoved)
+            {
+                request = default;
+                return false;
+            }
+
+            _requests++;
+
             var token = !string.IsNullOrEmpty(carried.Token)
                 && !_sdkSessionOnly
                 && IsCurrent(carried.OwnerId)
@@ -35,18 +53,37 @@ internal sealed class ContainerSession
                     ? merged
                     : null;
 
-            return new PreparedRequest(token, _ownerId, _ownerChanges);
+            request = new PreparedRequest(token, _ownerId, _ownerChanges);
+            return true;
+        }
+    }
+
+    public void End()
+    {
+        lock (_lock)
+        {
+            _requests--;
         }
     }
 
     /// <summary>
-    /// Records a response. Returns the progress to give to the caller, which includes the ranges that the request
-    /// carried.
+    /// Records a response, and gets the progress to give to the caller, which includes the ranges that the request
+    /// carried. Returns false if the session was removed.
     /// </summary>
-    public SessionProgress Record(PreparedRequest request, SessionProgress received, SessionProgress carried)
+    public bool TryRecord(
+        PreparedRequest request,
+        SessionProgress received,
+        SessionProgress carried,
+        out SessionProgress progress)
     {
         lock (_lock)
         {
+            if (_isRemoved)
+            {
+                progress = default;
+                return false;
+            }
+
             // If the SDK's session is in charge, the response has the only token there is.
             var token = TryAdvance(request, received) ? _token ?? received.Token : _token;
 
@@ -54,11 +91,13 @@ internal sealed class ContainerSession
                 || !IsCurrent(carried.OwnerId)
                 || !CosmosSessionTokens.TryMerge(token, carried.Token, out var merged))
             {
-                return new SessionProgress(token, _ownerId);
+                progress = new SessionProgress(token, _ownerId);
+                return true;
             }
 
             // A token that is only the carried one still belongs to the container that it was carried from.
-            return new SessionProgress(merged, _ownerId ?? (string.IsNullOrEmpty(token) ? carried.OwnerId : null));
+            progress = new SessionProgress(merged, _ownerId ?? (string.IsNullOrEmpty(token) ? carried.OwnerId : null));
+            return true;
         }
     }
 
@@ -68,7 +107,8 @@ internal sealed class ContainerSession
     /// <param name="request">The deletion. The container whose ID was known when it began no longer exists, whether
     /// or not it is the one that this request deleted.</param>
     /// <param name="ownerId">The ID in the response, if it has one.</param>
-    public void Retire(PreparedRequest request, string? ownerId)
+    /// <returns>True if the caller has to queue this session for removal.</returns>
+    public bool Retire(PreparedRequest request, string? ownerId)
     {
         lock (_lock)
         {
@@ -79,17 +119,44 @@ internal sealed class ContainerSession
             {
                 if (retired is not null)
                 {
-                    _ = _retiredOwners.Add(retired);
+                    _retiredOwners.Add(retired);
                 }
             }
 
-            if (isCurrent)
+            if (!isCurrent)
             {
-                _ownerId = null;
-                _ownerChanges++;
-                _token = null;
-                _sdkSessionOnly = false;
+                return false;
             }
+
+            _ownerId = null;
+            _ownerChanges++;
+            _token = null;
+            _sdkSessionOnly = false;
+
+            var isNew = !_isQueuedForRemoval && !_isRemoved;
+            _isQueuedForRemoval = true;
+            return isNew;
+        }
+    }
+
+    /// <summary>
+    /// Removes the session if its container is still deleted and no request is using it.
+    /// </summary>
+    /// <returns>True if it was removed, false if it is in use again, or null to try again later.</returns>
+    public bool? TryRemove()
+    {
+        lock (_lock)
+        {
+            var isDeleted = _ownerId is null && _token is null && !_sdkSessionOnly;
+
+            if (isDeleted && _requests > 0)
+            {
+                return null;
+            }
+
+            _isQueuedForRemoval = false;
+            _isRemoved = isDeleted;
+            return isDeleted;
         }
     }
 
@@ -155,7 +222,7 @@ internal sealed class ContainerSession
         }
         else
         {
-            _ = _retiredOwners.Add(_ownerId);
+            _retiredOwners.Add(_ownerId);
             _sdkSessionOnly = false;
         }
 

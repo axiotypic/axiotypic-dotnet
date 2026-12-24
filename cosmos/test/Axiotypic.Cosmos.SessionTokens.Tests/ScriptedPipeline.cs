@@ -17,9 +17,13 @@ internal sealed class ScriptedPipeline
     private readonly CosmosSessionTokenHandler _handler;
     private readonly Terminal _terminal = new();
 
-    public ScriptedPipeline()
+    public ScriptedPipeline(int maxDeletedContainers = 1_000)
     {
-        _handler = new CosmosSessionTokenHandler { InnerHandler = _terminal };
+        _handler = new CosmosSessionTokenHandler
+        {
+            InnerHandler = _terminal,
+            MaxDeletedContainers = maxDeletedContainers,
+        };
     }
 
     /// <summary>
@@ -77,10 +81,10 @@ internal sealed class ScriptedPipeline
     /// <summary>
     /// Sends a deletion of the container, whose response arrives when <paramref name="answer"/> completes.
     /// </summary>
-    public async Task DeleteContainerAsync(Task<Answer> answer)
+    public async Task DeleteContainerAsync(Task<Answer> answer, string container = "orders")
     {
         using var response = await SendAsync(
-            HttpMethod.Delete, ContainerPath, carried: null, carriedOwner: null, answer).ConfigureAwait(false);
+            HttpMethod.Delete, $"dbs/shop/colls/{container}", carried: null, carriedOwner: null, answer).ConfigureAwait(false);
     }
 
     public async Task<ResponseMessage> SendAsync(

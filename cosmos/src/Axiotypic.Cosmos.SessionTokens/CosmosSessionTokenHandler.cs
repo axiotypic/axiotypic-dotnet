@@ -45,8 +45,14 @@ public sealed class CosmosSessionTokenHandler : RequestHandler
 
     private readonly ConcurrentDictionary<string, ContainerSession> _sessions = new(StringComparer.Ordinal);
 
-    // Tests check that requests for containers that do not exist leave nothing behind.
+    // Sessions of deleted containers, oldest first. They stay for a while, because they recognize late responses and
+    // old tokens.
+    private readonly ConcurrentQueue<KeyValuePair<string, ContainerSession>> _deleted = new();
+
+    // Tests check that containers that are gone, or never existed, do not build up.
     internal int ContainerCount => _sessions.Count;
+
+    internal int MaxDeletedContainers { get; init; } = 1_000;
 
     /// <inheritdoc />
     public override async Task<ResponseMessage> SendAsync(RequestMessage request, CancellationToken cancellationToken)
@@ -62,10 +68,34 @@ public sealed class CosmosSessionTokenHandler : RequestHandler
             request.Headers.Session,
             request.Properties.GetValueOrDefault(OwnerPropertyName) as string);
 
-        // An empty session gives the right answer for a container with none. Do not store it, because the
-        // container may not exist.
-        var prepared = (_sessions.GetValueOrDefault(path) ?? new ContainerSession()).Prepare(carried);
+        if (!_sessions.TryGetValue(path, out var session) || !session.TryBegin(carried, out var prepared))
+        {
+            // An empty session gives the right answer for a container that this client has not seen. Do not store
+            // it, because the container may not exist.
+            session = null;
+            _ = new ContainerSession().TryBegin(carried, out prepared);
+        }
 
+        try
+        {
+            return await SendAsync(path, isContainer, request, session, prepared, carried, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            session?.End();
+        }
+    }
+
+    private async Task<ResponseMessage> SendAsync(
+        string path,
+        bool isContainer,
+        RequestMessage request,
+        ContainerSession? session,
+        PreparedRequest prepared,
+        SessionProgress carried,
+        CancellationToken cancellationToken)
+    {
         if (!string.IsNullOrEmpty(carried.Token))
         {
             if (prepared.Token is null)
@@ -84,21 +114,67 @@ public sealed class CosmosSessionTokenHandler : RequestHandler
 
         if (isContainer && request.Method == HttpMethod.Delete)
         {
-            if (response.IsSuccessStatusCode && _sessions.TryGetValue(path, out var deleted))
+            session ??= _sessions.GetValueOrDefault(path);
+
+            if (response.IsSuccessStatusCode && session?.Retire(prepared, received.OwnerId) == true)
             {
-                deleted.Retire(prepared, received.OwnerId);
+                _deleted.Enqueue(new(path, session));
+                RemoveOldestDeleted();
             }
         }
         else if (HasItemProgress(response))
         {
-            var session = string.IsNullOrEmpty(received.Token) && received.OwnerId is null
-                ? _sessions.GetValueOrDefault(path) ?? new ContainerSession()
-                : _sessions.GetOrAdd(path, static _ => new ContainerSession());
-
-            Return(session.Record(prepared, received, carried), response);
+            Return(Record(path, session, prepared, received, carried), response);
         }
 
         return response;
+    }
+
+    private SessionProgress Record(
+        string path,
+        ContainerSession? session,
+        PreparedRequest prepared,
+        SessionProgress received,
+        SessionProgress carried)
+    {
+        var isEmpty = string.IsNullOrEmpty(received.Token) && received.OwnerId is null;
+
+        while (true)
+        {
+            var current = session
+                ?? (isEmpty
+                    ? _sessions.GetValueOrDefault(path) ?? new ContainerSession()
+                    : _sessions.GetOrAdd(path, static _ => new ContainerSession()));
+
+            if (current.TryRecord(prepared, received, carried, out var progress))
+            {
+                return progress;
+            }
+
+            // Another thread has marked the session as removed. A session that a request began with never is.
+            _ = _sessions.TryRemove(new(path, current));
+        }
+    }
+
+    private void RemoveOldestDeleted()
+    {
+        for (var excess = _deleted.Count - MaxDeletedContainers; excess > 0; excess--)
+        {
+            if (!_deleted.TryDequeue(out var oldest))
+            {
+                return;
+            }
+
+            switch (oldest.Value.TryRemove())
+            {
+                case true:
+                    _ = _sessions.TryRemove(oldest);
+                    break;
+                case null:
+                    _deleted.Enqueue(oldest);
+                    break;
+            }
+        }
     }
 
     private static void Return(SessionProgress progress, ResponseMessage response)
