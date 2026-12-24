@@ -1,0 +1,110 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Plot.FSharp.Tests.PreparationTests
+
+open System
+open Axiotypic
+open Axiotypic.Numerics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Xunit
+
+let private x = [| 0; 1; 10 |]
+let private y = [| 10.; -7.; 22. |]
+
+// The fit rounds. Its answers for these observations are off by less than 5e-14.
+let private tolerance = 1e-12
+let private fit = LinearRegression.Fit(ReadOnlySpan<int>(x), ReadOnlySpan<float>(y))
+
+[<Fact>]
+let ``A fitted line ends where the fit says`` () =
+    let prepared =
+        Mark.fittedLine fit (Range<int>(0, 10)) |> Mark.withKey "fit" |> Panel.single |> Figure.single |> Figure.prepare
+
+    match (Seq.exactlyOne prepared.Panels).Layers[0].Channels[1] with
+    | :? PreparedColumn<float> as ends ->
+        Assert.Equal(2, ends.Values.Values.Length)
+        Assert.Equal(1., ends.Values.Values[0], tolerance)
+        Assert.Equal(21., ends.Values.Values[1], tolerance)
+    | other -> Assert.Fail $"Unexpected column {other}."
+
+    let table =
+        [
+            for column in prepared.Table("fit").Columns ->
+                match column with
+                | :? PreparedColumn<float> as column -> column.Name, column.Values.Values[0]
+                | other -> failwith $"Unexpected column {other}."
+        ]
+
+    Assert.Equal<(string * float) list>([ "intercept", fit.Intercept; "slope", fit.Slope ], table)
+    Assert.Equal(1., fit.Intercept, tolerance)
+    Assert.Equal(2., fit.Slope, tolerance)
+
+[<Fact>]
+let ``Both faults of a figure come back as values`` () =
+    let figure =
+        [
+            Mark.pointsColumns (Column.ofArray x) (Column.ofArray [| "low"; "mid"; "high" |]) |> Mark.withKey "text"
+            Mark.lineColumns (Column.ofArray x) (Column.ofArray [| 1.; infinity; 3. |])
+        ]
+        |> Panel.create
+        |> Panel.withY Axis.linear
+        |> Figure.single
+
+    let read (diagnostic: PlotDiagnostic) =
+        diagnostic.Code, diagnostic.Panel, diagnostic.Layer, diagnostic.Channel, Option.ofNullable diagnostic.Row
+
+    let check (diagnostics: PlotDiagnostic seq) =
+        let expected =
+            [
+                PlotDiagnosticCode.AxisTypeMismatch, "panel-1", "text", "y", None
+                PlotDiagnosticCode.InvalidData, "panel-1", "layer-2", "y", Some 1
+            ]
+
+        let actual =
+            [
+                for diagnostic in diagnostics ->
+                    let code, panel, layer, channel, row = read diagnostic
+                    code, string panel, string layer, string channel, row
+            ]
+
+        Assert.Equal<(PlotDiagnosticCode * string * string * string * int option) list>(expected, actual)
+
+    match Figure.tryPrepare figure with
+    | Ok _ -> Assert.Fail "The figure has two faults."
+    | Error diagnostics ->
+        check diagnostics
+        Assert.Contains("String", diagnostics[0].Message, StringComparison.Ordinal)
+
+    check (Assert.Throws<PlotException>(fun () -> Figure.prepare figure |> ignore).Diagnostics)
+
+[<Fact>]
+let ``A figure with no fault gives the same result either way`` () =
+    let figure = Plot.points x y |> Figure.single
+
+    match Figure.tryPrepare figure with
+    | Ok prepared ->
+        let expected = Figure.prepare figure
+        Assert.Equal(expected.Panels[0].X, prepared.Panels[0].X)
+        Assert.Equal(expected.Panels[0].Y, prepared.Panels[0].Y)
+    | Error diagnostics -> Assert.Fail $"There are {diagnostics.Length} faults."
+
+[<Fact>]
+let ``Decimals and large integers share an axis without rounding`` () =
+    let large = 9007199254740993L
+
+    let prepared =
+        [
+            Mark.pointsColumns (Column.ofArray [| 9007199254740992m |]) (Column.ofArray [| 1 |])
+            Mark.pointsColumns (Column.ofArray [| large |]) (Column.ofArray [| 2 |])
+        ]
+        |> Panel.create
+        |> Figure.single
+        |> Figure.prepare
+
+    match prepared.Panels[0].X.Domain with
+    | Null -> Assert.Fail "The axis has values, so it needs limits."
+    | NonNull domain ->
+        Assert.Equal("9007199254740992", string domain.Start)
+        Assert.Equal("9007199254740993", string domain.End)

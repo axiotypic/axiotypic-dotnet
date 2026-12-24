@@ -1,0 +1,71 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Plot;
+
+/// <summary>A checked panel, with everything that a reader needs to draw it. No reader goes back to the figure.</summary>
+/// <remarks>A figure with a fault has no prepared panel, so nothing here reports one.</remarks>
+/// <param name="Key">The key of the panel, such as <c>panel-1</c> for the first.</param>
+/// <param name="X">The horizontal scale.</param>
+/// <param name="Y">The vertical scale.</param>
+/// <param name="Layers">The layers in paint order.</param>
+internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale Y, ImmutableArray<PreparedLayer> Layers);
+
+/// <summary>How a scale turns a value into a position.</summary>
+internal enum ScaleKind
+{
+    Linear,
+}
+
+/// <summary>One side of a panel.</summary>
+/// <param name="Kind">How a value becomes a position.</param>
+/// <param name="Title">The caller's title, or null.</param>
+/// <param name="Domain">
+/// The limits, or null when the axis has none and no row is drawn. Preparation never makes up limits for a panel with no data.
+/// </param>
+internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDomain? Domain);
+
+/// <summary>The exact limits of a scale. The start is always less than the end.</summary>
+internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
+
+/// <summary>A layer with its values, and where they come from.</summary>
+/// <param name="Key">The key of the layer within its panel.</param>
+/// <param name="Kind">What the layer draws.</param>
+/// <param name="Title">The caller's title, or null.</param>
+/// <param name="Channels">The positions, as one column called <c>x</c> and one called <c>y</c>. They have equal lengths.</param>
+/// <param name="Runs">
+/// The rows to draw, in order. A row with a missing value in either channel is in none of them. A line joins the rows of one
+/// run and leaves a gap before the next.
+/// </param>
+/// <param name="Source">Where the rows of the channels come from.</param>
+/// <param name="Table">The exact values behind a statistic, or null for a layer that draws the caller's own values.</param>
+internal sealed record PreparedLayer(
+    string Key,
+    MarkKind Kind,
+    string? Title,
+    ImmutableArray<PreparedColumn> Channels,
+    ImmutableArray<RowRun> Runs,
+    SourceMap Source,
+    PreparedTable? Table);
+
+/// <summary>Neighboring rows of a layer.</summary>
+internal readonly record struct RowRun(int Start, int Length);
+
+/// <summary>A named column. It is always a <see cref="PreparedColumn{T}"/>.</summary>
+internal abstract record PreparedColumn(string Name);
+
+/// <summary>A named column in the caller's own type, with its missing rows still in place.</summary>
+internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : PreparedColumn(Name)
+    where T : notnull;
+
+/// <summary>Where the rows of a layer come from.</summary>
+internal abstract record SourceMap;
+
+/// <summary>Each row of the channels is the row at the same place in the caller's data.</summary>
+internal sealed record RowSource : SourceMap;
+
+/// <summary>The rows come from a fit, so none of them is an observation. A fit does not say which rows it used.</summary>
+internal sealed record FitSource(LinearRegressionResult Fit) : SourceMap;

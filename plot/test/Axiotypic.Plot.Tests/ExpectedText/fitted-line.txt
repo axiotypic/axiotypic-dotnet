@@ -1,0 +1,17 @@
+figure "Response by dose"
+panel panel-1
+  x: linear from 0 to 10, "Dose"
+  y: linear from -7 to 22, "Response"
+  layer layer-1: points
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 0, 1, 10
+    y (Double): 10, -7, 22
+  layer layer-2: line, "Least squares"
+    source: a fit with intercept 1 and slope 2, input rows unknown
+    rows 0 to 1
+    x (Int32): 0, 10
+    y (Double): 1, 21
+    table
+      intercept (Double): 1
+      slope (Double): 2

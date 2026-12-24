@@ -55,7 +55,8 @@ is true if another package brings in Numerics. .NET 11 runs these apps on the Mo
 makes comparisons return wrong values. In a test app, every call to `series.GreaterThan(50)` on `double` values gave a
 wrong answer after the first 512 calls.
 
-**Version 0.21.0 does not stop the build.** An app that uses it without the property gets the wrong values, with no error.
+**Versions up to 0.22.0 do not stop the build.** An app that uses one of them without the property can get the wrong
+values, with no error.
 
 The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
 .NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
