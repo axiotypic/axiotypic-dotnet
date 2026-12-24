@@ -82,9 +82,10 @@ public static partial class Matrix
                 var height = Math.Min(BlockSumRows, rows - top);
                 var blockSums = sums.Values[..(RoundUp(height) * vectors)];
                 blockSums.Clear();
-                for (var first = 0; first < inner; first += BlockTerms)
+                // Repeated values can give a sum as many terms as an int can count, so never step past the last one.
+                for (int first = 0, terms; first < inner; first += terms)
                 {
-                    var terms = Math.Min(BlockTerms, inner - first);
+                    terms = Math.Min(BlockTerms, inner - first);
                     var blockPanel = panel.Values[..(vectors * terms)];
                     if (top == 0 || inner > BlockTerms)
                     {

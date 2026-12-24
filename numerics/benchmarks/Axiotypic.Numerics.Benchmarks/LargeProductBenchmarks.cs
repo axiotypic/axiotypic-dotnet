@@ -19,6 +19,7 @@ public class LargeProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
     private T[] _left = [];
     private T[] _right = [];
     private T[] _output = [];
+    private nint[] _shape = [];
 
     [Params(1024, 2048)]
     public int Order { get; set; }
@@ -33,6 +34,7 @@ public class LargeProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
         _left = new T[Order * Order];
         _right = new T[Order * Order];
         _output = new T[Order * Order];
+        _shape = [Order, Order];
         foreach (var data in new[] { _left, _right })
         {
             for (var i = 0; i < data.Length; i++)
@@ -43,7 +45,6 @@ public class LargeProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
 
         // For x = (1, 2, 1, 2, ...), (AB)x must equal A(Bx). Every term is positive.
         Product();
-        nint[] shape = [Order, Order];
         var x = new T[Order];
         var y = new T[Order];
         var expected = new T[Order];
@@ -53,9 +54,9 @@ public class LargeProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
             x[i] = T.CreateChecked(1 + i % 2);
         }
 
-        Matrix.MultiplyVector(new ReadOnlyTensorSpan<T>(_right, shape), x, y);
-        Matrix.MultiplyVector(new ReadOnlyTensorSpan<T>(_left, shape), y, expected, T.One, T.Zero, TransposeLeft);
-        Matrix.MultiplyVector(new ReadOnlyTensorSpan<T>(_output, shape), x, actual);
+        Matrix.MultiplyVector(new ReadOnlyTensorSpan<T>(_right, _shape), x, y);
+        Matrix.MultiplyVector(new ReadOnlyTensorSpan<T>(_left, _shape), y, expected, T.One, T.Zero, TransposeLeft);
+        Matrix.MultiplyVector(new ReadOnlyTensorSpan<T>(_output, _shape), x, actual);
         var tolerance = typeof(T) == typeof(float) ? 1e-3 : 1e-12;
         for (var i = 0; i < Order; i++)
         {
@@ -69,8 +70,7 @@ public class LargeProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
     [Benchmark]
     public void Product()
     {
-        nint[] shape = [Order, Order];
-        Matrix.Multiply(new ReadOnlyTensorSpan<T>(_left, shape), new ReadOnlyTensorSpan<T>(_right, shape),
-            new TensorSpan<T>(_output, shape), T.One, T.Zero, TransposeLeft);
+        Matrix.Multiply(new ReadOnlyTensorSpan<T>(_left, _shape), new ReadOnlyTensorSpan<T>(_right, _shape),
+            new TensorSpan<T>(_output, _shape), T.One, T.Zero, TransposeLeft);
     }
 }

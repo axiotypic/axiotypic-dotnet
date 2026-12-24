@@ -195,6 +195,8 @@ public sealed class MatrixProductTests
     [InlineData(65, 130, 25, 26)]
     [InlineData(512, 130, 10, 11)]
     [InlineData(515, 130, 10, 11)]
+    // Later rows use the same copied columns again if one block holds all the terms.
+    [InlineData(515, 128, 17, 18)]
     [InlineData(17, 130, 240, 241)]
     [InlineData(17, 130, 257, 260)]
     [InlineData(17, 9000, 35, 37)]
