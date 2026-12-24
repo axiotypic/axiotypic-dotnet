@@ -128,8 +128,12 @@ implement, and neither need be the source of the test values. For example, a pag
 the original test and, separately, the Royston approximation that
 [the code](../numerics/src/Axiotypic.Numerics/ShapiroWilkTest.cs) follows.
 
-Cite a work only after reading the part cited. Paraphrase it and write the equations in our own notation. Do not copy
-figures or passages.
+Read the part of a work that you cite. If you cannot get the work, you can still cite it in two cases:
+
+- **The source code names it.** Add a note to the page with the title "Citation not checked". Say what nobody has checked.
+- **A work that you have read refers to it.** Name both works in the text, so that the reader can see which one you read.
+
+Paraphrase each source and write the equations in our own notation. Do not copy figures or passages.
 
 ### Links between methods and APIs
 
