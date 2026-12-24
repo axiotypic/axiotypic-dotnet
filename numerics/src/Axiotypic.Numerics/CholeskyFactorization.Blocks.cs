@@ -97,9 +97,10 @@ public sealed partial class CholeskyFactorization
             {
                 for (var i = top; i < bottom; i++)
                 {
-                    for (var j = left; j < Math.Min(i, left + TileWidth); j++)
+                    var row = matrix.Slice(i * order, Math.Min(i, left + TileWidth));
+                    for (var j = left; j < row.Length; j++)
                     {
-                        if (matrix[i * order + j] != matrix[j * order + i])
+                        if (row[j] != matrix[j * order + i])
                         {
                             return false;
                         }
