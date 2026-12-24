@@ -2,11 +2,14 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System;
+using System.Globalization;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
+// The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
+// result can differ there, so a result is checked to a tolerance and printed with six decimals.
 // Every expected value is an exact fraction near 1, so this absolute tolerance allows for rounding only.
 const double Tolerance = 1e-12;
 
@@ -37,6 +40,8 @@ if (failure != "rank deficient")
 {
     throw new InvalidOperationException($"aliased design: expected a rank-deficient result, found {failure}.");
 }
+
+Console.WriteLine($"aliased design: {failure}");
 
 void Check(string label, RegressionSpec spec)
 {
@@ -69,4 +74,6 @@ static void Near(string label, string name, double expected, double actual)
     {
         throw new InvalidOperationException($"{label}: expected the {name} to be {expected:R}, found {actual:R}.");
     }
+
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{label}, {name}: {actual:F6}"));
 }
