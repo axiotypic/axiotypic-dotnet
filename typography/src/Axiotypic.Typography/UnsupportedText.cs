@@ -11,8 +11,8 @@ public enum UnsupportedText
 
     /// <summary>
     /// Show the glyph of <see cref="TextStyle.Face"/> for a missing character, usually an empty box, and report the text.
-    /// A character whose variation selector no font can follow has its ordinary form instead. A few fonts leave this
-    /// glyph blank.
+    /// A few fonts leave this glyph blank. If a character is present but not in the form that its variation selector asks
+    /// for, show its ordinary form.
     /// </summary>
     Replace,
 }

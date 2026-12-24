@@ -34,7 +34,7 @@ public sealed partial class TextStyle
         Faces = [face];
     }
 
-    /// <summary>The font. Layout uses it for every character that it has.</summary>
+    /// <summary>The first font to try, and the only one unless <see cref="FallbackFaces"/> has others.</summary>
     public FontFace Face { get; }
 
     /// <summary>

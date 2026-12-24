@@ -47,7 +47,7 @@ The font joins the letters `ffi` into one glyph, and its range has all three. Le
 count from the start of the baseline, with y pointing down.
 
 - **`Advance`** is the distance to the next pen position, with any spaces at the end.
-- **`Ascent` and `Descent`** are the space that the font asks for above and below the baseline, whatever the text.
+- **`Ascent` and `Descent`** are the space that the font asks for above and below the baseline, whatever its letters.
 - **`InkBounds`** has the edges of what the line paints. It has no value for an empty text or one of spaces.
 
 ### Use more than one font
@@ -112,9 +112,8 @@ nearby is left, and the range of that glyph takes in the removed text.
 
 To show the box of the first font in place of such text, set `UnsupportedText` to `UnsupportedText.Replace`. The line
 then lists each range that it replaced in `Diagnostics`. For `UnsupportedPresentation` it shows the ordinary form of the
-character and no box. These still stop it: a line break, a size that is too large or too
-small, a language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks,
-and a limit on the work.
+character and no box. These still stop it: a line break, a size that is too large or too small, a language or a feature
+that is not supported, a damaged font, a layout rule of a kind that the library lacks, and a limit on the work.
 
 An invisible character has the glyph of a space with no advance, so its range stays in the line. Letters kern across it.
 A zero-width joiner lets the letters around it join, a non-joiner keeps them apart, and the font can have rules for both.
