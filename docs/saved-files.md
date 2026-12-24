@@ -476,6 +476,122 @@ if it returns a model from this library with the right number of features.
 `Pipeline.Load<IRegressionModel>` accepts any of them. The property `TrainingData` gives the [training
 data](#training-data) value, and throws `NotSupportedException` for a model that has no saved form.
 
+## The fields of a posterior
+
+Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 1 has these fields:
+
+| Field | Content |
+| --- | --- |
+| `kind` | `prior`, `posterior`, `updated` or `resampled` |
+| `chains`, `draws` | The number of chains, and the number of draws in each |
+| `seed` | The seed of the first draws. A later step uses the same seed with its own update number, unless the caller gives another. |
+| `randomStreams` | `philox4x64-10-v1`, the [scheme](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) that turns a seed into random numbers |
+| `moveCount` | How often each draw has moved, over all updates |
+| `schemas` | Optional. Each item is an `axiotypic.design-schema`, and holds either columns or one set of groups. |
+| `dimensions` | Optional. The named dimensions of the parameters and variables. |
+| `parameters` | Every parameter of the model, in order, even one that the caller did not keep |
+| `variables` | The draws of each variable that the caller kept |
+
+This small fit has one positive parameter:
+
+```json
+{
+  "format": "axiotypic.posterior",
+  "version": 1,
+  "kind": "posterior",
+  "chains": 4,
+  "draws": 1000,
+  "seed": 42,
+  "randomStreams": "philox4x64-10-v1",
+  "moveCount": 0,
+  "parameters": [{ "name": "scale", "length": 1, "transform": "log" }],
+  "variables": [
+    { "parameter": 0, "values": { "array": "values.0" }, "coordinates": { "array": "coordinates.0" } }
+  ],
+  "sampler": {
+    "method": "nuts",
+    "warmup": 1000,
+    "adaptMass": true,
+    "targetAcceptance": 0.8,
+    "maxDepth": 10,
+    "maxEnergyIncrease": 1000,
+    "logDensity": { "array": "sampler.logDensity" },
+    "meanAcceptance": { "array": "sampler.meanAcceptance" },
+    "maximumEnergyIncrease": { "array": "sampler.maximumEnergyIncrease" },
+    "depth": { "array": "sampler.depth" },
+    "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
+    "termination": { "array": "sampler.termination" },
+    "terminations": ["turning", "divergence", "maximumDepth"]
+  }
+}
+```
+
+**Labels.** `schemas` and `dimensions` list each item once. Other parts refer to an item by its position in the list,
+counted from 0. Two effects that use the same groups therefore still share them after a reload.
+
+| Item | Fields |
+| --- | --- |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, or `trainingRows`, which is `true` if there is one value for each training row. |
+| Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
+| Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
+| Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
+
+**Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
+saved because the logarithm of a rounded value is not always the coordinate that produced it.
+
+**Diagnostics.** Each kind of diagnostics has its own part:
+
+| Part | Fields | Present for |
+| --- | --- | --- |
+| `sampler` | The settings of the original run, and one item for each of its transitions. `termination` holds positions in the list `terminations`. | Draws that began with the sampler |
+| `update` | `number`, `originalDraws`, `inputDraws`, `outputDraws`, `seed` and `earlierWeightFailure`. The numbers of draws are for one chain. | `updated` and `resampled` |
+| `weightCheck` | `effectiveSampleSize`, `maximumWeight`, `paretoK`, `threshold`, `smoothed` and `tiedMaximum`, for the weights of the last update | `updated` and `resampled` |
+| `resampling` | `seed`, `distinctAncestors`, and `ancestors`, the draw that each row came from | `resampled` |
+| `moves` | The settings and results of the moves after a selection | `resampled`, if the draws moved |
+
+The arrays in `sampler` have the shape chains, original draws. They describe the original run and never the new rows,
+so their size can differ from `draws`. The diagnostics of estimates, such as R-hat, are not saved. The library computes
+them again from the draws. The number of chains that could run at once is not saved either, because it does not change
+the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
+
+**Weights and sources.** These parts let a later update continue in the same way:
+
+- **`weights`** is present for `updated`. `rawLogWeights` are the weights before any smoothing. `normalized` are the
+  weights that summaries use, and their sum is 1. The file holds both, so a summary does not depend on
+  computing them again.
+- **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
+  descend from one source. The numbers count up from 0 in the order of first use.
+- **`rowIds`** gives rows the same number if they are copies of one row. It is absent after a move, which makes
+  new rows.
+
+**Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and
+a label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an
+earlier failed check, need `sources`. Updated draws with several chains need `sampler`, because draws from the prior
+have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or
+fail a check. Copies of one ancestor have the same row number, and copies of one row have the same source.
+`distinctAncestors` is the number of different row numbers. After a move, only its upper limit is checked. `threshold`
+must fit the number of sources. A transition ends with `divergence` exactly when its energy increase is above
+`maxEnergyIncrease`. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus
+infinity can hold NaN, because a later parameter has no value there. Any other draw must be finite. The reader does
+not check that `values` agree with `coordinates`.
+
+**What the file leaves out:**
+
+- **The draws before an update.** The file holds only the updated draws. `OriginalFit` is null after a reload, and `Sampler`
+  still gives the settings and transitions of the original run.
+- **The model.** The priors, the likelihood and the data are not saved. See
+  [Save and reload draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) for what works without them.
+- **Pointwise likelihoods.** LOO and WAIC need the training data, so they fail after a reload with
+  `TrainingDataRequired`.
+
+**Training data.** A file says `derived` if it holds the value of a latent curve at each training point, and `none`
+otherwise. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
+training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
+of the model that makes them.
+
+**Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
+coefficients. That change adds fields, so it gets a new version.
+
 ## The rules in each format
 
 | Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning pipeline (L2) |
@@ -483,15 +599,15 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
 | In the manifest | Everything | Family, link, status, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics | Steps in order, feature count, element type, single values |
-| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their logarithms by chain, raw log weights, the source of each draw, statistics for each transition | Means, scales, weights, exact ridge numbers |
+| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, exact ridge numbers |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons | `float64`, `int32`, `int64` and `uint8` for exact numbers |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
-| NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | Allowed for draws with zero weight, their log weights and weight checks | Not allowed |
-| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with pointwise likelihoods or a curve's value at each training point. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, stream scheme | Standardizer, ridge, ordinary least squares, mean |
-| Schema | Owns it | Embeds one | Embeds a list, one for each block of coefficients that needs its own | None yet. The adapter will embed one. |
+| NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with zero weight. Infinity for their log weights, weight checks and the energy of a failed step. | Not allowed |
+| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, and later with pointwise likelihoods. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme | Standardizer, ridge, ordinary least squares, mean |
+| Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:
 
@@ -499,9 +615,9 @@ Every format can follow every rule. Three need care:
   arithmetic when rounding would spoil a prediction. The file saves them, or the exact results if the model has already
   solved. Dropping them would change some predictions. [The fields of a pipeline](#the-fields-of-a-pipeline) gives the
   details.
-- **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. After a
-  reload the caller declares the model again, and Bayesian checks names, lengths, transforms and schemas. It cannot
-  check that the priors or data are the same, so the documentation must say so. Curves add fields later, and that
-  change gets a new version.
+- **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
+  updates and predictions from fitted values need no model. A later change will let the caller declare the model again,
+  and Bayesian will check names, lengths, transforms and schemas. It cannot check that the priors or data are the same,
+  so the documentation must say so.
 - **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.

@@ -49,5 +49,15 @@
       "Axiotypic.Numerics.FSharp",
       "FSharp.Core"
     ]
-  }
+  },
+
+  // These must give the same results as ordinary programs and as programs for the browser.
+  "browserConsumers": [
+    "GaussianProcesses.Tests",
+    "GaussianProcesses.FSharp.Tests",
+    "Modeling.Tests",
+    "Modeling.FSharp.Tests",
+    "Regression.Tests",
+    "Regression.FSharp.Tests"
+  ]
 }

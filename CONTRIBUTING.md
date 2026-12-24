@@ -205,7 +205,7 @@ documentation, comments and names. Put a correct word that the dictionaries lack
   limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
   [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). Merge with a squash or a merge
-  commit. Rebase merges are not allowed. No one can bypass this. A change to Markdown alone
+  commit. Rebase merges are not allowed. No one can bypass this. A change to Markdown or `.qmd` files alone
   [does not start the builds](docs/development.md#what-ci-checks).
 
 ## License of your contribution

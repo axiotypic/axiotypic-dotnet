@@ -34,5 +34,7 @@
   },
 
   // These must give the same results as ordinary, trimmed and Native AOT programs.
-  "trimmedConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"]
+  "trimmedConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"],
+  // And as programs for the browser.
+  "browserConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"]
 }

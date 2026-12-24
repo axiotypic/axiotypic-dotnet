@@ -8,7 +8,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>Scalar or vector draws stored in a separate contiguous buffer per chain.</summary>
-public sealed class PosteriorVariable
+public sealed partial class PosteriorVariable
 {
     private readonly double[][] _values;
     private double[]? _weights;
@@ -29,7 +29,12 @@ public sealed class PosteriorVariable
     }
 
     internal PosteriorVariable EmptyCopy(int draws)
-        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic) { Origin = Origin, KeepsLogOdds = KeepsLogOdds };
+        => new(Chains, draws, Name, Length, Dimension, Schema, IsDeterministic)
+        {
+            Origin = Origin,
+            KeepsLogOdds = KeepsLogOdds,
+            EffectColumn = EffectColumn,
+        };
 
     internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
     {
@@ -139,6 +144,15 @@ public sealed class PosteriorVariable
     public Dimension? Dimension { get; }
     /// <summary>Gets the design and its column labels for a coefficient block.</summary>
     public DesignSchema? Schema { get; }
+    /// <summary>Gets the column that a group effect multiplies, or null for any other variable.</summary>
+    /// <remarks>
+    /// The column belongs to <see cref="EffectSchema"/>. An intercept has the constant column. A calculation from a group
+    /// effect has no column.
+    /// </remarks>
+    public DesignColumn? EffectColumn { get; internal init; }
+    /// <summary>Gets the design of the varying block that a group effect belongs to, or null for any other variable.</summary>
+    /// <remarks>Use it to encode new rows with the centers and scales of the training rows.</remarks>
+    public DesignSchema? EffectSchema => EffectColumn?.Owner;
     /// <summary>Whether this variable was derived from the sampled parameters.</summary>
     public bool IsDeterministic { get; }
     /// <summary>Gets the number of chains.</summary>

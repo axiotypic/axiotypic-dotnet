@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed and with
-// Native AOT, and every form must print the same lines. The last bits of a sum can depend on the vector instructions
-// that a form uses, so a result is checked to a tolerance and printed with six decimals.
+// Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed, with Native
+// AOT and for the browser, and every form must print the same lines. The last bits of a sum can depend on the vector
+// instructions that a form uses, so a result is checked to a tolerance and printed with six decimals.
 //
 // It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
 // trimmer and the Native AOT compiler both warn about it.

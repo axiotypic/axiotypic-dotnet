@@ -260,7 +260,10 @@ public sealed partial class CompiledModel
         {
             var output = Outputs[i];
             variables[start + i] = new PosteriorVariable(chains, draws, output.Name, output.Expression.Length,
-                output.Dimension, null, true);
+                output.Dimension, null, true)
+            {
+                EffectColumn = output.EffectColumn,
+            };
         }
     }
 
