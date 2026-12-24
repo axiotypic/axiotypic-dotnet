@@ -12,7 +12,6 @@ files:
   - '**/PackageContract.jsonc'
 ignorePaths:
   - .git
-  - minqa
   - pnpm-lock.yaml
 dictionaries:
   - data-science
@@ -237,6 +236,7 @@ words:
   - michelso
   - minibatch
   - minibatches
+  - minqa
   - misalign
   - misra
   - Modrák
