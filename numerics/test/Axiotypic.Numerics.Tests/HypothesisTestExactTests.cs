@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -315,6 +316,135 @@ public sealed class HypothesisTestExactTests
             CheckTwoSample(exactX, exactY, 0.0, TTest.TwoSample(x, y), $"Two samples near {origin}");
             CheckPaired(exactX, exactY, 0.0, TTest.Paired(x, y), $"Pairs near {origin}");
         }
+    }
+
+    [Theory]
+    // The digits and the power of ten from which each sample starts.
+    [InlineData(1_000_000, -7, 1_000_000, -7)]
+    [InlineData(-9_998_000, 90, -9_998_000, 90)]
+    // Seven digits cannot hold the gap between these.
+    [InlineData(1_000_001, 0, 5_500_000, -7)]
+    [InlineData(1_000_000, -7, -2_345_678, -6)]
+    [InlineData(1, -101, 30, -101)]
+    public void TTests_OfDecimal32_MatchTheExactAnswer(int startX, int exponentX, int startY, int exponentY)
+    {
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        void Check<T>()
+            where T : struct, INumber<T>
+        {
+            for (var seed = 0; seed < Samples / 4; seed++)
+            {
+                var name = $"{typeof(T).Name}, seed {seed}";
+                var limit = seed % 2 == 0 ? 10 : 1_000;
+                var digitsX = CreateNear(startX, 2 * seed, 3 + (seed % 7), limit);
+                var digitsY = CreateNear(startY, (2 * seed) + 1, 3 + (seed % 5), limit);
+                var x = Array.ConvertAll(digitsX, v => ParseDecimal<T>(v, exponentX));
+                var y = Array.ConvertAll(digitsY, v => ParseDecimal<T>(v, exponentY));
+                var exactX = Array.ConvertAll(digitsX, v => Exact(v) * PowerOfTen(exponentX));
+                var exactY = Array.ConvertAll(digitsY, v => Exact(v) * PowerOfTen(exponentY));
+                var gap = (exactX[0] - exactY[0]).ToDouble();
+
+                foreach (var mean in new[] { SpanPrimitives.Mean<T, double>(x), exactX[0].ToDouble(), 0.0 })
+                {
+                    CheckOneSample(exactX, mean, TTest.OneSample(x, mean), 1L, name);
+                }
+
+                foreach (var difference in new[] { 0.0, gap })
+                {
+                    CheckBoth(x, exactX, y, exactY, difference, name);
+                    CheckBoth(y, exactY, x, exactX, -difference, name);
+                }
+
+                // The other type can hold values that this one cannot.
+                var doubles = Array.ConvertAll(exactY, v => v.ToDouble());
+                CheckBoth(x, exactX, doubles, Fractions(doubles), gap, name);
+                CheckBoth(doubles, Fractions(doubles), x, exactX, -gap, name);
+                var wide = Array.ConvertAll(digitsY, v => ParseDecimal<Decimal64>(v, exponentY));
+                CheckPairs(x, exactX, wide, exactY, gap, name);
+                CheckPairs(wide, exactY, x, exactX, -gap, name);
+            }
+        }
+
+        static void CheckBoth<TX, TY>(
+            TX[] x, ExactFraction[] exactX, TY[] y, ExactFraction[] exactY, double difference, string name)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            CheckPairs(x, exactX, y, exactY, difference, name);
+            name += $", {typeof(TX).Name} and {typeof(TY).Name}";
+            CheckTwoSample(exactX, exactY, difference, TTest.TwoSample(x, y, difference), name);
+            CheckTwoSample(
+                exactX,
+                exactY,
+                difference,
+                TTest.TwoSample(x, y, difference, equalVariances: true),
+                name,
+                equalVariances: true);
+        }
+
+        static void CheckPairs<TX, TY>(
+            TX[] x, ExactFraction[] exactX, TY[] y, ExactFraction[] exactY, double difference, string name)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            var count = Math.Min(x.Length, y.Length);
+            CheckPaired(
+                exactX[..count],
+                exactY[..count],
+                difference,
+                TTest.Paired(x.AsSpan(0, count), y.AsSpan(0, count), difference),
+                $"{name}, pairs of {typeof(TX).Name} and {typeof(TY).Name}");
+        }
+    }
+
+    [Fact]
+    public void TTests_OfCloseDecimal32Values_MatchTheExactAnswer()
+    {
+        // Converting these to double first would lose half of the digits of the statistics.
+        var x = Array.ConvertAll([1_000_001, 1_000_002, 1_000_004], v => ParseDecimal<Decimal32>(v, -7));
+        var y = Array.ConvertAll([1_000_005, 1_000_006, 1_000_009], v => ParseDecimal<Decimal32>(v, -7));
+
+        Assert.Equal(-13.0, TTest.Paired(x, y).Statistic, 1e-13);
+        Assert.Equal(-13.0 / Math.Sqrt(20.0), TTest.TwoSample(x, y).Statistic, 1e-14);
+    }
+
+    [Fact]
+    public void Paired_OfDecimal32WithTheSameDifferences_HasNoSpread()
+    {
+        // Rounding a value before its subtraction, or the difference more than once, would change some of these.
+        Check<Decimal32, Decimal32>();
+        Check<NaFloat<Decimal32>, NaFloat<Decimal32>>();
+        Check<Decimal32, NaFloat<Decimal32>>();
+        Check<Decimal32, Decimal64>();
+        Check<Decimal64, Decimal32>();
+        Check<Decimal128, NaFloat<Decimal32>>();
+
+        static void Check<TX, TY>()
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            int[] digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            var x = Array.ConvertAll(digits, v => ParseDecimal<TX>(v + 2, -1));
+            var y = Array.ConvertAll(digits, v => ParseDecimal<TY>(v, -1));
+            var result = TTest.Paired(x, y);
+
+            Assert.Equal((0.2, 0.0), (result.Estimate, result.StandardError));
+            Assert.Equal(double.PositiveInfinity, result.Statistic);
+        }
+    }
+
+    [Fact]
+    public void TTests_OfDecimal32AndDoublesBeyondItsRange_KeepTheirEstimates()
+    {
+        Decimal32[] x = [(Decimal32)1, (Decimal32)2, (Decimal32)3];
+        double[] y = [1e200, 2e200, 6e200];
+
+        Assert.Equal(-3e200, TTest.Paired(x, y).Estimate, 1e185);
+        Assert.Equal(3e200, TTest.Paired(y, x).Estimate, 1e185);
+        Assert.Equal(-3e200, TTest.TwoSample(x, y).Estimate, 1e185);
+        Assert.Equal(-1e200 * Math.Sqrt(3.0), TTest.OneSample(x, 1e200).Statistic, 1e185);
     }
 
     [Fact]

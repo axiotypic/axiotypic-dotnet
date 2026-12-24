@@ -3,6 +3,8 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics.Serialization;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -195,6 +197,26 @@ public sealed class SeriesChangesTests
         Assert.Equal(4095, Series.Create([(Half)1, (Half)4096]).Difference<Half, double>(1)[1]);
         Assert.Equal(16_777_218, Series.Create([-1, 16_777_217]).Difference<int, float>(1)[1]);
         Assert.Equal(1, Series.Create([16_777_216, 16_777_217]).Difference<int, float>(1)[1]);
+    }
+
+    [Fact]
+    public void Changes_InTheCallersOwnSeriesOfDecimal32_RoundOnlyToADouble()
+    {
+        // The first two are close together, and the type itself cannot hold the difference between the last two.
+        var values = new[] { (1_000_001, -7), (1_000_004, -7), (1_000_001, 0) };
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var series = new CoverageJsonCustomSeries<T>(
+                SeriesDataType.NaFloat64,
+                isNumeric: true,
+                isNullable: true,
+                Array.ConvertAll(values, v => ParseDecimal<T>(v.Item1, v.Item2)));
+            Assert.Equal([Missing, 3e-7, 1_000_000.8999996], series.Difference<T, double>(1).ToArray());
+        }
     }
 
     [Theory]

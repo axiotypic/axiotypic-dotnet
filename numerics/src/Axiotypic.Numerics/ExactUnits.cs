@@ -100,13 +100,7 @@ internal readonly struct ExactUnits<T>
 
     // Reading one of these through a double would round its fraction, and merge values that differ only in the last
     // of their digits.
-    private static bool IsDecimalFloatingPoint =>
-        typeof(T) == typeof(Decimal32)
-        || typeof(T) == typeof(Decimal64)
-        || typeof(T) == typeof(Decimal128)
-        || typeof(T) == typeof(NaFloat<Decimal32>)
-        || typeof(T) == typeof(NaFloat<Decimal64>)
-        || typeof(T) == typeof(NaFloat<Decimal128>);
+    private static bool IsDecimalFloatingPoint => NumericsNumberHelper.IsDecimalFloatingPoint<T>();
 
     public BigInteger Count(T item)
     {

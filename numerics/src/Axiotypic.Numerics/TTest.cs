@@ -373,6 +373,20 @@ public static class TTest
             mean = double.IsFinite(fitted) ? fitted : mean;
         }
 
+        return (mean, NumericsNumberHelper.IsDecimal32<T>()
+            ? GetDecimal32MeanRemainder(values, mean, scale)
+            : GetMeanRemainder(values, mean, scale));
+    }
+
+    /// <summary>Gets the mean of the scaled distances from a rounded mean.</summary>
+    /// <remarks>
+    /// A two-sample test calls this twice. If the compiler inlined both loops, it could reach its limit before the
+    /// addition inside them, which would then be a call for each value.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static double GetMeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
+        where T : struct, INumberBase<T>
+    {
         var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
 
         foreach (var item in values)
@@ -380,7 +394,26 @@ public static class TTest
             rest.Add(NumericsNumberHelper.GetDistance(item, mean, scale));
         }
 
-        return (mean, rest.GetSum() / values.Length);
+        return rest.GetSum() / values.Length;
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="GetMeanRemainder"/> for <see cref="Decimal32"/> values, with or without NA.
+    /// </summary>
+    private static double GetDecimal32MeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
+        where T : struct, INumberBase<T>
+    {
+        // Measuring each value from the double would convert that to Decimal128 every time, which is slow. Measure the
+        // values from the nearest one of their own type, and that from the double once.
+        var nearest = T.CreateSaturating(mean);
+        var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+
+        foreach (var item in values)
+        {
+            rest.Add(NumericsNumberHelper.SubtractInDecimal128(item, nearest) * scale);
+        }
+
+        return (rest.GetSum() / values.Length) + NumericsNumberHelper.GetDistance(nearest, mean, scale);
     }
 
     /// <summary>
@@ -390,8 +423,11 @@ public static class TTest
     private static bool LosesDigits<T>(double remainderX, double remainderY, double standardError)
         where T : struct, INumberBase<T>
     {
-        // The standard error is NaN if a value is missing or infinite.
-        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || double.IsNaN(standardError))
+        // The remainder of a Decimal32 is measured in a wider type, so it is already accurate. The standard error is NaN if
+        // a value is missing or infinite.
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+            || NumericsNumberHelper.IsDecimal32<T>()
+            || double.IsNaN(standardError))
         {
             return false;
         }
@@ -515,6 +551,15 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        if ((NumericsNumberHelper.IsDecimal32<TX>() || NumericsNumberHelper.IsDecimal32<TY>())
+            && NumericsNumberHelper.IsDecimalFloatingPoint<TX>()
+            && NumericsNumberHelper.IsDecimalFloatingPoint<TY>())
+        {
+            // This rounds once, for values of any signs. Two distances from an origin round twice, which could give pairs
+            // with the same difference a spread.
+            return NumericsNumberHelper.SubtractInDecimal128(x, y) * scale;
+        }
+
         // A difference between complex numbers can be real when they are not.
         if (typeof(TX) == typeof(TY)
             && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>()
