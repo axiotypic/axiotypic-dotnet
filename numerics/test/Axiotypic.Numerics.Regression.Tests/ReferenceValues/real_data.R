@@ -36,21 +36,32 @@ source_of <- function(citation, doi, record) {
 }
 
 # Fit the rows with glm. The file gets the table, which holds the same data in the form that the publication prints.
-reference <- function(name, source, table, formula, family, rows = table) {
-  fit <- glm(formula, family = family, data = rows, control = precise)
+# The weights say how many equal observations a row stands for. If convert is a matrix, the file gets that matrix times
+# the coefficients of glm.
+reference <- function(name, source, table, formula, family, rows = table, weights = rep(1, nrow(rows)),
+                      convert = NULL) {
+  # glm looks for the weights where the formula was written, so give it a column.
+  rows$count <- weights
+  fit <- glm(formula, family = family, data = rows, weights = count, control = precise)
   # glm takes the standard errors from the weights before its last step, so fit again from the final coefficients.
-  fit <- glm(formula, family = family, data = rows, control = precise, start = coef(fit))
+  fit <- glm(formula, family = family, data = rows, weights = count, control = precise, start = coef(fit))
   if (!fit$converged || fit$boundary || fit$rank != length(coef(fit))) {
     stop("glm did not fit ", name, ".")
+  }
+  coefficients <- coef(fit)
+  covariance <- vcov(fit)
+  if (!is.null(convert)) {
+    coefficients <- drop(convert %*% coefficients)
+    covariance <- convert %*% covariance %*% t(convert)
   }
   list(
     name = name,
     source = source,
     data = as.list(table),
     formula = paste(deparse(formula, width.cutoff = 500), collapse = " "),
-    terms = names(coef(fit)),
-    coefficients = unname(coef(fit)),
-    standardErrors = unname(sqrt(diag(vcov(fit)))),
+    terms = names(coefficients),
+    coefficients = unname(coefficients),
+    standardErrors = unname(sqrt(diag(covariance))),
     deviance = deviance(fit),
     logLikelihood = as.numeric(logLik(fit))
   )
@@ -121,7 +132,9 @@ milnes <- function(place) {
             "10.2307/2979712", 2213683)
 }
 
-# The model keeps the calendar year, whose origin is far from the data.
+# The model of the tests uses the calendar year, whose origin is far from the data. That costs glm several digits, and
+# how many depends on the platform. So glm counts the years from 1887, and the results are converted. The deviance and
+# the log likelihood are the same.
 smallpox_india <- function() {
   table <- data.frame(
     year = 1880:1894,
@@ -129,7 +142,9 @@ smallpox_india <- function() {
     deaths = c(4, 1, 4, 9, 8, 0, 1, 2, 10, 17, 4, 1, 3, 4, 3)
   )
   expect_printed("Total", colSums(table[c("cases", "deaths")]), c(713, 71))
-  reference("smallpoxIndia", milnes("page 566, Table VII."), table, cbind(deaths, cases - deaths) ~ year, binomial())
+  reference("smallpoxIndia", milnes("page 566, Table VII."), table,
+            cbind(deaths, cases - deaths) ~ I(year - 1887), binomial(),
+            convert = rbind("(Intercept)" = c(1, -1887), year = c(0, 1)))
 }
 
 # The second digit of the strength in 1885 is badly printed. Of the ten digits that it could be, only 5 agrees with both
@@ -149,7 +164,9 @@ smallpox_egypt <- function() {
             admissions ~ I(year - 1882) + offset(log(strength)), poisson())
 }
 
-# Student's four distributions of yeast cells over the 400 squares of a slide. Each square is one row of the fit.
+# Student's four distributions of yeast cells over the 400 squares of a slide. The fit gives each number of cells the
+# number of squares as its weight. With a row for each of the 1,600 squares, the sums in glm lose more digits, and the
+# result differs between platforms by more than --check allows. The likelihood is the same.
 yeast_cells <- function() {
   squares <- list(
     I = c(213, 128, 37, 18, 3, 1),
@@ -179,7 +196,9 @@ yeast_cells <- function() {
     source_of(paste("Student, On the error of counting with a haemacytometer. Biometrika, February 1907,",
                     "pages 356-357."),
               "10.2307/2331633", 1620891),
-    table, cells ~ distribution, poisson(), rows
+    table, cells ~ distribution, poisson(),
+    transform(table, distribution = factor(distribution, c("I", "II", "III", "IV"))),
+    weights = table$squares
   )
 }
 

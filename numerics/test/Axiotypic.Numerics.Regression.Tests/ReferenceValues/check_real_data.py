@@ -148,7 +148,7 @@ def main():
     for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
         found = differences(case, fit(model(case["name"], case["data"])))
         print(case["name"], *(f"{key} {float(value):.1e}" for key, value in found.items()))
-        failed += [f"{case['name']}.{key}" for key, value in found.items() if value > ALLOWED]
+        failed += [f"{case['name']}.{key}" for key, value in found.items() if not value <= ALLOWED]
     if failed:
         raise SystemExit(f"These differ by more than {ALLOWED}: {', '.join(failed)}.")
 

@@ -99,25 +99,35 @@ prints. These checks cannot catch every error:
 | --- | --- | --- |
 | `smallpoxHampstead` | Cases and deaths by sex and by vaccination, and six of the eight percentages | Errors in several cells that keep all of these |
 | `typhoidOfficers` | The totals of each table, the percentage in each row, and the table that adds two of the others | Errors in several cells that keep all of these. Nothing checks the age bands |
-| `smallpoxIndia` | The totals of cases and deaths | Any errors that cancel, such as two rows exchanged |
-| `smallpoxEgypt` | Two rates in each row | This is the weakest check, because no totals are printed. An error of one in some admissions passes. So does a small error in a strength: up to 6 percent, depending on the year, and up to 21 percent in 1882 |
+| `smallpoxIndia` | The totals of cases and deaths | Any errors that cancel, such as two rows exchanged. Nothing checks the years |
+| `smallpoxEgypt` | Two rates in each row | This is the weakest check, because no totals are printed. An error of one in some admissions passes. So does a small error in a strength: up to 6 percent, depending on the year, and up to 21 percent in 1882. Nothing checks the years |
 | `yeastCells` | The number of squares, the mean and two moments | In distribution IV, one square moved from 3 cells to 2, or from 6 to 7. In the others, no change to only two of the numbers |
 | `alphaParticles` | The intervals and particles in each experiment, and the sum of each column | Errors in at least six cells that keep all of these |
 
-In four places, the publication does not agree with itself or is hard to read:
+In several places, the publication does not agree with itself or is hard to read:
 
 - The review of Grieve prints 7.8 percent for 87 deaths in 1,210 cases, and 13.35 percent for 153 in 1,154. The correct
   figures are 7.19 and 13.26. The numbers of cases and deaths agree with all eight totals that the review gives.
 - Crombie prints 32.3 percent for 34 cases among 102 officers, and 33.1 for 28 among 85. The correct figures are 33.3
-  and 32.9. The numbers agree with every total and with the percentage in every row.
+  and 32.9, which Table I gives. Table IV also prints 27.7 percent for 9 of 33, which is 27.3. The numbers agree with
+  the totals of every table, and with the percentages in the 17 rows of Tables II, III and V. The script compares
+  Table IV by its counts only.
+- The first year of Table VIII looks like 1832 in the scan. It is read as 1882, because the next rows run from '83 to
+  '89. Nothing in the script checks the years.
 - One digit of the strength in Egypt in 1885 is badly printed. It is read as 9,593. Of the ten numbers that it could be,
   this is the only one that gives both printed rates when they are rounded.
 - Student prints 1.3574 for the third moment of distribution II, and the counts give 1.3572. A wrong count that kept the
   number of squares, the mean and the second moment would change it by at least 0.015.
 
-**Tolerance.** mpmath showed that every result of `glm` is within 5.1e-14 of the exact one, in the units of the table
-above. `--check` allows about ten times that, and the .NET tests allow ten times more, 5e-12. All three were set
-before the first comparison with the library.
+**Tolerance.** In the units of the table above, mpmath showed that every result of `glm` was within 5.1e-14 of the exact
+one. `--check` allows about ten times that, 5e-13, and the .NET tests allow ten times more, 5e-12. Both were set before
+the first comparison with the library.
+
+**Platforms.** Two fits first came close to 5e-13 or passed it on other linear algebra libraries. `glm` now fits them in a
+form that loses fewer digits, and the tolerances are the same as before. The yeast has a weight for each number of cells,
+not a row for each square. The years in India count from 1887, and the script converts the results to calendar years.
+The .NET tests still use the 1,600 rows and the calendar years. With OpenBLAS, MKL, BLIS and the reference BLAS on
+Linux, every result was then within 1.1e-13 of the exact one.
 
 ## Update the values
 
