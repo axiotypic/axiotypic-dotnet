@@ -44,7 +44,7 @@ public sealed class VectorFunctionsTests
     }
 
     public static TheoryData<string> Kernels =>
-        ["Exp", "Exp in place", "Logistic", "LogLogistic", "LogisticDerivative", "LogLogisticDerivative"];
+        ["Logistic", "LogLogistic", "LogisticDerivative", "LogLogisticDerivative"];
 
     [Theory]
     [MemberData(nameof(Kernels))]
@@ -94,27 +94,6 @@ public sealed class VectorFunctionsTests
             var sum = 0.0;
             AtStackDepth(depth, () => sum = VectorFunctions.SumOfExponentials(0.25, x));
             return sum;
-        }
-    }
-
-    [Fact]
-    public void ExpGivesAnOrdinaryValueTheSameBitsBesideAnExtremeOne()
-    {
-        var random = new Philox(9);
-        foreach (var length in new[] { 2, 7, 256, 257, 600 })
-        {
-            var x = OrdinaryValues(random, length);
-            var expected = new double[length];
-            VectorFunctions.Exp(x, expected);
-            foreach (var extreme in new[] { -1000, 1000, double.NaN })
-            {
-                var mixed = (double[])x.Clone();
-                mixed[0] = extreme;
-                var actual = new double[length];
-                VectorFunctions.Exp(mixed, actual);
-                Assert.Equal(Math.Exp(extreme), actual[0]);
-                Assert.Equal(expected[1..], actual[1..]);
-            }
         }
     }
 
@@ -258,13 +237,6 @@ public sealed class VectorFunctionsTests
             Array.Fill(upstream, 0.7);
             switch (kernel)
             {
-                case "Exp":
-                    VectorFunctions.Exp(input, output);
-                    break;
-                case "Exp in place":
-                    input.CopyTo(output);
-                    VectorFunctions.Exp(output, output);
-                    break;
                 case "Logistic":
                     VectorFunctions.Logistic(input, output);
                     break;

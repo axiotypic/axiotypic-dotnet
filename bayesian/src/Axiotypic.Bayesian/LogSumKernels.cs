@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -62,7 +63,7 @@ internal static class LogSumKernels
             var right = Rows(y, start, output.Length);
             Difference(left, right, tail);
             TensorPrimitives.CopySign(tail, -1.0, tail);
-            VectorFunctions.Exp(tail, tail);
+            ExponentialKernels.Exp(tail, tail);
             VectorFunctions.LogOnePlus(tail, tail);
             for (var i = 0; i < output.Length; i++)
             {
@@ -144,6 +145,6 @@ internal static class LogSumKernels
     private static void Ratios(ReadOnlySpan<double> x, double largest, Span<double> destination)
     {
         Difference(x, new ReadOnlySpan<double>(in largest), destination);
-        VectorFunctions.Exp(destination, destination);
+        ExponentialKernels.Exp(destination, destination);
     }
 }
