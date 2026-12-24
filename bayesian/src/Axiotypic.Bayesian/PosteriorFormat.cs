@@ -26,6 +26,9 @@ internal static partial class PosteriorFormat
 
     private const string Nuts = "nuts";
 
+    private const string Probability = "probability";
+    private const string Density = "density";
+
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
@@ -74,7 +77,19 @@ internal static partial class PosteriorFormat
         foreach (var variable in draws.Variables)
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
-            var count = (long)variable.Chains * variable.DrawsPerChain * variable.Length;
+            CheckSize(variable.Length);
+        }
+
+        foreach (var item in LogLikelihoods(draws))
+        {
+            SavedJson.CheckText(item.Name, "The name of a log likelihood");
+            SavedJson.CheckText(item.Distribution, "The name of a distribution");
+            CheckSize(item.Units.Count);
+        }
+
+        void CheckSize(int length)
+        {
+            var count = (long)draws.Chains * draws.Draws * length;
             bytes += count * sizeof(double);
             if (count > Array.MaxLength || bytes > limits.MaxFileBytes)
             {
@@ -82,6 +97,9 @@ internal static partial class PosteriorFormat
             }
         }
     }
+
+    private static IReadOnlyList<PointwiseLogLikelihood> LogLikelihoods(ParameterDraws draws) =>
+        (draws as Posterior)?.LogLikelihoods ?? [];
 
     /// <summary>Lists each schema, each set of groups and each dimension once, in the order of first use.</summary>
     /// <remarks>
@@ -159,6 +177,7 @@ internal static partial class PosteriorFormat
             json.WriteNumber("moveCount", draws.MoveCount);
             WriteLabels();
             WriteVariables();
+            WriteLogLikelihoods();
             if (draws.Sampler is { } sampler)
             {
                 WriteSampler(sampler);
@@ -294,6 +313,42 @@ internal static partial class PosteriorFormat
                     WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(), shape);
                 }
 
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        private void WriteLogLikelihoods()
+        {
+            var items = LogLikelihoods(draws);
+            if (items.Count == 0)
+            {
+                return;
+            }
+
+            json.WriteStartArray("logLikelihoods");
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                var suffix = FormattableString.Invariant($".{i}");
+                json.WriteStartObject();
+                json.WriteString("name", item.Name);
+                json.WriteString("distribution", item.Distribution);
+                json.WriteString("kind", item.Kind switch
+                {
+                    LikelihoodKind.Probability => Probability,
+                    LikelihoodKind.Density => Density,
+                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A kind of likelihood cannot be saved."),
+                });
+                json.WriteNumber("length", item.Units.Count);
+                if (item.IsGrouped)
+                {
+                    WriteArray<int>("groups", "logLikelihoods.groups" + suffix, [.. item.Units], [item.Units.Count]);
+                }
+
+                WriteArray<double>("values", "logLikelihoods.values" + suffix, item.Values,
+                    [draws.Chains, draws.Draws, item.Units.Count]);
                 json.WriteEndObject();
             }
 
