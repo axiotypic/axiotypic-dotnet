@@ -116,5 +116,6 @@ inference <- list(
 # times larger.
 save_or_check("mixed_models.json", c(fits, inference), packages = c("lme4", "lmerTest", "pbkrtest"),
               tolerance = function(path) {
-                if (grepl("^cases[.]satterthwaite.*[dD]egreesOfFreedom$", path)) 5e-7 else 5e-10
+                freedom <- grepl("^cases[.]satterthwaite.*degreesOfFreedom$", path, ignore.case = TRUE)
+                if (freedom) 5e-7 else 5e-10
               })
