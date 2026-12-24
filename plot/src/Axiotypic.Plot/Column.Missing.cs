@@ -14,7 +14,9 @@ public static partial class Column
     /// is missing, whatever it is. A value that is missing in itself, such as NaN, stays missing with a true flag.
     /// </remarks>
     /// <typeparam name="T">The type of the values.</typeparam>
-    /// <param name="values">The values. One with a false flag is never read, so it can be a placeholder.</param>
+    /// <param name="values">
+    /// The values. One with a false flag is copied, but comparing and plotting the column ignore it, so it can be a placeholder.
+    /// </param>
     /// <param name="present">True for each value that is present, and false for each one that is missing.</param>
     /// <exception cref="ArgumentNullException">An array is null.</exception>
     /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
@@ -33,7 +35,9 @@ public static partial class Column
     /// <summary>Copies a span, with a flag for each value that says whether it is present.</summary>
     /// <inheritdoc cref="Copy{T}(T[], bool[])" path="/remarks"/>
     /// <typeparam name="T">The type of the values.</typeparam>
-    /// <param name="values">The values. One with a false flag is never read, so it can be a placeholder.</param>
+    /// <param name="values">
+    /// The values. One with a false flag is copied, but comparing and plotting the column ignore it, so it can be a placeholder.
+    /// </param>
     /// <param name="present">True for each value that is present, and false for each one that is missing.</param>
     /// <exception cref="ArgumentException">The spans have different lengths.</exception>
     public static Column<T> Copy<T>(ReadOnlySpan<T> values, ReadOnlySpan<bool> present)

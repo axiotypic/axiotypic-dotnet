@@ -16,8 +16,9 @@ module Column =
     /// Keeps the storage of an immutable array, with no copy.
     val ofImmutableArray: values: ImmutableArray<'T> -> Column<'T> when 'T: not null
 
-    /// Copies an array, with a flag for each value that is true if it is present. A value with a false flag is missing,
-    /// whatever it is. A value such as NaN is missing even with a true flag. Raises ArgumentException for different lengths.
+    /// Copies an array, with a flag for each value that is true if it is present. A value with a false flag is
+    /// copied, but comparing and plotting the column ignore it. A value such as NaN is missing even with a true flag. Raises
+    /// ArgumentException for different lengths.
     val ofMasked: present: bool array -> values: 'T array -> Column<'T> when 'T: not null
 
     /// Copies an array of options. None is a missing value.

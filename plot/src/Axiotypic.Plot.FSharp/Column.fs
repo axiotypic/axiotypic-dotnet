@@ -19,7 +19,7 @@ module Column =
     let ofOptions (values: 'T option array) : Column<'T> =
         ArgumentNullException.ThrowIfNull(values, nameof values)
 
-        // Nothing reads the placeholder, because its flag is false.
+        // The column holds the placeholder but ignores it, because its flag is false.
         Column.Copy(Array.map (Option.defaultValue Unchecked.defaultof<'T>) values, Array.map Option.isSome values)
 
     let ofValueOptions (values: 'T voption array) : Column<'T> =
