@@ -856,7 +856,8 @@ let middle = demand.Quantile 0.5 // 109.5
 ```
 
 Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
-large values that are close together.
+large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
+positive. Its error can reach about 5e-16 of the larger limit.
 
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
