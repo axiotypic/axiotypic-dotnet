@@ -46,6 +46,11 @@ let ``The report label is written as outlines`` () =
     Assert.Equal(18, root.Descendants(svg "use") |> Seq.length)
     Assert.Empty(root.Descendants(svg "text"))
 
+    // The original text is on each label and in the description of the file.
+    let titles = root.Descendants(svg "title") |> Seq.map _.Value
+    Assert.Equal<string>([ "Température"; "−12.5 °C" ], titles)
+    Assert.Equal("Température\n−12.5 °C", (nonNull (root.Element(svg "desc"))).Value)
+
 [<Fact>]
 let ``The ink of a line becomes a rectangle`` () =
     // The box of A in DejaVu Sans runs from 16 to 1384 across and from 0 to 1493 up, with 2048 units per em.

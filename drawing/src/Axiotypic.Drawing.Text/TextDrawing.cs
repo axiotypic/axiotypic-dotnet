@@ -19,6 +19,11 @@ public static class TextDrawing
     /// picture of its own and place that with <see cref="PictureBuilder.DrawPicture(Picture, Affine2D)"/>.
     /// </para>
     /// <para>
+    /// The picture also holds the original text, and <see cref="SvgWriter"/> writes it as a title on the glyphs and in the
+    /// description of the file. A file shows U+FFFD for each character that XML does not allow, such as a control
+    /// character. The style must ask for <see cref="UnsupportedText.Replace"/> to have one in a line.
+    /// </para>
+    /// <para>
     /// An SVG file defines each glyph once, whatever the number of its uses, sizes and calls. Two glyphs are the same if
     /// they come from the same <see cref="FontFace"/> object, so load each font once.
     /// </para>
@@ -68,7 +73,7 @@ public static class TextDrawing
             label.DrawPicture(glyphs.Build(), scaling);
         }
 
-        picture.DrawPicture(label.Build(), Affine2D.Translation(baseline.X, baseline.Y));
+        picture.DrawOutlinedText(label.Build(), baseline, line.Text);
     }
 
     /// <summary>Turns the edges of what a line paints into a rectangle of the picture.</summary>

@@ -4,8 +4,10 @@
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Xml.Linq;
 using Axiotypic.Drawing.Text;
+using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -401,6 +403,224 @@ public class TextDrawingTests
     }
 
     [Fact]
+    public void ATextIsWrittenLikeThis()
+    {
+        // This also checks that the bytes are the same on every platform that runs the tests. In DejaVu Sans, a minus
+        // sign is a rectangle, and its advance is 1716.
+        const string expected = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="44" viewBox="0 0 300 44">
+              <desc>−−</desc>
+              <defs>
+                <path id="symbol1" d="M217 -727L1499 -727L1499 -557L217 -557Z" />
+              </defs>
+              <g transform="translate(12 26)">
+                <title>−−</title>
+                <g transform="matrix(0.0078125 0 0 0.0078125 0 0)">
+                  <g fill="#000000">
+                    <use xlink:href="#symbol1" x="0" y="0" />
+                    <use xlink:href="#symbol1" x="1716" y="0" />
+                  </g>
+                </g>
+              </g>
+            </svg>
+
+            """;
+
+        var bytes = Write(Build(builder => builder.DrawText(Line("−−", DejaVuSans.Regular, 16), new(12, 26), Colors.Black)));
+
+        Assert.Equal(expected.ReplaceLineEndings("\n"), Encoding.UTF8.GetString(bytes));
+    }
+
+    [Theory]
+    [InlineData("a < b && \"c\" > 'd' ]]>", "a < b && \"c\" > 'd' ]]>")]
+    [InlineData("  two  spaces  ", "  two  spaces  ")]
+    [InlineData("tab\there", "tab\there")]
+    [InlineData("chart 📈", "chart 📈")]
+    [InlineData("bell\a and null\0", "bell\uFFFD and null\uFFFD")]
+    [InlineData("not a character \uFFFE", "not a character \uFFFD")]
+    public void TheOriginalTextIsInTheFile(string text, string expected)
+    {
+        AssertText(text, expected);
+    }
+
+    [Fact]
+    public void HalfOfASurrogatePairIsReplacedInTheFile()
+    {
+        // These are not in InlineData, because the test runner stores its data as UTF-8.
+        AssertText("high \uD83D, low \uDCC8", "high \uFFFD, low \uFFFD");
+        AssertText("\uD83D\uD83D\uDCC8", "\uFFFD📈");
+        AssertText("\uDCC8\uD83D", "\uFFFD\uFFFD");
+    }
+
+    [Fact]
+    public void TheDescriptionListsEachTextOnceInPaintOrder()
+    {
+        var child = Build(builder =>
+        {
+            Draw(builder, "second");
+            Draw(builder, "first");
+            Draw(builder, "third");
+        });
+        var picture = Build(builder =>
+        {
+            Draw(builder, "first");
+            builder.DrawPicture(child, Affine2D.RotationDegrees(90).Then(Affine2D.Translation(200, 0)));
+            Draw(builder, "fourth");
+            builder.DrawPicture(child, Affine2D.Identity);
+            Draw(builder, "first");
+        });
+
+        var plain = Parse(Write(picture));
+        var described = Parse(Write(picture, new() { Title = "Labels", Description = "Some labels." }));
+
+        Assert.Equal("first\nsecond\nthird\nfourth", plain.Element(Svg("desc"))!.Value);
+        Assert.Equal("Some labels.\nfirst\nsecond\nthird\nfourth", described.Element(Svg("desc"))!.Value);
+
+        // The child is defined once, before the marks of the page. Every label keeps its own title.
+        Assert.Equal(["second", "first", "third", "first", "fourth", "first"], Titles(plain));
+
+        static void Draw(PictureBuilder builder, string text)
+        {
+            builder.DrawText(Line(text, DejaVuSans.Regular, 10), new(10, 20), Colors.Black);
+        }
+    }
+
+    [Fact]
+    public void AHiddenTextIsRecordedIfItsPictureIs()
+    {
+        var child = Build(builder =>
+        {
+            builder.FillRectangle(new(0, 0, 5, 5), Colors.Red);
+            builder.DrawText(Line("hidden", DejaVuSans.Regular, 10), new(100, 30), Colors.Black);
+        });
+
+        var half = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.Identity, new(0, 0, 10, 10)))));
+        var none = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.Identity, new(0, -20, 10, 10)))));
+
+        Assert.Equal(["hidden"], Titles(half));
+        Assert.Empty(Titles(none));
+        Assert.Null(none.Element(Svg("desc")));
+    }
+
+    [Fact]
+    public void ATextAtTheOriginStillHasAGroupForItsTitle()
+    {
+        var root = Parse(Write(Build(builder =>
+            builder.DrawText(Line("a", DejaVuSans.Regular, 16), new(0, 0), Colors.Black))));
+
+        Assert.Equal(["a"], Titles(root));
+        Assert.Null(root.Element(Svg("title")));
+    }
+
+    [Fact]
+    public void ManyLabelsMakeAFileInProportion()
+    {
+        var root = Parse(Write(Numbered(10_000), out var large));
+        _ = Write(Numbered(1_000), out var small);
+
+        // Ten digits serve all the labels. A longer number has more copies of them, and the names have more digits.
+        Assert.Equal(10, Definitions(root).Length);
+        Assert.Equal(10_000, Titles(root).Count());
+        Assert.Equal(10_000, root.Element(Svg("desc"))!.Value.Split('\n').Length);
+        Assert.InRange(large, 9 * small, 14 * small);
+
+        static Picture Numbered(int count)
+        {
+            return Build(builder =>
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    builder.DrawText(
+                        Line(i.ToString(CultureInfo.InvariantCulture), DejaVuSans.Regular, 8),
+                        new(i % 100, i / 100),
+                        Colors.Black);
+                }
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-100)]
+    [InlineData(1e-3)]
+    [InlineData(0.7)]
+    [InlineData(1234.5)]
+    [InlineData(1e6)]
+    [InlineData(1e100)]
+    public void APositionIsAsExactAtEverySize(double size)
+    {
+        var picture = Build(builder => builder.DrawText(Line("office", s_noto, size), new(0, 0), Colors.Black));
+
+        // The boxes that HarfBuzz gives. The last e starts at 2031 and ends at 2031 + 55 + 458.
+        var marks = PageMark.Replay(picture);
+        var boxes = marks.Select(mark => new Path2D(mark.Commands, mark.Points, mark.Rule).Bounds!.Value).ToArray();
+        Assert.Equal(4, boxes.Length);
+        Assert.Equal(0.055, boxes[0].X / size, 1e-12);
+        Assert.Equal(2.086, boxes[3].X / size, 1e-12);
+        Assert.Equal(2.544, boxes[3].Right / size, 1e-12);
+        Assert.Equal(-0.546, boxes[3].Y / size, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1e-3, 20_000)]
+    [InlineData(20, 1)]
+    [InlineData(40_000, 0.0005)]
+    public void AFileKeepsTheDetailThatShows(double size, double scale)
+    {
+        // Each of these shows the text at size 20, where a font unit of Noto Sans is 0.02.
+        Glyph[] expected = [new(0, 0, 0, 717, 638, 717), new(599, 0, 0, 714, 600, 714)];
+        var label = Build(builder => builder.DrawText(Line("AV", s_noto, size), new(0, 0), Colors.Black));
+
+        var marks = Read(builder =>
+            builder.DrawPicture(label, Affine2D.Scaling(scale).Then(Affine2D.Translation(50, 40))));
+
+        AssertBoxes(expected.Select(glyph => glyph.At(50, 40, 0.02)), marks);
+    }
+
+    [Fact]
+    public void ATextDoesNotScaleTheLinesAroundIt()
+    {
+        var marks = Read(builder =>
+        {
+            builder.DrawLine(new(0, 30), new(50, 30), new(Colors.Gray, 0.25));
+            builder.DrawText(Line("a", DejaVuSans.Regular, 64), new(0, 20), Colors.Black);
+            builder.DrawLine(new(0, 40), new(50, 40), new(Colors.Gray, 0.25));
+        });
+
+        Assert.Equal([0.25, null, 0.25], marks.Select(mark => mark.Outline?.Width));
+        Assert.Equal([new(0, 40), new(50, 40)], marks[2].Points);
+    }
+
+    [Fact]
+    public void AGlyphIsDefinedOnceAcrossTheScriptsOfALine()
+    {
+        // Each script has a run of its own.
+        var line = Line("aαaα", DejaVuSans.Regular, 16);
+        Assert.Equal(4, line.Runs.Length);
+
+        var root = Parse(Write(Build(builder => builder.DrawText(line, new(12, 26), Colors.Black))));
+
+        Assert.Equal(2, Definitions(root).Length);
+        Assert.Equal(4, SvgReader.Read(root).Count);
+    }
+
+    [Fact]
+    public void AGlyphCostsNothingUntilItIsDrawn()
+    {
+        // A reference for each of the 6,253 glyphs of DejaVu Sans would take 50,024 bytes.
+        using var stream = File.OpenRead(FontPath("DejaVuSans.ttf"));
+        var line = Line("−", FontFace.Load(stream), 16);
+        var builder = new PictureBuilder(s_page);
+        builder.DrawText(Line("−", s_noto, 16, UnsupportedText.Replace), new(12, 26), Colors.Black);
+
+        var before = AllocationCounter.Start();
+        builder.DrawText(line, new(12, 26), Colors.Black);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 1, 25_000);
+    }
+
+    [Fact]
     public void TheFileDoesNotDependOnTheRunOrTheCulture()
     {
         var expected = Write(ReportLabel(new TextStyle(DejaVuSans.Regular, 15.3)));
@@ -479,9 +699,25 @@ public class TextDrawingTests
         Assert.True(painted > 500, $"Only {painted}.");
     }
 
-    private static TextLine Line(string text, FontFace face, double size)
+    /// <summary>Checks the title of a text and the description of its file.</summary>
+    private static void AssertText(string text, string expected)
     {
-        return TextLayout.SingleLine(text, new TextStyle(face, size));
+        var line = Line(text, DejaVuSans.Regular, 16, UnsupportedText.Replace);
+        Assert.Equal(text, line.Text);
+
+        var root = Parse(Write(Build(builder => builder.DrawText(line, new(12, 26), Colors.Black))));
+
+        Assert.Equal([expected], Titles(root));
+        Assert.Equal(expected, root.Element(Svg("desc"))!.Value);
+    }
+
+    private static TextLine Line(
+        string text,
+        FontFace face,
+        double size,
+        UnsupportedText unsupported = UnsupportedText.Reject)
+    {
+        return TextLayout.SingleLine(text, new TextStyle(face, size) { UnsupportedText = unsupported });
     }
 
     private static FontFace LoadNoto()
@@ -509,6 +745,13 @@ public class TextDrawingTests
         return stream.ToArray();
     }
 
+    private static byte[] Write(Picture picture, out int length)
+    {
+        var bytes = Write(picture);
+        length = bytes.Length;
+        return bytes;
+    }
+
     private static XElement Parse(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes);
@@ -523,6 +766,12 @@ public class TextDrawingTests
     private static XElement[] Definitions(XElement root)
     {
         return [.. root.Element(Svg("defs"))!.Elements(Svg("path"))];
+    }
+
+    /// <summary>Gets the text of each label, in the order of the file.</summary>
+    private static IEnumerable<string> Titles(XElement root)
+    {
+        return root.Descendants(Svg("g")).Elements(Svg("title")).Select(title => title.Value);
     }
 
     private static XName Svg(string name)

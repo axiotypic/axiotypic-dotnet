@@ -3,6 +3,9 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/DejaVuSans.ttf"
              Link="Fonts/DejaVuSans.ttf"
              CopyToOutputDirectory="PreserveNewest" />
