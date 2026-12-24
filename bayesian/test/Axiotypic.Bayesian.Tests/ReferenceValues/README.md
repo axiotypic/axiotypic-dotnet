@@ -8,6 +8,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `pareto_smoothing.py` | `pareto_smoothing.json` | Pareto smoothed importance sampling from [ArviZ](https://python.arviz.org/): tail shapes, held-out log densities and, for one case, the weights and their effective sample size. The file also holds the log likelihoods that went in and the package versions. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
@@ -18,11 +19,13 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 ```shell
 uv run --locked distributions.py
 uv run --locked published_posteriors.py
+uv run --locked --group arviz pareto_smoothing.py
 uv run --locked nist_mcmc.py
 ```
 
-With nothing changed, a script should leave its file as it was. To move to newer packages, edit `pyproject.toml` and
-run `uv lock` first. Commit `uv.lock` and the JSON together, and check any value that moved.
+With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
+[Pareto smoothing](#pareto-smoothing) explains. To move to newer packages, edit `pyproject.toml` and run `uv lock` first.
+Commit `uv.lock` and the JSON together, and check any value that moved.
 
 ## Distributions
 
@@ -83,6 +86,21 @@ these symbols:
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
+
+## Pareto smoothing
+
+The inputs come from a formula in the script. ArviZ has its own dependency group, and uv installs that group only for a
+command that names it.
+
+```shell
+uv run --locked --group arviz pareto_smoothing.py --check
+```
+
+This compares the file with new results and writes nothing. It lists each difference and then fails. The structure of
+the file, the versions and the values that identify a case must match exactly. For the other numbers it allows a
+relative difference of 1e-13, because NumPy picks its code to suit the processor. For the same reason, writing the file
+on another processor can change the last digits. After you move to newer packages, run the check and explain any value
+that moved before you write the file.
 
 ## Published posteriors
 

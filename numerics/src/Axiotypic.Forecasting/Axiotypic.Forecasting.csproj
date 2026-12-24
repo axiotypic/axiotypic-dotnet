@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Simple forecasts with ranges.</Description>
+    <Description>Simple forecasts with ranges, and tests of a forecasting method on past data.</Description>
     <!-- In development. The build checks the draft of its API and its documentation as it would for a package. -->
     <IsPackable>false</IsPackable>
     <TrackPublicApi>true</TrackPublicApi>
