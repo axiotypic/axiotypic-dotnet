@@ -56,8 +56,9 @@ let counts =
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal`, `Beta` and [your own](#your-own-distribution). `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
-fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
+`LogNormal`, `Beta` and [your own](#your-own-distribution). `parameterOn` declares one value per element of a named
+dimension, and `parameterBy` one per fitted group. Each input of a distribution is a float or an expression, so a
+model can estimate it.
 
 ```fsharp
 let spreads =

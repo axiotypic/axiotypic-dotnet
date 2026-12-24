@@ -839,7 +839,8 @@ The Gumbel distribution describes the largest value of many, such as the highest
 skewed, because a very high level is more likely than a very low one:
 
 ```csharp
-static CustomDistribution Gumbel(Expr location, Expr scale) => new("Gumbel", Support.Real, inputs: [location, scale],
+static CustomDistribution Gumbel(Expr location, Expr scale) => new("Gumbel", Support.Real,
+    inputs: [location, scale],
     logDensity: x =>
     {
         var z = (x - location) / scale;
@@ -920,8 +921,8 @@ uses only differences. But each log likelihood is wrong by that number, so a com
 you leave out a part that depends on an input, such as the logarithm of the scale, the fit is wrong too. `CheckDensity`
 finds both mistakes. It accepts a total between 0.999999 and 1.000001.
 
-- **Tails and limits.** The check adds up the density on the coordinate that the sampler uses. A half-Cauchy density has a
-  heavy tail, and a beta density can be infinite at 0. Both are smooth on that coordinate.
+- **Tails and limits.** The check adds up the density on the coordinate that the sampler uses. A half-Cauchy density
+  has a heavy tail, and a beta density can be infinite at 0. Both are smooth on that coordinate.
 - **Narrow peaks.** The check looks in many short intervals. `CheckDensity` can miss a narrow peak far from zero. The
   total is then too small, so the check fails. It does not pass by mistake. `CheckDraws` also looks where the draws are.
 - **Draws.** `CheckDraws` compares the share of draws below many limits with the density. It finds a difference of more
@@ -1367,10 +1368,10 @@ double predictedMean = means["y"].ChainValues(0)[20, 2];
 double replicatedValue = after["y"].ChainValues(0)[20, 2];
 ```
 
-- `SamplePrior` samples built-in priors, [your own](#write-your-own-distribution) and correlation priors in declaration order,
-  then evaluates the named calculations. A conditional prior sees the preceding draws, including
-  shared scales and group effects. It ignores observations. A free parameter or custom log factor
-  prevents direct prior sampling because the sampler cannot infer a generative law from a density.
+- `SamplePrior` samples built-in priors, [your own](#write-your-own-distribution) and correlation priors in
+  declaration order, then evaluates the named calculations. A conditional prior sees the preceding draws, including
+  shared scales and group effects. It ignores observations. A free parameter or custom log factor prevents direct
+  prior sampling because the sampler cannot infer a generative law from a density.
 - `Predict` returns deterministic calculations and the conditional mean of each response on its
   observed scale. For binomial and beta-binomial data this is trials times mean probability. Use `spec.PredictMean(beta)`
   in a named deterministic calculation for the probability per trial. A half-normal, log-normal or beta response has the
