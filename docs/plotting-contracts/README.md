@@ -38,7 +38,7 @@ later change to the types that leave it.
 | Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
-| Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
+| Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
 
 Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
 `IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
@@ -86,8 +86,18 @@ the approved signatures. These members stay here until the changes that need the
 
 | Member | Change |
 | --- | --- |
-| `Layout` and `TryLayout` on `PreparedFigure`, and the code `NotEnoughSpace` | P4 |
 | `Label` and `Text` on `PlotDiagnostic`, and the code `UnsupportedLabel` | P5 |
+
+`Layout` and `TryLayout` on `PreparedFigure` came with P4, with `PlotLayout`, the code `NotEnoughSpace` and the F# function
+`Figure.tryLayout`. P4 also added the transforms, which had no approved signature:
+
+| Addition | Reason |
+| --- | --- |
+| `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too. Grids can then add panels without a change to this type. |
+| `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
+| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
+
+Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 
 These are the nine choices that the owner accepted with the first signatures.
 
@@ -105,7 +115,6 @@ These are the nine choices that the owner accepted with the first signatures.
 
 ## Left for later changes
 
-* **Transforms in `PlotLayout`.** P4 adds them with the first scale. No other family reads them.
 * **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
 * **The original text in a picture.** B2 records it beside the outlines, using types inside the Drawing family.

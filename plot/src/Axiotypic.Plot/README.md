@@ -1,9 +1,9 @@
 # Axiotypic.Plot
 
-This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data. It
-will write them as SVG.
-The project is in development and has packaging disabled. It can describe a figure and check it, but not draw one
-yet. The [implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add drawing, in order.
+This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
+draws them for SVG.
+The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
+[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
@@ -174,6 +174,89 @@ first.
 `PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
 slope, but has no public members to read them with yet.
 
+## Draw a figure
+
+`Layout` chooses the ticks and the margins for a page of one size. The result has a picture, which
+[Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) writes as SVG, and says where each value is on the page.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+var panel = Plot.Points([0, 1, 10], [10.0, -7.0, 22.0]).WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("Dose"));
+var prepared = Figure.Single(panel).Prepare();
+var style = new TextStyle(DejaVuSans.Regular, 12);
+
+if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
+{
+    using var file = File.Create("dose.svg");
+    SvgWriter.Write(layout.Picture, file);
+
+    // A dose of 1 is a tenth of the way across the plot area.
+    var place = layout.Panels[0];
+    var share = (place.X!.ToPosition(1) - place.PlotArea.X) / place.PlotArea.Width;
+}
+else
+{
+    foreach (var diagnostic in diagnostics)
+    {
+        Console.WriteLine(diagnostic.Message);
+    }
+}
+```
+
+```fsharp
+open System.IO
+open Axiotypic
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let prepared =
+    Plot.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
+    |> Panel.withX (Axis.linearBetween (Range<int>(0, 10)) |> Axis.withTitle "Dose")
+    |> Figure.single
+    |> Figure.prepare
+
+let style = TextStyle(DejaVuSans.Regular, 12.)
+
+match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
+| Ok layout ->
+    use file = File.Create "dose.svg"
+    SvgWriter.Write(layout.Picture, file)
+
+    // A dose of 1 is a tenth of the way across the plot area.
+    let place = layout.Panels[0]
+
+    match place.X with
+    | Null -> ()
+    | NonNull x -> printfn $"{(x.ToPosition 1 - place.PlotArea.X) / place.PlotArea.Width}"
+| Error diagnostics ->
+    for diagnostic in diagnostics do
+        printfn $"{diagnostic.Message}"
+```
+
+`Layout` returns the same result, or throws a `PlotException` that lists every problem.
+
+- **Text.** The picture has room for the titles and the tick labels but does not show them yet. The room is an estimate
+  from the size of the style, so the font makes no difference yet.
+- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
+  without rounding, so every platform gets the same ticks.
+- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. If two labels still
+  do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
+- **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
+  the plot area.
+- **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
+- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
+  rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
+  position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+- **No data.** An axis with no limits has no ticks, and its scale is null.
+
 ## Hold the data in columns
 
 A column is a figure's own copy of a list of values. Changing the source afterwards does not change the column. The two
@@ -227,6 +310,6 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 ## Related libraries
 
-Plot will draw with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and measure labels with
+Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and will measure labels with
 [Typography](../../../typography/src/Axiotypic.Typography/README.md). F# callers can add
 [Axiotypic.Plot.FSharp](../Axiotypic.Plot.FSharp/README.md). C# callers need no F# runtime.

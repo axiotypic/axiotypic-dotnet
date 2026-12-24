@@ -9,8 +9,8 @@ namespace Axiotypic.Plot;
 /// <summary>Checks a figure and works out its limits and tables. It goes on after a fault, to find the others.</summary>
 internal static class Preparation
 {
-    // Long enough to recognize a key.
-    private const int MaxShownKey = 64;
+    // Long enough to recognize a key or a title.
+    private const int MaxShown = 64;
 
     /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
     public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
@@ -27,17 +27,17 @@ internal static class Preparation
         return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable()) : null;
     }
 
-    /// <summary>Shortens a long key for a message. A fault can repeat in every row, and each has its own message.</summary>
-    public static string Shorten(string key)
+    /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>
+    public static string Shorten(string text)
     {
-        if (key.Length <= MaxShownKey)
+        if (text.Length <= MaxShown)
         {
-            return key;
+            return text;
         }
 
         // Do not cut a surrogate pair in half.
-        var end = char.IsHighSurrogate(key[MaxShownKey - 1]) ? MaxShownKey - 1 : MaxShownKey;
-        return $"{key.AsSpan(0, end)}…";
+        var end = char.IsHighSurrogate(text[MaxShown - 1]) ? MaxShown - 1 : MaxShown;
+        return $"{text.AsSpan(0, end)}…";
     }
 }
 
