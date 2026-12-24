@@ -447,6 +447,7 @@ words:
   - tobytes
   - toeplitz
   - treebank
+  - triang
   - tridiagonal
   - tril
   - trimmable
