@@ -247,8 +247,10 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   from the size of the style, so the font makes no difference yet.
 - **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
   without rounding, so every platform gets the same ticks.
-- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. If two labels still
-  do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
+- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
+  when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
+  reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
+  is not.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -317,7 +319,11 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) (TextStyle(DejaVuSans.Reg
 - **Values that share a position.** A position is a `double`. If two values of a layer differ by far less than the axis
   is long, such as 0 and 1e-30 on an axis from 0 to 1, they can get one position. The figure is still drawn, and
   `PlotLayout.Diagnostics` has one `PrecisionLoss` for each channel of a layer. It names the first two such rows and
-  their values.
+  their values. **Rounding noise in ordinary data can cause it**, such as residuals of 0 and 5.6e-17, or a running sum
+  of 0.1 beside 0.3. It does not mean that the figure is wrong. To find real problems, test the code of each diagnostic
+  and not whether the list is empty.
+- **Values that share a point in the file.** SVG has three decimals, so many more values look the same there. Nothing
+  reports that.
 - **Outside the plot area.** A position there gives a value outside the limits.
 
 ## Hold the data in columns

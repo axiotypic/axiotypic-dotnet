@@ -11,19 +11,19 @@ public sealed class PlotScale
 {
     private readonly PreparedDomain _domain;
     private readonly ExactNumber _width;
-    private readonly double _origin;
-    private readonly double _length;
+    private readonly double _start;
+    private readonly double _end;
 
     /// <summary>Makes a scale that is linear.</summary>
     /// <param name="domain">The limits.</param>
-    /// <param name="origin">The position of the start of the domain.</param>
-    /// <param name="length">The distance on the page to the end. It is negative for an axis that points up or to the left.</param>
-    internal PlotScale(PreparedDomain domain, double origin, double length)
+    /// <param name="start">The position of the start of the domain.</param>
+    /// <param name="end">The position of the end. It is the smaller one for an axis that points up or to the left.</param>
+    internal PlotScale(PreparedDomain domain, double start, double end)
     {
         _domain = domain;
         _width = domain.End - domain.Start;
-        _origin = origin;
-        _length = length;
+        _start = start;
+        _end = end;
     }
 
     /// <summary>
@@ -31,9 +31,15 @@ public sealed class PlotScale
     /// and from the top edge for the vertical one.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The value can have another number type than the axis or the data. How far it is along the axis is calculated without
     /// rounding, then rounded to a double, and so is the position. Two values that are very close can therefore share a
-    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. A value outside the limits has a position outside the plot area.
+    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. The two limits are exactly at the two ends of <see cref="PanelLayout.PlotArea"/>.
+    /// </para>
+    /// <para>
+    /// A value outside the limits has a position outside the plot area, or on its edge when it is so close to the limit that the
+    /// position rounds to it. A position therefore does not tell whether a point is drawn. Compare the value with the limits.
+    /// </para>
     /// </remarks>
     /// <typeparam name="T">A number type that a linear axis takes.</typeparam>
     /// <exception cref="ArgumentException">
@@ -96,14 +102,25 @@ public sealed class PlotScale
             throw new ArgumentException($"A linear axis takes no {typeof(T).Name} values.", nameof(T));
         }
 
-        var share = (ExactNumber.FromDouble(position) - ExactNumber.FromDouble(_origin)) / ExactNumber.FromDouble(_length);
+        var start = ExactNumber.FromDouble(_start);
+        var share = (ExactNumber.FromDouble(position) - start) / (ExactNumber.FromDouble(_end) - start);
         return reader.Round(_domain.Start + (share * _width));
     }
 
-    /// <summary>Returns the position, which is infinite or NaN for a value that is too far outside the domain.</summary>
+    /// <summary>
+    /// Returns the position, which is infinite or NaN for a value that is too far outside the domain. The marks, the ticks and the
+    /// labels all use this.
+    /// </summary>
     internal double ToPosition(ExactNumber value)
     {
-        return _origin + (value.ToShare(_domain.Start, _width) * _length);
+        return PositionAt(value.ToShare(_domain.Start, _width));
+    }
+
+    private double PositionAt(double share)
+    {
+        // Measure from the nearer end. Both ends are then exact, however long the axis is.
+        var length = _end - _start;
+        return share <= 0.5 ? _start + (share * length) : _end - ((1 - share) * length);
     }
 
     internal bool Contains(ExactNumber value)

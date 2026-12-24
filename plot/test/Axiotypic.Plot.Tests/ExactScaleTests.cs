@@ -79,7 +79,7 @@ public class ExactScaleTests
             var domain = new PreparedDomain(
                 ExactNumber.FromDouble(Math.Min(first, second)), ExactNumber.FromDouble(Math.Max(first, second)));
             var length = 1 + (random.NextDouble() * 99_000);
-            var scale = checks % 4 < 2 ? new PlotScale(domain, 50, length) : new PlotScale(domain, 50 + length, -length);
+            var scale = checks % 4 < 2 ? new PlotScale(domain, 50, 50 + length) : new PlotScale(domain, 50 + length, 50);
             var position = 50 + (random.NextDouble() * length);
 
             var value = scale.ToValue<double>(position);
@@ -241,6 +241,9 @@ public class ExactScaleTests
         // Zero is now at the top.
         Assert.Equal(13, place.Y!.ToPosition(0), Tolerance);
         Assert.Equal(213, place.Y.ToPosition(5), Tolerance);
+
+        // The ticks are painted where the scale says too. The one at 2 is at a fifth from the right.
+        Assert.Contains("M263 213L263 218", SvgFile.Write(layout.Picture), StringComparison.Ordinal);
 
         // The labels are where the scale says, from the left and from the bottom.
         Assert.Equal(["10", "8", "6", "4", "2", "0"], Labels(layout, LabelRole.XTick));
@@ -410,6 +413,35 @@ public class ExactScaleTests
 
             // The two rows are equal, so nothing is lost.
             Assert.Empty(layout.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void RoundingNoiseInOrdinaryDataIsReported()
+    {
+        // Residuals that should be zero, and p values that are very close to it.
+        AssertLoss([3, 0, 5.6e-17, -2], "0 and 5.6E-17");
+        AssertLoss([0.5, 1e-20, 3e-25], "1E-20 and 3E-25");
+
+        // A running sum of 0.1 beside the same numbers from a division. Most pairs differ in the last digit.
+        var sum = 0.0;
+        var sums = Enumerable.Range(0, 11).Select(_ => (Sum: sum, Next: sum += 0.1).Sum).ToArray();
+        var quotients = Enumerable.Range(0, 11).Select(i => i / 10.0).ToArray();
+        Assert.Contains("have the values 0.30000000000000004 and 0.3 in the y channel", Losses([.. sums, .. quotients]), StringComparison.Ordinal);
+
+        // The file rounds positions to three decimals. Values that share a point only there are not reported.
+        Assert.Empty(Layout(Plot.Points([0, 1, 2], [0, 1e-9, 1]), _page).Diagnostics);
+
+        static void AssertLoss(double[] values, string expected)
+        {
+            Assert.Contains($"have the values {expected} in the y channel", Losses(values), StringComparison.Ordinal);
+        }
+
+        static string Losses(double[] values)
+        {
+            var loss = Assert.Single(Layout(Plot.Points(Enumerable.Range(0, values.Length).ToArray(), values), _page).Diagnostics);
+            Assert.Equal(PlotDiagnosticCode.PrecisionLoss, loss.Code);
+            return loss.Message;
         }
     }
 
