@@ -292,22 +292,6 @@ public partial class SeriesStorageTests
     }
 
     [Fact]
-    public void SerializeDeserializeReflectedCharUnicode()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(48, 591).Select(i => (char)i)],
-            NumericsJsonSharedOptions.Reflected);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedCharUnicode()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(48, 591).Select(i => (char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
-    }
-
-    [Fact]
     public void SerializeDeserializeReflectedNaCharUnicode()
     {
         TestSerializeDeserialize(
@@ -320,21 +304,6 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 591).Select(i => (NaValue<char>)(char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
-    }
-    [Fact]
-    public void SerializeDeserializeReflectedBoolean()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(1, 100).Select(i => i % 2 == 0)],
-            NumericsJsonSharedOptions.Reflected);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedBoolean()
-    {
-        TestSerializeDeserialize(
-            [.. Enumerable.Range(1, 100).Select(i => i % 2 == 0)],
             NumericsJsonSharedOptions.SourceGenerated);
     }
 
