@@ -1,0 +1,26 @@
+#nullable enable
+abstract Axiotypic.Forecasting.Forecaster.FitCore(System.ReadOnlySpan<double> history) -> Axiotypic.Forecasting.ForecastModel!
+abstract Axiotypic.Forecasting.ForecastModel.ForecastCore(int horizon) -> Axiotypic.Forecasting.Forecast!
+abstract Axiotypic.Forecasting.ForecastValue.GetIntervalCore(double level) -> (double Lower, double Upper)
+Axiotypic.Forecasting.Forecast
+Axiotypic.Forecasting.Forecast.Forecast(System.Collections.Generic.IEnumerable<Axiotypic.Forecasting.ForecastValue!>! periods, Axiotypic.Forecasting.ForecastValue! total) -> void
+Axiotypic.Forecasting.Forecast.Horizon.get -> int
+Axiotypic.Forecasting.Forecast.Periods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Forecasting.ForecastValue!>!
+Axiotypic.Forecasting.Forecast.Total() -> Axiotypic.Forecasting.ForecastValue!
+Axiotypic.Forecasting.Forecaster
+Axiotypic.Forecasting.Forecaster.Fit(System.ReadOnlySpan<double> history) -> Axiotypic.Forecasting.ForecastModel!
+Axiotypic.Forecasting.Forecaster.Fit<T>(Axiotypic.Numerics.IReadOnlySeries<T>! history) -> Axiotypic.Forecasting.ForecastModel!
+Axiotypic.Forecasting.Forecaster.Forecaster(string! name) -> void
+Axiotypic.Forecasting.Forecaster.Name.get -> string!
+Axiotypic.Forecasting.Forecasters
+Axiotypic.Forecasting.ForecastModel
+Axiotypic.Forecasting.ForecastModel.Forecast(int horizon) -> Axiotypic.Forecasting.Forecast!
+Axiotypic.Forecasting.ForecastModel.ForecastModel() -> void
+Axiotypic.Forecasting.ForecastValue
+Axiotypic.Forecasting.ForecastValue.ForecastValue(double point) -> void
+Axiotypic.Forecasting.ForecastValue.GetInterval(double level) -> (double Lower, double Upper)
+Axiotypic.Forecasting.ForecastValue.Point.get -> double
+static Axiotypic.Forecasting.Forecasters.LastSeason(int season) -> Axiotypic.Forecasting.Forecaster!
+static Axiotypic.Forecasting.Forecasters.LastValue() -> Axiotypic.Forecasting.Forecaster!
+static Axiotypic.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Forecasting.ForecastValue!
+static Axiotypic.Forecasting.ForecastValue.FromStudentT(double point, double standardError, double degreesOfFreedom) -> Axiotypic.Forecasting.ForecastValue!

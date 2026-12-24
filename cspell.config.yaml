@@ -76,6 +76,7 @@ words:
   - baydin
   - bdiag
   - betabinom
+  - betainc
   - betaln
   - betancourt
   - bfgs
@@ -161,6 +162,7 @@ words:
   - fftfreq
   - fftshift
   - filip
+  - findroot
   - finfo
   - fixef
   - fontconfig
@@ -170,6 +172,7 @@ words:
   - ftol
   - funcs
   - fval
+  - gammainc
   - Garbow
   - gdef
   - gelman
@@ -229,6 +232,7 @@ words:
   - kidiq
   - kidscore
   - Kleene
+  - Koehler
   - krmodcomp
   - kron
   - kronrod
@@ -266,6 +270,7 @@ words:
   - mathml
   - matérn
   - mavro
+  - Mayol
   - maxclust
   - maxdegree
   - maxiter
@@ -388,6 +393,7 @@ words:
   - rgba
   - rhat
   - rhoend
+  - Riutort
   - Rizzo
   - rosen
   - rosenbrock
@@ -429,6 +435,8 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - statespace
+  - statsforecast
   - strang
   - subinterval
   - subintervals
