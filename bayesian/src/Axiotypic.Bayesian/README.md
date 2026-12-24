@@ -739,9 +739,9 @@ every draw.
 
 If a value is low:
 
-- **Look for a scale that other parameters share.** Do not declare the effects with that scale in their prior. Declare
-  them with a standard normal prior and multiply them by the scale, as in
-  [Compose a varying intercept](#compose-a-varying-intercept). `GroupEffects` already does this.
+- **Look for normal effects that share a scale.** For effects with a `Normal(mu, scale)` prior, try drawing `z` from a
+  standard normal and using `mu + scale * z`. The prior stays the same. The example in
+  [Compose a varying intercept](#compose-a-varying-intercept) uses `mu = 0`. `GroupEffects` already works this way.
 - **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
   normal or half-normal prior.
 - **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
