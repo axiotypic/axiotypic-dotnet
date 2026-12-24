@@ -208,6 +208,11 @@ any implicit unit diagonal.
 The last digits of a Cholesky factor can differ slightly between processors. If rounding
 error alone decides the sign of a pivot, so can whether `Create` accepts the matrix.
 
+A `double` below 2.2e-308 holds fewer digits as it gets smaller. If a diagonal entry is
+below 1e-302, `Create` and `CreatePivoted` therefore multiply its row and column by a power
+of two, factor the result, and divide the row of L by the same power. L then keeps its
+digits, and a matrix of tiny entries is accepted or rejected as a larger multiple of it is.
+
 LU does not scale the rows. If the entries of a column differ by a factor near 2¹⁰²² or more, a
 multiplier can underflow. L then loses precision, and a nonsingular matrix can have a zero pivot.
 

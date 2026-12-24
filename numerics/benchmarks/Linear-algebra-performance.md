@@ -41,9 +41,8 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 
 `CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
 columns. Each block first subtracts the products of all the columns before it, in one
-matrix product. The rest of the work then stays in cache. Smaller matrices, matrices with
-a diagonal entry below 1e-302, and processors without vectors use the earlier method,
-which computes one entry at a time.
+matrix product. The rest of the work then stays in cache. Smaller matrices, and processors
+without vectors, use the earlier method, which computes one entry at a time.
 
 [CholeskyBenchmarks](Axiotypic.Numerics.Benchmarks/CholeskyBenchmarks.cs) factors
 matrices of order n with entries exp(-|i - j| / n), plus 0.01 on the diagonal. These
@@ -100,6 +99,26 @@ the median of three runs.
 | 492 | 127.8 | 87.2 |
 
 In the same test at order 512, a rejection took at most 0.5 ms longer.
+
+### Tiny entries
+
+If a diagonal entry is below 1e-302, both methods first multiply its row and column by a
+power of two. This separate test compares commit `3460621` with the current code on the
+matrices of the benchmark multiplied by 2⁻¹⁰²⁴, on the same machine. That makes their
+entries about 5.6e-309. Each time is the median of three runs.
+
+| Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.119 | 0.133 | 0.200 | 0.185 |
+| 2 | 0.259 | 0.277 | 0.428 | 0.338 |
+| 16 | 33.0 | 11.7 | 38.3 | 12.1 |
+| 64 | 1,157 | 211 | 860 | 194 |
+| 256 | 32,638 | 3,525 | 29,580 | 3,604 |
+| 512 | 236,224 | 14,907 | 207,924 | 16,446 |
+
+The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
+work on them. It costs `Create` up to 18 ns at orders 1 and 2. If no diagonal entry is
+below 1e-302, the times did not change by more than the noise.
 
 ## Sparse right-hand sides
 
