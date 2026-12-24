@@ -68,6 +68,7 @@ These calls accept other types:
 - `Expr.Constant` with a vector
 - `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
 - `ApproximateGaussianProcess` on `Model` and `ModelScope`, and `At` on the curve that it returns
+- `PredictCurve` on any draws, and `FittedCurve` on `UpdateModel`
 - `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
 
 In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another
@@ -319,12 +320,52 @@ functions if the draws are too short, and a wider interval with more functions i
   uncertainty is too small. More functions do not correct that.
 - **More than you need.** The result does not suffer, but each function adds a parameter and time.
 
+### Predict and update from a fitted curve
+
+The draws hold all that the curve needs, so neither call below uses the model, the data or the length scale.
+
+```csharp
+var curve = fit.PredictCurve("trend", [1, 3, 6])["trend"];
+var atThree = curve.Summary(1);
+
+var next = fit.BeginUpdate();
+next.RetainAll();
+var later = next.FittedCurve("trend", [3, 6, 6]);
+var logit = next.Fitted("level") + later.Values;
+next.Observe("later", BinomialLikelihood.FromLogit(logit), Response.Binomial([4, 8, 7], 10));
+var updated = next.Update();
+var revised = updated.PredictCurve("trend", [1, 3, 6])["trend"];
+```
+
+```fsharp
+let curve = fit.PredictCurve("trend", [| 1.; 3.; 6. |])["trend"]
+let atThree = curve.Summary(1)
+
+let next = fit.BeginUpdate()
+next.RetainAll()
+let later = next.FittedCurve("trend", [| 3.; 6.; 6. |])
+let logit = next.Fitted("level") + later.Values
+next.Observe("later", BinomialLikelihood.FromLogit logit, Response.Binomial([| 4; 8; 7 |], 10))
+let updated = next.Update()
+let revised = updated.PredictCurve("trend", [| 1.; 3.; 6. |])["trend"]
+```
+
+`PredictCurve` returns the curve alone, without `level`, and keeps the order and weights of the draws. Each draw is one
+whole curve, so a difference between two inputs has the right uncertainty. Both calls accept inputs that the fit did not
+use, and refuse inputs outside the interval. At an input that the fit used, they give the fitted value bit for bit on the
+same machine.
+
+New data change the weights of the fitted curves and cannot make a new one. Far from the first inputs, few fitted curves
+may agree with the new data. Check `updated.UpdateDiagnostics.RefitRecommended`, as for
+[any update](#update-a-posterior-with-new-evidence). Retain `trend.coefficients` to use the curve after the update.
+
 ### Save a model with an approximate curve
 
 `Save` throws `NotSupportedException` if the draws hold `trend.z`, `trend.coefficients` or a copy of them. A file has
 no place for the interval, and draws without it could be read as another curve. Keep the other variables, including
 values of the curve that the model recorded, such as `fit.Keep("level", "length", "sd", "grid").Save(file)`. Draws
-from the prior have no `Keep`, so they cannot be saved if the model has such a curve.
+from the prior have no `Keep`, so they cannot be saved if the model has such a curve. After a reload, `PredictCurve`
+and `FittedCurve` say that the draws do not hold the coefficients.
 
 ## Fit hierarchical models
 

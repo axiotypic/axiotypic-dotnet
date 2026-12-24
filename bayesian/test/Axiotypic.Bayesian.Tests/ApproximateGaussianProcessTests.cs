@@ -144,7 +144,7 @@ public sealed class ApproximateGaussianProcessTests
         var exact = new Model();
         var (length, variance) = Parameters(exact);
         exact.ObserveGaussianProcess("y", s_x, s_y, length, variance, NoiseSd * NoiseSd);
-        var exactDraws = exact.Sample(new NutsOptions(71) { Chains = 4, Warmup = 1000, Draws = 2000 }, cancellationToken: Token);
+        var exactDraws = exact.Sample(new NutsOptions(71) { Chains = 4, Warmup = 1000, Draws = 3000, TargetAcceptance = 0.95 }, cancellationToken: Token);
         var conditional = exact.PredictGaussianProcess("y", exactDraws, s_query, cancellationToken: Token);
 
         var approximate = new Model();
@@ -154,7 +154,7 @@ public sealed class ApproximateGaussianProcessTests
         var curve = approximate.ApproximateGaussianProcess("trend", s_x, basis, length, variance);
         approximate.Observe("y", new Normal(curve.Values, NoiseSd), s_y);
         approximate.Deterministic("query", curve.At(s_query));
-        var draws = approximate.Sample(new NutsOptions(72) { Chains = 4, Warmup = 1000, Draws = 2000 }, cancellationToken: Token);
+        var draws = approximate.Sample(new NutsOptions(72) { Chains = 4, Warmup = 1000, Draws = 3000, TargetAcceptance = 0.95 }, cancellationToken: Token);
 
         Check(exactDraws["length"].Summary(), draws["length"].Summary(), exactDraws["length"].Summary().StandardDeviation);
         Check(exactDraws["sd"].Summary(), draws["sd"].Summary(), exactDraws["sd"].Summary().StandardDeviation);
