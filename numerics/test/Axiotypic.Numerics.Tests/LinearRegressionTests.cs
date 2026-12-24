@@ -695,6 +695,19 @@ public sealed class LinearRegressionTests
         Assert.Equal(0.0, fit.ResidualStandardDeviation);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void FractionalSlope_JustPastATie_IsTheNearestDouble(int sign)
+    {
+        // The slope is 9007199254740993 + 1/4096. The first part alone lies halfway between two doubles.
+        var rise = sign * (((((Int128)1 << 53) + 1) * 4096) + 1);
+        Int128[] x = [0, 4096, 8192];
+        Int128[] y = [0, rise, 2 * rise];
+
+        Assert.Equal(sign * 9007199254740994.0, LinearRegression.Fit(x, y).Slope);
+    }
+
     [Fact]
     public void NeighboringIntegers_FarFromZeroKeepTheirResidual()
     {

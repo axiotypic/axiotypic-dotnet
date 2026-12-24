@@ -60,11 +60,19 @@ internal static class ExactUnits
         return RoundOnce(gap, divisor * units.PerOne, scale);
     }
 
-    /// <summary>Divides whole numbers, and takes the square root if asked.</summary>
+    /// <summary>
+    /// Divides by a positive whole number and rounds once. The square root, if asked for, is less exact, because it
+    /// rounds the quotient first.
+    /// </summary>
     public static double Divide(BigInteger numerator, BigInteger denominator, bool squareRoot = false)
     {
+        if (!squareRoot)
+        {
+            return RoundOnce(numerator, denominator, 1.0);
+        }
+
         var (value, exponent) = DivideScaled(numerator, denominator);
-        return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
+        return Math.ScaleB(Math.Sqrt(value), exponent / 2);
     }
 
     /// <summary>
@@ -138,8 +146,17 @@ internal static class ExactUnits
 
         var exponent = (int)(BigInteger.Abs(numerator).GetBitLength() - denominator.GetBitLength());
         var shift = 60 - (exponent & ~1);
-        var quotient = shift >= 0 ? (numerator << shift) / denominator : numerator / (denominator << -shift);
-        return ((double)(long)quotient, -shift);
+        var quotient = (long)BigInteger.DivRem(
+            numerator << Math.Max(shift, 0), denominator << Math.Max(-shift, 0), out var rest);
+
+        // An odd last bit stands for what is left over. Without it, a quotient just past the middle between two doubles
+        // would round as if it were in the middle.
+        if (!rest.IsZero && long.IsEvenInteger(quotient))
+        {
+            quotient += numerator.Sign;
+        }
+
+        return (quotient, -shift);
     }
 }
 
