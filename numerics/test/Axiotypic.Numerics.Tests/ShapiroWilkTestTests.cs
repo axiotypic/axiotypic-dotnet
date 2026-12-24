@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -32,6 +33,29 @@ public sealed class ShapiroWilkTestTests
 
         Assert.True(nearZero.PValue > 0.0);
         Assert.Equal(nearZero, nearMaximum);
+    }
+
+    [Fact]
+    public void ThreeValues_OfDecimal32_KeepTheirGaps()
+    {
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        static void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            // The first two are close together. In the second sample, seven digits cannot hold the larger gap. The p-values
+            // are 6/π (asin √W - asin √0.75), calculated from the exact W with 60 digits.
+            CheckSample([1_000_001, 1_000_002, 90_000_000], -7, 0.750000008426966387, 1.85841203836129963e-8);
+            CheckSample([15, 55, 100_000_100], -2, 0.750000299999745, 6.61594244469865090e-7);
+
+            static void CheckSample(int[] digits, int exponent, double statistic, double pValue)
+            {
+                var result = ShapiroWilkTest.Normality(Array.ConvertAll(digits, v => ParseDecimal<T>(v, exponent)));
+                Assert.Equal(statistic, result.Statistic, 1e-15);
+                Assert.Equal(1.0, result.PValue / pValue, 1e-14);
+            }
+        }
     }
 
     [Fact]

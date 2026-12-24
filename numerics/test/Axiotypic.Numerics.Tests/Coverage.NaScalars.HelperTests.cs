@@ -52,6 +52,30 @@ public class NaScalarsHelperTests
     }
 
     [Fact]
+    public void TypeClassification_OfExactConversionToDouble_DependsOnMoreThanTheSize()
+    {
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<sbyte>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<char>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<int>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<uint>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<NaInt<int>>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<Half>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<float>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<double>());
+        Assert.True(NumericsNumberHelper.ConvertsExactlyToDouble<NaFloat<double>>());
+
+        // These have four bytes too.
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<Decimal32>());
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<NaFloat<Decimal32>>());
+
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<long>());
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<decimal>());
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<Decimal64>());
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<NaFloat<Decimal64>>());
+        Assert.False(NumericsNumberHelper.ConvertsExactlyToDouble<Decimal128>());
+    }
+
+    [Fact]
     public void TypeClassification_NullType_ThrowsArgumentNullException()
     {
         _ = Assert.Throws<ArgumentNullException>(() => NumericsNumberHelper.IsKnownFloatingPointIeee754Type(null!));

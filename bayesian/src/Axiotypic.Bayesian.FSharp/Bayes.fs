@@ -79,7 +79,7 @@ module ModelProgram =
     let observeBetaBinomial name (likelihood: BetaBinomial) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
-    let observeBinomial name (likelihood: Binomial) (counts: BinomialResponse) =
+    let observeBinomial name (likelihood: BinomialLikelihood) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
