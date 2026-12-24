@@ -86,7 +86,7 @@ internal static class TableEmitter
             _ => throw new NotSupportedException($"{scale.Kind}"),
         };
         var limits = scale.Domain is { } domain ? $"from {domain.Start} to {domain.End}" : "with no limits";
-        return $"{kind} {limits}{Quote(", ", scale.Title)}";
+        return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}";
     }
 
     private static string Describe(SourceMap source)

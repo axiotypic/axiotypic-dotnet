@@ -1,0 +1,147 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Plot.FSharp.Tests.MeasuredPlotTests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Threading.Tasks
+open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
+open Axiotypic
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Xunit
+
+let private times = [| 0.0<s>; 1.0<s>; 10.0<s> |]
+let private distances = [| 0.0<m>; 2.0<m>; 16.0<m> |]
+let private line = MeasuredPlot.line times distances
+
+[<Fact>]
+let ``Limits and titles in either order both reach the axis`` () =
+    let expected =
+        Plot.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
+        |> Panel.withX (Axis.linearBetween (Range<float>(-1., 12.)) |> Axis.withTitle "Time (s)")
+        |> Panel.withY (Axis.linearBetween (Range<float>(0., 20.)) |> Axis.withTitle "Distance (m)")
+
+    let limitsFirst =
+        line
+        |> MeasuredPlot.withXLimits -1.0<s> 12.0<s>
+        |> MeasuredPlot.withYLimits 0.0<m> 20.0<m>
+        |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
+
+    let titlesFirst =
+        line
+        |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
+        |> MeasuredPlot.withYLimits 0.0<m> 20.0<m>
+        |> MeasuredPlot.withXLimits -1.0<s> 12.0<s>
+
+    Assert.Equal(expected, MeasuredPlot.toPanel limitsFirst)
+    Assert.Equal(expected, MeasuredPlot.toPanel titlesFirst)
+
+    // Read the axes themselves too, and not only through Equals.
+    let prepared = MeasuredPlot.toPanel titlesFirst |> Figure.single |> Figure.prepare
+    let y = prepared.Panels[0].Y
+    Assert.Equal("Distance (m)", y.Title)
+
+    match y.Domain with
+    | Null -> Assert.Fail "The axis was given limits."
+    | NonNull domain -> Assert.Equal(("0", "20"), (string domain.Start, string domain.End))
+
+[<Fact>]
+let ``What nobody sets is left as it is in an ordinary panel`` () =
+    let plain = Plot.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
+
+    Assert.Equal(plain, MeasuredPlot.toPanel line)
+
+    Assert.Equal(
+        plain |> Panel.withX (Axis.linearBetween (Range<float>(0., 5.))),
+        line |> MeasuredPlot.withXLimits 0.0<s> 5.0<s> |> MeasuredPlot.toPanel
+    )
+
+    Assert.Equal(
+        plain
+        |> Panel.withX (Axis.linear |> Axis.withTitle "Time")
+        |> Panel.withY (Axis.linear |> Axis.withTitle "Distance"),
+        line |> MeasuredPlot.withTitles "Time" "Distance" |> MeasuredPlot.toPanel
+    )
+
+[<Fact>]
+let ``The last limits and titles win, and the first panel stays as it was`` () =
+    let first = line |> MeasuredPlot.withYLimits 0.0<m> 5.0<m> |> MeasuredPlot.withTitles "a" "b"
+    let before = MeasuredPlot.toPanel first
+    let second = first |> MeasuredPlot.withYLimits 0.0<m> 20.0<m> |> MeasuredPlot.withTitles "c" "d"
+
+    Assert.Equal(before, MeasuredPlot.toPanel first)
+
+    Assert.Equal(
+        line |> MeasuredPlot.withYLimits 0.0<m> 20.0<m> |> MeasuredPlot.withTitles "c" "d" |> MeasuredPlot.toPanel,
+        MeasuredPlot.toPanel second
+    )
+
+[<Fact>]
+let ``Points and decimals work in the same way`` () =
+    let limits = Range<decimal>(0m, 0.3m)
+
+    Assert.Equal(
+        Plot.points [| 0.; 1.; 10. |] [| 0.; 2.; 16. |],
+        MeasuredPlot.points times distances |> MeasuredPlot.toPanel
+    )
+
+    let x, y = [| 1m<s>; 2m<s> |], [| 0.1m<m>; 0.2m<m> |]
+
+    let bounded panel =
+        panel
+        |> MeasuredPlot.withXLimitsDecimal 0m<s> 0.3m<s>
+        |> MeasuredPlot.withYLimitsDecimal 0m<m> 0.3m<m>
+        |> MeasuredPlot.toPanel
+
+    let expected panel = panel |> Panel.withX (Axis.linearBetween limits) |> Panel.withY (Axis.linearBetween limits)
+
+    Assert.Equal(expected (Plot.points [| 1m; 2m |] [| 0.1m; 0.2m |]), bounded (MeasuredPlot.pointsDecimal x y))
+    Assert.Equal(expected (Plot.line [| 1m; 2m |] [| 0.1m; 0.2m |]), bounded (MeasuredPlot.lineDecimal x y))
+
+[<Fact>]
+let ``A change to the arrays afterwards has no effect`` () =
+    let x, y = Array.copy times, Array.copy distances
+    let panel = MeasuredPlot.line x y
+    Array.fill x 0 3 9.0<s>
+    Array.fill y 0 3 9.0<m>
+
+    Assert.Equal(MeasuredPlot.toPanel line, MeasuredPlot.toPanel panel)
+
+[<Fact>]
+let ``A bad argument is rejected by the call that has it`` () =
+    let rejects (action: unit -> MeasuredPanel<s, m>) =
+        Assert.ThrowsAny<ArgumentException>(fun () -> action () |> ignore) |> ignore
+
+    rejects (fun () -> MeasuredPlot.line times [| 1.0<m> |])
+    rejects (fun () -> MeasuredPlot.points Unchecked.defaultof<float<s> array> distances)
+    rejects (fun () -> line |> MeasuredPlot.withYLimits 2.0<m> 1.0<m>)
+    rejects (fun () -> line |> MeasuredPlot.withXLimits 0.0<s> (infinity * 1.0<s>))
+    rejects (fun () -> line |> MeasuredPlot.withYLimits (nan * 1.0<m>) 1.0<m>)
+    rejects (fun () -> line |> MeasuredPlot.withTitles Unchecked.defaultof<string> "Distance")
+    rejects (fun () -> line |> MeasuredPlot.withTitles "Time" Unchecked.defaultof<string>)
+
+[<Theory>]
+[<Trait("Tier", "Functional")>]
+[<InlineData("SecondsAsDistanceLimit.fsx", "(9,29): error FS0001")>]
+[<InlineData("DistanceAsTimeLimitDecimal.fsx", "(9,36): error FS0001")>]
+let ``The compiler rejects a limit in the unit of the other axis`` (file: string, diagnostic: string) : Task =
+    task {
+        let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
+        start.ArgumentList.Add "fsi"
+        start.ArgumentList.Add "--nologo"
+        start.ArgumentList.Add("--reference:" + typeof<Panel>.Assembly.Location)
+        start.ArgumentList.Add("--reference:" + typeof<MeasuredPanel<s, m>>.Assembly.Location)
+        start.ArgumentList.Add "--exec"
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Invalid", file))
+        use compiler = nonNull (Process.Start start)
+        let! errors = compiler.StandardError.ReadToEndAsync()
+        do! compiler.WaitForExitAsync()
+        Assert.NotEqual(0, compiler.ExitCode)
+
+        // One error, at the limit. So the rest of the script is right.
+        Assert.Equal(1, errors.Split("error FS").Length - 1)
+        Assert.Contains(file + diagnostic, errors)
+    }
