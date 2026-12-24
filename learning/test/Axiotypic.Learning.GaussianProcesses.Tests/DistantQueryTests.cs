@@ -31,7 +31,7 @@ public sealed class DistantQueryTests
     {
         // 100 rows over 200 length scales. The covariances with most of them round to zero.
         var (x, y) = Curve(count: 100, range: 40);
-        var model = GaussianProcess.Exact(Kernels.SquaredExponential(1, LengthScale), 0.01)
+        var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(1, LengthScale), 0.01)
             .Fit(Column(x), y, cancellationToken: Token);
         var query = Column(x[^1] + distance * LengthScale);
         var output = new double[1];
@@ -90,7 +90,7 @@ public sealed class DistantQueryTests
         // of 2^-40 in one response. The third row is too far away to matter, but its covariance rounds to zero.
         var excess = Math.ScaleB(1, -40);
         var x = Tensor.Create(new double[] { 1, 0, -1, 0, 0, -20 }, [3, 2]);
-        var model = GaussianProcess.Exact(Kernels.SquaredExponential(1, 1), 0.5)
+        var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(1, 1), 0.5)
             .Fit(x, [1 + excess, -1, 0], cancellationToken: Token);
         var query = Tensor.Create(new double[] { 0, 30 }, [1, 2]);
         var expected = excess * Math.Exp(-450.5) / (1.5 + Math.Exp(-2));
@@ -120,7 +120,7 @@ public sealed class DistantQueryTests
         // Responses of zero have a mean of zero, so only the variances can need exact arithmetic, which allocates.
         var (x, _) = Curve(count: 8, range: 0.2);
         var kernel = Kernels.SquaredExponential(1.3, LengthScale);
-        var model = GaussianProcess.Exact(kernel, noise).Fit(Column(x), new double[8], cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(kernel, noise).Fit(Column(x), new double[8], cancellationToken: Token);
         foreach (var distance in new[] { 12.0, 24, 38, 50, 80 })
         {
             var query = Column(x[^1] + distance * LengthScale);
@@ -138,7 +138,7 @@ public sealed class DistantQueryTests
     {
         var (x, y) = Curve(count: 8, range: 0.2);
         var kernel = Kernels.SquaredExponential(1, LengthScale);
-        var model = GaussianProcess.Exact(kernel, 1e-9).Fit(Column(x), y, cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(kernel, 1e-9).Fit(Column(x), y, cancellationToken: Token);
         foreach (var distance in new[] { 40.0, 50, 80 })
         {
             var query = Column(x[^1] + distance * LengthScale);
@@ -157,7 +157,7 @@ public sealed class DistantQueryTests
         var x = Tensor.Create(new double[] { 1, 0, 0, 1 }, [2, 2]);
         double[] point = [1e-310, 1e-130];
         var query = Tensor.Create(point, [1, 2]);
-        var model = GaussianProcess.Exact(Kernels.Linear(1), 0).Fit(x, [2, 3], cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(x, [2, 3], cancellationToken: Token);
         var latent = model.PredictLatent(query);
         Assert.Equal(0, latent.Variance[0]);
         Assert.Equal(1, latent.Mean[0] / 3e-130, 1e-14);
@@ -174,7 +174,7 @@ public sealed class DistantQueryTests
         var x = Tensor.Create(new double[] { 23.1, 0.1, 1, 0.1, 23.1, 1, 35, 35, 0 }, [3, 3]);
         double[] point = [0, 0, -1];
         var query = Tensor.Create(point, [1, 3]);
-        var model = GaussianProcess.Exact(kernel, 1).Fit(x, [1e135, -1e135, 0], cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(kernel, 1).Fit(x, [1e135, -1e135, 0], cancellationToken: Token);
         Assert.Equal(0, Assert.Single(model.Predict(query)));
         Assert.Equal(0, model.PredictLatent(query).Mean[0]);
         Assert.Equal(0, model.PredictJointLatent(query).Mean[0]);
@@ -186,7 +186,7 @@ public sealed class DistantQueryTests
         // The first feature squared lies halfway between two doubles, and the second adds too little to show.
         var x = Tensor.Create(new double[] { 0, 0, 1 }, [1, 3]);
         double[] point = [134217727, 1e-9, 1e-310];
-        var model = GaussianProcess.Exact(Kernels.Linear(1), 0).Fit(x, [1], cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(x, [1], cancellationToken: Token);
         CheckRepeated(model, Tensor.Create([.. point, .. point], [2, 3]), 18014398241046530);
         Assert.Equal(18014398241046530, model.PredictLatent(Tensor.Create(point, [1, 3])).Variance[0]);
     }
@@ -205,7 +205,7 @@ public sealed class DistantQueryTests
         var kernel = Kernels.SquaredExponential(unit, LengthScale)
             + Kernels.SquaredExponential((0.5 + 3 * Math.ScaleB(1, -53)) * unit, LengthScale);
         var (x, y) = Curve(count: 8, range: 0.2);
-        var model = GaussianProcess.Exact(kernel, noise).Fit(Column(x), new double[8], cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(kernel, noise).Fit(Column(x), new double[8], cancellationToken: Token);
         foreach (var distance in new[] { nearest, 38, 45, 50, 51, 52, 53, 54, 60, 66 })
         {
             var point = x[^1] + distance * LengthScale;
@@ -233,7 +233,7 @@ public sealed class DistantQueryTests
         var kernel = Kernels.SquaredExponential(1, LengthScale);
         double[] points = [x[^1] + 30 * LengthScale, x[^1] + 31 * LengthScale, x[^1] + 0.5 * LengthScale];
         var query = Column(points);
-        var model = GaussianProcess.Exact(kernel, 0.01).Fit(Column(x), y, cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(kernel, 0.01).Fit(Column(x), y, cancellationToken: Token);
         var joint = model.PredictJointLatent(query);
         var marginal = model.PredictLatent(query);
         for (var i = 0; i < points.Length; i++)
@@ -264,7 +264,7 @@ public sealed class DistantQueryTests
     private static void Check(Kernel kernel, double noise, double[] x, double[] y, double point, double tolerance = 1e-10)
     {
         var query = Column(point);
-        var model = GaussianProcess.Exact(kernel, noise).Fit(Column(x), y, cancellationToken: Token);
+        var model = GaussianProcessRegressors.Exact(kernel, noise).Fit(Column(x), y, cancellationToken: Token);
         var (mean, variance) = Exact(kernel, noise, x, y, query, 0, 0);
         var latent = model.PredictLatent(query);
 

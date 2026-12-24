@@ -8,7 +8,7 @@ using Axiotypic.Numerics.GaussianProcesses;
 namespace Axiotypic.Learning.GaussianProcesses;
 
 /// <summary>Gaussian process regression for one real-valued response.</summary>
-public static class GaussianProcess
+public static class GaussianProcessRegressors
 {
     /// <summary>
     /// Configures exact conditioning with zero prior mean, a fixed kernel and independent Gaussian
@@ -16,6 +16,7 @@ public static class GaussianProcess
     /// No numerical jitter is added. Fitting rejects positive noise that cannot be resolved
     /// at the scale of a training diagonal in double precision.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The noise variance is negative or not finite.</exception>
     public static ExactGaussianProcessRegressor Exact(Kernel kernel, double noiseVariance)
     {
         ArgumentNullException.ThrowIfNull(kernel);
@@ -35,6 +36,8 @@ public static class GaussianProcess
     /// retry needs temporary storage for three additional doubles per observation. Also excludes the
     /// training covariances that a model keeps after a refined prediction.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A count is not positive.</exception>
+    /// <exception cref="OverflowException">A matrix for these counts is too large for an array.</exception>
     public static long EstimateExactFitBytes(int observationCount, int featureCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(observationCount);
@@ -67,6 +70,11 @@ public static class GaussianProcess
 /// relative spacing. Zero noise requests a noiseless fit. A small correlation eigenvalue
 /// can require additional work to refine the likelihood and predictions even when all
 /// individual pivots are well resolved.
+/// <para>
+/// A fit throws <see cref="InvalidOperationException"/> if the covariance does not meet these limits, and
+/// <see cref="OverflowException"/> if it, or the likelihood, is outside the range of a double or if a matrix is
+/// too large for an array. The fitted model keeps a copy of the training rows.
+/// </para>
 /// </remarks>
 public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProcessModel>
 {
@@ -88,7 +96,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     {
         var n = targets.Length;
         var width = checked((int)features.Lengths[1]);
-        GaussianProcess.EstimateExactFitBytes(n, width);
+        GaussianProcessRegressors.EstimateExactFitBytes(n, width);
         var matrix = new double[checked(n * n)];
         Kernel.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
@@ -142,7 +150,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             }
 
             // Every pivot can depend on the least precise entry in the training diagonal.
-            var tolerance = GaussianProcess.RelativeTolerance(n, variance);
+            var tolerance = GaussianProcessRegressors.RelativeTolerance(n, variance);
             if (tolerance >= 1)
             {
                 throw new InvalidOperationException(
