@@ -206,8 +206,8 @@ public sealed partial class Model
         return new ApproximateGaussianProcess(basis, coefficients, points);
     }
 
+    /// <summary>Declares an approximate curve at inputs of any number type. The conversion to doubles can round.</summary>
     /// <inheritdoc cref="ApproximateGaussianProcess(string, ReadOnlySpan{double}, HilbertSpaceBasis, Expr, Expr)"/>
-    /// <remarks>The inputs are converted to doubles, which can round, for example a large <see cref="long"/>.</remarks>
     [OverloadResolutionPriority(-1)]
     public ApproximateGaussianProcess ApproximateGaussianProcess<T>(string name, ReadOnlySpan<T> inputs,
         HilbertSpaceBasis basis, Expr lengthScale, Expr variance) where T : struct, INumberBase<T> =>
@@ -224,8 +224,8 @@ public sealed partial class ModelScope
         HilbertSpaceBasis basis, Expr lengthScale, Expr variance) =>
         _model.ApproximateGaussianProcess(Qualify(name), inputs, basis, lengthScale, variance);
 
+    /// <summary>Declares an approximate curve at inputs of any number type. The conversion to doubles can round.</summary>
     /// <inheritdoc cref="ApproximateGaussianProcess(string, ReadOnlySpan{double}, HilbertSpaceBasis, Expr, Expr)"/>
-    /// <remarks>The inputs are converted to doubles, which can round, for example a large <see cref="long"/>.</remarks>
     [OverloadResolutionPriority(-1)]
     public ApproximateGaussianProcess ApproximateGaussianProcess<T>(string name, ReadOnlySpan<T> inputs,
         HilbertSpaceBasis basis, Expr lengthScale, Expr variance) where T : struct, INumberBase<T> =>
