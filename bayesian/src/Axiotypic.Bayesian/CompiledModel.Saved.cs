@@ -73,6 +73,12 @@ public sealed partial class CompiledModel
         {
             throw Mismatch($"The groups of '{name}' have other keys, or another order, in the file.");
         }
+
+        // If only one has names, positions are all there is to compare.
+        if (dimension?.ElementNames is { } names && saved?.ElementNames is { } others && !names.SequenceEqual(others))
+        {
+            throw Mismatch($"The elements of '{name}' have other names, or another order, in the file.");
+        }
     }
 
     // The parameters alone do not show how a varying block encodes its rows, or where a latent curve has its points.

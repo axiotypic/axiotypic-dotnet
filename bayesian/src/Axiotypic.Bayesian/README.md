@@ -1093,6 +1093,7 @@ check that it matches the file.
 - the order, names, lengths, transforms or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
+- the element names of a dimension, or their order, if both the model and the file have names
 - the values of a latent curve, which the model calculates again for every draw
 
 If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
