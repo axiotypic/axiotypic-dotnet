@@ -109,19 +109,19 @@ entries about 5.6e-309. Each time is the median of three runs.
 
 | Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.119 | 0.133 | 0.200 | 0.185 |
-| 2 | 0.259 | 0.277 | 0.428 | 0.338 |
-| 16 | 33.0 | 11.7 | 38.3 | 12.1 |
-| 64 | 1,157 | 211 | 860 | 194 |
-| 256 | 32,638 | 3,525 | 29,580 | 3,604 |
-| 512 | 236,224 | 14,907 | 207,924 | 16,446 |
+| 1 | 0.119 | 0.145 | 0.198 | 0.183 |
+| 2 | 0.259 | 0.288 | 0.426 | 0.343 |
+| 16 | 33.2 | 11.7 | 38.7 | 12.2 |
+| 64 | 1,159 | 210 | 859 | 196 |
+| 256 | 33,237 | 3,621 | 29,911 | 3,644 |
+| 512 | 237,191 | 15,244 | 211,621 | 17,158 |
 
 The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
-work on them. It costs `Create` up to 18 ns at orders 1 and 2.
+work on them. `Create` takes up to 29 ns longer at orders 1 and 2.
 
 If no diagonal entry is below 1e-302, both methods only check the diagonal. In six runs of
-each version at orders 1 to 64, the median time of `Create` fell by 2% to 6%. That of
-`CreatePivoted` changed by -1% to +7%. The rise of 7% was at order 4, from 235 ns to 252 ns.
+each version at orders 1 to 64, the median time of `Create` fell by up to 4%. That of
+`CreatePivoted` rose by 1% to 8%, for example from 238 ns to 252 ns at order 4.
 
 ## Sparse right-hand sides
 

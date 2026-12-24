@@ -235,10 +235,26 @@ public class CholeskyScalingTests
     [Fact]
     public void AnEntryOfTheFactorBelowTheRangeIsRoundedOnce()
     {
-        // The factor is [1, 0; 3 * 2⁻⁵³⁸, 1] * 2⁻⁵³⁷. The entry below the diagonal is 1.5 times the smallest number.
-        var matrix = ScaleRowsAndColumns([1, Math.ScaleB(3, -538), Math.ScaleB(3, -538), 1], [0, -537]);
-        Assert.Equal([1, 0, 2 * double.Epsilon, Math.ScaleB(1, -537)], Create(matrix));
-        Assert.Equal([1, 0, 2 * double.Epsilon, Math.ScaleB(1, -537)], CreatePivoted(matrix).Factor);
+        // The entry below the diagonal is 7 / 5 times the smallest number. If it is first rounded to a multiple of half
+        // that number, it is halfway between one and two.
+        const double Tiny = double.Epsilon;
+        double[] matrix = [25, 7 * Tiny, 7 * Tiny, Tiny];
+        Assert.Equal([5, 0, Tiny, Math.ScaleB(1, -537)], Create(matrix));
+        Assert.Equal([5, 0, Tiny, Math.ScaleB(1, -537)], CreatePivoted(matrix).Factor);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(20)]
+    public void TheFaultOfAnInvalidMatrixDoesNotDependOnTheScale(int exponent)
+    {
+        // After the first pivot, the ratios of rows 1 and 2 are 0.21875 and 0.234375. If the first is rounded to 0.25,
+        // row 1 is the next pivot instead, and the division by its root overflows.
+        var share = Math.ScaleB(5, -538);
+        double[] matrix = [1, share, 1.75, share, 8 * double.Epsilon, 6e146, 1.75, 6e146, 4];
+        AssertRejected(ScaleRowsAndColumns(matrix, [0, exponent, 0]), NotPositiveDefinite,
+            "No remaining diagonal exceeds the relative tolerance at pivot 2.");
     }
 
     [Theory]

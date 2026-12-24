@@ -371,16 +371,25 @@ public class CholeskyPivotedBlockTests
     }
 
     [Fact]
-    public void ARejectedMatrixIsCopiedOnlyOnce()
+    public void ARejectedMatrixIsCopiedToOnlyOneArray()
     {
         const int Order = 256;
         var matrix = CreateIdentity(Order);
         matrix[Order] = double.NaN;
+        AssertAllocatesOneCopy();
 
-        // One copy takes eight bytes for each entry.
-        var bytes = AllocationCounter.Allocated(
-            () => Assert.Throws<NumericsArgumentException>(() => Create(matrix, Order)));
-        Assert.InRange(bytes, 0, 12 * Order * Order);
+        // Row 1 overflows when it is scaled, so the matrix is factored again without scales.
+        matrix[Order + 1] = double.Epsilon;
+        matrix[1] = matrix[Order] = 1e200;
+        AssertAllocatesOneCopy();
+
+        void AssertAllocatesOneCopy()
+        {
+            // One copy takes eight bytes for each entry.
+            var bytes = AllocationCounter.Allocated(
+                () => Assert.Throws<NumericsArgumentException>(() => Create(matrix, Order)));
+            Assert.InRange(bytes, 0, 12 * Order * Order);
+        }
     }
 
     private static void AssertRejected(double[] matrix, int order, string message)

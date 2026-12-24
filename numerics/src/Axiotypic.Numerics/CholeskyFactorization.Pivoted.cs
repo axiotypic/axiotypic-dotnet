@@ -24,10 +24,6 @@ public sealed partial class CholeskyFactorization
     // pivot and any exception are therefore the same for every block width and vector width.
     internal static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
         in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, CancellationToken cancellationToken)
-        where T : struct, INumberBase<T> => CreatePivoted(matrix, relativeTolerance, canScale: true, cancellationToken);
-
-    private static (CholeskyFactorization Factor, int[] Permutation) CreatePivoted<T>(
-        in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, bool canScale, CancellationToken cancellationToken)
         where T : struct, INumberBase<T>
     {
         if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0 || relativeTolerance >= 1)
@@ -58,17 +54,52 @@ public sealed partial class CholeskyFactorization
         // reported. A single block needs no other column before then.
         var values = new double[n * n];
         var isValid = TryCopy(matrix, n, values, cancellationToken) && IsSymmetric(values, n, cancellationToken);
-        var scales = isValid && canScale ? ChooseScales(original, n, 1) : null;
+        var scales = isValid ? ChooseScales(original, n, 1) : null;
         if (scales is not null)
         {
-            ScaleMatrix(values, n, scales);
-            for (var i = 0; i < n; i++)
-            {
-                original[i] = residuals[i] = values[i * (n + 1)];
-            }
+            ScaleMatrix(values, n, scales, cancellationToken);
+            CopyDiagonal(values, original, residuals);
         }
 
         var permutation = DenseMatrix.IdentityPermutation(n);
+        if (!TryFactorPivoted(matrix, relativeTolerance, isValid, values, original, residuals, scales, permutation,
+            cancellationToken))
+        {
+            // The matrix is not positive definite. Without scales the entry that overflowed can be finite, and another
+            // fault is then found later. Report the one that is found without them.
+            if (scales is not null && TryCopy(matrix, n, values, cancellationToken))
+            {
+                CopyDiagonal(values, original, residuals);
+                TryFactorPivoted(matrix, relativeTolerance, isValid, values, original, residuals, scales: null,
+                    permutation, cancellationToken);
+            }
+
+            ThrowNotPositiveDefinite();
+        }
+
+        if (scales is not null)
+        {
+            RestoreFactor(values, n, scales, cancellationToken);
+        }
+
+        return (new CholeskyFactorization(values, n), permutation);
+    }
+
+    private static void CopyDiagonal(ReadOnlySpan<double> values, Span<double> original, Span<double> residuals)
+    {
+        for (var i = 0; i < original.Length; i++)
+        {
+            original[i] = residuals[i] = values[i * (original.Length + 1)];
+        }
+    }
+
+    // Replaces the matrix with its factor, and reorders the permutation and the scales with the rows. Returns false if
+    // an entry of the factor is not finite.
+    private static bool TryFactorPivoted<T>(in ReadOnlyTensorSpan<T> matrix, double relativeTolerance, bool isValid,
+        double[] values, Span<double> original, Span<double> residuals, double[]? scales, int[] permutation,
+        CancellationToken cancellationToken) where T : struct, INumberBase<T>
+    {
+        var n = permutation.Length;
         // Without vectors the blocks cost more than they save.
         var width = isValid && Vector128.IsHardwareAccelerated ? PivotedBlockWidth : n;
         var start = 0;
@@ -105,14 +136,7 @@ public sealed partial class CholeskyFactorization
 
                 if (!FactorColumn(values, n, start, i, residuals))
                 {
-                    if (scales is not null)
-                    {
-                        // The matrix is not positive definite. Without scales this entry can be finite, and another
-                        // fault is then found later. Report the one that is found without them.
-                        CreatePivoted(matrix, relativeTolerance, canScale: false, cancellationToken);
-                    }
-
-                    ThrowNotPositiveDefinite();
+                    return false;
                 }
             }
 
@@ -141,12 +165,7 @@ public sealed partial class CholeskyFactorization
 
         // Later pivots reordered only the rows of L, so its mirror image is out of date in all but the last block.
         CopyMirrorImage(values, n, 0, start, toLower: false);
-        if (scales is not null)
-        {
-            RestoreFactor(values, n, scales);
-        }
-
-        return (new CholeskyFactorization(values, n), permutation);
+        return true;
     }
 
     // Returns the first row with the largest ratio, or -1 if none exceeds the tolerance.

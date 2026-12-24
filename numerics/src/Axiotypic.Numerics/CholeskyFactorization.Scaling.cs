@@ -10,6 +10,9 @@ public sealed partial class CholeskyFactorization
     // Below, it can change the sign of a pivot.
     private const double MinUnscaledDiagonal = 1e-302;
 
+    // The number of rows to scale between checks for cancellation.
+    private const int ScaledRows = 32;
+
     // Returns a power of two for each row, or null if no row needs one. Multiplying the row and the column by it brings
     // a positive diagonal entry below the limit into [1, 4). The others get one, so their entries keep their bits.
     private static double[]? ChooseScales(ReadOnlySpan<double> values, int order, int stride)
@@ -35,10 +38,16 @@ public sealed partial class CholeskyFactorization
 
     // Scales the rows and columns of a symmetric matrix. No product rounds. For a positive definite A, Aᵢⱼ² < Aᵢᵢ Aⱼⱼ,
     // so none overflows either. If one does, the factorization rejects the matrix.
-    private static void ScaleMatrix(double[] matrix, int order, double[] scales)
+    private static void ScaleMatrix(double[] matrix, int order, double[] scales,
+        CancellationToken cancellationToken = default)
     {
         for (var i = 0; i < order; i++)
         {
+            if (i % ScaledRows == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var scale = scales[i];
             if (scale != 1)
             {
@@ -53,10 +62,16 @@ public sealed partial class CholeskyFactorization
 
     // Undoes the scaling in L and its mirror image. For a diagonal matrix S of scales, S A S has the factor S L, so only
     // the rows of L change.
-    private static void RestoreFactor(double[] factor, int order, double[] scales)
+    private static void RestoreFactor(double[] factor, int order, double[] scales,
+        CancellationToken cancellationToken = default)
     {
         for (var i = 0; i < order; i++)
         {
+            if (i % ScaledRows == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (scales[i] != 1)
             {
                 var scale = 1 / scales[i];

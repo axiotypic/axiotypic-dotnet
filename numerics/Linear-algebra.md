@@ -210,8 +210,9 @@ error alone decides the sign of a pivot, so can whether `Create` accepts the mat
 
 A `double` below 2.2e-308 holds fewer digits as it gets smaller. If a diagonal entry is
 below 1e-302, `Create` and `CreatePivoted` therefore multiply its row and column by a power
-of two, factor the result, and divide the row of L by the same power. L then keeps its
-digits, and a matrix of tiny entries is accepted or rejected as a larger multiple of it is.
+of two, factor the result, and divide the row of L by the same power. This avoids the loss
+of digits. Rounding can still decide whether a nearly singular matrix is accepted, and the
+decision can then differ between two multiples of the same matrix.
 
 LU does not scale the rows. If the entries of a column differ by a factor near 2¹⁰²² or more, a
 multiplier can underflow. L then loses precision, and a nonsingular matrix can have a zero pivot.
