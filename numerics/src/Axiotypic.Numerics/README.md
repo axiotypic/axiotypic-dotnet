@@ -774,11 +774,12 @@ let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80
 let middle = demand.Quantile 0.5 // 109.5
 ```
 
-Triangular probabilities, densities and moments are within about ten roundings of the exact value, a relative 1e-15,
-even in a small tail. Log-normal probabilities are within a relative 2e-13 for a `logStandardDeviation` of 0.05 or more.
-With a smaller one, the rounding of the amount itself changes them by more. The checks cover probabilities down to
-1e-300. A quantile gives back its probability to a relative 2e-15 for the triangular distribution and 1e-12 for the
-log-normal, apart from the rounding of the quantile itself.
+Triangular probabilities, densities, variances and standard deviations are within about ten roundings of the exact
+value, a relative 1e-15, even in a small tail. The mean is as close relative to the width, so a mean near zero has fewer
+digits. Log-normal probabilities are within a relative 4e-13 for a `logStandardDeviation` of 0.05 or more. With a
+smaller one, the rounding of the amount itself changes them by more. The checks cover probabilities down to 1e-300. A
+quantile gives back its probability to a relative 2e-15 for the triangular distribution and 1e-12 for the log-normal,
+apart from the rounding of the quantile itself.
 
 ## Hypothesis tests
 

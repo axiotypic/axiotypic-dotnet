@@ -152,14 +152,22 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     {
         // Knuth's method gives the rounding error of the sum.
         var product = b * c;
-        var sum = a + product;
-        var shift = sum - a;
-        var error = (a - (sum - shift)) + (product - shift);
-        var value = Math.Exp(sum);
+        var rounded = a + product;
 
-        // At both ends the errors are not numbers, or have nothing to correct.
-        return value == 0.0 || double.IsInfinity(value)
-            ? value
-            : Math.FusedMultiplyAdd(value, error + Math.FusedMultiplyAdd(b, c, -product), value);
+        // The errors of an infinite sum are not numbers.
+        if (double.IsInfinity(rounded))
+        {
+            return Math.Exp(rounded);
+        }
+
+        var shift = rounded - a;
+        var error = (a - (rounded - shift)) + (product - shift) + Math.FusedMultiplyAdd(b, c, -product);
+
+        // Two huge numbers that nearly cancel can leave an error above one. So add it to the sum first, and correct
+        // only for what that addition loses, which is always small.
+        var sum = rounded + error;
+        var rest = (rounded - sum) + error;
+        var value = Math.Exp(sum);
+        return double.IsInfinity(value) ? value : Math.FusedMultiplyAdd(value, rest, value);
     }
 }

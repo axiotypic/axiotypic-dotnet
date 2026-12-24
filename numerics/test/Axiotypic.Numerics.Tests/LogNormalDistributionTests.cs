@@ -201,6 +201,32 @@ public sealed class LogNormalDistributionTests
     }
 
     [Fact]
+    public void HugeParametersThatCancel_KeepTheMeanAndQuantilesPositive()
+    {
+        // Half the squares are 500000010000000050 and 500000006000000018. A double near them is a multiple of 64.
+        AssertRelative(Math.Exp(-14), new LogNormalDistribution(-500000010000000064, 1000000010).Mean, 1e-15);
+        AssertRelative(Math.Exp(18), new LogNormalDistribution(-500000006000000000, 1000000006).Mean, 1e-15);
+
+        // One standard deviation above the mean, the logarithm is about zero.
+        foreach (var size in new[] { 1e16, 1e17, 1e18 })
+        {
+            var distribution = new LogNormalDistribution(-size, size);
+            var probability = NormalDistribution.Standard.CumulativeProbability(1) - 2e-13;
+            var last = 0.0;
+
+            for (var i = 0; i < 4000; i++)
+            {
+                probability = Math.BitIncrement(probability);
+                var quantile = distribution.Quantile(probability);
+                Assert.True(quantile >= last, $"{size:R}: {quantile:R} at {probability:R} follows {last:R}.");
+                last = quantile;
+            }
+
+            Assert.Equal(double.PositiveInfinity, last);
+        }
+    }
+
+    [Fact]
     public void NaN_GivesNaN()
     {
         var distribution = new LogNormalDistribution(0, 1);
