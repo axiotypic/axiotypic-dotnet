@@ -20,8 +20,7 @@ let ``a triangular distribution takes a low, a likely and a high estimate`` () =
 
 [<Fact>]
 let ``a log-normal distribution comes from a mean and a spread, or from a range`` () =
-    let square = log (1. + (50. / 200.) ** 2.)
-    let income = LogNormalDistribution(log 200. - square / 2., sqrt square)
+    let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
     Assert.Equal(200., income.Mean, 1e-11)
     Assert.Equal(50., income.StandardDeviation, 1e-11)
 

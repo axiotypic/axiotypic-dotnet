@@ -68,7 +68,20 @@ public sealed class TriangularDistribution : ContinuousDistribution
     public double High { get; }
 
     /// <summary>Gets the mean, which is the average of the low value, the mode and the high value.</summary>
-    public override double Mean => Math.FusedMultiplyAdd(_unit, (_above - _below) / 3.0, Mode);
+    public override double Mean
+    {
+        get
+        {
+            // The sum of large values can overflow, and their rounding errors matter when they nearly cancel.
+            var scale = Math.Max(Math.Abs(Low), Math.Abs(High)) > 1e307 ? 0.25 : 1.0;
+            var (low, mode, high) = (scale * Low, scale * Mode, scale * High);
+            var ends = low + high;
+            var sum = ends + mode;
+            var error = FloatingPointSummation<double>.RoundingError(low, high, ends)
+                + FloatingPointSummation<double>.RoundingError(ends, mode, sum);
+            return (sum + error) / (3.0 * scale);
+        }
+    }
 
     /// <summary>Gets the variance, which is infinite if it is too large for a <see cref="double"/>.</summary>
     public override double Variance
@@ -91,11 +104,19 @@ public sealed class TriangularDistribution : ContinuousDistribution
         }
 
         // One of the sides can have no width, and the density at that end is still the peak.
-        var share = x < Mode ? GetDistance(Low, x) / _below
-            : x > Mode ? GetDistance(x, High) / _above
-            : 1.0;
+        if (x == Mode)
+        {
+            return 2.0 / _unit / _width;
+        }
 
-        return share * (2.0 / _unit) / _width;
+        var (fromEnd, side) = x < Mode ? (GetDistance(Low, x), _below) : (GetDistance(x, High), _above);
+        var share = fromEnd / side;
+
+        // A share too small for a normal number loses digits that dividing by a small width would bring into range.
+        const double TwoToThe64 = 18446744073709551616.0;
+        return share < 1e-290
+            ? fromEnd * TwoToThe64 / side * (2.0 / _unit) / _width / TwoToThe64
+            : share * (2.0 / _unit) / _width;
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)

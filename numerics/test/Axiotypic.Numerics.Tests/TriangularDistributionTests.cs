@@ -228,6 +228,33 @@ public sealed class TriangularDistributionTests
     }
 
     [Fact]
+    public void AMeanNearZero_KeepsItsDigits()
+    {
+        // The three doubles add up to the distance of the last from 67, and to 2⁻⁵⁰.
+        Assert.Equal((67.00000001 - 67) / 3, new TriangularDistribution(-100, 33, 67.00000001).Mean);
+        Assert.Equal(Math.ScaleB(1, -50) / 3, new TriangularDistribution(-1, Math.ScaleB(1, -50), 1).Mean);
+
+        // Adding the low and the high value rounds, by as much as the whole sum of the three.
+        var belowHalf = Math.BitDecrement(0.5);
+        Assert.Equal(-Math.ScaleB(1, -53) / 3, new TriangularDistribution(-1, belowHalf, belowHalf).Mean);
+
+        // These are too large to add.
+        Assert.Equal(double.MaxValue, new TriangularDistribution(
+            Math.BitDecrement(double.MaxValue), double.MaxValue, double.MaxValue).Mean);
+        Assert.Equal(
+            -1e300 / 3, new TriangularDistribution(-double.MaxValue, -1e300, double.MaxValue).Mean, 1e285);
+    }
+
+    [Fact]
+    public void ADensityNearAnEnd_KeepsItsDigits()
+    {
+        // The value over the mode is about 1e-313, which has only 11 digits. The density is 2x / (mode high).
+        const double Expected = 3.2937709722749772e-304;
+        var distribution = new TriangularDistribution(0, 3e-10, 7e-10);
+        Assert.Equal(Expected, distribution.Density(7 * double.Epsilon), 1e-15 * Expected);
+    }
+
+    [Fact]
     public void NaN_GivesNaN()
     {
         var distribution = new TriangularDistribution(0, 1, 4);

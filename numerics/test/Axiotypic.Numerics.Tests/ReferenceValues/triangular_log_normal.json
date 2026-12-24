@@ -6396,5 +6396,207 @@
     }
    ]
   }
+ ],
+ "logNormalPoints": [
+  {
+   "logMean": 26.48,
+   "logStandardDeviation": 0.88,
+   "argument": 0.00244140625,
+   "density": 1.5018861171850406e-294,
+   "lowerTail": 8.731834949920866e-299,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": 11.339881717130854,
+   "logStandardDeviation": 0.9722207545852847,
+   "argument": 7.342644440914026e-10,
+   "density": 9.960605205349174e-233,
+   "lowerTail": 2.1335713939021128e-243,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": 0.22314355131420976,
+   "logStandardDeviation": 1e-18,
+   "argument": 1.25,
+   "density": 0.36018015306683554,
+   "lowerTail": 4.894415695003498e-20,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": -3.058703606449067,
+   "logStandardDeviation": 1.3095540373611366e-16,
+   "argument": 0.04694851954330157,
+   "density": 1.4495239119697155e-134,
+   "lowerTail": 1.0,
+   "upperTail": 3.37861103668835e-153
+  },
+  {
+   "logMean": 6.103380913635056,
+   "logStandardDeviation": 1.2731087896193816e-16,
+   "argument": 447.36772777665743,
+   "density": 5.007556556339168e-163,
+   "lowerTail": 1.0,
+   "upperTail": 1.002989990882552e-177
+  },
+  {
+   "logMean": -1.1102230246251565e-16,
+   "logStandardDeviation": 1e-32,
+   "argument": 0.9999999999999999,
+   "density": 3.2993820879837696e+31,
+   "lowerTail": 0.2688490671554256,
+   "upperTail": 0.7311509328445743
+  },
+  {
+   "logMean": 0.0,
+   "logStandardDeviation": 1e+308,
+   "argument": 4.0,
+   "density": 9.9735570100358e-310,
+   "lowerTail": 0.5,
+   "upperTail": 0.5
+  },
+  {
+   "logMean": 1e-322,
+   "logStandardDeviation": 1e-323,
+   "argument": 1.0,
+   "density": 7.787020501703585e+300,
+   "lowerTail": 7.619853024160525e-24,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": 4.94e-322,
+   "logStandardDeviation": 3.5e-323,
+   "argument": 1.0,
+   "density": 5.575244390464584e+277,
+   "lowerTail": 1.3432042673007432e-46,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": 0.0,
+   "logStandardDeviation": 1e+308,
+   "argument": 1e-300,
+   "density": 3.989422804014327e-09,
+   "lowerTail": 0.5,
+   "upperTail": 0.5
+  },
+  {
+   "logMean": -744.4,
+   "logStandardDeviation": 0.01,
+   "argument": 5e-324,
+   "density": null,
+   "lowerTail": 3.072243789724286e-05,
+   "upperTail": 0.9999692775621027
+  },
+  {
+   "logMean": 709.7,
+   "logStandardDeviation": 0.01,
+   "argument": 1.7976931348623157e+308,
+   "density": 3.1e-322,
+   "lowerTail": 0.9999999999999999,
+   "upperTail": 6.625900693324447e-17
+  },
+  {
+   "logMean": -744.4,
+   "logStandardDeviation": 0.001,
+   "argument": 5e-324,
+   "density": 1.663467388400903e-23,
+   "lowerTail": 0.0,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": -600.0,
+   "logStandardDeviation": 2.5,
+   "argument": 1e-300,
+   "density": 8113751199949.164,
+   "lowerTail": 5.582183907309274e-289,
+   "upperTail": 1.0
+  },
+  {
+   "logMean": 600.0,
+   "logStandardDeviation": 3,
+   "argument": 1e+300,
+   "density": 0.0,
+   "lowerTail": 1.0,
+   "upperTail": 2.015981075123416e-201
+  }
+ ],
+ "logNormalMoments": [
+  {
+   "mean": 200.0,
+   "standardDeviation": 50.0,
+   "logMean": 5.2680050556398195,
+   "logStandardDeviation": 0.24622067706923975
+  },
+  {
+   "mean": 100000000.0,
+   "standardDeviation": 1.0,
+   "logMean": 18.420680743952364,
+   "logStandardDeviation": 1e-08
+  },
+  {
+   "mean": 1e+16,
+   "standardDeviation": 1.0,
+   "logMean": 36.841361487904734,
+   "logStandardDeviation": 1e-16
+  },
+  {
+   "mean": 1.0,
+   "standardDeviation": 1e-300,
+   "logMean": -0.0,
+   "logStandardDeviation": 1e-300
+  },
+  {
+   "mean": 1e+250,
+   "standardDeviation": 1e-50,
+   "logMean": 575.6462732485114,
+   "logStandardDeviation": 1e-300
+  },
+  {
+   "mean": 3.0,
+   "standardDeviation": 3.0,
+   "logMean": 0.7520386983881371,
+   "logStandardDeviation": 0.8325546111576978
+  },
+  {
+   "mean": 1.0,
+   "standardDeviation": 70000000.0,
+   "logMean": -18.064005800013632,
+   "logStandardDeviation": 6.010658166958695
+  },
+  {
+   "mean": 1.0,
+   "standardDeviation": 200000000.0,
+   "logMean": -19.11382792451231,
+   "logStandardDeviation": 6.182851756998919
+  },
+  {
+   "mean": 1e-250,
+   "standardDeviation": 1e-90,
+   "logMean": -944.0598881275587,
+   "logStandardDeviation": 27.144561697660446
+  },
+  {
+   "mean": 1e-300,
+   "standardDeviation": 1e+300,
+   "logMean": -2072.326583694641,
+   "logStandardDeviation": 52.56521769756932
+  },
+  {
+   "mean": 5e-324,
+   "standardDeviation": 1e+308,
+   "logMean": -2198.0763524849285,
+   "logStandardDeviation": 53.91912982538845
+  },
+  {
+   "mean": 1.7976931348623157e+308,
+   "standardDeviation": 1e+300,
+   "logMean": 709.782712893384,
+   "logStandardDeviation": 5.5626846462680046e-09
+  },
+  {
+   "mean": 3e-308,
+   "standardDeviation": 1e-315,
+   "logMean": -708.0975963534979,
+   "logStandardDeviation": 3.3333333282722785e-08
+  }
  ]
 }

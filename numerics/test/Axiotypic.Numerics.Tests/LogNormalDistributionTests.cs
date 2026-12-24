@@ -159,6 +159,11 @@ public sealed class LogNormalDistributionTests
         AssertRelative(Math.Exp(200), variance, 1e-13);
         AssertRelative(Math.Exp(100), deviation, 1e-13);
 
+        // The mean is too large, and so is the root of the exponential. The spread brings the result back into range.
+        (mean, variance, deviation) = Moments(1420, 1e-310);
+        Assert.Equal((double.PositiveInfinity, double.PositiveInfinity), (mean, variance));
+        AssertRelative(4.990732615237903e306, deviation, 1e-14);
+
         // The square of the spread is too small for a double.
         (mean, _, deviation) = Moments(0, 1e-200);
         Assert.Equal((1.0, 1e-200), (mean, deviation));
@@ -255,17 +260,8 @@ public sealed class LogNormalDistributionTests
     }
 
     [Fact]
-    public void FormulasInTheReadme_GiveTheAmountsTheyStartFrom()
+    public void TheFormulaInTheReadme_GivesTheRangeItStartsFrom()
     {
-        // A mean and a standard deviation of the amount.
-        const double Mean = 200;
-        const double Deviation = 50;
-        var square = Math.Log(1 + (Deviation / Mean * (Deviation / Mean)));
-        var fromMoments = new LogNormalDistribution(Math.Log(Mean) - (square / 2), Math.Sqrt(square));
-
-        AssertRelative(Mean, fromMoments.Mean, 1e-14);
-        AssertRelative(Deviation, fromMoments.StandardDeviation, 1e-14);
-
         // Limits that hold the amount in 90% of cases, with 5% below and 5% above.
         const double Low = 80;
         const double High = 150;
@@ -275,6 +271,24 @@ public sealed class LogNormalDistributionTests
 
         AssertRelative(Low, fromLimits.Quantile(0.05), 1e-14);
         AssertRelative(High, fromLimits.UpperQuantile(0.05), 1e-14);
+    }
+
+    [Theory]
+    [InlineData(0, 1, "mean")]
+    [InlineData(-1, 1, "mean")]
+    [InlineData(double.NaN, 1, "mean")]
+    [InlineData(double.PositiveInfinity, 1, "mean")]
+    [InlineData(1, 0, "standardDeviation")]
+    [InlineData(1, -1, "standardDeviation")]
+    [InlineData(1, double.NaN, "standardDeviation")]
+    [InlineData(1, double.PositiveInfinity, "standardDeviation")]
+    [InlineData(1e200, 1e-200, "standardDeviation")]
+    public void ImpossibleMoments_AreNamed(double mean, double standardDeviation, string parameter)
+    {
+        Assert.Equal(
+            parameter,
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => LogNormalDistribution.FromMeanAndStandardDeviation(mean, standardDeviation)).ParamName);
     }
 
     [Fact]
@@ -330,6 +344,7 @@ public sealed class LogNormalDistributionTests
 
     private static void AssertRelative(double expected, double actual, double tolerance)
     {
+        Assert.True(double.IsFinite(expected), "An infinite expected value would accept anything.");
         Assert.Equal(expected, actual, tolerance * expected);
     }
 

@@ -746,13 +746,11 @@ No value of a triangular distribution is below `low` or above `high`. If the est
 pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
 finite and differ, because an amount that is known has no density.
 
-The parameters of a log-normal distribution are not the mean and standard deviation of the amount. Work them out from
-those, or from a range:
+The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
+`FromMeanAndStandardDeviation` starts from those. A range takes a short calculation:
 
 ```csharp
-// The amount has a mean of 200 and a standard deviation of 50.
-var square = Math.Log(1 + Math.Pow(50.0 / 200, 2));
-var income = new LogNormalDistribution(Math.Log(200) - square / 2, Math.Sqrt(square));
+var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
 var good = income.UpperProbability(250); // 0.152
 
 // The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
@@ -763,9 +761,7 @@ var middle = demand.Quantile(0.5); // 109.5
 ```
 
 ```fsharp
-// The amount has a mean of 200 and a standard deviation of 50.
-let square = log (1. + (50. / 200.) ** 2.)
-let income = LogNormalDistribution(log 200. - square / 2., sqrt square)
+let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
 let good = income.UpperProbability 250. // 0.152
 
 // The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
@@ -774,12 +770,16 @@ let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80
 let middle = demand.Quantile 0.5 // 109.5
 ```
 
-Triangular probabilities, densities, variances and standard deviations are within about ten roundings of the exact
-value, a relative 1e-15, even in a small tail. The mean is as close relative to the width, so a mean near zero has fewer
-digits. Log-normal probabilities are within a relative 4e-13 for a `logStandardDeviation` of 0.05 or more. With a
-smaller one, the rounding of the amount itself changes them by more. The checks cover probabilities down to 1e-300. A
-quantile gives back its probability to a relative 2e-15 for the triangular distribution and 1e-12 for the log-normal,
-apart from the rounding of the quantile itself.
+Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
+large values that are close together.
+
+For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
+chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
+for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
+next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+
+A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
+largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
 
 ## Hypothesis tests
 

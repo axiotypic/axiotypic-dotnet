@@ -10,7 +10,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from mpmath import erfc, exp, expm1, inf, log, mp, mpf, pi, sqrt
+from mpmath import erfc, exp, expm1, inf, log, mp, mpf, pi, sqrt, workdps
 from scipy import stats
 
 # Enough to add 1e300 and 1e-300 and keep both.
@@ -37,6 +37,24 @@ LOG_NORMAL = [
     (0.5, 1e-6), (20, 1e-9), (5, 1e-12), (600, 0.01), (-600, 0.01),
     # Values at both ends of the range of a double.
     (0, 20), (700, 1), (-700, 1), (-735, 0.5), (709.9, 0.01), (-400, 25), (-300, 25.3),
+]  # fmt: skip
+
+# A log mean, a log standard deviation and an amount, where a rounded step in the middle would spoil the result.
+POINTS = [
+    # The rounding of the standardized value is magnified by its square.
+    (26.48, 0.88, 0.00244140625), (11.339881717130854, 0.9722207545852847, 7.342644440914026e-10),
+    # The logarithm of the amount rounds to the mean, or nearly.
+    (0.22314355131420976, 1e-18, 1.25), (-3.058703606449067, 1.3095540373611366e-16, 0.04694851954330157),
+    (6.103380913635056, 1.2731087896193816e-16, 447.36772777665743), (-(2.0**-53), 1e-32, 1 - 2.0**-53),
+    # A spread at either end of the range, and the smallest and largest amounts.
+    (0, 1e308, 4), (1e-322, 1e-323, 1), (100 * SMALLEST, 7 * SMALLEST, 1), (0, 1e308, 1e-300), (-744.4, 0.01, 5e-324), (709.7, 0.01, LARGEST),
+    (-744.4, 1e-3, 5e-324), (-600, 2.5, 1e-300), (600, 3, 1e300),
+]  # fmt: skip
+
+# A mean and a standard deviation of the amount.
+MOMENTS = [
+    (200, 50), (1e8, 1), (1e16, 1), (1, 1e-300), (1e250, 1e-50), (3, 3), (1, 7e7), (1, 2e8), (1e-250, 1e-90),
+    (1e-300, 1e300), (5e-324, 1e308), (LARGEST, 1e300), (3e-308, 1e-315),
 ]  # fmt: skip
 
 
@@ -88,6 +106,10 @@ class Triangular:
 class LogNormal:
     def __init__(self, log_mean, log_deviation):
         self.mu, self.sigma = mpf(log_mean), mpf(log_deviation)
+        # The points have spreads whose moments are far beyond any double, and need none.
+        if self.sigma > 1e6:
+            self.scipy = None
+            return
         self.mean = exp(self.mu + self.sigma**2 / 2)
         self.variance = expm1(self.sigma**2) * exp(2 * self.mu + self.sigma**2)
         self.scipy = stats.lognorm(log_deviation, scale=float(exp(self.mu))) if abs(log_mean) < 700 else None
@@ -196,6 +218,32 @@ def entry(name, distribution, agreement):
 NORMAL_QUANTILES = {p: normal_quantile(p) for p in PROBABILITIES}
 
 
+def point(log_mean, log_deviation, amount):
+    distribution = LogNormal(log_mean, log_deviation)
+    lower, upper = distribution.tails(mpf(amount))
+    return {
+        "logMean": float(log_mean),
+        "logStandardDeviation": log_deviation,
+        "argument": float(amount),
+        "density": number(distribution.density(mpf(amount))),
+        "lowerTail": float(lower),
+        "upperTail": float(upper),
+    }
+
+
+def moments(mean, deviation):
+    ratio = mpf(deviation) / mpf(mean)
+    # Enough digits to add the square of the smallest ratio to one.
+    with workdps(mp.dps * 2):
+        square = log(1 + ratio**2)
+    return {
+        "mean": float(mean),
+        "standardDeviation": float(deviation),
+        "logMean": float(log(mpf(mean)) - square / 2),
+        "logStandardDeviation": float(sqrt(square)),
+    }
+
+
 def section(name, distribution, cases):
     entries = []
     for case in cases:
@@ -208,6 +256,11 @@ def section(name, distribution, cases):
 
 if __name__ == "__main__":
     entries = section("Triangular", Triangular, TRIANGULAR) + section("LogNormal", LogNormal, LOG_NORMAL)
-    document = {"versions": {p: version(p) for p in ("mpmath", "scipy")}, "distributions": entries}
+    document = {
+        "versions": {p: version(p) for p in ("mpmath", "scipy")},
+        "distributions": entries,
+        "logNormalPoints": [point(*p) for p in POINTS],
+        "logNormalMoments": [moments(*m) for m in MOMENTS],
+    }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "triangular_log_normal.json").write_text(text, encoding="utf-8", newline="\n")

@@ -10,7 +10,8 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// Both parameters describe the logarithm of the amount and not the amount itself. With <see cref="LogMean"/> μ and
 /// <see cref="LogStandardDeviation"/> σ, the median of the amount is exp(μ), its mean is exp(μ + σ² / 2) and its
-/// variance is (exp(σ²) - 1) exp(2μ + σ²).
+/// variance is (exp(σ²) - 1) exp(2μ + σ²). To start from the mean and standard deviation of the amount, use
+/// <see cref="FromMeanAndStandardDeviation"/>.
 /// </remarks>
 public sealed class LogNormalDistribution : ContinuousDistribution
 {
@@ -69,17 +70,72 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     {
         get
         {
-            // This is exp(μ + σ²) √(1 - exp(-σ²)). The exponential alone can overflow, so multiply by its root twice.
-            // The hyperbolic tangent of σ² / 2 keeps the digits that the subtraction loses for a small σ.
-            var root = ExpOfSum(0.5 * LogMean, 0.5 * LogStandardDeviation, LogStandardDeviation);
+            // This is exp(μ + σ²) √(1 - exp(-σ²)). The hyperbolic tangent of σ² / 2 keeps the digits that the
+            // subtraction loses for a small σ.
             var square = LogStandardDeviation * LogStandardDeviation;
-
             var share = LogStandardDeviation < 1e-8
                 ? LogStandardDeviation
                 : Math.Sqrt(Math.Tanh(0.5 * square) * (1.0 + Math.Exp(-square)));
 
-            return root * share * root;
+            var whole = ExpOfSum(LogMean, LogStandardDeviation, LogStandardDeviation);
+
+            if (!double.IsInfinity(whole))
+            {
+                return whole * share;
+            }
+
+            // A small share can bring the exponential back into range. So start with the share, and multiply it by the
+            // fourth root of the exponential four times.
+            var root = ExpOfSum(0.25 * LogMean, 0.25 * LogStandardDeviation, LogStandardDeviation);
+            return share * root * root * root * root;
         }
+    }
+
+    /// <summary>
+    /// Creates the distribution of an amount from the mean and standard deviation of the amount itself, and not of its
+    /// logarithm.
+    /// </summary>
+    /// <remarks>
+    /// With a mean m and a standard deviation s, σ² is ln(1 + (s / m)²) and μ is ln(m) - σ² / 2. The
+    /// <see cref="Mean"/> and <see cref="StandardDeviation"/> of the result can differ from the arguments in their last
+    /// digits, because both parameters are rounded.
+    /// </remarks>
+    /// <param name="mean">The mean of the amount.</param>
+    /// <param name="standardDeviation">The standard deviation of the amount.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not positive and finite, or the standard deviation is so
+    /// much smaller than the mean that their ratio is zero in a <see cref="double"/>.</exception>
+    public static LogNormalDistribution FromMeanAndStandardDeviation(double mean, double standardDeviation)
+    {
+        if (!(mean > 0.0 && double.IsFinite(mean)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mean), mean, "The value must be positive and finite.");
+        }
+
+        if (!(standardDeviation > 0.0 && double.IsFinite(standardDeviation)))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(standardDeviation), standardDeviation, "The value must be positive and finite.");
+        }
+
+        var ratio = standardDeviation / mean;
+
+        if (ratio == 0.0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(standardDeviation), standardDeviation, "The value is too small for this mean.");
+        }
+
+        // The square of the ratio can overflow, or be too small to hold or to change the result. So can the ratio.
+        var deviation = ratio < 1e-8 ? ratio
+            : ratio < 1e8 ? Math.Sqrt(GammaFunctions.LogOnePlus(ratio * ratio))
+            : double.IsFinite(ratio) ? Math.Sqrt(2.0 * Math.Log(ratio))
+            : Math.Sqrt(2.0 * (Math.Log(standardDeviation) - Math.Log(mean)));
+
+        // Use the rounded σ, so that its rounding does not change the mean.
+        var half = 0.5 * deviation * deviation;
+        var (difference, rest) = PreciseLogarithm.Difference(mean, half);
+        return new LogNormalDistribution(
+            difference + (rest - Math.FusedMultiplyAdd(0.5 * deviation, deviation, -half)), deviation);
     }
 
     private protected override double GetDensity(double x)
@@ -89,9 +145,39 @@ public sealed class LogNormalDistribution : ContinuousDistribution
             return 0.0;
         }
 
-        // The density of the logarithm over x. Dividing by the root of x twice keeps each step in range.
-        var root = Math.Sqrt(x);
-        return NormalFunctions.Density(Standardize(x), LogStandardDeviation * root, 1.0 / root);
+        var (z, rest) = Standardize(x);
+
+        // Beyond this even the smallest x and σ leave nothing.
+        if (!(Math.Abs(z) <= 60.0))
+        {
+            return 0.0;
+        }
+
+        // The density is exp(-z² / 2) / (√(2π) σ x). Any of its parts can be out of range when the result is not, so
+        // this keeps their powers of two apart until the end.
+        var square = z * z;
+        var correction = 1.0 - (0.5 * Math.FusedMultiplyAdd(z, z, -square)) - (z * rest);
+        var isSmall = square > 1400.0;
+        var (exponential, power) = Split(Math.Exp((isSmall ? -0.125 : -0.5) * square));
+
+        if (isSmall)
+        {
+            exponential *= exponential;
+            exponential *= exponential;
+            power *= 4;
+        }
+
+        var (amount, powerOfAmount) = Split(x);
+        var (deviation, powerOfDeviation) = Split(LogStandardDeviation);
+        return Math.ScaleB(
+            exponential * correction / (NormalFunctions.SqrtTwoPi * amount * deviation),
+            power - powerOfAmount - powerOfDeviation);
+
+        static (double Fraction, int Power) Split(double value)
+        {
+            var power = Math.ILogB(value);
+            return (Math.ScaleB(value, -power), power);
+        }
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
@@ -106,8 +192,8 @@ public sealed class LogNormalDistribution : ContinuousDistribution
             return (whole, 0.0);
         }
 
-        var z = Standardize(x);
-        var beyond = NormalFunctions.Tail(Math.Abs(z)) * whole;
+        var (z, rest) = Standardize(x);
+        var beyond = NormalFunctions.Tail(Math.Abs(z), z > 0.0 ? rest : -rest) * whole;
         return z > 0.0 ? (whole - beyond, beyond) : (beyond, whole - beyond);
     }
 
@@ -118,31 +204,27 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     }
 
     /// <summary>
-    /// Gets <c>(ln(x) - μ) / σ</c>. The logarithm of a large or small value rounds by more than the value does, and a
-    /// small σ magnifies that. So this subtracts μ from the part of the logarithm that comes from the power of two in
-    /// <paramref name="x"/>, which is exact, before it adds the rest.
+    /// Gets <c>(ln(x) - μ) / σ</c>, and what its rounding leaves out. The tails and the density magnify an error in it
+    /// by up to its square, which is over a thousand.
     /// </summary>
-    private double Standardize(double x)
+    private (double Value, double Remainder) Standardize(double x)
     {
-        // The first part of ln(2) has 33 bits, so its product with any exponent is exact.
-        const double LogTwoHigh = 0.693147180369123816490;
-        const double LogTwoLow = 1.90821492927058770002e-10;
-        const double SqrtTwo = 1.4142135623730951;
+        var (difference, rest) = PreciseLogarithm.Difference(x, LogMean);
+        var deviation = LogStandardDeviation;
 
-        var exponent = Math.ILogB(x);
-        var fraction = Math.ScaleB(x, -exponent);
-
-        if (fraction > SqrtTwo)
+        if (deviation < 1e-200)
         {
-            fraction *= 0.5;
-            exponent++;
+            // Bring the remainder of the division into range. A difference that then overflows is far outside anyway.
+            const double TwoToThe600 = 4.149515568880993E+180;
+            difference *= TwoToThe600;
+            rest *= TwoToThe600;
+            deviation *= TwoToThe600;
         }
 
-        // The rest is at most about 0.35, so a difference that it nearly cancels is between two close numbers. Those
-        // subtract without rounding.
-        var difference = (exponent * LogTwoHigh) - LogMean;
-        var rest = (exponent * LogTwoLow) + Math.Log(fraction);
-        return (difference + rest) / LogStandardDeviation;
+        var z = difference / deviation;
+        return Math.Abs(z) <= 60.0
+            ? (z, (Math.FusedMultiplyAdd(-z, deviation, difference) + rest) / deviation)
+            : (z, 0.0);
     }
 
     /// <summary>

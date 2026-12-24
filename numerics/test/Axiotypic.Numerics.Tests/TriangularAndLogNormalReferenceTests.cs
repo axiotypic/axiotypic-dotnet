@@ -23,6 +23,12 @@ public sealed class TriangularAndLogNormalReferenceTests
     /// </summary>
     private const double TriangularSteps = 10.0;
 
+    /// <summary>
+    /// The steps to allow for the tails and the density of the log-normal distribution. The normal distribution is
+    /// allowed six, and the rest is for the logarithm, the spread and the density's division by the amount.
+    /// </summary>
+    private const double LogNormalSteps = 16.0;
+
     private static readonly double[] s_probabilities =
         [1e-300, 1e-100, 1e-20, 1e-8, 0.001, 0.025, 0.2, 0.4, 0.4999999, 0.5];
 
@@ -44,8 +50,34 @@ public sealed class TriangularAndLogNormalReferenceTests
         [0, 20], [700, 1], [-700, 1], [-735, 0.5], [709.9, 0.01], [-400, 25], [-300, 25.3],
     ];
 
-    private static readonly JsonElement s_distributions =
-        ReferenceFile.Load("triangular_log_normal.json").GetProperty("distributions");
+    private static readonly (double LogMean, double LogStandardDeviation, double Amount)[] s_points =
+    [
+        (26.48, 0.88, 0.00244140625),
+        (11.339881717130854, 0.9722207545852847, 7.342644440914026e-10),
+        (0.22314355131420976, 1e-18, 1.25),
+        (-3.058703606449067, 1.3095540373611366e-16, 0.04694851954330157),
+        (6.103380913635056, 1.2731087896193816e-16, 447.36772777665743),
+        (-Step, 1e-32, 1 - Step),
+        (0, 1e308, 4),
+        (1e-322, 1e-323, 1),
+        (100 * double.Epsilon, 7 * double.Epsilon, 1),
+        (0, 1e308, 1e-300),
+        (-744.4, 0.01, double.Epsilon),
+        (709.7, 0.01, double.MaxValue),
+        (-744.4, 1e-3, double.Epsilon),
+        (-600, 2.5, 1e-300),
+        (600, 3, 1e300),
+    ];
+
+    private static readonly (double Mean, double StandardDeviation)[] s_moments =
+    [
+        (200, 50), (1e8, 1), (1e16, 1), (1, 1e-300), (1e250, 1e-50), (3, 3), (1, 7e7), (1, 2e8), (1e-250, 1e-90),
+        (1e-300, 1e300), (double.Epsilon, 1e308), (double.MaxValue, 1e300), (3e-308, 1e-315),
+    ];
+
+    private static readonly JsonElement s_reference = ReferenceFile.Load("triangular_log_normal.json");
+
+    private static readonly JsonElement s_distributions = s_reference.GetProperty("distributions");
 
     // The cases come from this file and not from the reference, so that a case missing there fails.
     public static TheoryData<int> TriangularCases => [.. Enumerable.Range(0, s_triangular.Length)];
@@ -78,12 +110,14 @@ public sealed class TriangularAndLogNormalReferenceTests
             AssertTailsAndDensity(value, distribution, TriangularSteps);
 
             // The rounding of the quantile, which can fall the other way, and the steps of its distance from the end.
-            var distance = Math.Abs(value.Quantile - (value.Upper ? distribution.High : distribution.Low));
+            // Each term is scaled first, because the sum of the widest ones does not fit in a double.
+            var end = value.Upper ? distribution.High : distribution.Low;
+            var distance = Math.Abs((Step * value.Quantile) - (Step * end));
+            var allowed = (2.0 * Step * Math.Abs(value.Quantile)) + (TriangularSteps * distance) + SmallestError;
             var actual = value.Upper
                 ? distribution.UpperQuantile(value.Probability)
                 : distribution.Quantile(value.Probability);
-            var allowed = (2.0 * Math.Abs(value.Quantile)) + (TriangularSteps * distance);
-            AssertClose(value.Quantile, actual, (allowed * Step) + SmallestError, $"{value}, quantile");
+            AssertClose(value.Quantile, actual, allowed, $"{value}, quantile");
         }
     }
 
@@ -94,10 +128,7 @@ public sealed class TriangularAndLogNormalReferenceTests
         var distribution = CreateTriangular(index);
         var entry = FindTriangular(index);
 
-        // A width that is too large for a double has a third that is not.
-        var mean = Number(entry.GetProperty("mean"));
-        var allowed = (2.0 * Math.Abs(mean)) + (TriangularSteps * ((distribution.High / 3) - (distribution.Low / 3)));
-        AssertClose(mean, distribution.Mean, (allowed * Step) + SmallestError, "mean");
+        AssertRelative(Number(entry.GetProperty("mean")), distribution.Mean, 4.0, "mean");
         AssertRelative(Number(entry.GetProperty("variance")), distribution.Variance, TriangularSteps, "variance");
         AssertRelative(
             Number(entry.GetProperty("standardDeviation")),
@@ -114,19 +145,17 @@ public sealed class TriangularAndLogNormalReferenceTests
 
         foreach (var value in Values(FindLogNormal(index)))
         {
-            // The limits that DistributionReferenceTests uses for the other distributions. The first part is for the
-            // method, and the second for a change of the argument by one unit in its last place.
-            var smallerTail = Math.Min(value.LowerTail, value.UpperTail);
-            var limit = GetLimit(smallerTail) + (2.0 * GetSlope(smallerTail) / distribution.LogStandardDeviation);
-            Assert.True(limit * Step < 0.01, $"The limit of {value} is {limit}.");
-            AssertTailsAndDensity(value, distribution, limit);
+            AssertTailsAndDensity(value, distribution, LogNormalSteps);
 
             var actual = value.Upper
                 ? distribution.UpperQuantile(value.Probability)
                 : distribution.Quantile(value.Probability);
+
+            // An error in the normal quantile, as DistributionReferenceTests allows it, moves this one by the spread.
             var slope = GetSlope(value.Probability) / distribution.LogStandardDeviation;
-            AssertRelative(
-                value.Quantile, actual, (GetLimit(value.Probability) / slope) + 16.0, $"{value}, quantile");
+            var steps = (GetLimit(value.Probability) / slope) + 16.0;
+            Assert.True(steps * Step < 1e-12, $"The limit of {value} is {steps} steps.");
+            AssertRelative(value.Quantile, actual, steps, $"{value}, quantile");
         }
     }
 
@@ -145,6 +174,64 @@ public sealed class TriangularAndLogNormalReferenceTests
             16.0,
             "standard deviation");
         AssertRelative(Number(entry.GetProperty("variance")), distribution.Variance, 40.0, "variance");
+    }
+
+    [Fact]
+    public void LogNormalPoints_WhereAStepCouldSpoilTheResult_MatchTheReference()
+    {
+        var points = s_reference.GetProperty("logNormalPoints").EnumerateArray().ToArray();
+        Assert.Equal(s_points, points.Select(p => (
+            p.GetProperty("logMean").GetDouble(),
+            p.GetProperty("logStandardDeviation").GetDouble(),
+            p.GetProperty("argument").GetDouble())));
+
+        foreach (var point in points)
+        {
+            var distribution = new LogNormalDistribution(
+                point.GetProperty("logMean").GetDouble(), point.GetProperty("logStandardDeviation").GetDouble());
+            var amount = point.GetProperty("argument").GetDouble();
+            var what = FormattableString.Invariant(
+                $"LogNormal({distribution.LogMean:R}, {distribution.LogStandardDeviation:R}) at {amount:R}");
+
+            // Below a spread of about 1e-16 the logarithm needs more digits than two doubles hold.
+            var steps = distribution.LogStandardDeviation is < 1e-16 and > 1e-40 ? 256.0 : 32.0;
+
+            AssertRelative(
+                point.GetProperty("lowerTail").GetDouble(), distribution.CumulativeProbability(amount), steps, what);
+            AssertRelative(
+                point.GetProperty("upperTail").GetDouble(), distribution.UpperProbability(amount), steps, what);
+            AssertRelative(Number(point.GetProperty("density")), distribution.Density(amount), steps, what);
+        }
+    }
+
+    [Fact]
+    public void LogNormalFromMeanAndStandardDeviation_MatchesTheReference()
+    {
+        var entries = s_reference.GetProperty("logNormalMoments").EnumerateArray().ToArray();
+        Assert.Equal(s_moments, entries.Select(e => (
+            e.GetProperty("mean").GetDouble(), e.GetProperty("standardDeviation").GetDouble())));
+
+        foreach (var entry in entries)
+        {
+            var mean = entry.GetProperty("mean").GetDouble();
+            var deviation = entry.GetProperty("standardDeviation").GetDouble();
+            var distribution = LogNormalDistribution.FromMeanAndStandardDeviation(mean, deviation);
+            var what = FormattableString.Invariant($"A mean of {mean:R} and a standard deviation of {deviation:R}");
+            var logDeviation = entry.GetProperty("logStandardDeviation").GetDouble();
+            var square = logDeviation * logDeviation;
+
+            AssertRelative(logDeviation, distribution.LogStandardDeviation, 8.0, what);
+
+            // The square of the spread carries its rounding into the mean of the logarithm.
+            var logMean = entry.GetProperty("logMean").GetDouble();
+            AssertClose(logMean, distribution.LogMean, Step * ((4.0 * Math.Abs(logMean)) + (8.0 * square)), what);
+
+            // The exponential magnifies the rounding of each parameter by its size.
+            var steps = 8.0 + Math.Abs(logMean);
+            AssertRelative(mean, distribution.Mean, steps, $"{what}, mean");
+            AssertRelative(
+                deviation, distribution.StandardDeviation, steps + (8.0 * square), $"{what}, standard deviation");
+        }
     }
 
     private static double GetLimit(double probability)
@@ -184,6 +271,7 @@ public sealed class TriangularAndLogNormalReferenceTests
             return;
         }
 
+        Assert.True(double.IsFinite(allowed), $"{what}: the tolerance is {allowed}, which accepts anything.");
         Assert.True(
             Math.Abs(actual - expected) <= allowed,
             $"{what}: expected {expected:R}, got {actual:R}, "
