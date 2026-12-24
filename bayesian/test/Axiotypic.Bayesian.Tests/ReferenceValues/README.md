@@ -2,6 +2,7 @@
 
 The Bayesian tests compare their results with the JSON files in this directory. Python and R scripts write them. The .NET
 build and tests only read the files, so they do not need Python, R or the network.
+The [NetMC files](netmc/README.md) have their own page.
 
 | Script | Writes | Contents |
 | --- | --- | --- |
