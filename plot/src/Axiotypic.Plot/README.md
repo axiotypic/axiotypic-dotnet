@@ -353,8 +353,10 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   from the size of the style, so the font makes no difference yet.
 - **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
   without rounding, so every platform gets the same ticks.
-- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. If two labels still
-  do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
+- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
+  when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
+  reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
+  is not.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Bars.** A bar takes 0.8 of the band of its category. The bar of a histogram is as wide as its bin.

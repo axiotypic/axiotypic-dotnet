@@ -37,7 +37,7 @@ internal static class PanelPainter
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Colors.White);
-        builder.DrawPath(MakeAxes(area, xTicks, yTicks, tickLength), new(Colors.Black, AxisWidth));
+        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Colors.Black, AxisWidth));
 
         for (var i = 0; i < panel.Layers.Length; i++)
         {
@@ -57,7 +57,7 @@ internal static class PanelPainter
     }
 
     private static Path2D MakeAxes(
-        RectD area, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
+        RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
     {
         var path = new PathBuilder();
         path.MoveTo(new(area.X, area.Y));
@@ -65,14 +65,14 @@ internal static class PanelPainter
         path.LineTo(new(area.Right, area.Bottom));
         foreach (var tick in xTicks)
         {
-            var position = area.X + (tick.Fraction * area.Width);
+            var position = x!.PositionAt(tick.Fraction);
             path.MoveTo(new(position, area.Bottom));
             path.LineTo(new(position, area.Bottom + tickLength));
         }
 
         foreach (var tick in yTicks)
         {
-            var position = area.Bottom - (tick.Fraction * area.Height);
+            var position = y!.PositionAt(tick.Fraction);
             path.MoveTo(new(area.X, position));
             path.LineTo(new(area.X - tickLength, position));
         }

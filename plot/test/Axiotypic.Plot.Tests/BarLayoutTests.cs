@@ -170,14 +170,96 @@ public class BarLayoutTests
     [Fact]
     public void NoLabelIsLeftOut()
     {
-        // "Practicing" and "Complete" are 60 and 48 long. Their centers must be 54 + 5 apart, so three bands take 177. The margins
-        // take 49 and 8.
-        Assert.NotNull(FigureLayout.Create(Stages().Prepare(), new(234, 254), _text, out _));
-        Assert.Null(FigureLayout.Create(Stages().Prepare(), new(233, 254), _text, out var faults));
+        // "Practicing" and "Complete" are 60 and 48 long. Their centers must be 54 + 5 apart, so three bands take 177. On the left
+        // are the margin, a title, one digit and a tick with its gap, 8 + 14 + 6 + 9, because "0" and "2" need less room than "0.5". On
+        // the right is the margin of 8.
+        Assert.NotNull(FigureLayout.Create(Stages().Prepare(), new(222, 254), _text, out _));
+        Assert.Null(FigureLayout.Create(Stages().Prepare(), new(221, 254), _text, out var faults));
 
         var fault = Assert.Single(faults);
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (fault.Code, fault.Channel));
         Assert.StartsWith("The x axis of panel 'panel-1' needs 177 units of width to show 3 tick labels", fault.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALongFirstCategoryTakesOnlyTheRoomThatItNeeds()
+    {
+        // The label is 81 to each side of a tick that is far more than that from the edge of the page.
+        var expected = Layout(Named("a", "b", "c"), new(1000, 480)).Panels[0].PlotArea;
+        Assert.Equal(expected, Layout(Named("A category with a long name", "b", "c"), new(1000, 480)).Panels[0].PlotArea);
+
+        // Here half of the label is 120, and it must start at 8. With two bands the tick is a quarter of the way along, so an axis of
+        // length n starts at 128 - n / 4. It ends at 392, so n is 352 and the start is 40.
+        var layout = Layout(Named(new string('m', 40), "b"), new(400, 480));
+        Assert.Equal((40, 352), (Math.Round(layout.Panels[0].PlotArea.X, 9), Math.Round(layout.Panels[0].PlotArea.Width, 9)));
+        Assert.Equal(8, Labels(layout, LabelRole.XTick).First().Box.X, Tolerance);
+    }
+
+    [Fact]
+    public void ALongFirstLabelUsesTheRoomOfItsBand()
+    {
+        // Each label is 108 long and needs 5 more beside the next, so three bands take 339. The margins take 8 + 6 + 9 and 8. The first
+        // label starts 2.5 into its band, so it does not need a wider margin.
+        var name = new string('n', 17);
+        var bars = Figure.Single(Plot.Bars([$"{name}1", $"{name}2", $"{name}3"], [1, 2, 4])).Prepare();
+
+        var layout = FigureLayout.Create(bars, new(370, 240), _text, out var faults);
+
+        Assert.Empty(faults.Select(fault => fault.Message));
+        Assert.Equal(new(23, 13, 339, 200), Round(layout!.Panels[0].PlotArea));
+        Assert.Equal([25.5, 138.5, 251.5], Labels(layout, LabelRole.XTick).Select(label => Math.Round(label.Box.X, 9)));
+        Assert.Null(FigureLayout.Create(bars, new(369, 240), _text, out _));
+    }
+
+    [Fact]
+    public void OneCategoryNeedsRoomForItsLabel()
+    {
+        // The label is 60 long, and a margin of 8 is on each side.
+        Assert.Equal(8, Labels(Layout(Named("Practicing"), new(76, 480)), LabelRole.XTick).Single().Box.X, Tolerance);
+        Assert.Null(FigureLayout.Create(Named("Practicing").Prepare(), new(75, 480), _text, out var faults));
+        Assert.StartsWith(
+            "The x axis of panel 'panel-1' needs 60 units of width to show 1 tick label, but the page of 75 by 480 leaves 59.",
+            Assert.Single(faults).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTallestBarEndsExactlyAtTheTopOfThePlotArea()
+    {
+        var prepared = Named("a", "b", "c").Prepare();
+        for (var height = 100.0; height < 1100; height += 1.37)
+        {
+            var place = FigureLayout.Create(prepared, new(640, height), _text, out _)!.Panels[0];
+            Assert.Equal(place.PlotArea.Y, place.Y!.ToPosition(3));
+            Assert.Equal(place.PlotArea.Bottom, place.Y.ToPosition(0));
+        }
+    }
+
+    [Fact]
+    public void TheLongestAxisIsTheOneThatEveryPairOfLabelsAllows()
+    {
+        var random = new Philox(6);
+        for (var round = 0; round < 5000; round++)
+        {
+            var count = 1 + (int)(random.NextDouble() * 12);
+            var labels = Enumerable.Range(0, count)
+                .Select(i => (Share: ((2.0 * i) + 1) / (2 * count), Half: random.NextDouble() * random.NextDouble() * 150)).ToArray();
+            var start = 8 + (random.NextDouble() * 50);
+            var after = random.NextDouble() * 9;
+
+            // This is the length by its definition. No label here is too long for the 392 units on its own.
+            var expected = 400 - after - start;
+            foreach (var low in labels.Append((Share: 0, Half: start - 8)))
+            {
+                expected = labels.Append((Share: 1, Half: after)).Where(high => high.Share > low.Share)
+                    .Select(high => (392 - low.Half - high.Half) / (high.Share - low.Share)).Append(expected).Min();
+            }
+
+            var (from, length) = FigureLayout.Stretch(labels, 8, start, 400, after);
+
+            Assert.Equal(expected, length, 1e-9);
+            Assert.All(labels, label => Assert.InRange(from + (label.Share * length), 8 + label.Half - 1e-9, 400 - label.Half + 1e-9));
+        }
     }
 
     [Fact]
@@ -186,6 +268,13 @@ public class BarLayoutTests
         Assert.Empty(Shapes(Layout(Figure.Single(Plot.Bars(["a"], [0])), new(357, 254))));
         Assert.Empty(Shapes(Layout(Figure.Single(Panel.Create(Mark.Histogram([9.0], Bins.Edges([0, 1]), HistogramScale.Density))), new(357, 254))));
         Assert.Null(Layout(Figure.Single(Panel.Create(Mark.Counts(Column.Copy(Array.Empty<int>())))), new(357, 254)).Panels[0].XCategories);
+    }
+
+    /// <summary>Bars with heights of 1, 3 and 2.</summary>
+    private static Figure Named(params string[] names)
+    {
+        int[] heights = [1, 3, 2];
+        return Figure.Single(Plot.Bars(names, heights[..names.Length]));
     }
 
     private static Figure Stages()

@@ -77,7 +77,7 @@ public sealed class PosteriorRoundingTests
     }
 
     private static ExactGaussianProcessModel Fit(Kernel kernel, params double[] row) =>
-        GaussianProcess.Exact(kernel, 0).Fit(Rows(1, row), [0], cancellationToken: TestContext.Current.CancellationToken);
+        GaussianProcessRegressors.Exact(kernel, 0).Fit(Rows(1, row), [0], cancellationToken: TestContext.Current.CancellationToken);
 
     private static Tensor<double> Rows(int count, params double[] values) =>
         Tensor.Create(values, [count, values.Length / count]);
