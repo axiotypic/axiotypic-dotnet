@@ -302,6 +302,26 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         return values[^1];
     }
 
+    // Returns the density without the reverse pass, and does not reject the position. A factor in blocks still runs its
+    // own rows backward. The workspace needs its full length, and its derivatives mean nothing afterward.
+    private double EvaluateDensity(ReadOnlySpan<double> position, Span<double> workspace)
+    {
+        var values = workspace[.._size];
+        foreach (var step in _steps)
+        {
+            if (step.Blocks is { } blocks)
+            {
+                values[step.Start] = blocks.Evaluate(values, workspace.Slice(_size, _size), workspace[(2 * _size)..]);
+            }
+            else
+            {
+                step.Forward(position, values, values.Slice(step.Start, step.Node.Length));
+            }
+        }
+
+        return values[^1];
+    }
+
     // Evaluates one step and returns whether every value is finite.
     private static bool TryForward(in Step step, ReadOnlySpan<double> position, Span<double> values)
     {
