@@ -142,6 +142,12 @@ public abstract class CountFit : RegressionFit
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
+    private protected override void ReadScores(Span<double> basis, Span<double> residuals)
+    {
+        CountSolver.GetWeightedBasis(Specification, Rows).CopyTo(basis);
+        PearsonResiduals.CopyTo(residuals);
+    }
+
     private protected override int CopyFactorRow(int index, Span<double> row)
     {
         State.Factor.AsSpan(index * row.Length, row.Length).CopyTo(row);

@@ -1,0 +1,323 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Numerics.Tensors;
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>A two-sided test of one linear function of the coefficients, with the method that gave its error.</summary>
+public sealed record RobustTest
+{
+    internal RobustTest(string label, double estimate, double standardError, double target, int? degreesOfFreedom, string method)
+    {
+        Label = label;
+        Estimate = estimate;
+        StandardError = standardError;
+        Statistic = (estimate - target) / standardError;
+        DegreesOfFreedom = degreesOfFreedom;
+        PValue = 2 * MarginalEstimate.Reference(degreesOfFreedom).UpperProbability(Math.Abs(Statistic));
+        Method = method;
+    }
+
+    /// <summary>Gets the name of the coefficient or the label of the contrast.</summary>
+    public string Label { get; }
+    /// <summary>Gets the estimate, which does not depend on the method.</summary>
+    public double Estimate { get; }
+    /// <summary>Gets the standard error of the estimate.</summary>
+    public double StandardError { get; }
+    /// <summary>Gets the estimate less the value tested, in standard errors.</summary>
+    public double Statistic { get; }
+    /// <summary>Gets the degrees of freedom of the t distribution, or null for a normal distribution.</summary>
+    public int? DegreesOfFreedom { get; }
+    /// <summary>Gets the chance of a statistic at least this far from zero, if the value tested is the true one.</summary>
+    public double PValue { get; }
+    /// <summary>Gets the name of the method that gave the standard error and the degrees of freedom.</summary>
+    public string Method { get; }
+
+    /// <summary>Gets a two-sided interval around the estimate, on the scale of the coefficients.</summary>
+    /// <param name="level">The confidence level, between 0 and 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95) =>
+        new MarginalEstimate(Estimate, StandardError, Statistic, DegreesOfFreedom, PValue).GetConfidenceInterval(level);
+}
+
+/// <summary>A joint test of several restrictions, with the method that gave its covariance.</summary>
+public sealed record RobustWaldTest
+{
+    internal RobustWaldTest(double sumOfSquares, int restrictions, int? denominator, double scaling, string method)
+    {
+        NumeratorDegreesOfFreedom = restrictions;
+        DenominatorDegreesOfFreedom = denominator;
+        Scaling = scaling;
+        Method = method;
+        Statistic = denominator is null ? sumOfSquares : scaling * sumOfSquares / restrictions;
+        PValue = denominator is int degrees
+            ? new FDistribution(restrictions, degrees).UpperProbability(Statistic)
+            : new ChiSquaredDistribution(restrictions).UpperProbability(Statistic);
+    }
+
+    /// <summary>Gets the F statistic after <see cref="Scaling"/>, or the chi-squared statistic if there is no denominator.</summary>
+    public double Statistic { get; }
+    /// <summary>Gets the number of restrictions.</summary>
+    public int NumeratorDegreesOfFreedom { get; }
+    /// <summary>Gets the second degrees of freedom of the F distribution, or null for a chi-squared distribution.</summary>
+    public int? DenominatorDegreesOfFreedom { get; }
+    /// <summary>Gets the chance of a statistic at least this large, if every restriction holds.</summary>
+    public double PValue { get; }
+    /// <summary>Gets the correction for several restrictions that the statistic includes, or 1 if the method has none.</summary>
+    public double Scaling { get; }
+    /// <summary>Gets the name of the method that gave the covariance and the degrees of freedom.</summary>
+    public string Method { get; }
+}
+
+/// <summary>The estimates of a fit with standard errors, tests and intervals from another method.</summary>
+/// <remarks>
+/// <see cref="RegressionFit.WithErrors"/> creates it. The covariance, the degrees of freedom and the name always belong to
+/// the same method. The object holds no training rows, apart from those that the fit itself holds.
+/// </remarks>
+public sealed class RobustInference
+{
+    private readonly RegressionFit _fit;
+    private readonly double[] _parts;
+    private readonly int _width;
+    private readonly double[] _covariance;
+
+    // A smaller part of the usual error is what rounding leaves when the scores cancel.
+    private readonly double _smallestRelativeError;
+
+    internal RobustInference(RegressionFit fit, ErrorMethod method)
+    {
+        _fit = fit;
+        Method = method;
+        var scores = new FitScores(fit);
+        var (parts, degreesOfFreedom) = method.GetParts(scores);
+        DegreesOfFreedom = degreesOfFreedom;
+        var p = fit.Rank;
+        var count = parts.Length / p;
+        if (!TensorPrimitives.IsFiniteAll<double>(parts))
+        {
+            throw new InvalidOperationException($"The {method.Name} errors are too large for a double.");
+        }
+
+        // A method can multiply the rounding error by about the square root of n / (n - p). Ten leaves some room.
+        _smallestRelativeError = Math.Max(1e-10,
+            10 * Math.Sqrt((double)scores.Rows / scores.DegreesOfFreedom) * scores.GetRoundingError());
+
+        // MᵀM = RᵀR, so the triangle can replace a longer M.
+        _parts = count <= p ? parts : QrFactorization.Create(new ReadOnlyTensorSpan<double>(parts, [count, p])).GetR();
+        _width = Math.Min(count, p);
+
+        _covariance = new double[checked(p * p)];
+        var rows = new double[checked(p * _width)];
+        var weights = new double[p];
+        for (var i = 0; i < p; i++)
+        {
+            weights[i] = 1;
+            _ = EstimateRow(weights, rows.AsSpan(i * _width, _width));
+            weights[i] = 0;
+            for (var j = 0; j <= i; j++)
+            {
+                _covariance[i * p + j] = _covariance[j * p + i] =
+                    TensorPrimitives.Dot<double>(rows.AsSpan(i * _width, _width), rows.AsSpan(j * _width, _width));
+            }
+        }
+    }
+
+    /// <summary>Gets the method.</summary>
+    public ErrorMethod Method { get; }
+
+    /// <summary>Gets the degrees of freedom of a t test, or null if the tests use a normal distribution.</summary>
+    public int? DegreesOfFreedom { get; }
+
+    /// <summary>Gets the coefficient covariance in schema order.</summary>
+    public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_fit.Rank, _fit.Rank]);
+
+    /// <summary>Tests one coefficient against zero.</summary>
+    /// <param name="index">The position of the coefficient in the schema.</param>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate this error from.</exception>
+    public RobustTest GetCoefficientTest(int index) => Test(Contrast.ForColumn(_fit.Schema.Columns[index]), 0, 0);
+
+    /// <summary>Tests each row of a contrast against zero, on its own.</summary>
+    /// <param name="contrast">Linear functions of the coefficients, from the schema of the fit.</param>
+    /// <exception cref="ArgumentException">The contrast is from another schema.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from.</exception>
+    public IReadOnlyList<RobustTest> Estimate(Contrast contrast)
+    {
+        ArgumentNullException.ThrowIfNull(contrast);
+        _fit.ValidateContrast(contrast);
+        return Array.AsReadOnly(Enumerable.Range(0, contrast.RowCount).Select(row => Test(contrast, row, 0)).ToArray());
+    }
+
+    /// <summary>Tests one linear restriction against the value that it gives.</summary>
+    /// <param name="hypothesis">A single nonzero row and its target.</param>
+    /// <exception cref="ArgumentException">There is more than one row, the row is zero or it is from another schema.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate this error from.</exception>
+    public RobustTest TTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        if (hypothesis.Contrast.RowCount != 1 || hypothesis.Contrast.RowSpan(0).IndexOfAnyExcept(0d) < 0)
+        {
+            throw new ArgumentException("Supply one nonzero contrast row.", nameof(hypothesis));
+        }
+
+        _fit.ValidateContrast(hypothesis.Contrast);
+        return Test(hypothesis.Contrast, 0, hypothesis.Target[0]);
+    }
+
+    /// <summary>Tests several independent restrictions together.</summary>
+    /// <remarks>One restriction gives the square of its t statistic and the same p-value.</remarks>
+    /// <param name="hypothesis">No more rows than <see cref="DegreesOfFreedom"/>, each with its target.</param>
+    /// <exception cref="ArgumentException">The restrictions are dependent, there are too many for the method, or they are
+    /// from another schema.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from.</exception>
+    public RobustWaldTest WaldTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        _fit.ValidateContrast(hypothesis.Contrast);
+        var count = hypothesis.Contrast.RowCount;
+        var most = Math.Min(_width, DegreesOfFreedom ?? _width);
+        if (count > most)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"The {Method.Name} errors can test at most {most} restrictions together, not {count}."), nameof(hypothesis));
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            _ = Test(hypothesis.Contrast, i, 0);
+        }
+
+        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, _smallestRelativeError) ??
+            throw new ArgumentException(
+                $"The restrictions are dependent, or the {Method.Name} errors cannot tell them apart.", nameof(hypothesis));
+        if (DegreesOfFreedom is not int degrees)
+        {
+            return new RobustWaldTest(sum, count, null, 1, Method.Name);
+        }
+
+        var (denominator, scaling) = Method.GetJointReference(degrees, count);
+        return new RobustWaldTest(sum, count, denominator, scaling, Method.Name);
+    }
+
+    /// <summary>Calculates an interval for the mean of each new row of a Gaussian fit.</summary>
+    /// <remarks>
+    /// Each interval is for one row alone. There are no intervals for new observations, because these methods do not say
+    /// what the variance of a new row is.
+    /// </remarks>
+    /// <param name="rows">Rows that the schema of the fit has encoded.</param>
+    /// <param name="offset">The known part of each mean, if the fit has an offset.</param>
+    /// <param name="level">The confidence level, between 0 and 1.</param>
+    /// <exception cref="InvalidOperationException">The fit is not Gaussian, or the method leaves nothing to estimate an
+    /// error from.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (_fit is not GaussianFit)
+        {
+            throw new InvalidOperationException("Intervals for means need a Gaussian fit.");
+        }
+
+        if (level is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+
+        var means = _fit.PredictMean(rows, offset);
+        var critical = MarginalEstimate.Reference(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
+        return Array.ConvertAll(Enumerable.Range(0, means.Length).ToArray(), i =>
+        {
+            if (double.IsNaN(means[i]))
+            {
+                return new FittedInterval(double.NaN, double.NaN, double.NaN);
+            }
+
+            var (_, error) = EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
+            return new FittedInterval(means[i], Math.FusedMultiplyAdd(-critical, error, means[i]),
+                Math.FusedMultiplyAdd(critical, error, means[i]));
+        });
+    }
+
+    /// <summary>Makes a table with a row for each coefficient.</summary>
+    /// <returns>A frame with the columns <c>term</c>, <c>estimate</c>, <c>standardError</c>, <c>statistic</c>,
+    /// <c>degreesOfFreedom</c>, <c>pValue</c>, <c>lower</c>, <c>upper</c> and <c>method</c>. The degrees of freedom are
+    /// infinite for a normal distribution.</returns>
+    /// <param name="level">The confidence level of the limits, between 0 and 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from.</exception>
+    public ReadOnlyDataFrame ToDataFrame(double level = 0.95)
+    {
+        var tests = Enumerable.Range(0, _fit.Rank).Select(GetCoefficientTest).ToArray();
+        var limits = Array.ConvertAll(tests, test => test.GetConfidenceInterval(level));
+        return ReadOnlyDataFrame.Create(
+        [
+            Text("term", test => test.Label),
+            Number("estimate", test => test.Estimate),
+            Number("standardError", test => test.StandardError),
+            Number("statistic", test => test.Statistic),
+            Number("degreesOfFreedom", test => test.DegreesOfFreedom ?? double.PositiveInfinity),
+            Number("pValue", test => test.PValue),
+            ReadOnlySeries.Create(Array.ConvertAll(limits, limit => limit.Lower), name: "lower"),
+            ReadOnlySeries.Create(Array.ConvertAll(limits, limit => limit.Upper), name: "upper"),
+            Text("method", test => test.Method),
+        ]);
+
+        ReadOnlySeries Text(string name, Converter<RobustTest, string> value) =>
+            ReadOnlySeries.Create(Array.ConvertAll(tests, value), name: name);
+
+        ReadOnlySeries Number(string name, Converter<RobustTest, double> value) =>
+            ReadOnlySeries.Create(Array.ConvertAll(tests, value), name: name);
+    }
+
+    private RobustTest Test(Contrast contrast, int row, double target)
+    {
+        var label = contrast.Labels[row];
+        var (estimate, error) = EstimateError(contrast.RowSpan(row), $"'{label}'");
+        return new RobustTest(label, estimate, error, target, DegreesOfFreedom, Method.Name);
+    }
+
+    private (double Estimate, double Error) EstimateError(ReadOnlySpan<double> weights, string what)
+    {
+        var usual = new double[_fit.Rank];
+        var estimate = _fit.EstimateRow(weights, usual);
+        var factor = new double[_width];
+        Transform(usual, factor);
+        var error = Length(factor);
+        if (error <= _smallestRelativeError * Length(usual) && weights.IndexOfAnyExcept(0d) >= 0)
+        {
+            throw new InvalidOperationException(
+                $"The {Method.Name} error of {what} cannot be estimated. The residuals that it depends on add up to zero, apart from rounding, as they do for a category that only one group or one row has.");
+        }
+
+        return (estimate, error);
+    }
+
+    private double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
+    {
+        var usual = new double[_fit.Rank];
+        var estimate = _fit.EstimateRow(weights, usual);
+        Transform(usual, factor);
+        return estimate;
+    }
+
+    private void Transform(ReadOnlySpan<double> usual, Span<double> factor)
+    {
+        for (var k = 0; k < factor.Length; k++)
+        {
+            factor[k] = TensorPrimitives.Dot(_parts.AsSpan(k * usual.Length, usual.Length), usual);
+        }
+    }
+
+    private static double Length(ReadOnlySpan<double> vector)
+    {
+        var length = 0.0;
+        foreach (var value in vector)
+        {
+            length = double.Hypot(length, value);
+        }
+
+        return length;
+    }
+}
