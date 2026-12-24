@@ -189,4 +189,99 @@ public sealed class TensorReductionTests
         TensorStatistics.Mean(data.AsReadOnlyTensorSpan(shape), 19, output);
         Assert.Equal<double[]>([2, 3, 6, 7], output);
     }
+
+    [Fact]
+    public void RepeatedRowsAndANeighboringFirstDimensionKeepTheirOrder()
+    {
+        // Each vector repeats one value.
+        double[] data = [.. Enumerable.Range(0, 24)];
+        var output = new double[6];
+        var repeated = new ReadOnlyTensorSpan<double>(data, [5, 3], [0, 1]);
+        TensorStatistics.Mean(repeated, 0, output);
+        Assert.Equal<double[]>([0, 1, 2, 0, 0, 0], output);
+        TensorStatistics.Variance(repeated, 0, output);
+        Assert.Equal(new double[6], output);
+
+        // The results are in the order of the second dimension, whose elements are not neighbors.
+        TensorStatistics.Mean(new ReadOnlyTensorSpan<double>(data, [3, 2, 4], [1, 3, 6]), 2, output);
+        Assert.Equal<double[]>([9, 12, 10, 13, 11, 14], output);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public void NeighboringVectorsHaveTheBitsOfEachVectorAlone(bool isTransposed, int columnStep)
+    {
+        // The columns fill no vector, one vector and several, with and without some left over.
+        foreach (var columns in new[] { 1, 2, 3, 7, 8, 19 })
+        {
+            foreach (var rows in new[] { 2, 3, 7, 8, 9, 16, 29 })
+            {
+                AssertBothBatches(rows, columns);
+            }
+        }
+
+        void AssertBothBatches(int rows, int columns)
+        {
+            var rowStep = (columns * columnStep) + 2;
+            var data = new double[2 * rows * rowStep];
+            Array.Fill(data, double.NaN);
+            var random = new Pcg64Dxsm((ulong)((100 * rows) + columns));
+
+            for (var i = 0; i < 2 * rows * columns; i++)
+            {
+                var (batch, row, column) = (i / rows / columns, i / columns % rows, i % columns);
+                At(batch, row, column) = GetValue(row, column, random.NextDouble());
+            }
+
+            // One column of each batch lacks a value, which must not reach its neighbors.
+            At(0, rows - 1, columns / 2) = double.NaN;
+            At(1, 0, columns - 1) = double.NegativeInfinity;
+
+            nint step = columns == 1 ? 0 : columnStep;
+            var input = isTransposed
+                ? data.AsReadOnlyTensorSpan([2, columns, rows], [rows * rowStep, step, rowStep])
+                : data.AsReadOnlyTensorSpan([2, rows, columns], [rows * rowStep, rowStep, step]);
+            var dimension = isTransposed ? 2 : 1;
+            var output = new double[(2 * columns) + 1];
+            output[^1] = -1;
+
+            TensorStatistics.Mean(input, dimension, output);
+            AssertVectors(SpanPrimitives.Mean<double, double>);
+            TensorStatistics.Variance(input, dimension, output);
+            AssertVectors(static vector => SpanPrimitives.Variance<double, double>(vector));
+            TensorStatistics.PopulationVariance(input, dimension, output);
+            AssertVectors(static vector => SpanPrimitives.PopulationVariance<double, double>(vector));
+            TensorStatistics.StandardDeviation(input, dimension, output);
+            AssertVectors(SpanPrimitives.StandardDeviation<double, double>);
+            TensorStatistics.PopulationStandardDeviation(input, dimension, output);
+            AssertVectors(SpanPrimitives.PopulationStandardDeviation<double, double>);
+            Assert.Equal(-1, output[^1]);
+
+            ref double At(int batch, int row, int column) =>
+                ref data[(((batch * rows) + row) * rowStep) + (column * columnStep)];
+
+            void AssertVectors(Func<ReadOnlySpan<double>, double> statistic)
+            {
+                for (var i = 0; i < 2 * columns; i++)
+                {
+                    double[] vector = [.. Enumerable.Range(0, rows).Select(row => At(i / columns, row, i % columns))];
+                    Assert.Equal(statistic(vector), output[i]);
+                }
+            }
+        }
+
+        // The largest and smallest values need more care than the others. The largest have sums that overflow in both
+        // directions, so that adding them gives NaN although no value is missing. A variance of values that are close
+        // together depends on the correction for the rounding of the mean.
+        static double GetValue(int row, int column, double random) => (column % 8) switch
+        {
+            2 => 1.0 + (1e-8 * random),
+            3 => (row % 2 == 0 ? double.MaxValue : double.MinValue) * (0.9 + (0.1 * random)),
+            4 => 1e200 * random,
+            5 => 1e-200 * random,
+            _ => random - 0.3,
+        };
+    }
 }
