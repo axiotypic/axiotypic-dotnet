@@ -60,6 +60,57 @@ internal static class ExactAssociation
         return (squaredSums - new ExactFraction(sum * sum, numbers.Length)) / total;
     }
 
+    /// <summary>Gets the sample covariance of every two columns.</summary>
+    public static ExactFraction[][] CovarianceMatrix(double[][] columns)
+    {
+        var rows = columns[0].Length;
+        var values = Array.ConvertAll(columns, column => Array.ConvertAll(column, v => Reduce(v)));
+        var means = Array.ConvertAll(values, v => Reduce(v.Aggregate((a, b) => a + b) / rows));
+        var indexes = Enumerable.Range(0, columns.Length).ToArray();
+
+        return Array.ConvertAll(indexes, i => Array.ConvertAll(indexes, j =>
+            Reduce(values[i].Zip(values[j], (x, y) => (x - means[i]) * (y - means[j])).Aggregate((a, b) => a + b)
+                / (rows - 1))));
+    }
+
+    /// <summary>
+    /// Gets the partial correlation of two columns by taking the others out of their covariance one at a time.
+    /// </summary>
+    public static ExactFraction? PartialCorrelation(double[][] columns, int i, int j)
+    {
+        var left = CovarianceMatrix(columns);
+
+        for (var k = 0; k < columns.Length; k++)
+        {
+            // Nothing is left of a column that the earlier ones determine, so it takes nothing out.
+            if (k == i || k == j || left[k][k].Numerator.IsZero)
+            {
+                continue;
+            }
+
+            var before = Array.ConvertAll(left, row => row.ToArray());
+
+            for (var a = 0; a < columns.Length; a++)
+            {
+                for (var b = 0; b < columns.Length; b++)
+                {
+                    left[a][b] = Reduce(before[a][b] - (before[a][k] * before[k][b] / before[k][k]));
+                }
+            }
+        }
+
+        return left[i][i].Numerator.IsZero || left[j][j].Numerator.IsZero
+            ? null
+            : left[i][j] / ExactFraction.Sqrt(left[i][i] * left[j][j]);
+    }
+
+    // Without this the numbers would double in length at every step, and a double of zero starts with 324 digits.
+    private static ExactFraction Reduce(ExactFraction value)
+    {
+        var divisor = BigInteger.GreatestCommonDivisor(value.Numerator, value.Denominator);
+        return new ExactFraction(value.Numerator / divisor, value.Denominator / divisor);
+    }
+
     /// <summary>
     /// Gets the table of centered distances, row by row, times a whole number that leaves no fractions. The number
     /// cancels in a correlation.

@@ -5,8 +5,12 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Log density of a retained position and diagnostics of the transition that selected it.</summary>
-public readonly record struct NutsDrawDiagnostics(double LogDensity, NutsTermination Termination,
+/// <summary>Log density and energy of a retained state, and diagnostics of the transition that selected it.</summary>
+/// <remarks>
+/// <c>Energy</c> is the kinetic energy minus the log density. It uses the momentum that the trajectory had at the
+/// selected position, and not the momentum that started the trajectory.
+/// </remarks>
+public readonly record struct NutsDrawDiagnostics(double LogDensity, double Energy, NutsTermination Termination,
     int Depth, int LeapfrogSteps, double MeanAcceptance, double MaximumEnergyIncrease);
 
 /// <summary>Retained unconstrained positions, transition diagnostics and final tuning for a chain.</summary>
