@@ -1411,6 +1411,10 @@ nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `Series
 tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
 and writes them as UTC, so convert a local time first.
 
+A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
+different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
+UTC times or `DateTimeOffset` for data that you save.
+
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them.
 Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with
 `JsonException`.

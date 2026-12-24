@@ -41,8 +41,9 @@ public abstract class ValueLabelCollection : IReadOnlyValueLabelCollection
 public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelCollection<T>
     where T : IEquatable<T>
 {
-    private Dictionary<T, int>? _valueIndexLookup;
-    private Dictionary<string, int>? _labelIndexLookup;
+    // Neither index holds a position, because a removal changes the position of every later pair.
+    private Dictionary<T, string>? _labels;
+    private Dictionary<string, T>? _values;
     private readonly ListCollection<ValueLabel<T>> _valueLabels;
 
     /// <summary>Creates an empty collection.</summary>
@@ -55,8 +56,8 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         _valueLabels = new ListCollection<ValueLabel<T>>(capacity);
         if (capacity > 0)
         {
-            _valueIndexLookup = new(capacity, SeededEqualityComparer<T>.Instance);
-            _labelIndexLookup = new(capacity, StringComparer.Ordinal);
+            _labels = new(capacity, SeededEqualityComparer<T>.Instance);
+            _values = new(capacity, StringComparer.Ordinal);
         }
     }
 
@@ -80,35 +81,34 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
 
         if (valueLabels.Count > 0)
         {
-            (_valueIndexLookup, _labelIndexLookup) = BuildIndexes(valueLabels.AsSpan());
+            (_labels, _values) = BuildIndexes(valueLabels.AsSpan());
         }
 
         _valueLabels = valueLabels;
     }
 
-    internal static (Dictionary<T, int> Values, Dictionary<string, int> Labels) BuildIndexes(
+    internal static (Dictionary<T, string> Labels, Dictionary<string, T> Values) BuildIndexes(
         ReadOnlySpan<ValueLabel<T>> valueLabels)
     {
-        var values = new Dictionary<T, int>(valueLabels.Length, SeededEqualityComparer<T>.Instance);
-        var labels = new Dictionary<string, int>(valueLabels.Length, StringComparer.Ordinal);
+        var labels = new Dictionary<T, string>(valueLabels.Length, SeededEqualityComparer<T>.Instance);
+        var values = new Dictionary<string, T>(valueLabels.Length, StringComparer.Ordinal);
 
-        for (var i = 0; i < valueLabels.Length; i++)
+        foreach (var entry in valueLabels)
         {
-            var entry = valueLabels[i];
             ThrowIfNull(entry, nameof(valueLabels));
 
-            if (!values.TryAdd(entry.Value, i))
+            if (!labels.TryAdd(entry.Value, entry.Label))
             {
                 throw new ArgumentException($"Duplicate value '{entry.Value}' in value label collection.", nameof(valueLabels));
             }
 
-            if (!labels.TryAdd(entry.Label, i))
+            if (!values.TryAdd(entry.Label, entry.Value))
             {
                 throw new ArgumentException($"Duplicate label '{entry.Label}' in value label collection.", nameof(valueLabels));
             }
         }
 
-        return (values, labels);
+        return (labels, values);
     }
 
     /// <summary>
@@ -143,14 +143,14 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     {
         ThrowIfNull(label, nameof(label));
 
-        if (!ValueIndexLookup.TryAdd(label.Value, _valueLabels.Count))
+        if (!LabelsByValue.TryAdd(label.Value, label.Label))
         {
             return false;
         }
 
-        if (!LabelIndexLookup.TryAdd(label.Label, _valueLabels.Count))
+        if (!ValuesByLabel.TryAdd(label.Label, label.Value))
         {
-            _ = ValueIndexLookup.Remove(label.Value);
+            _ = LabelsByValue.Remove(label.Value);
             return false;
         }
 
@@ -196,14 +196,14 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     public void Clear()
     {
         _valueLabels.Clear();
-        _valueIndexLookup?.Clear();
-        _labelIndexLookup?.Clear();
+        _labels?.Clear();
+        _values?.Clear();
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="item"/> matches a registered value-label pair.</summary>
     public bool Contains(ValueLabel<T> item)
     {
-        return TryGetIndex(item.Value, out var index) && _valueLabels[index].Equals(item);
+        return TryGetLabel(item.Value, out var label) && label == item.Label;
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="label"/> is registered for any value.</summary>
@@ -211,13 +211,13 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     public bool ContainsLabel(string label)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return _labelIndexLookup is not null && _labelIndexLookup.ContainsKey(label);
+        return _values is not null && _values.ContainsKey(label);
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="value"/> has any registered label.</summary>
     public bool ContainsValue(T value)
     {
-        return TryGetIndex(value, out _);
+        return TryGetLabel(value, out _);
     }
 
     /// <summary>Returns an enumerator over the value-label pairs. It fails if the collection changes.</summary>
@@ -251,23 +251,14 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <summary>Removes <paramref name="item"/>; returns <see langword="true"/> when it was found and removed.</summary>
     public bool Remove(ValueLabel<T> item)
     {
-        if (!TryGetIndex(item.Value, out var index) || !_valueLabels[index].Equals(item))
+        if (!Contains(item))
         {
             return false;
         }
 
-        _ = ValueIndexLookup.Remove(item.Value);
-        _ = LabelIndexLookup.Remove(_valueLabels[index].Label);
-
-        _valueLabels.RemoveAt(index);
-
-        for (var i = index; i < _valueLabels.Count; i++)
-        {
-            ValueIndexLookup[_valueLabels[i].Value] = i;
-            LabelIndexLookup[_valueLabels[i].Label] = i;
-        }
-
-        return true;
+        _ = LabelsByValue.Remove(item.Value);
+        _ = ValuesByLabel.Remove(item.Label);
+        return _valueLabels.Remove(item);
     }
 
     /// <summary>
@@ -278,9 +269,10 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// </summary>
     public bool TryGetLabel(T value, out string label)
     {
-        if (TryGetIndex(value, out var index))
+        // A default pair has a null value when T is a reference type, and a dictionary rejects null keys.
+        if (value is not null && _labels is not null && _labels.TryGetValue(value, out var found))
         {
-            label = _valueLabels[index].Label;
+            label = found;
             return true;
         }
 
@@ -298,24 +290,11 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     {
         ArgumentNullException.ThrowIfNull(label);
 
-        if (_labelIndexLookup is not null && _labelIndexLookup.TryGetValue(label, out var index))
-        {
-            value = _valueLabels[index].Value;
-            return true;
-        }
-
         value = default!;
-        return false;
-    }
-
-    // A default pair has a null value when T is a reference type, and a dictionary rejects null keys.
-    private bool TryGetIndex(T value, out int index)
-    {
-        index = -1;
-        return value is not null && _valueIndexLookup is not null && _valueIndexLookup.TryGetValue(value, out index);
+        return _values is not null && _values.TryGetValue(label, out value!);
     }
 
     // Non-empty constructors build both indexes. Empty collections allocate on first insertion.
-    private Dictionary<T, int> ValueIndexLookup => _valueIndexLookup ??= new(SeededEqualityComparer<T>.Instance);
-    private Dictionary<string, int> LabelIndexLookup => _labelIndexLookup ??= new(StringComparer.Ordinal);
+    private Dictionary<T, string> LabelsByValue => _labels ??= new(SeededEqualityComparer<T>.Instance);
+    private Dictionary<string, T> ValuesByLabel => _values ??= new(StringComparer.Ordinal);
 }

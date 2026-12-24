@@ -24,9 +24,9 @@ public enum TermKind
 /// <remarks>Only a <see cref="DesignSchema"/> creates terms, so each one identifies the schema that it came from.</remarks>
 public sealed class Term
 {
-    internal Term(DesignSchema owner, int id, TermKind kind, string name, IReadOnlyList<DesignInput> inputs,
+    internal Term(DesignSchema owner, int id, TermKind kind, IReadOnlyList<DesignInput> inputs,
         IReadOnlyList<int> columnIndices) =>
-        (Owner, Id, Kind, Name, Inputs, ColumnIndices) = (owner, id, kind, name, inputs, columnIndices);
+        (Owner, Id, Kind, Inputs, ColumnIndices) = (owner, id, kind, inputs, columnIndices);
 
     internal DesignSchema Owner { get; }
 
@@ -35,7 +35,17 @@ public sealed class Term
     /// <summary>Gets the role of this term.</summary>
     public TermKind Kind { get; }
     /// <summary>Gets the predictor name, or both names joined by a colon for an interaction.</summary>
-    public string Name { get; }
+    /// <remarks>
+    /// Each call joins the names of an interaction again. Many interactions can share one long name, so a schema that kept
+    /// the text of each would need far more memory than its file.
+    /// </remarks>
+    public string Name => Inputs.Count switch
+    {
+        0 => "Intercept",
+        1 => Inputs[0].Name,
+        _ => $"{Inputs[0].Name}:{Inputs[1].Name}",
+    };
+
     /// <summary>Gets the source predictors: none for an intercept and two for an interaction.</summary>
     public IReadOnlyList<DesignInput> Inputs { get; }
     /// <summary>Gets the columns of this term in the design.</summary>
@@ -82,12 +92,17 @@ public sealed class DesignColumn
 /// <summary>Immutable encoding rules learned on the training observations.</summary>
 public sealed class DesignSchema
 {
+    private readonly DesignInput[] _inputs;
+    private readonly bool _intercept;
     private readonly int[] _starts;
-    private readonly List<(int Index, int Left, int Right)> _products = [];
+    private readonly List<(int Start, Range Left, Range Right)> _products = [];
+    private Dictionary<string, int>? _positions;
 
     // Building a label from a key can depend on the culture, so a schema that is loaded or reduced supplies its names.
     internal DesignSchema(DesignInput[] inputs, bool intercept, List<(int Left, int Right)> terms, string[]? names = null)
     {
+        _inputs = inputs;
+        _intercept = intercept;
         Inputs = Array.AsReadOnly(inputs);
         _starts = new int[inputs.Length];
         var columns = new List<DesignColumn>();
@@ -96,7 +111,7 @@ public sealed class DesignSchema
         {
             columns.Add(new(this, 0, 0, Array.Empty<ColumnComponent>(), names?[0] ?? "Intercept"));
             assignments.Add(
-                new(this, 0, TermKind.Intercept, "Intercept", Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
+                new(this, 0, TermKind.Intercept, Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
         }
 
         // A formula may declare a product before its main effects. Resolve every input's
@@ -126,26 +141,25 @@ public sealed class DesignSchema
                 }
 
                 assignments.Add(
-                    new(this, id, a.TermKind, a.Name, Array.AsReadOnly([a]), Indices(start, a.ColumnCount)));
+                    new(this, id, a.TermKind, Array.AsReadOnly([a]), Indices(start, a.ColumnCount)));
             }
             else
             {
                 var b = inputs[right];
                 var count = checked(a.ColumnCount * b.ColumnCount);
+                _products.Add((start, _starts[left]..(_starts[left] + a.ColumnCount), _starts[right]..(_starts[right] + b.ColumnCount)));
                 for (var j = 0; j < a.ColumnCount; j++)
                 {
                     for (var k = 0; k < b.ColumnCount; k++)
                     {
                         var components = Array.AsReadOnly<ColumnComponent>([new(a, j), new(b, k)]);
-                        _products.Add((columns.Count, _starts[left] + j, _starts[right] + k));
                         columns.Add(new(this, columns.Count, id, components,
                             names?[columns.Count] ?? $"{a.Label(j)}:{b.Label(k)}"));
                     }
                 }
 
                 assignments.Add(
-                    new(this, id, TermKind.Interaction, $"{a.Name}:{b.Name}", Array.AsReadOnly([a, b]),
-                        Indices(start, count)));
+                    new(this, id, TermKind.Interaction, Array.AsReadOnly([a, b]), Indices(start, count)));
             }
         }
 
@@ -256,7 +270,7 @@ public sealed class DesignSchema
             throw new InvalidOperationException("This design requires a prediction frame.");
         }
 
-        return Create(rowCount, Array.Empty<double[]>());
+        return Create(rowCount, []);
     }
 
     /// <summary>Applies the training transformations to the required frame columns.</summary>
@@ -280,78 +294,116 @@ public sealed class DesignSchema
                 nameof(destination));
         }
 
-        Write(values[0].Length, values, destination, null);
+        var rows = values[0].Length;
+        var width = ColumnCount;
+        if (destination.IsDense && destination.FlattenedLength <= int.MaxValue)
+        {
+            var all = destination.GetSpan([0, 0], rows * width);
+            for (var row = 0; row < rows; row++)
+            {
+                WriteRow(row, values, all.Slice(row * width, width), null);
+            }
+
+            return;
+        }
+
+        // GetSpan takes longer than it does to encode and copy a row of a few columns.
+        var columns = new double[width];
+        for (var row = 0; row < rows; row++)
+        {
+            WriteRow(row, values, columns, null);
+            for (var j = 0; j < width; j++)
+            {
+                destination[row, j] = columns[j];
+            }
+        }
     }
 
     private double[][] Read(IReadOnlyDataFrame data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (Inputs.Count == 0)
+        if (_inputs.Length == 0)
         {
             throw new InvalidOperationException("Supply the prediction row count for an intercept-only design.");
         }
 
-        var values = new double[Inputs.Count][];
-        for (var i = 0; i < Inputs.Count; i++)
+        // Find every input in one pass over the frame. A search for each input is slow if there are many.
+        _positions ??= Enumerable.Range(0, _inputs.Length).ToDictionary(i => _inputs[i].Name, StringComparer.Ordinal);
+        var series = new IReadOnlySeries?[_inputs.Length];
+        for (var i = 0; i < data.Count; i++)
         {
-            values[i] = Inputs[i].Read(data);
+            var candidate = data[i];
+            if (candidate.Name is { } name && _positions.TryGetValue(name, out var position))
+            {
+                series[position] = series[position] is null ? candidate : throw FrameExtensions.Ambiguous(name, nameof(data));
+            }
+        }
+
+        var values = new double[_inputs.Length][];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var name = _inputs[i].Name;
+            values[i] = _inputs[i].Read(series[i] ?? throw FrameExtensions.Missing(name, nameof(data)));
             if (values[i].Length == 0 || values[i].Length != values[0].Length)
             {
-                throw new ArgumentException($"Invalid row count for '{Inputs[i].Name}'.", nameof(data));
+                throw new ArgumentException($"Invalid row count for '{name}'.", nameof(data));
             }
         }
 
         return values;
     }
 
-    internal DesignMatrix Create(int rows, IReadOnlyList<double[]> values)
+    internal DesignMatrix Create(int rows, double[][] values)
     {
-        var storage = new double[checked(rows * ColumnCount)];
+        var width = ColumnCount;
+        var storage = new double[checked(rows * width)];
         var missing = new List<MissingObservation>();
-        Write(rows, values, new TensorSpan<double>(storage, [rows, ColumnCount]), missing);
+        for (var row = 0; row < rows; row++)
+        {
+            WriteRow(row, values, storage.AsSpan(row * width, width), missing);
+        }
+
         return new DesignMatrix(this, rows, storage, missing);
     }
 
-    private void Write(int rows, IReadOnlyList<double[]> values, TensorSpan<double> destination,
-        List<MissingObservation>? missing)
+    private void WriteRow(int row, double[][] values, Span<double> columns, List<MissingObservation>? missing)
     {
-        for (var row = 0; row < rows; row++)
+        if (_intercept)
         {
-            if (Terms[0].Kind == TermKind.Intercept)
+            columns[0] = 1;
+        }
+
+        for (var i = 0; i < _inputs.Length; i++)
+        {
+            var input = _inputs[i];
+            var value = values[i][row];
+            if (double.IsNaN(value))
             {
-                destination[row, 0] = 1;
+                missing?.Add(new(input.Name, row));
             }
 
-            for (var i = 0; i < Inputs.Count; i++)
+            if (!input.TryEncode(value, columns.Slice(_starts[i], input.ColumnCount)))
             {
-                var input = Inputs[i];
-                var value = values[i][row];
-                if (double.IsNaN(value))
-                {
-                    missing?.Add(new(input.Name, row));
-                }
+                throw new OverflowException($"Encoding '{input.Name}' overflowed at row {row}.");
+            }
+        }
 
-                for (var j = 0; j < input.ColumnCount; j++)
+        // The column of the right input varies fastest.
+        foreach (var (start, left, right) in _products)
+        {
+            var index = start;
+            foreach (var x in columns[left])
+            {
+                foreach (var y in columns[right])
                 {
-                    var encoded = input.Encode(value, j);
-                    if (double.IsInfinity(encoded))
+                    columns[index] = x * y;
+                    if (double.IsInfinity(columns[index]))
                     {
-                        throw new OverflowException($"Encoding '{input.Name}' overflowed at row {row}.");
+                        throw new OverflowException($"Interaction column {index} overflowed at row {row}.");
                     }
 
-                    destination[row, _starts[i] + j] = encoded;
+                    index++;
                 }
-            }
-
-            foreach (var product in _products)
-            {
-                var value = destination[row, product.Left] * destination[row, product.Right];
-                if (double.IsInfinity(value))
-                {
-                    throw new OverflowException($"Interaction column {product.Index} overflowed at row {row}.");
-                }
-
-                destination[row, product.Index] = value;
             }
         }
     }

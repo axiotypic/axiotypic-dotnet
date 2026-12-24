@@ -1,10 +1,56 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics;
 
 public class ValueLabelCollectionTests
 {
+    [Fact]
+    public void RelabelingKeepsTheOtherPairsAndDoesNotHashThemAgain()
+    {
+        const int Count = 100;
+        var hashes = new StrongBox<int>();
+        var keys = Enumerable.Range(0, Count).Select(i => new CountedKey(i, hashes)).ToArray();
+        var labels = new ValueLabelCollection<CountedKey>(keys.Select(key => new ValueLabel<CountedKey>(key, $"old {key.Value}")));
+        var expected = labels.ToList();
+        hashes.Value = 0;
+        foreach (var key in keys)
+        {
+            Assert.False(labels.Remove(new(key, "other")));
+            Assert.True(labels.Remove(new(key, $"old {key.Value}")));
+            labels.Add(key, $"new {key.Value}");
+            expected.RemoveAt(0);
+            expected.Add(new(key, $"new {key.Value}"));
+            Assert.Equal(expected, labels);
+        }
+
+        // Each step looks up, removes or adds its own key a few times. Hashing every later key takes 9,900 more.
+        Assert.InRange(hashes.Value, Count, 10 * Count);
+        foreach (var key in keys)
+        {
+            Assert.Equal($"new {key.Value}", labels[key]);
+            Assert.True(labels.TryGetValue($"new {key.Value}", out var value) && value.Equals(key));
+            Assert.False(labels.TryGetValue($"old {key.Value}", out _));
+        }
+    }
+
+    private readonly struct CountedKey(int value, StrongBox<int> hashes) : IEquatable<CountedKey>
+    {
+        public int Value => value;
+
+        public bool Equals(CountedKey other) => value == other.Value;
+
+        public override bool Equals(object? obj) => obj is CountedKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            hashes.Value++;
+            return value;
+        }
+    }
+
     [Fact]
     public void Add_WithALabelInUse_AddsNothing()
     {

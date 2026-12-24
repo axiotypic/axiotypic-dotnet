@@ -21,6 +21,7 @@ public sealed class SvgOptions
     public string? Title { get; init => field = CheckText(value); }
 
     /// <summary>Gets a longer account of what the picture shows.</summary>
+    /// <remarks>The file adds any text in the picture after it, so do not repeat the labels here.</remarks>
     /// <exception cref="ArgumentException">The text holds a character that XML does not allow.</exception>
     public string? Description { get; init => field = CheckText(value); }
 

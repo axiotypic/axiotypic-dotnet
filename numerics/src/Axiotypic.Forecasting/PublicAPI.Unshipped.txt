@@ -2,6 +2,45 @@
 abstract Axiotypic.Forecasting.Forecaster.FitCore(System.ReadOnlySpan<double> history) -> Axiotypic.Forecasting.ForecastModel!
 abstract Axiotypic.Forecasting.ForecastModel.ForecastCore(int horizon) -> Axiotypic.Forecasting.Forecast!
 abstract Axiotypic.Forecasting.ForecastValue.GetIntervalCore(double level) -> (double Lower, double Upper)
+Axiotypic.Forecasting.Backtest
+Axiotypic.Forecasting.BacktestPrediction
+Axiotypic.Forecasting.BacktestPrediction.BacktestPrediction() -> void
+Axiotypic.Forecasting.BacktestPrediction.Equals(Axiotypic.Forecasting.BacktestPrediction other) -> bool
+Axiotypic.Forecasting.BacktestPrediction.Error.get -> double
+Axiotypic.Forecasting.BacktestPrediction.HistoryLength.get -> int
+Axiotypic.Forecasting.BacktestPrediction.IsHeld.get -> bool?
+Axiotypic.Forecasting.BacktestPrediction.Lower.get -> double
+Axiotypic.Forecasting.BacktestPrediction.Outcome.get -> double
+Axiotypic.Forecasting.BacktestPrediction.PastChange.get -> double
+Axiotypic.Forecasting.BacktestPrediction.PeriodsAhead.get -> int
+Axiotypic.Forecasting.BacktestPrediction.Point.get -> double
+Axiotypic.Forecasting.BacktestPrediction.ScaledError.get -> double
+Axiotypic.Forecasting.BacktestPrediction.Upper.get -> double
+Axiotypic.Forecasting.BacktestReport
+Axiotypic.Forecasting.BacktestReport.BeatsSimpleForecasts.get -> bool
+Axiotypic.Forecasting.BacktestReport.BeatsSimpleForecastsOnTotal.get -> bool
+Axiotypic.Forecasting.BacktestReport.Horizon.get -> int
+Axiotypic.Forecasting.BacktestReport.LastSeason.get -> Axiotypic.Forecasting.BacktestResult!
+Axiotypic.Forecasting.BacktestReport.LastValue.get -> Axiotypic.Forecasting.BacktestResult!
+Axiotypic.Forecasting.BacktestReport.Level.get -> double
+Axiotypic.Forecasting.BacktestReport.Method.get -> Axiotypic.Forecasting.BacktestResult!
+Axiotypic.Forecasting.BacktestReport.Origins.get -> int
+Axiotypic.Forecasting.BacktestReport.Season.get -> int
+Axiotypic.Forecasting.BacktestReport.SeparateOrigins.get -> int
+Axiotypic.Forecasting.BacktestReport.ToString(System.IFormatProvider? provider) -> string!
+Axiotypic.Forecasting.BacktestResult
+Axiotypic.Forecasting.BacktestResult.Name.get -> string!
+Axiotypic.Forecasting.BacktestResult.Overall.get -> Axiotypic.Forecasting.BacktestScore!
+Axiotypic.Forecasting.BacktestResult.Periods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Forecasting.BacktestScore!>!
+Axiotypic.Forecasting.BacktestResult.Total.get -> Axiotypic.Forecasting.BacktestScore!
+Axiotypic.Forecasting.BacktestScore
+Axiotypic.Forecasting.BacktestScore.Count.get -> int
+Axiotypic.Forecasting.BacktestScore.Coverage.get -> double
+Axiotypic.Forecasting.BacktestScore.CoverageCount.get -> int
+Axiotypic.Forecasting.BacktestScore.MeanAbsoluteError.get -> double
+Axiotypic.Forecasting.BacktestScore.MeanAbsoluteScaledError.get -> double
+Axiotypic.Forecasting.BacktestScore.Predictions.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Forecasting.BacktestPrediction>!
+Axiotypic.Forecasting.BacktestScore.ScaledCount.get -> int
 Axiotypic.Forecasting.Forecast
 Axiotypic.Forecasting.Forecast.Forecast(System.Collections.Generic.IEnumerable<Axiotypic.Forecasting.ForecastValue!>! periods, Axiotypic.Forecasting.ForecastValue! total) -> void
 Axiotypic.Forecasting.Forecast.Horizon.get -> int
@@ -20,7 +59,14 @@ Axiotypic.Forecasting.ForecastValue
 Axiotypic.Forecasting.ForecastValue.ForecastValue(double point) -> void
 Axiotypic.Forecasting.ForecastValue.GetInterval(double level) -> (double Lower, double Upper)
 Axiotypic.Forecasting.ForecastValue.Point.get -> double
+override Axiotypic.Forecasting.BacktestPrediction.GetHashCode() -> int
+override Axiotypic.Forecasting.BacktestReport.ToString() -> string!
+static Axiotypic.Forecasting.Backtest.Run<T>(Axiotypic.Forecasting.Forecaster! method, Axiotypic.Numerics.IReadOnlySeries<T>! series, int horizon, int origins, int season, double level = 0.9) -> Axiotypic.Forecasting.BacktestReport!
+static Axiotypic.Forecasting.BacktestPrediction.operator !=(Axiotypic.Forecasting.BacktestPrediction left, Axiotypic.Forecasting.BacktestPrediction right) -> bool
+static Axiotypic.Forecasting.BacktestPrediction.operator ==(Axiotypic.Forecasting.BacktestPrediction left, Axiotypic.Forecasting.BacktestPrediction right) -> bool
 static Axiotypic.Forecasting.Forecasters.LastSeason(int season) -> Axiotypic.Forecasting.Forecaster!
 static Axiotypic.Forecasting.Forecasters.LastValue() -> Axiotypic.Forecasting.Forecaster!
 static Axiotypic.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Forecasting.ForecastValue!
 static Axiotypic.Forecasting.ForecastValue.FromStudentT(double point, double standardError, double degreesOfFreedom) -> Axiotypic.Forecasting.ForecastValue!
+~override Axiotypic.Forecasting.BacktestPrediction.Equals(object obj) -> bool
+~override Axiotypic.Forecasting.BacktestPrediction.ToString() -> string
