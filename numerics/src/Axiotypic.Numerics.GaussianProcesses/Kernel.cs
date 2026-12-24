@@ -77,6 +77,8 @@ public abstract class Kernel
     }
 
     /// <summary>Writes the symmetric covariance matrix of all pairs of feature rows.</summary>
+    /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
+    /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
     public void Symmetric(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         var rows = RowCount(features, nameof(features));
@@ -99,6 +101,8 @@ public abstract class Kernel
     /// Writes the rectangular covariance matrix with one row per row of <paramref name="x"/>
     /// and one column per row of <paramref name="y"/>. Both inputs must have the same feature count.
     /// </summary>
+    /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
+    /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
     public void Cross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y, Span<double> destination)
     {
         ValidateCross(x, y, destination);
@@ -376,6 +380,8 @@ public abstract class Kernel
     }
 
     /// <summary>Writes one prior variance per row without constructing a square matrix.</summary>
+    /// <exception cref="OverflowException">A variance exceeds the range of double precision. The destination may be
+    /// partly written.</exception>
     public void Diagonal(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         var rows = RowCount(features, nameof(features));

@@ -47,6 +47,7 @@ public sealed class PackageContractTests : IDisposable
     [InlineData("\"files\": { \"Axiotypic.Widgets\"", "\"files\": { \"Axiotypic.Widget\"", "files names packages with no contract: Axiotypic.Widget.")]
     [InlineData("\"consumer\": \"Labels.Tests\"", "\"consumer\": \"Label.Tests\"", "failingBuilds names no consumer Label.Tests.")]
     [InlineData("\"trimmedConsumers\": [\"Labels.Tests\"]", "\"trimmedConsumers\": [\"Label.Tests\"]", "trimmedConsumers names no consumer Label.Tests.")]
+    [InlineData("\"browserConsumers\": [\"Labels.Tests\"]", "\"browserConsumers\": [\"Label.Tests\"]", "browserConsumers names no consumer Label.Tests.")]
     [InlineData("\"trimmedConsumers\": ", "\"trimmedConsumer\": ", "widgets/eng/PackageContract.jsonc is not valid.")]
     [InlineData("\"property\": \"CheckCountType\"", "\"property\": \"\"", "Each of the failingBuilds of widgets must set property and error.")]
     [InlineData("\"error CS1503:.*'string' to 'int'\"", "\" \"", "Each of the failingBuilds of widgets must set property and error.")]

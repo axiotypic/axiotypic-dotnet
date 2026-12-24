@@ -6,7 +6,7 @@ squares and ridge regression, K-fold validation and fixed-parameter exact Gaussi
 regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
 A fitted pipeline can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline).
-Releases after 0.20.0 include `Axiotypic.Learning` as a package. GP regression has no package yet and follows in a
+`Axiotypic.Learning` is a package from version 0.21.0. GP regression has no package yet and follows in a
 [later release](#shipping-a-family). Adapters and trainable GP parameters are future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
