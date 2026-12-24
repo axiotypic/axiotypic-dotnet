@@ -116,7 +116,7 @@ let private hits = Series.Create([| 3; 4; 5; 7; 8; 5 |], name = "successes")
 let private trials = Series.Create(Array.create 6 10, name = "trials")
 let private line = Intercept + Effect age
 let private counts = Binomial(hits, trials)
-let private scales = [| HalfNormal(1.); HalfNormal(0.5) |]
+let private scales: RealDistribution array = [| HalfNormal(1.); HalfNormal(0.5) |]
 
 let private schools (spec: RegressionSpec) groupPrior =
     bayes {

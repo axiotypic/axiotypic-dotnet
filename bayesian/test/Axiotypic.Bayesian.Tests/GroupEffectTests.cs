@@ -195,6 +195,90 @@ public sealed class GroupEffectTests
         Assert.Equal(9, model.Compile().CoordinateCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASpreadWithAnyPositivePriorMatchesAModelBuiltByHand(bool correlated)
+    {
+        var groups = Groups();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var basic = new RegressionSpec(design, Response.Binomial([1, 2, 3], 5), Link.Logit);
+        var spec = basic.WithVarying(groups, design, correlated ? Covariance.Unstructured : Covariance.Diagonal);
+        RealDistribution[] priors = [new LogNormal(-0.5, 0.8), new Beta(2, 3)];
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var effect = model.GroupEffects("u", spec.Varying[0],
+            correlated ? GaussianGroupPrior.Correlated(priors, CorrelationPrior.Lkj(2)) : GaussianGroupPrior.Diagonal(priors));
+        model.Observe("y", spec, beta, varying: [effect]);
+
+        var hand = new Model();
+        var population = hand.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var dimension = Dimension.ForGroups(groups);
+        Expr first, second, a, b;
+        if (correlated)
+        {
+            first = hand.Parameter("first", priors[0]);
+            second = hand.Parameter("second", priors[1]);
+            var factor = hand.CorrelationMatrix("omega", 2, CorrelationPrior.Lkj(2)).Cholesky;
+            a = hand.Parameter("a", new Normal(0, 1), dimension);
+            b = hand.Parameter("b", new Normal(0, 1), dimension);
+            b = second * ((factor[1, 0] * a) + (factor[1, 1] * b));
+        }
+        else
+        {
+            first = hand.Parameter("first", priors[0]);
+            a = hand.Parameter("a", new Normal(0, 1), dimension);
+            second = hand.Parameter("second", priors[1]);
+            b = second * hand.Parameter("b", new Normal(0, 1), dimension);
+        }
+
+        var delta = Functions.ByRow(groups, first * a)
+            + (Functions.ByRow(groups, b) * Functions.DesignColumn(design, design.Schema.Columns[1]));
+        hand.Observe("y", basic, population, additionalPredictor: delta);
+
+        var target = model.Compile();
+        var expected = hand.Compile();
+        var length = target.CoordinateCount;
+        Assert.Equal([ParameterTransform.Log, ParameterTransform.Logit],
+            target.Parameters.Where(p => p.Name.EndsWith(".scale", StringComparison.Ordinal)).Select(p => p.Transform));
+        var random = new Philox(19, 0);
+        for (var i = 0; i < 50; i++)
+        {
+            double[] point = [.. Enumerable.Range(0, length).Select(_ => (4 * random.NextDouble()) - 2)];
+            var gradient = new double[length];
+            var expectedGradient = new double[length];
+            Assert.Equal(expected.Evaluate(point, expectedGradient), target.Evaluate(point, gradient), 12);
+            Assert.All(gradient.Zip(expectedGradient), pair => Assert.Equal(pair.Second, pair.First, 12));
+        }
+
+        // The density of the log-normal scale by itself, from the formula. At the second point its logarithm moves alone.
+        var place = target.Parameters.Single(p => p.Name == "u.intercept.scale").Offset;
+        var change = Density(model, place, 0.7) - Density(model, place, -0.5);
+        Assert.Equal(-0.5 * (1.2 / 0.8) * (1.2 / 0.8), change, 12);
+
+        var token = TestContext.Current.CancellationToken;
+        var draws = model.SamplePrior(400, 5, token);
+        Assert.Equal(hand.SamplePrior(400, 5, token)["first"].Draws(), draws["u.intercept.scale"].Draws());
+        Assert.All(draws["u.slope.scale"].Draws(), x => Assert.InRange(x, 0, 1));
+
+        // With standard effects of zero, neither the data nor any other prior depends on this scale.
+        static double Density(Model model, int offset, double value)
+        {
+            var point = new double[model.Compile().CoordinateCount];
+            point[offset] = value;
+            return model.Compile().Evaluate(point, new double[point.Length]);
+        }
+    }
+
+    [Fact]
+    public void ASpreadThatCouldBeNegativeIsRefused()
+    {
+        Assert.Throws<ArgumentException>("scales", () => GaussianGroupPrior.Diagonal(new Normal(1, 0.1)));
+        Assert.Throws<ArgumentException>("scales", () =>
+            GaussianGroupPrior.Correlated([new HalfNormal(1), new Normal(1, 0.1)], CorrelationPrior.Lkj(2)));
+        Assert.Throws<ArgumentException>("scales", () => GaussianGroupPrior.Diagonal(new HalfNormal(1), null!));
+    }
+
     [Fact]
     public void InvalidBlocksDoNotRegisterPartialPriorsOrLikelihoods()
     {
