@@ -78,6 +78,40 @@ internal static class VectorKernels
         return largest;
     }
 
+    /// <summary>Returns the smallest and the largest value of a non-empty span, or NaN if any value is NaN.</summary>
+    /// <remarks>
+    /// One pass takes less time than <see cref="TensorPrimitives.Min{T}(ReadOnlySpan{T})"/> and
+    /// <see cref="TensorPrimitives.Max{T}(ReadOnlySpan{T})"/> together. Of two zeros, the negative one is smaller.
+    /// </remarks>
+    public static (double Smallest, double Largest) GetRange(ReadOnlySpan<double> values)
+    {
+        var (smallest, largest) = (values[0], values[0]);
+        if (Vector.IsHardwareAccelerated && values.Length >= Vector<double>.Count)
+        {
+            var width = Vector<double>.Count;
+            var low = new Vector<double>(values);
+            var high = low;
+            while (values.Length >= width)
+            {
+                var next = new Vector<double>(values);
+                (low, high) = (Vector.Min(low, next), Vector.Max(high, next));
+                values = values[width..];
+            }
+
+            for (var lane = 0; lane < width; lane++)
+            {
+                (smallest, largest) = (Math.Min(smallest, low[lane]), Math.Max(largest, high[lane]));
+            }
+        }
+
+        foreach (var value in values)
+        {
+            (smallest, largest) = (Math.Min(smallest, value), Math.Max(largest, value));
+        }
+
+        return (smallest, largest);
+    }
+
     /// <summary>Writes the fused <c>x[i] * y + addend[i]</c>, rounded once, to each destination element.</summary>
     public static void FusedMultiplyAdd(ReadOnlySpan<double> x, double y, ReadOnlySpan<double> addend,
         Span<double> destination)
