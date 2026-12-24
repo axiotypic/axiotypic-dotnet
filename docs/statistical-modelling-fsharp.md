@@ -263,7 +263,7 @@ and the intercept separately when choosing priors for an analysis.
 ```fsharp
 let sharedPrior schema =
     bayes {
-        let! scale = halfNormal "scale" 1.
+        let! scale = parameter "scale" (HalfNormal 1.)
         return! coefficients "beta" schema (Normal(Expr.FromDouble 0., scale))
     }
 

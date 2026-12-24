@@ -33,7 +33,7 @@ A model can use the public graph directly without a formula or design matrix.
 let readings (observed: float array) =
     bayes {
         let! mu = parameter "mu" (Normal(0., 2.))
-        let! sd = halfNormal "sd" 1.
+        let! sd = parameter "sd" (HalfNormal 1.)
         do! observeValues "reading" (Normal(mu, sd)) observed
     }
 
@@ -102,9 +102,9 @@ let varyingAtScale groups (scale: Expr) =
         return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
     }
 
-let varying groups priorScale =
+let varying groups (priorScale: float) =
     bayes {
-        let! scale = halfNormal "scale" priorScale
+        let! scale = parameter "scale" (HalfNormal priorScale)
         return! varyingAtScale groups scale
     }
 ```
@@ -178,7 +178,7 @@ For two outcomes on comparable scales, a common scale with separate deviations m
 ```fsharp
 let pairedEffects groups =
     bayes {
-        let! scale = halfNormal "scale" 1.
+        let! scale = parameter "scale" (HalfNormal 1.)
         let part = varyingAtScale groups scale
         let! first = scope "first" part
         let! second = scope "second" part
@@ -214,9 +214,9 @@ uses a single class scale across all schools.
 The same caller can use a centered component with the same result type.
 
 ```fsharp
-let centered groups priorScale =
+let centered groups (priorScale: float) =
     bayes {
-        let! scale = halfNormal "scale" priorScale
+        let! scale = parameter "scale" (HalfNormal priorScale)
         let! effect = parameterBy "effect" groups (Normal(Expr.FromDouble 0., scale))
         return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
     }
@@ -244,18 +244,9 @@ bayes                     : BayesBuilder
 build                     : Step<unit> -> Model
 scope                     : string -> Step<'T> -> Step<'T>
 
-parameter                 : string -> Normal -> Step<Expr>
-parameterOn               : string -> Dimension -> Normal -> Step<Expr>
-parameterBy               : string -> GroupIndex -> Normal -> Step<Expr>
-halfNormal                : string -> float -> Step<Expr>
-halfNormalExpr            : string -> Expr -> Step<Expr>
-halfNormalOn              : string -> Dimension -> Expr -> Step<Expr>
-logNormal                 : string -> float -> float -> Step<Expr>
-logNormalExpr             : string -> Expr -> Expr -> Step<Expr>
-logNormalOn               : string -> Dimension -> Expr -> Expr -> Step<Expr>
-beta                      : string -> float -> float -> Step<Expr>
-betaExpr                  : string -> Expr -> Expr -> Step<Expr>
-betaOn                    : string -> Dimension -> Expr -> Expr -> Step<Expr>
+parameter                 : string -> RealDistribution -> Step<Expr>
+parameterOn               : string -> Dimension -> RealDistribution -> Step<Expr>
+parameterBy               : string -> GroupIndex -> RealDistribution -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> Normal -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
@@ -280,14 +271,14 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   takes that dimension from the group's ordered keys. A scalar prior on a vector means a separate
   variate per coordinate. Validate vector priors against the dimension.
   For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
-- `halfNormal` declares one positive value with a fixed scale. `halfNormalExpr` takes an expression, so the
-  model can estimate the scale. `halfNormalOn` declares one value per element of a named dimension. Its scale
-  is one value for all elements or one value per element.
-- `logNormal` declares one positive value. Its arguments are the mean and standard deviation of the logarithm.
-  `beta` declares one value between 0 and 1. Its arguments are the shapes α and β. The `Expr` and `On` forms work as
-  they do for `halfNormal`. The core README gives the
-  [mean and variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors). A local value named
-  `beta`, which is common for coefficients, hides the function after it.
+- These functions take any `RealDistribution`: `Normal`, `HalfNormal`, `LogNormal` or `Beta`. The model chooses the
+  [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values that the distribution allows.
+  Each input of a distribution is one value for all elements, or one for each. The core README gives the [mean and
+  variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors).
+- `HalfNormal` takes a float or an expression. Give the type of an argument that you pass on to it, as `varying` does
+  with `priorScale`. Without the type, F# cannot choose between the two (FS0041).
+- `BetaBinomial` and `BinomialLikelihood` have another base type, `CountDistribution`. A model accepts them for data and
+  not as a prior.
 - `observeBetaBinomial` adds the likelihood of [counts that vary more than a
   binomial](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
 - `observeBinomial` adds a binomial likelihood whose logit or probability is [any

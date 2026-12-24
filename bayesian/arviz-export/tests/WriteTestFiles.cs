@@ -1,0 +1,195 @@
+#!/usr/bin/env -S dotnet --
+#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:property IsPackable=false
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+// Writes the files of saved draws that the Python tests open, and expected.json, which says what .NET knows about them.
+// The Python tests compare the two, so nothing in expected.json comes from the file: the hashes and the summaries
+// come from the draws in memory. Give a directory to write somewhere else than files/.
+
+using System.Buffers.Binary;
+using System.Numerics.Tensors;
+using System.Security.Cryptography;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+var directory = args.Length > 0 ? args[0] : Path.Combine((string)AppContext.GetData("EntryPointFileDirectoryPath")!, "files");
+Directory.CreateDirectory(directory);
+
+var mixed = Mixed().Sample(new NutsOptions(7) { Chains = 2, Warmup = 200, Draws = 30 });
+var weighted = Expand(mixed.Reweight(draw => 0.3 * draw["beta", 0]), out var batch);
+var scored = Mixed();
+var fit = scored.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 });
+
+// Odd chains, and 201 draws in all, so that a quantile at 5% falls on a draw.
+var dimensions = Dimensions().Sample(new NutsOptions(5) { Chains = 3, Warmup = 200, Draws = 67 });
+var draws = new Dictionary<string, ParameterDraws>
+{
+    ["prior"] = Mixed().SamplePrior(60, 11),
+    ["hierarchical"] = Hierarchical().Sample(new NutsOptions(123) { Chains = 4, Warmup = 500, Draws = 200 })
+        .Keep("beta", "school.intercept.scale", "school.correlation", "school.intercept.effect", "school.slope1.effect",
+            "school.slope2.effect"),
+    ["dimensions"] = dimensions,
+    ["divergent"] = Divergent(),
+    ["scored"] = fit.WithLogLikelihoods(scored.LogLikelihood(fit, "y")),
+    ["weighted"] = weighted,
+    ["resampled"] = weighted.Resample(5),
+    ["moved"] = batch.ResampleAndMove(weighted, 2, 0.2),
+};
+
+var expected = new JsonObject();
+foreach (var (name, item) in draws)
+{
+    using (var file = File.Create(Path.Combine(directory, name + ".axiotypic")))
+    {
+        item.Save(file);
+    }
+
+    expected[name] = Describe(item);
+}
+
+var options = new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+using (var file = File.Create(Path.Combine(directory, "expected.json")))
+{
+    using (var json = new Utf8JsonWriter(file, options))
+    {
+        expected.WriteTo(json);
+    }
+
+    file.WriteByte((byte)'\n');
+}
+
+static Model Mixed()
+{
+    var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 1, 2]).Build();
+    var model = new Model();
+    var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+    var scale = model.HalfNormal("scale", 1);
+    model.Beta("rate", 2, 3, new Dimension("site", ["Leeds", "Köln"]));
+    model.Observe("y", design, beta, [0.5, 1.5, 1.0], scale);
+    model.Deterministic("double", 2 * beta.Values);
+    return model;
+}
+
+// Two slopes, so the names slope1 and slope2 do not say which column they belong to. No row has the school D.
+static Model Hierarchical()
+{
+    var age = Series.Create([-1d, -1, 0, 1, 1, 0, 0.5, -0.5], name: "age");
+    var income = Series.Create([0.3, -0.7, 1.1, -0.2, 0.9, -1.4, 0.6, -0.6], name: "income");
+    var school = Series.Create(["B", "A", "C", "B", "C", "A", "A", "B"], name: "school",
+        categories: new CategorySet<string>(["C", "A", "B", "D"], ordered: true));
+    var line = Intercept + age + income;
+    var spec = Binomial(Series.Create([3, 4, 5, 7, 8, 5, 6, 2], name: "successes"), 10).On(line + (line | school));
+    var model = new Model();
+    var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+    var effects = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Correlated(
+        [new HalfNormal(1), new HalfNormal(0.5), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+    model.Observe("successes", spec, beta, varying: [effects]);
+    return model;
+}
+
+// Dimensions that share a name, and names that a tree cannot hold as they are.
+static Model Dimensions()
+{
+    var model = new Model();
+    model.Parameter("first", new Normal(0, 1), new Dimension("item", ["a", "b"]));
+    model.Parameter("second", new Normal(1, 2), new Dimension("item", ["b", "a"]));
+    model.Parameter("same", new Normal(2, 1), new Dimension("item", ["a", "b"]));
+    model.Parameter("third", new Normal(3, 1), new Dimension("item", 2));
+    model.Parameter("fourth", new Normal(4, 1), new Dimension("item", 2));
+    model.Parameter("item_2", new Normal(5, 1));
+    model.Parameter("year", new Normal(6, 1), Dimension.ForGroups(GroupIndex.Create(Series.Create([2031, -4], name: "year"), [2031, -4])));
+    model.Parameter("isNew", new Normal(7, 1),
+        Dimension.ForGroups(GroupIndex.Create(Series.Create([true, false], name: "draw"), [true, false])));
+    model.Parameter("cost/benefit", new Normal(8, 1));
+
+    // The curve has a value for each of four training rows, and curve.z one for each of three different inputs.
+    model.GaussianProcess("curve", [-1, 0, 0, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+    return model;
+}
+
+// A step this large makes the energy larger than a double can hold.
+static Posterior Divergent()
+{
+    var model = new Model();
+    model.Parameter("x", new Normal(0, 1));
+    return model.Sample(new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 40, InitialStepSize = 1e200, AdaptMass = false }, [[1.0]]);
+}
+
+static UpdatedPosterior Expand(ParameterDraws draws, out UpdateModel batch)
+{
+    batch = draws.BeginUpdate();
+    batch.RetainAll();
+    var added = batch.Parameter("added", new Normal(0.1 * Functions.Sum(batch.Fitted("beta")), 1));
+    batch.Observe("added.y", new Normal(added, 1), [0.3]);
+    return batch.Update(1);
+}
+
+static JsonObject Describe(ParameterDraws draws)
+{
+    var result = new JsonObject { ["chains"] = draws.Chains, ["draws"] = draws.Draws, ["seed"] = draws.Seed.ToString(null, null) };
+    var variables = new JsonObject();
+    foreach (var variable in draws.Variables)
+    {
+        var values = new double[draws.Chains * draws.Draws * variable.Length];
+        variable.CopyDrawsTo(new TensorSpan<double>(values, [draws.Chains, draws.Draws, variable.Length]));
+        variables[variable.Name] = new JsonObject
+        {
+            ["length"] = variable.Length,
+            ["column"] = variable.EffectColumn?.DisplayName,
+            ["sha256"] = Hash(values),
+            ["summary"] = new JsonObject(variable.Summaries().Select(line => KeyValuePair.Create(line.Name, (JsonNode?)new JsonObject
+            {
+                ["mean"] = Number(line.Mean),
+                ["standardDeviation"] = Number(line.StandardDeviation),
+                ["lower"] = Number(line.Lower),
+                ["upper"] = Number(line.Upper),
+                ["splitRHat"] = Number(line.RHat),
+                ["meanEss"] = Number(line.EffectiveSampleSize),
+                ["rankRHat"] = Number(line.RankNormalizedRHat),
+                ["bulkEss"] = Number(line.BulkEffectiveSampleSize),
+                ["tailEss"] = Number(line.TailEffectiveSampleSize),
+            }))),
+        };
+    }
+
+    result["variables"] = variables;
+    if (draws is Posterior posterior)
+    {
+        var records = Enumerable.Range(0, posterior.Chains).SelectMany(chain => posterior.Statistics(chain).ToArray()).ToArray();
+        result["sampler"] = new JsonObject
+        {
+            ["lp"] = Hash([.. records.Select(record => record.LogDensity)]),
+            ["energy"] = Hash([.. records.Select(record => record.Energy)]),
+            ["acceptance_rate"] = Hash([.. records.Select(record => record.MeanAcceptance)]),
+            ["tree_depth"] = new JsonArray([.. records.Select(record => JsonValue.Create(record.Depth))]),
+            ["n_steps"] = new JsonArray([.. records.Select(record => JsonValue.Create(record.LeapfrogSteps))]),
+            ["diverging"] = new JsonArray(
+                [.. records.Select(record => JsonValue.Create(record.Termination == NutsTermination.Divergence))]),
+        };
+        result["ebfmi"] = new JsonArray([.. Enumerable.Range(0, posterior.Chains).Select(chain => Number(posterior.Ebfmi(chain)))]);
+    }
+
+    return result;
+}
+
+// JSON has no NaN or infinity.
+static JsonNode Number(double value) =>
+    double.IsFinite(value) ? JsonValue.Create(value) : JsonValue.Create(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+static string Hash(double[] values)
+{
+    var bytes = new byte[values.Length * sizeof(double)];
+    for (var i = 0; i < values.Length; i++)
+    {
+        BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(i * sizeof(double)), values[i]);
+    }
+
+    return Convert.ToHexStringLower(SHA256.HashData(bytes));
+}

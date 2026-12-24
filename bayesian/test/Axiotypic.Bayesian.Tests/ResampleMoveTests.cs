@@ -62,7 +62,7 @@ public sealed class ResampleMoveTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.HalfNormal("rate", 1);
+        model.Parameter("rate", new HalfNormal(1));
         var batch = model.SamplePrior(500, 49, token).BeginUpdate();
         var rate = batch.Retain("rate");
         var midpoint = batch.Parameter("midpoint", new Normal(700, 200));
@@ -110,7 +110,7 @@ public sealed class ResampleMoveTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var scale = model.HalfNormal("s", 1);
+        var scale = model.Parameter("s", new HalfNormal(1));
         var pair = model.Parameter("pair", new Normal(0, 1), new Dimension("group", 2));
         model.Deterministic("total", scale + Functions.Sum(pair));
         var fit = model.Sample(new NutsOptions(31) { Chains = 2, Warmup = 150, Draws = 4 }, cancellationToken: token);
@@ -296,11 +296,11 @@ public sealed class ResampleMoveTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.HalfNormal("s", 1);
+        model.Parameter("s", new HalfNormal(1));
         var cut = model.SamplePrior(2000, 44, token).Reweight(
             d => d["s"] > 1 ? double.NegativeInfinity : 2 * Math.Log(d["s"]), cancellationToken: token);
         var batch = cut.BeginUpdate();
-        var scale = batch.HalfNormal("scale", 1);
+        var scale = batch.Parameter("scale", new HalfNormal(1));
         var input = batch.Retain("s");
         var x = batch.Parameter("x", new Normal(input, 1));
         batch.Deterministic("mean", x + scale);
