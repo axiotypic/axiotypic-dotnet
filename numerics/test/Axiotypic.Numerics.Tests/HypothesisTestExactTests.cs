@@ -970,6 +970,55 @@ public sealed class HypothesisTestExactTests
     }
 
     [Fact]
+    public void Paired_OfOneTypeWithTheSameDifferences_HasNoSpread()
+    {
+        // The signs differ in only some of the pairs, and those used to round twice.
+        CheckDecimals<decimal>();
+        CheckDecimals<Decimal128>();
+        CheckDecimals<NaFloat<Decimal128>>();
+
+        CheckIntegers<long>();
+        CheckIntegers<nint>();
+        CheckIntegers<Int128>();
+        CheckIntegers<BigInteger>();
+        CheckIntegers<NaInt<long>>();
+
+        static void CheckDecimals<T>()
+            where T : struct, INumber<T>
+        {
+            T[] x = [Parse<T>("-1.0"), Parse<T>("-0.1"), Parse<T>("0.7"), Parse<T>("249.3")];
+            T[] y = [Parse<T>("-0.2"), Parse<T>("0.7"), Parse<T>("1.5"), Parse<T>("250.1")];
+            CheckOneDifference(x, y, -0.8);
+        }
+
+        static void CheckIntegers<T>()
+            where T : struct, INumber<T>
+        {
+            const long Difference = 97_710_067_410_471_578;
+
+            long[] values = [97_426_821_665_023_493, 93_854_017_638_818_610, 146_202_807_019_633_564];
+            var x = Array.ConvertAll(values, T.CreateChecked);
+            var y = Array.ConvertAll(values, v => T.CreateChecked(v - Difference));
+            CheckOneDifference(x, y, Difference);
+        }
+    }
+
+    [Fact]
+    public void Paired_OfDecimalsWithExtraZeros_HasNoSpread()
+    {
+        // Each difference is exactly between two doubles. The conversion that .NET provides can round it either way,
+        // depending on the zeros after the decimal point.
+        Decimal128[] x = [Parse<Decimal128>("91454885554682792"), Parse<Decimal128>("91454885554682792.0000")];
+        Decimal128[] zeros = [Parse<Decimal128>("0"), Parse<Decimal128>("0")];
+        Assert.Equal(0.0, TTest.Paired(x, zeros).StandardError);
+        Assert.Equal(0.0, TTest.Paired(x, new decimal[2]).StandardError);
+
+        Decimal32[] large = [Parse<Decimal32>("9.1E15"), Parse<Decimal32>("9.1E15")];
+        Decimal32[] small = [Parse<Decimal32>("3"), Parse<Decimal32>("3.0000")];
+        Assert.Equal(0.0, TTest.Paired(large, small).StandardError);
+    }
+
+    [Fact]
     public void ExactUnits_Subtract_GivesTheNearestDouble()
     {
         // One and 2⁻⁵³ lie halfway between two doubles. The first number is that rounded up in its last place, and the
@@ -1315,6 +1364,12 @@ public sealed class HypothesisTestExactTests
                 TTest.Paired<TY, TX>(y.AsSpan(0, count), x.AsSpan(0, count), -difference),
                 $"{name}, exchanged");
         }
+    }
+
+    private static T Parse<T>(string text)
+        where T : struct, INumber<T>
+    {
+        return T.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     private static void CheckOneDifference<TX, TY>(TX[] x, TY[] y, double difference)

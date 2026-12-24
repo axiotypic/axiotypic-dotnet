@@ -582,6 +582,11 @@ public static class TTest
             isFinite &= double.IsFinite(differences[i]);
         }
 
+        if (isFinite && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>())
+        {
+            SubtractExactlyIfClose(x, y, scale, differences);
+        }
+
         return isFinite;
     }
 
