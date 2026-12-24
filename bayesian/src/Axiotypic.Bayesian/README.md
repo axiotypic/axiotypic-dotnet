@@ -1070,18 +1070,19 @@ check that it matches the file.
 - the order, names, lengths, transforms or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
-- the values of a latent curve, which the model calculates again for one draw
+- the values of a latent curve, which the model calculates again for every draw
 
 After an update, a model that lacks the last parameters of the file gives no error. The file does not say which
 parameters the update added.
 
-`PredictGaussianProcess` also calculates the log density again for the first and last draw of each chain. Another value
+`PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
 means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
 `Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
 processes share all their parameters, the check cannot show that their names were swapped.
 
 Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
-covariance of a process is nearly singular. A small change to such a model can pass the check.
+covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
+a process in a model with thousands of other rows, because the allowance follows the total log density.
 If rounding makes the covariance impossible to factor, these methods throw `ArithmeticException`. Fit such a model with
 a small `jitter`.
 

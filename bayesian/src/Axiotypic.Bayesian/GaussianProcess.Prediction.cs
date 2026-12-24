@@ -55,10 +55,10 @@ public sealed partial class CompiledModel
             throw new ArgumentException("Supply a scalar mean or one value per query point.", nameof(queryMean));
         }
 
-        var inputs = Bind(source);
+        var inputs = Bind(source, token);
         if (source.IsReloaded)
         {
-            CheckSavedDensity(source, inputs);
+            CheckSavedDensity(source, inputs, token);
         }
 
         var residual = observed.Terms.Left!;

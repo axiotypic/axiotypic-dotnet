@@ -116,7 +116,7 @@ public sealed partial class CompiledModel
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
         var drawNoise = seed.HasValue && _outcomes.Any(outcome => outcome.UseDrawStream);
         var innovations = new double[groupCount];
-        var inputs = update is null ? Bind(source) : null;
+        var inputs = update is null ? Bind(source, cancellationToken) : null;
         var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
         var position = new double[CoordinateCount];
         var workspace = new double[size];
@@ -236,7 +236,7 @@ public sealed partial class CompiledModel
         }
     }
 
-    private PosteriorVariable[] Bind(ParameterDraws source)
+    private PosteriorVariable[] Bind(ParameterDraws source, CancellationToken token = default)
     {
         var inputs = new PosteriorVariable[Parameters.Count];
         for (var i = 0; i < Parameters.Count; i++)
@@ -264,7 +264,7 @@ public sealed partial class CompiledModel
                 throw Mismatch($"The file has the parameter '{source.Parameters[Parameters.Count].Name}', and the model does not.");
             }
 
-            CheckSavedOutputs(source, inputs);
+            CheckSavedOutputs(source, inputs, token);
         }
 
         return inputs;

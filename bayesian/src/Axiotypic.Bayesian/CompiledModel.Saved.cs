@@ -70,7 +70,7 @@ public sealed partial class CompiledModel
     }
 
     // The parameters alone do not show how a varying block encodes its rows, or where a latent curve has its points.
-    private void CheckSavedOutputs(ParameterDraws source, PosteriorVariable[] inputs)
+    private void CheckSavedOutputs(ParameterDraws source, PosteriorVariable[] inputs, CancellationToken token)
     {
         var curves = new List<(int Output, PosteriorVariable Saved)>();
         for (var i = 0; i < Outputs.Count; i++)
@@ -99,40 +99,49 @@ public sealed partial class CompiledModel
 
         if (curves.Count != 0)
         {
-            CheckSavedCurves(source, inputs, curves);
+            CheckSavedCurves(source, inputs, curves, token);
         }
     }
 
-    private void CheckSavedCurves(ParameterDraws source, PosteriorVariable[] inputs, List<(int Output, PosteriorVariable Saved)> curves)
+    // Compare every draw. If the length scale of a draw is short, a point can move and leave the curve of that draw the same.
+    private void CheckSavedCurves(ParameterDraws source, PosteriorVariable[] inputs,
+        List<(int Output, PosteriorVariable Saved)> curves, CancellationToken token)
     {
-        // An excluded draw can have no values. At least one draw has weight.
-        var row = 0;
-        while (source.SkipPrediction(row / source.Draws, row % source.Draws, true))
-        {
-            row++;
-        }
-
-        var (chain, draw) = Math.DivRem(row, source.Draws);
         var position = new double[CoordinateCount];
         var workspace = new double[OutputWorkspaceLength];
-        RestorePosition(inputs, position, chain, draw);
-        foreach (var step in _outputSteps)
+        for (var row = 0; row < source.Chains * source.Draws; row++)
         {
-            var output = workspace.AsSpan(step.Start, step.Node.Length);
-            step.Forward(position, workspace, output);
-            if (step.Node.Process is { } process && !VectorKernels.AllFinite(output))
-            {
-                throw CannotFactor(process, chain, draw);
-            }
-        }
+            token.ThrowIfCancellationRequested();
+            var (chain, draw) = Math.DivRem(row, source.Draws);
 
-        foreach (var (output, saved) in curves)
-        {
-            var values = workspace.AsSpan(_outputOffsets[output], saved.Length);
-            var tolerance = CurveTolerance(output, values, workspace);
-            for (var i = 0; i < values.Length; i++)
+            // An excluded draw can have no values.
+            if (source.SkipPrediction(chain, draw, true))
             {
-                if (!(Math.Abs(saved.ChainValues(chain)[draw, i] - values[i]) <= tolerance))
+                continue;
+            }
+
+            RestorePosition(inputs, position, chain, draw);
+            foreach (var step in _outputSteps)
+            {
+                var output = workspace.AsSpan(step.Start, step.Node.Length);
+                step.Forward(position, workspace, output);
+                if (step.Node.Process is { } process && !VectorKernels.AllFinite(output))
+                {
+                    throw CannotFactor(process, chain, draw);
+                }
+            }
+
+            foreach (var (output, saved) in curves)
+            {
+                var values = workspace.AsSpan(_outputOffsets[output], saved.Length);
+                var difference = 0.0;
+                for (var i = 0; i < values.Length; i++)
+                {
+                    difference = Math.Max(difference, Math.Abs(saved.ChainValues(chain)[draw, i] - values[i]));
+                }
+
+                // The tolerance costs more than the curve, and the same processor gives the same bits.
+                if (difference != 0 && !(difference <= CurveTolerance(output, values, workspace)))
                 {
                     throw Mismatch($"The curve '{saved.Name}' has other values in the file. " +
                         "Use the same inputs, kernel, jitter and fixed parameters.");
@@ -143,7 +152,7 @@ public sealed partial class CompiledModel
 
     // A marginal process predicts from the training data. The file has no data, but it has the log density of each
     // original draw, which depends on the data. A selection loses the link from a row to its transition.
-    private void CheckSavedDensity(ParameterDraws source, PosteriorVariable[] inputs)
+    private void CheckSavedDensity(ParameterDraws source, PosteriorVariable[] inputs, CancellationToken token)
     {
         if (source.Sampler is not { } sampler || source.ParticleRows)
         {
@@ -156,16 +165,28 @@ public sealed partial class CompiledModel
         var workspace = new double[WorkspaceLength];
         for (var chain = 0; chain < source.Chains; chain++)
         {
-            foreach (var draw in (ReadOnlySpan<int>)[0, sampler.Options.Draws - 1])
+            for (var draw = 0; draw < sampler.Options.Draws; draw++)
             {
+                token.ThrowIfCancellationRequested();
                 RestorePosition(inputs, position, chain, draw * copies);
+                foreach (var step in _steps)
+                {
+                    step.Forward(position, workspace.AsSpan(0, _size), workspace.AsSpan(step.Start, step.Node.Length));
+                }
+
+                // The gradient takes several times as long as the density, and only the tolerance needs it.
+                var saved = sampler.Statistics(chain)[draw].LogDensity;
+                if (Math.Abs(saved - workspace[_size - 1]) <= RecomputedTolerance * Math.Max(1, Math.Abs(saved)))
+                {
+                    continue;
+                }
+
                 var density = EvaluateCore(position, gradient, workspace, out var rejection);
                 if (rejection.Process is { } process)
                 {
                     throw CannotFactor(process, chain, draw * copies);
                 }
 
-                var saved = sampler.Statistics(chain)[draw].LogDensity;
                 if (!double.IsFinite(density) || !(Math.Abs(saved - density) <= DensityTolerance(saved, workspace)))
                 {
                     throw Mismatch("The log density of the model differs from the one in the file. " +

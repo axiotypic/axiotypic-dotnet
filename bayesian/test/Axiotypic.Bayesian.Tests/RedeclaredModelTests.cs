@@ -96,11 +96,54 @@ public class RedeclaredModelTests
         AssertMismatch("curve 'curve'", () => Curve(kernel: GaussianProcessKernel.Matern52).Predict(loaded, Token));
         AssertMismatch("omit 'curve'", () => Curve().Predict(loaded.Keep("length", "curve.z"), Token));
 
-        // The first draw has no weight, so the check uses another.
+        // The first draw has no weight, so the check skips it.
         var weighted = Reload(Fit(Curve()).Reweight(draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0,
             cancellationToken: Token));
         _ = Curve().Predict(weighted, Token);
         AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).Predict(weighted, Token));
+    }
+
+    [Fact]
+    public void APointThatOnlyMattersInOneDrawIsFound()
+    {
+        // The moved point changes nothing if the length scale is short, and here only one draw in the middle has a long one.
+        double[] inputs = [0, 1, 4];
+        double[] moved = [0, 1, 4.4];
+        AssertFinds(Marginal, (model, draws) => model.PredictGaussianProcess("y", draws, [2], cancellationToken: Token));
+        AssertFinds(Latent, (model, draws) => model.Predict(draws, Token));
+
+        void AssertFinds(Func<double[], Model> declare, Func<Model, ParameterDraws, Predictions> predict)
+        {
+            for (var seed = 1UL; seed <= 200; seed++)
+            {
+                var fit = declare(inputs).Sample(new NutsOptions(seed) { Chains = 1, Warmup = 20, Draws = 5 }, cancellationToken: Token);
+                var length = fit["length"].Draws();
+                if (length[2] > 1 && length.Where((_, draw) => draw != 2).All(value => value < 0.3))
+                {
+                    var loaded = Reload(fit);
+                    _ = predict(declare(inputs), loaded);
+                    AssertMismatch("in the file", () => predict(declare(moved), loaded));
+                    return;
+                }
+            }
+
+            Assert.Fail("No seed gave one long length scale in the middle.");
+        }
+
+        static Model Marginal(double[] points)
+        {
+            var model = new Model();
+            model.ObserveGaussianProcess("y", points, [0.2, -0.3, 0.1], model.LogNormal("length", -1.5, 2), 1, 0.5);
+            return model;
+        }
+
+        static Model Latent(double[] points)
+        {
+            var model = new Model();
+            var curve = model.GaussianProcess("curve", points, model.LogNormal("length", -1.5, 2), 1, jitter: 1e-6);
+            model.Observe("y", new Normal(curve.Values, 1), [0.2, -0.3, 0.1]);
+            return model;
+        }
     }
 
     [Theory]
@@ -109,7 +152,7 @@ public class RedeclaredModelTests
     [InlineData(1e6)]
     public void ACurveIsComparedAtItsOwnSize(double size)
     {
-        // The unit of measurement must not decide which curves count as equal. The check uses one draw, so try several.
+        // The unit of measurement must not decide which curves count as equal. Try several shapes.
         double[] inputs = [.. Enumerable.Range(0, 40).Select(i => i / 10.0)];
         for (var seed = 1UL; seed <= 20; seed++)
         {
