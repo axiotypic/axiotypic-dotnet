@@ -14,11 +14,12 @@ internal static class NestingGuard
     /// Throws <see cref="InsufficientExecutionStackException"/> if little of the stack is left. A caller can catch that,
     /// but a stack overflow ends the process.
     /// </summary>
+    /// <param name="count">The number of items that the caller is about to compare or hash.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void EnsureStack<TItem>()
+    public static void EnsureStack<TItem>(int count)
     {
         // An item without references cannot hold another collection, and then the compiled code has no check at all.
-        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>())
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>() && count != 0)
         {
             RuntimeHelpers.EnsureSufficientExecutionStack();
         }

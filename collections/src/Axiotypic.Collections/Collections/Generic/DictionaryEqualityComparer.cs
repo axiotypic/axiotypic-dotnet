@@ -85,7 +85,7 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
             return true;
         }
 
-        NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>();
+        NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>(count);
 
         // Both sources must have unique keys under default equality before lookup can match their entries.
         var dictionaryX = BackingDictionary.Find(x);
@@ -260,7 +260,7 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
 
     private int GetHashCodeCore(IEnumerable<KeyValuePair<TKey, TValue>> dictionary, int count)
     {
-        NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>();
+        NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>(count);
         var hashCode = 0;
 
         foreach (var kvp in dictionary)

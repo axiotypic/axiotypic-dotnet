@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
@@ -8,17 +10,16 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 public class NestedCollectionTests
 {
-    // Each function returns a new collection that contains itself inside a link. The argument is Link's second one.
-    private static readonly Dictionary<string, Func<bool, object>> s_kinds = new()
+    private static readonly Dictionary<string, Func<object>> s_kinds = new()
     {
-        ["ValueCollection"] = deepHash => Filled(new ValueCollection<Link>(), deepHash),
-        ["ReadOnlyValueCollection"] = deepHash => Filled(new ReadOnlyValueCollection<Link>(), deepHash),
-        ["ValueSet"] = deepHash => Filled(new ValueSet<Link>(), deepHash),
-        ["ReadOnlyValueSet"] = deepHash => Filled(new ReadOnlyValueSet<Link>(), deepHash),
-        ["ValueDictionary"] = deepHash => FilledDictionary(new ValueDictionary<string, Link>(), deepHash),
-        ["ReadOnlyValueDictionary"] = deepHash => FilledDictionary(new ReadOnlyValueDictionary<string, Link>(), deepHash),
-        ["ReadOnlySortedValueDictionary"] = deepHash => FilledDictionary(new ReadOnlySortedValueDictionary<string, Link>(), deepHash),
-        ["ReadOnlyKeyedValueCollection"] = deepHash => Filled(new KeyedLinks(), deepHash),
+        ["ValueCollection"] = () => new ValueCollection<Link>(),
+        ["ReadOnlyValueCollection"] = () => new ReadOnlyValueCollection<Link>(),
+        ["ValueSet"] = () => new ValueSet<Link>(),
+        ["ReadOnlyValueSet"] = () => new ReadOnlyValueSet<Link>(),
+        ["ValueDictionary"] = () => new ValueDictionary<string, Link>(),
+        ["ReadOnlyValueDictionary"] = () => new ReadOnlyValueDictionary<string, Link>(),
+        ["ReadOnlySortedValueDictionary"] = () => new ReadOnlySortedValueDictionary<string, Link>(),
+        ["ReadOnlyKeyedValueCollection"] = () => new KeyedLinks(),
     };
 
     public static TheoryData<string> Kinds => [.. s_kinds.Keys];
@@ -27,8 +28,8 @@ public class NestedCollectionTests
     [MemberData(nameof(Kinds))]
     public void Equality_rejects_nesting_that_is_too_deep(string kind)
     {
-        var left = s_kinds[kind](false);
-        var right = s_kinds[kind](false);
+        var left = SelfContaining(kind, deepHash: false);
+        var right = SelfContaining(kind, deepHash: false);
 
         _ = Assert.Throws<InsufficientExecutionStackException>(() => left.Equals(right));
     }
@@ -37,9 +38,26 @@ public class NestedCollectionTests
     [MemberData(nameof(Kinds))]
     public void Hashing_rejects_nesting_that_is_too_deep(string kind)
     {
-        var collection = s_kinds[kind](true);
+        var collection = SelfContaining(kind, deepHash: true);
 
         _ = Assert.Throws<InsufficientExecutionStackException>(() => collection.GetHashCode());
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void Answers_that_use_no_item_do_not_need_the_stack(string kind)
+    {
+        var empty = s_kinds[kind]();
+        var otherEmpty = s_kinds[kind]();
+        var filled = SelfContaining(kind, deepHash: false);
+
+        var expected = Answers();
+        Assert.True(expected.EqualsEmpty);
+        Assert.False(expected.EqualsFilled);
+        Assert.Equal(expected, CallWithLittleStackLeft(Answers));
+
+        (bool EqualsEmpty, bool EqualsFilled, int Hash) Answers() =>
+            (empty.Equals(otherEmpty), empty.Equals(filled), empty.GetHashCode());
     }
 
     [Fact]
@@ -63,17 +81,29 @@ public class NestedCollectionTests
         }
     }
 
-    private static ICollection<Link> Filled(ICollection<Link> collection, bool deepHash)
+    /// <summary>
+    /// Returns a new collection that contains itself inside a link.
+    /// </summary>
+    private static object SelfContaining(string kind, bool deepHash)
     {
-        collection.Add(new(collection, deepHash));
+        var collection = s_kinds[kind]();
+        var link = new Link(collection, deepHash);
+        if (collection is IDictionary<string, Link> dictionary)
+        {
+            dictionary.Add("self", link);
+        }
+        else
+        {
+            ((ICollection<Link>)collection).Add(link);
+        }
+
         return collection;
     }
 
-    private static IDictionary<string, Link> FilledDictionary(IDictionary<string, Link> dictionary, bool deepHash)
-    {
-        dictionary.Add("self", new(dictionary, deepHash));
-        return dictionary;
-    }
+    // Optimized code can turn the call to itself into a loop, which uses no stack and never ends.
+    [MethodImpl(MethodImplOptions.NoOptimization)]
+    private static T CallWithLittleStackLeft<T>(Func<T> call) =>
+        RuntimeHelpers.TryEnsureSufficientExecutionStack() ? CallWithLittleStackLeft(call) : call();
 
     /// <summary>
     /// An item that compares its target. A set compares hash codes before it compares items, so a test of equality

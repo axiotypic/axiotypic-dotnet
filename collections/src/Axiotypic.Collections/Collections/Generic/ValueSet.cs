@@ -29,14 +29,19 @@ public static class ValueSet
             return true;
         }
 
+        if (left.Count != right.Count || !left.Comparer.Equals(right.Comparer))
+        {
+            return false;
+        }
+
         // Comparing the backing sets lets HashSet use the same-comparer path without a temporary bitmap.
-        NestingGuard.EnsureStack<T>();
-        return left.Comparer.Equals(right.Comparer) && left.SetEquals(right);
+        NestingGuard.EnsureStack<T>(left.Count);
+        return left.SetEquals(right);
     }
 
     internal static int ContentHashCode<T>(HashSet<T> items)
     {
-        NestingGuard.EnsureStack<T>();
+        NestingGuard.EnsureStack<T>(items.Count);
         var hash = 0;
         var comparer = items.Comparer;
         foreach (var item in items)

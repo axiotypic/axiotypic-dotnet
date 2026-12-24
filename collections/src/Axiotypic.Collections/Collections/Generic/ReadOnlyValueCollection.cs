@@ -65,13 +65,18 @@ public static class ReadOnlyValueCollection
 
     internal static bool ContentEquals<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right)
     {
-        NestingGuard.EnsureStack<T>();
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        NestingGuard.EnsureStack<T>(left.Length);
         return left.SequenceEqual(right);
     }
 
     internal static int ContentHashCode<T>(ReadOnlySpan<T> items)
     {
-        NestingGuard.EnsureStack<T>();
+        NestingGuard.EnsureStack<T>(items.Length);
         var hash = new HashCode();
 
         foreach (var item in items)

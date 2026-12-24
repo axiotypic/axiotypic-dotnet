@@ -180,7 +180,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
             return false;
         }
 
-        NestingGuard.EnsureStack<TValue>();
+        NestingGuard.EnsureStack<TValue>(Count);
         var left = _dictionary.Values.GetEnumerator();
         var right = other._dictionary.Values.GetEnumerator();
         while (left.MoveNext() && right.MoveNext())
@@ -219,7 +219,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        NestingGuard.EnsureStack<TValue>();
+        NestingGuard.EnsureStack<TValue>(Count);
         var hash = new HashCode();
 
         foreach (var i in _dictionary.Values)
