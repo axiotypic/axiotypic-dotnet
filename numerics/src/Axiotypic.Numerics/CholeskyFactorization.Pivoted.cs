@@ -163,8 +163,12 @@ public sealed partial class CholeskyFactorization
             end = Math.Min(n, start + width);
         }
 
-        // Later pivots reordered only the rows of L, so its mirror image is out of date in all but the last block.
-        CopyMirrorImage(values, n, 0, start, toLower: false);
+        if (start > 0)
+        {
+            // Later pivots reordered only the rows of L, so its mirror image is out of date in all but the last block.
+            CopyMirrorImage(values, n, 0, start, toLower: false);
+        }
+
         return true;
     }
 
@@ -225,11 +229,18 @@ public sealed partial class CholeskyFactorization
         {
             cancellationToken.ThrowIfCancellationRequested();
             var rows = Math.Min(MostRows, n - start);
-            // A slice takes longer than the rest of the copy if the matrix is small.
-            var batch = rows == n ? matrix : matrix.Slice([start..(start + rows), 0..]);
             try
             {
-                DenseMatrix.CopyTo(batch, rows, n, values.AsSpan(start * n, rows * n));
+                if (rows == n)
+                {
+                    // If the matrix is small, a slice or another copy of the view takes longer than the rest.
+                    DenseMatrix.CopyTo(matrix, n, n, values);
+                }
+                else
+                {
+                    DenseMatrix.CopyTo(matrix.Slice([start..(start + rows), 0..]), rows, n,
+                        values.AsSpan(start * n, rows * n));
+                }
             }
 #pragma warning disable CA1031 // The caller's number type can throw anything. ReadColumn repeats what matters.
             catch (Exception)
