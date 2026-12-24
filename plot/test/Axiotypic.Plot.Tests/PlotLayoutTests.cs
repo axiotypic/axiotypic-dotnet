@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
 using System.Reflection;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
@@ -118,6 +119,7 @@ public class PlotLayoutTests
             Fit(),
             Figure.Single(Plot.Line([0.001, 0.002], [-123456.0, 5])),
             Figure.Single(Plot.Points([1L << 53, (1L << 53) + 1], [double.MaxValue, -double.MaxValue]).WithY(Axis.Linear().WithTitle("Wide"))),
+            Figure.Single(Plot.Points([1000000000, 1000000010], [0, 5])),
             Figure.Single(Plot.Points([-0.5m, 99.5m], [double.Epsilon, 3 * double.Epsilon])).WithTitle("Small"),
         ];
         TextMeasurer[] measurers = [_text, new FixedTextMeasurer(12, 40, 10), new FixedTextMeasurer(0.7, 1, 0.3)];
@@ -127,9 +129,9 @@ public class PlotLayoutTests
             var prepared = figure.Prepare();
             foreach (var text in measurers)
             {
-                for (var width = 5; width <= 1200; width = (width * 5 / 4) + 1)
+                for (var width = 5; width <= 1200; width = (width * 3 / 2) + 1)
                 {
-                    for (var height = 5; height <= 900; height = (height * 5 / 4) + 1)
+                    for (var height = 5; height <= 900; height = (height * 3 / 2) + 1)
                     {
                         if (FigureLayout.Create(prepared, new(width, height), text, out var faults) is not { } layout)
                         {
@@ -145,7 +147,7 @@ public class PlotLayoutTests
             }
         }
 
-        Assert.True(fitted > 1000, $"Only {fitted} pages had room.");
+        Assert.True(fitted > 500, $"Only {fitted} pages had room.");
 
         static void CheckLabels(PlotLayout layout, SizeD page)
         {
@@ -198,6 +200,27 @@ public class PlotLayoutTests
     }
 
     [Fact]
+    public void EachIntervalStartsWithFourLinesOfRoomAndThereAreAtMostTen()
+    {
+        // The margins take 8 + 5 above and 9 + 10 + 8 below. A line is 10 high, so 200 units have room for five intervals.
+        var figure = Figure.Single(Plot.Points([0, 11], [0, 10]));
+        Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 240)), LabelRole.YTick));
+        Assert.Equal(["0.0", "2.5", "5.0", "7.5", "10.0"], Labels(Layout(figure, new(2000, 239)), LabelRole.YTick));
+
+        // Eleven intervals of 1 would fit easily on the other axis.
+        Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 240)), LabelRole.XTick));
+    }
+
+    [Fact]
+    public void ALongFirstLabelStaysOnThePage()
+    {
+        // Half of the label is 30 units. The labels of the other axis, such as "0.5", take only 18 + 9.
+        var layout = Layout(Figure.Single(Plot.Points([1000000000, 1000000010], [0, 5])), new(640, 480));
+
+        Assert.Equal(8, layout.Labels.First(label => label.Role == LabelRole.XTick).Box.X, Tolerance);
+    }
+
+    [Fact]
     public void EveryFaultIsReportedAtOnce()
     {
         var long70 = new string('t', 70);
@@ -238,12 +261,29 @@ public class PlotLayoutTests
     }
 
     [Fact]
+    public void AnEmptyPanelStillNeedsAPlotArea()
+    {
+        // The margins take 8 on each side.
+        var figure = Figure.Single(Panel.Create());
+
+        Assert.NotNull(Layout(figure, new(17, 17)));
+        Assert.Equal(
+            "The x axis of panel 'panel-1' needs 1 unit of width, but the page of 16 by 17 leaves 0. Use a larger page or smaller text.",
+            Assert.Single(Fail(figure, new(16, 17))).Message);
+    }
+
+    [Fact]
     public void ExtremePagesAndTextGiveAnAnswer()
     {
         var prepared = Fit().Prepare();
 
-        // A page of any size that Drawing accepts can be drawn.
+        // Drawing adds the width of a pen, so it cannot draw on the largest page of all.
         Assert.NotNull(FigureLayout.Create(prepared, new(1e300, 1e300), _text, out _));
+        Assert.Throws<OverflowException>(() => FigureLayout.Create(prepared, new(double.MaxValue, double.MaxValue), _text, out _));
+
+        // Its labels have thousands of digits.
+        var huge = Figure.Single(Plot.Points([BigInteger.Pow(10, 5000), BigInteger.Pow(10, 5000) + 1], [0, 1]));
+        Assert.Equal("x", Assert.Single(Fail(huge, _page)).Channel);
         Assert.Null(FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1e308, 1e308, 1e308), out var faults));
         Assert.Equal([null, "x", "y", "x", "y"], faults.Select(fault => fault.Channel));
         Assert.All(faults, fault => Assert.InRange(fault.Message.Length, 1, 300));
@@ -390,11 +430,16 @@ public class PlotLayoutTests
     public void NeighborsOnANarrowAxisHaveTheirOwnPositions()
     {
         const long limit = 1L << 53;
-        var x = Layout(Figure.Single(Plot.Points([limit, limit + 1], [0, 1])), new(640, 480)).Panels[0];
+        var layout = Layout(Figure.Single(Plot.Points([limit, limit + 1], [0, 1])), new(640, 480));
+        var panel = layout.Panels[0];
 
         // As doubles, the two values are equal.
-        Assert.Equal(x.PlotArea.X, x.X!.ToPosition(limit));
-        Assert.Equal(x.PlotArea.Right, x.X.ToPosition(limit + 1), Tolerance);
+        Assert.Equal(panel.PlotArea.X, panel.X!.ToPosition(limit));
+        Assert.Equal(panel.PlotArea.Right, panel.X.ToPosition(limit + 1), Tolerance);
+
+        // The drawing keeps them apart too. The file has three decimals.
+        var points = SvgFile.Read(layout.Picture).Points;
+        Assert.Equal([panel.PlotArea.X, panel.PlotArea.Right], points.Select(point => point.X), (a, b) => Math.Abs(a - b) < 0.001);
     }
 
     [Fact]

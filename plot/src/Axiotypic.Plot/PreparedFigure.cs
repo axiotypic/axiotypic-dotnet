@@ -72,6 +72,7 @@ public sealed class PreparedFigure
     /// <exception cref="PlotException">
     /// The page is too small. The exception lists each title that does not fit and each axis that is too short.
     /// </exception>
+    /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public PlotLayout Layout(SizeD size, TextStyle style)
     {
         return TryLayout(size, style, out var layout, out var diagnostics) ? layout : throw new PlotException(diagnostics);
@@ -86,6 +87,7 @@ public sealed class PreparedFigure
     /// </param>
     /// <returns>True when everything fits.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="style"/> is null.</exception>
+    /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public bool TryLayout(
         SizeD size,
         TextStyle style,

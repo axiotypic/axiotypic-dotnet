@@ -178,7 +178,7 @@ internal sealed class FigureLayout
                 PlotDiagnosticCode.NotEnoughSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} needs {Math.Ceiling(need):G6} units of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text."),
+                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text."),
                 channel is null ? null : _panel.Key,
                 null,
                 channel));
