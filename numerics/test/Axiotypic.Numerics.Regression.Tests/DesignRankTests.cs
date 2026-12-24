@@ -269,6 +269,30 @@ public sealed class DesignRankTests
     }
 
     [Fact]
+    public void RoundingCanHideTheDifferenceBetweenRowsThatAreAlmostEqual()
+    {
+        // The documented limit: two rows about 10 minutes apart in a year. The seconds are stored to about 2.4e-7, and
+        // the extra millisecond makes them round differently.
+        var random = new Philox(8);
+        var time = Fill(200, _ => UnixMilliseconds + Math.Floor(3.15e10 * random.NextDouble()));
+        time[0] = UnixMilliseconds + 1;
+        time[1] = time[0] + 600_001;
+        time[2] = time[0] + 86_400_001;
+        var design = Build(("ms", time), ("s", Fill(200, i => time[i] / 1000)));
+        var result = DesignRank.Find(design);
+        Assert.Equal(["s"], Names(result));
+        Assert.False(result.IsEstimable(Contrast.Difference(design, 1, 0)));
+        Assert.True(result.IsEstimable(Contrast.Difference(design, 2, 0)));
+
+        // Exact weights or a larger tolerance avoid it, and a single coefficient is still refused.
+        Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, [0, 600_001, 600.001])));
+        var larger = DesignRank.Find(design, 1e-10);
+        Assert.Equal(["s"], Names(larger));
+        Assert.True(larger.IsEstimable(Contrast.Difference(design, 1, 0)));
+        Assert.False(larger.IsEstimable(Contrast.ForColumn(design.Schema.Columns[1])));
+    }
+
+    [Fact]
     public void EachRowOfAContrastHasItsOwnAnswer()
     {
         var design = Example("every group");

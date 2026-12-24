@@ -419,6 +419,10 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   estimate, up to 1% of its largest entry. For example, take a start, an end and their midpoint in Unix microseconds,
   with durations spread over 2,000 µs. The check refuses the coefficient of the start alone. It can accept that
   coefficient beside an entry 100 times as large. Use the duration instead of the end time, or a tolerance of 1e-14.
+- **Rows that are almost equal.** The check can refuse the difference between them, although the data can estimate it. For
+  example, take a time in Unix milliseconds spread over a year, and the same time in seconds. `Contrast.Difference` of two
+  rows about 10 minutes apart is usually refused, because rounding in the seconds is larger than the limit. Write the exact
+  weights with `Contrast.Linear` instead, here 600,000 and 600, or use a tolerance of 1e-10.
 - **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
   number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
   `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.

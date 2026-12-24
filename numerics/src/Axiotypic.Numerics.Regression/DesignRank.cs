@@ -166,6 +166,11 @@ public sealed class DesignRank
     /// are divided by the size of their column. It matters if two independent columns are very close together, because the
     /// standard error can then be large enough for the first limit to accept anything.
     /// </para>
+    /// <para>
+    /// The first limit can refuse the difference between two rows that are almost equal, although the data can estimate it.
+    /// The limit is then smaller than the rounding in the values of the aliased column. Pass exact weights to
+    /// <see cref="Contrast.Linear"/> instead of using <see cref="Contrast.Difference"/>, or use a larger tolerance.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The contrast belongs to another schema.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The contrast has no such row.</exception>
