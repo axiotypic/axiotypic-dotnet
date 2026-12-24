@@ -59,7 +59,7 @@ let ``Summaries show group keys and element names`` () =
         build (
             bayes {
                 let! _ = parameterBy "effect" schools prior
-                let! _ = halfNormalOn "spread" (Dimension("site", [| "Leeds"; "York" |])) (Expr.FromDouble 1.)
+                let! _ = parameterOn "spread" (Dimension("site", [| "Leeds"; "York" |])) (HalfNormal 1.)
                 let! _ = parameterOn "plain" (Dimension("site", 2)) prior
                 return ()
             }
@@ -151,9 +151,9 @@ let private schools (spec: RegressionSpec) groupPrior =
 [<Fact>]
 let ``Reusable deviations and the diagonal formula have identical gradients`` () =
     let groups = GroupIndex.Create(school)
-    let deviation scale =
+    let deviation (scale: float) =
         bayes {
-            let! sd = halfNormal "scale" scale
+            let! sd = parameter "scale" (HalfNormal scale)
             let! z = parameterBy "z" groups prior
             let! effect = deterministic "effect" (sd * z)
             return byRow groups effect
@@ -193,13 +193,13 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     let varying = GaussianGroupPrior.Diagonal(scales)
     let program =
         bayes {
-            let! sd = halfNormal "sd" 1.
+            let! sd = parameter "sd" (HalfNormal 1.)
             let! beta = coefficients "beta" spec.Design.Schema (Normal(Expr.FromDouble 0., sd))
             let! u = groupEffects "school" spec.Varying[0] varying
             do! observeGaussianMixed "y" spec beta sd [| u |]
         }
     let direct = Model()
-    let sd = direct.HalfNormal("sd", 1.)
+    let sd = direct.Parameter("sd", HalfNormal(1.))
     let beta = direct.Coefficients("beta", spec.Design.Schema, Normal(Expr.FromDouble 0., sd))
     let effects = direct.GroupEffects("school", spec.Varying[0], varying)
     direct.Observe("y", spec, beta, ReadOnlySpan<GroupEffect>([| effects |]), sd)
@@ -211,15 +211,15 @@ let ``Half-normal scales can be estimated and can use a named dimension`` () =
     let site = Dimension("site", 3)
     let program =
         bayes {
-            let! outer = halfNormal "outer" 1.
-            let! inner = halfNormalExpr "inner" (Expr.FromDouble 2. * outer)
-            let! _ = halfNormalOn "spread" site inner
+            let! outer = parameter "outer" (HalfNormal 1.)
+            let! inner = parameter "inner" (HalfNormal(Expr.FromDouble 2. * outer))
+            let! _ = parameterOn "spread" site (HalfNormal inner)
             return ()
         }
     let direct = Model()
-    let outer = direct.HalfNormal("outer", 1.)
-    let inner = direct.HalfNormal("inner", Expr.FromDouble 2. * outer)
-    let _ = direct.HalfNormal("spread", inner, site)
+    let outer = direct.Parameter("outer", HalfNormal(1.))
+    let inner = direct.Parameter("inner", HalfNormal(Expr.FromDouble 2. * outer))
+    let _ = direct.Parameter("spread", HalfNormal(inner), site)
     let q = [| 0.2; -0.3; 0.5; -0.1; 0.7 |]
     let model = build program
     Assert.Equal<float * float array>(evaluate direct q, evaluate model q)
@@ -236,7 +236,7 @@ let ``Half-normal scales can be estimated and can use a named dimension`` () =
 
     let batch = priorDraws.BeginUpdate()
     let scale = batch.Retain("inner")
-    let next = batch.HalfNormal("next", scale, site)
+    let next = batch.Parameter("next", HalfNormal(scale), site)
     batch.Observe("y", Normal(next, Expr.FromDouble 1.), ReadOnlySpan<float>([| 1.; 2.; 3. |]))
     let updated = batch.Update()
     Assert.Same(site, updated["next"].Dimension)
@@ -331,22 +331,22 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
     let program =
         bayes {
-            let! size = logNormal "size" 1. 0.5
-            let! spread = logNormalExpr "spread" (Expr.FromDouble 0.) size
-            let! widths = logNormalOn "widths" groups (Expr.FromDouble 0.) spread
-            let! rate = beta "rate" 2. 3.
-            let! share = betaExpr "share" size spread
-            let! shares = betaOn "shares" groups widths (Expr.FromDouble 2.)
+            let! size = parameter "size" (LogNormal(1., 0.5))
+            let! spread = parameter "spread" (LogNormal(Expr.FromDouble 0., size))
+            let! widths = parameterOn "widths" groups (LogNormal(Expr.FromDouble 0., spread))
+            let! rate = parameter "rate" (Beta(2., 3.))
+            let! share = parameter "share" (Beta(size, spread))
+            let! shares = parameterOn "shares" groups (Beta(widths, Expr.FromDouble 2.))
             do! observeBetaBinomial "hits" (BetaBinomial(rate * size, share * shares)) hits
         }
     let actual = build program
     let expected = Model()
-    let size = expected.LogNormal("size", 1., 0.5)
-    let spread = expected.LogNormal("spread", 0., size)
-    let widths = expected.LogNormal("widths", 0., spread, groups)
-    let rate = expected.Beta("rate", 2., 3.)
-    let share = expected.Beta("share", size, spread)
-    let shares = expected.Beta("shares", widths, 2., groups)
+    let size = expected.Parameter("size", LogNormal(1., 0.5))
+    let spread = expected.Parameter("spread", LogNormal(0., size))
+    let widths = expected.Parameter("widths", LogNormal(0., spread), groups)
+    let rate = expected.Parameter("rate", Beta(2., 3.))
+    let share = expected.Parameter("share", Beta(size, spread))
+    let shares = expected.Parameter("shares", Beta(widths, 2.), groups)
     expected.Observe("hits", BetaBinomial(rate * size, share * shares), hits)
     let point = [| 0.4; -0.2; 0.3; 0.9; -1.1; 0.6; 0.2; -0.7 |]
     let density, gradient = evaluate actual point
@@ -364,8 +364,8 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
 
     let batch = fit.BeginUpdate()
-    let scale = batch.LogNormal("scale", 0., batch.Retain "spread")
-    let chance = batch.Beta("chance", batch.Retain "size", scale)
+    let scale = batch.Parameter("scale", LogNormal(0., batch.Retain "spread"))
+    let chance = batch.Parameter("chance", Beta(batch.Retain "size", scale))
     batch.Observe("more", BetaBinomial(chance * scale, scale), Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10))
     let updated = batch.Update()
     Assert.All(updated["chance"].Draws(), (fun p -> Assert.InRange(p, 0., 1.)))
@@ -376,8 +376,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
     let program =
         bayes {
-            let! prevalence = beta "prevalence" 2. 3.
-            let! sensitivity = beta "sensitivity" 8. 2.
+            let! prevalence = parameter "prevalence" (Beta(2., 3.))
+            let! sensitivity = parameter "sensitivity" (Beta(8., 2.))
             let! shift = parameter "shift" prior
             let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
             do! observeBinomial "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
@@ -385,8 +385,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
         }
     let actual = build program
     let expected = Model()
-    let prevalence = expected.Beta("prevalence", 2., 3.)
-    let sensitivity = expected.Beta("sensitivity", 8., 2.)
+    let prevalence = expected.Parameter("prevalence", Beta(2., 3.))
+    let sensitivity = expected.Parameter("sensitivity", Beta(8., 2.))
     let shift = expected.Parameter("shift", prior)
     let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
     expected.Observe("tests", BinomialLikelihood.FromProbability(prevalence * sensitivity), hits)
@@ -412,3 +412,21 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
     let means = batch.Predict(updated).["next"].Draws()
     Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)
+
+[<Fact>]
+let ``A prior can be an argument, a piped value or a choice between two kinds`` () =
+    let site = Dimension("site", 2)
+    let declare wide =
+        let spread: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)
+        bayes {
+            let! _ = parameter "spread" spread
+            let! _ = Beta(2., 8.) |> parameterOn "share" site
+            return ()
+        }
+    for wide in [ true; false ] do
+        let expected = Model()
+        let spread: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)
+        expected.Parameter("spread", spread) |> ignore
+        expected.Parameter("share", Beta(2., 8.), site) |> ignore
+        let q = [| 0.4; -0.7; 1.1 |]
+        Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)

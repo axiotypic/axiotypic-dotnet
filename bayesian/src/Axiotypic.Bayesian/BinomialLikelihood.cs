@@ -10,7 +10,7 @@ namespace Axiotypic.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
 /// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class BinomialLikelihood
+public sealed class BinomialLikelihood : CountDistribution
 {
     private readonly Expr? _logit;
     private readonly Expr? _logProbability;
@@ -48,6 +48,7 @@ public sealed class BinomialLikelihood
             : new BinomialLikelihood(probability, logProbability: Logarithm(probability));
     }
 
+    internal override string Name => "Binomial";
     internal Expr Probability { get; }
 
     internal void Validate(object owner, int count) => DistributionInputs.Validate(owner, count, null, Probability);

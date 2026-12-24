@@ -11,7 +11,7 @@ open Axiotypic.Bayesian.FSharp
 let location name =
     bayes {
         let! mu = parameter "mu" (Normal(0., 2.))
-        let! sd = halfNormal "sd" 1.
+        let! sd = parameter "sd" (HalfNormal 1.)
         return Normal(mu, sd)
     }
     |> scope name
@@ -49,30 +49,34 @@ let counts =
     }
 ```
 
-## Estimated half-normal scales
+## Priors
 
-`halfNormal` takes a fixed scale and declares one value. Use `halfNormalExpr` to estimate the scale of one
-value. Use `halfNormalOn` to declare one value per element of a named dimension.
+`parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
+`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
+fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
 
 ```fsharp
 let spreads =
     bayes {
-        let! common = halfNormal "common" 1.
-        return! halfNormalOn "spread" (Dimension("site", 3)) common
+        let! common = parameter "common" (HalfNormal 1.)
+        return! parameterOn "spread" (Dimension("site", 3)) (HalfNormal common)
     }
 ```
-
-For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
 
 To show names in a summary, give the dimension one name per element, such as
 `Dimension("site", [| "Leeds"; "York"; "Hull" |])`. The first line for `spread` is then `spread[Leeds]`. `parameterBy`
 shows the group keys. See
 [Name the elements in a summary](../Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary).
 
+- Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
+  takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
+- To choose between two kinds of prior, give the type of the result:
+  `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
+- A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+
 ## Log-normal and beta priors
 
-`logNormal` declares a positive value from the mean and standard deviation of its logarithm. `beta` declares a value
-between 0 and 1 from its shapes α and β. Both have an `Expr` and an `On` form, like `halfNormal`.
+`LogNormal` takes the mean and standard deviation of the logarithm. `Beta` takes the shapes α and β. In this example
 `observeBetaBinomial` fits counts of successes that vary more than a binomial allows.
 
 ```fsharp
@@ -80,8 +84,8 @@ open Axiotypic.Modeling
 
 let passes (counts: BinomialResponse) =
     bayes {
-        let! rate = beta "rate" 2. 2.
-        let! size = logNormal "size" 1. 1.
+        let! rate = parameter "rate" (Beta(2., 2.))
+        let! size = parameter "size" (LogNormal(1., 1.))
         do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
     }
 ```
@@ -99,7 +103,7 @@ expression. Pass the log odds if you have them, because they stay accurate near 
 let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
-        let! slope = logNormal "slope" 0. 0.5
+        let! slope = parameter "slope" (LogNormal(0., 0.5))
         do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
     }
 ```
@@ -125,7 +129,7 @@ let schools (spec: RegressionSpec) =
     }
 ```
 
-For Gaussian responses bind an observation scale with `halfNormal` and call
+For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,
 use a population-only specification and `observeWithEffects` or
 `observeGaussianWithEffects`. The core adds any fixed offset once.

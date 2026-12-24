@@ -71,7 +71,7 @@ public sealed class SavedPosteriorTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 1]).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        var scale = model.HalfNormal("scale", 1);
+        var scale = model.Parameter("scale", new HalfNormal(1));
         var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
         model.Observe("y", design, beta, [0.5, 1.5], 1);
         model.Deterministic("shifted", effect + 1);
@@ -302,7 +302,7 @@ public sealed class SavedPosteriorTests
         var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
         var effects = model.GroupEffects("school", spec.Varying[0],
             GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
-        model.Observe("y", spec, beta, varying: [effects], standardDeviation: model.HalfNormal("sd", 1));
+        model.Observe("y", spec, beta, varying: [effects], standardDeviation: model.Parameter("sd", new HalfNormal(1)));
         var fit = Fit(model);
         var expected = Predict(fit);
 
@@ -599,7 +599,8 @@ public sealed class SavedPosteriorTests
     public void ALogLikelihoodIsFoundByItsName()
     {
         var model = Mixed();
-        model.Observe("z", new BetaBinomial(1 + model.HalfNormal("shape", 1), 2), Response.Binomial([4, 0, 3], [10, 5, 10]));
+        model.Observe("z", new BetaBinomial(1 + model.Parameter("shape", new HalfNormal(1)), 2),
+            Response.Binomial([4, 0, 3], [10, 5, 10]));
         var fit = Fit(model);
         var (y, z) = (model.LogLikelihood(fit, "y", Token), model.LogLikelihood(fit, "z", Token));
         var bytes = Save(fit.WithLogLikelihoods(y).WithLogLikelihoods(z));
@@ -686,7 +687,7 @@ public sealed class SavedPosteriorTests
     public void ACutOrChangedFileFails()
     {
         var model = new Model();
-        model.HalfNormal("scale", 1);
+        model.Parameter("scale", new HalfNormal(1));
         var bytes = Save(model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 2, Draws = 2 }, cancellationToken: Token)
             .Reweight(_ => 0, cancellationToken: Token));
         for (var length = 0; length < bytes.Length; length++)
@@ -927,8 +928,8 @@ public sealed class SavedPosteriorTests
     {
         var model = new Model();
         var beta = model.Parameter("beta", new Normal(0, 1), new Dimension("item", 2));
-        var scale = model.HalfNormal("scale", 1);
-        var rate = model.Beta("rate", 2, 3);
+        var scale = model.Parameter("scale", new HalfNormal(1));
+        var rate = model.Parameter("rate", new Beta(2, 3));
         model.Deterministic("double", 2 * beta);
         model.Observe("y", new Normal(beta + rate, scale), [0.4, -0.7]);
         return model;
@@ -938,7 +939,7 @@ public sealed class SavedPosteriorTests
     {
         var model = new Model();
         var site = new Dimension("site", ["Leeds", "York"]);
-        var rate = model.Beta("rate", 2, 3, site);
+        var rate = model.Parameter("rate", new Beta(2, 3), site);
         model.Deterministic("double", 2 * rate, site);
         model.Observe("y", new Normal(rate, 1), [0.4, 0.7]);
         return model;
@@ -949,7 +950,7 @@ public sealed class SavedPosteriorTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
         var model = new Model();
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.HalfNormal("sigma", 1));
+        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 
@@ -971,15 +972,17 @@ public sealed class SavedPosteriorTests
     private static Model MarginalProcess()
     {
         var model = new Model();
-        model.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], model.HalfNormal("length", 1),
-            model.HalfNormal("variance", 1), model.HalfNormal("noise", 0.5));
+        model.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8],
+            model.Parameter("length", new HalfNormal(1)),
+            model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(0.5)));
         return model;
     }
 
     private static Model LatentProcess()
     {
         var model = new Model();
-        var curve = model.GaussianProcess("curve", [-1, 0, 0, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+        var curve = model.GaussianProcess("curve", [-1, 0, 0, 2], model.Parameter("length", new HalfNormal(1)), 1,
+            jitter: 1e-6);
         model.Observe("y", new Normal(curve.Values, 0.5), [0.2, -0.3, 0.1, 0.8]);
         return model;
     }
@@ -1006,8 +1009,8 @@ public sealed class SavedPosteriorTests
         var batch = draws.BeginUpdate();
         batch.RetainAll();
         var center = Functions.Sum(batch.Fitted(draws.Variables[0].Name));
-        var width = batch.HalfNormal(name + ".width", 1);
-        var share = batch.Beta(name + ".share", 2, 2);
+        var width = batch.Parameter(name + ".width", new HalfNormal(1));
+        var share = batch.Parameter(name + ".share", new Beta(2, 2));
         var added = batch.Parameter(name, new Normal(0.1 * center, width));
         batch.Deterministic(name + ".sum", added + share);
         batch.Observe(name + ".y", new Normal(added + share, 1), [0.3]);

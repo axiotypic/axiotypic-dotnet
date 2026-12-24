@@ -17,7 +17,7 @@ public sealed class GroupEffectTests
     {
         var groups = Groups();
         var model = new Model();
-        var sd = model.HalfNormal("sd", 1);
+        var sd = model.Parameter("sd", new HalfNormal(1));
         var z = model.Parameter("z", new Normal(0, 1), Dimension.ForGroups(groups));
         var effect = model.Deterministic("effect", sd * z);
         Assert.Throws<ArgumentException>(() => Functions.ByRow(Groups(), effect));
@@ -205,11 +205,12 @@ public sealed class GroupEffectTests
         var spec = basic.WithVarying(groups, design);
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        HalfNormal[] scales = [new HalfNormal(1), new HalfNormal(0.5)];
+        var first = new HalfNormal(1);
+        HalfNormal[] scales = [first, new HalfNormal(0.5)];
         var diagonal = GaussianGroupPrior.Diagonal(scales);
         var correlated = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2));
         scales[0] = new HalfNormal(3);
-        Assert.Equal(1, correlated.Scales[0].Scale);
+        Assert.Same(first, correlated.Scales[0]);
         Assert.Throws<ArgumentException>(() => model.GroupEffects("s", spec.Varying[0], diagonal));
         Assert.Throws<ArgumentException>(() => model.GroupEffects("s", independent.Varying[0], correlated));
         var shortPrior = GaussianGroupPrior.Diagonal(new HalfNormal(1));

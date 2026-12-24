@@ -777,7 +777,7 @@ double[] values = [2.1, 2.8, 3.0, 2.3, 3.1, 3.9, 2.4, 3.6, 4.1];
 var gaussian = new RegressionSpec(design, Response.Gaussian(values), Link.Identity);
 var normalModel = new Model();
 var coefficients = normalModel.Coefficients("beta", schema, prior: new Normal(0, 2));
-var sigma = normalModel.HalfNormal("sigma", 1);
+var sigma = normalModel.Parameter("sigma", new HalfNormal(1));
 normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 ```
 
