@@ -319,8 +319,9 @@ public sealed partial class PosteriorVariable
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
             _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
         };
-        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
-            values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
+        var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
+        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        return new ElementSummary(label, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
