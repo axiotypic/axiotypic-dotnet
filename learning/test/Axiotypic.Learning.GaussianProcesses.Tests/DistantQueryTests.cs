@@ -31,7 +31,11 @@ public sealed class DistantQueryTests
             .Fit(Column(x), y, cancellationToken: Token);
         var query = Column(x[^1] + distance * LengthScale);
         var output = new double[1];
-        Assert.Equal(0, Allocated(() => model.PredictInto(query, output)));
+        Assert.Equal(0, Allocated(() =>
+        {
+            model.PredictInto(query, output);
+            return output;
+        }));
         Assert.Equal(ResultBytes(), Allocated(() => model.PredictLatent(query)));
         Assert.Equal(ResultBytes(), Allocated(() => model.PredictObservations(query)));
     }
@@ -298,13 +302,21 @@ public sealed class DistantQueryTests
         return Allocated(() => model.PredictLatent(query));
     }
 
-    private static long Allocated(Action action)
+    // AllocationCounter protects a count only until the thread allocates. After that, a background collection can add the
+    // unused part of the thread's block to it. Exact arithmetic would add to every run, so the smallest count still shows
+    // it. It also leaves out the scratch storage that the first run rents. KeepAlive
+    // stops the compiler from removing a result that nothing uses.
+    private static long Allocated(Func<object> call)
     {
-        // The first call rents scratch storage.
-        action();
-        var before = AllocationCounter.Start();
-        action();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
+        var least = long.MaxValue;
+        for (var i = 0; i < 10; i++)
+        {
+            var before = AllocationCounter.Start();
+            GC.KeepAlive(call());
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        return least;
     }
 
     private static (double[] X, double[] Y) Curve(int count, double range)

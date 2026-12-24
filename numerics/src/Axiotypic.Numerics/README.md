@@ -761,7 +761,8 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 
 `NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA, and `NaValue<T>` is for
 types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean` and `DateTime64` come from
-[Axiotypic.Core](../../../core/src/Axiotypic.Core/README.md), in the `Axiotypic` namespace.
+[Axiotypic.Core](https://github.com/axiotypic/axiotypic-dotnet/blob/main/core/src/Axiotypic.Core/README.md),
+in the `Axiotypic` namespace.
 
 `NaInt<T>` reserves `T.MaxValue` for NA, so it cannot hold that value. The constructor and `Parse` reject it with
 `ArgumentOutOfRangeException`. Arithmetic or a checked conversion that reaches it throws `OverflowException`. A
@@ -855,8 +856,8 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modeling builder](../Axiotypic.Modeling/README.md) uses this distinction to
-preserve missing rows and reject previously unseen levels.
+the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md)
+uses this distinction to preserve missing rows and reject previously unseen levels.
 
 ## Series storage
 

@@ -2,10 +2,11 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.20.0",
 
-  // Numerics.AutomaticDifferentiation and Numerics.GaussianProcesses are not published and have no contract yet.
+  // Numerics.AutomaticDifferentiation is not published and has no contract yet.
   "releaseOrder": [
     "Axiotypic.Numerics",
     "Axiotypic.Numerics.FSharp",
+    "Axiotypic.Numerics.GaussianProcesses",
     "Axiotypic.Modeling",
     "Axiotypic.Numerics.Regression"
   ],
@@ -15,6 +16,7 @@
   "packages": {
     "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
     "Axiotypic.Numerics.FSharp": ["Axiotypic.Numerics", "FSharp.Core", "System.Numerics.Tensors"],
+    "Axiotypic.Numerics.GaussianProcesses": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.Modeling": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.Numerics.Regression": ["Axiotypic.Modeling", "Axiotypic.Numerics", "System.Numerics.Tensors"]
   },
@@ -27,19 +29,25 @@
     "core": ["Axiotypic.Core"]
   },
 
-  // Every consumer must resolve exactly the common graph plus its own additions. Modeling.Tests adds nothing, so it
-  // shows that Modeling brings in Numerics and not Regression.
+  // Every consumer must resolve exactly the common graph plus its own additions. So GaussianProcesses.Tests shows that
+  // the kernels do not bring in Modeling, and Modeling.Tests shows that Modeling does not bring in Regression.
   "commonGraph": [
-    "Axiotypic.Modeling",
     "Axiotypic.Numerics",
     "Axiotypic.Collections",
     "Axiotypic.Core",
     "System.Numerics.Tensors"
   ],
   "consumers": {
-    "Modeling.Tests": [],
-    "Modeling.FSharp.Tests": ["FSharp.Core"],
-    "Regression.Tests": ["Axiotypic.Numerics.Regression"],
-    "Regression.FSharp.Tests": ["Axiotypic.Numerics.Regression", "Axiotypic.Numerics.FSharp", "FSharp.Core"]
+    "GaussianProcesses.Tests": ["Axiotypic.Numerics.GaussianProcesses"],
+    "GaussianProcesses.FSharp.Tests": ["Axiotypic.Numerics.GaussianProcesses", "FSharp.Core"],
+    "Modeling.Tests": ["Axiotypic.Modeling"],
+    "Modeling.FSharp.Tests": ["Axiotypic.Modeling", "FSharp.Core"],
+    "Regression.Tests": ["Axiotypic.Modeling", "Axiotypic.Numerics.Regression"],
+    "Regression.FSharp.Tests": [
+      "Axiotypic.Modeling",
+      "Axiotypic.Numerics.Regression",
+      "Axiotypic.Numerics.FSharp",
+      "FSharp.Core"
+    ]
   }
 }
