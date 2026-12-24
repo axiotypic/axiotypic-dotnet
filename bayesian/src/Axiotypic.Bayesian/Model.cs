@@ -91,21 +91,40 @@ public sealed class Dimension
         return texts.Length == 0 ? null : texts[element];
     }
 
+    /// <summary>Gets whether something other than a position identifies each element.</summary>
+    internal bool HasLabels => ElementNames is not null || Groups is not null;
+
     /// <summary>Finds whether the other dimension has the element names of this one in another order.</summary>
+    /// <remarks>
+    /// The keys of a group dimension count as names if the other dimension has names. Two group dimensions share a
+    /// lookup or do not match at all, so their keys are never compared as text.
+    /// </remarks>
     internal bool Reorders(Dimension other)
     {
-        if (ElementNames is null || other.Length != Length)
+        if (other.Length != Length || (ElementNames ?? other.ElementNames) is null)
         {
             return false;
         }
 
+        var labels = Labels();
+        var others = other.Labels();
+        return !labels.SequenceEqual(others) && new HashSet<string?>(labels, StringComparer.Ordinal).SetEquals(others);
+    }
+
+    /// <summary>Finds whether the other dimension has the same names in the same order, or the same group lookup.</summary>
+    internal bool HasSameElements(Dimension other) => ReferenceEquals(this, other) ||
+        (Groups is not null && other.Groups is not null && Groups.SharesLevels(other.Groups)) ||
+        (ElementNames is not null && other.ElementNames is not null && ElementNames.SequenceEqual(other.ElementNames));
+
+    private string?[] Labels()
+    {
         var labels = new string?[Length];
         for (var i = 0; i < labels.Length; i++)
         {
-            labels[i] = other.ElementLabel(i);
+            labels[i] = ElementLabel(i);
         }
 
-        return !ElementNames.SequenceEqual(labels) && new HashSet<string?>(ElementNames, StringComparer.Ordinal).SetEquals(labels);
+        return labels;
     }
 
     private static string[] KeyTexts(GroupIndex groups)
@@ -162,7 +181,7 @@ public sealed class Normal : RealDistribution
     }
 
     /// <summary>Specifies a mean and standard deviation that can depend on other parameters.</summary>
-    public Normal(Expr mean, Expr sd) : base(mean, sd)
+    public Normal(Expr mean, Expr sd) : base((nameof(mean), mean), (nameof(sd), sd))
     {
         ArgumentNullException.ThrowIfNull(mean);
         ArgumentNullException.ThrowIfNull(sd);
@@ -217,6 +236,10 @@ public sealed partial class Model
     /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
     /// number, the logarithm for a positive number and the log odds for a number between 0 and 1.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or an input of the prior does not fit. It can belong to another model, have the wrong
+    /// length or another group dimension, or have the same element names in another order.
+    /// </exception>
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         DeclarePrior(name, prior, dimension, null);
 
@@ -420,8 +443,9 @@ public sealed partial class Model
     private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
     {
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        DistributionInputs.Validate(_owner, rows, null, "coefficients", mean);
-        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), mean, standardDeviation);
+        DistributionInputs.Validate(_owner, rows, null, "coefficients", (nameof(mean), mean));
+        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), (nameof(mean), mean),
+            (nameof(standardDeviation), standardDeviation));
         return new Normal(mean, standardDeviation);
     }
 

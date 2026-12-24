@@ -101,6 +101,12 @@ public sealed class SummaryNameTests
         Assert.Equal(["rate[A]", "rate[B]"], NamesOf(new Room("A", 1), new Room("B", 1)));
         Assert.Equal(["rate[0]", "rate[1]", "rate[2]"], NamesOf(new Room("A", 1), new Room("B", 1), new Room("A", 2)));
 
+        // Keys that share a text do not name the elements, so a prior has no order to compare.
+        Room[] shared = [new("A", 1), new("B", 1), new("A", 2)];
+        var model = new Model();
+        var rate = model.Parameter("rate", new Normal(0, 1), Dimension.ForGroups(GroupIndex.Create(new Rooms(shared), shared)));
+        model.Parameter("next", new Normal(rate, 1), new Dimension("site", ["B", "A", "C"]));
+
         // Series accepts a fixed list of types, so only a caller's own series can hold other keys.
         static string[] NamesOf(params Room[] rooms) =>
             SummaryNameTests.NamesOf(Dimension.ForGroups(GroupIndex.Create(new Rooms(rooms), rooms)));

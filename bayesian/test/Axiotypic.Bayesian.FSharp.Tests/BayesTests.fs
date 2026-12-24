@@ -213,6 +213,31 @@ let ``A shared scale and Gaussian mixed likelihood use the same coordinates as t
     Assert.Equal<float * float array>(evaluate direct q, evaluate (build program) q)
 
 [<Fact>]
+let ``A prior refuses an input with the same names in another order`` () =
+    let site = Dimension("site", [| "Leeds"; "York"; "Hull" |])
+    let reversed = Dimension("site", [| "Hull"; "York"; "Leeds" |])
+
+    let keys =
+        GroupIndex.Create(Series.Create([| "Hull"; "York"; "Leeds" |], name = "site"), [| "Hull"; "York"; "Leeds" |])
+
+    let program change next =
+        bayes {
+            let! mu = parameterOn "mu" site (Normal(0., 1.))
+            let! _ = next (HalfNormal(Functions.Exp(change mu)))
+            return ()
+        }
+
+    let gather (values: Expr) = Functions.Gather(values, ReadOnlySpan [| 2; 1; 0 |])
+
+    for next in [ parameterOn "spread" reversed; parameterBy "spread" keys ] do
+        let error = Assert.Throws<ArgumentException>("prior", (fun () -> build (program id next) |> ignore))
+
+        Assert.Contains("'scale'", error.Message, StringComparison.Ordinal)
+        Assert.Equal(2, (build (program gather next)).Compile().Parameters.Count)
+
+    Assert.Equal(2, (build (program id (parameterOn "spread" site))).Compile().Parameters.Count)
+
+[<Fact>]
 let ``Half-normal scales can be estimated and can use a named dimension`` () =
     let site = Dimension("site", 3)
     let program =

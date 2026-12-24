@@ -115,15 +115,19 @@ public sealed class Expr
     /// This follows only the operations that keep each element in its place. A caller can pair different names, or use
     /// <see cref="Functions.Gather"/> to change the order.
     /// </remarks>
-    internal bool HasOtherOrder(Dimension names)
+    internal bool HasOtherOrder(Dimension names) => ElementDimensions().Exists(names.Reorders);
+
+    /// <summary>Finds the dimensions that name the elements of this expression, one for each different list of names.</summary>
+    internal List<Dimension> ElementDimensions()
     {
+        var found = new List<Dimension>();
         var seen = new HashSet<Expr>(ReferenceEqualityComparer.Instance) { this };
         var next = new Stack<Expr>(seen);
         while (next.TryPop(out var node))
         {
-            if (node.Dimension is { } dimension && names.Reorders(dimension))
+            if (node.Dimension is { HasLabels: true } dimension && !found.Exists(dimension.HasSameElements))
             {
-                return true;
+                found.Add(dimension);
             }
 
             if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or
@@ -142,7 +146,7 @@ public sealed class Expr
             }
         }
 
-        return false;
+        return found;
     }
 
     internal static Expr Unary(Operation op, Expr value)
