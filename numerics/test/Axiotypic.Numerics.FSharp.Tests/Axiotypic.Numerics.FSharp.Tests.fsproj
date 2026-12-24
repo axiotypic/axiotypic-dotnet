@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="MeasuredTests.fs" />
+    <Compile Include="DataFrameTests.fs" />
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />
     <Compile Include="DistributionTests.fs" />

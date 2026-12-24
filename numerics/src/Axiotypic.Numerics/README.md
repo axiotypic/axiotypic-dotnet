@@ -1362,6 +1362,43 @@ shared storage bypass the indexer's category check and remain visible to read-on
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
 
+## Data frames
+
+A data frame holds series of equal length as its columns. A `DataFrame` can gain, lose and replace columns. It names each
+unnamed column with its position, or with the next free number. A `ReadOnlyDataFrame` keeps the columns and names that
+it was given.
+
+`Create` takes the columns in order. C# can also use a collection expression.
+
+```csharp
+var age = ReadOnlySeries.Create([34, 51], name: "age");
+var income = ReadOnlySeries.Create([31.5, 48.0], name: "income");
+
+var frame = ReadOnlyDataFrame.Create(age, income);
+ReadOnlyDataFrame same = [age, income];
+
+var row = frame.Rows[1];
+double second = row[1].ToFloat64(); // 48
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let age = ReadOnlySeries.Create([| 34; 51 |], name = "age")
+let income = ReadOnlySeries.Create([| 31.5; 48.0 |], name = "income")
+
+let frame = ReadOnlyDataFrame.Create(age, income)
+let row = frame.Rows[1]
+let second = row[1].ToFloat64() // 48
+
+// An array of columns with different element types needs its type.
+let columns: ReadOnlySeries array = [| age; income |]
+let same = ReadOnlyDataFrame.Create columns
+```
+
+`Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
+you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
+
 ## JSON
 
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
