@@ -12,6 +12,7 @@ files:
   - '**/PackageContract.jsonc'
 ignorePaths:
   - .git
+  - minqa
   - pnpm-lock.yaml
 dictionaries:
   - data-science
@@ -145,6 +146,7 @@ words:
   - Fstat
   - ftol
   - funcs
+  - fval
   - Garbow
   - gdef
   - gelman
@@ -341,6 +343,7 @@ words:
   - roundings
   - roundoff
   - royston
+  - Rscript
   - rtol
   - rvalue
   - samp
