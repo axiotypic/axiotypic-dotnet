@@ -135,8 +135,8 @@ kernel operation. Compute the full covariance only on explicit request.
   cancel or there is too little noise. The mean can also need it when the responses and the prior variance differ by more
   than about 120 orders of magnitude. The covariance between a distant query and another query can need it up to
   about 67 length scales, where the training covariances are treated as zero.
-  In a sum with a linear kernel, a distant mean also needs it where the terms of a covariance nearly cancel, and a
-  distant variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
+  In a sum with a linear kernel, a mean also needs it where the terms of a covariance nearly cancel, and a distant
+  variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
   about 47 to 67 length scales, if the exact prior variance lies halfway between two doubles.
   A noiseless observation has zero posterior variance at its input.
   The comments in [GaussianProcess](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcess.cs),

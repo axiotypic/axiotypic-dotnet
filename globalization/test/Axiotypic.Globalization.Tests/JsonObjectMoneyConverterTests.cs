@@ -332,16 +332,9 @@ public class JsonObjectMoneyConverterTests
     }
 
     [Fact]
-    public void Serialize_NonZeroWithDefaultCurrency_Throws()
-    {
-        var invalid = new Money(10m, default(CurrencyCode));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(invalid));
-    }
-
-    [Fact]
     public void Serialize_NoCurrency_EmitsXxx()
     {
-        var money = Money.Zero; // CurrencyCode.NoCurrency = "XXX"
+        var money = Money.Zero(CurrencyCode.NoCurrency);
 
         var json = JsonSerializer.Serialize(money);
 

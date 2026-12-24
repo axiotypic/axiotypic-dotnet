@@ -44,11 +44,7 @@ public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConver
             return 0;
         }
 
-        if (value.CurrencyCode == default)
-        {
-            throw new JsonException("Cannot serialize a non-zero Money value with an uninitialized CurrencyCode.");
-        }
-
+        JsonObjectMoneyConverter.ThrowIfNoCurrency(value);
         return Money.MaxLengthAsString;
     }
 
