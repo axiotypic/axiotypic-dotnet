@@ -1086,10 +1086,53 @@ var predictions = next.Predict(loaded);
 give new rows the training center and scale even if a predictor is only in the varying block.
 `Map` accepts the keys in any order. It throws for a missing key and for a key that the fit did not have.
 
+**Predict with the model.** Declare the model again in the same way, and use it with the reloaded draws. This is the
+only way to use `PredictGaussianProcess`, because that needs the training data:
+
+```csharp
+var model = new Model();
+model.ObserveGaussianProcess("y", x, y, model.HalfNormal("length", 1), model.HalfNormal("variance", 1),
+    model.HalfNormal("noise", 0.5));
+var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
+```
+
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` and every
+latent curve. Draws in memory need only the parameters. After a reload the model also needs the effects and curves, to
+check that it matches the file.
+
+`Predict`, `Simulate`, `PredictWithNewGroups` and `PredictGaussianProcess` compare the model with the file. They throw
+`ArgumentException` if one of these differs:
+
+- the order, names, lengths, transforms or dimensions of the parameters
+- the columns, centers or scales of a design, including the design of a varying block
+- the keys of a group, or their order
+- the values of a latent curve, which the model calculates again for every draw
+
+If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
+parameters the update added.
+
+`PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
+means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
+`Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
+processes share all their parameters, the check cannot show that their names were swapped.
+
+Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
+a process in a model with thousands of other rows, because the allowance follows the total log density.
+These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
+difference that is too large to accept. The second error does not show whether the model is the same. Fit such a model
+again with a larger `jitter`.
+
+**Check the training data yourself.** The log density can be the same for other data. It does not change if you add 100
+to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
+change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
+
+The other methods do not compare priors, data or formulas, so a changed formula gives other predictions without an error.
+Keep the code that declares the model with the file.
+
 **What a file does not hold:**
 
-- **The model and its data.** A model cannot predict from reloaded draws yet, even if you declare it again.
-  `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
+- **The model and its data.** `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
 - **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,

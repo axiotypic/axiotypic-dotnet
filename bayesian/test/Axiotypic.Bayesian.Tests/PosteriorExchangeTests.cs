@@ -34,11 +34,11 @@ public sealed class PosteriorExchangeTests
             SaveAll(folder);
         }
 
-        Check<Posterior>("process", Results);
+        Check<Posterior>("process", draws => PredictCurve(DeclareProcess(), draws));
         Check<PriorDraws>("prior", Results);
         Check<UpdatedPosterior>("weighted", Results);
         Check<ResampledPosterior>("moved", Results);
-        Check<Posterior>("hierarchical", PredictSchools);
+        Check<Posterior>("hierarchical", draws => PredictSchools(DeclareSchools(), draws));
 
         void Check<TDraws>(string name, Func<TDraws, byte[]> results) where TDraws : ParameterDraws
         {
@@ -50,11 +50,9 @@ public sealed class PosteriorExchangeTests
 
     private static void SaveAll(string folder)
     {
-        var process = new Model();
-        process.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], process.HalfNormal("length", 1),
-            process.HalfNormal("variance", 1), process.HalfNormal("noise", 0.5));
+        var process = DeclareProcess();
         var fit = Fit(process);
-        SaveDraws("process", fit, Results);
+        SaveDraws("process", fit, draws => PredictCurve(process, draws));
         SaveDraws("prior", process.SamplePrior(30, 4, Token), Results);
 
         // One draw has no weight, so it has no value for the new parameter.
@@ -68,17 +66,8 @@ public sealed class PosteriorExchangeTests
         SaveDraws("weighted", updated, Results);
         SaveDraws("moved", batch.ResampleAndMove(updated, 1, 0.2, cancellationToken: Token), Results);
 
-        var age = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age");
-        var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school",
-            categories: new CategorySet<string>(["C", "A", "B"], ordered: true));
-        var line = Intercept + age;
-        var spec = Binomial(Series.Create([3, 4, 5, 7, 8, 5], name: "successes"), 10).On(line + (line | school));
-        var hierarchical = new Model();
-        var beta = hierarchical.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
-        var effects = hierarchical.GroupEffects("school", spec.Varying[0],
-            GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
-        hierarchical.Observe("successes", spec, beta, varying: [effects]);
-        SaveDraws("hierarchical", Fit(hierarchical), PredictSchools);
+        var schools = DeclareSchools();
+        SaveDraws("hierarchical", Fit(schools), draws => PredictSchools(schools, draws));
 
         void SaveDraws<TDraws>(string name, TDraws draws, Func<TDraws, byte[]> results) where TDraws : ParameterDraws
         {
@@ -89,6 +78,30 @@ public sealed class PosteriorExchangeTests
 
             File.WriteAllBytes(Path.Combine(folder, name + ".bits"), results(draws));
         }
+    }
+
+    // The reader declares each model again. It shares no objects with the one that made the draws.
+    private static Model DeclareProcess()
+    {
+        var process = new Model();
+        process.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], process.HalfNormal("length", 1),
+            process.HalfNormal("variance", 1), process.HalfNormal("noise", 0.5));
+        return process;
+    }
+
+    private static Model DeclareSchools()
+    {
+        var age = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age");
+        var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school",
+            categories: new CategorySet<string>(["C", "A", "B"], ordered: true));
+        var line = Intercept + age;
+        var spec = Binomial(Series.Create([3, 4, 5, 7, 8, 5], name: "successes"), 10).On(line + (line | school));
+        var hierarchical = new Model();
+        var beta = hierarchical.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var effects = hierarchical.GroupEffects("school", spec.Varying[0],
+            GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+        hierarchical.Observe("successes", spec, beta, varying: [effects]);
+        return hierarchical;
     }
 
     private static Posterior Fit(Model model) =>
@@ -105,8 +118,14 @@ public sealed class PosteriorExchangeTests
             .. Bits(batch.Simulate(updated, 71, Token))];
     }
 
-    // New rows for the schools, in another order and without one of them.
-    private static byte[] PredictSchools(ParameterDraws draws)
+    private static byte[] PredictCurve(Model model, ParameterDraws draws) =>
+    [
+        .. Results(draws),
+        .. Bits(model.PredictGaussianProcess("y", draws, [0.25, 3], seed: 5, cancellationToken: Token)),
+    ];
+
+    // The training rows from the model, then new rows in another order and without one of the schools.
+    private static byte[] PredictSchools(Model model, ParameterDraws draws)
     {
         var schema = draws["beta"].Schema!;
         ReadOnlyDataFrame rows = [ReadOnlySeries.Create([2, -1, 0.5], name: "age")];
@@ -119,7 +138,7 @@ public sealed class PosteriorExchangeTests
         batch.Deterministic("eta", Functions.Dot(design, batch.FittedCoefficients("beta")) +
             Functions.ByRow(schools, batch.Fitted("school.intercept.effect")) +
             (slope * Functions.DesignColumn(varying, effect.EffectColumn!)));
-        return Bits(batch.Predict(draws, Token));
+        return [.. Bits(model.Predict(draws, Token)), .. Bits(model.Simulate(draws, 71, Token)), .. Bits(batch.Predict(draws, Token))];
     }
 
     private static byte[] Bits(DrawSet draws) =>
