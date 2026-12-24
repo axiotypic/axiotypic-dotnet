@@ -118,7 +118,7 @@ public sealed class RebuiltCurveTests
         var plain = new Model();
         plain.Parameter("flat.coefficients", new Normal(0, 1), new Dimension("frequency", 3));
         error = Assert.Throws<ArgumentException>("name", () => plain.SamplePrior(2, 1, Token).PredictCurve("flat", [0.0], Token));
-        Assert.Contains("does not belong", error.Message, StringComparison.Ordinal);
+        Assert.Contains("does not hold", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -165,12 +165,68 @@ public sealed class RebuiltCurveTests
         AssertSameBits(weighted["values"], weighted.PredictCurve("trend", s_x, Token)["trend"]);
     }
 
-    // The loop over the draws has the only check of the token.
+    // The inputs lie outside the interval, or cannot become doubles, so any work on them before the check would throw.
     [Fact]
-    public void ACanceledPredictionStops()
+    public void ACanceledPredictionStopsBeforeAnyWork()
     {
         var posterior = Fit(draws: 5);
-        Assert.Throws<OperationCanceledException>(() => posterior.PredictCurve("trend", [0.0], new CancellationToken(canceled: true)));
+        var canceled = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => posterior.PredictCurve("trend", [100.0], canceled));
+        Assert.Throws<OperationCanceledException>(() => posterior.PredictCurve("trend", (ReadOnlySpan<float>)[float.NaN], canceled));
+    }
+
+    // PredictCurve checks the token once before it calls this method, so only the check at each draw can stop it here.
+    [Fact]
+    public void ACanceledPredictionStopsAtTheNextDraw()
+    {
+        var posterior = Fit(draws: 5);
+        var coefficients = posterior.CurveCoefficients("trend");
+        var points = new CurvePoints(coefficients.Dimension!.Basis!, [0.0]);
+        Assert.Throws<OperationCanceledException>(() =>
+            posterior.EvaluateCurve("trend", coefficients, points, new CancellationToken(canceled: true)));
+    }
+
+    // Both variables of a curve have its basis. Only the coefficients include the weights, so only they give the curve.
+    [Fact]
+    public void OnlyCoefficientsAreReadAsACurve()
+    {
+        var model = new Model();
+        var curve = model.ApproximateGaussianProcess("trend", [0.0, 1], new HilbertSpaceBasis(0, 3, 5), 0.7, 2);
+        model.Deterministic("values", curve.Values);
+        var draws = model.SamplePrior(20, 4, Token);
+        var marked = draws["trend.coefficients"].Dimension!;
+        var update = draws.BeginUpdate();
+        update.RetainAll();
+        update.Deterministic("raw.coefficients", update.Fitted("trend.z"));
+        update.Deterministic("borrowed.coefficients", update.Fitted("trend.z"), marked);
+        update.Deterministic("scaled.coefficients", 2 * update.Fitted("trend.coefficients"), marked);
+        update.Parameter("new.coefficients", new Normal(0, 1), marked);
+        update.Deterministic("copy.coefficients", update.Fitted("trend.coefficients"));
+        update.Deterministic("own.coefficients", update.Fitted("trend.coefficients"), new Dimension("wave", 5));
+        var updated = update.Update(cancellationToken: Token);
+        ParameterDraws[] all = [updated, updated.Resample(cancellationToken: Token), updated.Keep([.. updated.Variables.Select(v => v.Name)])];
+        foreach (var source in all)
+        {
+            foreach (var name in new[] { "raw", "borrowed", "scaled", "new" })
+            {
+                foreach (var rebuild in new Action[]
+                    { () => source.PredictCurve(name, [0.0], Token), () => source.BeginUpdate().FittedCurve(name, [0.0]) })
+                {
+                    var error = Assert.Throws<ArgumentException>("name", rebuild);
+                    Assert.Contains($"'{name}.coefficients'", error.Message, StringComparison.Ordinal);
+                }
+            }
+
+            // A copy of the coefficients is the same curve.
+            foreach (var name in new[] { "trend", "copy", "own" })
+            {
+                AssertSameBits(source["values"], source.PredictCurve(name, [0.0, 1], Token)[name]);
+                Assert.Equal(2, source.BeginUpdate().FittedCurve(name, [0.0, 1]).Values.Length);
+            }
+
+            // Every variable with a basis still refuses to be saved.
+            Assert.Throws<NotSupportedException>(() => source.Save(new MemoryStream()));
+        }
     }
 
     [Fact]
@@ -202,6 +258,9 @@ public sealed class RebuiltCurveTests
      * sd sqrt(1/1000 + 1/2000). For a standard deviation it is sd sqrt((k - 1) / 4) times the same root, where the kurtosis k
      * is at most 4 for this mixture of normals. The bounds allow 5 standard errors. The bias of the weighted estimates falls
      * as 1/N, so it is far smaller. The test also checks that the draws before the update fall outside the bound for a mean.
+     *
+     * Draws differ between platforms. With the default target acceptance some seeds diverge and lose most of their
+     * effective draws. With 0.95, each of 24 seeds had at least 2.5 times as many as the bounds need.
      */
     [Fact]
     [Trait("Tier", "Slow")]
@@ -215,14 +274,14 @@ public sealed class RebuiltCurveTests
         double[] y = [0.4, 0.2];
         double[] query = [-2.4, -1, 0.7, 2, 2.8];
 
-        var first = Declare(s_x, s_y).Sample(new NutsOptions(81) { Chains = 4, Warmup = 1000, Draws = 4000 }, cancellationToken: Token);
+        var first = Declare(s_x, s_y).Sample(new NutsOptions(81) { Chains = 4, Warmup = 1000, Draws = 6000, TargetAcceptance = 0.95 }, cancellationToken: Token);
         var update = first.BeginUpdate();
         update.RetainAll();
         update.Observe("next", new Normal(update.FittedCurve("trend", x).Values, NoiseSd), y);
         var updated = update.Update(cancellationToken: Token);
         Assert.False(updated.UpdateDiagnostics.RefitRecommended);
         var refit = Declare([.. s_x, .. x], [.. s_y, .. y])
-            .Sample(new NutsOptions(82) { Chains = 4, Warmup = 1000, Draws = 2000 }, cancellationToken: Token);
+            .Sample(new NutsOptions(82) { Chains = 4, Warmup = 1000, Draws = 4000, TargetAcceptance = 0.95 }, cancellationToken: Token);
 
         Check(refit["length"].Summary(), updated["length"].Summary());
         Check(refit["sd"].Summary(), updated["sd"].Summary());

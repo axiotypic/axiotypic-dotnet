@@ -166,10 +166,14 @@ public sealed partial class Dimension
     /// <summary>Gets the kernel that an approximate curve stands for, or null for any other dimension.</summary>
     public GaussianProcessKernel? Kernel { get; private init; }
 
-    internal static Dimension ForBasis(HilbertSpaceBasis basis) => new("frequency", basis.Count)
+    // The normals have the same basis, and a curve calculated from them would lack the weights without any other sign.
+    internal bool HoldsCoefficients { get; private init; }
+
+    internal static Dimension ForBasis(HilbertSpaceBasis basis, bool holdsCoefficients) => new("frequency", basis.Count)
     {
         Basis = basis,
         Kernel = GaussianProcessKernel.SquaredExponential,
+        HoldsCoefficients = holdsCoefficients,
     };
 }
 
@@ -204,14 +208,13 @@ public sealed partial class Model
         CheckAvailable(name + ".z");
         CheckAvailable(coefficientName);
 
-        var dimension = Dimension.ForBasis(basis);
         var weights = new Expr(Operation.SpectralWeights, basis.Count, Pack([lengthScale, variance]))
         {
             Weights = new SpectralWeightsNode(basis),
         };
-        var z = Parameter(name + ".z", new Normal(0, 1), dimension);
-        var coefficients = Deterministic(coefficientName,
-            new Expr(Operation.Multiply, basis.Count, weights, z, dimension: dimension));
+        var z = Parameter(name + ".z", new Normal(0, 1), Dimension.ForBasis(basis, holdsCoefficients: false));
+        var coefficients = Deterministic(coefficientName, new Expr(Operation.Multiply, basis.Count, weights, z,
+            dimension: Dimension.ForBasis(basis, holdsCoefficients: true)));
         return new ApproximateGaussianProcess(basis, coefficients, points);
     }
 

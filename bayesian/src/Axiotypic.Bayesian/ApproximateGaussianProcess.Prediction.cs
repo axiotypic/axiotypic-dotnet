@@ -19,13 +19,21 @@ public abstract partial class ParameterDraws
     /// <exception cref="ArgumentException">The draws do not hold the curve, or there are no inputs.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval, or there are too
     /// many distinct inputs for one array of basis functions.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled, before the call or during it.</exception>
     public Predictions PredictCurve(string name, ReadOnlySpan<double> inputs, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var coefficients = CurveCoefficients(name);
-        var points = new CurvePoints(coefficients.Dimension!.Basis!, inputs);
-        var variable = new PosteriorVariable(Chains, Draws, name, inputs.Length, new Dimension("query", inputs.Length), null, true);
+        return EvaluateCurve(name, coefficients, new CurvePoints(coefficients.Dimension!.Basis!, inputs), cancellationToken);
+    }
+
+    internal Predictions EvaluateCurve(string name, PosteriorVariable coefficients, CurvePoints points,
+        CancellationToken cancellationToken)
+    {
+        var count = points.RowCount;
+        var variable = new PosteriorVariable(Chains, Draws, name, count, new Dimension("query", count), null, true);
         var vector = new double[coefficients.Length];
-        var values = new double[inputs.Length];
+        var values = new double[count];
         for (var chain = 0; chain < Chains; chain++)
         {
             for (var draw = 0; draw < Draws; draw++)
@@ -50,8 +58,11 @@ public abstract partial class ParameterDraws
     /// <inheritdoc cref="PredictCurve(string, ReadOnlySpan{double}, CancellationToken)"/>
     [OverloadResolutionPriority(-1)]
     public Predictions PredictCurve<T>(string name, ReadOnlySpan<T> inputs, CancellationToken cancellationToken = default)
-        where T : struct, INumberBase<T> =>
-        PredictCurve(name, NumericValues.ToDoubles(inputs, nameof(inputs)), cancellationToken);
+        where T : struct, INumberBase<T>
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return PredictCurve(name, NumericValues.ToDoubles(inputs, nameof(inputs)), cancellationToken);
+    }
 
     internal PosteriorVariable CurveCoefficients(string name)
     {
@@ -60,8 +71,8 @@ public abstract partial class ParameterDraws
         var variable = Variables.FirstOrDefault(v => v.Name == full)
             ?? throw new ArgumentException($"The draws do not hold '{full}'. Give the name of an approximate curve, " +
                 "and keep its coefficients.", nameof(name));
-        return variable.Dimension?.Basis is not null ? variable
-            : throw new ArgumentException($"'{full}' does not belong to an approximate curve.", nameof(name));
+        return variable.Dimension is { HoldsCoefficients: true } ? variable
+            : throw new ArgumentException($"'{full}' does not hold the coefficients of an approximate curve.", nameof(name));
     }
 }
 
