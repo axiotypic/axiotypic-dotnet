@@ -52,7 +52,7 @@ datasets, gave p = 0.91.
 
 The trial also fitted a normal mean and standard deviation to 11 values near a large constant, as NIST's MCMC
 datasets do. The posterior standard deviation is 0.034. Each chain started near the data, and the draws were correct at
-every offset up to 1e13. The mean that `Summary()` reports was not, because `SpanPrimitives.Mean` adds values without
+every offset up to 1e13. The mean that `Summary()` reported was not, because `SpanPrimitives.Mean` adds values without
 compensation, as its documentation says.
 
 | Offset | Draws | Largest error seen in the reported mean |
@@ -63,9 +63,12 @@ compensation, as its documentation says.
 | 1e13 | 20,000 | 0.18 |
 
 The relative error is below 1e-13, so the current tolerance of 1e-12 passes. `StandardDeviation` stays accurate
-because a second pass corrects for the rounding of the mean. Adding the average deviation from that pass to the mean
-would correct the mean too. Decide whether posterior summaries should do so before setting tolerances for the harder
-NIST datasets.
+because a second pass corrects for the rounding of the mean.
+
+Posterior summaries now correct the mean in the same way. They add the average deviation from the mean to it, for
+weighted draws too. They leave a mean that is smaller than the spread of the draws as it was, because the deviations
+then round as much as the draws do. [SummaryMeanTests](../bayesian/test/Axiotypic.Bayesian.Tests/SummaryMeanTests.cs)
+checks this. `SpanPrimitives.Mean` has not changed.
 
 The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The
 posterior standard deviation then came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs, so it did

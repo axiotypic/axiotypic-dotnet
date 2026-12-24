@@ -309,7 +309,7 @@ public sealed partial class PosteriorVariable
         // Resampling creates dependent particles. Their storage order is not a Markov chain.
         var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
         var ranks = _particleRows ? RankDiagnostics.Undefined : ChainDiagnostics.EvaluateRanks(matrix);
-        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
+        return new ElementSummary(label, Mean(values),
             values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
@@ -318,6 +318,15 @@ public sealed partial class PosteriorVariable
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
+    }
+
+    /// <summary>Gets the mean, corrected for what rounding lost when large values were added.</summary>
+    private static double Mean(double[] values)
+    {
+        var mean = SpanPrimitives.Mean<double>(values);
+        var (sum, squares) = InterleavedSums.Deviations(values, mean, 1);
+
+        return ImportanceWeights.CorrectMean(mean, sum / values.Length, squares / values.Length);
     }
 
     private void CheckElement(int element)

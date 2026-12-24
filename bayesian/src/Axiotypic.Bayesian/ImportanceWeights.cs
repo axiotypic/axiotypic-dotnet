@@ -384,6 +384,33 @@ internal sealed class ImportanceWeights
             }
         }
 
-        return (center * scale, Math.Sqrt(Math.Max(0, sum / mass)) * scale);
+        // Each step above rounds the center.
+        var mean = center * scale;
+        var deviations = 0.0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (weights[i] > 0)
+            {
+                deviations += weights[i] * (values[i] - mean);
+            }
+        }
+
+        var deviation = Math.Sqrt(Math.Max(0, sum / mass)) * scale;
+        return (CorrectMean(mean, deviations / mass, deviation * deviation), deviation);
+    }
+
+    /// <summary>Adds the average deviation from a rounded mean to it, which puts back what rounding lost.</summary>
+    internal static double CorrectMean(double mean, double averageDeviation, double averageSquare)
+    {
+        // The deviations round too. If they are larger than the mean, that can add more error than it removes.
+        // The comparison is false for NaN.
+        if (!(mean * mean >= averageSquare))
+        {
+            return mean;
+        }
+
+        // Deviations of very large values can overflow.
+        var corrected = mean + averageDeviation;
+        return double.IsFinite(corrected) ? corrected : mean;
     }
 }
