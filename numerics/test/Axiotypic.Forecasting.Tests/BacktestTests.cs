@@ -523,6 +523,19 @@ public sealed class BacktestTests
         Assert.Contains("1.5", report.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(9999.25, "9999")]
+    [InlineData(9999.75, "10,000")]
+    [InlineData(1_234_567, "1,234,567")]
+    [InlineData(2e15, "2E+15")]
+    public void ALargeErrorIsWrittenInFullUnlessItIsEnormous(double error, string expected)
+    {
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create([0, 1, 2, 2 + error]), 1, 1, season: 1);
+
+        Assert.Equal(error, report.Method.Overall.MeanAbsoluteError);
+        Assert.Contains($"\nLast value       {expected,5}  ", report.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
     private static Forecaster Create(string name) => name switch
     {
         "Last value" => Forecasters.LastValue(),
