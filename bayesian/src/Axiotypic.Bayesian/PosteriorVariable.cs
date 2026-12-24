@@ -280,6 +280,10 @@ public sealed partial class PosteriorVariable
         Enumerable.Range(0, Length).Select(i => Summary(i, level)).ToArray();
 
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
+    /// <remarks>
+    /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
+    /// position. <paramref name="element"/> is always the position.
+    /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9)
     {
         if (level is not (> 0 and < 1))
@@ -290,7 +294,8 @@ public sealed partial class PosteriorVariable
         var values = Draws(element);
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
         var label = Schema is not null ? $"{Name}[{Schema.Columns[element].DisplayName}]"
-            : Length == 1 && Dimension is null ? Name : $"{Name}[{element}]";
+            : Length == 1 && Dimension is null ? Name
+            : Dimension?.ElementLabel(element) is { } text ? $"{Name}[{text}]" : $"{Name}[{element}]";
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {

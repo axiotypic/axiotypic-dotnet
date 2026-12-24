@@ -250,8 +250,9 @@ probability. `Predict` returns expected success counts.
 For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have
 independent standard normal priors. The graph gathers the relevant deviations by key and multiplies
 by the local columns. `school.intercept.effect` and `school.slope.effect` each contain one value per
-declared group in fitted key order. With several slopes the names use `slope1`, `slope2` and so
-on in local column order. Corresponding `.scale` and `.z` draws are available.
+declared group in fitted key order. A summary shows the key, such as `school.slope.effect[C]`. With several
+slopes the names use `slope1`, `slope2` and so on in local column order. Corresponding `.scale` and `.z` draws are
+available.
 
 The [LKJ construction](../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior) uses
 one logit per partial correlation. `school.correlation.logits` stores these coordinates.
@@ -725,6 +726,30 @@ exclude warm-up.
 Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
 `Weights()` exports an independent flat array in the same order as `Draws()`.
 
+### Name the elements in a summary
+
+A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
+to show those names. A dimension of groups shows the group keys.
+
+```csharp
+var region = new Dimension("region", ["North", "South"]);
+var schoolGroups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B"]);
+var labeled = new Model();
+labeled.Parameter("rate", new Normal(0, 1), region);
+labeled.Parameter("effect", new Normal(0, 1), Dimension.ForGroups(schoolGroups));
+labeled.Parameter("other", new Normal(0, 1), new Dimension("item", 2));
+var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
+// rate[North], rate[South], effect[A], effect[B], other[0], other[1]
+```
+
+- A name cannot be null, blank or repeated. `North` and `north` are two names.
+- Methods such as `Summary(1)` and `Draws(1)` still find an element by its position.
+- Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
+  give the same text, the summary shows positions for all of them.
+- A saved file keeps the names and the keys.
+- If a calculation has the same names as a parameter in it, or the same group keys, they must be in the same order.
+  Another order gives an error. To change the order of the values, use `Functions.Gather`.
+
 ## Check convergence and sampling precision
 
 ```csharp
@@ -1150,7 +1175,11 @@ check that it matches the file.
 - the order, names, lengths, transforms or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
+- the element names of a parameter, or their order, if both the model and the file have names
 - the values of a latent curve, which the model calculates again for every draw
+
+These methods do not compare the element names of a calculation, because the model calculates its values again. If a
+calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
 
 If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
 parameters the update added.
@@ -1184,9 +1213,12 @@ Keep the code that declares the model with the file.
   or repeat the update from reloaded draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
-anonymous, because group keys can be names. The library cannot check your own calculations. If one has a value for each
-training row, leave it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the
-model that you use for `SamplePrior`.
+anonymous, because group keys and element names can be names of people. The library cannot check your own
+calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
+`Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
+
+`Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
+with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
 
 ### Save log likelihoods for LOO and WAIC
 
