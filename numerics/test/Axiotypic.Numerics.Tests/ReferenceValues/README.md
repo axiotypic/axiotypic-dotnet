@@ -25,6 +25,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | --- | --- | --- |
 | `generate.py` | `statistics.json`, `categories.json`, `resampling.json`, `hypothesis_tests.json`, `regression_normality.json` | NumPy, SciPy and pandas results for statistics, categories, calendar periods, hypothesis tests, simple regression and the Shapiro–Wilk test. |
 | `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
+| `columns.py` | `columns.json` | Covariance and correlation matrices from pandas, and partial correlations from the correlation of regression residuals with SciPy. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values that mpmath calculates to at least 50 digits. It stops if SciPy disagrees. |
 | `triangular_log_normal.py` | `triangular_log_normal.json` | Probabilities, densities, quantiles and moments of the triangular and log-normal distributions, which mpmath calculates to 700 digits. It stops if SciPy disagrees, and it prints how many values SciPy could check. |

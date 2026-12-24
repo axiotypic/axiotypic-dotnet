@@ -140,7 +140,7 @@ public static class NutsSampler
                 var next = warm.Trajectory.Transition(state, rng, token);
                 state = next.State;
                 state.Position.CopyTo(values.AsSpan(draw * integrator.CoordinateCount));
-                diagnostics[draw] = new(state.LogDensity, next.Termination, next.Depth,
+                diagnostics[draw] = new(state.LogDensity, state.Hamiltonian, next.Termination, next.Depth,
                     next.LeapfrogSteps, next.MeanAcceptance, next.MaximumEnergyIncrease);
             }
 
