@@ -87,6 +87,75 @@ public class TextLayoutTests
         Assert.Equal(new TextBounds(-40, -990, 298, 0), line.InkBounds);
     }
 
+    // Each row of numbers is a glyph: its ID, advance and offsets, and the start and length of its text. The offsets
+    // point right and up, as in HarfBuzz.
+    [Theory]
+    [InlineData(true, "A\u0301", "\u00C1", new[] { 131, 639, 0, 0, 0, 2 }, new[] { 0, -944, 638, 0 })]
+    [InlineData(true, "e\u0301f", "\u00E9f", new[] { 171, 564, 0, 0, 0, 2, 73, 344, 0, 0, 2, 1 }, new[] { 55, -766, 951, 10 })]
+    [InlineData(true, "A\u0301V", "\u00C1V", new[] { 131, 599, 0, 0, 0, 2, 57, 600, 0, 0, 2, 1 }, new[] { 0, -944, 1199, 0 })]
+    [InlineData(true, "A\u0323V", "\u1EA0V", new[] { 757, 599, 0, 0, 0, 2, 57, 600, 0, 0, 2, 1 }, new[] { 0, -717, 1199, 176 })]
+    [InlineData(true, "W\u0301o", "\u1E82o", new[] { 506, 910, 0, 0, 0, 2, 82, 605, 0, 0, 2, 1 }, new[] { 12, -944, 1461, 10 })]
+    [InlineData(true, "a\u0301\u0304", "\u00E1\u0304", new[] { 163, 561, 0, 0, 0, 3, 2670, 0, -281, 230, 0, 3 }, new[] { 46, -907, 480, 10 })]
+    [InlineData(true, "fi\u0301", "f\u00ED", new[] { 73, 344, 0, 0, 0, 1, 175, 258, 0, 0, 1, 2 }, new[] { 15, -766, 621, 0 })]
+    [InlineData(false, "A\u0301V", "\u00C1V", new[] { 131, 1270, 0, 0, 0, 2, 57, 1401, 0, 0, 2, 1 }, new[] { 16, -1899, 2654, 0 })]
+    [InlineData(false, "A\u0323V", "\u1EA0V", new[] { 2461, 1401, 0, 0, 0, 2, 57, 1401, 0, 0, 2, 1 }, new[] { 16, -1493, 2785, 375 })]
+    [InlineData(false, "W\u0301o", "\u1E82o", new[] { 2431, 2025, 0, 0, 0, 2, 82, 1253, 0, 0, 2, 1 }, new[] { 68, -1906, 3166, 29 })]
+    [InlineData(false, "a\u0301\u0304", "\u00E1\u0304", new[] { 163, 1255, 0, 0, 0, 3, 693, 0, 0, 0, 0, 3 }, new[] { 123, -1638, 1069, 29 })]
+    [InlineData(false, "fi\u0301", "f\u00ED", new[] { 73, 721, 0, 0, 0, 1, 175, 569, 0, 0, 1, 2 }, new[] { 47, -1638, 1344, 0 })]
+    public void AnAccentStoredApartIsPlacedLikeHarfBuzz(bool isNoto, string text, string composed, int[] glyphs, int[] ink)
+    {
+        ArgumentNullException.ThrowIfNull(glyphs);
+        ArgumentNullException.ThrowIfNull(ink);
+        var style = isNoto ? s_style : new(s_dejaVu, 2048);
+        var line = TextLayout.SingleLine(text, style);
+
+        AssertPlaced(line, glyphs, ink);
+
+        // The same text with composed letters looks the same. Only the ranges differ.
+        var other = TextLayout.SingleLine(composed, style);
+        Assert.Equal(other.Runs.SelectMany(run => run.Glyphs), line.Runs.SelectMany(run => run.Glyphs));
+        Assert.Equal((other.Advance, other.InkBounds), (line.Advance, line.InkBounds));
+    }
+
+    [Fact]
+    public void AnAccentDoesNotStackOnTheAccentOfAnEarlierLetter()
+    {
+        // The rule of DejaVu Sans that stacks two marks skips ligatures. The mark on the ligature must not find the first one.
+        var line = TextLayout.SingleLine("\u0308ff\u0308", new(s_dejaVu, 2048));
+
+        AssertPlaced(
+            line, [697, 0, 0, 0, 0, 1, 5038, 1411, 0, 0, 1, 3, 5910, 0, 0, 0, 1, 3], [-809, -1556, 1450, 0]);
+    }
+
+    [Theory]
+    [InlineData("A\u0301A\u0301", 0)]
+    [InlineData("A\u0301\u0301", -150)]
+    public void ARuleThatSkipsLettersStacksOnlyTheMarksOfOneLetter(string text, int offsetY)
+    {
+        // The font has a letter that is 400 wide and an accent without a width. Its rule raises an accent by 150 above the
+        // one before it, and skips letters. HarfBuzz 15.0.0 gives the same positions for this font.
+        var file = Create(500, 400, 0);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'A', 1), (0x301, 0x301, 2))));
+        file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("mkmk", 0)], StackMark(2, 150) with { Flags = 2 });
+
+        var glyphs = Assert.Single(TextLayout.SingleLine(text, new(file.Load(), 1000)).Runs).Glyphs;
+
+        Assert.All(glyphs.SkipLast(1), glyph => Assert.Equal((0, 0), (glyph.OffsetX, glyph.OffsetY)));
+        Assert.Equal((2, 0, offsetY), (glyphs[^1].GlyphId, glyphs[^1].OffsetX, glyphs[^1].OffsetY));
+    }
+
+    [Fact]
+    public void AStackedMarkRisesWithTheMarkBelowIt()
+    {
+        // The anchors of DejaVu Sans, by hand. The acute goes from (-512, 1147) to (287, 1556) on the letter, and the
+        // diaeresis from (-512, 1282) to (-512, 1640) on the acute. HarfBuzz 15.0.0 forgets that the acute went up by 409.
+        var glyphs = Assert.Single(TextLayout.SingleLine("\u012B\u0301\u0308", new(s_dejaVu, 2048)).Runs).Glyphs;
+
+        Assert.Equal([237, 690, 697], glyphs.Select(glyph => glyph.GlyphId));
+        Assert.Equal((287 + 512 - 569, 1147 - 1556), (glyphs[1].OffsetX, glyphs[1].OffsetY));
+        Assert.Equal((287 + 512 - 569, 1147 - 1556 + 1282 - 1640), (glyphs[2].OffsetX, glyphs[2].OffsetY));
+    }
+
     [Fact]
     public void TheFixtureOfTheDesignHasItsPublishedBounds()
     {
@@ -893,6 +962,18 @@ public class TextLayoutTests
         }
 
         Assert.Equal(pen, line.Advance);
+    }
+
+    // Checks the glyphs, their places and text, and the ink. A row is an ID, an advance, two offsets and a range.
+    private static void AssertPlaced(TextLine line, int[] glyphs, int[] ink)
+    {
+        var rows = glyphs.Chunk(6).ToArray();
+        AssertGlyphs(line, [.. rows.Select(row => (row[0], (double)row[1]))], [.. rows.Select(row => new TextRange(row[4], row[5]))]);
+        Assert.Equal(
+            rows.Select(row => ((double)row[2], (double)row[3])),
+            line.Runs.SelectMany(run => run.Glyphs).Select(glyph => (glyph.OffsetX, 0 - glyph.OffsetY)));
+        Assert.Equal(new TextBounds(ink[0], ink[1], ink[2], ink[3]), line.InkBounds);
+        AssertCovers(line);
     }
 
     private static ImmutableArray<TextDiagnostic> AssertFails(TextDiagnosticCode code, int start, int length, string text, TextStyle style)
