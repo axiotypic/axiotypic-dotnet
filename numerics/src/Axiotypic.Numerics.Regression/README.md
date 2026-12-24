@@ -466,6 +466,42 @@ The rule assumes that the data have about 15 correct digits. It has these limits
 | A combination that was rounded to 12 digits or fewer, or stored in single precision | Missed | Raise the tolerance, for example to 1e−6 for single precision |
 | Rounding that builds up over many rows, such as a clock that adds 0.1 for each of 100,000 rows | Missed | Calculate each value directly, for example from the row number |
 
+### Check which contrasts the data can estimate
+
+If a column is a combination of others, many sets of coefficients fit the data equally well. A contrast is estimable if
+they all give it the same value. `AreEstimable` answers this for each row of a contrast. Here every group has a column,
+and there is an intercept too:
+
+```csharp
+var groups = new DesignMatrixBuilder().Intercept()
+    .Continuous("a", [1d, 1, 0, 0]).Continuous("b", [0d, 0, 1, 1]).Build();
+var single = Contrast.ForColumn(groups.Schema.Columns[1]);
+var difference = Contrast.Linear(groups.Schema, [0, 1, -1], "a minus b");
+
+bool[] estimable = DesignRank.Create(groups).AreEstimable(Contrast.Stack(single, difference));  // false, true
+```
+
+```fsharp
+let groups =
+    DesignMatrixBuilder()
+        .Intercept()
+        .Continuous("a", ReadOnlySpan [| 1.0; 1.0; 0.0; 0.0 |])
+        .Continuous("b", ReadOnlySpan [| 0.0; 0.0; 1.0; 1.0 |])
+        .Build()
+
+let single = Contrast.ForColumn groups.Schema.Columns[1]
+let difference = Contrast.Linear(groups.Schema, ReadOnlySpan [| 0.0; 1.0; -1.0 |], "a minus b")
+let estimable = (DesignRank.Create groups).AreEstimable(Contrast.Stack(single, difference)) // false, true
+```
+
+- **Estimates.** `AreEstimable` does not estimate the contrast. To do that, fit the design without the columns in
+  `AliasedColumns`, and leave out their entries of the contrast. This is right only for an estimable contrast.
+- **Tolerance.** The rule uses the tolerance that `DesignRank.Create` was given. It allows for the rounding of the
+  contrast and of the design. The remarks on `AreEstimable` state it in full.
+- **Limit.** The rule can refuse `Contrast.Difference` for two rows that are almost equal, although it is estimable. An
+  example is two time stamps 1 ms apart within one minute, in a design that has the time in milliseconds and in seconds.
+  The rounding of the seconds is then too large a part of the difference. Write the weights with `Contrast.Linear`.
+
 ## Save and load a fit
 
 Save a Gaussian, logistic or Poisson fit to predict and to test coefficients in another program or on another day.

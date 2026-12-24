@@ -25,3 +25,17 @@ let ``The example in the README names the column to remove`` () =
     Assert.Equal("seconds", (Assert.Single result.AliasedColumns).DisplayName)
     Assert.Equal(DesignRank.DefaultTolerance, result.Tolerance)
     Assert.Equal(1e-10, DesignRank.Create(design, tolerance = 1e-10).Tolerance)
+
+[<Fact>]
+let ``The example in the README tells a difference from a single coefficient`` () =
+    let design =
+        DesignMatrixBuilder()
+            .Intercept()
+            .Continuous("a", ReadOnlySpan [| 1.0; 1.0; 0.0; 0.0 |])
+            .Continuous("b", ReadOnlySpan [| 0.0; 0.0; 1.0; 1.0 |])
+            .Build()
+
+    let result = DesignRank.Create design
+    let single = Contrast.ForColumn design.Schema.Columns[1]
+    let difference = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.0; 1.0; -1.0 |], "a minus b")
+    Assert.Equal<bool>([| false; true |], result.AreEstimable(Contrast.Stack(single, difference)))

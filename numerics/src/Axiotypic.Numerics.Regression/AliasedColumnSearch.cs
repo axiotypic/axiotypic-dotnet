@@ -15,47 +15,48 @@ internal static class AliasedColumnSearch
     /// <summary>Returns the index of each column that is a combination of the columns kept before it.</summary>
     /// <param name="design">Finite values, one row for each observation.</param>
     /// <param name="tolerance">The largest share that can be left over in a combination.</param>
-    internal static List<int> Find(in ReadOnlyTensorSpan<double> design, double tolerance)
+    internal static ColumnCombinations Find(in ReadOnlyTensorSpan<double> design, double tolerance)
     {
         var (n, p) = TensorViews.Dimensions(design);
         var limit = Math.Min(n, p);
 
         // Q holds one orthonormal column for each kept column, and R rebuilds the kept columns from them. A column is
-        // worked on in the next free place in Q, so one that is not kept is overwritten.
-        using var pooledQ = new PooledBuffer<double>(checked(n * limit));
+        // worked on in the next free place in Q, so one that is not kept is overwritten. A design with more columns
+        // than rows needs one place more than it can keep.
+        using var pooledQ = new PooledBuffer<double>(checked(n * Math.Min(n + 1, p)));
         using var pooledR = new PooledBuffer<double>(checked(limit * limit));
         using var pooledSizes = new PooledBuffer<double>(limit);
         using var pooledWeights = new PooledBuffer<double>(limit);
+        using var pooledCoefficients = new PooledBuffer<double>(limit);
         var q = pooledQ.Values;
         var r = pooledR.Values;
         var sizes = pooledSizes.Values;
 
+        var kept = new List<int>(limit);
         var aliased = new List<int>();
-        var rank = 0;
+        var combinations = new List<double[]>();
+        var combinationSizes = new List<double>();
+        var exponents = new int[p];
         for (var j = 0; j < p; j++)
         {
-            // As many independent columns as rows can rebuild any other column.
-            if (rank == n)
-            {
-                aliased.Add(j);
-                continue;
-            }
-
+            var rank = kept.Count;
             var column = q.Slice(rank * n, n);
             TensorViews.ReadLane(design, [0, j], 0, column).CopyTo(column);
             var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(column));
             if (largest == 0)
             {
                 aliased.Add(j);
+                combinations.Add([]);
+                combinationSizes.Add(0);
                 continue;
             }
 
             // Neither side of the rule depends on the scale of a column. A power of two does not round, and it keeps
             // the squares in range. TensorPrimitives.ScaleB overflows for a column of subnormal values.
-            var exponent = -Math.ILogB(largest);
+            exponents[j] = -Math.ILogB(largest);
             for (var i = 0; i < n; i++)
             {
-                column[i] = Math.ScaleB(column[i], exponent);
+                column[i] = Math.ScaleB(column[i], exponents[j]);
             }
 
             var size = DenseMatrix.Norm(column);
@@ -63,34 +64,48 @@ internal static class AliasedColumnSearch
             Subtract(q[..(rank * n)], column, weights);
             var left = DenseMatrix.Norm(column);
 
-            // Row k of R holds the shares of Q's column k. Keep them before the solve turns them into coefficients.
+            var coefficients = pooledCoefficients.Values[..rank];
+            var pieces = 0.0;
+            for (var k = rank - 1; k >= 0; k--)
+            {
+                var row = r.Slice(k * limit, rank);
+                coefficients[k] = (weights[k] - TensorPrimitives.Dot<double>(row[(k + 1)..], coefficients[(k + 1)..])) / row[k];
+                pieces += Math.Abs(coefficients[k]) * sizes[k];
+            }
+
+            // As many independent columns as rows can rebuild any other column. The second condition is written so that
+            // a coefficient out of range, which gives NaN here, counts as a combination.
+            if (rank == n || !(left > tolerance * (size + pieces)))
+            {
+                aliased.Add(j);
+                combinations.Add(coefficients.ToArray());
+                combinationSizes.Add(size + pieces);
+                continue;
+            }
+
+            // Row k of R holds the shares of Q's column k.
             for (var k = 0; k < rank; k++)
             {
                 r[k * limit + rank] = weights[k];
             }
 
-            var pieces = 0.0;
-            for (var k = rank - 1; k >= 0; k--)
-            {
-                var row = r.Slice(k * limit, rank);
-                weights[k] = (weights[k] - TensorPrimitives.Dot<double>(row[(k + 1)..], weights[(k + 1)..])) / row[k];
-                pieces += Math.Abs(weights[k]) * sizes[k];
-            }
-
-            // Written so that a coefficient out of range, which gives NaN here, counts as a combination.
-            if (!(left > tolerance * (size + pieces)))
-            {
-                aliased.Add(j);
-                continue;
-            }
-
             r[rank * limit + rank] = left;
             sizes[rank] = size;
             TensorPrimitives.Divide(column, left, column);
-            rank++;
+            kept.Add(j);
         }
 
-        return aliased;
+        var factor = Array.Empty<double>();
+        if (aliased.Count > 0)
+        {
+            factor = new double[kept.Count * kept.Count];
+            for (var k = 0; k < kept.Count; k++)
+            {
+                r.Slice(k * limit + k, kept.Count - k).CopyTo(factor.AsSpan(k * kept.Count + k));
+            }
+        }
+
+        return new ColumnCombinations([.. kept], [.. aliased], exponents, factor, [.. combinations], [.. combinationSizes]);
     }
 
     // Modified Gram-Schmidt. The rounding errors that one pass leaves grow with the number of rows. In trials with a

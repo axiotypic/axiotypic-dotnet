@@ -25,8 +25,19 @@ public sealed class DesignRank
     /// <remarks>It suits columns with about 15 correct digits.</remarks>
     public const double DefaultTolerance = 1e-13;
 
-    private DesignRank(DesignSchema schema, double tolerance, DesignColumn[] aliased) =>
-        (Schema, Tolerance, AliasedColumns) = (schema, tolerance, Array.AsReadOnly(aliased));
+    private readonly ColumnCombinations _combinations;
+
+    private DesignRank(DesignSchema schema, double tolerance, ColumnCombinations combinations)
+    {
+        (Schema, Tolerance, _combinations) = (schema, tolerance, combinations);
+        var aliased = new DesignColumn[combinations.Aliased.Length];
+        for (var i = 0; i < aliased.Length; i++)
+        {
+            aliased[i] = schema.Columns[combinations.Aliased[i]];
+        }
+
+        AliasedColumns = Array.AsReadOnly(aliased);
+    }
 
     /// <summary>Gets the schema of the design.</summary>
     public DesignSchema Schema { get; }
@@ -63,7 +74,42 @@ public sealed class DesignRank
             throw new ArgumentException("The design has missing values.", nameof(design));
         }
 
-        var aliased = AliasedColumnSearch.Find(design.AsTensorSpan(), tolerance);
-        return new DesignRank(design.Schema, tolerance, aliased.ConvertAll(j => design.Schema.Columns[j]).ToArray());
+        return new DesignRank(design.Schema, tolerance, AliasedColumnSearch.Find(design.AsTensorSpan(), tolerance));
+    }
+
+    /// <summary>Says for each row of a contrast whether the data can estimate it.</summary>
+    /// <param name="contrast">A contrast from the schema of the design.</param>
+    /// <returns>One answer for each row, in the order of the contrast.</returns>
+    /// <remarks>
+    /// <para>
+    /// If a column is a combination of others, many sets of coefficients fit the data equally well. A contrast is
+    /// estimable if they all give it the same value. With an intercept and a column for every group, the difference
+    /// between two groups is estimable and the coefficient of one group is not. If every column is independent, every
+    /// contrast is estimable.
+    /// </para>
+    /// <para>
+    /// The rule compares the contrast's entry for each aliased column with the value that the kept columns imply: the
+    /// sum of each kept column's entry times its coefficient in the combination. The two can differ by the tolerance
+    /// times (a + b × c). Here a is the sum of the absolute values of that entry and of the terms of the sum, b is the
+    /// size of the column plus the sizes of its pieces, and c is the standard error of the contrast on the kept
+    /// columns if the residuals have a standard deviation of 1.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The contrast belongs to a different schema.</exception>
+    public bool[] AreEstimable(Contrast contrast)
+    {
+        ArgumentNullException.ThrowIfNull(contrast);
+        if (contrast.Schema != Schema)
+        {
+            throw new ArgumentException("Use a contrast from the schema of the design.", nameof(contrast));
+        }
+
+        var result = new bool[contrast.RowCount];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = _combinations.IsEstimable(contrast.RowSpan(i), Tolerance);
+        }
+
+        return result;
     }
 }

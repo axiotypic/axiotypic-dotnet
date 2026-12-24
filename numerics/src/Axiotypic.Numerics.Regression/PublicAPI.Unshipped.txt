@@ -1,6 +1,7 @@
 #nullable enable
 Axiotypic.Numerics.Regression.DesignRank
 Axiotypic.Numerics.Regression.DesignRank.AliasedColumns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.DesignColumn!>!
+Axiotypic.Numerics.Regression.DesignRank.AreEstimable(Axiotypic.Modeling.Contrast! contrast) -> bool[]!
 Axiotypic.Numerics.Regression.DesignRank.Rank.get -> int
 Axiotypic.Numerics.Regression.DesignRank.Schema.get -> Axiotypic.Modeling.DesignSchema!
 Axiotypic.Numerics.Regression.DesignRank.Tolerance.get -> double

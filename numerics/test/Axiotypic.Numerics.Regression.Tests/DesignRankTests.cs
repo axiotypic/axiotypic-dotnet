@@ -7,7 +7,7 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Checks the rank rule on designs whose rank follows from how they are made, with the default tolerance.</summary>
-public sealed class DesignRankTests
+public sealed partial class DesignRankTests
 {
     // 24 December 2025 in seconds since 1970, and in ticks of 100 ns since year 1.
     private const double UnixSeconds = 1_766_534_400;
