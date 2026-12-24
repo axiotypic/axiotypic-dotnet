@@ -40,12 +40,15 @@ scalar loop before timing. Speedup is the scalar mean divided by the product mea
 The product kernel accumulates four rows by one vector of columns when the layout
 permits. With at least 16 rows on the left and 32 terms in each sum, it first
 copies the columns of the right operand to contiguous storage, at most 32 at a
-time. It also copies the rows of a transposed left operand, if there are at least
-four vectors of columns to use them. A transposed right operand can
-instead put both inputs of each dot product in contiguous storage. The product
-then reads 32 rows of that operand at a time, which keeps them in cache. Except in
-the smallest products, the columns left over and other layouts use dot products of
-blocks copied to contiguous storage.
+time. A transposed left operand changes this rule. If the product takes at least
+four vectors of columns at a time, it also copies the rows of that operand, four at
+a time. It takes fewer when there are few columns or many terms. It then copies only
+the right operand, and only if that spans at least a megabyte. It never copies a
+right operand that repeats one row. A transposed right operand can instead put both
+inputs of each dot product in contiguous storage. The product then reads 32 rows of
+that operand at a time, which keeps them in cache. Except in the smallest products,
+the columns left over and other layouts use dot products of blocks copied to
+contiguous storage.
 
 The Windows times above come from an earlier kernel, which copied columns only when
 the right operand held at least a megabyte. These times compare the two kernels on

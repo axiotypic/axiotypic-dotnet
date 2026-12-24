@@ -9,11 +9,13 @@ namespace Axiotypic.Numerics;
 
 public static partial class Matrix
 {
-    // The fewest rows and terms for which copying the columns of the right operand pays off. To copy the rows of a
-    // transposed left operand as well, there must also be this many vectors of columns to use them.
+    // The fewest rows and terms for which copying the columns of the right operand pays off. The rows of a transposed
+    // left operand are copied as well if at least this many vectors of columns are multiplied at a time. With fewer,
+    // copying only the right operand pays off once it has this size in bytes.
     private const int MinPackedRows = 16;
     private const int MinPackedTerms = 32;
     private const int MinPackedVectors = 4;
+    private const int MinPackedSize = 1 << 20;
 
     // Limits the copied columns to a megabyte of doubles, unless one vector of columns needs more.
     private const int MaxPackedElements = 1 << 17;
@@ -25,7 +27,12 @@ public static partial class Matrix
     {
         var width = Vector<T>.Count;
         var covered = columns - columns % width;
-        if (rows < MinPackedRows || inner < MinPackedTerms || (step != 1 && covered < MinPackedVectors * width))
+        var most = Math.Max(1, Math.Min(PanelWidth, MaxPackedElements / inner) / width);
+        var vectors = Math.Min(most, covered / width);
+        var copyLeft = step != 1 && vectors >= MinPackedVectors;
+        // A stride of zero repeats one row, which is adjacent already.
+        if (rows < MinPackedRows || inner < MinPackedTerms || rightStride == 0 || (step != 1 && !copyLeft &&
+            (rightStride <= width || (long)right.Length * Unsafe.SizeOf<T>() < MinPackedSize)))
         {
             MultiplyTiles(left, right, destination, rows, covered, inner, alpha, beta, rowStride, step, rightStride);
             return covered;
@@ -34,9 +41,8 @@ public static partial class Matrix
         // A tile reads one vector from each row of the right operand. In a large operand each of them is in another
         // cache line, and often in another page, and every four rows of the left operand read them all again. Copy
         // each vector of columns to adjacent storage first. The sums still have the same terms in the same order.
-        var most = Math.Max(1, Math.Min(PanelWidth, MaxPackedElements / inner) / width);
-        using var buffer = new PooledBuffer<Vector<T>>(inner * Math.Min(most, covered / width));
-        using var copies = new PooledBuffer<T>(step == 1 ? 0 : 4 * inner);
+        using var buffer = new PooledBuffer<Vector<T>>(inner * vectors);
+        using var copies = new PooledBuffer<T>(copyLeft ? 4 * inner : 0);
         for (var first = 0; first < covered;)
         {
             var count = Math.Min(most, (covered - first) / width);
@@ -50,7 +56,16 @@ public static partial class Matrix
                 }
             }
 
-            MultiplyPanel(left, panel, destination, rows, first, inner, alpha, beta, rowStride, step, copies.Values);
+            if (step == 1 || copyLeft)
+            {
+                MultiplyPanel(left, panel, destination, rows, first, inner, alpha, beta, rowStride, step,
+                    copies.Values);
+            }
+            else
+            {
+                MultiplyPanelInPlace(left, panel, destination, rows, first, inner, alpha, beta, rowStride, step);
+            }
+
             first += count * width;
         }
 
@@ -99,6 +114,62 @@ public static partial class Matrix
                 for (var k = 0; k < terms.Length; k++)
                 {
                     sum += terms[k] * values[k];
+                }
+
+                WriteBlock(row[j..], sum, alpha, beta);
+            }
+        }
+    }
+
+    // As MultiplyPanel does, but reads a left operand whose elements are not adjacent where they are. The same element
+    // of each of the four rows is usually in one cache line, so a tile reads the operand's memory once.
+    private static void MultiplyPanelInPlace<T>(ReadOnlySpan<T> left, ReadOnlySpan<Vector<T>> panel,
+        TensorSpan<T> destination, int rows, int first, int inner, T alpha, T beta, int rowStride, int step)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var width = Vector<T>.Count;
+        var columns = panel.Length / inner * width;
+        var i = 0;
+        for (; i <= rows - 4; i += 4)
+        {
+            var row0 = destination.GetSpan([i, first], columns);
+            var row1 = destination.GetSpan([i + 1, first], columns);
+            var row2 = destination.GetSpan([i + 2, first], columns);
+            var row3 = destination.GetSpan([i + 3, first], columns);
+            for (var j = 0; j < columns; j += width)
+            {
+                var terms = panel.Slice(j / width * inner, inner);
+                var sum0 = Vector<T>.Zero;
+                var sum1 = Vector<T>.Zero;
+                var sum2 = Vector<T>.Zero;
+                var sum3 = Vector<T>.Zero;
+                for (var k = 0; k < terms.Length; k++)
+                {
+                    var b = terms[k];
+                    var a = i * rowStride + k * step;
+                    sum0 += b * left[a];
+                    sum1 += b * left[a + rowStride];
+                    sum2 += b * left[a + 2 * rowStride];
+                    sum3 += b * left[a + 3 * rowStride];
+                }
+
+                WriteBlock(row0[j..], sum0, alpha, beta);
+                WriteBlock(row1[j..], sum1, alpha, beta);
+                WriteBlock(row2[j..], sum2, alpha, beta);
+                WriteBlock(row3[j..], sum3, alpha, beta);
+            }
+        }
+
+        for (; i < rows; i++)
+        {
+            var row = destination.GetSpan([i, first], columns);
+            for (var j = 0; j < columns; j += width)
+            {
+                var terms = panel.Slice(j / width * inner, inner);
+                var sum = Vector<T>.Zero;
+                for (var k = 0; k < terms.Length; k++)
+                {
+                    sum += terms[k] * left[i * rowStride + k * step];
                 }
 
                 WriteBlock(row[j..], sum, alpha, beta);

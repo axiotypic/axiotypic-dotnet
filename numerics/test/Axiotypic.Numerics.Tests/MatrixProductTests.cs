@@ -183,6 +183,10 @@ public sealed class MatrixProductTests
     [InlineData(18, 40, 31, 33)]
     [InlineData(18, 40, 32, 33)]
     [InlineData(18, 40, 64, 65)]
+    // On each side of the megabyte from which it copies only the right operand for fewer vectors of columns.
+    [InlineData(19, 64, 7, 2000)]
+    [InlineData(19, 64, 7, 2100)]
+    [InlineData(19, 64, 15, 2100)]
     // Too many terms to copy 32 columns at a time.
     [InlineData(17, 9000, 35, 37)]
     [InlineData(17, 33000, 8, 9)]
@@ -295,6 +299,29 @@ public sealed class MatrixProductTests
                     : j == 9 ? 2 * (Inner - 1) : 2 * Inner;
                 Assert.Equal(expected, c[i * Columns + j]);
             }
+        }
+    }
+
+    [Fact]
+    public void ARightOperandThatRepeatsOneRowIsNotCopied()
+    {
+        // The left operand repeats a row as well, but the elements of the row are adjacent.
+        const int Rows = 18;
+        const int Inner = 1 << 20;
+        const int Columns = 8;
+        var a = new double[Inner];
+        Array.Fill(a, 1);
+        double[] b = [1, 2, 3, 4, 5, 6, 7, 8];
+        var c = new double[Rows * Columns];
+        var before = AllocationCounter.Start();
+        Matrix.Multiply(new ReadOnlyTensorSpan<double>(a, [Rows, Inner], [0, 1]),
+            new ReadOnlyTensorSpan<double>(b, [Inner, Columns], [0, 1]), new TensorSpan<double>(c, [Rows, Columns]));
+
+        // A copy for one vector of columns would take at least 16 MB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);
+        for (var k = 0; k < c.Length; k++)
+        {
+            Assert.Equal((double)Inner * b[k % Columns], c[k]);
         }
     }
 
