@@ -65,7 +65,16 @@ let ``Blocks of months give intervals for a coefficient and for a mean`` () =
     Assert.Equal(Nullable 3, blocks.Intervals[1].BlockLength)
     Assert.Equal(line.Coefficients[1], blocks.Intervals[1].Estimate)
 
-    let mean (values: ReadOnlySpan<float>) = SpanPrimitives.Mean values
     let monthly = Array.init 10 float
-    let interval = Bootstrap.BlockConfidenceInterval(ReadOnlySpan monthly, mean, months, 3, 99, Philox 236UL)
+
+    let interval =
+        Bootstrap.BlockConfidenceInterval(
+            ReadOnlySpan monthly,
+            (fun values -> SpanPrimitives.Mean<float> values),
+            months,
+            3,
+            99,
+            Philox 236UL
+        )
+
     Assert.Equal(4.5, interval.Estimate)

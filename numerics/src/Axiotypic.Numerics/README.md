@@ -652,8 +652,9 @@ var inBlocks = Bootstrap.BlockConfidenceInterval<double>(monthly, SpanPrimitives
 
 ```fsharp
 let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
-let mean (values: ReadOnlySpan<float>) = SpanPrimitives.Mean values
-let inBlocks = Bootstrap.BlockConfidenceInterval(ReadOnlySpan monthly, mean, months, 3, 1_999, Philox 236UL)
+let inBlocks =
+    Bootstrap.BlockConfidenceInterval(
+        ReadOnlySpan monthly, (fun values -> SpanPrimitives.Mean<float> values), months, 3, 1_999, Philox 236UL)
 ```
 
 A block that reaches the last value continues with the first, so every value is equally likely. You choose the length, and
