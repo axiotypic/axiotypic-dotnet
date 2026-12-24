@@ -90,6 +90,18 @@ public class SourceTests
     }
 
     [Fact]
+    public void AnotherFrameThatRenamesASeriesDoesNotRenameTheColumn()
+    {
+        var frame = MakeFrame();
+        var source = Source.FromFrame(frame);
+
+        _ = new DataFrame { ["amount"] = frame["dose"] };
+
+        Assert.Equal("dose", source.Column<double>("dose").Name);
+        Assert.Throws<ArgumentException>("name", () => source.Column<double>("amount"));
+    }
+
+    [Fact]
     public void AnAbsentNameFailsWhenTheColumnIsBound()
     {
         var source = Source.FromFrame(MakeFrame());

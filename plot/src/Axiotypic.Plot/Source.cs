@@ -104,6 +104,7 @@ public sealed class Source
         {
             if (entry.Copy is not Column<T> copy)
             {
+                // A series can get another name after the source is made. Keep the one that the caller asks for.
                 copy = Columns.CopySeries(series, entry.Name, parameter);
                 entry.Copy = copy;
             }
