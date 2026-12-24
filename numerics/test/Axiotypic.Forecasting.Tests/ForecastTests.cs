@@ -57,6 +57,58 @@ public sealed class ForecastTests
     }
 
     [Fact]
+    public void AForecastCannotBeChangedThroughItsPeriods()
+    {
+        var forecast = Forecasters.LastValue().Fit([1, 2, 2]).Forecast(2);
+        var other = ForecastValue.FromPoint(200);
+
+        // A read-only wrapper can still give out the array that it wraps, as its SyncRoot.
+        if (forecast.Periods is System.Collections.ICollection collection)
+        {
+            Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+        }
+
+        if (forecast.Periods is IList<ForecastValue> list)
+        {
+            Assert.Throws<NotSupportedException>(() => list[0] = other);
+        }
+
+        Assert.IsNotType<ForecastValue[]>(forecast.Periods);
+        Assert.Equal(2.0, forecast.Periods[0].Point);
+    }
+
+    [Theory]
+    [InlineData(1e-300)]
+    [InlineData(1e-20)]
+    [InlineData(1e-9)]
+    [InlineData(0.01)]
+    [InlineData(0.4)]
+    public void ASmallLevelKeepsItsWidth(double level)
+    {
+        // With one degree of freedom the reach is tan(pi * level / 2). Near zero, the normal one is level * sqrt(pi / 2),
+        // less a part that is smaller by level squared.
+        var (lower, upper) = ForecastValue.FromStudentT(0, 1, 1).GetInterval(level);
+        var expected = Math.Tan(0.5 * Math.PI * level);
+
+        Assert.Equal(1.0, upper / expected, 1e-13);
+        Assert.Equal(-upper, lower);
+        if (level < 1e-7)
+        {
+            var normal = ForecastValue.FromStudentT(0, 1, double.PositiveInfinity).GetInterval(level).Upper;
+            Assert.Equal(1.0, normal / (level * Math.Sqrt(0.5 * Math.PI)), 1e-13);
+        }
+    }
+
+    [Fact]
+    public void ALargeStandardErrorWithFewDegreesOfFreedomKeepsASmallRange()
+    {
+        // The density of t at zero is about 0.05 here, so half its inverse times the standard error is too large.
+        var (_, upper) = ForecastValue.FromStudentT(0, 1e308, 0.01).GetInterval(1e-12);
+
+        Assert.InRange(upper, 0.9e297, 1.1e297);
+    }
+
+    [Fact]
     public void AForecastNeedsPeriodsAndATotal()
     {
         var one = ForecastValue.FromPoint(1);

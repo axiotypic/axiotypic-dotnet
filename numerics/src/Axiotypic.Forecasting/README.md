@@ -60,9 +60,11 @@ is no fault.
   a series climbs by about the same amount each month, the outcomes come in high. With `LastValue`, they are further off
   each month ahead, and its ranges soon miss. With `LastSeason`, each month of the next year is off by about a year's
   growth. Its monthly ranges can be wide enough to hold that, but its range for the year is far too narrow.
-- **A range rests on an assumption.** `LastValue` assumes that each month's change is a fresh surprise: it does not
-  depend on earlier changes, is as likely to be up as down, and is of the usual size. `LastSeason` assumes the same of
-  each month's change from a year before.
+- **A range rests on an assumption.** `LastValue` assumes that each month's change is a fresh surprise. It does not
+  depend on earlier changes, and it follows a normal distribution, the bell-shaped curve, with a mean of zero and the
+  same spread each month. `LastSeason` assumes the same of each month's change from a year before.
+- **The shape matters too.** If every change is either up 1 or down 1, the changes are independent and have the same
+  spread, but they are not normal. A 90% range then holds every outcome one month ahead, not 90% of them.
 
 The table shows what happens when the assumption is false. Each row counts how often a 90% range held the outcome, in
 simulated series with 60 months of history. A [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Forecasting.Tests/RangeSimulationTests.cs)
@@ -81,8 +83,9 @@ cancels in the total than `LastSeason` assumes. Treat its range for a year as to
 
 ## Prepare the data
 
-- **Give every month a row.** The library counts rows and cannot see dates. If an empty month has no row, "last June"
-  becomes last July. [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md)
+- **Give every month a row.** The library counts rows and cannot see dates. Twelve rows back from next June is
+  last June. If a month within the last year has no row, it is last May.
+  [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md)
   leaves empty months out by default. Set `EmptyPeriods` in its options to `Missing` or `Zero`.
 - **Mark a missing month** with NaN, or NA in a type such as `NaInt<int>`. `LastValue` then uses the month before, and
   `LastSeason` the same month a year earlier: if last June is missing, next June gets the June before it. The range is
@@ -110,9 +113,10 @@ Let s² be the mean of the squared past changes: from month to month for `LastVa
   follow from the same assumption. The surprise of the first month ahead is in all H months, the next one in H − 1, and
   so on, so the variance is s² (H² + ... + 4 + 1).
 - **Width.** The ends are the forecast plus and minus t times the square root of the variance. Here t comes from
-  Student's t distribution with one degree of freedom for each past change, because s² is an estimate. Under the
-  assumption, this is exact for any length of history. The book and R's `forecast` package use the normal distribution,
-  which gives ranges that are too narrow when the history is short.
+  Student's t distribution with one degree of freedom for each past change, because s² is an estimate. If the changes
+  are independent and normal, with a mean of zero and the same spread, this is exact for any length of history. The book
+  and R's `forecast` package use the normal distribution, which gives ranges that are too narrow when the history is
+  short.
 - **Missing months.** A change over a gap of g months counts as its square divided by g. If the last known value is g
   months old, every month ahead has g more changes in its error, and all of them are shared across the total.
 

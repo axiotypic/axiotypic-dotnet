@@ -38,13 +38,29 @@ public abstract class ForecastValue
     /// <paramref name="standardError"/> is negative or not finite, or <paramref name="degreesOfFreedom"/> is neither
     /// infinity nor from 0.01 to 1e15.</exception>
     public static ForecastValue FromStudentT(double point, double standardError, double degreesOfFreedom)
+    {
+        if (!(standardError >= 0.0 && double.IsFinite(standardError)))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(standardError), standardError, "The standard error must be zero or more, and finite.");
+        }
+
+        return new StudentTForecastValue(point, new Scaled(standardError, 0).Normalize(), degreesOfFreedom);
+    }
+
+    /// <summary>
+    /// Creates a Student t forecast whose standard error can be too large or too small for a <see cref="double"/>. The
+    /// value beside its power of two must be of ordinary size.
+    /// </summary>
+    internal static ForecastValue FromStudentT(double point, Scaled standardError, double degreesOfFreedom)
         => new StudentTForecastValue(point, standardError, degreesOfFreedom);
 
     /// <summary>Gets a range that should hold the outcome with a given probability.</summary>
     /// <param name="level">The probability, such as 0.9 for a range that should hold 90 of 100 outcomes. It must be
     /// between 0 and 1.</param>
     /// <returns>The ends of the range. Both are NaN if the forecast has no range. An end that is too large for a
-    /// <see cref="double"/> is infinite.</returns>
+    /// <see cref="double"/> is infinite. So is each end if the point of the t distribution for the level is too large for
+    /// one, which takes fewer than one degree of freedom.</returns>
     /// <remarks>The probability holds only as far as the assumptions of the method do.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetInterval(double level)
@@ -72,19 +88,15 @@ public abstract class ForecastValue
 
     private sealed class StudentTForecastValue : ForecastValue
     {
-        private readonly double _standardError;
+        private readonly Scaled _standardError;
+        private readonly double _degreesOfFreedom;
         private readonly ContinuousDistribution _distribution;
 
-        public StudentTForecastValue(double point, double standardError, double degreesOfFreedom)
+        public StudentTForecastValue(double point, Scaled standardError, double degreesOfFreedom)
             : base(point)
         {
-            if (!(standardError >= 0.0 && double.IsFinite(standardError)))
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(standardError), standardError, "The standard error must be zero or more, and finite.");
-            }
-
             _standardError = standardError;
+            _degreesOfFreedom = degreesOfFreedom;
             _distribution = double.IsPositiveInfinity(degreesOfFreedom)
                 ? NormalDistribution.Standard
                 : new StudentTDistribution(degreesOfFreedom);
@@ -92,12 +104,56 @@ public abstract class ForecastValue
 
         protected override (double Lower, double Upper) GetIntervalCore(double level)
         {
-            // The quantile can be infinite for a level next to 1, and infinity times zero is NaN.
-            var reach = _standardError == 0.0
-                ? 0.0
-                : _distribution.UpperQuantile(0.5 * (1.0 - level)) * _standardError;
+            if (_standardError.Value == 0.0)
+            {
+                return (Point, Point);
+            }
 
-            return (Point - reach, Point + reach);
+            // The distance from the point to each end is quantile * factor * 2^exponent.
+            var quantile = GetCentralQuantile(level, out var factor);
+            factor *= _standardError.Value;
+
+            return double.IsInfinity(quantile)
+                ? (double.NegativeInfinity, double.PositiveInfinity)
+                : (GetEnd(-quantile), GetEnd(quantile));
+
+            // The product can be out of range where the end is not, so round only the end.
+            double GetEnd(double signed)
+            {
+                var end = new ExactProductSum();
+                end.AddProduct(Point, 1.0);
+                end.AddProduct(signed, factor, _standardError.Exponent);
+
+                return end.GetSum();
+            }
+        }
+
+        /// <summary>
+        /// Gets the distance from zero that holds a value of the distribution with probability <paramref name="level"/>.
+        /// It is the result times <paramref name="factor"/>.
+        /// </summary>
+        private double GetCentralQuantile(double level, out double factor)
+        {
+            factor = 1.0;
+            if (level >= 0.5)
+            {
+                // 1 - level is exact here.
+                return _distribution.UpperQuantile(0.5 * (1.0 - level));
+            }
+
+            // 1 - level loses the digits of a small level. The square of t has an F distribution, and the square of a
+            // normal value a chi-squared distribution.
+            if (level >= 1e-10)
+            {
+                return Math.Sqrt(double.IsPositiveInfinity(_degreesOfFreedom)
+                    ? new ChiSquaredDistribution(1.0).Quantile(level)
+                    : new FDistribution(1.0, _degreesOfFreedom).Quantile(level));
+            }
+
+            // The density is flat this close to zero, and the square could be too small for a double.
+            factor = 0.5 / _distribution.Density(0.0);
+
+            return level;
         }
     }
 }
