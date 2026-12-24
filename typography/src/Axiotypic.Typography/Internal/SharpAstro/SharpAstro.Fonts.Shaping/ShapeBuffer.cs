@@ -73,7 +73,7 @@ internal sealed class ShapeBuffer
     private int[] _clusters = new int[64];
     private ushort[] _masks = new ushort[64];
     private byte[] _classes = new byte[64];
-    private InvisibleKind[] _invisible = new InvisibleKind[64];
+    private InvisibleKind[] _invisible = []; // Has slots only while _hasInvisible is true
     private int[] _advDeltas = new int[64];
     private int[] _xOffsets = new int[64];
     private int[] _yOffsets = new int[64];
@@ -111,6 +111,13 @@ internal sealed class ShapeBuffer
     private bool _hasInvisible;
     private bool _isPositioning;
     private bool _seesJoiners;
+
+    // The last search for a visible glyph in each direction while positioning.
+    private (int From, LookupFlags Flags, int MarkFilteringSet, int Found)? _nextVisible;
+    private (int From, LookupFlags Flags, int MarkFilteringSet, int Found)? _previousVisible;
+
+    // The last long search for each value of a rule. Most text needs none.
+    private Dictionary<Search, Stop>? _found;
 
     /// <summary>Number of glyphs currently in the buffer.</summary>
     public int Length => _length;
@@ -166,6 +173,7 @@ internal sealed class ShapeBuffer
         _maxCodepoint = 0;
         _hasAttachments = false;
         _hasInvisible = false;
+        _found?.Clear();
     }
 
     /// <summary>
@@ -256,7 +264,6 @@ internal sealed class ShapeBuffer
         _clusters[_length] = cluster;
         _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
         _classes[_length] = 0;
-        _invisible[_length] = InvisibleKind.None;
         _advDeltas[_length] = 0;
         _xOffsets[_length] = 0;
         _yOffsets[_length] = 0;
@@ -270,7 +277,12 @@ internal sealed class ShapeBuffer
     internal void Substitute(int index, uint glyphId, GlyphClass? glyphClass)
     {
         GlyphsMutable[index] = glyphId;
-        InvisibleMutable[index] = InvisibleKind.None;
+        MoveFound(index, index, 0);
+        if (_hasInvisible)
+        {
+            InvisibleMutable[index] = InvisibleKind.None;
+        }
+
         if (glyphClass is { } known)
         {
             ClassesMutable[index] = (byte)known;
@@ -305,8 +317,13 @@ internal sealed class ShapeBuffer
     /// <summary>Record that the character of a glyph draws nothing. Run it before the first lookup.</summary>
     internal void SetInvisible(int index, InvisibleKind kind)
     {
+        if (!_hasInvisible)
+        {
+            _hasInvisible = true;
+            _invisible = new InvisibleKind[_glyphs.Length];
+        }
+
         InvisibleMutable[index] = kind;
-        _hasInvisible = true;
     }
 
     /// <summary>Whether a glyph still stands for a character that draws nothing, because no rule replaced it.</summary>
@@ -319,6 +336,103 @@ internal sealed class ShapeBuffer
     {
         _isPositioning = isPositioning;
         _seesJoiners = seesJoiners;
+        _nextVisible = null;
+        _previousVisible = null;
+        _found?.Clear();
+    }
+
+    /// <summary>
+    /// Get the nearest visible glyph before or after another, if the last search in that direction passed over this one.
+    /// If not, <paramref name="found"/> is <paramref name="from"/>. Positioning changes no glyph, so the answer holds until
+    /// <see cref="StartLookup"/>.
+    /// </summary>
+    internal bool TryGetVisible(bool backward, int from, LookupFlags flags, int markFilteringSet, out int found)
+    {
+        found = from;
+        if ((backward ? _previousVisible : _nextVisible) is not { } last || last.Flags != flags
+            || last.MarkFilteringSet != markFilteringSet || !Passed(backward, last.From, last.Found, from))
+        {
+            return false;
+        }
+
+        found = last.Found;
+        return true;
+    }
+
+    /// <summary>Keep the result of a search for <see cref="TryGetVisible"/>.</summary>
+    internal void SetVisible(bool backward, int from, LookupFlags flags, int markFilteringSet, int found)
+    {
+        if (backward)
+        {
+            _previousVisible = (from, flags, markFilteringSet, found);
+        }
+        else
+        {
+            _nextVisible = (from, flags, markFilteringSet, found);
+        }
+    }
+
+    /// <summary>
+    /// Get where a search stops, or -1 at the end of the run, if the last one for the same value passed over this glyph.
+    /// If not, <paramref name="found"/> is <paramref name="from"/>.
+    /// </summary>
+    internal bool TryGetFound(Search search, int from, out int found)
+    {
+        found = from;
+        if (_found is null || !_found.TryGetValue(search, out var last) || !last.IsKnown
+            || !Passed(search.Backward, last.From, last.Found, from))
+        {
+            return false;
+        }
+
+        found = last.Found;
+        return true;
+    }
+
+    /// <summary>Keep the result of a search for <see cref="TryGetFound"/>.</summary>
+    internal void SetFound(Search search, int from, int found)
+    {
+        _found ??= [];
+        if (!_found.TryGetValue(search, out var stop))
+        {
+            _found.Add(search, stop = new());
+        }
+
+        (stop.IsKnown, stop.From, stop.Found) = (true, from, found);
+    }
+
+    // Whether a search that started at a slot and stopped at another, or at the end of the run, passed over a third one.
+    // It would then have the same result from there.
+    private static bool Passed(bool backward, int from, int found, int slot)
+        => backward ? slot <= from && slot > found : slot >= from && (found < 0 || slot < found);
+
+    /// <summary>
+    /// Follow a change of glyphs. A rule can change each glyph of a long run in turn, so keep a search that did not look at
+    /// the changed slots.
+    /// </summary>
+    /// <param name="first">The first slot that changes.</param>
+    /// <param name="last">The last one.</param>
+    /// <param name="delta">The change in the number of slots.</param>
+    private void MoveFound(int first, int last, int delta)
+    {
+        if (_found is null)
+        {
+            return;
+        }
+
+        foreach (var (search, stop) in _found)
+        {
+            // A search does not look at the slot that it starts from, only at the ones after it, or before it if backward.
+            var isBefore = search.Backward ? stop.From <= first : stop.Found >= 0 && stop.Found < first;
+            if (isBefore)
+            {
+                continue;
+            }
+
+            stop.IsKnown &= search.Backward ? stop.Found > last : stop.From >= last;
+            stop.From += delta;
+            stop.Found += stop.Found < 0 ? 0 : delta;
+        }
     }
 
     /// <summary>
@@ -436,6 +550,8 @@ internal sealed class ShapeBuffer
             }
         }
 
+        MoveFound(index, index, delta);
+
         // With the gap right after the slot, the sequence can grow into it.
         MoveGap(index + 1);
         if (delta > _gapLength)
@@ -452,7 +568,11 @@ internal sealed class ShapeBuffer
             _clusters[at] = cluster;
             _masks[at] = mask;
             _classes[at] = classes[t];
-            _invisible[at] = InvisibleKind.None;
+            if (_hasInvisible)
+            {
+                _invisible[at] = InvisibleKind.None;
+            }
+
             _advDeltas[at] = 0;
             _xOffsets[at] = 0;
             _yOffsets[at] = 0;
@@ -498,7 +618,11 @@ internal sealed class ShapeBuffer
         (_clusters[a], _clusters[b]) = (_clusters[b], _clusters[a]);
         (_masks[a], _masks[b]) = (_masks[b], _masks[a]);
         (_classes[a], _classes[b]) = (_classes[b], _classes[a]);
-        (_invisible[a], _invisible[b]) = (_invisible[b], _invisible[a]);
+        if (_hasInvisible)
+        {
+            (_invisible[a], _invisible[b]) = (_invisible[b], _invisible[a]);
+        }
+
         (_advDeltas[a], _advDeltas[b]) = (_advDeltas[b], _advDeltas[a]);
         (_xOffsets[a], _xOffsets[b]) = (_xOffsets[b], _xOffsets[a]);
         (_yOffsets[a], _yOffsets[b]) = (_yOffsets[b], _yOffsets[a]);
@@ -520,6 +644,7 @@ internal sealed class ShapeBuffer
     {
         var first = componentIndices[0];
         var last = componentIndices[^1];
+        MoveFound(first, last, 1 - componentIndices.Length);
         MoveGap(last + 1);
 
         // Merge clusters to the minimum over the whole covered span (components + intervening marks).
@@ -548,7 +673,11 @@ internal sealed class ShapeBuffer
         }
 
         _glyphs[first] = ligatureGlyph;
-        _invisible[first] = InvisibleKind.None;
+        if (_hasInvisible)
+        {
+            _invisible[first] = InvisibleKind.None;
+        }
+
         _classes[first] = (byte)(glyphClass ?? (joinsOnlyMarks ? (GlyphClass)_classes[first] : GlyphClass.Ligature));
         for (var k = first; k <= last; k++)
         {
@@ -586,7 +715,11 @@ internal sealed class ShapeBuffer
         _clusters[to] = _clusters[from];
         _masks[to] = _masks[from];
         _classes[to] = _classes[from];
-        _invisible[to] = _invisible[from];
+        if (_hasInvisible)
+        {
+            _invisible[to] = _invisible[from];
+        }
+
         _advDeltas[to] = _advDeltas[from];
         _xOffsets[to] = _xOffsets[from];
         _yOffsets[to] = _yOffsets[from];
@@ -601,7 +734,11 @@ internal sealed class ShapeBuffer
         Array.Reverse(_clusters, 0, _length);
         Array.Reverse(_masks, 0, _length);
         Array.Reverse(_classes, 0, _length);
-        Array.Reverse(_invisible, 0, _length);
+        if (_hasInvisible)
+        {
+            Array.Reverse(_invisible, 0, _length);
+        }
+
         Array.Reverse(_advDeltas, 0, _length);
         Array.Reverse(_xOffsets, 0, _length);
         Array.Reverse(_yOffsets, 0, _length);
@@ -650,7 +787,11 @@ internal sealed class ShapeBuffer
         Array.Copy(_clusters, from, _clusters, to, count);
         Array.Copy(_masks, from, _masks, to, count);
         Array.Copy(_classes, from, _classes, to, count);
-        Array.Copy(_invisible, from, _invisible, to, count);
+        if (_hasInvisible)
+        {
+            Array.Copy(_invisible, from, _invisible, to, count);
+        }
+
         Array.Copy(_advDeltas, from, _advDeltas, to, count);
         Array.Copy(_xOffsets, from, _xOffsets, to, count);
         Array.Copy(_yOffsets, from, _yOffsets, to, count);
@@ -670,12 +811,30 @@ internal sealed class ShapeBuffer
         Array.Resize(ref _clusters, newSize);
         Array.Resize(ref _masks, newSize);
         Array.Resize(ref _classes, newSize);
-        Array.Resize(ref _invisible, newSize);
+        if (_hasInvisible)
+        {
+            Array.Resize(ref _invisible, newSize);
+        }
+
         Array.Resize(ref _advDeltas, newSize);
         Array.Resize(ref _xOffsets, newSize);
         Array.Resize(ref _yOffsets, newSize);
         Array.Resize(ref _attachChain, newSize);
         Array.Resize(ref _attachType, newSize);
+    }
+
+    /// <summary>What a rule looks for past invisible glyphs: a value that one subtable gives a meaning.</summary>
+    internal readonly record struct Search(
+        Lookup? Lookup, int Subtable, int ClassOffset, ushort Value, bool InContext, bool Backward);
+
+    /// <summary>Where a search started and where it stopped, or -1 if it reached the end of the run.</summary>
+    private sealed class Stop
+    {
+        public bool IsKnown { get; set; }
+
+        public int From { get; set; }
+
+        public int Found { get; set; }
     }
 
     /// <summary>One array of the run, read past the gap.</summary>

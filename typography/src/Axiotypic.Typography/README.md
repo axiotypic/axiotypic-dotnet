@@ -115,7 +115,9 @@ then lists each range that it replaced in `Diagnostics`. For `UnsupportedPresent
 character and no box. These still stop it: a line break, a size that is too large or too small, a language or a feature
 that is not supported, a damaged font, a layout rule of a kind that the library lacks, and a limit on the work.
 
-An invisible character has the glyph of a space with no advance, so its range stays in the line. Letters kern across it.
+An invisible character has the glyph of a space with no advance, so its range stays in the line. If the font has no
+empty space, the character joins the range of the glyph beside it. A line of only such characters can then give
+`MissingGlyph`. Letters kern across an invisible character.
 A zero-width joiner lets the letters around it join, a non-joiner keeps them apart, and the font can have rules for both.
 
 A variation selector asks for a form of the character before it. A font can have a glyph for the two together. If none

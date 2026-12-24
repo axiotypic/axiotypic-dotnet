@@ -35,28 +35,39 @@ internal static class GlyphIterator
         return -1;
     }
 
-    /// <summary>As <see cref="Next"/>, but also passes over invisible characters.</summary>
+    /// <summary>As <see cref="Next"/>, but also passes over invisible characters. Only for positioning.</summary>
     public static int NextVisible(ShapeBuffer buffer, GdefTable gdef, LookupFlags flags, int markFilteringSet, int from)
-    {
-        do
-        {
-            from = Next(buffer, gdef, flags, markFilteringSet, from);
-        }
-        while (from >= 0 && buffer.CanPass(from, inContext: false));
+        => FindVisible(buffer, gdef, flags, markFilteringSet, from, backward: false);
 
-        return from;
-    }
-
-    /// <summary>As <see cref="Prev"/>, but also passes over invisible characters.</summary>
+    /// <summary>As <see cref="Prev"/>, but also passes over invisible characters. Only for positioning.</summary>
     public static int PrevVisible(ShapeBuffer buffer, GdefTable gdef, LookupFlags flags, int markFilteringSet, int from)
+        => FindVisible(buffer, gdef, flags, markFilteringSet, from, backward: true);
+
+    private static int FindVisible(
+        ShapeBuffer buffer, GdefTable gdef, LookupFlags flags, int markFilteringSet, int from, bool backward)
     {
+        // A lookup can start at each glyph of a long run of invisible ones, and each start would pass over the others. So
+        // stop as soon as the last search has been here.
+        var found = from;
+        var isKnown = false;
         do
         {
-            from = Prev(buffer, gdef, flags, markFilteringSet, from);
+            isKnown = buffer.HasInvisible && buffer.TryGetVisible(backward, found, flags, markFilteringSet, out found);
+            if (!isKnown)
+            {
+                found = backward
+                    ? Prev(buffer, gdef, flags, markFilteringSet, found)
+                    : Next(buffer, gdef, flags, markFilteringSet, found);
+            }
         }
-        while (from >= 0 && buffer.CanPass(from, inContext: false));
+        while (!isKnown && found >= 0 && buffer.CanPass(found, inContext: false));
 
-        return from;
+        if (buffer.HasInvisible)
+        {
+            buffer.SetVisible(backward, from, flags, markFilteringSet, found);
+        }
+
+        return found;
     }
 
     /// <summary>Last index &lt; <paramref name="from"/> the lookup doesn't skip, or −1 if none.</summary>

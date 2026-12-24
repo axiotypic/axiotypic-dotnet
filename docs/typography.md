@@ -358,7 +358,8 @@ non-joiner, the zero-width space and the soft hyphen. Letters kern across one, a
 it. As in HarfBuzz, a joiner lets the letters around it join, and a non-joiner keeps them apart. The line
 then shows the font's space in its place, with no width, so that the character keeps its range. If a rule
 makes a visible glyph from the character alone, the line reports it as a missing glyph. In a font with no
-empty space glyph, the character joins the range of the glyph beside it.
+empty space glyph, the character joins the range of the glyph beside it. If there is no other glyph, the
+line reports a missing glyph, unless the font has an empty glyph for the character itself.
 
 A variation selector is invisible too. Layout looks for it together with the character before it, in the
 table that a face can have for such pairs, and prefers a face with the pair to an earlier one without it.

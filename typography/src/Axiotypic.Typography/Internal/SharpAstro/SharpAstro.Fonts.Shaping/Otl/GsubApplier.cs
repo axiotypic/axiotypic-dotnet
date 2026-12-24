@@ -336,18 +336,9 @@ internal static class GsubApplier
         {
             var wantPos = ligatureOffset + 4 + (c - 1) * 2;
             var wantGlyph = ReadU16(setBase, wantPos);
-            var next = pos;
-            do
-            {
-                next = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, next);
-                if (next < 0)
-                {
-                    return false;
-                }
-            }
-            while (buffer.GlyphsMutable[next] != wantGlyph && buffer.CanPass(next, inContext: false));
-
-            if (buffer.GlyphsMutable[next] != wantGlyph)
+            var next = SequenceContext.Find(
+                font, lookup, buffer, pos, setBase, SequenceContext.ByGlyph, wantGlyph, inContext: false, backward: false);
+            if (next < 0)
             {
                 return false;
             }
