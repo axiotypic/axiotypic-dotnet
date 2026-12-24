@@ -5,8 +5,9 @@ Fit Gaussian identity-link, binomial logit-link and Poisson log-link models usin
 [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
 and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-A fit cannot be saved yet. To use one in a later run, keep the training data and fit the model again. Then encode new
-rows with `fit.Schema.Transform(frame)`. You can
+You can [save a Gaussian, logistic or Poisson fit](#save-and-load-a-fit) and load it in a later run. A mixed-effects
+fit cannot be saved yet, so keep the training data and fit the model again. In both cases, encode new rows with
+`fit.Schema.Transform(frame)`. You can also
 [save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
 on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
 schema.
