@@ -106,6 +106,7 @@ public sealed class SummaryMeanTests
     // The draws are whole numbers times a power of two, and the weights are whole numbers over a power of two. The exact
     // mean is therefore a fraction of whole numbers. The scales reach from the smallest double to the largest.
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
