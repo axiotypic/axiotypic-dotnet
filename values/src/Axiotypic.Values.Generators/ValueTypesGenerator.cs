@@ -347,7 +347,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         };
 
         spec.ValueTypeName = syntax.Identifier.Text;
-        spec.SourceHintName = GetSourceHintName(namedTypeSymbol);
+        spec.SourceHintName = GetSourceHintName(namedTypeSymbol, parent);
         spec.ContainedValueTypeName = containedTypeFullName;
         spec.ContainedTypeIsValueType = containedTypeSymbol.IsValueType;
         spec.Namespace = ns;
@@ -532,9 +532,21 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         return false;
     }
 
-    internal static string GetSourceHintName(INamedTypeSymbol symbol)
+    /// <summary>
+    /// Names the generated file of a type: its metadata name, to read, then a digest, to make the name unique.
+    /// </summary>
+    internal static string GetSourceHintName(INamedTypeSymbol symbol, ParentClass? parent)
     {
         var name = TypeFormat.GetMetadataName(symbol);
+
+        // While code is being edited, a class and a struct can share a name, and each can contain a type of the same
+        // name. The declarations tell them apart. If two files had one name, the generator would fail and lose them all.
+        var identity = new StringBuilder(name);
+        for (; parent is not null; parent = parent.Child)
+        {
+            _ = identity.Append('\n').Append(parent.Declaration);
+        }
+
         var hint = new StringBuilder(name.Length + 70);
 
         foreach (var character in name)
@@ -543,7 +555,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 or '.' or '+' or '`' or '_' ? character : '_');
         }
 
-        return hint.Append('_').Append(HintDigest.Compute(name)).Append(".g.cs").ToString();
+        return hint.Append('_').Append(HintDigest.Compute(identity.ToString())).Append(".g.cs").ToString();
     }
 
     private static bool UseGenericOperator(ITypeSymbol type, string name)

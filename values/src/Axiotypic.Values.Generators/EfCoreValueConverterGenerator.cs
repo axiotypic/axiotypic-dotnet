@@ -51,13 +51,14 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         var valueType = attributeClass.TypeArguments[0];
         var storeType = attributeClass.TypeArguments[1];
         var compilation = (CSharpCompilation)context.SemanticModel.Compilation;
+        var parent = ValueTypesGenerator.GetParentClasses(syntax);
 
         var spec = new EfCoreValueConverterSpec
         {
             ClassName = syntax.Identifier.Text,
-            SourceHintName = ValueTypesGenerator.GetSourceHintName(converter),
+            SourceHintName = ValueTypesGenerator.GetSourceHintName(converter, parent),
             Namespace = ValueTypesGenerator.GetNamespace(converter),
-            ParentClass = ValueTypesGenerator.GetParentClasses(syntax),
+            ParentClass = parent,
             ValueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             StoreTypeName = storeType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
         };

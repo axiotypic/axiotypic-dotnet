@@ -142,6 +142,21 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
     }
 
     [Fact]
+    public void Containing_types_of_different_kinds_do_not_break_other_converters()
+    {
+        var result = Run("""
+            public partial class Outer { [EfCoreValueConverter<Level, int>] public sealed partial class Nested; }
+            public partial struct Outer { [EfCoreValueConverter<Level, int>] public sealed partial class Nested; }
+            [EfCoreValueConverter<Level, int>] public sealed partial class Other;
+            """, includeEfCore: true);
+
+        AssertDiagnosticsCount(0, result.Diagnostics);
+        var files = result.NewCompilation.SyntaxTrees.Select(static tree => Path.GetFileName(tree.FilePath)).ToArray();
+        Assert.Equal(2, files.Count(static file => file.StartsWith("Stored.Storage.Outer+Nested_", StringComparison.Ordinal)));
+        _ = Assert.Single(files, static file => file.StartsWith("Stored.Storage.Other_", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Documentation_can_name_a_value_type_nested_in_a_generic_type()
     {
         var result = Run("""
