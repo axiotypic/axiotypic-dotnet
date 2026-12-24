@@ -6,7 +6,10 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>Fits fixed-effect specifications using the Numerics least-squares solvers.</summary>
+/// <summary>Fits fixed-effect specifications.</summary>
+/// <remarks>
+/// Gaussian fits solve one least-squares problem. Binomial and Poisson fits use iteratively reweighted least squares.
+/// </remarks>
 public static class GeneralizedLinearModel
 {
     internal static void RequireFixedEffects(RegressionSpec spec)

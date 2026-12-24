@@ -83,6 +83,15 @@ public sealed class DesignMatrixTests
     }
 
     [Fact]
+    public void ColumnNamesShowCategoryKeysAndNotValueLabels()
+    {
+        var region = Series.Create([1, 2, 1], name: "region", categories: new CategorySet<int>([1, 2]),
+            valueLabels: new ValueLabelCollection<int>([new(1, "North"), new(2, "South")]));
+        var design = new DesignMatrixBuilder().Intercept().Categorical(region).Build();
+        Assert.Equal("region[2]", design.Schema.Columns[1].DisplayName);
+    }
+
+    [Fact]
     public void OverflowReportsTheColumnAndTheRow()
     {
         var scaled = new DesignMatrixBuilder().Continuous("x", [1.0, 1e10], default, Scale.By(1e-300));
