@@ -13,7 +13,7 @@ namespace Axiotypic.Learning.Benchmarks;
 public class GaussianProcessBenchmarks
 {
     private readonly ExactGaussianProcessRegressor _plan =
-        GaussianProcess.Exact(Kernels.SquaredExponential(variance: 1, lengthScale: 0.2), noiseVariance: 0.01);
+        GaussianProcessRegressors.Exact(Kernels.SquaredExponential(variance: 1, lengthScale: 0.2), noiseVariance: 0.01);
     private readonly FitOptions _options = new() { Seed = 42 };
     private readonly double[] _destination = new double[64];
     private Tensor<double> _features = null!;
