@@ -187,8 +187,14 @@ A consumer for the browser needs some care:
   with `CultureInfo.InvariantCulture`, do not print local time, and round calculated numbers.
 - If its project sets `RuntimeIdentifier`, it must do so only when the property is empty. The browser SDK sets its own.
 
-The check has two limits. Node.js has no web page, so it cannot test code that uses one. And in .NET 11, CoreCLR reports
-no vector hardware in the browser, so a package that chooses between vector and scalar code runs only the scalar code.
+The ordinary build finds some faults sooner. It fails if a C# library calls a .NET API that is marked as not working in
+a browser (CA1416), such as `Thread.Start` or `SemaphoreSlim.Wait`. It misses calls that .NET does not mark, such as
+`Task.Wait`, `Task.Result` and `ManualResetEvent.WaitOne`. It also misses calls in F# code and calls inside the packages
+that a library uses. Only `check-browser` can find those, and only in code that a listed consumer runs.
+
+The `check-browser` command has two limits. Node.js has no web page, so it cannot test code that uses one. And in
+.NET 11, CoreCLR reports no vector hardware in the browser, so a package that chooses between vector and scalar code
+runs only the scalar code.
 
 ## Maintain a contract
 
