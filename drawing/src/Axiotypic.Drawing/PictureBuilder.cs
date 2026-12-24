@@ -193,6 +193,17 @@ public sealed class PictureBuilder
         return new(_size, _inkBounds, [.. _commands]);
     }
 
+    /// <summary>Places the outlines of a text, and records the text beside them.</summary>
+    /// <param name="outlines">The outlines, measured from the start of the baseline.</param>
+    /// <param name="baseline">Where the baseline starts.</param>
+    /// <param name="text">The original text. It can hold characters that a file format does not allow.</param>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    internal void DrawOutlinedText(Picture outlines, PointD baseline, string text)
+    {
+        var place = Affine2D.Translation(baseline.X, baseline.Y);
+        Add(new PictureCommand.Nested(outlines, place, null, text), Ink.OfNested(outlines, place, null));
+    }
+
     private void AddSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32 fill, Pen? outline)
     {
         var filled = Ink.OfFill(symbol, fill);
