@@ -155,7 +155,7 @@ public static partial class ColumnStatistics
         ValidateMethod(method);
         var (rows, columns) = GetShape(observations);
         using var values = new PooledBuffer<double>(checked(rows * columns));
-        var table = new CenteredColumns(values.Values, rows, columns);
+        var table = new CenteredColumns(values.Values, rows, columns, measureRoundings: true);
         table.Fill(observations, method);
         return GetPartialCorrelation(table);
     }
@@ -180,7 +180,7 @@ public static partial class ColumnStatistics
         ValidateMethod(method);
         var rows = GetRowCount(columns);
         using var values = new PooledBuffer<double>(checked(rows * columns.Count));
-        var table = new CenteredColumns(values.Values, rows, columns.Count);
+        var table = new CenteredColumns(values.Values, rows, columns.Count, measureRoundings: true);
         table.Fill(columns, method);
         return GetPartialCorrelation(table);
     }
@@ -195,8 +195,6 @@ public static partial class ColumnStatistics
 
         for (var i = 0; i < count; i++)
         {
-            smallest[i] = GetSmallestSize(table[i]);
-
             for (var j = 0; j <= i; j++)
             {
                 var product = result[(i * count) + j];
@@ -205,7 +203,8 @@ public static partial class ColumnStatistics
                 // If the large values of one column are beside zeros in the other, only small products are left. They
                 // can round to zero, although the covariance fits once it has its units again.
                 if (Math.Abs(product) < NegligibleRounding
-                    && smallest[i] * smallest[j] < DoubleConstants.SmallestNormal)
+                    && GetSmallest(table[i], ref smallest[i]) * GetSmallest(table[j], ref smallest[j])
+                        < DoubleConstants.SmallestNormal)
                 {
                     var exact = ExactDotProduct.Compute(table[i], table[j]);
                     exact.Multiply(1.0, exponent);
@@ -219,6 +218,13 @@ public static partial class ColumnStatistics
         }
 
         return new NumericMatrix<double>(result, count, count);
+
+        // Few tables need the smallest sizes, so measure one when a product first asks for it. None is zero, so a zero
+        // is one that has not been measured.
+        static double GetSmallest(ReadOnlySpan<double> column, ref double smallest)
+        {
+            return smallest == 0.0 ? smallest = GetSmallestSize(column) : smallest;
+        }
     }
 
     // Products that round below the smallest normal number are off by at most 2⁻¹⁰⁷⁵ each. For any number of rows,
@@ -324,7 +330,8 @@ public static partial class ColumnStatistics
     /// Holds how far each value lies from the mean of its column, divided by a power of two that brings the largest
     /// near one. A column with a missing value holds NaN, and one whose values are all the same holds zeros.
     /// </summary>
-    private readonly ref struct CenteredColumns(Span<double> values, int length, int count)
+    private readonly ref struct CenteredColumns(
+        Span<double> values, int length, int count, bool measureRoundings = false)
     {
         private readonly Span<double> _values = values;
 
@@ -336,9 +343,9 @@ public static partial class ColumnStatistics
 
         /// <summary>
         /// Gets the typical rounding of the values of each column, as a multiple of the column's standard deviation. It
-        /// is zero for exact values.
+        /// is zero for exact values. It takes another pass over the values, so it is empty unless asked for.
         /// </summary>
-        public double[] Roundings { get; } = new double[count];
+        public double[] Roundings { get; } = measureRoundings ? new double[count] : [];
 
         public Span<double> this[int column] => _values.Slice(column * length, length);
 
@@ -368,7 +375,12 @@ public static partial class ColumnStatistics
             if (method != CorrelationMethod.Spearman)
             {
                 Center(column, source);
-                Roundings[column] = GetRounding(column, source);
+
+                if (measureRoundings)
+                {
+                    Roundings[column] = GetRounding(column, source);
+                }
+
                 return;
             }
 
