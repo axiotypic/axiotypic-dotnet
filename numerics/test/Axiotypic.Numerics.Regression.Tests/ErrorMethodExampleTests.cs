@@ -34,4 +34,12 @@ public sealed class ErrorMethodExampleTests
         // Another method leaves the fit with the errors that it had.
         Assert.Equal(usual, line.GetCoefficientTest(1));
     }
+
+    [Fact]
+    public void MonthsGiveTheCosineMethod()
+    {
+        DateTime[] dates = [.. Enumerable.Range(0, 10).Select(i => new DateTime(2024, 1, 1).AddMonths(i))];
+        var months = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+        Assert.Equal("Equal-weighted cosine", Line().WithErrors(ErrorMethod.NearbyPeriods(months)).GetCoefficientTest(1).Method);
+    }
 }

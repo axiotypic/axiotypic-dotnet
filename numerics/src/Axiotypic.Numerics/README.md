@@ -1093,6 +1093,23 @@ let months =
   `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
   completeness, because a last entry on 3 April can belong to a complete month.
 
+`PeriodSequence.Create` checks that rows follow each other with one row for each period. It throws `ArgumentException`
+and names the first row that is out of order, or skips or repeats a period. Methods that depend on the order of the rows
+ask for its result. It takes the same types of date as `Resample`, with years that start in January.
+
+A `DateTimeOffset` counts by the date as written, in its own offset. This differs from `Resample`, which counts in UTC.
+In London, midnight on 1 May is still 30 April in UTC, so in UTC a missing April would go unseen. `DateTime64` keeps no
+offset and counts in UTC, so give local dates as `DateTime` or `DateTimeOffset`.
+
+```csharp
+DateTime[] starts = [new(2024, 1, 1), new(2024, 2, 1), new(2024, 3, 1)];
+var checkedMonths = PeriodSequence.Create(starts, ResamplingFrequency.Monthly);   // Count: 3
+```
+
+```fsharp
+let checkedMonths = PeriodSequence.Create(ReadOnlySpan starts, ResamplingFrequency.Monthly)
+```
+
 ## Lags, changes and rolling statistics
 
 `Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and

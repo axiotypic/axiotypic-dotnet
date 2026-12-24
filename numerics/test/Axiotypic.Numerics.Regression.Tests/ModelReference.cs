@@ -17,6 +17,7 @@ internal sealed class ModelReference
     private static readonly JsonElement s_mixed = Cases("mixed_models.json");
     private static readonly JsonElement s_robust = Cases("robust_errors.json");
 
+    private static readonly JsonElement s_cosine = Cases("cosine_errors.json");
 
     private readonly string _name;
     private readonly JsonElement _case;
@@ -38,6 +39,12 @@ internal sealed class ModelReference
 
     /// <summary>Gets the names of every case that <c>robust_errors.R</c> writes, in order.</summary>
     internal static string[] RobustNames() => Names(s_robust);
+
+    /// <summary>Finds a result of the equal-weighted cosine method, which <c>cosine_errors.py</c> writes.</summary>
+    internal static ModelReference Cosine(string name) => new(s_cosine, name);
+
+    /// <summary>Gets the names of every case that <c>cosine_errors.py</c> writes, in order.</summary>
+    internal static string[] CosineNames() => Names(s_cosine);
 
     internal double[] Vector(string path) => ReferenceFile.Doubles(Field(path));
 

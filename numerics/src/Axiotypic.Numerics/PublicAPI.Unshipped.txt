@@ -29,6 +29,9 @@ Axiotypic.Numerics.LogNormalDistribution
 Axiotypic.Numerics.LogNormalDistribution.LogMean.get -> double
 Axiotypic.Numerics.LogNormalDistribution.LogNormalDistribution(double logMean, double logStandardDeviation) -> void
 Axiotypic.Numerics.LogNormalDistribution.LogStandardDeviation.get -> double
+Axiotypic.Numerics.PeriodSequence
+Axiotypic.Numerics.PeriodSequence.Count.get -> int
+Axiotypic.Numerics.PeriodSequence.Frequency.get -> Axiotypic.Numerics.ResamplingFrequency
 Axiotypic.Numerics.TriangularDistribution
 Axiotypic.Numerics.TriangularDistribution.High.get -> double
 Axiotypic.Numerics.TriangularDistribution.Low.get -> double
@@ -54,6 +57,9 @@ static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensor
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator !=(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator ==(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
 static Axiotypic.Numerics.LogNormalDistribution.FromMeanAndStandardDeviation(double mean, double standardDeviation) -> Axiotypic.Numerics.LogNormalDistribution!
+static Axiotypic.Numerics.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.Numerics.ResamplingFrequency frequency) -> Axiotypic.Numerics.PeriodSequence!
+static Axiotypic.Numerics.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.Numerics.ResamplingFrequency frequency) -> Axiotypic.Numerics.PeriodSequence!
+static Axiotypic.Numerics.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.Numerics.ResamplingFrequency frequency) -> Axiotypic.Numerics.PeriodSequence!
 static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
 static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T

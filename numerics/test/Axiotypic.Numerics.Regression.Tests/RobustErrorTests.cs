@@ -382,7 +382,7 @@ public sealed class RobustErrorTests
         var design = builder.Continuous("x", x).Continuous("z", z).Build();
         var spec = name switch
         {
-            "gaussian" => new RegressionSpec(design, Response.Gaussian(y), Link.Identity),
+            "gaussian" or "short" => new RegressionSpec(design, Response.Gaussian(y), Link.Identity),
             "gaussianNoInterceptOffset" => new RegressionSpec(design, Response.Gaussian(y), Link.Identity,
                 Offset.Fixed(reference.Vector("data.offset"))),
             "binomial" => new RegressionSpec(design, Response.Binomial(Counts(y), Counts(reference.Vector("data.trials"))), Link.Logit),

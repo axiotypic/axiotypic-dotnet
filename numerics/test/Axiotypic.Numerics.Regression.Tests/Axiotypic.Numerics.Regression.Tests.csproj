@@ -12,6 +12,8 @@
              Link="ReferenceValues/nist_least_squares.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/nist_anova.json"
              Link="ReferenceValues/nist_anova.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/cosine_errors.json"
+             Link="ReferenceValues/cosine_errors.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
   </ItemGroup>
 </Project>
