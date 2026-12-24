@@ -36,9 +36,9 @@ correlation reuse pooled buffers for scaled rows and squared lengths, up to 8 Mi
 When it was added, reusing the rows made 1,024 rows of cosine distances about 19 times as fast
 as scaling both rows for every pair.
 
-Clustering allocated about 21,160 bytes per call at 64 rows, 281,000 at 256 and 4,269,000 at
+Clustering allocated about 21,440 bytes per call at 64 rows, 282,000 at 256 and 4,272,000 at
 1,024. At 1,024 rows, the 523,776 condensed distances alone require 4,190,208 bytes. The chain,
-merge records, node identifiers and leaf order use space linear in the observation count.
+row offsets, merge records, node identifiers and leaf order use space linear in the observation count.
 
 ## Reproduce
 

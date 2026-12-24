@@ -74,6 +74,13 @@ public static class HierarchicalClustering
             }
         }
 
+        // The distance between slots i < j is at offsets[i] + j.
+        var offsets = new int[n];
+        for (var i = 0; i < n; i++)
+        {
+            offsets[i] = (int)((long)i * (2 * n - i - 1) / 2) - i - 1;
+        }
+
         var sizes = new int[n];
         Array.Fill(sizes, 1);
         var chain = new int[n];
@@ -94,19 +101,24 @@ public static class HierarchicalClustering
             {
                 a = chain[length - 1];
                 b = length > 1 ? chain[length - 2] : -1;
-                height = b < 0 ? double.PositiveInfinity : distances[Index(a, b, n)];
-                for (var k = 0; k < n; k++)
+                height = b < 0 ? double.PositiveInfinity : distances[Index(offsets, a, b)];
+                // Two loops avoid finding the smaller slot for each candidate. The lowest slot must still come first.
+                for (var k = 0; k < a; k++)
                 {
-                    if (sizes[k] == 0 || k == a)
-                    {
-                        continue;
-                    }
-
-                    var candidate = distances[Index(a, k, n)];
-                    if (candidate < height)
+                    if (sizes[k] != 0 && distances[offsets[k] + a] < height)
                     {
                         b = k;
-                        height = candidate;
+                        height = distances[offsets[k] + a];
+                    }
+                }
+
+                var row = offsets[a];
+                for (var k = a + 1; k < n; k++)
+                {
+                    if (sizes[k] != 0 && distances[row + k] < height)
+                    {
+                        b = k;
+                        height = distances[row + k];
                     }
                 }
 
@@ -131,8 +143,8 @@ public static class HierarchicalClustering
                     continue;
                 }
 
-                var target = Index(b, k, n);
-                distances[target] = Update(method, distances[Index(a, k, n)], distances[target],
+                var target = Index(offsets, b, k);
+                distances[target] = Update(method, distances[Index(offsets, a, k)], distances[target],
                     height, sizes[a], sizes[b], sizes[k]);
             }
 
@@ -168,11 +180,9 @@ public static class HierarchicalClustering
         return new Dendrogram(merges);
     }
 
-    private static int Index(int a, int b, int n)
+    private static int Index(int[] offsets, int a, int b)
     {
-        var i = Math.Min(a, b);
-        var j = Math.Max(a, b);
-        return (int)((long)i * (2 * n - i - 1) / 2) + (j - i - 1);
+        return a < b ? offsets[a] + b : offsets[b] + a;
     }
 
     private static double Update(LinkageMethod method, double x, double y, double height, int a, int b, int k)
