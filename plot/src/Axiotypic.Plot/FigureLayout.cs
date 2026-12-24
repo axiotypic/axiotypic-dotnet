@@ -54,15 +54,26 @@ internal sealed class FigureLayout
         }
     }
 
-    /// <summary>Returns the layout, or null when <paramref name="faults"/> has an item.</summary>
+    /// <summary>Returns the layout, or null when the page is too small.</summary>
+    /// <param name="figure">The prepared figure.</param>
+    /// <param name="size">The size of the page.</param>
+    /// <param name="text">Measures the labels.</param>
+    /// <param name="diagnostics">Why there is no layout, or the problems that did not stop it.</param>
     public static PlotLayout? Create(
-        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
+        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> diagnostics)
     {
         // A figure with several panels will first divide the page between them.
         var layout = new FigureLayout(figure.Title, figure.Panels.Single(), size, text);
         var margins = layout.ChooseMargins();
-        faults = layout.FindFaults(margins);
-        return faults.IsEmpty ? layout.Draw(margins) : null;
+        diagnostics = layout.FindFaults(margins);
+        if (!diagnostics.IsEmpty)
+        {
+            return null;
+        }
+
+        var result = layout.Draw(margins);
+        diagnostics = result.Diagnostics;
+        return result;
     }
 
     /// <summary>Settles the vertical axis first. Its labels are all one line high, so the horizontal axis cannot change it.</summary>
@@ -74,11 +85,11 @@ internal sealed class FigureLayout
         var xLabelOffset = Math.Max(TickLength + Gap, overhang);
         var bottom = Padding + _xTitleStrip + (_panel.X.Domain is null ? overhang : xLabelOffset + _lineHeight);
         var height = _size.Height - top - bottom;
-        var y = Fit(_panel.Y.Domain, height, ticks => new(ticks, 0, height, RoomY(ticks)), RoomY);
+        var y = Fit(_panel.Y, height, ticks => new(ticks, 0, height, RoomY(ticks)), RoomY);
 
         var yLabels = y.Ticks.IsEmpty ? 0 : y.Ticks.Max(tick => _text.Measure(tick.Label)) + Gap + TickLength;
         var left = Padding + _yTitleStrip + yLabels;
-        var x = Fit(_panel.X.Domain, _size.Width - Padding - left, ticks => FitX(ticks, left), ticks => WidthFor(ticks, left));
+        var x = Fit(_panel.X, _size.Width - Padding - left, ticks => FitX(ticks, left), ticks => WidthFor(ticks, left));
         return new(top, xLabelOffset, x, y);
     }
 
@@ -129,17 +140,17 @@ internal sealed class FigureLayout
     }
 
     /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third needs the least room.</summary>
-    /// <param name="domain">The limits, or null for an axis with no ticks.</param>
+    /// <param name="scale">The scale. One with no limits has no ticks.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
     /// <param name="measure">Finds how much of the page some ticks need, without a layout.</param>
     private AxisFit Fit(
-        PreparedDomain? domain,
+        PreparedScale scale,
         double length,
         Func<ImmutableArray<Tick>, AxisFit> arrange,
         Func<ImmutableArray<Tick>, double> measure)
     {
-        if (domain is null)
+        if (scale.Domain is not { } domain)
         {
             return arrange([]);
         }
@@ -147,15 +158,31 @@ internal sealed class FigureLayout
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
         var wanted = length / (LinesPerInterval * _lineHeight);
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
-        var fit = arrange(Ticks.Choose(domain, intervals));
+        var fit = arrange(Turn(Ticks.Choose(domain, intervals), scale));
         for (var attempt = 2; attempt < MaxAttempts && !fit.Fits; attempt++)
         {
             intervals /= 2;
-            fit = arrange(Ticks.Choose(domain, intervals));
+            fit = arrange(Turn(Ticks.Choose(domain, intervals), scale));
         }
 
         // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-        return fit.Fits ? fit : arrange(Ticks.ListSparse(domain).MinBy(measure));
+        return fit.Fits ? fit : arrange(Ticks.ListSparse(domain).Select(ticks => Turn(ticks, scale)).MinBy(measure));
+    }
+
+    /// <summary>
+    /// Puts the ticks in the order of the page, from the left or from the bottom. The rest of the layout then needs no other step for
+    /// a reversed axis.
+    /// </summary>
+    private static ImmutableArray<Tick> Turn(ImmutableArray<Tick> ticks, PreparedScale scale)
+    {
+        if (!scale.IsReversed || scale.Domain is not { } domain)
+        {
+            return ticks;
+        }
+
+        // Measure from the other end again. Taking the rounded fraction from one would round twice.
+        var (width, zero) = (domain.End - domain.Start, ExactNumber.FromInteger(0));
+        return [.. ticks.Reverse().Select(tick => tick with { Fraction = (domain.End - tick.Value).ToShare(zero, width) })];
     }
 
     /// <summary>Finds the shortest axis on which the labels do not touch. It is at least 1 unit long.</summary>
@@ -227,10 +254,18 @@ internal sealed class FigureLayout
     private PlotLayout Draw(Margins margins)
     {
         var area = new RectD(margins.X.Start, margins.Top, margins.X.Length, margins.Y.Length);
-        var x = _panel.X.Domain is { } xDomain ? new PlotScale(xDomain, area.X, area.Width) : null;
-        var y = _panel.Y.Domain is { } yDomain ? new PlotScale(yDomain, area.Bottom, -area.Height) : null;
-        var picture = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength);
-        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area));
+        var x = MakeScale(_panel.X, area.X, area.Right, area.Width);
+        var y = MakeScale(_panel.Y, area.Bottom, area.Y, -area.Height);
+        var losses = ImmutableArray.CreateBuilder<PlotDiagnostic>();
+        var picture = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, losses);
+        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area), losses.DrainToImmutable());
+
+        static PlotScale? MakeScale(PreparedScale scale, double start, double end, double length)
+        {
+            return scale.Domain is not { } domain ? null
+                : scale.IsReversed ? new(domain, end, -length)
+                : new(domain, start, length);
+        }
     }
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area)
@@ -289,7 +324,7 @@ internal sealed class FigureLayout
     }
 
     /// <summary>One axis with its ticks.</summary>
-    /// <param name="Ticks">The ticks, or none when the axis has no limits.</param>
+    /// <param name="Ticks">The ticks from the left or from the bottom, or none when the axis has no limits.</param>
     /// <param name="Start">The left end of a horizontal axis. A vertical axis does not use it.</param>
     /// <param name="Length">The length of the axis on the page. It is negative when the margins are too large.</param>
     /// <param name="Room">The length that the labels need.</param>

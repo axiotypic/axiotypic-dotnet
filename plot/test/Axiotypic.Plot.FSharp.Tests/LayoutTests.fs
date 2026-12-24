@@ -69,3 +69,35 @@ let ``Every problem with a small page comes back as a value`` () =
 
         // The title of the figure, the title of the x axis and both axes.
         Assert.Equal<string list>([ ""; "x"; "x"; "y" ], [ for diagnostic in diagnostics -> string diagnostic.Channel ])
+
+[<Fact>]
+let ``A reversed axis and a position give back the exact integer`` () =
+    let large = 9007199254740993L
+
+    let prepared =
+        Plot.points [| large - 1L; large |] [| 0; 1 |]
+        |> Panel.withX (Axis.linear |> Axis.reversed)
+        |> Figure.single
+        |> Figure.prepare
+
+    match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+    | Ok layout ->
+        let panel = Seq.exactlyOne layout.Panels
+
+        match panel.X with
+        | Null -> Assert.Fail "The axis has limits, so it needs a scale."
+        | NonNull x ->
+            Assert.Equal(panel.PlotArea.X, x.ToPosition large, tolerance)
+            Assert.Equal(large, x.ToValue<int64> panel.PlotArea.X)
+
+[<Fact>]
+let ``A loss of precision comes with the layout`` () =
+    let prepared = Plot.points [| 0.; 1.; 1e20 |] [| 0; 1; 2 |] |> Figure.single |> Figure.prepare
+
+    match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+    | Ok layout ->
+        let loss = Assert.Single layout.Diagnostics
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, loss.Code)
+        Assert.Equal(Some 1, Option.ofNullable loss.Row)

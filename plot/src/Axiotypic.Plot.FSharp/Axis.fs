@@ -13,3 +13,5 @@ module Axis =
     let linearBetween (domain: Range<'T>) : Axis = Axis.Linear domain
 
     let withTitle (title: string) (axis: Axis) : Axis = axis.WithTitle title
+
+    let reversed (axis: Axis) : Axis = axis.Reversed()

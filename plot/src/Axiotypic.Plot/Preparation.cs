@@ -235,7 +235,7 @@ internal sealed class ScalePreparation(
 
     public PreparedScale Finish()
     {
-        return new(ScaleKind.Linear, axis?.Title, _limits ?? FindLimits());
+        return new(ScaleKind.Linear, axis?.Title, _limits ?? FindLimits()) { IsReversed = axis?.IsReversed ?? false };
     }
 
     private PreparedDomain? FindLimits()

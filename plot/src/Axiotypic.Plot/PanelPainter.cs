@@ -32,7 +32,8 @@ internal static class PanelPainter
         PlotScale? y,
         ImmutableArray<Tick> xTicks,
         ImmutableArray<Tick> yTicks,
-        double tickLength)
+        double tickLength,
+        ImmutableArray<PlotDiagnostic>.Builder losses)
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Colors.White);
@@ -43,7 +44,9 @@ internal static class PanelPainter
         {
             for (var i = 0; i < panel.Layers.Length; i++)
             {
-                Paint(builder, panel.Layers[i], x, y, _colors[i % _colors.Length]);
+                var drawn = new DrawnPositions();
+                Paint(builder, panel.Layers[i], x, y, _colors[i % _colors.Length], drawn);
+                drawn.FindLosses(panel, panel.Layers[i], losses);
             }
         }
 
@@ -74,16 +77,16 @@ internal static class PanelPainter
         return path.Build();
     }
 
-    private static void Paint(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color)
+    private static void Paint(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, DrawnPositions drawn)
     {
         switch (layer.Kind)
         {
             case MarkKind.Points:
-                builder.DrawSymbols(_disc, FindPoints(layer, x, y), color);
+                builder.DrawSymbols(_disc, FindPoints(layer, x, y, drawn), color);
                 break;
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
-                builder.DrawPath(MakeLine(layer, x, y), new(color, LineWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
+                builder.DrawPath(MakeLine(layer, x, y, drawn), new(color, LineWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
@@ -91,7 +94,7 @@ internal static class PanelPainter
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
-    private static PointD[] FindPoints(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static PointD[] FindPoints(PreparedLayer layer, PlotScale x, PlotScale y, DrawnPositions drawn)
     {
         var points = new List<PointD>();
         foreach (var run in layer.Runs)
@@ -101,7 +104,9 @@ internal static class PanelPainter
                 var place = Read(layer, row);
                 if (x.Contains(place.X) && y.Contains(place.Y))
                 {
-                    points.Add(new(x.ToPosition(place.X), y.ToPosition(place.Y)));
+                    var point = new PointD(x.ToPosition(place.X), y.ToPosition(place.Y));
+                    points.Add(point);
+                    drawn.Add(row, point);
                 }
             }
         }
@@ -113,7 +118,7 @@ internal static class PanelPainter
     /// <remarks>
     /// The line is cut before anything is rounded. A row can be so far outside the limits that it has no position.
     /// </remarks>
-    private static Path2D MakeLine(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static Path2D MakeLine(PreparedLayer layer, PlotScale x, PlotScale y, DrawnPositions drawn)
     {
         var path = new PathBuilder();
         foreach (var run in layer.Runs)
@@ -132,13 +137,23 @@ internal static class PanelPainter
                 {
                     if (!isJoined)
                     {
-                        path.MoveTo(Place(start));
+                        var point = Place(start);
+                        path.MoveTo(point);
+                        if (isFromInside)
+                        {
+                            drawn.Add(row - 1, point);
+                        }
                     }
 
                     // Two equal rows add nothing to a line that is already there.
                     if (!isJoined || start != end)
                     {
-                        path.LineTo(Place(end));
+                        var point = Place(end);
+                        path.LineTo(point);
+                        if (isToInside)
+                        {
+                            drawn.Add(row, point);
+                        }
                     }
                 }
 

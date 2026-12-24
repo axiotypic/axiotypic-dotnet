@@ -1,0 +1,390 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Axiotypic.Drawing;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Plot.Tests;
+
+public class ExactScaleTests
+{
+    private const long Limit = 1L << 53;
+
+    // What the documentation of ToValue promises.
+    private const double Tolerance = 1e-9;
+
+    private static readonly SizeD _page = new(640, 480);
+    private static readonly Range<int> _ten = new(0, 10);
+
+    [Fact]
+    public void NeighborsPastTheLimitOfADoubleHaveTheirOwnPlacesAndLabels()
+    {
+        var layout = Layout(Panel.Create(Mark.Points(Column.Copy([Limit, Limit + 1]), Column.Copy([0, 1]))), _page);
+        var panel = layout.Panels[0];
+
+        // As doubles, the two are equal.
+        Assert.Equal((double)Limit, (double)(Limit + 1));
+        Assert.Equal(panel.PlotArea.Width, panel.X!.ToPosition(Limit + 1) - panel.X.ToPosition(Limit), Tolerance);
+        Assert.Equal(["9007199254740992", "9007199254740993"], Labels(layout, LabelRole.XTick));
+        Assert.Equal(Limit, panel.X.ToValue<long>(panel.PlotArea.X));
+        Assert.Equal(Limit + 1, panel.X.ToValue<long>(panel.PlotArea.Right));
+        Assert.Empty(layout.Diagnostics);
+    }
+
+    [Fact]
+    public void DecimalSecondsKeepTheirMean()
+    {
+        decimal[] seconds = [1.0000000000000000m, 1.0000000000000001m];
+        var mean = seconds.Average();
+        Assert.Equal(1.00000000000000005m, mean);
+
+        // As doubles, all three are 1.
+        var layout = Layout(Plot.Points([.. seconds, mean], [0, 1, 2]), _page);
+        var panel = layout.Panels[0];
+        var middle = panel.PlotArea.X + (panel.PlotArea.Width / 2);
+
+        Assert.Equal(middle, panel.X!.ToPosition(mean), Tolerance);
+        Assert.Empty(layout.Diagnostics);
+
+        // A position is a double, so it points at a value beside the mean. The difference is less than 1e-9 units on the page.
+        var back = panel.X.ToValue<decimal>(panel.X.ToPosition(mean));
+        Assert.InRange(back, mean - 1e-28m, mean + 1e-28m);
+
+        var domain = new PreparedDomain(ExactNumber.FromDecimal(seconds[0]), ExactNumber.FromDecimal(seconds[1]));
+        Assert.Equal(
+            ["1.00000000000000000", "1.00000000000000005", "1.00000000000000010"],
+            Ticks.Choose(domain, 2).Select(tick => tick.Label));
+    }
+
+    [Fact]
+    public void APositionMapsBackToItsValue()
+    {
+        var random = new Philox(126);
+        var checks = 0;
+        while (checks < 2000)
+        {
+            // Random bits cover every exponent, so most of the domains are far wider than a double is precise. That does not matter,
+            // because the values near a position are then very close on the page.
+            var first = BitConverter.UInt64BitsToDouble(random.NextUInt64());
+            var second = checks % 2 == 0 ? BitConverter.UInt64BitsToDouble(random.NextUInt64()) : first * (1 + random.NextDouble());
+            if (!double.IsFinite(first) || !double.IsFinite(second) || first == second || Math.Abs(first) < 1e-300)
+            {
+                continue;
+            }
+
+            var domain = new PreparedDomain(
+                ExactNumber.FromDouble(Math.Min(first, second)), ExactNumber.FromDouble(Math.Max(first, second)));
+            var length = 1 + (random.NextDouble() * 99_000);
+            var scale = checks % 4 < 2 ? new PlotScale(domain, 50, length) : new PlotScale(domain, 50 + length, -length);
+            var position = 50 + (random.NextDouble() * length);
+
+            var value = scale.ToValue<double>(position);
+
+            // Half of the distance on the page to the next double.
+            var half = Math.Abs(scale.ToPosition(ExactNumber.FromDouble(value))
+                - scale.ToPosition(ExactNumber.FromDouble(Math.BitIncrement(value)))) / 2;
+            Assert.Equal(position, scale.ToPosition(value), half + Tolerance);
+            checks++;
+        }
+    }
+
+    [Fact]
+    public void AnIntegerIsTheNearestOneToThePosition()
+    {
+        var scale = Layout(Plot.Points([0, 1, 10], [0, 1, 2]), _page).Panels[0].X!;
+        var unit = scale.ToPosition(1) - scale.ToPosition(0);
+
+        Assert.All(Enumerable.Range(-2, 15), value =>
+        {
+            Assert.Equal(value, scale.ToValue<int>(scale.ToPosition(value)));
+            Assert.Equal(value, scale.ToValue<int>(scale.ToPosition(value) + (0.499 * unit)));
+            Assert.Equal(value + 1, scale.ToValue<int>(scale.ToPosition(value) + (0.501 * unit)));
+        });
+    }
+
+    [Fact]
+    public void EveryNumberTypeComesBack()
+    {
+        var scale = new PlotScale(new(ExactNumber.FromInteger(0), ExactNumber.FromInteger(16)), 0, 512);
+
+        // A sixteenth of the axis is 32 units, so all of these are exact.
+        AssertBack<sbyte>(3);
+        AssertBack<byte>(3);
+        AssertBack<short>(3);
+        AssertBack<ushort>(3);
+        AssertBack<uint>(3);
+        AssertBack<ulong>(3);
+        AssertBack<nint>(3);
+        AssertBack<nuint>(3);
+        AssertBack<Int128>(3);
+        AssertBack<UInt128>(3);
+        AssertBack<BigInteger>(3);
+        AssertBack<NaInt<int>>(3);
+        AssertBack((Half)3.5);
+        AssertBack((BFloat16)3.5f);
+        AssertBack(3.5f);
+        AssertBack(3.5);
+        AssertBack((NFloat)3.5);
+        AssertBack(new NaFloat<double>(3.5));
+        AssertBack(3.5m);
+        AssertBack(-3.5m);
+        AssertBack(0m);
+
+        void AssertBack<T>(T value)
+            where T : INumber<T>
+        {
+            Assert.Equal(value, scale.ToValue<T>(double.CreateChecked(value) * 32));
+        }
+    }
+
+    [Fact]
+    public void AValueOutsideTheTypeIsNotReturned()
+    {
+        var scale = new PlotScale(new(ExactNumber.FromInteger(0), ExactNumber.PowerOfTen(30)), 0, 100);
+
+        Assert.Throws<OverflowException>(() => scale.ToValue<int>(50));
+        Assert.Throws<OverflowException>(() => scale.ToValue<ulong>(-1));
+        Assert.Throws<OverflowException>(() => scale.ToValue<decimal>(50));
+        Assert.Throws<OverflowException>(() => scale.ToValue<Half>(50));
+        Assert.Throws<ArgumentOutOfRangeException>("position", () => scale.ToValue<double>(double.NaN));
+        Assert.Throws<ArgumentException>(() => scale.ToValue<char>(50));
+
+        // One integer stands for a missing value.
+        var large = new PlotScale(new(ExactNumber.FromInteger(0), ExactNumber.FromInteger(int.MaxValue)), 0, 100);
+        Assert.Equal(int.MaxValue, large.ToValue<int>(100));
+        Assert.Throws<OverflowException>(() => large.ToValue<NaInt<int>>(100));
+    }
+
+    [Fact]
+    public void AFloatIsRoundedOnce()
+    {
+        // Rounded to a double first, this number becomes a tie, and the tie then goes down to 1.
+        var number = ExactNumber.FromInteger(1) + ExactNumber.FromDouble(Math.ScaleB(1, -24)) + ExactNumber.FromDouble(Math.ScaleB(1, -80));
+        Assert.Equal(1f, (float)number.ToDouble());
+
+        Assert.Equal(MathF.BitIncrement(1f), NumberReader.Find<float>()!.Round(number));
+    }
+
+    [Fact]
+    public void EverySmallFormatRoundsToItself()
+    {
+        // All values of the two formats with 16 bits, which include the smallest and the largest.
+        for (var bits = 0; bits <= ushort.MaxValue; bits++)
+        {
+            var half = BitConverter.UInt16BitsToHalf((ushort)bits);
+            if (Half.IsFinite(half))
+            {
+                Assert.Equal(half, NumberReader.Find<Half>()!.Round(ExactNumber.FromDouble((double)half)));
+            }
+
+            var brain = BitConverter.UInt16BitsToBFloat16((ushort)bits);
+            if (BFloat16.IsFinite(brain))
+            {
+                Assert.Equal(brain, NumberReader.Find<BFloat16>()!.Round(ExactNumber.FromDouble((double)brain)));
+            }
+        }
+
+        Assert.Equal(float.Epsilon, NumberReader.Find<float>()!.Round(ExactNumber.FromDouble(float.Epsilon)));
+        Assert.Equal(float.MaxValue, NumberReader.Find<float>()!.Round(ExactNumber.FromDouble(float.MaxValue)));
+    }
+
+    [Theory]
+    [InlineData("2.5", 2)]
+    [InlineData("3.5", 4)]
+    [InlineData("-2.5", -2)]
+    [InlineData("-3.5", -4)]
+    [InlineData("2.51", 3)]
+    [InlineData("-2.49", -2)]
+    [InlineData("0", 0)]
+    public void AnIntegerIsRoundedToTheNearestWithTiesToEven(string number, int expected)
+    {
+        Assert.Equal(expected, ExactNumber.FromDecimal(decimal.Parse(number, CultureInfo.InvariantCulture)).ToInteger());
+    }
+
+    [Fact]
+    public void ADecimalKeepsAsManyDigitsAsItCan()
+    {
+        Assert.All(
+            [0m, 1.5m, -0.1m, decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m, 7.9228162514264337593543950335m],
+            value => Assert.Equal(value, ExactNumber.FromDecimal(value).ToDecimal()));
+
+        // A third has 28 digits after the point. Two thirds end in a 7.
+        var third = ExactNumber.FromInteger(1) / ExactNumber.FromInteger(3);
+        Assert.Equal(0.3333333333333333333333333333m, third.ToDecimal());
+        Assert.Equal(-0.6666666666666666666666666667m, (ExactNumber.FromInteger(0) - third - third).ToDecimal());
+        Assert.Equal("1.5", ExactNumber.FromDecimal(1.500m).ToDecimal().ToString(CultureInfo.InvariantCulture));
+
+        // Half of the smallest unit past the largest value is a tie, and the even neighbor is too large.
+        var largest = ExactNumber.FromDecimal(decimal.MaxValue);
+        Assert.Throws<OverflowException>(() => (largest + ExactNumber.FromDecimal(0.5m)).ToDecimal());
+        Assert.Equal(decimal.MaxValue, (largest + ExactNumber.FromDecimal(0.4m)).ToDecimal());
+    }
+
+    [Fact]
+    public void AReversedAxisRunsFromItsLargestValue()
+    {
+        // As on the page of the plain layout, 8 + 6 + 9 are on the left. On the right are half of "0" and a margin, 3 + 8.
+        var panel = Plot.Points([0, 1, 10], [0, 1, 5]).WithX(Axis.Linear(_ten).Reversed()).WithY(Axis.Linear().Reversed());
+        var layout = Layout(panel, new(334, 240));
+        var place = layout.Panels[0];
+
+        AssertEqual(new(23, 13, 300, 200), place.PlotArea);
+        Assert.Equal(323, place.X!.ToPosition(0), Tolerance);
+        Assert.Equal(293, place.X.ToPosition(1), Tolerance);
+        Assert.Equal(23, place.X.ToPosition(10), Tolerance);
+        Assert.Equal(1, place.X.ToValue<double>(293), Tolerance);
+
+        // Zero is now at the top.
+        Assert.Equal(13, place.Y!.ToPosition(0), Tolerance);
+        Assert.Equal(213, place.Y.ToPosition(5), Tolerance);
+
+        // The labels are where the scale says, from the left and from the bottom.
+        Assert.Equal(["10", "8", "6", "4", "2", "0"], Labels(layout, LabelRole.XTick));
+        Assert.Equal(["5", "4", "3", "2", "1", "0"], Labels(layout, LabelRole.YTick));
+        Assert.All(layout.Labels, label =>
+        {
+            var value = int.Parse(label.Text, CultureInfo.InvariantCulture);
+            var (actual, expected) = label.Role == LabelRole.XTick
+                ? (label.Box.X + (label.Box.Width / 2), place.X.ToPosition(value))
+                : (label.Box.Y + (label.Box.Height / 2), place.Y.ToPosition(value));
+            Assert.Equal(expected, actual, Tolerance);
+        });
+
+        Assert.Equal(
+            [new(323, 13), new(293, 53), new(23, 213)],
+            SvgFile.Read(layout.Picture).Points);
+    }
+
+    [Theory]
+    [InlineData(62, "10 5 0")]
+    [InlineData(48, "10 0")]
+    public void AReversedAxisOnANarrowPageKeepsItsDirection(int width, string expected)
+    {
+        // The margins take 23 on the left and 3 + 8 on the right. The three labels need 28 units and the two need 14.
+        var layout = Layout(Plot.Points([0, 10], [0, 5]).WithX(Axis.Linear().Reversed()), new(width, 300));
+
+        Assert.Equal(expected, string.Join(' ', Labels(layout, LabelRole.XTick)));
+        Assert.Equal(23, layout.Labels.First(label => label.Role == LabelRole.XTick).Box.X + 6, Tolerance);
+    }
+
+    [Fact]
+    public void ALineIsCutTheSameWayOnReversedAxes()
+    {
+        var line = Plot.Line([-5.0, 5, 20], [5.0, 5, 20]);
+
+        // It comes in at x = 0 and leaves through the corner at (10, 10).
+        Assert.All([Axis.Linear(_ten), Axis.Linear(_ten).Reversed()], axis =>
+        {
+            var layout = Layout(line.WithX(axis).WithY(axis), new(500, 400));
+            var panel = layout.Panels[0];
+            var points = Assert.Single(SvgFile.Read(layout.Picture).Lines);
+
+            Assert.Equal(
+                [(0, 5), (5, 5), (10, 10)],
+                points.Select(point => (Read(panel.X!, point.X), Read(panel.Y!, point.Y))));
+        });
+
+        // The file has three decimals, which is a few millionths of the axis.
+        static double Read(PlotScale scale, double position)
+        {
+            return Math.Round(scale.ToValue<double>(position), 3) + 0.0;
+        }
+    }
+
+    [Fact]
+    public void ReversingAnAxisKeepsTheRestOfIt()
+    {
+        var axis = Axis.Linear(_ten).WithTitle("Depth");
+
+        Assert.Equal(axis.Reversed(), Axis.Linear(_ten).Reversed().WithTitle("Depth"));
+        Assert.Equal(axis.Reversed().GetHashCode(), Axis.Linear(_ten).Reversed().WithTitle("Depth").GetHashCode());
+        Assert.Equal(axis.Reversed(), axis.Reversed().Reversed());
+        Assert.NotEqual(axis, axis.Reversed());
+
+        var text = TableEmitter.Write(Figure.Single(Panel.Create().WithX(axis.Reversed())).Prepare());
+        Assert.Contains("x: linear from 0 to 10, reversed, \"Depth\"\n", text, StringComparison.Ordinal);
+        Assert.Contains("y: linear with no limits\n", text, StringComparison.Ordinal);
+
+        // An axis with no limits can be reversed, and still has no scale.
+        Assert.Null(Layout(Panel.Create().WithX(Axis.Linear().Reversed()), _page).Panels[0].X);
+    }
+
+    [Fact]
+    public void DifferentValuesAtOnePositionAreReported()
+    {
+        // Next to 1e20, the first three values of x are too close together. Rows 0 and 2 are equal, so row 1 is the first that
+        // differs from the one before. Two rows share a y, but their values are equal.
+        double[] x = [1, 2, 1, 1e20, 5e19];
+        double[] y = [0, 1, 2, 3, 3];
+        var layout = Layout(Panel.Create(Mark.Points(Column.Copy(x), Column.Copy(y)).WithKey("near")), _page);
+
+        var loss = Assert.Single(layout.Diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, loss.Code);
+        Assert.Equal(("panel-1", "near", "x", 1), (loss.Panel, loss.Layer, loss.Channel, loss.Row));
+        Assert.Equal(
+            "Rows 0 and 1 of layer 'near' have different values in the x channel, but share a position on the x axis.",
+            loss.Message);
+
+        // The figure is drawn all the same.
+        Assert.Equal(5, SvgFile.Read(layout.Picture).Points.Length);
+    }
+
+    [Fact]
+    public void EachChannelAndLayerHasOneReportOfItsLosses()
+    {
+        var far = Int128.CreateChecked(1e20);
+        Int128[] near = [0, 1, far, far + 1, 2, -1];
+        Panel panel = Panel.Create(
+            Mark.Line(Column.Copy(near), Column.Copy(near)).WithKey(new string('k', 100)),
+            Mark.Points(Column.Copy([0, 1]), Column.Copy([0, 1])).WithKey("points"),
+            Mark.FittedLine(LinearRegression.Fit<int, double>([0, 1, 2], [0, 1, 2]) with { Slope = 1, Intercept = 0 }, new Range<int>(0, 1))
+                .WithKey("fit"));
+
+        var losses = Layout(panel, _page).Diagnostics;
+
+        Assert.Equal(["x", "y", "x", "y", "x", "y"], losses.Select(loss => loss.Channel));
+        Assert.Equal([1, 1, 1, 1, null, null], losses.Select(loss => loss.Row));
+        Assert.Equal(100, losses[0].Layer!.Length);
+        Assert.Equal(
+            $"Rows 0 and 1 of layer '{new string('k', 64)}…' have different values in the x channel, but share a position on the x axis. " +
+            "This happens at 2 positions.",
+            losses[0].Message);
+        Assert.StartsWith("The two ends of layer 'fit' have different values", losses[4].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARowThatIsNotDrawnLosesNothing()
+    {
+        // The two values outside the limits would share a position. So would the first and the last, but one has no y.
+        double[] x = [0, 5, 10, 1e30, 1e30 + 1e15, 1e-30];
+        double[] y = [0, 1, 2, 3, 4, double.NaN];
+
+        Assert.Empty(Layout(Plot.Points(x, y).WithX(Axis.Linear(_ten)), _page).Diagnostics);
+        Assert.Empty(Layout(Plot.Line(x, y).WithX(Axis.Linear(_ten)), _page).Diagnostics);
+    }
+
+    private static PlotLayout Layout(Panel panel, SizeD size)
+    {
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), size, new FixedTextMeasurer(), out var diagnostics);
+        Assert.NotNull(layout);
+        Assert.Equal(diagnostics, layout.Diagnostics);
+        return layout;
+    }
+
+    private static ImmutableArray<string> Labels(PlotLayout layout, LabelRole role)
+    {
+        return [.. layout.Labels.Where(label => label.Role == role).Select(label => label.Text)];
+    }
+
+    private static void AssertEqual(RectD expected, RectD actual)
+    {
+        Assert.Equal(expected.X, actual.X, Tolerance);
+        Assert.Equal(expected.Y, actual.Y, Tolerance);
+        Assert.Equal(expected.Width, actual.Width, Tolerance);
+        Assert.Equal(expected.Height, actual.Height, Tolerance);
+    }
+}

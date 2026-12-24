@@ -26,7 +26,11 @@ internal enum ScaleKind
 /// <param name="Domain">
 /// The limits, or null when the axis has none and no row is drawn. Preparation never makes up limits for a panel with no data.
 /// </param>
-internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDomain? Domain);
+internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDomain? Domain)
+{
+    /// <summary>Gets whether the scale starts with its largest value, on the left or at the bottom.</summary>
+    public bool IsReversed { get; init; }
+}
 
 /// <summary>The exact limits of a scale. The start is always less than the end.</summary>
 internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);

@@ -17,7 +17,7 @@ public sealed class PlotScale
     /// <summary>Makes a scale that is linear.</summary>
     /// <param name="domain">The limits.</param>
     /// <param name="origin">The position of the start of the domain.</param>
-    /// <param name="length">The distance on the page to the end. It is negative for an axis that points up.</param>
+    /// <param name="length">The distance on the page to the end. It is negative for an axis that points up or to the left.</param>
     internal PlotScale(PreparedDomain domain, double origin, double length)
     {
         _domain = domain;
@@ -33,7 +33,7 @@ public sealed class PlotScale
     /// <remarks>
     /// The value can have another number type than the axis or the data. How far it is along the axis is calculated without
     /// rounding, then rounded to a double, and so is the position. Two values that are very close can therefore share a
-    /// position. A value outside the limits has a position outside the plot area.
+    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. A value outside the limits has a position outside the plot area.
     /// </remarks>
     /// <typeparam name="T">A number type that a linear axis takes.</typeparam>
     /// <exception cref="ArgumentException">
@@ -58,6 +58,46 @@ public sealed class PlotScale
         return double.IsFinite(position)
             ? position
             : throw new OverflowException("The value is too far outside the limits of the axis to have a position.");
+    }
+
+    /// <summary>Returns the value at a position, rounded to the nearest one that the type has.</summary>
+    /// <remarks>
+    /// <para>
+    /// It undoes <see cref="ToPosition{T}"/>, and it rounds only the result. A type such as <see cref="long"/> or
+    /// <see cref="decimal"/> can hold a value between two neighboring doubles. A position outside the plot area gives a value
+    /// outside the limits.
+    /// </para>
+    /// <para>
+    /// Inside the plot area of a page of up to 100,000 units, the position of the result is within 0.000000001 units of
+    /// <paramref name="position"/>. If the values that the type has are further apart than that on the page, it is within half of
+    /// the distance between two of them.
+    /// </para>
+    /// <para>
+    /// This is where a position points, and not an observation. Several rows can be close to it, or none.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="T">A number type that a linear axis takes.</typeparam>
+    /// <param name="position">
+    /// A distance from the left edge of the page for the horizontal axis, and from the top edge for the vertical one.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not finite.</exception>
+    /// <exception cref="ArgumentException">A linear axis does not take the type.</exception>
+    /// <exception cref="OverflowException">The value is outside the range of the type.</exception>
+    public T ToValue<T>(double position)
+        where T : INumber<T>
+    {
+        if (!double.IsFinite(position))
+        {
+            throw new ArgumentOutOfRangeException(nameof(position), position, "Use a finite position.");
+        }
+
+        if (NumberReader.Find<T>() is not { } reader)
+        {
+            throw new ArgumentException($"A linear axis takes no {typeof(T).Name} values.", nameof(T));
+        }
+
+        var share = (ExactNumber.FromDouble(position) - ExactNumber.FromDouble(_origin)) / ExactNumber.FromDouble(_length);
+        return reader.Round(_domain.Start + (share * _width));
     }
 
     /// <summary>Returns the position, which is infinite or NaN for a value that is too far outside the domain.</summary>

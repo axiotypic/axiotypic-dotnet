@@ -18,3 +18,7 @@ module Axis =
 
     /// The axis with a title.
     val withTitle: title: string -> axis: Axis -> Axis
+
+    /// The axis running from its largest value to its smallest. The largest is on the left of a horizontal axis and at the bottom
+    /// of a vertical one. Reversing a reversed axis does not turn it back.
+    val reversed: axis: Axis -> Axis

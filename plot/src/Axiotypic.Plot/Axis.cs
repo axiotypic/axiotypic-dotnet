@@ -6,21 +6,25 @@ using System.Numerics;
 namespace Axiotypic.Plot;
 
 /// <summary>Says how a panel places values along one side. An axis never changes, and threads can share one.</summary>
-/// <remarks>Two axes are equal when they have the same title and the same limits, in the same number type.</remarks>
+/// <remarks>Two axes are equal when they have the same title, direction and limits, with the limits in the same number type.</remarks>
 public sealed class Axis
 {
-    private static readonly Axis _linear = new(null, null);
+    private static readonly Axis _linear = new(null, null, false);
 
-    private Axis(Domain? domain, string? title)
+    private Axis(Domain? domain, string? title, bool isReversed)
     {
         Domain = domain;
         Title = title;
+        IsReversed = isReversed;
     }
 
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
 
     internal string? Title { get; }
+
+    /// <summary>Gets whether the axis starts with its largest value.</summary>
+    internal bool IsReversed { get; }
 
     /// <summary>Makes a linear axis that takes its limits from the data.</summary>
     public static Axis Linear()
@@ -34,27 +38,37 @@ public sealed class Axis
     public static Axis Linear<T>(Range<T> domain)
         where T : INumber<T>, IMinMaxValue<T>
     {
-        return new(Domain.Create(domain, nameof(domain)), null);
+        return new(Domain.Create(domain, nameof(domain)), null, false);
     }
 
-    /// <summary>Returns an axis with this title and the same limits.</summary>
+    /// <summary>Returns an axis with this title, and otherwise the same.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Axis WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Domain, title);
+        return new(Domain, title, IsReversed);
     }
 
-    /// <summary>Says whether another axis has the same title and the same limits, in the same number type.</summary>
+    /// <summary>
+    /// Returns an axis that runs from its largest value to its smallest, and is otherwise the same. The largest value is on the left
+    /// of a horizontal axis and at the bottom of a vertical one.
+    /// </summary>
+    /// <remarks>The limits stay in order, with the smaller one first. Reversing a reversed axis does not turn it back.</remarks>
+    public Axis Reversed()
+    {
+        return new(Domain, Title, true);
+    }
+
+    /// <summary>Says whether another axis has the same title, direction and limits, with the limits in the same number type.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
-            || (obj is Axis other && Title == other.Title && Equals(Domain, other.Domain));
+            || (obj is Axis other && Title == other.Title && IsReversed == other.IsReversed && Equals(Domain, other.Domain));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain);
+        return HashCode.Combine(Title, IsReversed, Domain);
     }
 }

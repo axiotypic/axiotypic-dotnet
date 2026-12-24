@@ -125,7 +125,54 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
     /// <summary>Rounds once to the nearest double, with ties to even. A number that is too large gives infinity.</summary>
     public double ToDouble()
     {
-        return Round(_numerator, _denominator);
+        return ToFloat(SignificandBits, MinExponent);
+    }
+
+    /// <summary>
+    /// Rounds once to the nearest number of a binary format, with ties to even. Every format here fits in a double. A number that
+    /// is too large gives infinity, or a number past the largest of a smaller format.
+    /// </summary>
+    /// <param name="significandBits">The bits of a number, with the leading one.</param>
+    /// <param name="minExponent">The power of two of the smallest number.</param>
+    public double ToFloat(int significandBits, int minExponent)
+    {
+        return Round(_numerator, _denominator, significandBits, minExponent);
+    }
+
+    /// <summary>Rounds once to the nearest integer, with ties to even.</summary>
+    public BigInteger ToInteger()
+    {
+        return Divide(_numerator, _denominator);
+    }
+
+    /// <summary>Rounds once to the nearest decimal, with ties to even. It has no zeros at the end.</summary>
+    /// <exception cref="OverflowException">The number is too large for a decimal.</exception>
+    public decimal ToDecimal()
+    {
+        // A decimal is a whole number of 96 bits that stands for that many tenths, hundredths and so on. Use the smallest unit that
+        // the bits allow.
+        for (var scale = 28; ; scale--)
+        {
+            var digits = Divide(BigInteger.Abs(_numerator) * BigInteger.Pow(10, scale), _denominator);
+            if (digits.GetBitLength() > 96)
+            {
+                if (scale == 0)
+                {
+                    throw new OverflowException("The number is too large for a Decimal.");
+                }
+
+                continue;
+            }
+
+            while (scale > 0 && (digits % 10).IsZero)
+            {
+                digits /= 10;
+                scale--;
+            }
+
+            var bits = (UInt128)digits;
+            return new((int)(uint)bits, (int)(uint)(bits >> 32), (int)(uint)(bits >> 64), _numerator.Sign < 0, (byte)scale);
+        }
     }
 
     /// <summary>
@@ -138,24 +185,32 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
     {
         // Leave the fraction as it is. Reducing it takes most of the time and does not change the result.
         var distance = (_numerator * start._denominator) - (start._numerator * _denominator);
-        return Round(distance * width._denominator, _denominator * start._denominator * width._numerator);
+        return Round(distance * width._denominator, _denominator * start._denominator * width._numerator, SignificandBits, MinExponent);
     }
 
-    private static double Round(BigInteger numerator, BigInteger denominator)
+    private static BigInteger Divide(BigInteger dividend, BigInteger divisor)
+    {
+        var quotient = BigInteger.DivRem(BigInteger.Abs(dividend), divisor, out var remainder);
+        var half = (remainder << 1).CompareTo(divisor);
+        quotient += half > 0 || (half == 0 && !quotient.IsEven) ? 1 : 0;
+        return dividend.Sign < 0 ? -quotient : quotient;
+    }
+
+    private static double Round(BigInteger numerator, BigInteger denominator, int significandBits, int minExponent)
     {
         if (numerator.IsZero)
         {
             return 0;
         }
 
-        // Keep at most 53 bits, and fewer for a result too small to have them all. The estimate of the exponent can be one
+        // Keep at most the bits of the format, and fewer for a result too small to have them all. The estimate of the exponent can be one
         // too small, and the quotient then has a bit too many.
         var magnitude = BigInteger.Abs(numerator);
-        var exponent = (int)(magnitude.GetBitLength() - denominator.GetBitLength()) - SignificandBits;
-        var (quotient, remainder, divisor) = Divide(magnitude, denominator, Math.Max(exponent, MinExponent));
-        if (quotient.GetBitLength() > SignificandBits)
+        var exponent = (int)(magnitude.GetBitLength() - denominator.GetBitLength()) - significandBits;
+        var (quotient, remainder, divisor) = DivideScaled(magnitude, denominator, Math.Max(exponent, minExponent));
+        if (quotient.GetBitLength() > significandBits)
         {
-            (quotient, remainder, divisor) = Divide(magnitude, denominator, ++exponent);
+            (quotient, remainder, divisor) = DivideScaled(magnitude, denominator, ++exponent);
         }
 
         var half = (remainder << 1).CompareTo(divisor);
@@ -164,11 +219,11 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
             quotient++;
         }
 
-        var result = Math.ScaleB((double)(long)quotient, Math.Max(exponent, MinExponent));
+        var result = Math.ScaleB((double)(long)quotient, Math.Max(exponent, minExponent));
         return numerator.Sign < 0 ? -result : result;
 
         // Divides by a power of two as well.
-        static (BigInteger Quotient, BigInteger Remainder, BigInteger Divisor) Divide(
+        static (BigInteger Quotient, BigInteger Remainder, BigInteger Divisor) DivideScaled(
             BigInteger dividend, BigInteger divisor, int exponent)
         {
             divisor = exponent > 0 ? divisor << exponent : divisor;

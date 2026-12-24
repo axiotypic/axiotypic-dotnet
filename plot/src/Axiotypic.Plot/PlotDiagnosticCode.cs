@@ -15,4 +15,10 @@ public enum PlotDiagnosticCode
 
     /// <summary>The page is too small for a title, or for a plot area with at least two labels on each axis.</summary>
     NotEnoughSpace,
+
+    /// <summary>
+    /// Two rows of a layer have different values that share a position on the page, because a double cannot tell the positions apart.
+    /// The figure is drawn all the same.
+    /// </summary>
+    PrecisionLoss,
 }

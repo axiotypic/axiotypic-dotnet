@@ -95,9 +95,17 @@ the approved signatures. These members stay here until the changes that need the
 | --- | --- |
 | `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too. Grids can then add panels without a change to this type. |
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
-| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
+| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. |
 
 Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
+
+P7 added these, which had no approved signature:
+
+| Addition | Reason |
+| --- | --- |
+| `Axis.Reversed`, and `Axis.reversed` in F# | The limits stay in order, so `Range<T>` needs no change. |
+| `PlotScale.ToValue` | It turns a position back into a value of the type that the caller asks for. |
+| `PlotDiagnosticCode.PrecisionLoss` | It is in `PlotLayout.Diagnostics` when different values of a layer share a position. |
 
 These are the nine choices that the owner accepted with the first signatures.
 

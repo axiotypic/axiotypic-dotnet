@@ -13,11 +13,12 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PlotLayout
 {
-    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels)
+    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels, ImmutableArray<PlotDiagnostic> diagnostics)
     {
         Picture = picture;
         Panels = panels;
         Labels = labels;
+        Diagnostics = diagnostics;
     }
 
     /// <summary>Gets the drawing. It has room for the titles and the tick labels, but does not show them yet.</summary>
@@ -26,8 +27,12 @@ public sealed class PlotLayout
     /// <summary>Gets where each panel of the figure is on the page, in the order of <see cref="Figure.Panels"/>.</summary>
     public ImmutableArray<PanelLayout> Panels { get; }
 
-    /// <summary>Gets the problems that did not stop the layout. There is no such problem yet, so it is empty.</summary>
-    public ImmutableArray<PlotDiagnostic> Diagnostics { get; } = [];
+    /// <summary>Gets the problems that did not stop the layout.</summary>
+    /// <remarks>
+    /// There is one <see cref="PlotDiagnosticCode.PrecisionLoss"/> for each channel of a layer in which different values share a
+    /// position. It names the first row that lands on the position of another value.
+    /// </remarks>
+    public ImmutableArray<PlotDiagnostic> Diagnostics { get; }
 
     /// <summary>Gets the room that the layout keeps for each text.</summary>
     internal ImmutableArray<PlacedLabel> Labels { get; }

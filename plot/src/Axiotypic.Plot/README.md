@@ -252,10 +252,71 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
-  rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is
+  without rounding, and then rounds to a `double`.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
+
+## Turn an axis round, or a position into a value
+
+`Reversed` runs an axis from its largest value to its smallest, as for a depth below the ground. `ToValue` says which value
+is at a position, for example under a pointer. Ask for the type of the data, because a `long` or a `decimal` can hold a
+value that a `double` cannot.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+const long Limit = 9007199254740993; // no double has this value
+var panel = Plot.Points([1.5, 2.5], [Limit - 1, Limit]).WithY(Axis.Linear().Reversed().WithTitle("Depth"));
+var layout = Figure.Single(panel).Prepare().Layout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12));
+
+var place = layout.Panels[0];
+var bottom = place.Y!.ToValue<long>(place.PlotArea.Bottom); // 9007199254740993, at the bottom because the axis is reversed
+
+foreach (var diagnostic in layout.Diagnostics)
+{
+    Console.WriteLine($"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}");
+}
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let limit = 9007199254740993L // no double has this value
+
+let prepared =
+    Plot.points [| 1.5; 2.5 |] [| limit - 1L; limit |]
+    |> Panel.withY (Axis.linear |> Axis.reversed |> Axis.withTitle "Depth")
+    |> Figure.single
+    |> Figure.prepare
+
+match prepared |> Figure.tryLayout (SizeD(640., 480.)) (TextStyle(DejaVuSans.Regular, 12.)) with
+| Ok layout ->
+    let place = layout.Panels[0]
+
+    match place.Y with
+    | Null -> ()
+    | NonNull y -> printfn $"{y.ToValue<int64> place.PlotArea.Bottom}" // 9007199254740993, at the bottom because it is reversed
+
+    for diagnostic in layout.Diagnostics do
+        printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
+| Error diagnostics ->
+    for diagnostic in diagnostics do
+        printfn $"{diagnostic.Message}"
+```
+
+- **Accuracy.** The value is calculated without rounding and then rounded to the nearest one of the type. On a page of up
+  to 100,000 units, its own position is within 0.000000001 units of the one that you gave, or as close as the type
+  allows.
+- **Values that share a position.** A position is a `double`. If the values of a layer differ by far less than the axis
+  is long, two of them can get one position. The figure is still drawn, and `PlotLayout.Diagnostics` has one
+  `PrecisionLoss` for each channel of a layer, with the first row that it affects.
 
 ## Hold the data in columns
 

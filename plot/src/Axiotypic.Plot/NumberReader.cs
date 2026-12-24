@@ -45,11 +45,13 @@ internal static class NumberReader
         AddInteger<nuint>();
         AddInteger<Int128>();
         AddInteger<UInt128>();
-        AddFloat<Half>();
-        AddFloat<BFloat16>();
-        AddFloat<float>();
-        AddFloat<double>();
-        AddFloat<NFloat>();
+        AddFloat<Half>(11, -24);
+        AddFloat<BFloat16>(8, -133);
+        AddFloat<float>(24, -149);
+        AddFloat<double>(53, -1074);
+
+        // The size of this type depends on the process.
+        AddFloat<NFloat>(NFloat.Size == 8 ? 53 : 24, NFloat.Size == 8 ? -1074 : -149);
         return readers;
 
         void AddInteger<T>()
@@ -60,10 +62,10 @@ internal static class NumberReader
             readers.Add(typeof(NaInt<T>), new NaReader<NaInt<T>, T>(reader));
         }
 
-        void AddFloat<T>()
+        void AddFloat<T>(int significandBits, int minExponent)
             where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
         {
-            var reader = new FloatReader<T>();
+            var reader = new FloatReader<T>(significandBits, minExponent);
             readers.Add(typeof(T), reader);
             readers.Add(typeof(NaFloat<T>), new NaReader<NaFloat<T>, T>(reader));
         }
@@ -83,9 +85,16 @@ internal static class NumberReader
         {
             return ExactNumber.FromInteger(BigInteger.CreateChecked(value));
         }
+
+        public override T Round(ExactNumber value)
+        {
+            return T.CreateChecked(value.ToInteger());
+        }
     }
 
-    private sealed class FloatReader<T> : NumberReader<T>
+    /// <param name="significandBits">The bits of a number, with the leading one.</param>
+    /// <param name="minExponent">The power of two of the smallest number.</param>
+    private sealed class FloatReader<T>(int significandBits, int minExponent) : NumberReader<T>
         where T : IFloatingPointIeee754<T>
     {
         public override bool IsInteger => false;
@@ -98,6 +107,15 @@ internal static class NumberReader
         public override ExactNumber ToExact(T value)
         {
             return ExactNumber.FromDouble(double.CreateChecked(value));
+        }
+
+        public override T Round(ExactNumber value)
+        {
+            // Rounding to a double first and then to a smaller type could move a tie the wrong way.
+            var rounded = T.CreateChecked(value.ToFloat(significandBits, minExponent));
+            return T.IsFinite(rounded)
+                ? rounded
+                : throw new OverflowException($"The value is too large for {typeof(T).Name}.");
         }
     }
 
@@ -113,6 +131,11 @@ internal static class NumberReader
         public override ExactNumber ToExact(decimal value)
         {
             return ExactNumber.FromDecimal(value);
+        }
+
+        public override decimal Round(ExactNumber value)
+        {
+            return value.ToDecimal();
         }
     }
 
@@ -131,6 +154,20 @@ internal static class NumberReader
         {
             return inner.ToExact(value.Value);
         }
+
+        public override TNa Round(ExactNumber value)
+        {
+            var rounded = inner.Round(value);
+            try
+            {
+                return TNa.FromValue(rounded);
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                // One integer of the inner type stands for a missing value.
+                throw new OverflowException($"The type keeps the value {rounded} for a missing one.", exception);
+            }
+        }
     }
 }
 
@@ -145,4 +182,8 @@ internal abstract class NumberReader<T>
 
     /// <summary>Converts a finite value.</summary>
     public abstract ExactNumber ToExact(T value);
+
+    /// <summary>Returns the nearest value of the type.</summary>
+    /// <exception cref="OverflowException">The number is outside the range of the type.</exception>
+    public abstract T Round(ExactNumber value);
 }
