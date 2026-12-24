@@ -487,6 +487,28 @@ public class TextDrawingTests
     }
 
     [Fact]
+    public void ADoubledPictureIsSearchedForTextOnce()
+    {
+        // Searching every copy would take 2 to the power 60 steps.
+        var picture = Build(builder => builder.DrawText(Line("a", DejaVuSans.Regular, 10), new(10, 20), Colors.Black));
+        for (var i = 1; i <= 60; i++)
+        {
+            var half = picture;
+            picture = Build(builder =>
+            {
+                builder.DrawPicture(half, Affine2D.Identity);
+                builder.DrawPicture(half, Affine2D.Translation(1, 0));
+            });
+            if (i == 3)
+            {
+                Assert.Equal(["a"], SvgPlan.TextsOf(picture));
+            }
+        }
+
+        Assert.Equal("a", Parse(Write(picture)).Element(Svg("desc"))!.Value);
+    }
+
+    [Fact]
     public void AHiddenTextIsRecordedIfItsPictureIs()
     {
         var child = Build(builder =>
