@@ -34,6 +34,8 @@ public sealed partial class PosteriorVariable
             Origin = Origin,
             KeepsLogOdds = KeepsLogOdds,
             EffectColumn = EffectColumn,
+            IsImported = IsImported,
+            CurveBasis = CurveBasis,
         };
 
     internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
