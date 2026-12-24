@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 public sealed class SeriesChangesTests
@@ -141,13 +144,102 @@ public sealed class SeriesChangesTests
     }
 
     [Fact]
-    public void RelativeChange_InANarrowType_RoundsOnce()
+    public void RelativeChange_FromAnInfiniteValue_IsMinusOne()
     {
-        float[] values = [3, 4.1f];
+        var series = Series.Create([double.PositiveInfinity, 5, double.NegativeInfinity, 0, 5, 10]);
 
-        var expected = (float)(((double)values[1] - values[0]) / values[0]);
+        Assert.Equal(
+            [Missing, -1, double.NegativeInfinity, -1, double.PositiveInfinity, 1], series.RelativeChange(1).ToArray());
+        Assert.Equal(-1, series.RelativeChange(1).RelativeChange(1)[5]);
+    }
 
-        Assert.Equal([float.NaN, expected], Series.Create(values).RelativeChange(1).ToArray());
+    [Fact]
+    public void RelativeChange_FromADecimalZeroWithAHiddenSign_HasTheSignOfTheChange()
+    {
+        // A refund and then the same charge. The compiler would give a constant sum no sign.
+        decimal[] amounts = [-10.50m, 10.50m];
+        var zero = amounts.Sum();
+        Assert.True(decimal.IsNegative(zero));
+
+        var change = Series.Create([zero, 5m, zero, -5m, zero, 0m]).RelativeChange<decimal, double>(1);
+
+        Assert.Equal(
+            [Missing, double.PositiveInfinity, -1, double.NegativeInfinity, -1, Missing], change.ToArray());
+    }
+
+    [Fact]
+    public void Changes_WithoutAChange_HaveNoMinusSign()
+    {
+        AssertPositiveZero(Series.Create([-5.0, -5]).RelativeChange(1)[1]);
+        AssertPositiveZero(Series.Create([-5, -5]).RelativeChange<int, double>(1)[1]);
+        AssertPositiveZero(Series.Create([-5m, -5m]).Difference<decimal, double>(1)[1]);
+        AssertPositiveZero(Series.Create([5.0m, 5.00m]).Difference<decimal, double>(1)[1]);
+        AssertPositiveZero(Series.Create([5.0m, 5.00m]).RelativeChange<decimal, double>(1)[1]);
+
+        // The change is too small for Half, so it becomes zero in the last step.
+        AssertPositiveZero((double)Series.Create([1, 1 - 1e-9]).RelativeChange<double, Half>(1)[1]);
+
+        static void AssertPositiveZero(double value)
+        {
+            Assert.Equal(BitConverter.DoubleToInt64Bits(0.0), BitConverter.DoubleToInt64Bits(value));
+        }
+    }
+
+    [Fact]
+    public void Changes_InvolvingANarrowType_RoundOnce()
+    {
+        // The values are more than a factor of two apart, or differ in sign, so a subtraction in the narrow type rounds.
+        Assert.Equal([float.NaN, 6], Series.Create([0.1f, 0.7f]).RelativeChange(1).ToArray());
+        Assert.Equal((Half)(-8), Series.Create([(Half)(-0.1), (Half)0.7]).RelativeChange(1)[1]);
+        Assert.Equal(99_999_999, Series.Create([1f, 1e8f]).Difference<float, double>(1)[1]);
+        Assert.Equal(4095, Series.Create([(Half)1, (Half)4096]).Difference<Half, double>(1)[1]);
+        Assert.Equal(16_777_218, Series.Create([-1, 16_777_217]).Difference<int, float>(1)[1]);
+        Assert.Equal(1, Series.Create([16_777_216, 16_777_217]).Difference<int, float>(1)[1]);
+    }
+
+    [Fact]
+    public void Changes_BetweenLargeValuesOfOppositeSign_DoNotWrap()
+    {
+        var integers = Series.Create([-2_000_000_000, 2_000_000_000, -2_000_000_000]);
+        var longs = Series.Create([-(1L << 62), 1L << 62]);
+        var decimals = Series.Create([decimal.MinValue, decimal.MaxValue]);
+
+        Assert.Equal([Missing, 4e9, -4e9], integers.Difference<int, double>(1).ToArray());
+        Assert.Equal([Missing, -2, -2], integers.RelativeChange<int, double>(1).ToArray());
+        Assert.Equal([Missing, Math.ScaleB(1, 63)], longs.Difference<long, double>(1).ToArray());
+        Assert.Equal([Missing, -2], decimals.RelativeChange<decimal, double>(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_ToAnIntegerType_DropTheFractionOfEachValueFirst()
+    {
+        var series = Series.Create([10.95m, 11.05m]);
+
+        Assert.Equal([NaInt<int>.Na, 10], series.Lag<decimal, NaInt<int>>(1).ToArray());
+        Assert.Equal([NaInt<int>.Na, 1], series.Difference<decimal, NaInt<int>>(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_OutsideTheRangeOfAFloatingPointResult_AreInfinite()
+    {
+        var series = Series.Create([1e300, 1.0]);
+
+        Assert.Equal([float.NaN, float.PositiveInfinity], series.Lag<double, float>(1).ToArray());
+        Assert.Equal([float.NaN, float.NegativeInfinity], series.Difference<double, float>(1).ToArray());
+        _ = Assert.Throws<OverflowException>(() => series.Lag<double, NaInt<int>>(1));
+    }
+
+    [Fact]
+    public void ResultType_ThatASeriesCannotHold_ThrowsArgumentException()
+    {
+        var x = Series.Create([1.0, 2]);
+
+        // Without an early check, the first three would report a missing value that the type cannot hold.
+        _ = Assert.Throws<ArgumentException>(() => x.Lag<double, BigInteger>(1));
+        _ = Assert.Throws<ArgumentException>(() => x.Difference<double, BigInteger>(1));
+        _ = Assert.Throws<ArgumentException>(() => x.RelativeChange<double, Decimal128>(1));
+        _ = Assert.Throws<ArgumentException>(() => x.RollingVariance<double, NFloat>(2));
+        _ = Assert.Throws<ArgumentException>(() => x.RollingCorrelation<double, double, NFloat>(x, 2));
     }
 
     [Theory]

@@ -27,10 +27,16 @@ public static partial class SeriesPrimitives
     /// <remarks>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
     /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
+    /// <para>
+    /// The result has no categories or value labels. An integer result, such as <see cref="NaInt{T}"/>, drops the
+    /// fraction of each value first.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is less than one.</exception>
-    /// <exception cref="OverflowException">The series is not empty and <typeparamref name="TResult"/> has no NaN or NA,
-    /// as for <see cref="decimal"/> and <see cref="int"/>, or a value is outside its range.</exception>
+    /// <exception cref="ArgumentException">A series cannot hold the result type.</exception>
+    /// <exception cref="OverflowException">The series is not empty and the result type has no NaN or NA, as for
+    /// <see cref="decimal"/> and <see cref="int"/>, or a value or result is outside the range of an integer result type.
+    /// A floating-point result outside its range is infinite instead.</exception>
     public static Series<TResult> Lag<T, TResult>(this IReadOnlySeries<T> series, int rows)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
@@ -52,8 +58,6 @@ public static partial class SeriesPrimitives
     /// </summary>
     /// <returns>A series of the same length and name. The first <paramref name="rows"/> values are missing, and so is a
     /// change to or from a missing value.</returns>
-    /// <exception cref="OverflowException">The series is not empty and <typeparamref name="TResult"/> has no NaN or NA,
-    /// as for <see cref="decimal"/> and <see cref="int"/>, or a value or a difference is outside its range.</exception>
     /// <inheritdoc cref="Lag{T, TResult}(IReadOnlySeries{T}, int)"/>
     public static Series<TResult> Difference<T, TResult>(this IReadOnlySeries<T> series, int rows)
         where T : struct, INumberBase<T>
@@ -86,20 +90,26 @@ public static partial class SeriesPrimitives
     /// <remarks>
     /// The change is the difference divided by the earlier value. From zero, it is infinite, or NaN if the later value
     /// is zero too. From a negative value it has the opposite sign to the difference, so a rise from -10 to 5 is -1.5.
+    /// From an infinite value to a finite one, it is -1.
     /// <para>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
     /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is less than one.</exception>
+    /// <exception cref="ArgumentException">A series cannot hold the result type.</exception>
     public static Series<TResult> RelativeChange<T, TResult>(this IReadOnlySeries<T> series, int rows)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        // Adding zero turns the negative zero of an unchanged negative value into zero, and changes nothing else.
         return NumericsNumberHelper.IsNarrowerThanDouble<TResult>()
             ? CompareRows<T, TResult>(
-                series, rows, static (value, earlier) => TResult.CreateChecked(Divide<double>(value, earlier)))
-            : CompareRows<T, TResult>(series, rows, Divide<TResult>);
+                series,
+                rows,
+                static (value, earlier) => TResult.CreateChecked(Divide<double>(value, earlier)) + TResult.Zero)
+            : CompareRows<T, TResult>(
+                series, rows, static (value, earlier) => Divide<TResult>(value, earlier) + TResult.Zero);
 
         static TNumber Divide<TNumber>(T value, T earlier)
             where TNumber : struct, IFloatingPointIeee754<TNumber>
@@ -107,18 +117,17 @@ public static partial class SeriesPrimitives
             var from = NumericsNumberHelper.ConvertInputChecked<T, TNumber>(earlier);
             var difference = Subtract<T, TNumber>(value, earlier);
 
-            if (TNumber.IsInfinity(difference))
+            // A decimal zero can carry a minus sign that it does not show, as -1m + 1m does.
+            if (typeof(T) == typeof(decimal) && TNumber.IsZero(from))
             {
-                // The difference of two large values of opposite sign can overflow, and their ratio does not.
-                var to = NumericsNumberHelper.ConvertInputChecked<T, TNumber>(value);
-
-                if (TNumber.IsFinite(to) && TNumber.IsFinite(from))
-                {
-                    return (to / from) - TNumber.One;
-                }
+                from = TNumber.Zero;
             }
 
-            return difference / from;
+            // The difference can be infinite where the ratio is not: when two large values of opposite sign overflow, or
+            // when only the earlier value is infinite.
+            return TNumber.IsInfinity(difference)
+                ? (NumericsNumberHelper.ConvertInputChecked<T, TNumber>(value) / from) - TNumber.One
+                : difference / from;
         }
     }
 
@@ -131,7 +140,7 @@ public static partial class SeriesPrimitives
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
 
         var values = series.AsReadOnlySpan();
-        var result = new TResult[values.Length];
+        var result = Series.NewArray<TResult>(values.Length);
 
         FillMissing(result.AsSpan(0, Math.Min(rows, result.Length)), "The first row of a lag or change");
 
@@ -156,12 +165,18 @@ public static partial class SeriesPrimitives
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
-        // Subtract close values before converting them, because the conversion can round large integers and decimals.
-        if (typeof(T) != typeof(TResult)
-            && NumericsNumberHelper.IsComputedInDouble<TResult>()
-            && T.IsNegative(value) == T.IsNegative(earlier))
+        if (typeof(T) != typeof(TResult) && NumericsNumberHelper.IsComputedInDouble<TResult>())
         {
-            return TResult.CreateChecked(NumericsNumberHelper.SubtractSameSign(value, earlier));
+            // Subtract large integers and decimals before converting them, because the conversion can merge close values.
+            // Other types convert exactly, and subtracting them in their own type could round.
+            var difference = !NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+                && T.IsNegative(value) == T.IsNegative(earlier)
+                ? NumericsNumberHelper.SubtractSameSign(value, earlier)
+                : NumericsNumberHelper.ConvertInputChecked<T, double>(value)
+                    - NumericsNumberHelper.ConvertInputChecked<T, double>(earlier);
+
+            // Equal decimals can differ by a negative zero, which adding zero removes.
+            return TResult.CreateChecked(difference) + TResult.Zero;
         }
 
         return checked(NumericsNumberHelper.ConvertInputChecked<T, TResult>(value)

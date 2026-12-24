@@ -723,7 +723,8 @@ let months =
 
 `Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and
 `RollingCorrelation` cover each row and the ones just before it. All of them keep the length and name of the series and
-mark the first values, which are undefined, as missing.
+mark the first values, which are undefined, as missing. They drop categories and value labels. After a lag of category
+codes, attach them again with `WithCategories` and `WithValueLabels`.
 
 ```csharp
 var income = Series.Create([10.0, 11, 22, 22], "income");
@@ -745,10 +746,12 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 - **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
   one row can skip a month.
 - **Percentage changes.** `RelativeChange` gives a fraction, so 0.1 is a rise of 10%. A change from zero is infinite, or
-  NaN if both values are zero. A change to or from a missing value is missing, and no gap is filled.
+  NaN if both values are zero. A change from an infinite value to a finite one is -1. A change to or from a missing
+  value is missing, and no gap is filled.
 - **`decimal` and plain integers.** They cannot hold the missing first values, so a lag or a difference throws
-  `OverflowException`. Name a result type that can, such as `double` or `NaInt<int>`. A relative change needs a
-  floating-point result.
+  `OverflowException`. Name a result type that can: `double` for `decimal`, and `double` or `NaInt<int>` for integers. An
+  integer result drops the fraction of each value first, so the change from 10.95 to 11.05 would be 1. A relative change
+  needs a floating-point result.
 - **F#.** Name the type of the values, as above, so that the compiler can choose between the two forms of a method.
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that

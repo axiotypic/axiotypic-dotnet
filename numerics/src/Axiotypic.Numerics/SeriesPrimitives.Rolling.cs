@@ -39,6 +39,7 @@ public static partial class SeriesPrimitives
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="window"/> is less than two.</exception>
+    /// <exception cref="ArgumentException">A series cannot hold the result type.</exception>
     public static Series<TResult> RollingVariance<T, TResult>(this IReadOnlySeries<T> series, int window)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -86,6 +87,7 @@ public static partial class SeriesPrimitives
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="window"/> is less than two.</exception>
+    /// <exception cref="ArgumentException">A series cannot hold the result type.</exception>
     /// <exception cref="NumericsArgumentException">The series differ in length.</exception>
     public static Series<TResult> RollingCorrelation<TX, TY, TResult>(
         this IReadOnlySeries<TX> x, IReadOnlySeries<TY> y, int window)
@@ -114,7 +116,7 @@ public static partial class SeriesPrimitives
         where T : struct, IFloatingPointIeee754<T>
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 2);
-        var result = new T[length];
+        var result = Series.NewArray<T>(length);
         result.AsSpan(0, Math.Min(window - 1, length)).Fill(T.NaN);
         return result;
     }

@@ -41,8 +41,6 @@ public sealed class SeriesElementwiseContractCoverageTests
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(m => m.ReturnType.IsGenericType && m.ReturnType.GetGenericTypeDefinition() == typeof(Series<>))
             .Select(Describe)
-            // An overload that names the result type has the same parameters.
-            .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
@@ -72,7 +70,10 @@ public sealed class SeriesElementwiseContractCoverageTests
                     ? "series"
                     : p.ParameterType.Name);
 
-        return $"{method.Name}({string.Join(',', parameters)})";
+        // An overload that names its result type has the same parameters as the one that does not.
+        var result = method.GetGenericArguments().Any(t => t.Name == "TResult") ? "<TResult>" : "";
+
+        return $"{method.Name}{result}({string.Join(',', parameters)})";
     }
 
     private static Dictionary<string, Action> BuildCases()
@@ -102,32 +103,49 @@ public sealed class SeriesElementwiseContractCoverageTests
         var x = Reals<T>(-2.5, -1.0, 0.5, 4.0, 3.75, 8.0, 7.5);
         var y = Reals<T>(1.0, 3.0, 2.0, 2.5, -4.0, 6.0, 0.5);
         var close = Close<T>(tolerance);
+        var closeDouble = Close<double>(1e-12);
 
-        // The rolling statistics share no code with these definitions for a window of two.
-        var half = T.CreateChecked(0.5);
-
-        void Unary(string member, Func<IReadOnlySeries<T>, Series<T>> operation, int rows, Func<T, T, T> expected)
+        // Each member has an overload that names the result type, here double. The values are exact in both types.
+        void Unary(
+            string member,
+            Func<IReadOnlySeries<T>, Series<T>> operation,
+            Func<IReadOnlySeries<T>, Series<double>> toDouble,
+            int rows,
+            Func<double, double, double> expected)
         {
-            cases.Add($"{member}|{type}", () => VerifyUnary(
-                operation,
-                values => [.. values.Select((v, i) => i < rows ? T.NaN : expected(v, values[i - rows]))],
-                x,
-                close));
+            double[] Expected(T[] values) => [.. values.Select((v, i) =>
+                i < rows ? double.NaN : expected(double.CreateChecked(v), double.CreateChecked(values[i - rows])))];
+
+            cases.Add($"{member}(series,Int32)|{type}", () => VerifyUnary(
+                operation, values => Reals<T>(Expected(values)), x, close));
+            cases.Add($"{member}<TResult>(series,Int32)|{type}", () => VerifyUnary(
+                toDouble, Expected, x, closeDouble));
         }
 
-        Unary("Lag(series,Int32)", s => s.Lag(2), 2, (_, earlier) => earlier);
-        Unary("Difference(series,Int32)", s => s.Difference(2), 2, (v, earlier) => v - earlier);
-        Unary("RelativeChange(series,Int32)", s => s.RelativeChange(2), 2, (v, earlier) => (v - earlier) / earlier);
-        Unary("RollingVariance(series,Int32)", s => s.RollingVariance(2), 1, (v, earlier) => half * (v - earlier) * (v - earlier));
+        // The rolling statistics share no code with these definitions for a window of two.
+        Unary("Lag", s => s.Lag(2), s => s.Lag<T, double>(2), 2, (_, earlier) => earlier);
+        Unary("Difference", s => s.Difference(2), s => s.Difference<T, double>(2), 2, (v, earlier) => v - earlier);
+        Unary(
+            "RelativeChange",
+            s => s.RelativeChange(2),
+            s => s.RelativeChange<T, double>(2),
+            2,
+            (v, earlier) => (v - earlier) / earlier);
+        Unary(
+            "RollingVariance",
+            s => s.RollingVariance(2),
+            s => s.RollingVariance<T, double>(2),
+            1,
+            (v, earlier) => 0.5 * (v - earlier) * (v - earlier));
 
         // Two points lie on a line, so their correlation is the sign of its slope.
+        static double[] Slopes(T[] a, T[] b) => [.. a.Select((v, i) =>
+            i == 0 ? double.NaN : T.Sign((v - a[i - 1]) * (b[i] - b[i - 1])))];
+
         cases.Add($"RollingCorrelation(series,series,Int32)|{type}", () => VerifyBinary(
-            (a, b) => a.RollingCorrelation(b, 2),
-            (a, b) => [.. a.Select((v, i) =>
-                i == 0 ? T.NaN : T.CreateChecked(T.Sign((v - a[i - 1]) * (b[i] - b[i - 1]))))],
-            x,
-            y,
-            close));
+            (a, b) => a.RollingCorrelation(b, 2), (a, b) => Reals<T>(Slopes(a, b)), x, y, close));
+        cases.Add($"RollingCorrelation<TResult>(series,series,Int32)|{type}", () => VerifyBinary(
+            (a, b) => a.RollingCorrelation<T, T, double>(b, 2), Slopes, x, y, closeDouble));
     }
 
     // CategoryCodes needs ordered categories, which the shared checks do not give a series.
