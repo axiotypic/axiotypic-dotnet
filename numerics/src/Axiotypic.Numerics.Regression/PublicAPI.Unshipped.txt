@@ -5,8 +5,13 @@ Axiotypic.Numerics.Regression.DesignRank.AreEstimable(Axiotypic.Modeling.Contras
 Axiotypic.Numerics.Regression.DesignRank.Rank.get -> int
 Axiotypic.Numerics.Regression.DesignRank.Schema.get -> Axiotypic.Modeling.DesignSchema!
 Axiotypic.Numerics.Regression.DesignRank.Tolerance.get -> double
+Axiotypic.Numerics.Regression.EstimableFit
+Axiotypic.Numerics.Regression.EstimableFit.DesignRank.get -> Axiotypic.Numerics.Regression.DesignRank!
+Axiotypic.Numerics.Regression.EstimableFit.Estimate(Axiotypic.Modeling.Contrast! contrast) -> Axiotypic.Numerics.Regression.ContrastEstimate!
+Axiotypic.Numerics.Regression.EstimableFit.WaldTest(Axiotypic.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Numerics.Regression.WaldTestResult
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 const Axiotypic.Numerics.Regression.DesignRank.DefaultTolerance = 1E-13 -> double
 static Axiotypic.Numerics.Regression.DesignRank.Create(Axiotypic.Modeling.DesignMatrix! design, double tolerance = 1E-13) -> Axiotypic.Numerics.Regression.DesignRank!
+static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitEstimable(Axiotypic.Modeling.RegressionSpec! spec, double rankTolerance = 1E-13) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.EstimableFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!

@@ -121,6 +121,22 @@ public sealed class Contrast
         return new Contrast(schema, weights, labels);
     }
 
+    // Keeps the entries of some columns, for a schema that has only those columns.
+    internal Contrast SelectColumns(DesignSchema schema, ReadOnlySpan<int> columns)
+    {
+        var weights = new double[RowCount * columns.Length];
+        for (var i = 0; i < RowCount; i++)
+        {
+            var row = RowSpan(i);
+            for (var j = 0; j < columns.Length; j++)
+            {
+                weights[(i * columns.Length) + j] = row[columns[j]];
+            }
+        }
+
+        return new Contrast(schema, weights, [.. Labels]);
+    }
+
     /// <summary>Evaluates Lβ. Fixed offsets and hypothesis targets do not enter this calculation.</summary>
     public double[] Evaluate(CoefficientVector coefficients)
     {

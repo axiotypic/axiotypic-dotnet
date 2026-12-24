@@ -74,6 +74,34 @@ public sealed class NistAnovaTests
         Check(name, "r2", fit.RSquared);
     }
 
+    [Theory]
+    [MemberData(nameof(Datasets))]
+    public void AnInterceptAndEveryTreatmentGiveTheCertifiedTest(string name)
+    {
+        // The certified test says that all treatments have the same mean. No single coefficient of this design can be
+        // estimated, but the differences between neighboring treatments can.
+        var (treatments, response) = Observations(name);
+        var groups = treatments[^1];
+        var builder = new DesignMatrixBuilder().Intercept();
+        for (var group = 1; group <= groups; group++)
+        {
+            builder.Continuous($"treatment {group}", Array.ConvertAll(treatments, treatment => treatment == group ? 1.0 : 0));
+        }
+
+        var design = builder.Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new RegressionSpec(design, Response.Gaussian(response), Link.Identity)).GetFitOrThrow();
+        Contrast[] differences = [.. Enumerable.Range(1, groups - 1).Select(group =>
+        {
+            var weights = new double[groups + 1];
+            (weights[group], weights[group + 1]) = (1, -1);
+            return Contrast.Linear(design.Schema, weights);
+        })];
+        var test = fit.WaldTest(Contrast.Stack(differences).EqualTo());
+
+        Assert.Equal((groups - 1, response.Length - groups), (test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom!.Value));
+        Check(name, "f", test.Statistic);
+    }
+
     private static GaussianFit Fit(string name)
     {
         return GeneralizedLinearModel.FitGaussian(Specification(name)).GetFitOrThrow();

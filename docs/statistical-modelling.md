@@ -740,7 +740,8 @@ statistical issue. Report it separately from malformed data.
 `GeneralizedLinearModel.Fit(spec)` returns a `FitResult<RegressionFit>`. It holds the fit, or the reason why the data
 gave no estimates.
 Use `FitGaussian` for residual variance, nested Gaussian F tests and prediction intervals.
-Use `FitBinomial` or `FitPoisson` for iteration controls. The [working examples](../numerics/src/Axiotypic.Numerics.Regression/README.md)
+Use `FitBinomial` or `FitPoisson` for iteration controls.
+Use `FitEstimable` for a design in which some columns are combinations of others. The [working examples](../numerics/src/Axiotypic.Numerics.Regression/README.md)
 cover all three distributions and the shared prediction and contrast methods.
 
 The fit estimates coefficients and, for Gaussian data, residual variance. It rejects a specification

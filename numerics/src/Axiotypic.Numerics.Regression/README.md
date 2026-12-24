@@ -395,7 +395,7 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To see which column to change, use [`DesignRank`](#find-dependent-columns). |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To see which column to change, use [`DesignRank`](#find-dependent-columns). To keep every column, use [`FitEstimable`](#estimate-those-contrasts). |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
@@ -495,13 +495,47 @@ let difference = Contrast.Linear(groups.Schema, ReadOnlySpan [| 0.0; 1.0; -1.0 |
 let estimable = (DesignRank.Create groups).AreEstimable(Contrast.Stack(single, difference)) // false, true
 ```
 
-- **Estimates.** `AreEstimable` does not estimate the contrast. To do that, fit the design without the columns in
-  `AliasedColumns`, and leave out their entries of the contrast. This is right only for an estimable contrast.
 - **Tolerance.** The rule uses the tolerance that `DesignRank.Create` was given. It allows for the rounding of the
   contrast and of the design. The remarks on `AreEstimable` state it in full.
 - **Limit.** The rule can refuse `Contrast.Difference` for two rows that are almost equal, although it is estimable. An
   example is two time stamps 1 ms apart within one minute, in a design that has the time in milliseconds and in seconds.
   The rounding of the seconds is then too large a part of the difference. Write the weights with `Contrast.Linear`.
+
+### Estimate those contrasts
+
+`Fit` refuses a design with dependent columns. `FitEstimable` accepts one, and estimates only the contrasts that the
+data can. This continues the example above:
+
+```csharp
+var measured = new RegressionSpec(groups, Response.Gaussian([3d, 5, 8, 10]), Link.Identity);
+var groupFit = GeneralizedLinearModel.FitEstimable(measured).GetFitOrThrow();
+
+MarginalEstimate change = groupFit.Estimate(difference)[0];   // -5, with standard error 1.41
+WaldTestResult joint = groupFit.WaldTest(difference.EqualTo());
+string alias = groupFit.DesignRank.AliasedColumns[0].DisplayName;  // b
+```
+
+```fsharp
+let measured = RegressionSpec(groups, Response.Gaussian(ReadOnlySpan [| 3.0; 5.0; 8.0; 10.0 |]), Link.Identity)
+let groupFit = GeneralizedLinearModel.FitEstimable(measured).GetFitOrThrow()
+
+let change = groupFit.Estimate(difference)[0] // -5, with standard error 1.41
+let joint = groupFit.WaldTest(difference.EqualTo())
+let alias = groupFit.DesignRank.AliasedColumns[0].DisplayName // b
+```
+
+- **No coefficients.** An `EstimableFit` has no `Coefficients`, because the data do not determine all of them. To ask for
+  one, use `Contrast.ForColumn`.
+- **Refusals.** `Estimate` and `WaldTest` throw an `ArgumentException` if the data cannot estimate a row of the contrast.
+  The message gives the label of each such row. Call `DesignRank.AreEstimable` first if you do not know the answer.
+- **Models.** It fits Gaussian, binomial and Poisson models, with offsets. It does not fit mixed-effects models.
+- **Tolerance.** Pass `rankTolerance` to use another value than 1e−13. The fit treats each column in `AliasedColumns` as
+  an exact combination, even if it is one only within the tolerance. So look for a column that you expected to be
+  independent, such as a time stamp that varies very little.
+- **Failures.** The solver still checks the columns that are left, with a limit that grows with the number of rows. If
+  they are too close to dependent, the result is `RankDeficient`. The other
+  [reasons for a failure](#handle-a-failed-fit) apply too.
+- **Same answers.** If every column is independent, the estimates are those of `Fit`.
 
 ## Save and load a fit
 

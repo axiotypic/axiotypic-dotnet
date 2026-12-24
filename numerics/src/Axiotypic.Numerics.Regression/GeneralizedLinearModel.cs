@@ -30,6 +30,39 @@ public static class GeneralizedLinearModel
         };
     }
 
+    /// <summary>Fits a design in which some columns can be combinations of others, to estimate what the data determine.</summary>
+    /// <remarks>
+    /// <para>
+    /// The other methods refuse such a design, because the data do not determine every coefficient. The fit that this
+    /// one returns has no coefficients. It estimates and tests the contrasts that the data determine, and refuses the
+    /// others. If every column is independent, the estimates are those of <see cref="Fit"/>.
+    /// </para>
+    /// <para>
+    /// The fit treats each column that <see cref="DesignRank"/> reports as an exact combination of the others, even if it
+    /// is one only within the tolerance.
+    /// </para>
+    /// <para>
+    /// The result is <see cref="RankDeficient"/> if every column is zero. It is also <see cref="RankDeficient"/> if the
+    /// solver finds that the columns which <see cref="DesignRank"/> keeps are too close to dependent. The solver's limit
+    /// grows with the number of rows, and does not use the tolerance.
+    /// </para>
+    /// </remarks>
+    /// <param name="spec">A specification without varying coefficients.</param>
+    /// <param name="rankTolerance">
+    /// Decides which columns are combinations of others, as in <see cref="DesignRank.Create"/>.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1, exclusive.</exception>
+    public static FitResult<EstimableFit> FitEstimable(RegressionSpec spec, double rankTolerance = DesignRank.DefaultTolerance)
+    {
+        RequireFixedEffects(spec);
+        if (rankTolerance is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rankTolerance));
+        }
+
+        return spec.Missing.Count != 0 ? new MissingData(spec.Missing) : EstimableFit.Create(spec, rankTolerance);
+    }
+
     /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>
     /// The new fit gives the same predictions, intervals and coefficient tests as the original. It has no training

@@ -38,9 +38,9 @@ public sealed class ContrastEstimate
     private readonly double[] _errors;
     private readonly int? _df;
 
-    internal ContrastEstimate(Contrast contrast, RegressionFit fit)
+    internal ContrastEstimate(Contrast contrast, RegressionFit fit, Contrast reported)
     {
-        Contrast = contrast;
+        Contrast = reported;
         _df = fit is GaussianFit ? fit.DegreesOfFreedom : null;
         _values = new double[contrast.RowCount];
         _errors = new double[contrast.RowCount];

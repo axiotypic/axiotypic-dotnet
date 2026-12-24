@@ -78,8 +78,14 @@ public abstract class RegressionFit
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
+        return Estimate(contrast, contrast);
+    }
+
+    /// <summary>Estimates a contrast, and reports it as the contrast of a larger design that it came from.</summary>
+    internal ContrastEstimate Estimate(Contrast contrast, Contrast reported)
+    {
         ValidateContrast(contrast);
-        return new ContrastEstimate(contrast, this);
+        return new ContrastEstimate(contrast, this, reported);
     }
 
     private void ValidateContrast(Contrast contrast)
@@ -101,7 +107,7 @@ public abstract class RegressionFit
         ValidateContrast(contrast);
         if (count > Rank)
         {
-            throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
+            throw new ArgumentException("There are more restrictions than independent columns in the design.", nameof(hypothesis));
         }
 
         // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by
