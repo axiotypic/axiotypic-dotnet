@@ -9,14 +9,16 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>.
+/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>, and the extremes of
+/// <see cref="NaInt{T}"/> of int.
 /// </summary>
 /// <remarks>
 /// TensorPrimitives vectorizes only primitive element types and loops over any other type one element
 /// at a time. <see cref="NaFloat{T}"/> is a sequential struct whose one field is its IEEE value, and its
 /// operators apply the same operation to that value, with NaN as NA. Running the kernel on the wrapped
 /// double or float values gives the same results several values at a time. The type tests fold away
-/// for a concrete value type.
+/// for a concrete value type. The extremes of <see cref="NaInt{T}"/> of long keep its operators, because a vector of
+/// 128 bits holds only two of its elements and saves no time for a long span.
 /// </remarks>
 internal static class ElementwiseKernels
 {
@@ -129,6 +131,13 @@ internal static class ElementwiseKernels
             return Wrap<T, float>(TensorPrimitives.Max(SpanViews.As<T, float>(x)));
         }
 
+        // The search for NA stops at the first one.
+        if (typeof(T) == typeof(NaInt<int>))
+        {
+            var values = SpanViews.As<T, int>(x);
+            return Wrap<T, int>(values.Contains(int.MaxValue) ? int.MaxValue : TensorPrimitives.Max(values));
+        }
+
         return TensorPrimitives.Max(x);
     }
 
@@ -143,6 +152,12 @@ internal static class ElementwiseKernels
         if (typeof(T) == typeof(NaFloat<float>))
         {
             return Wrap<T, float>(TensorPrimitives.Min(SpanViews.As<T, float>(x)));
+        }
+
+        if (typeof(T) == typeof(NaInt<int>))
+        {
+            var values = SpanViews.As<T, int>(x);
+            return Wrap<T, int>(values.Contains(int.MaxValue) ? int.MaxValue : TensorPrimitives.Min(values));
         }
 
         return TensorPrimitives.Min(x);
@@ -196,9 +211,9 @@ internal static class ElementwiseKernels
         where TValue : struct
     {
         Debug.Assert(typeof(T) == typeof(TValue) || typeof(T) == typeof(NaFloat<double>)
-            || typeof(T) == typeof(NaFloat<float>));
-        // SAFETY: T is TValue, or NaFloat<TValue>, a sequential struct whose one field is a TValue, so the two have the
-        // same size and layout, and any TValue is a valid T.
+            || typeof(T) == typeof(NaFloat<float>) || typeof(T) == typeof(NaInt<int>));
+        // SAFETY: T is TValue, NaFloat<TValue> or NaInt<TValue>. The last two are sequential structs whose one field is
+        // a TValue, so they have the same size and layout as it, and any TValue is a valid T.
         unsafe
         {
             return Unsafe.BitCast<TValue, T>(value);
