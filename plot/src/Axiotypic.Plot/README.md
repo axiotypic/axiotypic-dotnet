@@ -308,6 +308,77 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
 
+## Take columns from a data frame
+
+A `Source` reads typed columns from a Numerics data frame. The axes take the names of the columns as their titles.
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Plot;
+
+var table = new DataFrame(
+[
+    new Series<double>([0, 1, 10]).WithName("dose"),
+    new Series<double>([10, -7, 22]).WithName("response"),
+]);
+
+var columns = Source.FromFrame(table);
+var figure = Figure.Single(Plot.Points(columns.Column<double>("dose"), columns.Column<double>("response")));
+```
+
+```fsharp
+open Axiotypic.Numerics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let table = DataFrame()
+table.Add(Series<float>([| 0.; 1.; 10. |], name = "dose"))
+table.Add(Series<float>([| 10.; -7.; 22. |], name = "response"))
+
+let columns = Source.ofFrame table
+let dose = Source.column<float> "dose" columns
+let response = Source.column<float> "response" columns
+let figure = Plot.pointsColumns dose response |> Figure.single
+```
+
+`Column` throws an `ArgumentException` if no column has the name, if several have it, or if the column holds another type.
+Nothing is converted. Ask by position, as in `columns.Column<double>(0)` or `Source.columnAt<float> 0 columns`, when columns
+share a name or have none.
+
+A source copies a column the first time that you ask for it, and returns the same copy after that. Ask for every column
+that you need before you change the frame. Later changes to the frame do not reach a column or a figure.
+
+If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
+one hides the name.
+
+## Take a column from a tensor
+
+`Column.FromTensor` copies a tensor with one dimension. The tensor can skip storage, so one column of a matrix works.
+
+```csharp
+using System.Buffers;
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+// Three rows of two values.
+var matrix = new ReadOnlyTensorSpan<double>([0, 10, 1, -7, 10, 22], [3, 2]);
+var x = Column.FromTensor(matrix.Slice([NRange.All, new NRange(0, 1)]).Squeeze());
+var y = Column.FromTensor(matrix.Slice([NRange.All, new NRange(1, 2)]).Squeeze());
+var panel = Plot.Points(x, y);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let evenRows () =
+    // Every second value of the array.
+    let view = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 3. |], ReadOnlySpan [| 2n |], ReadOnlySpan [| 2n |])
+    Column.ofTensor &view
+```
+
 ## Related libraries
 
 Plot draws with [Drawing](../../../drawing/src/Axiotypic.Drawing/README.md) and will measure labels with
