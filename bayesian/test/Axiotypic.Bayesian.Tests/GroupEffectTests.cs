@@ -289,8 +289,9 @@ public sealed class GroupEffectTests
 
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(400, 5, token);
-        Assert.Equal(hand.SamplePrior(400, 5, token)["first"].Draws(), draws["u.intercept.scale"].Draws());
-        Assert.All(draws["u.slope.scale"].Draws(), x => Assert.InRange(x, 0, 1));
+        var handDraws = hand.SamplePrior(400, 5, token);
+        Assert.Equal(handDraws["first"].Draws(), draws["u.intercept.scale"].Draws());
+        Assert.Equal(handDraws["second"].Draws(), draws["u.slope.scale"].Draws());
 
         // With standard effects of zero, neither the data nor any other prior depends on this scale.
         static double Density(Model model, int offset, double value)
