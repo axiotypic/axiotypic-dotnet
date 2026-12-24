@@ -10,8 +10,8 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// <para>
 /// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
-/// for each column. For p columns, each method returns the p by p values of a symmetric matrix, so the value for
-/// columns i and j is at index <c>i * p + j</c>, and also at <c>j * p + i</c>. All results are in double precision.
+/// for each column. For p columns, each method returns a symmetric p by p matrix. The value for columns i and j is at
+/// <c>[i, j]</c>, and also at <c>[j, i]</c>. All results are in double precision.
 /// </para>
 /// <para>
 /// The methods take a buffer of one double for each value in the table from
@@ -36,7 +36,7 @@ public static partial class ColumnStatistics
     /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
     /// or no columns.</exception>
-    public static double[] CovarianceMatrix<T>(in ReadOnlyTensorSpan<T> observations)
+    public static NumericMatrix<double> CovarianceMatrix<T>(in ReadOnlyTensorSpan<T> observations)
         where T : struct, INumber<T>
     {
         var (rows, columns) = GetShape(observations);
@@ -58,7 +58,7 @@ public static partial class ColumnStatistics
     /// <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer
     /// than two values.</exception>
-    public static double[] CovarianceMatrix<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
+    public static NumericMatrix<double> CovarianceMatrix<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
         where T : struct, INumber<T>
     {
         var rows = GetRowCount(columns);
@@ -79,7 +79,7 @@ public static partial class ColumnStatistics
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
     /// or no columns.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
-    public static double[] CorrelationMatrix<T>(
+    public static NumericMatrix<double> CorrelationMatrix<T>(
         in ReadOnlyTensorSpan<T> observations, CorrelationMethod method = CorrelationMethod.Pearson)
         where T : struct, INumber<T>
     {
@@ -104,7 +104,7 @@ public static partial class ColumnStatistics
     /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer
     /// than two values.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
-    public static double[] CorrelationMatrix<T>(
+    public static NumericMatrix<double> CorrelationMatrix<T>(
         IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method = CorrelationMethod.Pearson)
         where T : struct, INumber<T>
     {
@@ -141,7 +141,7 @@ public static partial class ColumnStatistics
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
     /// or no columns.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
-    public static double[] PartialCorrelationMatrix<T>(
+    public static NumericMatrix<double> PartialCorrelationMatrix<T>(
         in ReadOnlyTensorSpan<T> observations, CorrelationMethod method = CorrelationMethod.Pearson)
         where T : struct, INumber<T>
     {
@@ -166,7 +166,7 @@ public static partial class ColumnStatistics
     /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer
     /// than two values.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
-    public static double[] PartialCorrelationMatrix<T>(
+    public static NumericMatrix<double> PartialCorrelationMatrix<T>(
         IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method = CorrelationMethod.Pearson)
         where T : struct, INumber<T>
     {
@@ -180,7 +180,7 @@ public static partial class ColumnStatistics
 
 #pragma warning restore RS0026
 
-    private static double[] GetCovariance(in CenteredColumns table)
+    private static NumericMatrix<double> GetCovariance(in CenteredColumns table)
     {
         var count = table.Count;
         var result = table.GetProducts();
@@ -194,14 +194,14 @@ public static partial class ColumnStatistics
             }
         }
 
-        return result;
+        return new NumericMatrix<double>(result, count, count);
     }
 
-    private static double[] GetCorrelation(in CenteredColumns table)
+    private static NumericMatrix<double> GetCorrelation(in CenteredColumns table)
     {
         var result = table.GetProducts();
         Normalize(result, table.Count);
-        return result;
+        return new NumericMatrix<double>(result, table.Count, table.Count);
     }
 
     /// <summary>

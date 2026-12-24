@@ -33,7 +33,7 @@ public sealed class ColumnStatisticsReferenceTests
         for (var i = 0; i < expected.Length; i++)
         {
             var scale = Math.Sqrt(expected[i / count * (count + 1)] * expected[i % count * (count + 1)]);
-            Assert.Equal(expected[i] / scale, actual[i] / scale, Tolerance);
+            Assert.Equal(expected[i] / scale, actual[i / count, i % count] / scale, Tolerance);
         }
     }
 
@@ -60,14 +60,15 @@ public sealed class ColumnStatisticsReferenceTests
             PartialTolerance);
     }
 
-    private static void AssertMatches(JsonElement entry, string property, double[] actual, double tolerance)
+    private static void AssertMatches(JsonElement entry, string property, NumericMatrix<double> actual, double tolerance)
     {
         var expected = ReferenceFile.Doubles(entry.GetProperty(property));
-        Assert.Equal(expected.Length, actual.Length);
+        var count = actual.ColumnCount;
+        Assert.Equal(expected.Length, actual.RowCount * count);
 
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.Equal(expected[i], actual[i], tolerance);
+            Assert.Equal(expected[i], actual[i / count, i % count], tolerance);
         }
     }
 

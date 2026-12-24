@@ -12,7 +12,7 @@ public static partial class ColumnStatistics
     // columns that nearly determine each other. With Z = QR for the centered columns Z, scaled to length one, C = RᵀR
     // and P = WWᵀ, where W is the inverse of R. So each result is minus the cosine of the angle between two rows of
     // W, and the length of row i is one over the length of what is left of column i after a regression on the rest.
-    private static double[] GetPartialCorrelation(CenteredColumns table)
+    private static NumericMatrix<double> GetPartialCorrelation(CenteredColumns table)
     {
         var count = table.Count;
         var result = new double[checked(count * count)];
@@ -27,7 +27,7 @@ public static partial class ColumnStatistics
             if (!double.IsFinite(length))
             {
                 Array.Fill(result, double.NaN);
-                return result;
+                return new NumericMatrix<double>(result, count, count);
             }
 
             if (length == 0.0)
@@ -61,7 +61,7 @@ public static partial class ColumnStatistics
             }
         }
 
-        return result;
+        return new NumericMatrix<double>(result, count, count);
     }
 
     private const double Epsilon = 1.0 / (1L << 52);

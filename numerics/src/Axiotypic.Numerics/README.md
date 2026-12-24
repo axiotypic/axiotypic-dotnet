@@ -234,9 +234,10 @@ var test = PermutationTest.Pairings(dose, effect,
 
 ### Every pair of columns
 
-`ColumnStatistics` measures every two columns of a table at once. Each row is one observation, such as a person, and
-each column one thing you measured. Older children have larger feet and read better, so shoe size goes with reading.
-The partial correlation asks whether it still does among children of the same age.
+`ColumnStatistics` measures every two columns of a table at once, and returns a `NumericMatrix<double>`. Each row is
+one observation, such as a person, and each column one thing you measured. Older children have larger feet and read
+better, so shoe size goes with reading. The partial correlation asks whether it still does among children of the
+same age.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -256,14 +257,14 @@ double[] children =
 ];
 var table = new ReadOnlyTensorSpan<double>(children, [8, 3]);
 
-double[] correlations = ColumnStatistics.CorrelationMatrix(table);
-double[] ranks = ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman);
-double[] partial = ColumnStatistics.PartialCorrelationMatrix(table);
-double[] covariances = ColumnStatistics.CovarianceMatrix(table);
+var correlations = ColumnStatistics.CorrelationMatrix(table);
+var ranks = ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman);
+var partial = ColumnStatistics.PartialCorrelationMatrix(table);
+var covariances = ColumnStatistics.CovarianceMatrix(table);
 
-// With three columns, the value for columns i and j is at i * 3 + j. Shoe size is column 1 and reading column 2.
-var together = correlations[1 * 3 + 2]; // 0.904
-var allowingForAge = partial[1 * 3 + 2]; // 0.027
+// Columns count from zero, so shoe size is column 1 and reading is column 2.
+var together = correlations[1, 2]; // 0.904
+var allowingForAge = partial[1, 2]; // 0.027
 ```
 
 ```fsharp
@@ -277,8 +278,8 @@ let columns: IReadOnlySeries<float>[] =
 let correlations = ColumnStatistics.CorrelationMatrix columns
 let partial = ColumnStatistics.PartialCorrelationMatrix columns
 
-let together = correlations[1 * 3 + 2] // 0.904
-let allowingForAge = partial[1 * 3 + 2] // 0.027
+let together = correlations[1, 2] // 0.904
+let allowingForAge = partial[1, 2] // 0.027
 ```
 
 **Which one to use.** Use the Pearson form, the default, for links close to a straight line. Use the Spearman form for

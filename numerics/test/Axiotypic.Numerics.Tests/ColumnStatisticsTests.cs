@@ -21,7 +21,7 @@ public sealed class ColumnStatisticsTests
         var table = CreateTable<double>([1, 2, 3], [10, 13, 16], [4, 1, 4]);
 
         double[] expected = [1, 3, 0, 3, 9, 0, 0, 0, 3];
-        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(table));
+        Assert.Equal(expected, GetValues(ColumnStatistics.CovarianceMatrix(table)));
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public sealed class ColumnStatisticsTests
         double[] level = [0, 0, 1, 1, 2, 2];
         var table = CreateTable(x, y, level);
 
-        Assert.True(ColumnStatistics.CorrelationMatrix(table)[1] > 0.98);
-        Assert.Equal(-1.0, ColumnStatistics.PartialCorrelationMatrix(table)[1], Tolerance);
+        Assert.True(ColumnStatistics.CorrelationMatrix(table)[0, 1] > 0.98);
+        Assert.Equal(-1.0, ColumnStatistics.PartialCorrelationMatrix(table)[0, 1], Tolerance);
     }
 
     [Fact]
@@ -70,20 +70,19 @@ public sealed class ColumnStatisticsTests
         for (var i = 0; i < columns.Length; i++)
         {
             var variance = SpanPrimitives.Variance<double>(columns[i]);
-            Assert.Equal(1.0, covariance[(i * columns.Length) + i] / variance, Tolerance);
+            Assert.Equal(1.0, covariance[i, i] / variance, Tolerance);
 
             for (var j = 0; j < columns.Length; j++)
             {
-                var index = (i * columns.Length) + j;
                 var expected = SpanPrimitives.PearsonCorrelation<double>(columns[i], columns[j]);
-                Assert.Equal(expected, pearson[index], Tolerance);
+                Assert.Equal(expected, pearson[i, j], Tolerance);
                 Assert.Equal(
                     expected,
-                    covariance[index] / SpanPrimitives.StandardDeviation<double>(columns[i])
+                    covariance[i, j] / SpanPrimitives.StandardDeviation<double>(columns[i])
                         / SpanPrimitives.StandardDeviation<double>(columns[j]),
                     Tolerance);
                 Assert.Equal(
-                    SpanPrimitives.SpearmanCorrelation<double>(columns[i], columns[j]), spearman[index], Tolerance);
+                    SpanPrimitives.SpearmanCorrelation<double>(columns[i], columns[j]), spearman[i, j], Tolerance);
             }
         }
     }
@@ -109,7 +108,7 @@ public sealed class ColumnStatisticsTests
                 for (var j = 0; j < 3; j++)
                 {
                     var scale = Math.Sqrt(exact[i][i].ToDouble() * exact[j][j].ToDouble());
-                    Assert.Equal(exact[i][j].ToDouble() / scale, actual[(i * 3) + j] / scale, Tolerance);
+                    Assert.Equal(exact[i][j].ToDouble() / scale, actual[i, j] / scale, Tolerance);
                 }
             }
         }
@@ -148,8 +147,8 @@ public sealed class ColumnStatisticsTests
                     var exact = ExactAssociation.PartialCorrelation(columns, i, j)?.ToDouble();
                     var name = $"Trial {trial}, columns {i} and {j}: "
                         + string.Join("; ", columns.Select(c => string.Join(" ", c)));
-                    var value = actual[(i * columns.Length) + j];
-                    Assert.Equal(value, actual[(j * columns.Length) + i]);
+                    var value = actual[i, j];
+                    Assert.Equal(value, actual[j, i]);
 
                     if (exact is not { } expected)
                     {
@@ -187,7 +186,7 @@ public sealed class ColumnStatisticsTests
         {
             var expected = ExactAssociation.PartialCorrelation(columns, 2, i)!.Value.ToDouble();
             Assert.InRange(Math.Abs(expected), 0.01, 0.9);
-            Assert.Equal(expected, actual[(2 * 3) + i], 1e-9);
+            Assert.Equal(expected, actual[2, i], 1e-9);
         }
     }
 
@@ -222,13 +221,13 @@ public sealed class ColumnStatisticsTests
         narrow[2] = [.. narrow[0].Zip(narrow[1], (x, y) => x + y)];
 
         double[] expected = [1, -1, 1, -1, 1, 1, 1, 1, 1];
-        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(CreateTable(narrow)));
-        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(CreateTable(a, b, total)));
+        Assert.Equal(expected, GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable(narrow))));
+        Assert.Equal(expected, GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable(a, b, total))));
 
         // Decimals keep a difference far too small for a double to hold beside values of this size.
         total[0] += 1e-14m;
         var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(a, b, total));
-        Assert.InRange(actual[1], -1.0, -0.99);
+        Assert.InRange(actual[0, 1], -1.0, -0.99);
     }
 
     [Fact]
@@ -241,9 +240,9 @@ public sealed class ColumnStatisticsTests
         var second = first.Select(v => v + (0.002 * random.NextDouble())).ToArray();
         var table = CreateTable(first, second);
 
-        var expected = ColumnStatistics.CorrelationMatrix(table)[1];
+        var expected = ColumnStatistics.CorrelationMatrix(table)[0, 1];
         Assert.InRange(expected, 0.99999, 0.999999);
-        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(table)[1], 1e-12);
+        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(table)[0, 1], 1e-12);
     }
 
     [Fact]
@@ -254,7 +253,7 @@ public sealed class ColumnStatisticsTests
         double[] y = [2, 1, 4, 3, 6, 5];
         var far = CreateTable(Array.ConvertAll(x, v => 4e15 + v), Array.ConvertAll(y, v => 4e15 + v));
 
-        Assert.Equal(29.0 / 35.0, ColumnStatistics.PartialCorrelationMatrix(far)[1], Tolerance);
+        Assert.Equal(29.0 / 35.0, ColumnStatistics.PartialCorrelationMatrix(far)[0, 1], Tolerance);
     }
 
     [Fact]
@@ -268,10 +267,10 @@ public sealed class ColumnStatisticsTests
         columns.Add([.. Enumerable.Range(0, 20_000).Select(i => columns[0][i] - (2 * columns[1][i]) + columns[2][i])]);
         var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable([.. columns]));
 
-        Assert.Equal(1.0, actual[1]);
-        Assert.Equal(-1.0, actual[2]);
-        Assert.Equal(double.NaN, actual[3]);
-        Assert.InRange(actual[(3 * 6) + 4], -0.05, 0.05);
+        Assert.Equal(1.0, actual[0, 1]);
+        Assert.Equal(-1.0, actual[0, 2]);
+        Assert.Equal(double.NaN, actual[0, 3]);
+        Assert.InRange(actual[3, 4], -0.05, 0.05);
     }
 
     [Fact]
@@ -284,12 +283,12 @@ public sealed class ColumnStatisticsTests
         double[] months = [.. years.Select(v => 12 * v)];
         double[] same = [5, 5, 5, 5, 5, 5, 5, 5];
 
-        var expected = ColumnStatistics.PartialCorrelationMatrix(CreateTable(x, y, years))[1];
+        var expected = ColumnStatistics.PartialCorrelationMatrix(CreateTable(x, y, years))[0, 1];
         var actual = ColumnStatistics.PartialCorrelationMatrix(CreateTable(x, y, years, months, same));
 
-        Assert.Equal(expected, actual[1], Tolerance);
-        Assert.Equal(1.0, actual[(2 * 5) + 3]);
-        Assert.Equal(double.NaN, actual[2]);
+        Assert.Equal(expected, actual[0, 1], Tolerance);
+        Assert.Equal(1.0, actual[2, 3]);
+        Assert.Equal(double.NaN, actual[0, 2]);
     }
 
     [Theory]
@@ -332,13 +331,17 @@ public sealed class ColumnStatisticsTests
 
         AssertOnlyColumnIsNaN(complete.Covariance, ColumnStatistics.CovarianceMatrix(table));
         AssertOnlyColumnIsNaN(complete.Correlation, ColumnStatistics.CorrelationMatrix(table, method));
-        Assert.All(ColumnStatistics.PartialCorrelationMatrix(table, method), v => Assert.Equal(double.NaN, v));
+        Assert.All(
+            GetValues(ColumnStatistics.PartialCorrelationMatrix(table, method)), v => Assert.Equal(double.NaN, v));
 
-        void AssertOnlyColumnIsNaN(double[] before, double[] after)
+        void AssertOnlyColumnIsNaN(NumericMatrix<double> before, NumericMatrix<double> after)
         {
-            for (var i = 0; i < before.Length; i++)
+            for (var i = 0; i < 11; i++)
             {
-                Assert.Equal(i / 11 == 4 || i % 11 == 4 ? double.NaN : before[i], after[i]);
+                for (var j = 0; j < 11; j++)
+                {
+                    Assert.Equal(i == 4 || j == 4 ? double.NaN : before[i, j], after[i, j]);
+                }
             }
         }
     }
@@ -350,9 +353,10 @@ public sealed class ColumnStatisticsTests
         ReadOnlySeries<NaInt<int>> y = new([2, NaInt<int>.Na, 5]);
 
         const double NaN = double.NaN;
-        Assert.Equal([1, NaN, NaN, NaN], ColumnStatistics.CovarianceMatrix([x, y]));
-        Assert.Equal([1, NaN, NaN, NaN], ColumnStatistics.CorrelationMatrix([x, y]));
-        Assert.Equal([1, NaN, NaN, NaN], ColumnStatistics.CorrelationMatrix([x, y], CorrelationMethod.Spearman));
+        Assert.Equal([1, NaN, NaN, NaN], GetValues(ColumnStatistics.CovarianceMatrix([x, y])));
+        Assert.Equal([1, NaN, NaN, NaN], GetValues(ColumnStatistics.CorrelationMatrix([x, y])));
+        Assert.Equal(
+            [1, NaN, NaN, NaN], GetValues(ColumnStatistics.CorrelationMatrix([x, y], CorrelationMethod.Spearman)));
     }
 
     [Fact]
@@ -387,8 +391,8 @@ public sealed class ColumnStatisticsTests
         AssertClose(correlations, ColumnStatistics.PartialCorrelationMatrix(table, method), Tolerance);
 
         var covariance = ColumnStatistics.CovarianceMatrix(table);
-        Assert.Equal([0, 0, 0], covariance[..3]);
-        Assert.Equal(3.0, covariance[8], Tolerance);
+        Assert.Equal([0, 0, 0], covariance.RowSpan(0));
+        Assert.Equal(3.0, covariance[2, 2], Tolerance);
     }
 
     [Fact]
@@ -396,10 +400,10 @@ public sealed class ColumnStatisticsTests
     {
         var table = CreateTable<double>([1, 2, 6]);
 
-        Assert.Equal([7.0], ColumnStatistics.CovarianceMatrix(table));
-        Assert.Equal([1.0], ColumnStatistics.CorrelationMatrix(table));
-        Assert.Equal([1.0], ColumnStatistics.PartialCorrelationMatrix(table));
-        Assert.Equal([double.NaN], ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([2, 2, 2])));
+        Assert.Equal([7.0], GetValues(ColumnStatistics.CovarianceMatrix(table)));
+        Assert.Equal([1.0], GetValues(ColumnStatistics.CorrelationMatrix(table)));
+        Assert.Equal([1.0], GetValues(ColumnStatistics.PartialCorrelationMatrix(table)));
+        Assert.Equal([double.NaN], GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([2, 2, 2]))));
     }
 
     [Fact]
@@ -411,12 +415,15 @@ public sealed class ColumnStatisticsTests
         var plain = CreateTable(x, y, z);
         var scaled = CreateTable(Scale(x, 1000), Scale(y, -1060), Scale(z, 0));
 
-        Assert.Equal(ColumnStatistics.CorrelationMatrix(plain), ColumnStatistics.CorrelationMatrix(scaled));
-        Assert.Equal(ColumnStatistics.PartialCorrelationMatrix(plain), ColumnStatistics.PartialCorrelationMatrix(scaled));
+        AssertClose(ColumnStatistics.CorrelationMatrix(plain), ColumnStatistics.CorrelationMatrix(scaled), 0.0);
+        AssertClose(
+            ColumnStatistics.PartialCorrelationMatrix(plain),
+            ColumnStatistics.PartialCorrelationMatrix(scaled),
+            0.0);
 
         var covariance = ColumnStatistics.CovarianceMatrix(scaled);
-        Assert.Equal(double.PositiveInfinity, covariance[0]);
-        Assert.Equal(Math.ScaleB(ColumnStatistics.CovarianceMatrix(plain)[1], -60), covariance[1]);
+        Assert.Equal(double.PositiveInfinity, covariance[0, 0]);
+        Assert.Equal(Math.ScaleB(ColumnStatistics.CovarianceMatrix(plain)[0, 1], -60), covariance[0, 1]);
 
         static double[] Scale(double[] values, int exponent)
         {
@@ -432,12 +439,14 @@ public sealed class ColumnStatisticsTests
         BigInteger[] near = [0, 2, 1, 5];
         BigInteger[] other = [3, 1, 4, 1];
 
-        Assert.Equal(
+        AssertClose(
             ColumnStatistics.CovarianceMatrix(CreateTable(near, other)),
-            ColumnStatistics.CovarianceMatrix(CreateTable(far, other)));
-        Assert.Equal(
+            ColumnStatistics.CovarianceMatrix(CreateTable(far, other)),
+            0.0);
+        AssertClose(
             ColumnStatistics.PartialCorrelationMatrix(CreateTable(near, other)),
-            ColumnStatistics.PartialCorrelationMatrix(CreateTable(far, other)));
+            ColumnStatistics.PartialCorrelationMatrix(CreateTable(far, other)),
+            0.0);
     }
 
     [Fact]
@@ -457,16 +466,16 @@ public sealed class ColumnStatisticsTests
         }
 
         var padded = new ReadOnlyTensorSpan<double>(spaced, [5, 3], [2, 12]);
-        var expected = ColumnStatistics.PartialCorrelationMatrix(dense);
-        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(byColumn));
-        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(padded));
-        Assert.Equal(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(padded));
-        Assert.Equal(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(byColumn));
+        var expected = GetValues(ColumnStatistics.PartialCorrelationMatrix(dense));
+        Assert.Equal(expected, GetValues(ColumnStatistics.PartialCorrelationMatrix(byColumn)));
+        Assert.Equal(expected, GetValues(ColumnStatistics.PartialCorrelationMatrix(padded)));
+        AssertClose(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(padded), 0.0);
+        AssertClose(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(byColumn), 0.0);
 
         var series = columns.Select(c => Series.Create(c)).ToArray();
-        Assert.Equal(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(series));
-        Assert.Equal(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(series));
-        Assert.Equal(expected, ColumnStatistics.PartialCorrelationMatrix(series));
+        AssertClose(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(series), 0.0);
+        AssertClose(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(series), 0.0);
+        Assert.Equal(expected, GetValues(ColumnStatistics.PartialCorrelationMatrix(series)));
     }
 
     [Fact]
@@ -510,13 +519,26 @@ public sealed class ColumnStatisticsTests
         return new ReadOnlyTensorSpan<T>(values, [rows, columns.Length]);
     }
 
-    private static void AssertClose(double[] expected, double[] actual, double tolerance)
+    private static void AssertClose(NumericMatrix<double> expected, NumericMatrix<double> actual, double tolerance)
     {
-        Assert.Equal(expected.Length, actual.Length);
+        AssertClose(GetValues(expected), actual, tolerance);
+    }
+
+    private static void AssertClose(double[] expected, NumericMatrix<double> actual, double tolerance)
+    {
+        var values = GetValues(actual);
+        Assert.Equal(expected.Length, values.Length);
 
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.Equal(expected[i], actual[i], tolerance);
+            Assert.Equal(expected[i], values[i], tolerance);
         }
+    }
+
+    /// <summary>Gets the values row by row, after checking that the matrix is square.</summary>
+    private static double[] GetValues(NumericMatrix<double> matrix)
+    {
+        Assert.Equal(matrix.RowCount, matrix.ColumnCount);
+        return [.. Enumerable.Range(0, matrix.RowCount).SelectMany(i => matrix.RowSpan(i).ToArray())];
     }
 }
