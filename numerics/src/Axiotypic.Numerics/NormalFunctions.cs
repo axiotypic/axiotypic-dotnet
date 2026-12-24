@@ -33,9 +33,9 @@ internal static class NormalFunctions
     }
 
     /// <summary>
-    /// Gets <c>exp(-y² / 2) / √(2π)</c> over a scale, which can be small enough to bring a result back into range.
+    /// Gets <c>exp(-y² / 2) / √(2π)</c> times a factor and over a scale, which can bring a result back into range.
     /// </summary>
-    public static double Density(double y, double scale)
+    public static double Density(double y, double scale, double factor = 1.0)
     {
         // Beyond this even the smallest scale leaves nothing.
         if (Math.Abs(y) > 60.0)
@@ -44,7 +44,7 @@ internal static class NormalFunctions
         }
 
         var (exponent, correction) = HalfSquare(y);
-        return GammaFunctions.ScaledExp(exponent, correction / SqrtTwoPi, scale);
+        return GammaFunctions.ScaledExp(exponent, correction / SqrtTwoPi * factor, scale);
     }
 
     /// <summary>
