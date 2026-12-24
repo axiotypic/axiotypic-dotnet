@@ -99,6 +99,82 @@ public class ExactNumberTests
     }
 
     [Fact]
+    public void DivisionKeepsAFractionWithNoLastDigit()
+    {
+        var third = ExactNumber.FromInteger(1) / ExactNumber.FromInteger(3);
+
+        Assert.Equal(ExactNumber.FromInteger(1), third * ExactNumber.FromInteger(3));
+        Assert.Equal(1.0 / 3, third.ToDouble());
+        Assert.Equal("1/3", third.ToString());
+
+        // The sign belongs to the numerator, or a comparison would go the wrong way.
+        Assert.Equal(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromInteger(1) / ExactNumber.FromInteger(-2));
+        Assert.Equal(ExactNumber.FromDecimal(0.5m), ExactNumber.FromInteger(-1) / ExactNumber.FromInteger(-2));
+        Assert.Throws<DivideByZeroException>(() => third / ExactNumber.FromInteger(0));
+    }
+
+    [Fact]
+    public void FloorAndCeilingAreTheNearestIntegers()
+    {
+        AssertBetween(2, 3, 2.5m);
+        AssertBetween(-3, -2, -2.5m);
+        AssertBetween(0, 1, 0.0000000000000000000000000001m);
+        AssertBetween(-1, 0, -0.0000000000000000000000000001m);
+        AssertBetween(-4, -4, -4);
+        AssertBetween(0, 0, 0);
+
+        static void AssertBetween(int floor, int ceiling, decimal value)
+        {
+            Assert.Equal((floor, ceiling), (ExactNumber.FromDecimal(value).Floor(), ExactNumber.FromDecimal(value).Ceiling()));
+        }
+    }
+
+    [Fact]
+    public void APowerOfTenIsFoundByComparison()
+    {
+        var one = ExactNumber.FromInteger(1);
+        for (var power = -330; power <= 330; power++)
+        {
+            var exact = ExactNumber.PowerOfTen(power);
+
+            // Closer to one than any double is.
+            var near = one + (ExactNumber.PowerOfTen(-400) * exact.TenthOfMagnitude());
+            Assert.Equal(power, exact.FloorLog10());
+            Assert.Equal(power, (exact * near).FloorLog10());
+            Assert.Equal(power - 1, (exact / near).FloorLog10());
+        }
+
+        Assert.Equal("0.001", ExactNumber.PowerOfTen(-3).ToString());
+        Assert.Equal("1000", ExactNumber.PowerOfTen(3).ToString());
+    }
+
+    [Fact]
+    public void AShareHasTheSameBitsAsTheOperators()
+    {
+        var random = new Philox(123);
+        for (var i = 0; i < 2000; i++)
+        {
+            var value = Next();
+            var (start, end) = (Next(), Next());
+            if (start.CompareTo(end) >= 0)
+            {
+                continue;
+            }
+
+            var expected = ((value - start) / (end - start)).ToDouble();
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(value.ToShare(start, end - start)));
+        }
+
+        ExactNumber Next()
+        {
+            var value = BitConverter.UInt64BitsToDouble(random.NextUInt64());
+            return random.NextDouble() < 0.5 || !double.IsFinite(value)
+                ? ExactNumber.FromDecimal((decimal)random.NextDouble())
+                : ExactNumber.FromDouble(value);
+        }
+    }
+
+    [Fact]
     public void AnInfiniteNumberIsRejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>("value", () => ExactNumber.FromDouble(double.PositiveInfinity));

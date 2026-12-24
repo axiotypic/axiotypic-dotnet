@@ -155,6 +155,163 @@ public sealed class SeriesChangesTests
         Assert.Equal(-1, series.RelativeChange(1).RelativeChange(1)[5]);
     }
 
+    [Theory]
+    // The earlier value becomes infinite or zero as a double.
+    [InlineData("1e399", "1e400", 9.0)]
+    [InlineData("1e-400", "3e-400", 2.0)]
+    [InlineData("2e308", "1e308", -0.5)]
+    [InlineData("3e400", "4e400", 1.0 / 3)]
+    [InlineData("-1e400", "1e400", -2.0)]
+    [InlineData("-1e-400", "-1e-400", 0.0)]
+    [InlineData("1e400", "0", -1.0)]
+    [InlineData("1e-400", "0", -1.0)]
+    [InlineData("1e6144", "9e6144", 8.0)]
+    [InlineData("-1e-6176", "7e-6176", -8.0)]
+    // Only the later value does. The changes are 1e4 - 1 and -1e4 - 1.
+    [InlineData("1e305", "1e309", 9_999.0)]
+    [InlineData("1e305", "-1e309", -10_001.0)]
+    // The change does too, or is too close to -1 to tell apart.
+    [InlineData("1e-400", "1e400", double.PositiveInfinity)]
+    [InlineData("1e-400", "-1", double.NegativeInfinity)]
+    [InlineData("1e400", "1e-400", -1.0)]
+    // The earlier value is a subnormal double, or the difference is one, or the difference becomes zero.
+    [InlineData("7e-324", "21e-324", 2.0)]
+    [InlineData("3e-308", "4e-308", 1.0 / 3)]
+    [InlineData("1e-300", "1.0000000000000000000000000001e-300", 1e-28)]
+    // Both values are inside the range, and only their difference overflows.
+    [InlineData("-1.5e308", "1.5e308", -2.0)]
+    public void RelativeChange_OutsideTheNormalRangeOfADouble_IsExact(string earlier, string later, double expected)
+    {
+        AssertRelativeChange<Decimal128>(earlier, later, expected);
+        AssertRelativeChange<NaFloat<Decimal128>>(earlier, later, expected);
+    }
+
+    [Fact]
+    public void RelativeChange_OfOtherTypesOutsideTheRangeOfADouble_IsExact()
+    {
+        AssertRelativeChange<Decimal64>("1e383", "9e383", 8);
+        AssertRelativeChange<Decimal64>("-1e384", "2e384", -3);
+        AssertRelativeChange<Decimal64>("1e-398", "3e-398", 2);
+        AssertRelativeChange<NaFloat<Decimal64>>("1e383", "9e383", 8);
+
+        AssertRelativeChange<BigInteger>("1e400", "3e400", 2);
+        AssertRelativeChange<BigInteger>("3e400", "-1e400", -4.0 / 3);
+        AssertRelativeChange<BigInteger>("-3e400", "-4e400", 1.0 / 3);
+        AssertRelativeChange<BigInteger>("1e300", "1e310", 9_999_999_999);
+
+        // Whole numbers of the caller's own type convert to BigInteger.
+        var own = CreateCustom<OneWayNumber<BigInteger, BigInteger>>(
+            new(BigInteger.Pow(10, 400)), new(3 * BigInteger.Pow(10, 400)));
+        Assert.Equal([Missing, 2], own.RelativeChange<OneWayNumber<BigInteger, BigInteger>, double>(1).ToArray());
+    }
+
+    [Fact]
+    public void RelativeChange_OfAFractionThatCannotBeReadExactly_NeedsTheRangeOfADouble()
+    {
+        // This stands for a caller's own type that does not convert to BigInteger.
+        Assert.Equal(9, Change("1e299", "1e300"));
+        Assert.Equal(double.PositiveInfinity, Change("0", "1e-400"));
+        Assert.Equal(-1, Change("Infinity", "1e400"));
+        Assert.Equal(Missing, Change("1e399", "1e400"));
+
+        static double Change(string earlier, string later)
+        {
+            var series = CreateCustom<OneWayNumber<Decimal128, double>>(
+                new(ParseNumber<Decimal128>(earlier)), new(ParseNumber<Decimal128>(later)));
+            return series.RelativeChange<OneWayNumber<Decimal128, double>, double>(1)[1];
+        }
+    }
+
+    [Theory]
+    // Half counts in ones from 1024 to 2048, and a change that ends in .5 rounds to the even neighbor. The next two
+    // are just above 1024.5 and just below 1025.5, by less than a double can show. In the last two, only the later value
+    // is outside the range, and Half counts in steps of 2⁻¹⁰ from 1 to 2.
+    [InlineData("1e400", "1.0265e403", 1026.0)]
+    [InlineData("1e400", "1.0255e403", 1024.0)]
+    [InlineData("-1e-400", "1.0245e-397", -1026.0)]
+    [InlineData("1e400", "1.02550000000000000000000001e403", 1025.0)]
+    [InlineData("1e-400", "1.02649999999999999999999999e-397", 1025.0)]
+    [InlineData("1e308", "2.00048828125e308", 1.0)]
+    [InlineData("1e308", "2.0004882812500000000000000001e308", 1.0009765625)]
+    public void RelativeChange_OutsideTheRangeOfADoubleAndNextToAHalfwayPoint_RoundsOnce(
+        string earlier, string later, double expected)
+    {
+        var series = CreateCustom(ParseNumber<Decimal128>(earlier), ParseNumber<Decimal128>(later));
+
+        Assert.Equal((Half)expected, series.RelativeChange<Decimal128, Half>(1)[1]);
+    }
+
+    [Theory]
+    // The change is 1 + 2⁻²⁴, which is halfway from 1 to the next float, or just above it.
+    [InlineData("1e308", "2.000000059604644775390625e308", 1.0f)]
+    [InlineData("1e308", "2.000000059604644775390625001e308", 1.00000012f)]
+    [InlineData("1e400", "2.000000059604644775390625e400", 1.0f)]
+    [InlineData("1e400", "2.000000059604644775390625001e400", 1.00000012f)]
+    public void RelativeChange_OutsideTheRangeOfADoubleAndNextToAHalfwayPointOfFloat_RoundsOnce(
+        string earlier, string later, float expected)
+    {
+        var series = CreateCustom(ParseNumber<Decimal128>(earlier), ParseNumber<Decimal128>(later));
+
+        Assert.Equal(expected, series.RelativeChange<Decimal128, float>(1)[1]);
+    }
+
+    [Fact]
+    public void RelativeChange_NextToAHalfwayPointOfASubnormalDouble_RoundsOnce()
+    {
+        // From 2ⁿ, a change of one is 2⁻ⁿ. The smallest double is 2⁻¹⁰⁷⁴, and half of it rounds to the even zero.
+        Check(BigInteger.One << 1075, 1, 0);
+        Check((BigInteger.One << 1075) - 1, 1, double.Epsilon);
+        Check((BigInteger.One << 1075) - 1, -1, -double.Epsilon);
+        Check((BigInteger.One << 1075) + 1, 1, 0);
+        Check(BigInteger.One << 1075, 3, 2 * double.Epsilon);
+        Check((BigInteger.One << 1075) + 1, 3, double.Epsilon);
+        Check(BigInteger.One << 3000, 1, 0);
+
+        // The smallest normal double is 2⁻¹⁰²². The changes are halfway from it to the double below, and just less.
+        const double SmallestNormal = 2.2250738585072014e-308;
+        Check(BigInteger.One << 1075, (BigInteger.One << 53) - 1, SmallestNormal);
+        Check((BigInteger.One << 1075) + 1, (BigInteger.One << 53) - 1, double.BitDecrement(SmallestNormal));
+
+        static void Check(BigInteger earlier, BigInteger difference, double expected)
+        {
+            Assert.Equal(expected, CreateCustom(earlier, earlier + difference).RelativeChange<BigInteger, double>(1)[1]);
+            Assert.Equal(-expected, CreateCustom(-earlier, difference - earlier).RelativeChange<BigInteger, double>(1)[1]);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", "1e-400", double.PositiveInfinity)]
+    [InlineData("0", "-1e-400", double.NegativeInfinity)]
+    [InlineData("0", "1e400", double.PositiveInfinity)]
+    [InlineData("0", "0", Missing)]
+    [InlineData("Infinity", "1e400", -1.0)]
+    [InlineData("-Infinity", "1e400", -1.0)]
+    [InlineData("Infinity", "1e-400", -1.0)]
+    [InlineData("1e400", "Infinity", double.PositiveInfinity)]
+    [InlineData("1e400", "-Infinity", double.NegativeInfinity)]
+    [InlineData("-1e400", "Infinity", double.NegativeInfinity)]
+    [InlineData("-1e-400", "Infinity", double.NegativeInfinity)]
+    [InlineData("Infinity", "Infinity", Missing)]
+    [InlineData("Infinity", "-Infinity", Missing)]
+    [InlineData("1e400", "NaN", Missing)]
+    [InlineData("NaN", "1e-400", Missing)]
+    public void RelativeChange_BetweenAZeroInfiniteOrMissingValueAndOneOutsideTheRangeOfADouble_FollowsTheDefinition(
+        string earlier, string later, double expected)
+    {
+        AssertRelativeChange<Decimal128>(earlier, later, expected);
+        AssertRelativeChange<NaFloat<Decimal128>>(earlier, later, expected);
+    }
+
+    private static void AssertRelativeChange<T>(string earlier, string later, double expected)
+        where T : struct, INumberBase<T>
+    {
+        var series = CreateCustom(ParseNumber<T>(earlier), ParseNumber<T>(later));
+
+        Assert.Equal([Missing, expected], series.RelativeChange<T, double>(1).ToArray());
+        Assert.Equal([float.NaN, (float)expected], series.RelativeChange<T, float>(1).ToArray());
+        Assert.Equal([Half.NaN, (Half)expected], series.RelativeChange<T, Half>(1).ToArray());
+    }
+
     [Fact]
     public void RelativeChange_FromADecimalZeroWithAHiddenSign_HasTheSignOfTheChange()
     {

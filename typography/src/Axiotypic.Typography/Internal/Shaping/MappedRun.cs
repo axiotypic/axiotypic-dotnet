@@ -77,6 +77,16 @@ internal sealed class MappedRun
     }
 
     /// <summary>
+    /// Gets a part of the run, from one character up to another. Each of them starts a cluster.
+    /// </summary>
+    public MappedRun Slice(int first, int last)
+    {
+        var start = first == 0 ? Run.Source.Start : Characters[first].Cluster;
+        var end = last == Characters.Length ? Run.Source.End : Characters[last].Cluster;
+        return new(Run with { Source = new(start, end - start) }, Characters[first..last]);
+    }
+
+    /// <summary>
     /// Adds the characters to a buffer, ready for <see cref="Shaper.Shape"/>.
     /// </summary>
     public void AddTo(ShapeBuffer buffer)

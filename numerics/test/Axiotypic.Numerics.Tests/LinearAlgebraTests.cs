@@ -633,9 +633,12 @@ public sealed class LinearAlgebraTests
     [InlineData(31)]
     [InlineData(33)]
     [InlineData(70)]
+    [InlineData(72)]
+    [InlineData(165)]
     public void PivotedCholeskyMatchesTheFactorOfThePermutedMatrix(int order)
     {
-        // GGᵀ + I/4 with random G. Create uses vectorized products once a row of L has 32 entries.
+        // GGᵀ + I/4 with random G. Create uses vectorized products once a row of L has 32 entries, and factors in
+        // blocks from order 72.
         var rng = new Pcg64Dxsm(41);
         var g = new double[order * order];
         for (var i = 0; i < g.Length; i++)
