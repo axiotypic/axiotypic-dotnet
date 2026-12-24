@@ -185,6 +185,8 @@ it.
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed.
 - **A newer library must read every version that a stable release has written.** Previews carry no promise.
+- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A
+  file from an earlier build may not load, and the error may name a field and not the version.
 
 | Option for older versions | Result |
 | --- | --- |
@@ -531,7 +533,7 @@ counted from 0. Two effects that use the same groups therefore still share them 
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, or `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional, and never together: `schema`, the position of its groups; `elementNames`, a different name for each element, in order; or `trainingRows`, which is `true` if there is one value for each training row. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |

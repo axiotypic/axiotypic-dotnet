@@ -344,13 +344,18 @@ internal static partial class PosteriorFormat
 
         private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
         {
-            field.CheckObject("name", "length", "schema", "trainingRows");
+            field.CheckObject("name", "length", "elementNames", "schema", "trainingRows");
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
             var trainingRows = field.Optional("trainingRows");
             if (trainingRows is { } mark && (!mark.Boolean() || field.Optional("schema") is not null))
             {
                 throw mark.Invalid("true, and no groups");
+            }
+
+            if (field.Optional("elementNames") is { } names)
+            {
+                return ReadElementNames(field, names, name, length);
             }
 
             if (field.Optional("schema") is not { } reference)
@@ -366,6 +371,24 @@ internal static partial class PosteriorFormat
             var dimension = Dimension.ForGroups(schema.Groups[0]);
             return dimension.Name == name && dimension.Length == length ? dimension
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
+        }
+
+        // Groups have keys, and the points of a curve have no names.
+        private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length)
+        {
+            if (field.Optional("schema") is not null || field.Optional("trainingRows") is not null)
+            {
+                throw list.Invalid("no names for the elements of groups or training rows");
+            }
+
+            if (list.Count() != length)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The number of names does not match the length at {field.Path}.");
+            }
+
+            var names = ReadItems(list, item => item.NonblankText());
+            return names.Distinct(StringComparer.Ordinal).Count() == names.Length ? new Dimension(name, names)
+                : throw list.Invalid("a different name for each element");
         }
 
         private ParameterBlock[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)

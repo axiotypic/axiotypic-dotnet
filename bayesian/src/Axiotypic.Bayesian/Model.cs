@@ -7,9 +7,12 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>A named positive vector length.</summary>
+/// <summary>A named positive vector length, with an optional name for each element.</summary>
 public sealed class Dimension
 {
+    // The text of each group key, or an empty array if two keys give the same text. Null until a summary needs it.
+    private string[]? _keyTexts;
+
     /// <summary>Creates a named dimension.</summary>
     public Dimension(string name, int length)
     {
@@ -19,7 +22,43 @@ public sealed class Dimension
         Length = length;
     }
 
+    /// <summary>Creates a named dimension with a name for each element, in order. A summary shows these names.</summary>
+    /// <remarks>The constructor copies the names. They are compared exactly, so <c>North</c> and <c>north</c> differ.</remarks>
+    /// <exception cref="ArgumentException">There are no names, or one is null, blank or repeated.</exception>
+    public Dimension(string name, IReadOnlyList<string> elementNames)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(elementNames);
+        string[] names = [.. elementNames];
+        if (names.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one element name.", nameof(elementNames));
+        }
+
+        var seen = new HashSet<string>(names.Length, StringComparer.Ordinal);
+        for (var i = 0; i < names.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(names[i]))
+            {
+                throw new ArgumentException($"The element name at position {i} is missing.", nameof(elementNames));
+            }
+
+            if (!seen.Add(names[i]))
+            {
+                throw new ArgumentException($"The element name '{names[i]}' is repeated.", nameof(elementNames));
+            }
+        }
+
+        Name = name;
+        Length = names.Length;
+        ElementNames = Array.AsReadOnly(names);
+    }
+
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
+    /// <remarks>
+    /// A summary shows each group key as text that does not depend on the current culture. Dates have their ISO 8601
+    /// form. Two keys of your own type can give the same text. The summary then shows positions for all of them.
+    /// </remarks>
     public static Dimension ForGroups(GroupIndex groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
@@ -36,6 +75,36 @@ public sealed class Dimension
     public string Name { get; }
     /// <summary>Gets the number of elements.</summary>
     public int Length { get; }
+    /// <summary>Gets the element names that the caller supplied, or null. For groups, see the keys in <see cref="Groups"/>.</summary>
+    public IReadOnlyList<string>? ElementNames { get; }
+
+    /// <summary>Gets the text that identifies an element, or null if only its position does.</summary>
+    internal string? ElementLabel(int element)
+    {
+        if (Groups is null)
+        {
+            return ElementNames?[element];
+        }
+
+        var texts = _keyTexts ??= KeyTexts(Groups);
+        return texts.Length == 0 ? null : texts[element];
+    }
+
+    private static string[] KeyTexts(GroupIndex groups)
+    {
+        var texts = new string[groups.Count];
+        var seen = new HashSet<string>(texts.Length, StringComparer.Ordinal);
+        for (var i = 0; i < texts.Length; i++)
+        {
+            texts[i] = groups.KeyText(i);
+            if (!seen.Add(texts[i]))
+            {
+                return [];
+            }
+        }
+
+        return texts;
+    }
 }
 
 /// <summary>Mapping from a parameter to its unconstrained coordinate.</summary>

@@ -64,6 +64,11 @@ let spreads =
 
 For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
 
+To show names in a summary, give the dimension one name per element, such as
+`Dimension("site", [| "Leeds"; "York"; "Hull" |])`. The first line for `spread` is then `spread[Leeds]`. `parameterBy`
+shows the group keys. See
+[Name the elements in a summary](../Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary).
+
 ## Log-normal and beta priors
 
 `logNormal` declares a positive value from the mean and standard deviation of its logarithm. `beta` declares a value

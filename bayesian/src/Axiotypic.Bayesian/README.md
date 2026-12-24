@@ -250,8 +250,9 @@ probability. `Predict` returns expected success counts.
 For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have
 independent standard normal priors. The graph gathers the relevant deviations by key and multiplies
 by the local columns. `school.intercept.effect` and `school.slope.effect` each contain one value per
-declared group in fitted key order. With several slopes the names use `slope1`, `slope2` and so
-on in local column order. Corresponding `.scale` and `.z` draws are available.
+declared group in fitted key order. A summary shows the key, such as `school.slope.effect[C]`. With several
+slopes the names use `slope1`, `slope2` and so on in local column order. Corresponding `.scale` and `.z` draws are
+available.
 
 The [LKJ construction](../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior) uses
 one logit per partial correlation. `school.correlation.logits` stores these coordinates.
@@ -653,6 +654,28 @@ exclude warm-up.
 
 Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
 `Weights()` exports an independent flat array in the same order as `Draws()`.
+
+### Name the elements in a summary
+
+A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
+to show those names. A dimension of groups shows the group keys.
+
+```csharp
+var region = new Dimension("region", ["North", "South"]);
+var schoolGroups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B"]);
+var labeled = new Model();
+labeled.Parameter("rate", new Normal(0, 1), region);
+labeled.Parameter("effect", new Normal(0, 1), Dimension.ForGroups(schoolGroups));
+labeled.Parameter("other", new Normal(0, 1), new Dimension("item", 2));
+var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
+// rate[North], rate[South], effect[A], effect[B], other[0], other[1]
+```
+
+- A name cannot be null, blank or repeated. `North` and `north` are two names.
+- Methods such as `Summary(1)` and `Draws(1)` still find an element by its position.
+- Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
+  give the same text, the summary shows positions for all of them.
+- A saved file keeps the names and the keys.
 
 ## Check convergence and sampling precision
 
@@ -1060,9 +1083,9 @@ give new rows the training center and scale even if a predictor is only in the v
   or repeat the update from reloaded draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
-anonymous, because group keys can be names. The library cannot check your own calculations. If one has a value for each
-training row, leave it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the
-model that you use for `SamplePrior`.
+anonymous, because group keys and element names can be names of people. The library cannot check your own
+calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
+`Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The
