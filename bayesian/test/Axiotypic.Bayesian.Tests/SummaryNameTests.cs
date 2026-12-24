@@ -131,8 +131,8 @@ public sealed class SummaryNameTests
         var site = new Dimension("site", ["Leeds", "York"]);
         var swapped = new Dimension("site", ["York", "Leeds"]);
         var plain = model.Parameter("plain", new Normal(0, 1), new Dimension("site", 2));
-        var rate = model.Beta("rate", 2, 3, site);
-        var spread = model.HalfNormal("spread", 1, swapped);
+        var rate = model.Parameter("rate", new Beta(2, 3), site);
+        var spread = model.Parameter("spread", new HalfNormal(1), swapped);
         var effect = model.Parameter("effect", new Normal(0, 1),
             Dimension.ForGroups(GroupIndex.Create(Series.Create(["York", "Leeds"], name: "group"), ["York", "Leeds"])));
         AssertReordered(swapped, rate, 2 * rate, Functions.Log(1 - rate), plain / (1 + Functions.Exp(-rate)));

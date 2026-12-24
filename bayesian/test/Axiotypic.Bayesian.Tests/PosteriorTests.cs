@@ -22,7 +22,7 @@ public sealed class PosteriorTests
         var model = new Model();
         var dimension = new Dimension("school", 2);
         var offsets = model.Parameter("z", new Normal(0, 1), dimension);
-        var scale = model.HalfNormal("sigma", 2);
+        var scale = model.Parameter("sigma", new HalfNormal(2));
         var original = model.Compile();
         var effects = model.Deterministic("effect", scale * offsets, dimension);
         model.Deterministic("total", Functions.Sum(effects));
