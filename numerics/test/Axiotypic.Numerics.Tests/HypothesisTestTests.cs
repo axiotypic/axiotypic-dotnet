@@ -326,6 +326,13 @@ public sealed class HypothesisTestTests
         Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
         Assert.Equal(double.NaN, TTest.TwoSample(x, y).Statistic);
 
+        // A double might not hold integers from 2⁵³, so the test subtracts them in another way.
+        Int128[] whole = [1L << 53, 1L << 53, 1L << 53];
+        Assert.Equal(double.NaN, TTest.Paired(whole, x).Statistic);
+        Assert.Equal(double.NaN, TTest.Paired(x, whole).Statistic);
+        Assert.Equal(double.NaN, TTest.TwoSample(whole, x).Statistic);
+        Assert.Equal(double.NaN, TTest.TwoSample(x, whole).Statistic);
+
         // Those without an imaginary part are ordinary numbers.
         x = Array.ConvertAll(x, v => new Complex(v.Real, 0));
         y = Array.ConvertAll(y, v => new Complex(v.Real, 0));

@@ -1325,7 +1325,8 @@ using var saved = File.OpenRead("schools.axiotypic");
 var loaded = ParameterDraws.Load<Posterior>(saved);
 ```
 
-Use `UpdatedPosterior`, `ResampledPosterior` or `PriorDraws` for the other kinds, or `ParameterDraws` for any of them.
+Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
+`ParameterDraws` for any of them.
 With the same seed, a reloaded posterior gives the same summaries, updates and simulated outcomes as the original,
 bit for bit. This holds for the same version of the library on the same platform.
 
@@ -1448,6 +1449,80 @@ save. If you know that both files have the same rows in the same order, `Pointwi
 damaged or unknown file throws `FormatException` with a word for the reason. The
 [file layout](../../../docs/saved-files.md#the-fields-of-a-posterior) describes every field. It can still change before
 the first stable release.
+
+### Import a fit from NetMC
+
+[NetMC](https://github.com/frankbuckley/netmc) saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
+it with a call of its own and save the result to a new file:
+
+```csharp
+ImportedPosterior imported;
+using (var netmc = File.OpenRead("fit.json"))
+{
+    imported = ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme);
+}
+
+using (var file = new FileStream("fit.axiotypic", FileMode.CreateNew))
+{
+    imported.Save(file);
+}
+
+var next = imported.BeginUpdate();
+next.Observe("hits", BinomialLikelihood.FromProbability(next.Retain("p")), Response.Binomial([7], 10));
+var updated = next.Update();
+```
+
+```fsharp
+let imported =
+    using (File.OpenRead "fit.json") (fun netmc -> ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme))
+
+using (new FileStream("fit.axiotypic", FileMode.CreateNew)) imported.Save
+
+let next = imported.BeginUpdate()
+next.Observe("hits", BinomialLikelihood.FromProbability(next.Retain "p"), Response.Binomial([| 7 |], 10))
+let updated = next.Update()
+```
+
+The import only reads the original file. `FileMode.CreateNew` fails if the new file exists, so it cannot replace
+anything. Keep the original, because only NetMC can repeat its own steps from it.
+
+**Random numbers.** The second argument is the scheme for every later step, and `PhiloxStreams.Scheme` is the only one.
+You have to name it because NetMC uses another generator, xoshiro256++. The same seed therefore gives other draws here
+than in NetMC. The old seed alone cannot reproduce what NetMC would have drawn next. The import keeps the seed and the
+number of updates. A later step uses them with the new scheme, unless you give another seed. An update of the imported
+draws and the same update of the converted file give the same bits.
+
+**What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
+`imported.Import` has the statistics, the number of divergences and the number of updates.
+
+**What the file does not say.** The library does not guess:
+
+- **The role of a variable.** Each one has `IsImported`, and no dimension, design or group keys. The file does not say
+  which ones are parameters, so `Model.Predict` and similar methods throw. Read the variables by name in `BeginUpdate`.
+- **The settings, energies and warm-up of the sampler.** `Sampler` is null.
+- **Earlier updates.** The file describes only the last one. If there were more, `Import.HasUnknownUpdates` is true. An
+  earlier update can then have failed its weight check and moved the draws.
+- **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
+
+**Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
+`CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
+`CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
+file does not hold either one if it was a constant in the model.
+
+**Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
+the same as in NetMC, apart from rounding. With weights, two rules differ:
+
+- **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
+  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower. In the test file, with 64 draws,
+  it is 1.5% lower.
+- **Smoothing.** Both fit a Pareto tail to the largest weights, up to a fifth of them. NetMC rounds the number of weights
+  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ. In the test file k is −0.38 in
+  NetMC and −0.46 here, and the mean differs by 0.06% of its Monte Carlo standard error.
+
+**What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
+fixed words as for [other saved files](../../../docs/saved-files.md#errors). If NetMC resampled and moved the draws, the
+import fails with `UnsupportedContent`. Those draws need a rule for their chains that is not decided yet. The largest
+file is 256 MiB unless you pass other `SavedFileLimits`.
 
 ## Compare predictive accuracy
 
@@ -1578,4 +1653,4 @@ dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explic
 To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
 [validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
 
-NetMC import remains planned work.
+The import of NetMC draws that moved remains planned work.

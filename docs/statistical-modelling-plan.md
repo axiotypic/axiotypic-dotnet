@@ -98,10 +98,14 @@ new shared APIs in Axiotypic. Avoid maintaining two evolving implementations of 
 ### Establish provenance before importing code
 
 NetMC carries the [GNU AGPL v3](https://github.com/frankbuckley/netmc/blob/main/LICENSE).
-Axiotypic packages declare [MIT](../LICENSE). Inventory the source, contributions, tests, examples, fixtures
-and notices separately. Document permission for material intended for reuse under the target license before
-copying it. If that permission is unavailable, leave the material in NetMC. Implement from published methods
-and independently derived tests where appropriate. Keep the reference executable outside the package graph.
+Axiotypic packages declare [MIT](../LICENSE). The copyright holder of NetMC
+[permits](https://github.com/axiotypic/axiotypic-dotnet/issues/52) reuse of its source, tests, samples, saved files
+and documentation here under MIT, as decided on 24 December 2026. NetMC itself keeps its license.
+
+The permission cannot cover work that belongs to others. Before copying a file, check whether any of it was adapted
+from another project, and follow that project's license. For example, `ParetoSmoothing.cs` says that its steps follow
+ArviZ. In the pull request, list the files copied and the NetMC commit they came from. Keep the reference executable
+outside the package graph.
 
 The NetMC reference library is pinned at `5859ac41f027f04081db76aabda1aac4aa32887555ee343d5b816071c159c9ca`.
 The NetMC baseline commit `c73a1b9884f2` adds the checks and records SDK 11.0.101, sample settings,
@@ -121,10 +125,24 @@ which now accompany the original-scale diagnostics.
    before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach original
    trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and moves by
    itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so its moved
-   draws still have R-hat. `ResampleAndMove` is a separate call with a fixed step size and unit mass, and R-hat is
-   undefined for its draws. [Decide](https://github.com/axiotypic/axiotypic-dotnet/issues/51) which behavior to keep
-   before importing the moved files. Whatever is decided for new draws, the importer must keep the chains of those
-   files apart and report R-hat, to preserve the warning in the ten-move file.
+   draws still have R-hat.
+
+   `ResampleAndMove` stays a separate call, as [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/51) on
+   24 December 2026, because moves can take much longer than the update. It will tune itself in sweeps before the
+   counted ones, then keep its settings fixed. A step size from the caller turns the tuning off.
+
+   It will also keep the chains apart. Each chain selects from its own weighted draws, and proposes fitted rows only
+   from its own source draws, so its moved draws share no ancestor with another chain and R-hat can compare them:
+
+   - R-hat stays undefined for a single chain, and for draws whose source went through `Resample`, which selects
+     across all chains.
+   - A chain with no valid start is an error that names the chain.
+   - The effective sample size stays undefined, because copies of one draw need not be neighbors.
+   - A saved file records whether the chains were kept apart. Settle this before the first release.
+
+   R-hat does not replace the other checks. It can miss a poor step size that divergences and the number of distinct
+   parents show. The importer must also keep the chains of the moved files apart and report R-hat, to preserve the
+   warning in the ten-move file.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
