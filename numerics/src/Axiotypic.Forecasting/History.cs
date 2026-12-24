@@ -90,24 +90,37 @@ internal static class History
     }
 
     /// <summary>
-    /// Gets the mean size of the change from one period to the next, or NaN if no two neighbors are both known.
+    /// Gets the mean size of the change from one period to the next in each of several histories, or NaN where no two
+    /// neighbors are both known. The first history holds the first <paramref name="firstLength"/> values, which must be
+    /// at least two, and each of the others holds one value more than the history before it.
     /// </summary>
-    public static double MeanAbsoluteChange(ReadOnlySpan<double> history)
+    /// <remarks>
+    /// The sum is exact, so one running sum gives each history the same mean as a sum of its own.
+    /// </remarks>
+    public static double[] MeanAbsoluteChanges(ReadOnlySpan<double> values, int firstLength, int histories)
     {
+        var means = new double[histories];
         var sum = new ExactProductSum();
         var count = 0;
-        for (var i = 1; i < history.Length; i++)
+        for (var length = 2; length < firstLength + histories; length++)
         {
-            if (!double.IsNaN(history[i]) && !double.IsNaN(history[i - 1]))
+            var before = values[length - 2];
+            var after = values[length - 1];
+            if (!double.IsNaN(before) && !double.IsNaN(after))
             {
                 var change = new ExactProductSum();
-                change.AddProduct(history[i], 1.0);
-                change.AddProduct(history[i - 1], -1.0);
+                change.AddProduct(after, 1.0);
+                change.AddProduct(before, -1.0);
                 sum.AddMagnitude(change);
                 count++;
             }
+
+            if (length >= firstLength)
+            {
+                means[length - firstLength] = count == 0 ? double.NaN : sum.GetSum(count);
+            }
         }
 
-        return count == 0 ? double.NaN : sum.GetSum(count);
+        return means;
     }
 }
