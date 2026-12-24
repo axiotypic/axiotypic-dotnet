@@ -172,8 +172,12 @@ internal sealed class ContainerSession
 
     private bool IsCurrent(string? ownerId)
     {
-        return _ownerId is null
-            ? ownerId is null || !_retiredOwners.Contains(ownerId)
-            : _ownerId == ownerId;
+        if (_ownerId is not null)
+        {
+            return _ownerId == ownerId;
+        }
+
+        // After a deletion, a token without an ID may be from the container that was deleted.
+        return ownerId is null ? _ownerChanges == 0 : !_retiredOwners.Contains(ownerId);
     }
 }

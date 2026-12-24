@@ -262,6 +262,22 @@ public sealed class CosmosSessionTokenHandlerTests
     [Theory]
     [InlineData(null)]
     [InlineData(ResourceIds.Old)]
+    public async Task ATokenThatMayBeFromADeletedContainerIsLeftToTheSdk(string? carriedOwner)
+    {
+        var pipeline = new ScriptedPipeline { OwnerId = ResourceIds.Old };
+        _ = await pipeline.ReadAsync(null, "0:-1#100");
+        await pipeline.DeleteContainerAsync(
+            Task.FromResult(new Answer(null, ResourceIds.Old, HttpStatusCode.NoContent)));
+
+        // The container is created again. This client has not seen its ID yet, but another process has.
+        pipeline.OwnerId = ResourceIds.New;
+        _ = await pipeline.ReadAsync("0:-1#100", "0:-1#1", carriedOwner);
+        Assert.Null(pipeline.SentToken);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ResourceIds.Old)]
     public async Task ALateDeletionDoesNotForgetTheNewContainer(string? deletedOwner)
     {
         var pipeline = new ScriptedPipeline { OwnerId = ResourceIds.Old };
