@@ -440,6 +440,29 @@ public class RedeclaredModelTests
         Assert.StartsWith("TrainingDataRequired. ", Assert.Throws<InvalidOperationException>(
             () => Items().LogLikelihood(Reload(Fit(Items())), "y", Token)).Message, StringComparison.Ordinal);
 
+    [Fact]
+    public void ElementNamesInAnotherOrderFail()
+    {
+        var loaded = Reload(Fit(Sites(["Leeds", "York"])));
+        AssertSameBits(Sites(["Leeds", "York"]).Predict(loaded, Token), Sites(null).Predict(loaded, Token));
+        AssertMismatch("elements of 'rate'", () => Sites(["York", "Leeds"]).Predict(loaded, Token));
+        AssertMismatch("elements of 'rate'", () => Sites(["Leeds", "york"]).Predict(loaded, Token));
+
+        // A model can add names to draws that had none.
+        var named = Sites(["Leeds", "York"]).Predict(Reload(Fit(Sites(null))), Token);
+        Assert.Equal(["double[Leeds]", "double[York]"], named["double"].Summaries().Select(summary => summary.Name));
+
+        static Model Sites(string[]? names)
+        {
+            var model = new Model();
+            var site = names is null ? new Dimension("site", 2) : new Dimension("site", names);
+            var rate = model.Parameter("rate", new Normal(0, 1), site);
+            model.Deterministic("double", 2 * rate, site);
+            model.Observe("y", new Normal(rate, 1), [0.4, -0.7]);
+            return model;
+        }
+    }
+
     private static Model Items(string name = "item", int count = 2, string dimension = "row", bool positive = false)
     {
         var model = new Model();
