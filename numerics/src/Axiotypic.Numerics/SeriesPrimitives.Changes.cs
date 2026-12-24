@@ -59,6 +59,14 @@ public static partial class SeriesPrimitives
     /// </summary>
     /// <returns>A series of the same length and name. The first <paramref name="rows"/> values are missing, and so is a
     /// change to or from a missing value.</returns>
+    /// <remarks>
+    /// <inheritdoc cref="Lag{T, TResult}(IReadOnlySeries{T}, int)" path="/remarks/node()"/>
+    /// <para>
+    /// A <see cref="float"/> or <see cref="Half"/> result is the exact difference, rounded once. The exception is a
+    /// number type of the caller's own that holds fractions or does not convert to <see cref="BigInteger"/>. Its
+    /// difference can be rounded to <see cref="double"/> first, so the result can be one unit in the last place away.
+    /// </para>
+    /// </remarks>
     /// <inheritdoc cref="Lag{T, TResult}(IReadOnlySeries{T}, int)"/>
     public static Series<TResult> Difference<T, TResult>(this IReadOnlySeries<T> series, int rows)
         where T : struct, INumberBase<T>
@@ -101,6 +109,12 @@ public static partial class SeriesPrimitives
     /// <para>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
     /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
+    /// </para>
+    /// <para>
+    /// A <see cref="float"/> or <see cref="Half"/> result is the exact change, rounded once, if both values are in the
+    /// normal range of a <see cref="double"/>. The exception is the same as for
+    /// <see cref="Difference{T, TResult}(IReadOnlySeries{T}, int)"/>. The difference between two such values must be in
+    /// that range too, or be zero.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is less than one.</exception>

@@ -16,8 +16,9 @@ namespace Axiotypic.Numerics;
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
 /// so that the differences between close values are kept.</para>
 /// <para>Two samples of the same type are subtracted from each other before they are converted, so their values can even
-/// be too large for a <see cref="double"/>. Samples of two types are not. If they hold integers of more than 25 digits
-/// that are close together, convert one sample to the type of the other first.</para>
+/// be too large for a <see cref="double"/>. Samples of two types are not, unless one is <see cref="Decimal32"/> or
+/// <see cref="Decimal64"/>. If they hold integers of more than 25 digits that are close together, convert one sample to
+/// the type of the other first.</para>
 /// </remarks>
 public static class TTest
 {
@@ -238,8 +239,8 @@ public static class TTest
         var scaledError = double.ScaleB(standardError, errorExponent - exponent);
 
         if ((typeof(TX) == typeof(TY)
-                || NumericsNumberHelper.IsDecimal32<TX>()
-                || NumericsNumberHelper.IsDecimal32<TY>())
+                || NumericsNumberHelper.IsNarrowDecimal<TX>()
+                || NumericsNumberHelper.IsNarrowDecimal<TY>())
             && (LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
                 || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
             && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
@@ -377,8 +378,8 @@ public static class TTest
             mean = double.IsFinite(fitted) ? fitted : mean;
         }
 
-        return (mean, NumericsNumberHelper.IsDecimal32<T>()
-            ? GetDecimal32MeanRemainder(values, mean, scale)
+        return (mean, NumericsNumberHelper.IsNarrowDecimal<T>()
+            ? GetNarrowDecimalMeanRemainder(values, mean, scale)
             : GetMeanRemainder(values, mean, scale));
     }
 
@@ -402,9 +403,10 @@ public static class TTest
     }
 
     /// <summary>
-    /// Gets the same as <see cref="GetMeanRemainder"/> for <see cref="Decimal32"/> values, with or without NA.
+    /// Gets the same as <see cref="GetMeanRemainder"/> for <see cref="Decimal32"/> and <see cref="Decimal64"/> values,
+    /// with or without NA. These types round most means that a <see cref="double"/> holds.
     /// </summary>
-    private static double GetDecimal32MeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
+    private static double GetNarrowDecimalMeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
         where T : struct, INumberBase<T>
     {
         // Measuring each value from the double would convert that to Decimal128 every time, which is slow. Measure the
@@ -414,10 +416,20 @@ public static class TTest
 
         foreach (var item in values)
         {
-            rest.Add(NumericsNumberHelper.SubtractInDecimal128(item, nearest) * scale);
+            // The difference between Decimal64 values of opposite signs can be too large for a double. Their magnitudes
+            // add up, so converting them first loses nothing that matters.
+            rest.Add(NumericsNumberHelper.IsDecimal32<T>() || T.IsNegative(item) == T.IsNegative(nearest)
+                ? NumericsNumberHelper.SubtractSameSign(item, nearest) * scale
+                : (NumericsNumberHelper.ConvertInputChecked<T, double>(item) * scale)
+                    - (NumericsNumberHelper.ConvertInputChecked<T, double>(nearest) * scale));
         }
 
-        return (rest.GetSum() / values.Length) + NumericsNumberHelper.GetDistance(nearest, mean, scale);
+        // What the mean lost is far smaller than the mean. If a double could not hold it, scale it first, which is
+        // slower.
+        var rounding = Math.Abs(mean) < 1e-290
+            ? NumericsNumberHelper.SubtractInDecimal128(nearest, mean, scale)
+            : NumericsNumberHelper.SubtractInDecimal128(nearest, mean) * scale;
+        return (rest.GetSum() / values.Length) + rounding;
     }
 
     /// <summary>
@@ -433,11 +445,17 @@ public static class TTest
             return false;
         }
 
-        // The remainder of a Decimal32 is measured in a wider type, so it is already accurate. Without a standard
-        // error, however, any rounding at all could decide the test.
+        // Without a standard error, any rounding at all could decide the test.
+        var isNarrowDecimal = NumericsNumberHelper.IsNarrowDecimal<T>();
+        if (isNarrowDecimal && standardError == 0.0)
+        {
+            return true;
+        }
+
+        // Otherwise the remainder of a Decimal32 is accurate enough, because its values cannot be very close together.
         if (NumericsNumberHelper.IsDecimal32<T>())
         {
-            return standardError == 0.0;
+            return false;
         }
 
         // Each remainder rounds. This lets it round by up to 64 times 2⁻⁵³ standard errors, because the other calculation
@@ -447,9 +465,12 @@ public static class TTest
             return true;
         }
 
-        // An integer type holds a large double exactly. A decimal type can round the mean itself, which is near one here.
-        // SampleVariance allows the same ratio for values that do not convert exactly.
-        return !NumericsNumberHelper.IsIntegerType<T>() && standardError < 1.0 / (1L << 10);
+        // An integer type holds a large double exactly, and the remainder of a Decimal64 allows for the rounding of the
+        // mean. Another decimal type can round the mean itself, which is near one here. SampleVariance allows the same
+        // ratio for values that do not convert exactly.
+        return !isNarrowDecimal
+            && !NumericsNumberHelper.IsIntegerType<T>()
+            && standardError < 1.0 / (1L << 10);
     }
 
     /// <summary>

@@ -9,10 +9,17 @@ namespace Axiotypic.Numerics;
 /// Rounds a change computed in <see cref="double"/> to a narrower type, with the result that rounding the exact change
 /// once would give.
 /// </summary>
+/// <remarks>
+/// The exception is a value that cannot be read exactly, such as a decimal fraction in a caller's own type. The result
+/// is then the approximate change rounded again, so it can be one unit in the last place away.
+/// </remarks>
 internal static class NarrowingChange
 {
     // The approximation is within a few units in the last place, which is well inside this relative distance.
     private const double Margin = 1.0 / (1L << 48);
+
+    // About twice the smallest normal double. Below that, a double holds fewer digits, or none.
+    private const double SmallDifference = 4.5e-308;
 
     /// <summary>Converts the approximate change from one value to another.</summary>
     /// <param name="approximate">The change in double precision.</param>
@@ -27,18 +34,70 @@ internal static class NarrowingChange
 
         if (typeof(TResult) == typeof(double)
             || typeof(TResult) == typeof(NaFloat<double>)
-            || !double.IsFinite(approximate)
-            || TResult.CreateChecked(approximate * (1 - Margin)) == TResult.CreateChecked(approximate * (1 + Margin)))
+            || !double.IsFinite(approximate))
         {
             return result;
         }
 
-        // The change lies next to the point where the result type rounds the other way, and the first rounding may have
-        // moved it onto or across that point.
-        var units = new ExactUnits<T>([value, earlier]);
-        var from = units.Count(earlier);
-        var difference = units.Count(value) - from;
-        return TResult.CreateChecked(DivideToOdd(difference, isRatio ? from : units.PerOne));
+        // Close decimal values can have a difference too small for a double, although the ratio is not. The difference
+        // between two doubles is exact when it is that small.
+        var lostDigits = isRatio
+            && T.Radix == 10
+            && value != earlier
+            && Math.Abs(approximate * double.CreateChecked(earlier)) < SmallDifference;
+
+        // The change can also lie next to the point where the result type rounds the other way. The first rounding may
+        // then have moved it onto or across that point.
+        return lostDigits
+            || TResult.CreateChecked(approximate * (1 - Margin)) != TResult.CreateChecked(approximate * (1 + Margin))
+                ? TResult.CreateChecked(GetExact(approximate, value, earlier, isRatio))
+                : result;
+    }
+
+    /// <summary>
+    /// Gets a number that rounds to the same result as the exact change. Returns <paramref name="approximate"/> if the
+    /// values cannot be read exactly.
+    /// </summary>
+    private static double GetExact<T>(double approximate, T value, T earlier, bool isRatio)
+        where T : struct, INumberBase<T>
+    {
+        if (ExactUnits<T>.IsExact)
+        {
+            return Read(value, earlier);
+        }
+
+        // The conversion of a caller's own type to BigInteger may drop a fraction, so use it only for whole numbers.
+        if (T.IsInteger(value)
+            && T.IsInteger(earlier)
+            && INumberConversion<T>.ToChecked(value, out BigInteger wholeValue)
+            && INumberConversion<T>.ToChecked(earlier, out BigInteger wholeEarlier))
+        {
+            return Read(wholeValue, wholeEarlier);
+        }
+
+        // A double holds every NFloat, and the real part of every Complex, which is what a saturating conversion gives.
+        // It may also hold every value of a caller's own binary type.
+        if (T.Radix == 2
+            && INumberConversion<T>.ToSaturating(value, out double doubleValue)
+            && INumberConversion<T>.ToSaturating(earlier, out double doubleEarlier)
+            && double.IsFinite(doubleValue)
+            && double.IsFinite(doubleEarlier))
+        {
+            // Close values of a wider type can become the same double. The change between them is then far from the
+            // approximate one.
+            var change = Read(doubleValue, doubleEarlier);
+            return Math.Abs(change - approximate) <= Math.Abs(approximate) * Margin ? change : approximate;
+        }
+
+        return approximate;
+
+        double Read<TNumber>(TNumber to, TNumber from)
+            where TNumber : struct, INumberBase<TNumber>
+        {
+            var units = new ExactUnits<TNumber>([to, from]);
+            var origin = units.Count(from);
+            return DivideToOdd(units.Count(to) - origin, isRatio ? origin : units.PerOne);
+        }
     }
 
     /// <summary>
