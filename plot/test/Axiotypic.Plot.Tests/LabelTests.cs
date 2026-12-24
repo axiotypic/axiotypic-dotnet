@@ -95,6 +95,17 @@ public class LabelTests
     }
 
     [Fact]
+    public void EveryAttemptUsesTheCulture()
+    {
+        // PlotLayoutTests shows that this page needs the third attempt, which chooses its ticks in another way.
+        var figure = Figure.Single(Plot.Points([8.235m, 8.631m], [0, 5])).WithCulture(Comma());
+
+        var layout = FigureLayout.Create(figure.Prepare(), new(77, 300), new FixedTextMeasurer(), out _)!;
+
+        Assert.Equal(["8,25", "8,50"], layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
+    }
+
+    [Fact]
     public void ACultureAddsNoGroupsAndNoOtherDigits()
     {
         // .NET writes a number with no format in the same way. It ignores the digits that a culture asks for.
