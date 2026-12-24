@@ -172,7 +172,8 @@ internal static class StudentTDensity
     // Only a prediction uses this, so it has no derivatives.
     private sealed class MeanSizeFunction : RowFunction
     {
-        internal override string FailureMessage => "A Student t mean needs more than 1 degree of freedom.";
+        internal override string FailureMessage => "A Student t mean needs more than 1 degree of freedom. " +
+            "To predict other quantities, declare them in an update of the draws without this outcome.";
 
         internal override void Evaluate(Expr node, int first, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
             Span<double> output)

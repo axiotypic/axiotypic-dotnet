@@ -165,12 +165,26 @@ public sealed class StudentTTests
             Assert.All(model.Simulate(prior, 2, token)["y"].Draws(), x => Assert.True(double.IsFinite(x)));
         }
 
+        // The advice in the message works: an update predicts another quantity from the same draws.
+        var both = new Model();
+        var center = both.Parameter("center", new Normal(0, 1));
+        both.Outcome("y", new StudentT(1, center, 3), 1);
+        both.Outcome("other", new Normal(2 * center, 1), 1);
+        var draws = both.SamplePrior(5, 1, token);
+        var stopped = Assert.Throws<ArithmeticException>(() => both.Predict(draws, token));
+        Assert.Contains("'y'", stopped.Message, StringComparison.Ordinal);
+        Assert.Contains("in an update of the draws", stopped.Message, StringComparison.Ordinal);
+        var batch = draws.BeginUpdate();
+        batch.Outcome("other", new Normal(2 * batch.Retain("center"), 1), 1);
+        var means = batch.Predict(batch.Update(cancellationToken: token), token)["other"].Draws();
+        Assert.Equal(draws["center"].Draws().Select(x => 2 * x), means);
+
         var valid = new Model();
         valid.Parameter("unused", new Normal(0, 1));
         valid.Outcome("y", new StudentT(Expr.Constant([1.01, 40]), 2, 3), 2);
-        var means = valid.Predict(valid.SamplePrior(1, 1, token), token)["y"];
-        Assert.Equal(2, means.Draws(0)[0]);
-        Assert.Equal(2, means.Draws(1)[0]);
+        var locations = valid.Predict(valid.SamplePrior(1, 1, token), token)["y"];
+        Assert.Equal(2, locations.Draws(0)[0]);
+        Assert.Equal(2, locations.Draws(1)[0]);
     }
 
     [Fact]
