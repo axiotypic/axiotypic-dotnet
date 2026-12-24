@@ -118,7 +118,7 @@ internal readonly struct ExactFraction : IComparable<ExactFraction>
         return (Numerator * other.Denominator).CompareTo(other.Numerator * Denominator);
     }
 
-    /// <summary>Gets the nearest <see cref="double"/>, give or take its last digit.</summary>
+    /// <summary>Gets the nearest <see cref="double"/>. A subnormal one can be off by its last digit.</summary>
     public double ToDouble()
     {
         if (Numerator.IsZero)
@@ -126,9 +126,14 @@ internal readonly struct ExactFraction : IComparable<ExactFraction>
             return 0.0;
         }
 
-        var shift = (int)(Denominator.GetBitLength() - Numerator.GetBitLength()) + 64;
-        var quotient = shift >= 0 ? (Numerator << shift) / Denominator : Numerator / (Denominator << -shift);
-        return double.ScaleB((double)quotient, -shift);
+        // This leaves 62 or 63 bits. If there is a remainder, setting the last of them puts the quotient on the right side
+        // of the middle of two doubles.
+        var shift = (int)(Denominator.GetBitLength() - BigInteger.Abs(Numerator).GetBitLength()) + 62;
+        var (quotient, remainder) = shift >= 0
+            ? BigInteger.DivRem(BigInteger.Abs(Numerator) << shift, Denominator)
+            : BigInteger.DivRem(BigInteger.Abs(Numerator), Denominator << -shift);
+        var digits = (long)quotient | (remainder.IsZero ? 0L : 1L);
+        return double.ScaleB(Numerator.Sign * (double)digits, -shift);
     }
 
     public override string ToString()
