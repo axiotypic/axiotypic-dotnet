@@ -318,14 +318,15 @@ and the others are not about the text.
 
 Some characters count as unsupported although the font may have them. One is a character that can
 turn part of a line from right to left, even if it belongs to no script. Another is a control
-character such as a tab, which never has a glyph. Private-use characters have no known script.
+character such as a tab, which never has a glyph. Private-use characters have no known script. A mark
+that only other scripts use, such as a Hebrew point, makes the letter before it unsupported too.
 
 A character that is invisible in a line needs no glyph. Examples are the zero-width joiner and
 non-joiner, the zero-width space and the soft hyphen. Letters kern across one, and a font rule can name
 it. As in HarfBuzz, a joiner lets the letters around it join, and a non-joiner keeps them apart. The line
 then shows the font's space in its place, with no width, so that the character keeps its range. If a rule
-makes a visible glyph from the character, the line shows that glyph. In a font with no empty space glyph,
-the character joins the range of the glyph beside it.
+makes a visible glyph from the character alone, the line reports it as a missing glyph. In a font with no
+empty space glyph, the character joins the range of the glyph beside it.
 
 Until [T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) is done, a variation
 selector counts as unsupported if the font lacks it, or gives it ink or a width.

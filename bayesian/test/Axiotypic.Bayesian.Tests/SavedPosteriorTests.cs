@@ -23,6 +23,7 @@ public sealed class SavedPosteriorTests
         ["prior"] = () => Mixed().SamplePrior(60, 11, Token),
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
+        ["named"] = () => Fit(Named()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(Regression()),
         ["hierarchical"] = () => Fit(Hierarchical().Model),
@@ -74,6 +75,7 @@ public sealed class SavedPosteriorTests
         var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
         model.Observe("y", design, beta, [0.5, 1.5], 1);
         model.Deterministic("shifted", effect + 1);
+        model.Parameter("site", new Normal(0, 1), new Dimension("place", ["Leeds", "Köln"]));
         var fit = model.Sample(new NutsOptions(18446744073709551615) { Chains = 2, Warmup = 5, Draws = 3 },
             cancellationToken: Token);
         var (manifest, arrays) = Parts(Save(fit));
@@ -110,18 +112,21 @@ public sealed class SavedPosteriorTests
                 ],
                 "dimensions": [
                   { "name": "coefficient", "length": 2 },
-                  { "name": "school", "length": 2, "schema": 1 }
+                  { "name": "school", "length": 2, "schema": 1 },
+                  { "name": "place", "length": 2, "elementNames": ["Leeds", "Köln"] }
                 ],
                 "parameters": [
                   { "name": "beta", "length": 2, "dimension": 0, "schema": 0, "transform": "identity" },
                   { "name": "scale", "length": 1, "transform": "log" },
-                  { "name": "effect", "length": 2, "dimension": 1, "transform": "identity" }
+                  { "name": "effect", "length": 2, "dimension": 1, "transform": "identity" },
+                  { "name": "site", "length": 2, "dimension": 2, "transform": "identity" }
                 ],
                 "variables": [
                   { "parameter": 0, "values": { "array": "values.0" } },
                   { "parameter": 1, "values": { "array": "values.1" }, "coordinates": { "array": "coordinates.1" } },
                   { "parameter": 2, "values": { "array": "values.2" } },
-                  { "name": "shifted", "length": 2, "dimension": 1, "values": { "array": "values.3" } }
+                  { "parameter": 3, "values": { "array": "values.3" } },
+                  { "name": "shifted", "length": 2, "dimension": 1, "values": { "array": "values.4" } }
                 ],
                 "sampler": {
                   "method": "nuts",
@@ -653,6 +658,9 @@ public sealed class SavedPosteriorTests
         var model = new Model();
         model.Parameter("a\ud800", new Normal(0, 1));
         AssertNotSaved("InvalidText", model.SamplePrior(2, 1, Token));
+        var named = new Model();
+        named.Parameter("a", new Normal(0, 1), new Dimension("site", ["a\ud800"]));
+        AssertNotSaved("InvalidText", named.SamplePrior(2, 1, Token));
         var prior = Mixed().SamplePrior(2, 1, Token);
         AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxFileBytes = 100 });
         AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxArrays = 4 });
@@ -755,6 +763,14 @@ public sealed class SavedPosteriorTests
     [InlineData("scored", "DimensionMismatch", "logLikelihoods.0", "length", "3")]
     [InlineData("scored", "MissingField", "logLikelihoods.0", "values", null)]
     [InlineData("prior", "InvalidValue", "", "kind", "\"updated\"", "MissingField")]
+    [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[\"Leeds\"]")]
+    [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\"Leeds\"]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\" \"]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "true")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "schema", "0")]
@@ -915,6 +931,16 @@ public sealed class SavedPosteriorTests
         var rate = model.Beta("rate", 2, 3);
         model.Deterministic("double", 2 * beta);
         model.Observe("y", new Normal(beta + rate, scale), [0.4, -0.7]);
+        return model;
+    }
+
+    private static Model Named()
+    {
+        var model = new Model();
+        var site = new Dimension("site", ["Leeds", "York"]);
+        var rate = model.Beta("rate", 2, 3, site);
+        model.Deterministic("double", 2 * rate, site);
+        model.Observe("y", new Normal(rate, 1), [0.4, 0.7]);
         return model;
     }
 

@@ -21,6 +21,9 @@ internal sealed class LineBuilder(string text, TextStyle style)
     private const char Replacement = '\uFFFD';
     private const int MissingGlyph = 0;
 
+    // Zyyy is for a run of only shared characters, such as digits.
+    private static readonly string[] s_scripts = ["Zyyy", "Latn", "Grek", "Cyrl"];
+
     private readonly bool _replaces = style.UnsupportedText == UnsupportedText.Replace;
     private readonly double _scale = style.Size / style.Face.UnitsPerEm;
     private readonly ImmutableArray<TextDiagnostic>.Builder _problems = ImmutableArray.CreateBuilder<TextDiagnostic>();
@@ -127,18 +130,16 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
     private void Add(SourceText source, ScriptRun run)
     {
-        var isSupported = run.Script is "Zyyy" or "Latn" or "Grek" or "Cyrl";
-        if (!isSupported)
+        if (!s_scripts.Contains(run.Script))
         {
-            _problems.Add(new(
-                TextDiagnosticCode.UnsupportedScript, $"The library does not lay out the script {run.Script}.", run)
-            {
-                Faces = [style.Face],
-            });
-            if (!_replaces)
-            {
-                return;
-            }
+            AddUnsupported(source, run);
+            return;
+        }
+
+        // Check the features first, because the text can have no part to shape.
+        if (_replaces)
+        {
+            _ = PlanFor(run);
         }
 
         // Shape the clusters between two problems together, because the glyph of a character can depend on the others.
@@ -148,8 +149,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
         for (var first = 0; first < characters.Length;)
         {
             var cluster = ClusterAt(mapped, first, out var last);
-            var problem = isSupported ? FindProblem(source, characters.AsSpan()[first..last], cluster) : null;
-            if (problem is not null || !isSupported)
+            if (FindProblem(source, characters.AsSpan()[first..last], cluster) is { } problem)
             {
                 // Shaping can find a problem too, so do it first to keep the problems in the order of the text.
                 Shape(mapped, shapedTo, first);
@@ -162,6 +162,44 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
         Shape(mapped, shapedTo, characters.Length);
         Finish();
+    }
+
+    // Lists a run in a script that the library lacks. With replacement, each cluster gets a box.
+    private void AddUnsupported(SourceText source, ScriptRun run)
+    {
+        if (!_replaces)
+        {
+            AddProblem(run.Source.Start, run.Source.End);
+            return;
+        }
+
+        // Half of a pair can join the run. It has a problem of its own, which splits the one of the script.
+        var mapped = MappedRun.Create(source, run, style.Face.ShapingFont);
+        var start = run.Source.Start;
+        for (var first = 0; first < mapped.Characters.Length;)
+        {
+            var cluster = ClusterAt(mapped, first, out first);
+            if (IsRepaired(source, cluster))
+            {
+                AddProblem(start, cluster.Start);
+                _problems.Add(InvalidText(cluster));
+                start = cluster.End;
+            }
+
+            AddBox(cluster);
+        }
+
+        AddProblem(start, run.Source.End);
+        Finish();
+
+        void AddProblem(int from, int to)
+        {
+            if (from < to)
+            {
+                _problems.Add(UnsupportedScript(
+                    $"The library does not lay out the script {run.Script}.", new(from, to - from), run.Script));
+            }
+        }
     }
 
     // Gets the original text of the cluster that starts at a character, and the character after it.
@@ -178,23 +216,29 @@ internal sealed class LineBuilder(string text, TextStyle style)
         return new(start, (last < characters.Length ? characters[last].Cluster : run.Run.Source.End) - start);
     }
 
-    // Lists a problem, unless its run has one already, and shows one box for the cluster if the style asks for it.
-    private void Replace(SourceRange cluster, TextDiagnostic? problem)
+    // Lists the problem of a cluster, and shows one box for the cluster if the style asks for it.
+    private void Replace(SourceRange cluster, TextDiagnostic problem)
     {
-        if (problem is not null)
-        {
-            _problems.Add(problem);
-        }
-
+        _problems.Add(problem);
         if (_replaces)
         {
-            Add(new ShapedGlyph(MissingGlyph, cluster.Start, style.Face.GetAdvance(MissingGlyph), 0, 0), cluster);
+            AddBox(cluster);
         }
+    }
+
+    private void AddBox(SourceRange cluster)
+    {
+        Add(new ShapedGlyph(MissingGlyph, cluster.Start, style.Face.GetAdvance(MissingGlyph), 0, 0), cluster);
+    }
+
+    private bool IsRepaired(SourceText source, SourceRange range)
+    {
+        return !text.AsSpan(range.Start, range.Length).SequenceEqual(source.Text.AsSpan(range.Start, range.Length));
     }
 
     private TextDiagnostic? FindProblem(SourceText source, ReadOnlySpan<MappedCharacter> cluster, SourceRange range)
     {
-        if (!text.AsSpan(range.Start, range.Length).SequenceEqual(source.Text.AsSpan(range.Start, range.Length)))
+        if (IsRepaired(source, range))
         {
             return InvalidText(range);
         }
@@ -203,14 +247,16 @@ internal sealed class LineBuilder(string text, TextStyle style)
         {
             if (UnicodeLookup.IsRightToLeft(scalar))
             {
-                return new(
-                    TextDiagnosticCode.UnsupportedScript,
+                return UnsupportedScript(
                     $"The library does not lay out text from right to left, as U+{scalar:X4} asks.",
-                    range)
-                {
-                    Script = UnicodeLookup.UsesArabic(scalar) ? "Arab" : null,
-                    Faces = [style.Face],
-                };
+                    range,
+                    UnicodeLookup.UsesArabic(scalar) ? "Arab" : null);
+            }
+
+            // A mark joins the run of its letter, whatever its own script is.
+            if (UnicodeLookup.IsForOtherScripts(scalar, s_scripts, out var script))
+            {
+                return UnsupportedScript($"The library does not lay out the script of U+{scalar:X4}.", range, script);
             }
 
             // The shaper hides these, whatever the font has for them. A selector asks for a form that the font may lack.
@@ -244,16 +290,12 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
         var part = run.Slice(first, last);
         var font = style.Face.ShapingFont;
-        if (!_plans.TryGetValue(part.Run.Script, out var plan))
-        {
-            plan = ShapePlanner.Create(font, style, part.Run);
-            _plans.Add(part.Run.Script, plan);
-        }
-
+        var plan = PlanFor(run.Run);
         _buffer.Clear();
         part.AddTo(_buffer);
         var glyphs = RunShaper.Shape(font, plan, _buffer);
         var sources = part.GetGlyphSources(_buffer);
+        var character = 0;
         for (var i = 0; i < glyphs.Length;)
         {
             var next = i + 1;
@@ -264,9 +306,15 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
             // A layout rule of the font can also give the box for a missing character, perhaps only for a mark.
             var cluster = glyphs[i..next];
+            var isInvisible = IsInvisible(part.Characters, ref character, sources[i].End);
             if (cluster.Any(glyph => glyph.GlyphId == MissingGlyph))
             {
                 Replace(sources[i], NoGlyph("The font has no glyph for these characters together.", sources[i]));
+            }
+            else if (isInvisible && cluster.Any(glyph => glyph.Advance != 0 || InkOf(glyph.GlyphId) is not null))
+            {
+                // The shaper hides the glyph of the character, unless a rule of the font replaced it with another one.
+                Replace(sources[i], NoGlyph("The font shows characters that are invisible in a line.", sources[i]));
             }
             else
             {
@@ -306,6 +354,29 @@ internal sealed class LineBuilder(string text, TextStyle style)
         return blank != MissingGlyph && InkOf(blank) is null ? blank : null;
     }
 
+    // Gets whether a line shows nothing for the characters up to a position, and moves on to the ones after it.
+    private static bool IsInvisible(ImmutableArray<MappedCharacter> characters, ref int next, int end)
+    {
+        var isInvisible = true;
+        for (; next < characters.Length && characters[next].Cluster < end; next++)
+        {
+            isInvisible &= UnicodeLookup.IsDefaultIgnorable(characters[next].Scalar);
+        }
+
+        return isInvisible;
+    }
+
+    private ShapePlan PlanFor(ScriptRun run)
+    {
+        if (!_plans.TryGetValue(run.Script, out var plan))
+        {
+            plan = ShapePlanner.Create(style.Face.ShapingFont, style, run);
+            _plans.Add(run.Script, plan);
+        }
+
+        return plan;
+    }
+
     private void Add(ShapedGlyph glyph, SourceRange source)
     {
         _glyphs.Add(glyph);
@@ -331,7 +402,12 @@ internal sealed class LineBuilder(string text, TextStyle style)
             var placed = RunShaper.Scale(style, [.. _glyphs], start);
             foreach (var glyph in placed)
             {
-                CheckRange(glyph.OriginX + glyph.OffsetX + glyph.OffsetY + glyph.Advance);
+                // The pen after the glyph is the next origin, or the advance of the line.
+                _ = CheckRange(glyph.OriginX + glyph.OffsetX);
+                _ = CheckRange(glyph.OriginX);
+                _ = CheckRange(glyph.OffsetX);
+                _ = CheckRange(glyph.OffsetY);
+                _ = CheckRange(glyph.Advance);
             }
 
             _runs.Add(new(style.Face, style.Size, placed, [.. _ranges]));
@@ -383,6 +459,11 @@ internal sealed class LineBuilder(string text, TextStyle style)
     private static TextDiagnostic InvalidText(SourceRange range)
     {
         return new(TextDiagnosticCode.InvalidText, "The text has half of a surrogate pair.", range);
+    }
+
+    private TextDiagnostic UnsupportedScript(string message, SourceRange range, string? script)
+    {
+        return new(TextDiagnosticCode.UnsupportedScript, message, range) { Script = script, Faces = [style.Face] };
     }
 
     private TextDiagnostic NoGlyph(string message, SourceRange range)

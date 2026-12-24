@@ -11,6 +11,7 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
     {
         Ink? ink = null;
         var contour = default(Ink);
+        var area = default(Area);
         double x = 0;
         double y = 0;
         foreach (var segment in outline.Segments)
@@ -19,18 +20,21 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
             {
                 case OutlineSegmentKind.Move:
                     contour = new(segment.X, segment.Y, segment.X, segment.Y);
+                    area = new(segment.X, segment.Y);
                     break;
                 case OutlineSegmentKind.Line:
                     contour = contour.With(segment.X, segment.Y);
+                    area.Add(segment.X, segment.Y);
                     break;
                 case OutlineSegmentKind.Quadratic:
                     // The control point is not painted, so find where the curve turns back.
                     contour = contour.With(segment.X, segment.Y)
                         .With(Turn(x, segment.Control1X, segment.X), Turn(y, segment.Control1Y, segment.Y));
+                    area.Add(segment.Control1X, segment.Control1Y);
+                    area.Add(segment.X, segment.Y);
                     break;
                 case OutlineSegmentKind.Close:
-                    // Some fonts mark a position with a contour of one point, which has no area to fill.
-                    if (contour.Left < contour.Right && contour.Bottom < contour.Top)
+                    if (area.IsFilled)
                     {
                         ink = contour.Union(ink);
                     }
@@ -74,5 +78,31 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
 
         var t = (start - control) / (start - (2 * control) + end);
         return ((1 - t) * (1 - t) * start) + (2 * t * (1 - t) * control) + (t * t * end);
+    }
+
+    // Finds out whether a contour leaves a straight line. If it does not, there is nothing to fill. Some fonts mark a
+    // position with a contour of one point.
+    private struct Area(double startX, double startY)
+    {
+        private double _x;
+        private double _y;
+
+        public bool IsFilled { get; private set; }
+
+        public void Add(double x, double y)
+        {
+            x -= startX;
+            y -= startY;
+            if (_x == 0 && _y == 0)
+            {
+                (_x, _y) = (x, y);
+                return;
+            }
+
+            // The cross product is zero for a point on the line. The points of a scaled component are rounded, so allow for
+            // that. Font units are whole numbers up to 32,767, so a real difference is far larger.
+            var (left, right) = (_x * y, _y * x);
+            IsFilled |= Math.Abs(left - right) > 1e-12 * (Math.Abs(left) + Math.Abs(right));
+        }
     }
 }

@@ -46,7 +46,8 @@ public sealed class TextDiagnostic
 
     /// <summary>
     /// The ISO 15924 code of the script, such as <c>Hebr</c>, where one applies. It is <see langword="null"/> for a
-    /// character that asks for text from right to left and belongs to no script, such as the right-to-left mark.
+    /// character that asks for text from right to left and belongs to no script, such as the right-to-left mark, and for
+    /// a mark that several other scripts share. If Arabic is one of them, it is <c>Arab</c>.
     /// </summary>
     public string? Script { get; internal init; }
 
