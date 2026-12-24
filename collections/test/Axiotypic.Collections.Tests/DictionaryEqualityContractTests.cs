@@ -122,6 +122,93 @@ public class DictionaryEqualityContractTests
     }
 
     [Fact]
+    public void Sorted_dictionaries_in_the_same_fixed_order_stop_at_the_first_difference()
+    {
+        AssertStopsAtFirstDifference(1L, 2L, 3L, 4L);
+        AssertStopsAtFirstDifference(1m, 2m, 3m, 4m);
+        AssertStopsAtFirstDifference((Int128)1, (Int128)2, (Int128)3, (Int128)4);
+        AssertStopsAtFirstDifference(DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday);
+        AssertStopsAtFirstDifference(new Guid(1, 0, 0, new byte[8]), new Guid(2, 0, 0, new byte[8]),
+            new Guid(3, 0, 0, new byte[8]), new Guid(4, 0, 0, new byte[8]));
+        AssertStopsAtFirstDifference(new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), new DateOnly(2026, 1, 3), new DateOnly(2026, 1, 4));
+        AssertStopsAtFirstDifference("a", "b", "c", "d", StringComparer.Ordinal);
+        AssertStopsAtFirstDifference("a", "b", "c", "d", StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void AssertStopsAtFirstDifference<TKey>(TKey first, TKey second, TKey third, TKey fourth, IComparer<TKey>? comparer = null)
+        where TKey : notnull
+    {
+        // A comparison that goes on after the first difference has to hash the values, and these throw.
+        KeyValuePair<TKey, Unhashable>[] entries = [new(first, new(1)), new(second, new(1)), new(third, new(1))];
+        KeyValuePair<TKey, Unhashable>[] otherValue = [new(first, new(1)), new(second, new(2)), new(third, new(1))];
+        KeyValuePair<TKey, Unhashable>[] otherKey = [new(first, new(1)), new(second, new(1)), new(fourth, new(1))];
+        var equality = DictionaryEqualityComparer<TKey, Unhashable>.Default;
+
+        foreach (var left in AllKinds(entries))
+        {
+            Assert.All(AllKinds(entries), right => Assert.True(equality.Equals(left, right)));
+            Assert.All(AllKinds(otherValue), right => Assert.False(equality.Equals(left, right)));
+            Assert.All(AllKinds(otherKey), right => Assert.False(equality.Equals(left, right)));
+        }
+
+        IReadOnlyDictionary<TKey, Unhashable>[] AllKinds(KeyValuePair<TKey, Unhashable>[] source) =>
+        [
+            new ReadOnlySortedValueDictionary<TKey, Unhashable>(source, comparer),
+            new SortedDictionary<TKey, Unhashable>(source.ToDictionary(), comparer),
+            new SortedList<TKey, Unhashable>(source.ToDictionary(), comparer),
+        ];
+    }
+
+    [Fact]
+    public void Equal_sorted_dictionaries_can_list_strings_in_the_order_of_different_cultures()
+    {
+        Assert.SkipUnless(CultureInfo.GetCultures(CultureTypes.SpecificCultures).Length > 1, "Needs culture data.");
+        KeyValuePair<string, int>[] entries = [new("\u00f6", 1), new("z", 2)];
+        var english = SortedIn("en-US");
+        var swedish = SortedIn("sv-SE");
+
+        // Without this the test could pass because both orders are the same.
+        Assert.NotEqual(english.Keys, swedish.Keys);
+        AssertRelation(english, swedish, equal: true);
+
+        ReadOnlySortedValueDictionary<string, int> SortedIn(string culture)
+        {
+            var original = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo(culture);
+                return new(entries);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = original;
+            }
+        }
+    }
+
+    [Fact]
+    public void Equal_sorted_dictionaries_can_share_a_comparer_that_separates_equal_keys()
+    {
+        // These are the same moment, so they are equal keys that this comparer keeps apart.
+        var utc = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var sameMoment = utc.ToOffset(TimeSpan.FromHours(1));
+        var byOffset = Comparer<DateTimeOffset>.Create((x, y) => x.Offset.CompareTo(y.Offset));
+        IReadOnlyDictionary<DateTimeOffset, int> left = new ReadOnlySortedValueDictionary<DateTimeOffset, int>([new(utc, 1), new(sameMoment, 2)], byOffset);
+        IReadOnlyDictionary<DateTimeOffset, int> right = new ReadOnlySortedValueDictionary<DateTimeOffset, int>([new(utc, 2), new(sameMoment, 1)], byOffset);
+
+        AssertRelation(left, right, equal: true);
+    }
+
+    [Fact]
+    public void Equal_sorted_dictionaries_can_have_keys_whose_order_ignores_equality()
+    {
+        IReadOnlyDictionary<Ranked, int> left = new SortedDictionary<Ranked, int> { [new("a", 1)] = 1, [new("b", 2)] = 2 };
+        IReadOnlyDictionary<Ranked, int> right = new ReadOnlySortedValueDictionary<Ranked, int>([new(new("a", 2), 1), new(new("b", 1), 2)]);
+
+        AssertRelation(left, right, equal: true);
+    }
+
+    [Fact]
     public void Equal_entry_pairs_do_not_all_cancel_out_of_the_hash()
     {
         var comparer = DictionaryEqualityComparer<Key, int>.Default;
@@ -489,6 +576,19 @@ public class DictionaryEqualityContractTests
     private sealed record OrderedKey(int Order, string Value) : IComparable<OrderedKey>
     {
         public int CompareTo(OrderedKey? other) => other is null ? 1 : Order.CompareTo(other.Order);
+    }
+
+    private readonly record struct Unhashable(int Value)
+    {
+        public override int GetHashCode() => throw new InvalidOperationException("The comparison must not hash the values.");
+    }
+
+    // Equality uses the name only, and the order uses the rank only.
+    private sealed record Ranked(string Name, int Rank) : IComparable<Ranked>
+    {
+        public int CompareTo(Ranked? other) => other is null ? 1 : Rank.CompareTo(other.Rank);
+        public bool Equals(Ranked? other) => Name == other?.Name;
+        public override int GetHashCode() => Name.GetHashCode(StringComparison.Ordinal);
     }
 
     private sealed class DerivedDictionary(KeyValuePair<string, int>[] entries)

@@ -156,6 +156,8 @@ internal sealed class ScalePreparation(
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
     private bool _hasOnlyIntegers = true;
+    private string? _columnName;
+    private bool _hasSeveralNames;
 
     public void CheckLimits()
     {
@@ -186,6 +188,7 @@ internal sealed class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
+        AddName(column.Name);
         var reader = NumberReader.Find<T>();
         if (reader is null || column.Categories is not null)
         {
@@ -235,7 +238,22 @@ internal sealed class ScalePreparation(
 
     public PreparedScale Finish()
     {
-        return new(ScaleKind.Linear, axis?.Title, _limits ?? FindLimits());
+        var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
+        return new(ScaleKind.Linear, axis?.Title ?? columnTitle, _limits ?? FindLimits())
+        {
+            HasColumnTitle = columnTitle is not null,
+        };
+    }
+
+    // An axis with no title takes the name of its columns. If their names differ, no single name describes the axis. A column
+    // with no name does not count, so adding a fitted line keeps the title.
+    private void AddName(string? columnName)
+    {
+        if (!string.IsNullOrWhiteSpace(columnName))
+        {
+            _hasSeveralNames |= _columnName is not null && _columnName != columnName;
+            _columnName ??= columnName;
+        }
     }
 
     private PreparedDomain? FindLimits()
@@ -276,7 +294,7 @@ internal sealed class ScalePreparation(
     }
 
     // Writes NaInt`1 as NaInt<Int32>.
-    private static string Describe(Type type)
+    internal static string Describe(Type type)
     {
         return type.IsGenericType
             ? $"{type.Name.Split('`')[0]}<{string.Join(", ", type.GetGenericArguments().Select(Describe))}>"

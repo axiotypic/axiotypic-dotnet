@@ -7,306 +7,100 @@ public sealed class NotificationCollectionExtensionsTests
 {
     private static readonly DiagnosticCode s_code = new("TEST123001");
 
+    // ConditionalNotificationsDebugTests covers AddDebug and AddTrace.
     [Fact]
-    public void ToDiagnosticString()
-    {
-        var notifications = new List<Notification>(
-        [
-            Notification.Information("TEST123001", "A test (1)"),
-            Notification.Information("TEST123002", "A test (2)")
-        ]);
-
-        var output = notifications.ToDiagnosticString();
-
-        Assert.Equal("[ { Information (TEST123001): A test (1) }, { Information (TEST123002): A test (2) } ]", output);
-    }
-
-    [Fact]
-    public void ToDiagnosticString_Empty_ReturnsBrackets()
+    public void Add_methods_append_a_notification_of_their_level()
     {
         var notifications = new List<Notification>();
-        Assert.Equal("[ ]", notifications.ToDiagnosticString());
+
+        notifications.AddInformation(s_code, "First");
+        notifications.AddWarning(s_code, "Second");
+        notifications.AddError(s_code, "Third");
+        notifications.AddCritical(s_code, "Fourth");
+
+        Assert.Equal(
+            [
+                new(s_code, NotificationLevel.Information, "First"),
+                new(s_code, NotificationLevel.Warning, "Second"),
+                new(s_code, NotificationLevel.Error, "Third"),
+                new(s_code, NotificationLevel.Critical, "Fourth"),
+            ],
+            notifications);
+    }
+
+    [Theory]
+    [InlineData(NotificationLevel.Trace, false, false, false)]
+    [InlineData(NotificationLevel.Debug, false, false, false)]
+    [InlineData(NotificationLevel.Information, false, false, false)]
+    [InlineData(NotificationLevel.Warning, false, false, true)]
+    [InlineData(NotificationLevel.Error, false, true, true)]
+    [InlineData(NotificationLevel.Critical, true, true, true)]
+    public void Queries_find_a_notification_by_its_level(NotificationLevel level, bool critical, bool error, bool warning)
+    {
+        // The queries must look past the first one.
+        Notification[] notifications = [Notification.Trace(s_code, "First"), new(s_code, level, "Second")];
+
+        Assert.Equal(critical, notifications.AnyCritical());
+        Assert.Equal(error, notifications.AnyErrors());
+        Assert.Equal(!error, notifications.NoErrors());
+        Assert.Equal(warning, notifications.AnyWarnings());
+        Assert.Equal(!warning, notifications.NoWarnings());
+        Assert.Equal(error ? notifications[1..] : [], notifications.WhereErrorOrAbove());
     }
 
     [Fact]
-    public void ToDiagnosticString_Single()
+    public void Queries_find_nothing_in_an_empty_sequence()
     {
-        var notifications = new List<Notification>
-        {
-            Notification.Warning("TEST123001", "Hello")
-        };
-        Assert.Equal("[ { Warning (TEST123001): Hello } ]", notifications.ToDiagnosticString());
-    }
+        Notification[] notifications = [];
 
-    [Fact]
-    public void AddCritical_AppendsNotification()
-    {
-        var notifications = new List<Notification>();
-        notifications.AddCritical(s_code, "crit");
-        var n = Assert.Single(notifications);
-        Assert.Equal(NotificationLevel.Critical, n.Level);
-        Assert.Equal(s_code, n.Code);
-        Assert.Equal("crit", n.Message);
-    }
-
-    [Fact]
-    public void AddError_AppendsNotification()
-    {
-        var notifications = new List<Notification>();
-        notifications.AddError(s_code, "err");
-        var n = Assert.Single(notifications);
-        Assert.Equal(NotificationLevel.Error, n.Level);
-    }
-
-    [Fact]
-    public void AddWarning_AppendsNotification()
-    {
-        var notifications = new List<Notification>();
-        notifications.AddWarning(s_code, "warn");
-        var n = Assert.Single(notifications);
-        Assert.Equal(NotificationLevel.Warning, n.Level);
-    }
-
-    [Fact]
-    public void AddInformation_AppendsNotification()
-    {
-        var notifications = new List<Notification>();
-        notifications.AddInformation(s_code, "info");
-        var n = Assert.Single(notifications);
-        Assert.Equal(NotificationLevel.Information, n.Level);
-    }
-
-    [Fact]
-    public void AddCritical_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => ((ICollection<Notification>)null!).AddCritical(s_code, "m"));
-    }
-
-    [Fact]
-    public void AddError_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => ((ICollection<Notification>)null!).AddError(s_code, "m"));
-    }
-
-    [Fact]
-    public void AddWarning_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => ((ICollection<Notification>)null!).AddWarning(s_code, "m"));
-    }
-
-    [Fact]
-    public void AddInformation_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => ((ICollection<Notification>)null!).AddInformation(s_code, "m"));
-    }
-
-    [Fact]
-    public void HasNotificationWithCode_WhenPresent_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Information("TEST123001", "a"),
-            Notification.Warning("TEST123002", "b")
-        };
-        Assert.True(notifications.HasNotificationWithCode(new DiagnosticCode("TEST123002")));
-    }
-
-    [Fact]
-    public void HasNotificationWithCode_WhenAbsent_ReturnsFalse()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Information("TEST123001", "a")
-        };
-        Assert.False(notifications.HasNotificationWithCode(new DiagnosticCode("TEST999999")));
-    }
-
-    [Fact]
-    public void HasNotificationWithCode_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(
-            () => ((IEnumerable<Notification>)null!).HasNotificationWithCode(s_code));
-    }
-
-    [Fact]
-    public void AnyCritical_WhenCriticalPresent_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Warning("TEST123001", "a"),
-            Notification.Critical("TEST123002", "b")
-        };
-        Assert.True(notifications.AnyCritical());
-    }
-
-    [Fact]
-    public void AnyCritical_WhenOnlyErrors_ReturnsFalse()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Error("TEST123001", "a")
-        };
         Assert.False(notifications.AnyCritical());
-    }
-
-    [Fact]
-    public void AnyErrors_WhenErrorPresent_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Warning("TEST123001", "a"),
-            Notification.Error("TEST123002", "b")
-        };
-        Assert.True(notifications.AnyErrors());
-    }
-
-    [Fact]
-    public void AnyErrors_WhenCriticalPresent_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Critical("TEST123002", "b")
-        };
-        Assert.True(notifications.AnyErrors());
-    }
-
-    [Fact]
-    public void AnyErrors_WhenOnlyWarnings_ReturnsFalse()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Warning("TEST123001", "a")
-        };
         Assert.False(notifications.AnyErrors());
-    }
-
-    [Fact]
-    public void AnyWarnings_WhenWarningPresent_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Information("TEST123001", "a"),
-            Notification.Warning("TEST123002", "b")
-        };
-        Assert.True(notifications.AnyWarnings());
-    }
-
-    [Fact]
-    public void AnyWarnings_WhenOnlyInformational_ReturnsFalse()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Information("TEST123001", "a"),
-            Notification.Trace("TEST123002", "b"),
-            Notification.Debug("TEST123003", "c")
-        };
-        Assert.False(notifications.AnyWarnings());
-    }
-
-    [Fact]
-    public void NoErrors_WithNoErrorOrCritical_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Information("TEST123001", "a"),
-            Notification.Warning("TEST123002", "b")
-        };
         Assert.True(notifications.NoErrors());
-    }
-
-    [Fact]
-    public void NoErrors_WithError_ReturnsFalse()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Error("TEST123001", "a")
-        };
-        Assert.False(notifications.NoErrors());
-    }
-
-    [Fact]
-    public void NoWarnings_WithNoWarningErrorOrCritical_ReturnsTrue()
-    {
-        var notifications = new List<Notification>
-        {
-            Notification.Information("TEST123001", "a"),
-            Notification.Trace("TEST123002", "b")
-        };
+        Assert.False(notifications.AnyWarnings());
         Assert.True(notifications.NoWarnings());
+        Assert.False(notifications.HasNotificationWithCode(s_code));
+        Assert.Empty(notifications.WhereErrorOrAbove());
     }
 
     [Fact]
-    public void NoWarnings_WithWarning_ReturnsFalse()
+    public void HasNotificationWithCode_looks_at_every_notification()
     {
-        var notifications = new List<Notification>
-        {
-            Notification.Warning("TEST123001", "a")
-        };
-        Assert.False(notifications.NoWarnings());
+        Notification[] notifications =
+            [Notification.Information("TEST123001", "First"), Notification.Warning("TEST123002", "Second")];
+
+        Assert.True(notifications.HasNotificationWithCode("TEST123001"));
+        Assert.True(notifications.HasNotificationWithCode("TEST123002"));
+        Assert.False(notifications.HasNotificationWithCode("TEST999999"));
     }
 
     [Fact]
-    public void WhereErrorOrAbove_ReturnsOnlyErrorsAndCritical()
+    public void ToDiagnosticString_puts_each_notification_in_braces()
     {
-        var notifications = new List<Notification>
-        {
-            Notification.Trace("TEST123001", "t"),
-            Notification.Debug("TEST123002", "d"),
-            Notification.Information("TEST123003", "i"),
-            Notification.Warning("TEST123004", "w"),
-            Notification.Error("TEST123005", "e"),
-            Notification.Critical("TEST123006", "c")
-        };
+        Notification[] notifications =
+            [Notification.Information("TEST123001", "First"), Notification.Warning("TEST123002", "Second")];
 
-        var filtered = notifications.WhereErrorOrAbove().ToList();
-
-        Assert.Equal(2, filtered.Count);
-        Assert.All(filtered, n => Assert.True(n.Level >= NotificationLevel.Error));
+        Assert.Equal("[ ]", notifications[..0].ToDiagnosticString());
+        Assert.Equal("[ { Information (TEST123001): First } ]", notifications[..1].ToDiagnosticString());
+        Assert.Equal("[ { Information (TEST123001): First }, { Warning (TEST123002): Second } ]",
+            notifications.ToDiagnosticString());
     }
 
     [Fact]
-    public void AnyCritical_NullNotifications_ThrowsArgumentNullException()
+    public void Null_collections_are_refused()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).AnyCritical());
-    }
+        List<Notification> notifications = null!;
 
-    [Fact]
-    public void AnyErrors_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).AnyErrors());
-    }
-
-    [Fact]
-    public void AnyWarnings_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).AnyWarnings());
-    }
-
-    [Fact]
-    public void NoErrors_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).NoErrors());
-    }
-
-    [Fact]
-    public void NoWarnings_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).NoWarnings());
-    }
-
-    [Fact]
-    public void ToDiagnosticString_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).ToDiagnosticString());
-    }
-
-    [Fact]
-    public void WhereErrorOrAbove_NullNotifications_ThrowsArgumentNullException()
-    {
-        _ = Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Notification>)null!).WhereErrorOrAbove());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AddInformation(s_code, "Message"));
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AddWarning(s_code, "Message"));
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AddError(s_code, "Message"));
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AddCritical(s_code, "Message"));
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.HasNotificationWithCode(s_code));
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AnyCritical());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AnyErrors());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AnyWarnings());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.NoErrors());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.NoWarnings());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.ToDiagnosticString());
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.WhereErrorOrAbove());
     }
 }

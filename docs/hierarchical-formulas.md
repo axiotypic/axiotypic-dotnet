@@ -270,7 +270,7 @@ to draw one vector of deviations per new key, block and joint draw.
 1. Bind the series, named-frame and builder forms in both languages. Check both designs, covariance,
    key order, row codes, trial counts and column order. Include a read-only series and a frame with
    reordered levels. Verify an ordinary formula still produces zero varying blocks.
-2. Match the [independent graph fixture](bayesian-fsharp-api.md#acceptance-checks). Its two population
+2. Match the [independent graph fixture](bayesian-fsharp-api.md#known-answers). Its two population
    coefficients, two scales and six standardized deviations give ten unconstrained coordinates. Require
    logits `[−0.75, 0.5, 0.25, 0.25, 1, 0.75]` and compare log densities and gradients at fixed positions.
 3. For a correlated fixture keep the same scales and standardized vectors. Set `ρ = 0.6` and compute

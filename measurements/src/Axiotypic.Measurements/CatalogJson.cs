@@ -84,6 +84,11 @@ public static partial class CatalogJson
             throw new NotSupportedException("UnsupportedDomain. Custom domains cannot be exported.");
         }
 
+        if (definition is not ICatalogEntry)
+        {
+            throw new NotSupportedException("UnsupportedDefinition. Only a definition created by Variable can be exported.");
+        }
+
         _ = TypeTag(definition.ValueType);
         CheckText(definition.Id.Key);
         var metadata = definition.Metadata;
@@ -101,6 +106,8 @@ public static partial class CatalogJson
 
     /// <summary>Writes a version 1 array of definitions as a JSON value, leaving the writer open.</summary>
     /// <remarks>The caller supplies the property name when embedding the array in an object.</remarks>
+    /// <exception cref="NotSupportedException">A definition has no portable codec.</exception>
+    /// <exception cref="JsonException">A text field contains an unpaired surrogate.</exception>
     public static void WriteDefinitions(Utf8JsonWriter writer, VariableCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(writer);

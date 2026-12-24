@@ -233,7 +233,8 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
   table of letters. If a later .NET changes that table, two keys could become equal. The load then fails and does not
   merge them.
 - Integer keys from a file go into a lookup with a random seed, as the Numerics JSON readers do now. Otherwise a file
-  could list many keys that share one hash and make the load very slow.
+  could list many keys that share one hash and make the load very slow. The row numbers, ancestors and groups of a
+  posterior do the same.
 
 ## Limits
 
@@ -250,6 +251,9 @@ defaults also loads with them.
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
 
 The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
+The reader adds up the designs of those blocks as it reads them. It stops at the first one that goes over the limit.
+In a file of draws, the limit covers the columns of all the designs together. Many large designs fit in 16 MiB of text,
+and each column needs far more memory than its name.
 
 An array also cannot have more elements than a .NET array allows, which is 2,147,483,591.
 
@@ -265,6 +269,10 @@ An array also cannot have more elements than a .NET array allows, which is 2,147
 **Values can also cost memory.** Two categories of 20,000 keys fit in a small file, but their interaction has about 400
 million columns. Compute such a size and check it before building anything. Check the range of every number that sets a
 size, a shift or a number of steps, such as an exponent.
+
+**A long name can have many uses.** A name has no limit of its own, and a short reference such as `[0, 1]` can use it
+again. Look up each name once, then compare positions or objects. Do not store text that repeats a name for each use,
+such as the name of an interaction.
 
 **Dimensions must agree.** Each format lists the sizes that must match, such as coefficients and columns.
 
@@ -595,7 +603,7 @@ a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional, and never together: `schema`, the position of its groups; `elementNames`, a different name for each element, in order; or `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows neither of the others; `elementNames`, a different name for each element, in order; and `trainingRows`, which is `true` if there is one value for each training row. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -698,7 +706,7 @@ different row numbers. After a move, only its upper limit is checked. `threshold
 transition ends with `divergence` exactly when its energy increase is above `maxEnergyIncrease`. `paretoK` is NaN
 exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later
 parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`.
+`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
 
 **What the file leaves out:**
 
@@ -718,7 +726,7 @@ training row, leave it out with `Keep` before saving. Draws from the prior have 
 of the model that makes them.
 
 **Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields, so it gets a new version.
+coefficients. That change adds fields. Until the first stable release, it can change version 1 in place.
 
 ## The rules in each format
 

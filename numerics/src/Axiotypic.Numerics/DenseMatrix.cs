@@ -13,7 +13,8 @@ internal static class DenseMatrix
     private const string RangeExceeded = "The calculation exceeded the range of double precision.";
     private const string NonFiniteEntries = "All entries must be finite.";
 
-    public static (int Rows, int Columns) Shape<T>(ReadOnlyTensorSpan<T> matrix, bool square = false,
+    // A view also holds its shape. These methods take it by reference, because copies of it slow down small matrices.
+    public static (int Rows, int Columns) Shape<T>(in ReadOnlyTensorSpan<T> matrix, bool square = false,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
     {
         var (rows, columns) = TensorViews.Dimensions(matrix, name);
@@ -26,7 +27,7 @@ internal static class DenseMatrix
         return (rows, columns);
     }
 
-    public static double[] Copy<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor = false,
+    public static double[] Copy<T>(in ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor = false,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
         where T : struct, INumberBase<T>
     {
@@ -36,7 +37,7 @@ internal static class DenseMatrix
     }
 
     // Fills the result, which has one place for each entry. An invalid entry leaves it partly written.
-    public static void CopyTo<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, Span<double> result,
+    public static void CopyTo<T>(in ReadOnlyTensorSpan<T> matrix, int rows, int columns, Span<double> result,
         bool columnMajor = false, [CallerArgumentExpression(nameof(matrix))] string? name = null)
         where T : struct, INumberBase<T>
     {
@@ -56,7 +57,7 @@ internal static class DenseMatrix
 
     // Reads rows of adjacent entries as spans, as a dense, padded or broadcast view provides.
     // Entries are read in the order of the element loop. Returns false when the rows are not adjacent.
-    private static bool CopyRows<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor,
+    private static bool CopyRows<T>(in ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor,
         Span<double> result, string? name) where T : struct, INumberBase<T>
     {
         var isDouble = typeof(T) == typeof(double);

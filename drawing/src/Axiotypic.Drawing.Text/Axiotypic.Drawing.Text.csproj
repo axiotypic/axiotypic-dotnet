@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Text as outlines in a recorded 2D picture, in managed .NET.</Description>
+    <!-- Hold the first release until Typography, Drawing and Plot can ship together. See docs/plotting-implementation-plan.md. -->
+    <IsPackable>false</IsPackable>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+  </ItemGroup>
+</Project>

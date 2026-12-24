@@ -19,5 +19,6 @@ public sealed class ObservationBatchException : ArgumentException
     public int Index { get; }
 
     /// <summary>Representation differences for conflicting definitions with the same ID.</summary>
+    /// <remarks>Category positions are those in the definition of the batch.</remarks>
     public CompatibilityReport? Report { get; }
 }
