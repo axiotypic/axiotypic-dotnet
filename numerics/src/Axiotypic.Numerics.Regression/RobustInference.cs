@@ -79,19 +79,20 @@ public sealed record RobustWaldTest
 /// </remarks>
 public sealed class RobustInference
 {
-    // A smaller part of the usual error is what rounding leaves when the scores cancel.
-    private const double SmallestRelativeError = 1e-10;
-
     private readonly RegressionFit _fit;
     private readonly double[] _parts;
     private readonly int _width;
     private readonly double[] _covariance;
 
+    // A smaller part of the usual error is what rounding leaves when the scores cancel.
+    private readonly double _smallestRelativeError;
+
     internal RobustInference(RegressionFit fit, ErrorMethod method)
     {
         _fit = fit;
         Method = method;
-        var (parts, degreesOfFreedom) = method.GetParts(new FitScores(fit));
+        var scores = new FitScores(fit);
+        var (parts, degreesOfFreedom) = method.GetParts(scores);
         DegreesOfFreedom = degreesOfFreedom;
         var p = fit.Rank;
         var count = parts.Length / p;
@@ -99,6 +100,10 @@ public sealed class RobustInference
         {
             throw new InvalidOperationException($"The {method.Name} errors are too large for a double.");
         }
+
+        // A method can multiply the rounding error by about the square root of n / (n - p). Ten leaves some room.
+        _smallestRelativeError = Math.Max(1e-10,
+            10 * Math.Sqrt((double)scores.Rows / scores.DegreesOfFreedom) * scores.GetRoundingError());
 
         // MᵀM = RᵀR, so the triangle can replace a longer M.
         _parts = count <= p ? parts : QrFactorization.Create(new ReadOnlyTensorSpan<double>(parts, [count, p])).GetR();
@@ -184,7 +189,7 @@ public sealed class RobustInference
             _ = Test(hypothesis.Contrast, i, 0);
         }
 
-        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, SmallestRelativeError) ??
+        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, _smallestRelativeError) ??
             throw new ArgumentException(
                 $"The restrictions are dependent, or the {Method.Name} errors cannot tell them apart.", nameof(hypothesis));
         if (DegreesOfFreedom is not int degrees)
@@ -280,10 +285,10 @@ public sealed class RobustInference
         var factor = new double[_width];
         Transform(usual, factor);
         var error = Length(factor);
-        if (error <= SmallestRelativeError * Length(usual) && weights.IndexOfAnyExcept(0d) >= 0)
+        if (error <= _smallestRelativeError * Length(usual) && weights.IndexOfAnyExcept(0d) >= 0)
         {
             throw new InvalidOperationException(
-                $"The {Method.Name} error of {what} cannot be estimated. The residuals that it depends on add up to zero, as they do for a category that only one group or one row has.");
+                $"The {Method.Name} error of {what} cannot be estimated. The residuals that it depends on add up to zero, apart from rounding, as they do for a category that only one group or one row has.");
         }
 
         return (estimate, error);

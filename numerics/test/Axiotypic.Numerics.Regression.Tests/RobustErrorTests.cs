@@ -162,6 +162,59 @@ public sealed class RobustErrorTests
         Assert.Throws<InvalidOperationException>(() => errors.Estimate(treatedMean));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e7)]
+    [InlineData(1e9)]
+    [InlineData(1e12)]
+    public void ALargeResponseDoesNotHideThatAGroupSettlesItsOwnMean(double origin)
+    {
+        // Each kind of row has a mean of its own, and only the last group is treated. Rounding of the large responses
+        // keeps its residuals from adding up to exactly zero.
+        const int Count = 40;
+        var groups = new int[Count];
+        var untreated = new double[Count];
+        var treated = new double[Count];
+        var x = new double[Count];
+        var y = new double[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            var draw = i * 0.6180339887498949 % 1;
+            groups[i] = i / 5;
+            treated[i] = groups[i] == 7 ? 1 : 0;
+            untreated[i] = 1 - treated[i];
+            x[i] = untreated[i] * draw;
+            y[i] = origin + 3 * draw + i * 0.7548776662466927 % 1;
+        }
+
+        var design = new DesignMatrixBuilder()
+            .Continuous("untreated", untreated).Continuous("treated", treated).Continuous("x", x).Build();
+        var fit = GeneralizedLinearModel.FitGaussian(
+            new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+        var errors = fit.WithErrors(ErrorMethod.Groups(Series.Create(groups)));
+        Assert.True(errors.GetCoefficientTest(0).StandardError > 0.01);
+        var error = Assert.Throws<InvalidOperationException>(() => errors.GetCoefficientTest(1));
+        Assert.StartsWith("The Groups error of 'treated' cannot be estimated.", error.Message, StringComparison.Ordinal);
+
+        // Each of these two has an error, but their difference has none.
+        var both = Contrast.Stack(Contrast.Linear(fit.Schema, [1, 0, 0]), Contrast.Linear(fit.Schema, [1, 1, 0]));
+        Assert.Throws<ArgumentException>("hypothesis", () => errors.WaldTest(both.EqualTo()));
+    }
+
+    [Fact]
+    public void CategoriesWithoutAnOrderCanBeGroups()
+    {
+        var fit = FitGaussian([1, 3, 2, 5, 4, 7], builder => builder.Continuous("x", [0d, 1, 2, 3, 4, 5]));
+        bool[] keys = [true, true, false, false, true, false];
+        var expected = fit.WithErrors(ErrorMethod.Groups(Series.Create(keys))).Covariance[1, 1];
+        var flags = Series.Create(keys, categories: new CategorySet<bool>([true, false]));
+        Assert.Equal(expected, fit.WithErrors(ErrorMethod.Groups(flags)).Covariance[1, 1], 14);
+
+        DateTime[] days = [.. keys.Select(key => new DateTime(2024, 1, key ? 1 : 2))];
+        var dates = Series.Create(days, categories: new CategorySet<DateTime>(days.Distinct()));
+        Assert.Equal(expected, fit.WithErrors(ErrorMethod.Groups(dates)).Covariance[1, 1], 14);
+    }
+
     [Fact]
     public void GroupsOfOneRowGiveHC1()
     {

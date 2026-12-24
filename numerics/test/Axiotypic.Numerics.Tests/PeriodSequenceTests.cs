@@ -46,16 +46,48 @@ public sealed class PeriodSequenceTests
         Assert.Equal(5, PeriodSequence.Create(dates, ResamplingFrequency.Quarterly).Count);
     }
 
-    [Fact]
-    public void DatesWithAnOffsetUseUtcPeriods()
+    [Theory]
+    [InlineData("Europe/London", 0, 1)]
+    [InlineData("America/New_York", -5, -4)]
+    public void LocalMidnightsCountByTheDateAsWritten(string zone, int winter, int summer)
     {
-        // In UTC, the second date is on 31 January, in the same month as the first.
+        // The clocks change in March and again in October or November. In UTC, some of these are in the month before.
+        DateTimeOffset[] months = [.. Enumerable.Range(1, 12).Select(month => Midnight(month, 1))];
+        Assert.Equal(12, PeriodSequence.Create(months, ResamplingFrequency.Monthly).Count);
+        for (var missing = 1; missing < 11; missing++)
+        {
+            DateTimeOffset[] gap = [.. months.Where((_, i) => i != missing)];
+            var error = Assert.Throws<ArgumentException>("dates", () => PeriodSequence.Create(gap, ResamplingFrequency.Monthly));
+            Assert.StartsWith($"Row {missing} skips a period.", error.Message, StringComparison.Ordinal);
+        }
+
+        foreach (var month in new[] { 3, 10, 11 })
+        {
+            DateTimeOffset[] days = [.. Enumerable.Range(1, 30).Select(day => Midnight(month, day))];
+            Assert.Equal(30, PeriodSequence.Create(days, ResamplingFrequency.Daily).Count);
+            DateTimeOffset[] gap = [.. days.Where((_, i) => i != 9)];
+            Assert.Throws<ArgumentException>("dates", () => PeriodSequence.Create(gap, ResamplingFrequency.Daily));
+        }
+
+        DateTimeOffset Midnight(int month, int day)
+        {
+            // The dates of the changes in 2024, without the time zone data of the machine.
+            var (start, end) = zone == "Europe/London"
+                ? (new DateTime(2024, 3, 31, 1, 0, 0), new DateTime(2024, 10, 27, 2, 0, 0))
+                : (new DateTime(2024, 3, 10, 2, 0, 0), new DateTime(2024, 11, 3, 2, 0, 0));
+            var local = new DateTime(2024, month, day);
+            return new(local, TimeSpan.FromHours(local >= start && local < end ? summer : winter));
+        }
+    }
+
+    [Fact]
+    public void AnInstantWithoutAnOffsetUsesItsUtcPeriod()
+    {
+        // At two hours ahead of UTC, 01:00 on 1 February is still 31 January in UTC.
         DateTimeOffset[] dates = [new(2024, 1, 15, 0, 0, 0, TimeSpan.Zero), new(2024, 2, 1, 1, 0, 0, TimeSpan.FromHours(2))];
-        Assert.Throws<ArgumentException>("dates", () => PeriodSequence.Create(dates, ResamplingFrequency.Monthly));
+        Assert.Equal(2, PeriodSequence.Create(dates, ResamplingFrequency.Monthly).Count);
         DateTime64[] exact = [.. dates.Select(DateTime64.FromDateTimeOffset)];
         Assert.Throws<ArgumentException>("dates", () => PeriodSequence.Create(exact, ResamplingFrequency.Monthly));
-        exact[1] = DateTime64.FromDateTimeOffset(dates[1].AddHours(1));
-        Assert.Equal(2, PeriodSequence.Create(exact, ResamplingFrequency.Monthly).Count);
     }
 
     [Fact]

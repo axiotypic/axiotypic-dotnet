@@ -167,6 +167,7 @@ for months:
 | 10 groups of 10 rows, with the same correlation | 58% | 88% with `Groups` |
 | 10 groups, one of 55 rows and nine of 5, with the same correlation | 53% | 81% with `Groups` |
 | 6 groups of 10 rows, with the same correlation | 56% | 84% with `Groups` |
+| 40 groups, one of 400 rows and 39 of 1, with the same correlation | 50% | 64% with `Groups` |
 | 120 months, with a correlation of 0.8 between neighboring months in the predictor and in the errors | 65% | 90% with `Equal-weighted cosine` |
 
 ### Unequal variance
@@ -193,7 +194,10 @@ for months:
   distribution for `glm`, unless you pass `df`. Its intervals are then shorter. For a logistic or Poisson fit, a 95%
   interval here is 15% wider with 10 groups and 4% wider with 30.
 - **Few groups.** The intervals are still too short, as the table shows for six and for ten groups. Groups of very
-  different sizes make it worse. Read `DegreesOfFreedom` to see how many groups there were.
+  different sizes make it worse.
+- **One large group.** `DegreesOfFreedom` counts the groups and does not show how much each one matters. With one group
+  of 400 rows among 39 single rows it is 39, and yet the interval held the slope in only 64% of cases. Look at
+  the sizes of your groups. If a few hold most of the rows, do not trust the interval.
 - **A predictor that changes only between groups,** such as the size of a school. More rows in each group add little,
   and one large group can settle most of the estimate. It then rests on fewer groups than G − 1 suggests. Every group in
   the table is of this kind.
@@ -232,14 +236,16 @@ let drift = line.WithErrors(ErrorMethod.NearbyPeriods months).GetCoefficientTest
   [Lazarus, Lewis, Stock and Watson (2018)](https://doi.org/10.1080/07350015.2018.1506926).
 - **Several coefficients.** `WaldTest` multiplies the F statistic by (v − q + 1) / v for q restrictions, and compares it
   with an F distribution with q and v − q + 1 degrees of freedom. `Scaling` holds the factor. For two coefficients
-  and independent months, this test kept the true values in 95% of simulated cases, and 93% without the correction. A
-  test of more than v restrictions is refused.
+  and independent months, this test kept the true values in 95% of simulated cases, and 93% without the correction. With
+  a correlation of 0.8 between neighboring months, it kept them in only 88%, less than a test of one coefficient. A test
+  of more than v restrictions is refused.
 - **Short series.** Fewer than 4 rows are refused. From 4 to 11 rows give one term, and a 95% interval is then 12.7
   standard errors on each side. A slope of 2 with a standard error of 0.5 gets an interval from −4.4 to 8.4. From 12 to
   20 rows give two terms and 4.3 standard errors. `DegreesOfFreedom` is the number of terms, in each result and in the
   table. These intervals are honest about how little a short history says, and are seldom useful.
-- **Still too short.** Even with 120 months, the interval held the slope in 90% of cases and not 95%. Stronger
-  dependence or fewer months make it worse. Treat a result near the limit as unsettled.
+- **Still too short.** Even with 120 months, the interval held the slope in 90% of cases and not 95%. With a
+  correlation of 0.95 between neighboring months it held 78%, and with 60 months and a correlation of 0.8 it held
+  88%. Treat a result near the limit as unsettled.
 
 These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has no
 row weights. It never drops a dependent column, so a fit that exists has an error for every coefficient.

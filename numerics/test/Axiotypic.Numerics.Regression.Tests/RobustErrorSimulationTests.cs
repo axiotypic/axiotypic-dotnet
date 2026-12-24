@@ -23,7 +23,8 @@ public sealed class RobustErrorSimulationTests
                 fit.WithErrors(ErrorMethod.UnequalVariance()).GetCoefficientTest(1).GetConfidenceInterval()];
         });
 
-        Assert.True(shares[0] < 0.88, $"The usual intervals held {shares[0]:P1}.");
+        // Four standard errors of a difference between shares near 90% are 1.7 points.
+        Assert.True(shares[1] > shares[0] + 0.017, $"HC3 held {shares[1]:P1}, and the usual intervals {shares[0]:P1}.");
         Assert.InRange(shares[1], 0.92, 0.97);
     }
 
@@ -50,6 +51,16 @@ public sealed class RobustErrorSimulationTests
         // Four standard errors of a difference between shares near 80% are 2.3 points.
         Assert.True(unequal[1] < equal[1] - 0.023, $"Unequal groups held {unequal[1]:P1}, and equal ones {equal[1]:P1}.");
         Assert.True(unequal[1] > unequal[0], $"Groups held {unequal[1]:P1}, and the usual intervals {unequal[0]:P1}.");
+    }
+
+    [Fact]
+    public void OneGroupWithMostRowsHidesHowFewGroupsSettleTheSlope()
+    {
+        // There are 40 groups, so tests use 39 degrees of freedom. One group has 400 rows and the others one each.
+        var shares = Groups([400, .. Enumerable.Repeat(1, 39)]);
+
+        // Equal groups held 93%. Four standard errors of a difference near 85% are 2 points.
+        Assert.True(shares[1] < 0.93 - 0.02, $"Groups held {shares[1]:P1}.");
     }
 
     // The driver varies only between groups. Two rows of a group have errors with a correlation of 0.5.

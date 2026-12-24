@@ -67,12 +67,14 @@ public abstract class ErrorMethod
     {
         ArgumentNullException.ThrowIfNull(groups);
         var name = string.IsNullOrWhiteSpace(groups.Name) ? "groups" : groups.Name;
-        if (groups.IsCategorical)
+
+        // The order of the keys does not matter here, so a set of categories needs none, and a series need not declare
+        // its keys. A missing key fails below.
+        if (groups.IsCategorical && groups.Categories is IReadOnlyCategorySet<T> categories)
         {
-            return Groups(GroupIndex.Create(name, groups, levels: null));
+            return Groups(GroupIndex.Create(name, groups, [.. categories]));
         }
 
-        // The order of the keys does not matter here, so a series need not declare them. A missing key fails below.
         var keys = new HashSet<T>(SeededEqualityComparer<T>.Instance ?? EqualityComparer<T>.Default);
         foreach (var key in groups.AsReadOnlySpan())
         {
@@ -281,6 +283,22 @@ internal sealed class FitScores
     internal bool IsGaussian { get; }
 
     internal ReadOnlySpan<double> BasisRow(int row) => _basis.AsSpan(row * Rank, Rank);
+
+    /// <summary>Gets the length of the sum of the products, which is zero for an exact solution.</summary>
+    /// <remarks>
+    /// The residuals of a fit are orthogonal to every column. So this measures what rounding leaves of any part of the
+    /// sum that must be zero, relative to the usual error. It grows with the size of the response in standard deviations.
+    /// </remarks>
+    internal double GetRoundingError()
+    {
+        var sum = new double[Rank];
+        for (var i = 0; i < Rows; i++)
+        {
+            TensorPrimitives.MultiplyAdd(BasisRow(i), _residuals[i], sum, sum);
+        }
+
+        return Math.Sqrt(TensorPrimitives.Dot<double>(sum, sum));
+    }
 
     /// <summary>Multiplies each row of the basis by its residual.</summary>
     internal double[] GetProducts()
