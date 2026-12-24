@@ -14,6 +14,8 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
     // pivot holds because the fit rejects a covariance that is close to singular.
     private const int LiftPower = 2100;
 
+    internal override double Maximum => variance;
+
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var squaredDistance = SquaredDistance(x, y);
@@ -74,16 +76,31 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
 
     private int Precision(int weightPower) => BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower);
 
+    // Many squares can each be too small to change the sum so far, but matter together. Knuth's two-sum finds
+    // what is lost each time a block is added. The relative error then depends on the size of a block, not on
+    // the number of features.
     private double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
-        double squaredDistance = 0;
-        for (var k = 0; k < x.Length; k++)
+        const int BlockSize = 8;
+        double sum = 0;
+        double lost = 0;
+        for (var k = 0; k < x.Length;)
         {
-            var scaled = LengthScaling.Difference(x[k], y[k], lengthScale);
-            squaredDistance = Math.FusedMultiplyAdd(scaled, scaled, squaredDistance);
+            double block = 0;
+            for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+            {
+                var scaled = LengthScaling.Difference(x[k], y[k], lengthScale);
+                block = Math.FusedMultiplyAdd(scaled, scaled, block);
+            }
+
+            var next = sum + block;
+            var added = next - sum;
+            lost += sum - (next - added) + (block - added);
+            sum = next;
         }
 
-        return squaredDistance;
+        // An infinite sum leaves no number in the correction.
+        return double.IsFinite(sum) ? sum + lost : sum;
     }
 
     private ExponentialArgument ExactArgument(ReadOnlySpan<double> x, ReadOnlySpan<double> y)

@@ -1,15 +1,15 @@
 #nullable enable
 Axiotypic.Language.Annotations.AttributeValue
 Axiotypic.Language.Annotations.AttributeValue.<Clone>$() -> Axiotypic.Language.Annotations.AttributeValue!
-Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.Values.Primitives.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.Primitives.CharSequence>! values) -> void
-Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.Values.Primitives.CharSequence name, System.Collections.Generic.IEnumerable<Axiotypic.Values.Primitives.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, System.Collections.Generic.IEnumerable<Axiotypic.CharSequence>! values) -> void
 Axiotypic.Language.Annotations.AttributeValue.Equals(Axiotypic.Language.Annotations.AttributeValue? other) -> bool
 Axiotypic.Language.Annotations.AttributeValue.GetRepeatableHashCode() -> ulong
-Axiotypic.Language.Annotations.AttributeValue.Name.get -> Axiotypic.Values.Primitives.CharSequence
+Axiotypic.Language.Annotations.AttributeValue.Name.get -> Axiotypic.CharSequence
 Axiotypic.Language.Annotations.AttributeValue.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Language.Annotations.AttributeValue.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
-Axiotypic.Language.Annotations.AttributeValue.Value.get -> Axiotypic.Values.Primitives.CharSequence
-Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.Primitives.CharSequence>!
+Axiotypic.Language.Annotations.AttributeValue.Value.get -> Axiotypic.CharSequence
+Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.CharSequence>!
 Axiotypic.Language.Annotations.AttributeValueSerializer
 Axiotypic.Language.Annotations.Document
 Axiotypic.Language.Annotations.Document.Document() -> void
@@ -30,20 +30,19 @@ Axiotypic.Language.Annotations.PosTag.IsValidTreebankTag.get -> bool
 Axiotypic.Language.Annotations.PosTag.IsValidUniversalPosTag.get -> bool
 Axiotypic.Language.Annotations.PosTag.Length.get -> int
 Axiotypic.Language.Annotations.PosTag.PosTag() -> void
-Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+Axiotypic.Language.Annotations.PosTag.PosTag(Axiotypic.CharSequence value) -> void
 Axiotypic.Language.Annotations.PosTag.PosTag(string! value) -> void
 Axiotypic.Language.Annotations.PosTag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Language.Annotations.PosTag.ToStringInvariant() -> string!
 Axiotypic.Language.Annotations.PosTag.ToStringInvariant(string? format) -> string!
 Axiotypic.Language.Annotations.PosTag.ToTreebankPosTag() -> Axiotypic.Language.Annotations.TreebankPosTag
 Axiotypic.Language.Annotations.PosTag.ToUniversalPosTag() -> Axiotypic.Language.Annotations.UniversalPosTag
-Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Language.Annotations.PosTag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Language.Annotations.PosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Language.Annotations.PosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Language.Annotations.PosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
-Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.PosTag.Value.get -> Axiotypic.CharSequence
 Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection
 Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ReadOnlyAttributeValueCollection() -> void
 Axiotypic.Language.Annotations.ReadOnlyAttributeValueCollection.ReadOnlyAttributeValueCollection(System.Collections.Generic.IEnumerable<Axiotypic.Language.Annotations.AttributeValue!>! list) -> void
@@ -129,10 +128,10 @@ Axiotypic.Language.Annotations.TokenIndex.TryFormat(System.Span<char> destinatio
 Axiotypic.Language.Annotations.TokenIndex.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Language.Annotations.TokenText
 Axiotypic.Language.Annotations.TokenText.CompareTo(Axiotypic.Language.Annotations.TokenText other) -> int
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.CharSequence other) -> bool
+Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.CharSequence other, System.StringComparison stringComparison) -> bool
 Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Language.Annotations.TokenText other) -> bool
 Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Language.Annotations.TokenText other, System.StringComparison stringComparison) -> bool
-Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Values.Primitives.CharSequence other) -> bool
-Axiotypic.Language.Annotations.TokenText.Equals(Axiotypic.Values.Primitives.CharSequence other, System.StringComparison stringComparison) -> bool
 Axiotypic.Language.Annotations.TokenText.Equals(string! other) -> bool
 Axiotypic.Language.Annotations.TokenText.Equals(string! other, System.StringComparison stringComparison) -> bool
 Axiotypic.Language.Annotations.TokenText.GetRepeatableHashCode() -> ulong
@@ -148,7 +147,7 @@ Axiotypic.Language.Annotations.TokenText.TryFormat(System.Span<char> destination
 Axiotypic.Language.Annotations.TokenText.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Language.Annotations.TokenText.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Language.Annotations.TokenText.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
-Axiotypic.Language.Annotations.TokenText.Value.get -> Axiotypic.Values.Primitives.CharSequence
+Axiotypic.Language.Annotations.TokenText.Value.get -> Axiotypic.CharSequence
 Axiotypic.Language.Annotations.TreebankPosTag
 Axiotypic.Language.Annotations.TreebankPosTag.Equals(Axiotypic.Language.Annotations.TreebankPosTag other) -> bool
 Axiotypic.Language.Annotations.TreebankPosTag.GetRepeatableHashCode() -> ulong
@@ -156,7 +155,7 @@ Axiotypic.Language.Annotations.TreebankPosTag.ToString(string? format, System.IF
 Axiotypic.Language.Annotations.TreebankPosTag.ToStringInvariant() -> string!
 Axiotypic.Language.Annotations.TreebankPosTag.ToStringInvariant(string? format) -> string!
 Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag() -> void
-Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(Axiotypic.AsciiString value) -> void
 Axiotypic.Language.Annotations.TreebankPosTag.TreebankPosTag(string! value) -> void
 Axiotypic.Language.Annotations.TreebankPosTag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Language.Annotations.TreebankPosTag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
@@ -164,7 +163,7 @@ Axiotypic.Language.Annotations.TreebankPosTag.TryFormat(System.Span<char> destin
 Axiotypic.Language.Annotations.TreebankPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Language.Annotations.TreebankPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Language.Annotations.TreebankPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
-Axiotypic.Language.Annotations.TreebankPosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.TreebankPosTag.Value.get -> Axiotypic.AsciiString
 Axiotypic.Language.Annotations.UniversalFeatureName
 Axiotypic.Language.Annotations.UniversalFeatureName.Equals(Axiotypic.Language.Annotations.UniversalFeatureName other) -> bool
 Axiotypic.Language.Annotations.UniversalFeatureName.GetRepeatableHashCode() -> ulong
@@ -180,7 +179,7 @@ Axiotypic.Language.Annotations.UniversalFeatureName.TryFormatInvariant(System.Sp
 Axiotypic.Language.Annotations.UniversalFeatureName.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
 Axiotypic.Language.Annotations.UniversalFeatureName.UniversalFeatureName() -> void
 Axiotypic.Language.Annotations.UniversalFeatureName.UniversalFeatureName(string! value) -> void
-Axiotypic.Language.Annotations.UniversalFeatureName.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.UniversalFeatureName.Value.get -> Axiotypic.AsciiString
 Axiotypic.Language.Annotations.UniversalFeatureValues
 Axiotypic.Language.Annotations.UniversalPosTag
 Axiotypic.Language.Annotations.UniversalPosTag.Equals(Axiotypic.Language.Annotations.UniversalPosTag other) -> bool
@@ -196,9 +195,9 @@ Axiotypic.Language.Annotations.UniversalPosTag.TryFormatInvariant(System.Span<ch
 Axiotypic.Language.Annotations.UniversalPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
 Axiotypic.Language.Annotations.UniversalPosTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
 Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag() -> void
-Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(Axiotypic.Values.Primitives.AsciiString value) -> void
+Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(Axiotypic.AsciiString value) -> void
 Axiotypic.Language.Annotations.UniversalPosTag.UniversalPosTag(string! value) -> void
-Axiotypic.Language.Annotations.UniversalPosTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.UniversalPosTag.Value.get -> Axiotypic.AsciiString
 Axiotypic.Language.Annotations.UniversalRelationTag
 Axiotypic.Language.Annotations.UniversalRelationTag.Equals(Axiotypic.Language.Annotations.UniversalRelationTag other) -> bool
 Axiotypic.Language.Annotations.UniversalRelationTag.GetRepeatableHashCode() -> ulong
@@ -214,7 +213,7 @@ Axiotypic.Language.Annotations.UniversalRelationTag.TryFormatInvariant(System.Sp
 Axiotypic.Language.Annotations.UniversalRelationTag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
 Axiotypic.Language.Annotations.UniversalRelationTag.UniversalRelationTag() -> void
 Axiotypic.Language.Annotations.UniversalRelationTag.UniversalRelationTag(string! value) -> void
-Axiotypic.Language.Annotations.UniversalRelationTag.Value.get -> Axiotypic.Values.Primitives.AsciiString
+Axiotypic.Language.Annotations.UniversalRelationTag.Value.get -> Axiotypic.AsciiString
 Axiotypic.Language.Annotations.Word
 Axiotypic.Language.Annotations.Word.AltPos.get -> Axiotypic.Language.Annotations.PosTag?
 Axiotypic.Language.Annotations.Word.AltPos.init -> void
@@ -356,25 +355,22 @@ static Axiotypic.Language.Annotations.AttributeValueSerializer.TrySerialize(Syst
 static Axiotypic.Language.Annotations.AttributeValueSerializer.TrySerialize(System.Span<char> destination, System.Collections.Generic.IReadOnlyList<Axiotypic.Language.Annotations.AttributeValue!>! features, out int charsWritten) -> bool
 static Axiotypic.Language.Annotations.Document.operator !=(Axiotypic.Language.Annotations.Document? left, Axiotypic.Language.Annotations.Document? right) -> bool
 static Axiotypic.Language.Annotations.Document.operator ==(Axiotypic.Language.Annotations.Document? left, Axiotypic.Language.Annotations.Document? right) -> bool
-static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
 static Axiotypic.Language.Annotations.PosTag.explicit operator Axiotypic.Language.Annotations.PosTag(string! value) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.Values.Primitives.AsciiString
-static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
-static Axiotypic.Language.Annotations.PosTag.MaxSerializedByteLength.get -> int
+static Axiotypic.Language.Annotations.PosTag.FromValue(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.PosTag.implicit operator Axiotypic.CharSequence(Axiotypic.Language.Annotations.PosTag value) -> Axiotypic.CharSequence
+static Axiotypic.Language.Annotations.PosTag.IsValidValue(Axiotypic.CharSequence value) -> bool
 static Axiotypic.Language.Annotations.PosTag.MaxSerializedCharLength.get -> int
 static Axiotypic.Language.Annotations.PosTag.operator !=(Axiotypic.Language.Annotations.PosTag left, Axiotypic.Language.Annotations.PosTag right) -> bool
 static Axiotypic.Language.Annotations.PosTag.operator ==(Axiotypic.Language.Annotations.PosTag left, Axiotypic.Language.Annotations.PosTag right) -> bool
 static Axiotypic.Language.Annotations.PosTag.Parse(string! s) -> Axiotypic.Language.Annotations.PosTag
 static Axiotypic.Language.Annotations.PosTag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
 static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.PosTag
 static Axiotypic.Language.Annotations.PosTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.PosTag
 static Axiotypic.Language.Annotations.PosTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.PosTag result) -> bool
+static Axiotypic.Language.Annotations.PosTag.TryFromValue(Axiotypic.CharSequence value, out Axiotypic.Language.Annotations.PosTag result) -> bool
 static Axiotypic.Language.Annotations.PosTag.TryParse(string? s, out Axiotypic.Language.Annotations.PosTag result) -> bool
 static Axiotypic.Language.Annotations.PosTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
-static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
 static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.PosTag result) -> bool
 static Axiotypic.Language.Annotations.PosTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.PosTag result) -> bool
 static Axiotypic.Language.Annotations.PosTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.PosTag result) -> bool
@@ -435,19 +431,19 @@ static Axiotypic.Language.Annotations.TokenIndex.Parse(System.ReadOnlySpan<char>
 static Axiotypic.Language.Annotations.TokenIndex.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.TokenIndex
 static Axiotypic.Language.Annotations.TokenIndex.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenIndex result) -> bool
 static Axiotypic.Language.Annotations.TokenIndex.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenIndex result) -> bool
-static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
 static Axiotypic.Language.Annotations.TokenText.explicit operator Axiotypic.Language.Annotations.TokenText(string! word) -> Axiotypic.Language.Annotations.TokenText
-static Axiotypic.Language.Annotations.TokenText.FromValue(Axiotypic.Values.Primitives.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
-static Axiotypic.Language.Annotations.TokenText.implicit operator Axiotypic.Values.Primitives.CharSequence(Axiotypic.Language.Annotations.TokenText value) -> Axiotypic.Values.Primitives.CharSequence
-static Axiotypic.Language.Annotations.TokenText.IsValidValue(Axiotypic.Values.Primitives.CharSequence value) -> bool
+static Axiotypic.Language.Annotations.TokenText.FromValue(Axiotypic.CharSequence value) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TokenText.implicit operator Axiotypic.CharSequence(Axiotypic.Language.Annotations.TokenText value) -> Axiotypic.CharSequence
+static Axiotypic.Language.Annotations.TokenText.IsValidValue(Axiotypic.CharSequence value) -> bool
 static Axiotypic.Language.Annotations.TokenText.MaxSerializedCharLength.get -> int
+static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.CharSequence right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
-static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Values.Primitives.CharSequence right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator !=(Axiotypic.Language.Annotations.TokenText left, string! right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator <(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator <=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
+static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.CharSequence right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
-static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Values.Primitives.CharSequence right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator ==(Axiotypic.Language.Annotations.TokenText left, string! right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator >(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
 static Axiotypic.Language.Annotations.TokenText.operator >=(Axiotypic.Language.Annotations.TokenText left, Axiotypic.Language.Annotations.TokenText right) -> bool
@@ -456,19 +452,19 @@ static Axiotypic.Language.Annotations.TokenText.Parse(string! s, System.IFormatP
 static Axiotypic.Language.Annotations.TokenText.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TokenText
 static Axiotypic.Language.Annotations.TokenText.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.TokenText
 static Axiotypic.Language.Annotations.TokenText.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TokenText
-static Axiotypic.Language.Annotations.TokenText.TryFromValue(Axiotypic.Values.Primitives.CharSequence value, out Axiotypic.Language.Annotations.TokenText result) -> bool
+static Axiotypic.Language.Annotations.TokenText.TryFromValue(Axiotypic.CharSequence value, out Axiotypic.Language.Annotations.TokenText result) -> bool
 static Axiotypic.Language.Annotations.TokenText.TryParse(string? s, out Axiotypic.Language.Annotations.TokenText result) -> bool
 static Axiotypic.Language.Annotations.TokenText.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenText result) -> bool
 static Axiotypic.Language.Annotations.TokenText.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TokenText result) -> bool
 static Axiotypic.Language.Annotations.TokenText.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TokenText result) -> bool
 static Axiotypic.Language.Annotations.TokenText.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.TokenText result) -> bool
 static Axiotypic.Language.Annotations.TokenText.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TokenText result) -> bool
-static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
 static Axiotypic.Language.Annotations.TreebankPosTag.explicit operator Axiotypic.Language.Annotations.TreebankPosTag(string! value) -> Axiotypic.Language.Annotations.TreebankPosTag
-static Axiotypic.Language.Annotations.TreebankPosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.AsciiString
 static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.TreebankPosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.TreebankPosTag value) -> Axiotypic.Values.Primitives.AsciiString
-static Axiotypic.Language.Annotations.TreebankPosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.IsValidValue(Axiotypic.AsciiString value) -> bool
 static Axiotypic.Language.Annotations.TreebankPosTag.MaxSerializedByteLength.get -> int
 static Axiotypic.Language.Annotations.TreebankPosTag.MaxSerializedCharLength.get -> int
 static Axiotypic.Language.Annotations.TreebankPosTag.operator !=(Axiotypic.Language.Annotations.TreebankPosTag left, Axiotypic.Language.Annotations.TreebankPosTag right) -> bool
@@ -479,7 +475,7 @@ static Axiotypic.Language.Annotations.TreebankPosTag.Parse(System.ReadOnlySpan<b
 static Axiotypic.Language.Annotations.TreebankPosTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.TreebankPosTag
 static Axiotypic.Language.Annotations.TreebankPosTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.TreebankPosTag
 static Axiotypic.Language.Annotations.TreebankPosTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TreebankPosTag
-static Axiotypic.Language.Annotations.TreebankPosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.TreebankPosTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
 static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(string? s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
 static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
 static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
@@ -487,14 +483,14 @@ static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(System.ReadOnlySpa
 static Axiotypic.Language.Annotations.TreebankPosTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
 static Axiotypic.Language.Annotations.TreebankPosTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
 static Axiotypic.Language.Annotations.TreebankPosTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.TreebankPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
 static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.Values.AlphaNumericCode value) -> Axiotypic.Language.Annotations.UniversalFeatureName
-static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
 static Axiotypic.Language.Annotations.UniversalFeatureName.explicit operator Axiotypic.Language.Annotations.UniversalFeatureName(string! value) -> Axiotypic.Language.Annotations.UniversalFeatureName
 static Axiotypic.Language.Annotations.UniversalFeatureName.FromAlphaNumericCode(Axiotypic.Values.AlphaNumericCode value) -> Axiotypic.Language.Annotations.UniversalFeatureName
-static Axiotypic.Language.Annotations.UniversalFeatureName.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.AsciiString
 static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.Values.AlphaNumericCode(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.Values.AlphaNumericCode
-static Axiotypic.Language.Annotations.UniversalFeatureName.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalFeatureName value) -> Axiotypic.Values.Primitives.AsciiString
-static Axiotypic.Language.Annotations.UniversalFeatureName.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.IsValidValue(Axiotypic.AsciiString value) -> bool
 static Axiotypic.Language.Annotations.UniversalFeatureName.MaxSerializedByteLength.get -> int
 static Axiotypic.Language.Annotations.UniversalFeatureName.MaxSerializedCharLength.get -> int
 static Axiotypic.Language.Annotations.UniversalFeatureName.operator !=(Axiotypic.Language.Annotations.UniversalFeatureName left, Axiotypic.Language.Annotations.UniversalFeatureName right) -> bool
@@ -505,7 +501,7 @@ static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(System.ReadOnly
 static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalFeatureName
 static Axiotypic.Language.Annotations.UniversalFeatureName.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.UniversalFeatureName
 static Axiotypic.Language.Annotations.UniversalFeatureName.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalFeatureName
-static Axiotypic.Language.Annotations.UniversalFeatureName.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
+static Axiotypic.Language.Annotations.UniversalFeatureName.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
 static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(string? s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
 static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
 static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
@@ -513,12 +509,12 @@ static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(System.ReadO
 static Axiotypic.Language.Annotations.UniversalFeatureName.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
 static Axiotypic.Language.Annotations.UniversalFeatureName.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
 static Axiotypic.Language.Annotations.UniversalFeatureName.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalFeatureName result) -> bool
-static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
 static Axiotypic.Language.Annotations.UniversalPosTag.explicit operator Axiotypic.Language.Annotations.UniversalPosTag(string! value) -> Axiotypic.Language.Annotations.UniversalPosTag
-static Axiotypic.Language.Annotations.UniversalPosTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.AsciiString
 static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.Language.Annotations.PosTag(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.Language.Annotations.PosTag
-static Axiotypic.Language.Annotations.UniversalPosTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalPosTag value) -> Axiotypic.Values.Primitives.AsciiString
-static Axiotypic.Language.Annotations.UniversalPosTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.IsValidValue(Axiotypic.AsciiString value) -> bool
 static Axiotypic.Language.Annotations.UniversalPosTag.MaxSerializedByteLength.get -> int
 static Axiotypic.Language.Annotations.UniversalPosTag.MaxSerializedCharLength.get -> int
 static Axiotypic.Language.Annotations.UniversalPosTag.operator !=(Axiotypic.Language.Annotations.UniversalPosTag left, Axiotypic.Language.Annotations.UniversalPosTag right) -> bool
@@ -529,7 +525,7 @@ static Axiotypic.Language.Annotations.UniversalPosTag.Parse(System.ReadOnlySpan<
 static Axiotypic.Language.Annotations.UniversalPosTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalPosTag
 static Axiotypic.Language.Annotations.UniversalPosTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.UniversalPosTag
 static Axiotypic.Language.Annotations.UniversalPosTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalPosTag
-static Axiotypic.Language.Annotations.UniversalPosTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalPosTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(string? s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
@@ -537,11 +533,11 @@ static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(System.ReadOnlySp
 static Axiotypic.Language.Annotations.UniversalPosTag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalPosTag.TryParseInvariant(string? s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalPosTag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Language.Annotations.UniversalPosTag result) -> bool
-static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
 static Axiotypic.Language.Annotations.UniversalRelationTag.explicit operator Axiotypic.Language.Annotations.UniversalRelationTag(string! value) -> Axiotypic.Language.Annotations.UniversalRelationTag
-static Axiotypic.Language.Annotations.UniversalRelationTag.FromValue(Axiotypic.Values.Primitives.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
-static Axiotypic.Language.Annotations.UniversalRelationTag.implicit operator Axiotypic.Values.Primitives.AsciiString(Axiotypic.Language.Annotations.UniversalRelationTag value) -> Axiotypic.Values.Primitives.AsciiString
-static Axiotypic.Language.Annotations.UniversalRelationTag.IsValidValue(Axiotypic.Values.Primitives.AsciiString value) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Language.Annotations.UniversalRelationTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.implicit operator Axiotypic.AsciiString(Axiotypic.Language.Annotations.UniversalRelationTag value) -> Axiotypic.AsciiString
+static Axiotypic.Language.Annotations.UniversalRelationTag.IsValidValue(Axiotypic.AsciiString value) -> bool
 static Axiotypic.Language.Annotations.UniversalRelationTag.MaxSerializedByteLength.get -> int
 static Axiotypic.Language.Annotations.UniversalRelationTag.MaxSerializedCharLength.get -> int
 static Axiotypic.Language.Annotations.UniversalRelationTag.operator !=(Axiotypic.Language.Annotations.UniversalRelationTag left, Axiotypic.Language.Annotations.UniversalRelationTag right) -> bool
@@ -552,7 +548,7 @@ static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(System.ReadOnly
 static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Language.Annotations.UniversalRelationTag
 static Axiotypic.Language.Annotations.UniversalRelationTag.ParseInvariant(string! s) -> Axiotypic.Language.Annotations.UniversalRelationTag
 static Axiotypic.Language.Annotations.UniversalRelationTag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalRelationTag
-static Axiotypic.Language.Annotations.UniversalRelationTag.TryFromValue(Axiotypic.Values.Primitives.AsciiString value, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
+static Axiotypic.Language.Annotations.UniversalRelationTag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(string? s, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool
 static Axiotypic.Language.Annotations.UniversalRelationTag.TryParse(System.ReadOnlySpan<byte> utf8Source, System.IFormatProvider? provider, out Axiotypic.Language.Annotations.UniversalRelationTag result) -> bool

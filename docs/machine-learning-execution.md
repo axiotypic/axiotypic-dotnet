@@ -168,7 +168,7 @@ integer class labels `[B]`. The network infers input widths once. The last layer
 
 ```csharp
 var network = Networks.Sequential<float>(4, Layers.Dense(8), Layers.Relu(), Layers.Dense(2));
-var options = new FitOptions(seed: 7);
+var options = new FitOptions { Seed = 7 };
 var training = network.Train(Losses.CrossEntropyFromLogits(), Optimizers.Adam(0.001), options);
 foreach (var batch in batches)
     training.Step(batch);
@@ -178,7 +178,7 @@ var predictor = training.Snapshot();
 ```fsharp
 let layers = [| Layers.Dense(8); Layers.Relu(); Layers.Dense(2) |]
 let network = Networks.Sequential<float32>(4, layers)
-let options = FitOptions(seed = 7)
+let options = FitOptions(Seed = 7UL)
 let training = network.Train(Losses.CrossEntropyFromLogits(), Optimizers.Adam(0.001), options)
 for batch in batches do
     training.Step(batch) |> ignore

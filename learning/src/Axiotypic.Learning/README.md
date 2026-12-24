@@ -5,7 +5,7 @@ Fit and score dense regression models on the CPU with .NET 11. The package uses
 `[observations, features]` and each observation has one target. Pass finite values and leave
 the intercept to the regressor.
 
-Releases after 0.20.0 include this package. It works in trimmed programs and with Native AOT.
+It works in trimmed programs and with Native AOT.
 
 ## Fit and predict in C#
 
@@ -110,7 +110,7 @@ These predictions are extension methods of `IRegressionModel`, so they also work
 ## Validate a plan
 
 ```csharp
-var options = new FitOptions(seed: 42, maxDegreeOfParallelism: 2);
+var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
 var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
     Metrics.RootMeanSquaredError, options);
 double rmse = report.PooledScore;
@@ -119,7 +119,7 @@ double rmse = report.PooledScore;
 F# needs a lambda for the metric.
 
 ```fsharp
-let options = FitOptions(seed = 42UL, maxDegreeOfParallelism = 2)
+let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
 let rootMeanSquaredError =
     RegressionMetric(fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions))
 let report = Validation.CrossValidate(plan, x, y, Splits.KFold(3), rootMeanSquaredError, options)

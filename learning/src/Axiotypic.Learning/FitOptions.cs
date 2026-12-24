@@ -9,18 +9,14 @@ namespace Axiotypic.Learning;
 /// <summary>Settings shared by the steps of one training or validation run.</summary>
 public sealed record FitOptions
 {
-    /// <summary>Creates a run configuration. Validation executes folds serially by default.</summary>
-    public FitOptions(ulong? seed = null, int maxDegreeOfParallelism = 1)
-    {
-        Seed = seed;
-        MaxDegreeOfParallelism = maxDegreeOfParallelism;
-    }
-
     /// <summary>Seed for reproducible random choices, or null to choose a fresh seed per run.</summary>
     public ulong? Seed { get; init; }
 
-    /// <summary>Maximum number of concurrent workers for the whole run. Must be positive.</summary>
-    public int MaxDegreeOfParallelism { get; init; }
+    /// <summary>
+    /// Maximum number of concurrent workers for the whole run. Must be positive. The default is 1, so validation
+    /// runs its folds one at a time.
+    /// </summary>
+    public int MaxDegreeOfParallelism { get; init; } = 1;
 
     internal static FitOptions Resolve(FitOptions? options)
     {
