@@ -1,0 +1,284 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+using Axiotypic.Modeling.Formulas;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>Uses draws from a file with a model that the caller declares again.</summary>
+public class RedeclaredModelTests
+{
+    private static readonly double[] s_inputs = [-1, 0, 0.5, 2];
+    private static readonly double[] s_values = [0.2, -0.3, 0.1, 0.8];
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void PredictionsKeepTheirBits()
+    {
+        AssertSamePredictions(Schools);
+        AssertSamePredictions(() => Items());
+        AssertSamePredictions(() => Curve());
+        AssertSamePredictions(() => Process());
+    }
+
+    // Each kind of draws, from the first model and then from a second one that shares no objects with it.
+    private static void AssertSamePredictions(Func<Model> declare)
+    {
+        var model = declare();
+        var fit = Fit(model);
+        var weighted = fit.Reweight(draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0.1 * draw.Draw,
+            cancellationToken: Token);
+        var batch = weighted.BeginUpdate();
+        batch.RetainAll();
+        var added = batch.Parameter("added", new Normal(0, 1));
+        batch.Observe("z", new Normal(added, 1), [0.3]);
+        var expanded = batch.Update(2, cancellationToken: Token);
+        ParameterDraws[] sources = [model.SamplePrior(30, 4, Token), fit, weighted, expanded, expanded.Resample(cancellationToken: Token),
+            batch.ResampleAndMove(expanded, 1, 0.2, cancellationToken: Token)];
+        foreach (var draws in sources)
+        {
+            var again = declare();
+            var loaded = Reload(draws);
+            AssertSameBits(model.Predict(draws, Token), again.Predict(loaded, Token));
+            AssertSameBits(model.Simulate(draws, 71, Token), again.Simulate(loaded, 71, Token));
+
+            // Draws that come from reloaded draws still match the model.
+            AssertSameBits(model.Predict(draws.Reweight(_ => 0, cancellationToken: Token), Token),
+                again.Predict(loaded.Reweight(_ => 0, cancellationToken: Token), Token));
+        }
+    }
+
+    [Fact]
+    public void AProcessPredictsAtNewPoints()
+    {
+        var model = Process();
+        var fit = Fit(model);
+        var weighted = fit.Reweight(draw => 0.1 * draw.Draw, cancellationToken: Token);
+        foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
+        {
+            AssertSameBits(model.PredictGaussianProcess("y", draws, [0.25, 3], seed: 5, cancellationToken: Token),
+                Process().PredictGaussianProcess("y", Reload(draws), [0.25, 3], seed: 5, cancellationToken: Token));
+        }
+    }
+
+    [Fact]
+    public void AProcessWithOtherTrainingDataFails()
+    {
+        var fit = Fit(Process());
+        var batch = fit.BeginUpdate();
+        batch.RetainAll();
+        var added = batch.Parameter("added", new Normal(0, 1));
+        batch.Observe("z", new Normal(added, 1), [0.3]);
+        foreach (var draws in (ParameterDraws[])[Reload(fit), Reload(fit).Keep("noise", "length", "variance"),
+            Reload(batch.Update(3, cancellationToken: Token))])
+        {
+            _ = Predict(Process(), draws);
+            AssertMismatch("log density", () => Predict(Process(values: [0.2, -0.3, 0.1, 0.9]), draws));
+            AssertMismatch("log density", () => Predict(Process(inputs: [-1, 0, 0.5, 2.1]), draws));
+            AssertMismatch("log density", () => Predict(Process(noise: 0.6), draws));
+            AssertMismatch("log density", () => Predict(Process(kernel: GaussianProcessKernel.Matern52), draws));
+        }
+
+        static Predictions Predict(Model model, ParameterDraws draws) =>
+            model.PredictGaussianProcess("y", draws, [0.25], cancellationToken: Token);
+    }
+
+    [Fact]
+    public void ALatentCurveWithOtherPointsFails()
+    {
+        var loaded = Reload(Fit(Curve()));
+        AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).Predict(loaded, Token));
+        AssertMismatch("curve 'curve'", () => Curve(kernel: GaussianProcessKernel.Matern52).Predict(loaded, Token));
+        AssertMismatch("omit 'curve'", () => Curve().Predict(loaded.Keep("length", "curve.z"), Token));
+
+        // The first draw has no weight, so the check uses another.
+        var weighted = Reload(Fit(Curve()).Reweight(draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0,
+            cancellationToken: Token));
+        _ = Curve().Predict(weighted, Token);
+        AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).Predict(weighted, Token));
+    }
+
+    [Fact]
+    public void NewRowsUseTheFittedSchools()
+    {
+        var (model, beta, effects) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
+        Extend(model, beta, effects);
+        var fit = Fit(model);
+        var (again, otherBeta, otherEffects) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
+        Extend(again, otherBeta, otherEffects);
+        var predictions = again.Predict(Reload(fit), Token);
+        AssertSameBits(model.Predict(fit, Token), predictions);
+
+        // The new row is in school B, with an age of 3. The six ages have a mean of 2 and a sum of squares of 16.
+        var encoded = 1 / Math.Sqrt(16.0 / 5);
+        for (var draw = 0; draw < fit.Draws; draw++)
+        {
+            var row = fit.GetDraw(1, draw);
+            Assert.Equal(row["beta"] + row["school.intercept.effect", 2] + (encoded * row["school.slope.effect", 2]),
+                predictions["future"].ChainValues(1)[draw, 0], 12);
+        }
+
+        static void Extend(Model model, CoefficientExpr beta, GroupEffect effects)
+        {
+            ReadOnlyDataFrame rows = [ReadOnlySeries.Create([3.0], name: "age")];
+            var schools = ((GroupIndex<string>)effects.Block.Groups).Map(["B"]);
+            var mapped = effects.ForRows(effects.Block.Design.Schema.Transform(rows), schools);
+            model.Outcome("future", new Normal(beta.Values + mapped.Contribution, 0.5), 1);
+        }
+    }
+
+    [Fact]
+    public void AModelWithOtherSchoolsOrAgesFails()
+    {
+        var loaded = Reload(Fit(Schools()));
+        double[] ages = [0, 2, 4, 0, 2, 4];
+        AssertMismatch("groups of", () => DeclareSchools(ages, ["A", "B", "C"]).Model.Predict(loaded, Token));
+
+        // Only the varying block has the age, so the parameters alone would match.
+        AssertMismatch("varying block of 'school.intercept.effect'",
+            () => DeclareSchools([10, 12, 14, 10, 12, 14], ["C", "A", "B"]).Model.Predict(loaded, Token));
+        AssertMismatch("omit 'school.slope.effect'", () => Schools().Predict(loaded.Keep([.. loaded.Variables
+            .Select(variable => variable.Name).Where(name => name != "school.slope.effect")]), Token));
+    }
+
+    [Fact]
+    public void AModelWithOtherColumnsFails()
+    {
+        var loaded = Reload(Fit(Line([-1, 0, 2, 4], "x")));
+        _ = Line([-1, 0, 2, 4], "x").Predict(loaded, Token);
+
+        // The schema in the file needs no training rows.
+        var model = new Model();
+        _ = model.Coefficients("beta", loaded["beta"].Schema!, new Normal(0, 2));
+        model.Deterministic("scale", model.HalfNormal("sigma", 1));
+        Assert.Equal(loaded["sigma"].Draws(), model.Predict(loaded, Token)["scale"].Draws());
+        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "other").Predict(loaded, Token));
+        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 5], "x").Predict(loaded, Token));
+    }
+
+    [Fact]
+    public void AModelWithOtherParametersFails()
+    {
+        var loaded = Reload(Fit(Items()));
+        AssertMismatch("'items' where the file has 'item'", () => Items(name: "items").Predict(loaded, Token));
+        AssertMismatch("length 3 in the model and 2", () => Items(count: 3).Predict(loaded, Token));
+        AssertMismatch("another dimension", () => Items(dimension: "other").Predict(loaded, Token));
+        AssertMismatch("transform Log", () => Items(positive: true).Predict(loaded, Token));
+        AssertMismatch("no parameter in that position", () =>
+        {
+            var model = Items();
+            model.Deterministic("extra.copy", model.HalfNormal("extra", 1));
+            model.Predict(loaded, Token);
+        });
+        Assert.Contains("omit 'item'", Assert.Throws<ArgumentException>(
+            () => Items().Predict(loaded.Keep("scale"), Token)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DrawsInMemoryStillNeedTheirOwnModel()
+    {
+        var fit = Fit(Items());
+        Assert.StartsWith("Use draws of 'item' from this model.",
+            Assert.Throws<ArgumentException>(() => Items().Predict(fit, Token)).Message, StringComparison.Ordinal);
+        var process = Fit(Process());
+        Assert.Throws<ArgumentException>(() => Process().PredictGaussianProcess("y", process, [0.25], cancellationToken: Token));
+    }
+
+    [Fact]
+    public void ALogLikelihoodStillNeedsTheOriginalFit() =>
+        Assert.StartsWith("TrainingDataRequired. ", Assert.Throws<InvalidOperationException>(
+            () => Items().LogLikelihood(Reload(Fit(Items())), "y", Token)).Message, StringComparison.Ordinal);
+
+    private static Model Items(string name = "item", int count = 2, string dimension = "row", bool positive = false)
+    {
+        var model = new Model();
+        var row = new Dimension(dimension, count);
+        var item = positive ? model.HalfNormal(name, 1, row) : model.Parameter(name, new Normal(0, 1), row);
+        var scale = model.HalfNormal("scale", 1);
+        model.Deterministic("double", 2 * item);
+        model.Observe("y", new Normal(item, scale), new double[count]);
+        return model;
+    }
+
+    private static Model Line(double[] x, string name)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>(name, x, Center.Mean).Build();
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
+        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.HalfNormal("sigma", 1));
+        return model;
+    }
+
+    private static Model Schools() => DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]).Model;
+
+    private static (Model Model, CoefficientExpr Beta, GroupEffect Effects) DeclareSchools(
+        double[] ages, string[] keys)
+    {
+        var age = Series.Create(ages, name: "age");
+        var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school",
+            categories: new CategorySet<string>(keys, ordered: true));
+        var slope = Continuous(age, Center.Mean, Scale.SampleStandardDeviation);
+        var spec = Gaussian(Series.Create([0.3, -0.4, 0.5, 0.7, -0.8, 0.1], name: "y"))
+            .On(Intercept + ((Intercept + slope) | school));
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var effects = model.GroupEffects("school", spec.Varying[0],
+            GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
+        model.Observe("y", spec, beta, varying: [effects], standardDeviation: 0.5);
+        return (model, beta, effects);
+    }
+
+    private static Model Process(double[]? inputs = null, double[]? values = null, double noise = 0.5,
+        GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
+    {
+        var model = new Model();
+        model.ObserveGaussianProcess("y", inputs ?? s_inputs, values ?? s_values, model.HalfNormal("length", 1),
+            model.HalfNormal("variance", 1), model.HalfNormal("noise", noise), kernel: kernel);
+        return model;
+    }
+
+    private static Model Curve(double[]? inputs = null, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
+    {
+        var model = new Model();
+        var curve = model.GaussianProcess("curve", inputs ?? s_inputs, model.HalfNormal("length", 1), 1, kernel, jitter: 1e-6);
+        model.Observe("y", new Normal(curve.Values, 0.5), s_values);
+        return model;
+    }
+
+    private static Posterior Fit(Model model) =>
+        model.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 }, cancellationToken: Token);
+
+    private static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
+    {
+        using var stream = new MemoryStream();
+        draws.Save(stream);
+        stream.Position = 0;
+        return ParameterDraws.Load<TDraws>(stream);
+    }
+
+    private static void AssertMismatch(string part, Action predict)
+    {
+        var message = Assert.Throws<ArgumentException>(predict).Message;
+        Assert.StartsWith("The draws come from a file and do not match this model. ", message, StringComparison.Ordinal);
+        Assert.Contains(part, message, StringComparison.Ordinal);
+    }
+
+    private static void AssertSameBits(Predictions expected, Predictions actual)
+    {
+        Assert.Equal(expected.Variables.Select(variable => variable.Name), actual.Variables.Select(variable => variable.Name));
+        Assert.Equal(expected.Weights().Select(BitConverter.DoubleToInt64Bits), actual.Weights().Select(BitConverter.DoubleToInt64Bits));
+        foreach (var (first, second) in expected.Variables.Zip(actual.Variables))
+        {
+            for (var element = 0; element < first.Length; element++)
+            {
+                Assert.Equal(first.Draws(element).Select(BitConverter.DoubleToInt64Bits),
+                    second.Draws(element).Select(BitConverter.DoubleToInt64Bits));
+            }
+        }
+    }
+}

@@ -242,13 +242,23 @@ public sealed partial class CompiledModel
         for (var i = 0; i < Parameters.Count; i++)
         {
             var block = Parameters[i];
-            if (i >= source.Parameters.Count || !ReferenceEquals(block, source.Parameters[i]))
+            var drawn = i < source.Parameters.Count ? source.Parameters[i] : null;
+            if (source.IsReloaded)
+            {
+                CheckSavedBlock(block, drawn);
+            }
+            else if (!ReferenceEquals(block, drawn))
             {
                 throw new ArgumentException($"Use draws of '{block.Name}' from this model.", nameof(source));
             }
 
             inputs[i] = source.Variables.FirstOrDefault(v => v.Name == block.Name)
                 ?? throw new ArgumentException($"The draws omit '{block.Name}'.", nameof(source));
+        }
+
+        if (source.IsReloaded)
+        {
+            CheckSavedOutputs(source, inputs);
         }
 
         return inputs;

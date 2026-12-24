@@ -1050,10 +1050,34 @@ var predictions = next.Predict(loaded);
 give new rows the training center and scale even if a predictor is only in the varying block.
 `Map` accepts the keys in any order. It throws for a missing key and for a key that the fit did not have.
 
+**Predict with the model.** Declare the model again in the same way, and use it with the reloaded draws. This is the
+only way to use `PredictGaussianProcess`, because that needs the training data:
+
+```csharp
+var model = new Model();
+model.ObserveGaussianProcess("y", x, y, model.HalfNormal("length", 1), model.HalfNormal("variance", 1),
+    model.HalfNormal("noise", 0.5));
+var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
+```
+
+`Predict`, `Simulate`, `PredictWithNewGroups` and `PredictGaussianProcess` compare the model with the file. They throw
+`ArgumentException` if one of these differs:
+
+- the order, names, lengths, transforms or dimensions of the parameters
+- the columns, centers or scales of a design, including the design of a varying block
+- the keys of a group, or their order
+- the values of a latent curve, which the model calculates again for one draw
+
+`PredictGaussianProcess` also calculates the log density again for the first and last draw of each chain. Another value
+means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
+`Update`. It is not possible for prior or resampled draws.
+
+The other methods do not compare priors, data or formulas, so a changed formula gives other predictions without an error.
+Keep the code that declares the model with the file.
+
 **What a file does not hold:**
 
-- **The model and its data.** A model cannot predict from reloaded draws yet, even if you declare it again.
-  `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
+- **The model and its data.** `Model.LogLikelihood`, and so LOO and WAIC, throw an exception that starts with `TrainingDataRequired`.
 - **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
   transitions of the original run.
 - **An open update.** `ResampleAndMove` needs the `UpdateModel` that made the draws. Finish that step before you save,

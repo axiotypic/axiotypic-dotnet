@@ -121,11 +121,14 @@ public abstract partial class ParameterDraws : DrawSet
         MoveCount = checked((source?.MoveCount ?? 0) + moves);
         Lineage = source?.Lineage;
         Sampler = source?.Sampler;
+        IsReloaded = source?.IsReloaded == true;
         // A new conditional parameter makes a new joint proposal. An ordinary reweight
         // or a variable selection keeps the identity of each existing row.
         RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
     }
 
+    // Whether these draws, or those that they were made from, came from a file.
+    internal bool IsReloaded { get; private protected init; }
     internal ParticleLineage? Lineage { get; private protected init; }
     internal int[]? RowIds { get; private protected init; }
     internal int RowId(int index) => RowIds?[index] ?? index;

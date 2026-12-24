@@ -61,7 +61,7 @@ public sealed partial class Posterior : ParameterDraws
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     public Posterior Keep(params string[] names)
-        => new(Sampler!, Select(names), Parameters, DensityId);
+        => new(Sampler!, Select(names), Parameters, DensityId) { IsReloaded = IsReloaded };
 }
 
 /// <summary>Marginal sample statistics, a central interval and diagnostics for one element.</summary>

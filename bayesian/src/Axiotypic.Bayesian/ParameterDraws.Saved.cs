@@ -16,6 +16,7 @@ public abstract partial class ParameterDraws
         Lineage = saved.Lineage;
         RowIds = saved.RowIds;
         Sampler = saved.Sampler;
+        IsReloaded = true;
     }
 
     /// <summary>Gets what a saved file keeps from the training rows.</summary>

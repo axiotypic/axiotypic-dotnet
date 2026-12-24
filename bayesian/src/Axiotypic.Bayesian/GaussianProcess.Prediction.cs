@@ -38,7 +38,7 @@ public sealed partial class CompiledModel
             throw new ArgumentException("Supply the name of a marginalized Gaussian process.", nameof(name));
         }
 
-        if (source is Posterior posterior && posterior.DensityId != DensityId)
+        if (source is Posterior { IsReloaded: false } posterior && posterior.DensityId != DensityId)
         {
             throw new ArgumentException("Supply draws from the fitted density.", nameof(source));
         }
@@ -56,6 +56,11 @@ public sealed partial class CompiledModel
         }
 
         var inputs = Bind(source);
+        if (source.IsReloaded)
+        {
+            CheckSavedDensity(source, inputs);
+        }
+
         var residual = observed.Terms.Left!;
         var plan = CompileSteps([residual, observed.Terms.Right!, mean], out var size, out _, out var offsets);
         var workspace = new double[size];
