@@ -84,6 +84,23 @@ same machine.
 One block holds every column at orders 16 and 64, so their gain comes from how the matrix
 is read and stored. In a separate test, orders 1 to 3 took up to 30 ns longer than before.
 
+A matrix that fails the pivot test early now takes longer to reject. The current method
+copies and checks the whole matrix before the first pivot, and each block updates all of
+the columns that are left. The earlier method read a column only when it became a pivot.
+This separate test used 512-bit vectors and covariances of 2,048 points on a line, with a
+smooth kernel and no noise. A shorter length scale lets more columns pass. Each time is
+the median of three runs.
+
+| Columns factored before the failure | Earlier (ms) | Current (ms) |
+| ---: | ---: | ---: |
+| 18 | 5.3 | 22.5 |
+| 54 | 11.4 | 23.5 |
+| 125 | 23.4 | 47.9 |
+| 245 | 56.3 | 67.4 |
+| 492 | 172 | 113 |
+
+In the same test at order 512, a rejection took at most 0.5 ms longer.
+
 ## Sparse right-hand sides
 
 The [triangular solve benchmark](Axiotypic.Numerics.Benchmarks/TriangularSolveBenchmarks.cs)
