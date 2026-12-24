@@ -153,7 +153,7 @@ public sealed class RobustErrorTests
         var single = fit.WithErrors(ErrorMethod.Groups(rows));
         reference.CheckMatrix("HC1.covariance", single.Covariance, Tolerance);
 
-        // There are 19 groups less one, and the residuals have only 17 degrees of freedom.
+        // Twenty groups would give 19, and the residuals have only 17 degrees of freedom.
         Assert.Equal(17, single.DegreesOfFreedom);
     }
 

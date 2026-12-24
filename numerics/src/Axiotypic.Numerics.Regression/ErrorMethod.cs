@@ -39,7 +39,7 @@ public abstract class ErrorMethod
     /// Tests use a t distribution with n - p degrees of freedom for a Gaussian fit, and a normal distribution for a
     /// logistic or Poisson fit. HC2 and HC3 are undefined for a row with a leverage of 1, and refuse it.
     /// </remarks>
-    /// <param name="correction">The correction for leverage. The default, HC3, gives the widest intervals.</param>
+    /// <param name="correction">The correction for leverage. The default, HC3, usually gives the widest intervals.</param>
     /// <exception cref="ArgumentOutOfRangeException">The correction is not a named one.</exception>
     public static ErrorMethod UnequalVariance(LeverageCorrection correction = LeverageCorrection.HC3) =>
         Enum.IsDefined(correction) ? new UnequalVarianceErrors(correction)

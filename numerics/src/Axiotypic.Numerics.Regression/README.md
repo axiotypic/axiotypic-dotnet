@@ -172,7 +172,7 @@ for months:
 - **Variants.** A fit pulls itself toward each row, so residuals are smaller than the errors behind them. The pull is the
   leverage of the row, `h`. `HC0` does not correct for it. `HC1` multiplies each square by n / (n − p), for p
   coefficients. `HC2` divides each square by 1 − h, and `HC3` by (1 − h)².
-- **Default.** `HC3` gives the widest intervals of the four, which is the safer mistake with few rows. It is also the
+- **Default.** `HC3` usually gives the widest intervals of the four, the safer mistake with few rows. It is also the
   default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). Stata's `vce(robust)` is `HC1`. With
   many rows and no large leverage, all four agree.
 - **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
