@@ -62,6 +62,10 @@ internal static partial class PosteriorFormat
         foreach (var dimension in labels.Dimensions)
         {
             SavedJson.CheckText(dimension.Name, "The name of a dimension");
+            foreach (var name in dimension.ElementNames ?? [])
+            {
+                SavedJson.CheckText(name, "The name of an element");
+            }
         }
 
         foreach (var block in draws.Parameters)
@@ -236,6 +240,17 @@ internal static partial class PosteriorFormat
                     json.WriteStartObject();
                     json.WriteString("name", dimension.Name);
                     json.WriteNumber("length", dimension.Length);
+                    if (dimension.ElementNames is { } names)
+                    {
+                        json.WriteStartArray("elementNames");
+                        foreach (var name in names)
+                        {
+                            json.WriteStringValue(name);
+                        }
+
+                        json.WriteEndArray();
+                    }
+
                     if (dimension.Groups is { } groups)
                     {
                         json.WriteNumber("schema", labels.PositionOf(groups));

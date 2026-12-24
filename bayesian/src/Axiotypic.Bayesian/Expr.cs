@@ -25,7 +25,7 @@ public sealed class Expr
             throw new ArgumentException("Expressions belong to different models.");
         }
 
-        GroupDimension = dimension?.Groups is null ? null : dimension;
+        Dimension = dimension;
         Operation = operation;
         Length = length;
         Left = left;
@@ -39,7 +39,9 @@ public sealed class Expr
     /// <summary>Gets the number of values in this expression.</summary>
     public int Length { get; }
 
-    internal Dimension? GroupDimension { get; }
+    // Element names stay on the parameter. Only groups pass from an expression to the next one.
+    internal Dimension? Dimension { get; }
+    internal Dimension? GroupDimension => Dimension?.Groups is null ? null : Dimension;
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
@@ -108,6 +110,41 @@ public sealed class Expr
     public static Expr Divide(Expr left, Expr right) => left / right;
     /// <summary>Negates an expression.</summary>
     public static Expr Negate(Expr value) => -value;
+
+    /// <summary>Finds whether an element comes from one that has the name of another element of a dimension.</summary>
+    /// <remarks>
+    /// This follows only the operations that keep each element in its place. A caller can pair different names, or use
+    /// <see cref="Functions.Gather"/> to change the order.
+    /// </remarks>
+    internal bool HasOtherOrder(Dimension names)
+    {
+        var seen = new HashSet<Expr>(ReferenceEqualityComparer.Instance) { this };
+        var next = new Stack<Expr>(seen);
+        while (next.TryPop(out var node))
+        {
+            if (node.Dimension is { } dimension && names.Reorders(dimension))
+            {
+                return true;
+            }
+
+            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or
+                Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or
+                Operation.LogGamma))
+            {
+                continue;
+            }
+
+            foreach (var input in (ReadOnlySpan<Expr?>)[node.Left, node.Right])
+            {
+                if (input is not null && seen.Add(input))
+                {
+                    next.Push(input);
+                }
+            }
+        }
+
+        return false;
+    }
 
     internal static Expr Unary(Operation op, Expr value)
     {
