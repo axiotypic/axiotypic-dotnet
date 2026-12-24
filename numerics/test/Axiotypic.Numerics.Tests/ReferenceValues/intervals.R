@@ -18,6 +18,7 @@ bootstrap_case <- function() {
 }
 
 # The extra hours of sleep that two drugs gave ten patients, from Student (1908), https://doi.org/10.2307/2331554.
+# A work published in 1908 is in the public domain in the United States.
 paired_t_case <- function() {
   first <- c(0.7, -1.6, -0.2, -1.2, -0.1, 3.4, 3.7, 0.8, 0, 2)
   second <- c(1.9, 0.8, 1.1, 0.1, -0.1, 4.4, 5.5, 1.6, 4.6, 3.4)

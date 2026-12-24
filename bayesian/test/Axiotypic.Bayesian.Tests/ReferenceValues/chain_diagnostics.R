@@ -8,7 +8,8 @@ rank_case <- function(name, chains) {
   list(
     name = name,
     rHat = posterior::rhat(chains),
-    bulkEffectiveSampleSize = posterior::ess_bulk(chains),
+    # posterior warns when it caps a size, which one case is there to test.
+    bulkEffectiveSampleSize = suppressWarnings(posterior::ess_bulk(chains), classes = "posterior_warning_ess_capped"),
     tailEffectiveSampleSize = posterior::ess_tail(chains)
   )
 }

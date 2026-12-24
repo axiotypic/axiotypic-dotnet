@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>Checks the parts of the hypothesis tests that have no reference values: edge cases and errors.</summary>
+/// <summary>Checks a paired t test against R, and the edge cases and errors of the hypothesis tests.</summary>
 public sealed class HypothesisTestTests
 {
     private static readonly double[] s_sample = [4.0, 5.5, 6.0, 7.5, 9.0];
