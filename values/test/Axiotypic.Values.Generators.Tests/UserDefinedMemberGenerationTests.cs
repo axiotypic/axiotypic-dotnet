@@ -244,6 +244,61 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         Assert.Equal(value, Invoke(type, "Parse", [typeof(string)], null, "ignored"));
     }
 
+    [Theory]
+    [InlineData("public static bool TryParse(ReadOnlySpan<char> s")]
+    [InlineData("static bool ISpanParsable<Sample>.TryParse(ReadOnlySpan<char> s")]
+    public void Strings_go_through_a_declared_parser_for_spans(string declaration)
+    {
+        var type = GenerateAndLoad(
+            $$"""
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, Axiotypic.CharSequence>
+            {
+                public static bool IsValidValue(Axiotypic.CharSequence value) => true;
+
+                {{declaration}}, IFormatProvider? provider, out Sample result)
+                {
+                    result = new(new(s.Trim().ToString()));
+                    return true;
+                }
+            }
+            """);
+        object?[] arguments = [" a ", null, null];
+
+        Assert.Equal(true, Invoke(type, "TryParse", [typeof(string), typeof(IFormatProvider), type.MakeByRefType()], null, arguments));
+        Assert.Equal("a", arguments[2]!.ToString());
+        Assert.Equal("a", Invoke(type, "Parse", [typeof(string), typeof(IFormatProvider)], null, " a ", null)!.ToString());
+        Assert.Equal("a", Invoke(type, "Parse", [typeof(string)], null, " a ")!.ToString());
+    }
+
+    [Fact]
+    public void Generated_parsers_for_strings_keep_the_string_in_a_CharSequence()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, Axiotypic.CharSequence>
+            {
+                public static bool IsValidValue(Axiotypic.CharSequence value) => !value.IsEmpty;
+            }
+            """);
+        const string text = "hello world";
+        object?[] arguments = [text, null, null];
+        Type[] tryParse = [typeof(string), typeof(IFormatProvider), type.MakeByRefType()];
+
+        Assert.Equal(true, Invoke(type, "TryParse", tryParse, null, arguments));
+        Assert.Same(text, arguments[2]!.ToString());
+        Assert.Same(text, Invoke(type, "Parse", [typeof(string), typeof(IFormatProvider)], null, text, null)!.ToString());
+
+        foreach (var invalid in (string?[])[null, "", text + "!"])
+        {
+            Assert.Equal(false, Invoke(type, "TryParse", tryParse, null, invalid, null, null));
+            var error = Assert.Throws<TargetInvocationException>(
+                () => Invoke(type, "Parse", [typeof(string), typeof(IFormatProvider)], null, invalid, null));
+            Assert.IsType(invalid is null ? typeof(ArgumentNullException) : typeof(FormatException), error.InnerException);
+        }
+    }
+
     [Fact]
     public void Generated_ToString_checks_the_default_before_calling_a_custom_formatter()
     {

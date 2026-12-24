@@ -238,7 +238,9 @@ public readonly partial struct TextLabel
 
     /// <inheritdoc/>
     public static TextLabel Parse(string s, global::System.IFormatProvider? provider)
-        => global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.CharSequence>(s, provider);
+        => global::Axiotypic.Values.ValueParser.TryParseString<TextLabel, global::Axiotypic.CharSequence>(s, provider, out var result)
+            ? result
+            : global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.CharSequence>(s, provider);
 
     /// <summary>
     /// Parses a string into a <see cref="TextLabel"/> using the default format provider.
@@ -264,7 +266,7 @@ public readonly partial struct TextLabel
             return false;
         }
     
-        return TryParse(global::System.MemoryExtensions.AsSpan(s), provider, out result);
+        return global::Axiotypic.Values.ValueParser.TryParseString<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
     }
 
     /// <summary>

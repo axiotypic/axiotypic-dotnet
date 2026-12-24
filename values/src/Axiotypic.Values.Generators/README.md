@@ -22,6 +22,8 @@ on the marker attribute and the interfaces present:
 - `*`, `/`, `%` operators (Divisible kind).
 - `ISpanFormattable` / `IFormattable` members: `ToString()`, `ToString(string?, IFormatProvider?)`, `TryFormat(...)`.
 - `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>` overloads).
+  A value that wraps a `CharSequence` keeps the string that it parses, and copies the characters of a span. If you declare
+  `TryParse` for spans, strings go through it too.
 - UTF-8 formatting and parsing when the underlying type implements the matching UTF-8 interfaces and the value type
   implements `IUtf8SpanSerializable<TSelf>`. Supply `MaxSerializedByteLength` yourself.
 - `MaxSerializedCharLength` static property when supplied via the attribute.
