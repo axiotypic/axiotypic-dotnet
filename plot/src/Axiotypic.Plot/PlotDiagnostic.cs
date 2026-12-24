@@ -20,16 +20,17 @@ public sealed class PlotDiagnostic
     /// <summary>Gets the kind of problem.</summary>
     public PlotDiagnosticCode Code { get; }
 
-    /// <summary>Gets a description for a person. It shortens a long key. The wording can change between versions.</summary>
+    /// <summary>Gets a description for a person. It shortens a long key or title. The wording can change between versions.</summary>
     public string Message { get; }
 
     /// <summary>Gets the key of the panel. The first panel of a figure is <c>panel-1</c>.</summary>
     public string? Panel { get; }
 
-    /// <summary>Gets the key of the layer. It is null for a problem with the limits of an axis.</summary>
+    /// <summary>Gets the key of the layer. It is null for a problem with an axis or with the page.</summary>
     public string? Layer { get; }
 
     /// <summary>Gets the channel, which is <c>x</c> for horizontal positions and <c>y</c> for vertical ones.</summary>
+    /// <remarks>It is null for a problem with the title of the figure.</remarks>
     public string? Channel { get; }
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
