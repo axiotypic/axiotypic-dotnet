@@ -224,8 +224,8 @@ public class SeededEqualityComparerTests
 
         static void AssertSpread(object collection)
         {
-            var field = collection.GetType().GetField("_valueIndexLookup", BindingFlags.Instance | BindingFlags.NonPublic);
-            var lookup = Assert.IsType<Dictionary<long, int>>(field!.GetValue(collection));
+            var field = collection.GetType().GetField("_labels", BindingFlags.Instance | BindingFlags.NonPublic);
+            var lookup = Assert.IsType<Dictionary<long, string>>(field!.GetValue(collection));
             Assert.Equal(Count, lookup.Count);
             Assert.InRange(lookup.Keys.Select(lookup.Comparer.GetHashCode).Distinct().Count(), Count - 5, Count);
         }
