@@ -132,10 +132,7 @@ public static partial class Bootstrap
 
     private static void ValidateInterval(double level, BootstrapIntervalMethod method, AlternativeHypothesis alternative)
     {
-        if (level is not (> 0.0 and < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        StudentTInference.ValidateLevel(level);
 
         if (!Enum.IsDefined(method))
         {

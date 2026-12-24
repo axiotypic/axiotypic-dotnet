@@ -198,10 +198,7 @@ public sealed partial class MixedModelFit
 
     internal static (double Lower, double Upper) ConfidenceInterval(double estimate, double error, double degrees, double level)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var critical = new StudentTDistribution(degrees).UpperQuantile((1 - level) / 2);
         return (Math.FusedMultiplyAdd(-critical, error, estimate), Math.FusedMultiplyAdd(critical, error, estimate));

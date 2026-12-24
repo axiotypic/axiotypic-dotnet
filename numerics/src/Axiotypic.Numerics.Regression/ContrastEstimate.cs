@@ -17,10 +17,7 @@ public readonly record struct MarginalEstimate(double Estimate, double StandardE
     /// <summary>Returns a two-sided interval around the estimate on the linear predictor scale.</summary>
     public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var critical = Reference(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
         return (Math.FusedMultiplyAdd(-critical, StandardError, Estimate), Math.FusedMultiplyAdd(critical, StandardError, Estimate));

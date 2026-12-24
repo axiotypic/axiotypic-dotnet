@@ -159,10 +159,7 @@ public sealed partial class GaussianFit
     {
         ArgumentNullException.ThrowIfNull(rows);
         RequireInference();
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var means = PredictMean(rows, offset);
         var critical = new StudentTDistribution(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
