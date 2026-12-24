@@ -582,12 +582,12 @@ public sealed class SavedSchemaTests
         stream.Position = 0;
         var file = SavedFile.Read(stream, format, SavedFileLimits.Default);
         Assert.Equal(SavedTrainingData.Derived, file.TrainingData);
-        Assert.Equal(Save(model), Save(SchemaFormat.Read(file.Content.Required("schema"), SavedFileLimits.Default)));
+        Assert.Equal(Save(model), Save(SchemaFormat.Read(file.Content.Required("schema"), 100)));
 
         // An error inside the schema gives its place in the outer manifest.
         var bad = SavedField.Parse(Encoding.UTF8.GetBytes(
             $$"""{"schema":{{VersionOne.Replace("\"divisor\":2", "\"divisor\":0", StringComparison.Ordinal)}}}"""), 16, "$.content", "the manifest");
-        var error = Assert.Throws<FormatException>(() => SchemaFormat.Read(bad.Required("schema"), SavedFileLimits.Default));
+        var error = Assert.Throws<FormatException>(() => SchemaFormat.Read(bad.Required("schema"), 100));
         Assert.Contains("$.content.schema.inputs[0].divisor", error.Message, StringComparison.Ordinal);
     }
 

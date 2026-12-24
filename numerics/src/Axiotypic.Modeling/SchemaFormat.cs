@@ -37,7 +37,7 @@ internal static class SchemaFormat
     {
         var file = SavedFile.Read(source, s_format, limits);
         return file.TrainingData == SavedTrainingData.None
-            ? Read(file.Content, limits)
+            ? Read(file.Content, limits.MaxColumns)
             : throw SavedFileError.Load(SavedFileError.InvalidValue, "A schema holds no training data, but this file says that it does.");
     }
 
@@ -75,7 +75,7 @@ internal static class SchemaFormat
             group.CheckSaved();
         }
 
-        if (FindConflict(schema, limits) is var (word, message))
+        if (FindConflict(schema, limits.MaxColumns) is var (word, message))
         {
             throw SavedFileError.Save(word, message);
         }
@@ -107,25 +107,27 @@ internal static class SchemaFormat
     }
 
     /// <summary>Reads a schema from its place in a manifest, and checks all of it.</summary>
+    /// <param name="field">The place of the schema.</param>
+    /// <param name="maxColumns">The limit on columns. A file with several schemas can lower it after each one.</param>
     /// <exception cref="FormatException">The schema is unknown, inconsistent or larger than a limit.</exception>
-    public static ModelSchema Read(SavedField field, SavedFileLimits limits)
+    public static ModelSchema Read(SavedField field, int maxColumns)
     {
         _ = s_format.Check(field);
         field.CheckObject("format", "version", "intercept", "inputs", "terms", "columns", "groups", "designs", "varying");
-        var population = ReadDesign(field, limits.MaxColumns);
+        var population = ReadDesign(field, maxColumns);
         var groups = ReadList(field, "groups", SavedKeyType.ReadGroup);
         if (groups.DistinctBy(group => group.Name).Count() != groups.Length)
         {
             throw field.Required("groups").Invalid("a different name for each group");
         }
 
-        var schema = new ModelSchema(population, groups, ReadVarying(field, population, groups, limits));
+        var schema = new ModelSchema(population, groups, ReadVarying(field, population, groups, maxColumns));
         if (population is null && groups.Length == 0)
         {
             throw field.Invalid("columns or groups");
         }
 
-        return FindConflict(schema, limits) is var (word, message) ? throw SavedFileError.Load(word, message) : schema;
+        return FindConflict(schema, maxColumns) is var (word, message) ? throw SavedFileError.Load(word, message) : schema;
     }
 
     private static void WriteDesign(Utf8JsonWriter writer, DesignSchema? design)
@@ -314,11 +316,11 @@ internal static class SchemaFormat
     }
 
     private static VaryingSchema[] ReadVarying(SavedField field, DesignSchema? population, GroupIndex[] groups,
-        SavedFileLimits limits)
+        int maxColumns)
     {
         // Each design needs a block, so the limit on the total width of the blocks also applies to the designs. Check it
         // before each design is built.
-        var columnsLeft = limits.MaxColumns;
+        var columnsLeft = maxColumns;
         var designs = ReadList(field, "designs", item =>
         {
             item.CheckObject("intercept", "inputs", "terms", "columns");
@@ -358,7 +360,7 @@ internal static class SchemaFormat
     }
 
     /// <summary>Finds a varying block that no regression specification accepts.</summary>
-    private static (string Word, string Message)? FindConflict(ModelSchema schema, SavedFileLimits limits)
+    private static (string Word, string Message)? FindConflict(ModelSchema schema, int maxColumns)
     {
         // Blocks can share a design and its names can be long, so number the names of each design once. The blocks below
         // compare the numbers.
@@ -409,7 +411,7 @@ internal static class SchemaFormat
         foreach (var block in schema.Varying)
         {
             width += block.Design.ColumnCount;
-            if (width > limits.MaxColumns)
+            if (width > maxColumns)
             {
                 return (SavedFileError.LimitExceeded, "The varying blocks have too many columns.");
             }

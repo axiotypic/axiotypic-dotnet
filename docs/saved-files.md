@@ -252,6 +252,8 @@ defaults also loads with them.
 
 The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
 The reader adds up the designs of those blocks as it reads them. It stops at the first one that goes over the limit.
+In a file of draws, the limit covers the columns of all the designs together. Many large designs fit in 16 MiB of text,
+and each column needs far more memory than its name.
 
 An array also cannot have more elements than a .NET array allows, which is 2,147,483,591.
 

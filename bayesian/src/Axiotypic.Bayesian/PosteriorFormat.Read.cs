@@ -45,6 +45,9 @@ internal static partial class PosteriorFormat
         private int _chains;
         private int _draws;
 
+        // One limit covers the columns of all the designs in the file.
+        private int _columnsLeft = limits.MaxColumns;
+
         // Rows with a raw log weight of negative infinity, or null if there are none.
         private bool[]? _excluded;
 
@@ -443,7 +446,8 @@ internal static partial class PosteriorFormat
         // The caller finds the columns of coefficients or the keys of groups in a schema, and never both in one.
         private ModelSchema ReadSchema(SavedField field)
         {
-            var schema = SchemaFormat.Read(field, limits);
+            var schema = SchemaFormat.Read(field, _columnsLeft);
+            _columnsLeft -= schema.Population?.ColumnCount ?? 0;
             return schema.Varying.Count == 0 && schema.Groups.Count == (schema.Population is null ? 1 : 0)
                 ? schema
                 : throw SavedFileError.Load(SavedFileError.UnsupportedContent,

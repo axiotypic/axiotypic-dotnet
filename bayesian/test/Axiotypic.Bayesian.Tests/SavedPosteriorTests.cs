@@ -721,6 +721,7 @@ public sealed class SavedPosteriorTests
         var prior = Mixed().SamplePrior(2, 1, Token);
         AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxFileBytes = 100 });
         AssertNotSaved("LimitExceeded", prior, new SavedFileLimits { MaxArrays = 4 });
+        AssertNotSaved("LimitExceeded", TwoDesigns(), new SavedFileLimits { MaxColumns = 4 });
         Assert.Throws<ArgumentNullException>(() => prior.Save(null!));
 
         static PriorDraws GroupPrior(GroupIndex groups)
@@ -737,6 +738,20 @@ public sealed class SavedPosteriorTests
             Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
             Assert.Equal(0, stream.Length);
         }
+    }
+
+    [Fact]
+    public void OneLimitCoversTheColumnsOfAllDesigns()
+    {
+        // The designs have two columns and three.
+        using var stream = new MemoryStream();
+        TwoDesigns().Save(stream, new SavedFileLimits { MaxColumns = 5 });
+        var draws = Read(5);
+        Assert.Equal([2, 3], draws.Parameters.Select(block => block.Schema!.ColumnCount));
+        AssertWord("LimitExceeded", () => Read(4));
+
+        ParameterDraws Read(int columns) =>
+            ParameterDraws.Load<ParameterDraws>(new MemoryStream(stream.ToArray()), new SavedFileLimits { MaxColumns = columns });
     }
 
     [Fact]
@@ -1053,6 +1068,15 @@ public sealed class SavedPosteriorTests
                 }
             }
         }
+    }
+
+    private static PriorDraws TwoDesigns()
+    {
+        var model = new Model();
+        var x = new DesignMatrixBuilder().Intercept().Continuous("x", [1d, 2]);
+        model.Coefficients("a", x.Build().Schema, new Normal(0, 1));
+        model.Coefficients("b", x.Continuous("z", [3d, 5]).Build().Schema, new Normal(0, 1));
+        return model.SamplePrior(2, 1, Token);
     }
 
     // A real, a positive and a probability parameter, so that every transform occurs, with a calculation.
