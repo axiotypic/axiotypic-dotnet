@@ -48,6 +48,15 @@ public sealed class Beta : RealDistribution
     internal override Expr ObservedTerms(Expr observed)
     {
         // The density of x is that of its log odds divided by dx / du = x (1 - x).
+        if (observed.Operation != Operation.Constant)
+        {
+            var known = BinomialLikelihood.LogOdds(observed);
+            var (success, failure) = known is null
+                ? (Functions.Log(observed), Functions.Log(1 - observed))
+                : (Functions.LogLogistic(known), Functions.Log1mLogistic(known));
+            return LogitTerms(known ?? success - failure) - (success + failure);
+        }
+
         var values = observed.Data!;
         return LogitTerms(Expr.Constant(Array.ConvertAll(values, Logit)))
             - Expr.Constant(Array.ConvertAll(values, x => Math.Log(x) + Math.Log(1 - x)));
@@ -69,7 +78,7 @@ public sealed class Beta : RealDistribution
 
     // Near 1/2 the two logarithms cancel. There, 2 x - 1 is exact and the odds are 1 + (2 x - 1) / (1 - x). Near 0 the
     // rounding of 1 - x is far smaller than that of ln x.
-    private static double Logit(double x) => x is >= 0.25 and <= 0.75
+    internal static double Logit(double x) => x is >= 0.25 and <= 0.75
         ? CompiledModel.LogOnePlus(((2 * x) - 1) / (1 - x))
         : Math.Log(x) - Math.Log(1 - x);
 }

@@ -189,7 +189,7 @@ public sealed partial class CompiledModel
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
                     {
-                        var transform = Model.TransformOf(distribution.Support);
+                        var transform = distribution.Support.Transform;
                         foreach (ref var value in values)
                         {
                             value = PosteriorVariable.FromCoordinate(value, transform);
@@ -340,6 +340,7 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
+            spec.Distribution?.Demand(draws, spec.Name);
             _spec = spec;
             _inputs = new double[spec.Distribution?.Inputs.Length ?? 0];
             // A random value needs no mean, which can overflow on its own.
@@ -484,6 +485,11 @@ public sealed partial class CompiledModel
 
                 values[i] = rng is null ? workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : i)]
                     : distribution.Draw(_inputs, rng);
+                if (rng is not null && double.IsNaN(values[i]))
+                {
+                    throw new ArithmeticException($"The distribution '{distribution.Name}' of '{_spec.Name}' drew a value that " +
+                        $"is not {distribution.Range}, at chain {chain}, draw {draw}, row {i}.");
+                }
             }
         }
     }

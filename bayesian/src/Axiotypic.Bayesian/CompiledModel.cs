@@ -58,7 +58,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     }
 
     // Lists every operand before the nodes that use it.
-    private static List<Expr> Order(Expr[] roots)
+    internal static List<Expr> Order(Expr[] roots)
     {
         // Iterative postorder avoids consuming the call stack for a long sum of likelihoods.
         var order = new List<Expr>();
@@ -199,6 +199,24 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
         offsets = roots.Select(root => positions[root]).ToArray();
         return [.. steps];
+    }
+
+    /// <summary>Returns a function that evaluates a single value at one coordinate. It is for one thread.</summary>
+    internal static Func<double, double> Evaluator(Expr scalar)
+    {
+        var steps = CompileSteps([scalar], out var size, out _, out var offsets);
+        var position = new double[1];
+        var workspace = new double[size];
+        return coordinate =>
+        {
+            position[0] = coordinate;
+            foreach (var step in steps)
+            {
+                step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
+            }
+
+            return workspace[offsets[0]];
+        };
     }
 
     internal IReadOnlyList<NamedOutput> Outputs { get; }

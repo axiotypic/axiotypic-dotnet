@@ -78,7 +78,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(distribution);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        distribution.Validate(_owner, count, nameof(distribution));
+        CheckInputs(distribution, count, nameof(distribution));
         Reserve(name);
         _outcomes.Add(new(name, count, distribution.Mean, null, useDrawStream, Distribution: distribution));
     }

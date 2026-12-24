@@ -229,26 +229,38 @@ public sealed partial class Model
     private Expr DeclarePrior(string name, RealDistribution prior, Dimension? dimension, DesignSchema? schema)
     {
         ArgumentNullException.ThrowIfNull(prior);
-        prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
-        var transform = TransformOf(prior.Support);
-        var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
-        var values = transform switch
-        {
-            ParameterTransform.Log => Functions.Exp(coordinates),
-            ParameterTransform.Logit => Functions.Logistic(coordinates),
-            _ => coordinates,
-        };
-        AddFactor(prior.LogDensity(coordinates, values));
+        CheckInputs(prior, dimension?.Length ?? 1, nameof(prior), dimension);
+        // Build the density first. A caller's function can fail, and the model must then stay as it was.
+        var before = State;
+        var coordinates = Coordinates(dimension);
+        var values = prior.Support.Values(coordinates);
+        var factor = prior.LogDensity(coordinates, values);
+        CheckUnchanged(before, prior, nameof(prior));
+        Declare(name, coordinates, dimension, prior.Support.Transform, new ParameterPrior(prior), schema);
+        AddFactor(factor);
         return values;
     }
 
-    internal static ParameterTransform TransformOf(Support support) => support switch
+    // What changes whenever a declaration changes the model.
+    private (int, int, object) State => (_count, _names.Count, _densityId);
+
+    // Checks a distribution before the model changes.
+    private void CheckInputs(RealDistribution distribution, int count, string parameter, Dimension? dimension = null)
     {
-        Support.Real => ParameterTransform.Identity,
-        Support.Positive => ParameterTransform.Log,
-        Support.Unit => ParameterTransform.Logit,
-        _ => throw new InvalidOperationException("Unknown support."),
-    };
+        var before = State;
+        distribution.Validate(_owner, count, parameter, dimension);
+        CheckUnchanged(before, distribution, parameter);
+    }
+
+    private void CheckUnchanged((int, int, object) before, RealDistribution distribution, string parameter)
+    {
+        if (before != State)
+        {
+            throw new ArgumentException(
+                $"The density function of '{distribution.Name}' changed the model. Declare everything before you use it.",
+                parameter);
+        }
+    }
 
     /// <summary>Declares a Gaussian coefficient vector in schema order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior)
@@ -267,10 +279,12 @@ public sealed partial class Model
     public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
-        likelihood.Validate(_owner, observed.Length, nameof(likelihood));
+        CheckInputs(likelihood, observed.Length, nameof(likelihood));
         var data = Expr.Constant(observed, nameof(observed));
         likelihood.CheckObserved(data.Data!, nameof(observed));
+        var before = State;
         var terms = likelihood.ObservedTerms(data);
+        CheckUnchanged(before, likelihood, nameof(likelihood));
         Reserve(name);
         _outcomes.Add(new(name, observed.Length, likelihood.Mean, null, Distribution: likelihood));
         _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null));
@@ -522,14 +536,23 @@ public sealed partial class Model
     private Expr Declare(string name, Dimension? dimension, ParameterTransform transform, ParameterPrior prior,
         DesignSchema? schema = null)
     {
-        var length = dimension?.Length ?? 1;
-        var next = checked(_count + length);
-        Reserve(name);
-        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
-        _priors.Add(prior);
-        _parameters.Add(new ParameterBlock(name, _count, length, dimension, transform, schema));
-        _count = next;
+        var node = Coordinates(dimension);
+        Declare(name, node, dimension, transform, prior, schema);
         return node;
+    }
+
+    // The coordinates of the next parameter, which the model does not have yet.
+    private Expr Coordinates(Dimension? dimension) =>
+        new(Operation.Parameter, dimension?.Length ?? 1, owner: _owner, offset: _count, dimension: dimension);
+
+    private void Declare(string name, Expr node, Dimension? dimension, ParameterTransform transform, ParameterPrior prior,
+        DesignSchema? schema)
+    {
+        var next = checked(_count + node.Length);
+        Reserve(name);
+        _priors.Add(prior);
+        _parameters.Add(new ParameterBlock(name, _count, node.Length, dimension, transform, schema));
+        _count = next;
     }
 
     private void Reserve(string name)

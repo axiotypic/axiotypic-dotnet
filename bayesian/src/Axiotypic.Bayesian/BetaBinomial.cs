@@ -91,7 +91,7 @@ internal static class DistributionInputs
         }
 
         // Without a parameter there is no model to compare with.
-        Validate(owner ?? inputs[0], rows, null, parameter, inputs);
+        Validate(owner ?? new object(), rows, null, parameter, inputs);
         return rows;
     }
 

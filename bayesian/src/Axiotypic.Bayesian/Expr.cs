@@ -126,9 +126,7 @@ public sealed class Expr
                 return true;
             }
 
-            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or
-                Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or
-                Operation.LogGamma or Operation.LogAddExp))
+            if (!KeepsElements(node.Operation))
             {
                 continue;
             }
@@ -144,6 +142,17 @@ public sealed class Expr
 
         return false;
     }
+
+    // The operations that keep each element in its place and only change its value.
+    private static bool KeepsElements(Operation operation) => operation is Operation.Add or Operation.Subtract or
+        Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or
+        Operation.Logistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp;
+
+    /// <summary>Returns whether each result depends on one element of every operand that has several.</summary>
+    /// <remarks>Add a new operation here only if that is true for all its operands.</remarks>
+    internal static bool IsElementwise(Operation operation) => KeepsElements(operation) || operation is
+        Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.BetaLogit or Operation.BetaBinomial or
+        Operation.Binomial or Operation.BinomialOfLog;
 
     internal static Expr Unary(Operation op, Expr value)
     {

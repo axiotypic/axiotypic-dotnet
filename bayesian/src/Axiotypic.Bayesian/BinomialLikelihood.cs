@@ -94,7 +94,7 @@ public sealed class BinomialLikelihood : CountDistribution
     }
 
     // Finds the log odds behind an inverse logit, its complement or a lookup of either.
-    private static Expr? LogOdds(Expr probability) => probability.Operation switch
+    internal static Expr? LogOdds(Expr probability) => probability.Operation switch
     {
         Operation.Logistic => probability.Left,
         Operation.Subtract when probability.Left is { Operation: Operation.Constant, Data: [1.0] }
@@ -104,7 +104,7 @@ public sealed class BinomialLikelihood : CountDistribution
     };
 
     // Finds the argument of an exponential or of a lookup of one.
-    private static Expr? Logarithm(Expr probability) => probability.Operation switch
+    internal static Expr? Logarithm(Expr probability) => probability.Operation switch
     {
         Operation.Exp => probability.Left,
         Operation.Gather when Logarithm(probability.Left!) is { } log => Functions.Gather(log, probability.Indices),

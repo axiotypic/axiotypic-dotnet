@@ -51,7 +51,9 @@ public sealed class LogNormal : RealDistribution
     internal override Expr ObservedTerms(Expr observed)
     {
         // The density of x is that of its logarithm times 1 / x.
-        var logs = Expr.Constant(Array.ConvertAll(observed.Data!, Math.Log));
+        var logs = observed.Operation == Operation.Constant
+            ? Expr.Constant(Array.ConvertAll(observed.Data!, Math.Log))
+            : BinomialLikelihood.Logarithm(observed) ?? Functions.Log(observed);
         return _normal.LogTerms(logs) - logs;
     }
 
