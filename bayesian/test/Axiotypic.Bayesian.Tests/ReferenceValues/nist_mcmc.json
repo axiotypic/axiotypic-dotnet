@@ -1,0 +1,124 @@
+{
+  "retrieved": "2026-12-24",
+  "versions": {"mpmath": "1.4.1", "scipy": "1.18.1"},
+  "effectiveDraws": 10000,
+  "falseAlarmRate": 0.001,
+  "comparisons": 60,
+  "standardErrors": 4.3054,
+  "cases": [
+    {
+      "name": "mcmc01",
+      "source": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc01.dat",
+      "y": [100000000.2, 100000000.1, 100000000.3, 100000000.1, 100000000.3, 100000000.1, 100000000.3, 100000000.1, 100000000.3, 100000000.1, 100000000.3],
+      "mu": {
+        "mean": {"certified": 100000000.2, "dataError": 6.77e-09, "arithmeticError": 7.45e-09, "monteCarloError": 0.00145, "digits": 10.83},
+        "standardDeviation": {"certified": 0.033709993123162, "dataError": 5.02e-10, "arithmeticError": 2.74e-16, "monteCarloError": 0.00126, "digits": 1.42},
+        "lower": {"certified": 100000000.13281909, "dataError": 5.22e-09, "arithmeticError": 7.45e-09, "monteCarloError": 0.00478, "digits": 10.32},
+        "median": {"certified": 100000000.2, "dataError": 6.77e-09, "arithmeticError": 7.45e-09, "monteCarloError": 0.00167, "digits": 10.77},
+        "upper": {"certified": 100000000.26718092, "dataError": 8.32e-09, "arithmeticError": 7.45e-09, "monteCarloError": 0.00478, "digits": 10.32}
+      },
+      "sigma": {
+        "mean": {"certified": 0.108372230793914, "dataError": 1.61e-09, "arithmeticError": 1.1e-16, "monteCarloError": 0.00118, "digits": 1.96},
+        "standardDeviation": {"certified": 0.027485625202104, "dataError": 4.1e-10, "arithmeticError": 2.8e-17, "monteCarloError": 0.0015, "digits": 1.26},
+        "lower": {"certified": 0.069871704416342, "dataError": 1.04e-09, "arithmeticError": 7.11e-17, "monteCarloError": 0.0014, "digits": 1.69},
+        "median": {"certified": 0.103462818336964, "dataError": 1.54e-09, "arithmeticError": 1.05e-16, "monteCarloError": 0.00128, "digits": 1.9},
+        "upper": {"certified": 0.175493354741336, "dataError": 2.62e-09, "arithmeticError": 1.79e-16, "monteCarloError": 0.00636, "digits": 1.44}
+      }
+    },
+    {
+      "name": "mcmc02",
+      "source": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc02.dat",
+      "y": [1000000000.2, 1000000000.1, 1000000000.3, 1000000000.1, 1000000000.3, 1000000000.1, 1000000000.3, 1000000000.1, 1000000000.3, 1000000000.1, 1000000000.3],
+      "mu": {
+        "mean": {"certified": 1000000000.2, "dataError": 5.42e-08, "arithmeticError": 5.96e-08, "monteCarloError": 0.00145, "digits": 11.83},
+        "standardDeviation": {"certified": 0.033709993123162, "dataError": 1.21e-08, "arithmeticError": 1.76e-14, "monteCarloError": 0.00126, "digits": 1.42},
+        "lower": {"certified": 1000000000.132819, "dataError": 4.69e-08, "arithmeticError": 5.96e-08, "monteCarloError": 0.00478, "digits": 11.32},
+        "median": {"certified": 1000000000.2, "dataError": 5.42e-08, "arithmeticError": 5.96e-08, "monteCarloError": 0.00167, "digits": 11.77},
+        "upper": {"certified": 1000000000.2671809, "dataError": 3.61e-08, "arithmeticError": 5.96e-08, "monteCarloError": 0.00478, "digits": 11.32}
+      },
+      "sigma": {
+        "mean": {"certified": 0.108372230793914, "dataError": 3.88e-08, "arithmeticError": 7.06e-15, "monteCarloError": 0.00118, "digits": 1.96},
+        "standardDeviation": {"certified": 0.027485625202104, "dataError": 9.83e-09, "arithmeticError": 1.79e-15, "monteCarloError": 0.0015, "digits": 1.26},
+        "lower": {"certified": 0.069871704416342, "dataError": 2.5e-08, "arithmeticError": 4.55e-15, "monteCarloError": 0.0014, "digits": 1.69},
+        "median": {"certified": 0.103462818336964, "dataError": 3.7e-08, "arithmeticError": 6.74e-15, "monteCarloError": 0.00128, "digits": 1.9},
+        "upper": {"certified": 0.175493354741336, "dataError": 6.28e-08, "arithmeticError": 1.14e-14, "monteCarloError": 0.00636, "digits": 1.44}
+      }
+    },
+    {
+      "name": "mcmc03",
+      "source": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc03.dat",
+      "y": [10000000000.2, 10000000000.1, 10000000000.3, 10000000000.1, 10000000000.3, 10000000000.1, 10000000000.3, 10000000000.1, 10000000000.3, 10000000000.1, 10000000000.3],
+      "mu": {
+        "mean": {"certified": 10000000000.2, "dataError": 8.67e-07, "arithmeticError": 9.54e-07, "monteCarloError": 0.00145, "digits": 12.83},
+        "standardDeviation": {"certified": 0.033709993123162, "dataError": 1.93e-07, "arithmeticError": 4.5e-12, "monteCarloError": 0.00126, "digits": 1.42},
+        "lower": {"certified": 10000000000.132818, "dataError": 1.14e-06, "arithmeticError": 9.54e-07, "monteCarloError": 0.00478, "digits": 12.32},
+        "median": {"certified": 10000000000.2, "dataError": 8.67e-07, "arithmeticError": 9.54e-07, "monteCarloError": 0.00167, "digits": 12.77},
+        "upper": {"certified": 10000000000.267181, "dataError": 9.71e-07, "arithmeticError": 9.54e-07, "monteCarloError": 0.00478, "digits": 12.32}
+      },
+      "sigma": {
+        "mean": {"certified": 0.108372230793914, "dataError": 6.2e-07, "arithmeticError": 1.81e-12, "monteCarloError": 0.00118, "digits": 1.96},
+        "standardDeviation": {"certified": 0.027485625202104, "dataError": 1.57e-07, "arithmeticError": 4.58e-13, "monteCarloError": 0.0015, "digits": 1.26},
+        "lower": {"certified": 0.069871704416342, "dataError": 4e-07, "arithmeticError": 1.17e-12, "monteCarloError": 0.0014, "digits": 1.69},
+        "median": {"certified": 0.103462818336964, "dataError": 5.92e-07, "arithmeticError": 1.73e-12, "monteCarloError": 0.00128, "digits": 1.9},
+        "upper": {"certified": 0.175493354741336, "dataError": 1e-06, "arithmeticError": 2.93e-12, "monteCarloError": 0.00636, "digits": 1.44}
+      }
+    },
+    {
+      "name": "mcmc04",
+      "source": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc04.dat",
+      "y": [100000000000.2, 100000000000.1, 100000000000.3, 100000000000.1, 100000000000.3, 100000000000.1, 100000000000.3, 100000000000.1, 100000000000.3, 100000000000.1, 100000000000.3],
+      "mu": {
+        "mean": {"certified": 100000000000.2, "dataError": 6.94e-06, "arithmeticError": 7.63e-06, "monteCarloError": 0.00145, "digits": 13.83},
+        "standardDeviation": {"certified": 0.033709993123162, "dataError": 5.14e-07, "arithmeticError": 2.88e-10, "monteCarloError": 0.00126, "digits": 1.42},
+        "lower": {"certified": 100000000000.13281, "dataError": 1.15e-05, "arithmeticError": 7.63e-06, "monteCarloError": 0.00478, "digits": 13.31},
+        "median": {"certified": 100000000000.2, "dataError": 6.94e-06, "arithmeticError": 7.63e-06, "monteCarloError": 0.00167, "digits": 13.77},
+        "upper": {"certified": 100000000000.26718, "dataError": 2.38e-06, "arithmeticError": 7.63e-06, "monteCarloError": 0.00478, "digits": 13.31}
+      },
+      "sigma": {
+        "mean": {"certified": 0.108372230793914, "dataError": 1.65e-06, "arithmeticError": 1.16e-10, "monteCarloError": 0.00118, "digits": 1.96},
+        "standardDeviation": {"certified": 0.027485625202104, "dataError": 4.19e-07, "arithmeticError": 2.93e-11, "monteCarloError": 0.0015, "digits": 1.26},
+        "lower": {"certified": 0.069871704416342, "dataError": 1.07e-06, "arithmeticError": 7.46e-11, "monteCarloError": 0.0014, "digits": 1.69},
+        "median": {"certified": 0.103462818336964, "dataError": 1.58e-06, "arithmeticError": 1.1e-10, "monteCarloError": 0.00128, "digits": 1.9},
+        "upper": {"certified": 0.175493354741336, "dataError": 2.68e-06, "arithmeticError": 1.87e-10, "monteCarloError": 0.00636, "digits": 1.44}
+      }
+    },
+    {
+      "name": "mcmc05",
+      "source": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc05.dat",
+      "y": [1000000000000.2, 1000000000000.1, 1000000000000.3, 1000000000000.1, 1000000000000.3, 1000000000000.1, 1000000000000.3, 1000000000000.1, 1000000000000.3, 1000000000000.1, 1000000000000.3],
+      "mu": {
+        "mean": {"certified": 1000000000000.2, "dataError": 5.55e-05, "arithmeticError": 6.1e-05, "monteCarloError": 0.00145, "digits": 14.8},
+        "standardDeviation": {"certified": 0.033709993123162, "dataError": 1.23e-05, "arithmeticError": 1.84e-08, "monteCarloError": 0.00126, "digits": 1.42},
+        "lower": {"certified": 1000000000000.1328, "dataError": 1.14e-05, "arithmeticError": 6.1e-05, "monteCarloError": 0.00478, "digits": 14.31},
+        "median": {"certified": 1000000000000.2, "dataError": 5.55e-05, "arithmeticError": 6.1e-05, "monteCarloError": 0.00167, "digits": 14.74},
+        "upper": {"certified": 1000000000000.2672, "dataError": 2.62e-07, "arithmeticError": 6.1e-05, "monteCarloError": 0.00478, "digits": 14.31}
+      },
+      "sigma": {
+        "mean": {"certified": 0.108372230793914, "dataError": 3.97e-05, "arithmeticError": 7.4e-09, "monteCarloError": 0.00118, "digits": 1.94},
+        "standardDeviation": {"certified": 0.027485625202104, "dataError": 1.01e-05, "arithmeticError": 1.88e-09, "monteCarloError": 0.0015, "digits": 1.25},
+        "lower": {"certified": 0.069871704416342, "dataError": 2.56e-05, "arithmeticError": 4.77e-09, "monteCarloError": 0.0014, "digits": 1.68},
+        "median": {"certified": 0.103462818336964, "dataError": 3.79e-05, "arithmeticError": 7.06e-09, "monteCarloError": 0.00128, "digits": 1.89},
+        "upper": {"certified": 0.175493354741336, "dataError": 6.43e-05, "arithmeticError": 1.2e-08, "monteCarloError": 0.00637, "digits": 1.43}
+      }
+    },
+    {
+      "name": "mcmc06",
+      "source": "https://www.itl.nist.gov/div898/strd/mcmc/mcmc06.dat",
+      "y": [10000000000000.2, 10000000000000.1, 10000000000000.3, 10000000000000.1, 10000000000000.3, 10000000000000.1, 10000000000000.3, 10000000000000.1, 10000000000000.3, 10000000000000.1, 10000000000000.3],
+      "mu": {
+        "mean": {"certified": 10000000000000.2, "dataError": 0.000888, "arithmeticError": 0.000977, "monteCarloError": 0.00146, "digits": 15.47},
+        "standardDeviation": {"certified": 0.033709993123162, "dataError": 0.000198, "arithmeticError": 4.69e-06, "monteCarloError": 0.00126, "digits": 1.36},
+        "lower": {"certified": 10000000000000.133, "dataError": 0.000281, "arithmeticError": 0.000977, "monteCarloError": 0.00481, "digits": 15.21},
+        "median": {"certified": 10000000000000.2, "dataError": 0.000888, "arithmeticError": 0.000977, "monteCarloError": 0.00168, "digits": 15.45},
+        "upper": {"certified": 10000000000000.268, "dataError": 0.000103, "arithmeticError": 0.000977, "monteCarloError": 0.00481, "digits": 15.22}
+      },
+      "sigma": {
+        "mean": {"certified": 0.108372230793914, "dataError": 0.000635, "arithmeticError": 1.88e-06, "monteCarloError": 0.00119, "digits": 1.77},
+        "standardDeviation": {"certified": 0.027485625202104, "dataError": 0.000161, "arithmeticError": 4.78e-07, "monteCarloError": 0.00151, "digits": 1.21},
+        "lower": {"certified": 0.069871704416342, "dataError": 0.00041, "arithmeticError": 1.21e-06, "monteCarloError": 0.00141, "digits": 1.58},
+        "median": {"certified": 0.103462818336964, "dataError": 0.000607, "arithmeticError": 1.8e-06, "monteCarloError": 0.00129, "digits": 1.73},
+        "upper": {"certified": 0.175493354741336, "dataError": 0.00103, "arithmeticError": 3.05e-06, "monteCarloError": 0.0064, "digits": 1.37}
+      }
+    }
+  ]
+}

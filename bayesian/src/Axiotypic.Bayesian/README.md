@@ -66,6 +66,7 @@ These calls accept other types:
 - `Observe` with a `Normal` likelihood on `Model`, `ModelScope` and `UpdateModel`
 - `Expr.Constant` with a vector
 - `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
+- `ApproximateGaussianProcess` on `Model` and `ModelScope`, and `At` on the curve that it returns
 - `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
 
 In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another
@@ -204,6 +205,126 @@ scale to decide when the remaining positive pivots are negligible.
 See [the conditioning equations](../../../docs/gaussian-processes.md#exact-conditioning),
 [Murray's Cholesky derivatives](https://arxiv.org/abs/1602.07527) and
 [the independent checks](../../test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs).
+
+## Fit an approximate curve
+
+`ApproximateGaussianProcess` approximates a curve with a squared exponential kernel by a weighted sum of sine waves on
+an interval. With n distinct inputs and m waves, an evaluation of the density costs about n × m operations. The exact
+latent curve above needs about n³. Use the approximation for many distinct inputs, for any likelihood.
+
+```csharp
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics.GaussianProcesses;
+
+double[] age = [0, 2, 2, 4, 5, 7, 9, 10];
+var recovered = Response.Binomial([1, 2, 3, 6, 7, 8, 6, 5], 10);
+
+var model = new Model();
+var level = model.Parameter("level", new Normal(0, 1.5));
+var length = model.Parameter("length", new LogNormal(logMean: Math.Log(4), logSd: 0.25));
+var sd = model.Parameter("sd", new HalfNormal(1));
+var basis = new HilbertSpaceBasis(center: 5, halfWidth: 19, count: 16);
+var trend = model.ApproximateGaussianProcess("trend", age, basis, lengthScale: length, variance: sd * sd);
+model.Observe("recovered", BinomialLikelihood.FromLogit(level + trend.Values), recovered);
+model.Deterministic("grid", trend.At([0, 2.5, 5, 7.5, 10]));
+var fit = model.Sample(new NutsOptions(17));
+```
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+open Axiotypic.Numerics.GaussianProcesses
+
+let age = [| 0.; 2.; 2.; 4.; 5.; 7.; 9.; 10. |]
+let recovered = Response.Binomial([| 1; 2; 3; 6; 7; 8; 6; 5 |], 10)
+let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+
+let model =
+    build (
+        bayes {
+            let! level = parameter "level" (Normal(0., 1.5))
+            let! length = parameter "length" (LogNormal(log 4., 0.25))
+            let! sd = parameter "sd" (HalfNormal 1.)
+            let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
+            do! observeBinomial "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
+            let! _ = deterministic "grid" (trend.At [| 0.; 2.5; 5.; 7.5; 10. |])
+            return ()
+        }
+    )
+
+let fit = model.Sample(NutsOptions(17UL))
+```
+
+- **The parameters.** The length scale and variance can be parameters with any prior, calculations or numbers. Two
+  curves can share one. The variance is not a standard deviation, so square a standard deviation once.
+- **The inputs.** `Values` has one value per input, in order. Rows with the same input share one value, which the
+  model evaluates once. `At` gives the same curve at other inputs, which need not be known in advance. An input
+  outside the interval raises `ArgumentOutOfRangeException`, because the waves say nothing about the curve there.
+- **The mean.** The curve varies around zero. Add a level or a regression to it, as above.
+- **What the draws keep.** `trend.z` holds independent standard normals. `trend.coefficients` holds the multiplier of
+  each wave, lowest frequency first. The `Dimension` of both holds the `Basis` and the `Kernel`, and stays with them
+  through `Keep`, `Reweight`, `Resample` and updates. The draws do not hold the values at the inputs. To keep them,
+  pass `trend.Values` to `Deterministic`.
+
+### Choose the interval and the number of functions
+
+Two choices set the accuracy. Let r be the largest distance from the center to an input, now or in a later prediction.
+Let L be the half-width, m the number of functions and ℓ the length scale.
+
+| Rule | Half-width L at least | Count m at least | Error in the covariance |
+| --- | --- | --- | --- |
+| Rule of thumb | the larger of 1.2 r and 3.2 ℓ | 1.75 L / ℓ | No bound. The authors found it by simulation. |
+| Bound | r + 2ℓ | 2 L / ℓ | At most 0.5% of the variance |
+| Stricter bound | r + 3ℓ | 4 L / ℓ | At most 10⁻⁷ of the variance |
+
+The rule of thumb is from section 4 of [Riutort-Mayol and others (2023)](https://doi.org/10.1007/s11222-022-10167-2).
+It can fail badly at the farthest input. With r = 1, ℓ = 0.375, L = 1.2 and m = 6, which meet the rule, the curve there
+has 43% of the right variance. Use a bound if the ends of the data matter.
+The two bounds hold in exact arithmetic at a given length scale, and
+[`HilbertSpaceBasis`](../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs) gives their
+source.
+
+The length scale is usually unknown. Take the half-width for the longest plausible value and the count for the
+shortest. In the example, 95% of the prior for `length` lies between about 2.5 and 6.5, and r is 5. The bound asks for
+L = 5 + 2 × 6.5 = 18 and, with L rounded up to 19, for m = 2 × 19 / 2.5 = 15.2, which the example rounds up to 16.
+
+After the fit, check the draws of the length scale against the basis. The bound turned around gives the range where the
+error is at most 0.5% of the variance: from 2 L / m to (L − r) / 2. In the example that is 2.4 to 7.
+
+```csharp
+var farthest = 5.0; // The largest distance from the center to an input.
+var shortest = 2 * basis.HalfWidth / basis.Count;
+var longest = (basis.HalfWidth - farthest) / 2;
+var outside = fit["length"].Probability(value => value < shortest || value > longest);
+```
+
+```fsharp
+let farthest = 5. // The largest distance from the center to an input.
+let shortest = 2. * basis.HalfWidth / float basis.Count
+let longest = (basis.HalfWidth - farthest) / 2.
+let outside = fit["length"].Probability(fun value -> value < shortest || value > longest)
+```
+
+`outside` is the posterior probability of a length scale outside that range. The library does not calculate it,
+because it does not know the inputs of later predictions, and the length scale can be a calculation. If the
+probability is more than you accept, or many draws lie close to an end, change the basis and fit again. Use more
+functions if the draws are too short, and a wider interval with more functions if they are too long.
+
+- **Too few functions.** The waves are too slow to follow a curve that turns quickly. The curve comes out too smooth,
+  and its uncertainty is too small. With m = L / (2ℓ), the average variance over the interval is less than 57% of the
+  right one. The estimated length scale can also be too long.
+- **An interval that is too tight.** Every wave is zero at both ends. Near an end the curve is pulled to zero, and its
+  uncertainty is too small. More functions do not correct that.
+- **More than you need.** The result does not suffer, but each function adds a parameter and time.
+
+### Save a model with an approximate curve
+
+`Save` throws `NotSupportedException` if the draws hold `trend.z`, `trend.coefficients` or a copy of them. A file has
+no place for the interval, and draws without it could be read as another curve. Keep the other variables, including
+values of the curve that the model recorded, such as `fit.Keep("level", "length", "sd", "grid").Save(file)`. Draws
+from the prior have no `Keep`, so they cannot be saved if the model has such a curve.
 
 ## Fit hierarchical models
 
@@ -1342,9 +1463,10 @@ Keep the code that declares the model with the file.
   or repeat the update from reloaded draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
-anonymous, because group keys and element names can be names of people. The library cannot check your own
-calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
-`Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
+anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
+The library cannot check your own calculations or a curve from `At`. If one has a value for each training row, leave
+it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the model that you use
+for `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
