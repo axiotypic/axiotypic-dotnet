@@ -61,7 +61,7 @@ public static class Column
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(values);
-        return CopySeries(values, nameof(values));
+        return CopySeries(values, values.Name, nameof(values));
     }
 
     /// <summary>Copies the values of a tensor with one dimension, in order. The tensor can skip or repeat storage.</summary>
@@ -91,15 +91,18 @@ public static class Column
         return new(ImmutableCollectionsMarshal.AsImmutableArray(copy));
     }
 
-    /// <summary>Copies a series that a method takes in the argument called <paramref name="parameter"/>.</summary>
+    /// <summary>Copies a series under a name of its own, for a method whose caller gives the series.</summary>
+    /// <param name="values">The series.</param>
+    /// <param name="name">The name of the column. The series can have another name by now.</param>
+    /// <param name="parameter">The argument of that method to name in an exception.</param>
     /// <exception cref="ArgumentException">A copy of the categories would lose some of them.</exception>
-    internal static Column<T> CopySeries<T>(IReadOnlySeries<T> values, string parameter)
+    internal static Column<T> CopySeries<T>(IReadOnlySeries<T> values, string? name, string parameter)
         where T : IEquatable<T>
     {
         var categories = values.IsCategorical ? CopyCategories(values, parameter) : null;
         return new(
             [.. values.AsReadOnlySpan()],
-            values.Name,
+            name,
             categories,
             categories is null ? null : IndexCategories(categories).IndexOf,
             values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);

@@ -104,7 +104,7 @@ public sealed class Source
         {
             if (entry.Copy is not Column<T> copy)
             {
-                copy = Columns.CopySeries(series, parameter);
+                copy = Columns.CopySeries(series, entry.Name, parameter);
                 entry.Copy = copy;
             }
 

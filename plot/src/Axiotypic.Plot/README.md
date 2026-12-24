@@ -347,12 +347,15 @@ let figure = Plot.pointsColumns dose response |> Figure.single
 Nothing is converted. Ask by position, as in `columns.Column<double>(0)` or `Source.columnAt<float> 0 columns`, when columns
 share a name or have none.
 
+A `DataFrame` gives a column with no name its position as a name. The axis then gets a title such as "0", so set a title of
+your own.
+
 `FromFrame` copies no values. A source copies a column the first time that you ask for it, and returns the same copy after
 that. A value that changes before the first call shows in the figure, and one that changes after it does not. Ask for every
 column that you need before you change the frame.
 
 If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
-one hides the name.
+one hides the name. A name that is too long for the page is an error, as any title is.
 
 ## Take a column from a tensor
 
