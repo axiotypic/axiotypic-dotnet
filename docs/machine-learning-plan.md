@@ -6,8 +6,9 @@ squares and ridge regression, K-fold validation and fixed-parameter exact Gaussi
 regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
 A fitted pipeline can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline).
-`Axiotypic.Learning` is a package from version 0.21.0. GP regression has no package yet and follows in a
-[later release](#shipping-a-family). Adapters and trainable GP parameters are future work.
+`Axiotypic.Learning` is a package from version 0.21.0. GP regression is in a
+[second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md), which version 0.21.0 does not
+include. Adapters and trainable GP parameters are future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
@@ -176,7 +177,8 @@ Follow the [family layout](development.md#layout-of-a-family) with `learning/lea
 
 All Learning projects, including adapters, take the [shared version](versioning.md), and each
 release [publishes every packable project](../.github/workflows/publish.yml) in the repository.
-`Axiotypic.Learning` is packable. Keep `IsPackable` set to `false` on unfinished projects.
+`Axiotypic.Learning` and `Axiotypic.Learning.GaussianProcesses` are packable. Keep `IsPackable` set to
+`false` on unfinished projects.
 Enable each package once its prerequisites have shipped and its acceptance checks pass. Each release
 republishes every package at the new version, so an adapter fix also advances core.
 

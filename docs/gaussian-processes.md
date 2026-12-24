@@ -2,7 +2,7 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
 
-**Available from source.** Learning fits one real response exactly, with known Gaussian observation
+`Axiotypic.Learning.GaussianProcesses` fits one real response exactly, with known Gaussian observation
 noise and fixed parameters, in double precision. That fit is the reference for every later approximation.
 To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html),
 turn off hyperparameter optimization and target normalization, match the kernel and set its training
@@ -18,8 +18,9 @@ one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## One model, several questions
 
-Reference the [Learning GP project](../learning/src/Axiotypic.Learning.GaussianProcesses) for the
-current source implementation. The [kernel project](../numerics/src/Axiotypic.Numerics.GaussianProcesses)
+Reference the [Axiotypic.Learning.GaussianProcesses](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
+package. Version 0.21.0 and earlier do not include it. The
+[kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It
 provides constant, linear and squared exponential kernels and their sums. The estimator uses a zero
 prior mean, fixed parameters and no jitter. Further kernels, fitting and approximations remain proposals.
 The example reproduces the [executable reference](machine-learning-reference.fsx)

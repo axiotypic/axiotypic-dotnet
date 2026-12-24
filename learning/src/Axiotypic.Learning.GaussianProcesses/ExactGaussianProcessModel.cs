@@ -17,6 +17,11 @@ namespace Axiotypic.Learning.GaussianProcesses;
 /// <remarks>
 /// Refinement evaluates the training covariances at high precision. The model keeps up to 64 MiB
 /// of them for later predictions, so the first refined prediction is the slowest.
+/// <para>
+/// The model keeps a copy of the training features and responses for as long as it lives, because it
+/// predicts from them. It cannot be saved yet: <see cref="FittedPipeline{TModel}.Save"/> throws
+/// <see cref="NotSupportedException"/> for a pipeline that holds one. Several threads can predict at once.
+/// </para>
 /// </remarks>
 public sealed class ExactGaussianProcessModel : RegressionModel
 {
@@ -126,15 +131,28 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     internal TrainingCovariances Covariances => _system.Covariances;
 
     /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
+    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double.</exception>
+    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public GaussianMarginals PredictLatent(Tensor<double> features) => PredictMarginals(features, 0);
 
     /// <summary>Returns the mean and variance for a new noisy observation at each query row.</summary>
+    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double.</exception>
+    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public GaussianMarginals PredictObservations(Tensor<double> features) => PredictMarginals(features, NoiseVariance);
 
     /// <summary>
     /// Returns latent means and their full symmetric covariance in query order.
     /// The covariance may be singular, for example when query rows repeat.
     /// </summary>
+    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double, or a matrix is
+    /// too large for an array.</exception>
+    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public JointGaussianPrediction PredictJointLatent(Tensor<double> features)
     {
         ArgumentNullException.ThrowIfNull(features);

@@ -2,13 +2,19 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.21.0",
 
-  // Learning.GaussianProcesses is not published and has no contract yet.
-  "releaseOrder": ["Axiotypic.Learning"],
+  // Learning.MLNet and Learning.Onnx are not published and have no contract yet.
+  "releaseOrder": ["Axiotypic.Learning", "Axiotypic.Learning.GaussianProcesses"],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Learning": ["Axiotypic.Numerics", "System.Numerics.Tensors"]
+    "Axiotypic.Learning": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.Learning.GaussianProcesses": [
+      "Axiotypic.Learning",
+      "Axiotypic.Numerics",
+      "Axiotypic.Numerics.GaussianProcesses",
+      "System.Numerics.Tensors"
+    ]
   },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
@@ -16,11 +22,11 @@
   "families": {
     "collections": ["Axiotypic.Collections"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics"]
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses"]
   },
 
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
-  // shows that a C# program needs no FSharp.Core.
+  // shows that a C# program needs no FSharp.Core, and that Learning does not bring in the Gaussian process packages.
   "commonGraph": [
     "Axiotypic.Learning",
     "Axiotypic.Numerics",
@@ -30,11 +36,27 @@
   ],
   "consumers": {
     "Pipelines.Tests": [],
-    "Pipelines.FSharp.Tests": ["FSharp.Core"]
+    "Pipelines.FSharp.Tests": ["FSharp.Core"],
+    "GaussianProcesses.Tests": ["Axiotypic.Learning.GaussianProcesses", "Axiotypic.Numerics.GaussianProcesses"],
+    "GaussianProcesses.FSharp.Tests": [
+      "Axiotypic.Learning.GaussianProcesses",
+      "Axiotypic.Numerics.GaussianProcesses",
+      "FSharp.Core"
+    ]
   },
 
   // These must give the same results as ordinary, trimmed and Native AOT programs.
-  "trimmedConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"],
+  "trimmedConsumers": [
+    "Pipelines.Tests",
+    "Pipelines.FSharp.Tests",
+    "GaussianProcesses.Tests",
+    "GaussianProcesses.FSharp.Tests"
+  ],
   // And as programs for the browser.
-  "browserConsumers": ["Pipelines.Tests", "Pipelines.FSharp.Tests"]
+  "browserConsumers": [
+    "Pipelines.Tests",
+    "Pipelines.FSharp.Tests",
+    "GaussianProcesses.Tests",
+    "GaussianProcesses.FSharp.Tests"
+  ]
 }
