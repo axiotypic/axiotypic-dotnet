@@ -50,9 +50,12 @@ project file:
 </PropertyGroup>
 ```
 
-**Without the property, `Axiotypic.Numerics` can return wrong values, and it gives no error.** .NET 11 runs these apps on
-the Mono runtime by default, and a fault there affects comparisons. In a test app, every answer from
-`series.GreaterThan(50)` was wrong after about 500 calls. The fault can also affect any package that uses Numerics.
+**Without the property, an app that uses `Axiotypic.Numerics` does not build, and gives the error `AXNU0001`.** The same
+is true if another package brings in Numerics. .NET 11 runs these apps on the Mono runtime by default, and a fault there
+makes comparisons return wrong values. In a test app, every call to `series.GreaterThan(50)` on `double` values gave a
+wrong answer after the first 512 calls.
+
+**Version 0.21.0 does not stop the build.** An app that uses it without the property gets the wrong values, with no error.
 
 The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
 .NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.

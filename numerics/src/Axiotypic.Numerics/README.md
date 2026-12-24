@@ -3,8 +3,9 @@
 `Sequence` accepts `IEnumerable<T>` inputs, `SpanPrimitives` accepts spans and tensor spans, and `SeriesPrimitives`
 accepts series.
 
-**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, comparisons such as `GreaterThan` can
-return wrong values, with no error. The [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because comparisons such as `GreaterThan` can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
 shows how.
 
 `SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes

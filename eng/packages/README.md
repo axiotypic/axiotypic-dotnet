@@ -110,6 +110,10 @@ build the consumer without the property, which must succeed. They then set the p
 with output that matches `error`, a case-sensitive regular expression. Include the error code and the types involved, so
 that no other error can match.
 
+A package can also stop a build that would run wrongly. To check that, name a property that
+[PackageConsumer.props](PackageConsumer.props) reads. For example, `IsBrowserConsumer` builds a consumer for the browser
+on Mono, which Numerics must reject.
+
 ### Trimmed and Native AOT programs
 
 Trimming removes code that a program does not seem to use, and Native AOT compiles the rest before it runs. Both can break
@@ -167,8 +171,9 @@ project:
 ```
 
 Without the property, the .NET 11 SDK chooses the Mono runtime. These checks do not cover it, and
-[some Numerics results are wrong there](../../README.md#use-a-package-in-a-browser-app). .NET 12 removes Mono for the
-browser.
+[some Numerics results are wrong there](../../README.md#use-a-package-in-a-browser-app). So the Numerics package holds
+[a build rule](../../numerics/src/Axiotypic.Numerics/buildTransitive/Axiotypic.Numerics.targets) that stops the build of
+such an application. .NET 12 removes Mono for the browser.
 
 An application also gets short keys in place of .NET's own exception messages, unless it sets `UseSystemResourceKeys` to
 `false`. The check sets it, so that a consumer can print a message.

@@ -20,7 +20,13 @@
     "Axiotypic.Modeling": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.Numerics.Regression": ["Axiotypic.Modeling", "Axiotypic.Numerics", "System.Numerics.Tensors"]
   },
-  "files": { "Axiotypic.Numerics": ["THIRD-PARTY-NOTICES.txt"] },
+  "files": {
+    "Axiotypic.Numerics": [
+      "THIRD-PARTY-NOTICES.txt",
+      "build/Axiotypic.Numerics.targets",
+      "buildTransitive/Axiotypic.Numerics.targets"
+    ]
+  },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
   // checkout at the shared version.
@@ -59,5 +65,14 @@
     "Modeling.FSharp.Tests",
     "Regression.Tests",
     "Regression.FSharp.Tests"
+  ],
+
+  // Numerics gives wrong values on Mono, which a program for the browser gets if it does not choose a runtime.
+  "failingBuilds": [
+    {
+      "consumer": "Regression.Tests",
+      "property": "IsBrowserConsumer",
+      "error": "error AXNU0001:.*UseMonoRuntime to false"
+    }
   ]
 }

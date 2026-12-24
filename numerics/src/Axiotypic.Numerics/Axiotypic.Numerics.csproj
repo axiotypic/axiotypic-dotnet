@@ -36,5 +36,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+    <None Include="buildTransitive/Axiotypic.Numerics.targets" Pack="true" PackagePath="build;buildTransitive" />
   </ItemGroup>
 </Project>
