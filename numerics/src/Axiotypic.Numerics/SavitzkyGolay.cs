@@ -222,6 +222,14 @@ public sealed class SavitzkyGolay
         Math.ScaleB(value * _derivativeScale.Value, exponent + _derivativeScale.Exponent);
 
     /// <summary>Fits and applies a filter once. Use <see cref="Create"/> to reuse it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter is outside its range, the mode is not a named one, or
+    /// the constant value is not finite in <see cref="SavitzkyGolayMode.Constant"/> mode.</exception>
+    /// <exception cref="NumericsArgumentException">
+    /// A sample is not finite, or a signal with interpolated ends is shorter than the window.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The polynomial design is numerically rank deficient.</exception>
+    /// <exception cref="OverflowException">A coefficient is outside the finite range, or the design is too
+    /// large.</exception>
     public static double[] Filter(ReadOnlySpan<double> values, int windowLength, int polynomialOrder,
         int derivative = 0, double delta = 1, SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate,
         double constantValue = 0) =>
@@ -231,6 +239,8 @@ public sealed class SavitzkyGolay
     /// <exception cref="NumericsArgumentException">
     /// A sample is not finite, or a signal with interpolated ends is shorter than the window.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The mode is not a named one, or the constant value is not finite
+    /// in <see cref="SavitzkyGolayMode.Constant"/> mode.</exception>
     public double[] Filter(ReadOnlySpan<double> values, SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate,
         double constantValue = 0)
     {
@@ -245,6 +255,8 @@ public sealed class SavitzkyGolay
     /// A sample is not finite, a signal with interpolated ends is shorter than the window, or the destination is too
     /// short or overlaps at an offset.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The mode is not a named one, or the constant value is not finite
+    /// in <see cref="SavitzkyGolayMode.Constant"/> mode.</exception>
     public void Filter(ReadOnlySpan<double> values, Span<double> destination,
         SavitzkyGolayMode mode = SavitzkyGolayMode.Interpolate, double constantValue = 0)
     {

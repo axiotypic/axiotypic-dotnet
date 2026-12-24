@@ -90,23 +90,33 @@ public sealed class FourierPlan
     }
 
     /// <summary>Returns the negative-exponent transform of a signal of the planned length.</summary>
+    /// <exception cref="ArgumentException">The input length differs from the plan length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public Complex[] Forward(ReadOnlySpan<Complex> input,
         FourierNormalization normalization = FourierNormalization.Backward) =>
         Transform(input, normalization, inverse: false);
 
     /// <summary>Writes the forward transform to the first <see cref="Length"/> destination elements.</summary>
     /// <remarks>The input and output may be identical or disjoint.</remarks>
+    /// <exception cref="ArgumentException">The input length differs from the plan length, or the destination is too
+    /// short or partly overlaps the input.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public void Forward(ReadOnlySpan<Complex> input, Span<Complex> destination,
         FourierNormalization normalization = FourierNormalization.Backward) =>
         Transform(input, destination, normalization, inverse: false);
 
     /// <summary>Returns the positive-exponent transform of a spectrum of the planned length.</summary>
+    /// <exception cref="ArgumentException">The input length differs from the plan length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public Complex[] Inverse(ReadOnlySpan<Complex> input,
         FourierNormalization normalization = FourierNormalization.Backward) =>
         Transform(input, normalization, inverse: true);
 
     /// <summary>Writes the inverse transform to the first <see cref="Length"/> destination elements.</summary>
     /// <remarks>The input and output may be identical or disjoint.</remarks>
+    /// <exception cref="ArgumentException">The input length differs from the plan length, or the destination is too
+    /// short or partly overlaps the input.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public void Inverse(ReadOnlySpan<Complex> input, Span<Complex> destination,
         FourierNormalization normalization = FourierNormalization.Backward) =>
         Transform(input, destination, normalization, inverse: true);
