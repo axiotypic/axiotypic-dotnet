@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace Axiotypic.Measurements;
@@ -32,10 +34,17 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
         }
     }
 
-    private static void WriteDecimal(Utf8JsonWriter writer, decimal value) =>
-        writer.WriteRawValue(value.ToString("G29", CultureInfo.InvariantCulture));
+    // Omits redundant fractional zeros.
+    private static void WriteDecimal(Utf8JsonWriter writer, decimal value)
+    {
+        // A decimal has at most 29 significant digits. This is ample for them and a sign, a point, zeros or an exponent.
+        Span<byte> text = stackalloc byte[64];
+        _ = value.TryFormat(text, out int length, "G29", CultureInfo.InvariantCulture);
+        writer.WriteRawValue(text[..length]);
+    }
 
-    internal static void WriteValue(Utf8JsonWriter writer, string name, object value)
+    // Generic, so that the compiled code for a value type does not box the value.
+    internal static void WriteValue<T>(Utf8JsonWriter writer, string name, T value) where T : notnull
     {
         switch (value)
         {
@@ -57,7 +66,9 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
 
     internal static JsonDocument ReadDocument(Stream source, int maxBytes, int maxDepth)
     {
-        using var buffer = new MemoryStream();
+        // A stream that knows its length needs no copies as the buffer grows.
+        long known = source.CanSeek ? source.Length - source.Position : 0;
+        using var buffer = new MemoryStream((int)Math.Clamp(known, 0, Math.Min(maxBytes, Array.MaxLength)));
         Span<byte> chunk = stackalloc byte[4096];
         int remaining = maxBytes;
         while (remaining > 0)
@@ -87,9 +98,25 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
         return JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = maxDepth });
     }
 
-    internal JsonField At(JsonElement item, int index) => new(item, Path, index);
+    /// <summary>Lists the items of an array that <see cref="Count"/> has checked.</summary>
+    internal IEnumerable<JsonField> Items()
+    {
+        // Format the path of the array once, and not for every item.
+        string array = Path;
+        int position = 0;
+        foreach (var item in Value.EnumerateArray())
+        {
+            yield return new JsonField(item, array, position++);
+        }
+    }
 
-    internal JsonField Required(string name) => Optional(name) ?? throw Error(Path + "." + name, "Required field missing.");
+    internal JsonField Member(string name, JsonElement field) => index >= 0 && member is null
+        ? new JsonField(field, path, index, name)
+        : new JsonField(field, Path + "." + name);
+
+    internal JsonException Missing(string name) => Error(Path + "." + name, "Required field missing.");
+
+    internal JsonField Required(string name) => Optional(name) ?? throw Missing(name);
 
     internal JsonField? Optional(string name)
     {
@@ -109,12 +136,13 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
             throw Error(Path, "Invalid Unicode property name.", ex);
         }
 
-        return index >= 0 && member is null
-            ? new JsonField(field, path, index, name)
-            : new JsonField(field, Path + "." + name);
+        return Member(name, field);
     }
 
-    internal void CheckObject(params ReadOnlySpan<string> allowed)
+    internal void CheckObject(params ReadOnlySpan<string> allowed) => CheckObject(allowed, default);
+
+    /// <summary>Also stores each field at the position of its name, unless <paramref name="fields"/> is empty.</summary>
+    internal void CheckObject(ReadOnlySpan<string> allowed, Span<JsonElement> fields)
     {
         if (Value.ValueKind != JsonValueKind.Object)
         {
@@ -142,6 +170,7 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
                 }
 
                 seen |= bit;
+                if (!fields.IsEmpty) fields[position] = property.Value;
             }
         }
         catch (InvalidOperationException ex)
@@ -188,6 +217,18 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
         }
     }
 
+    /// <summary>Gets the text as UTF-8, and copies it only if the file escaped a character.</summary>
+    internal ReadOnlySpan<byte> RawText()
+    {
+        if (Value.ValueKind != JsonValueKind.String)
+        {
+            throw Error(Path, "Expected a string.");
+        }
+
+        var quoted = JsonMarshal.GetRawUtf8Value(Value);
+        return quoted.Contains((byte)'\\') ? Encoding.UTF8.GetBytes(Text()) : quoted[1..^1];
+    }
+
     internal bool Boolean() => Value.ValueKind is JsonValueKind.False or JsonValueKind.True
         ? Value.GetBoolean() : throw Error(Path, "Expected a boolean.");
     internal byte Byte() => Value.ValueKind == JsonValueKind.Number && Value.TryGetByte(out var value)
@@ -196,6 +237,6 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
         ? value : throw Error(Path, "Expected an Int32.");
     internal ulong UInt64() => Value.ValueKind == JsonValueKind.Number && Value.TryGetUInt64(out var value)
         ? value : throw Error(Path, "Expected a UInt64.");
-    internal decimal Decimal() => Value.ValueKind == JsonValueKind.Number && ExactDecimal.TryParse(Value.GetRawText(), out var value)
+    internal decimal Decimal() => Value.ValueKind == JsonValueKind.Number && ExactDecimal.TryParse(JsonMarshal.GetRawUtf8Value(Value), out var value)
         ? value : throw Error(Path, "Expected an exact decimal.");
 }

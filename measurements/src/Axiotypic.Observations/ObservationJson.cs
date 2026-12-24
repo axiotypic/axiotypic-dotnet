@@ -13,6 +13,8 @@ public static partial class ObservationJson
     // This version covers row layout and the embedded version 1 definitions in a dataset.
     private const int Format = 1;
 
+    private const int FlushLength = 1 << 16;
+
     private static void CheckFormat(JsonField root)
     {
         if (root.Required("format").Int32() != Format)
@@ -94,17 +96,16 @@ public static partial class ObservationJson
     private static IEnumerable<Observation<T>> EnumerateRows<T>(JsonField rows, VariableDefinition<T> definition,
         Func<JsonField, T> read) where T : notnull
     {
-        int index = 0;
-        foreach (var element in rows.Value.EnumerateArray())
+        var row = new JsonRecord("case", "record", "source", "target", "procedure", "effective",
+            "resultAt", "recordedAt", "value", "missing");
+        foreach (var item in rows.Items())
         {
-            var row = rows.At(element, index++);
-            row.CheckObject("case", "record", "source", "target", "procedure", "effective",
-                "resultAt", "recordedAt", "value", "missing");
+            row.Read(item);
             var value = row.Optional("value");
             var missing = row.Optional("missing");
             if (value.HasValue == missing.HasValue)
             {
-                throw Error(row.Path, "Expected exactly one of value or missing.");
+                throw Error(item.Path, "Expected exactly one of value or missing.");
             }
 
             var context = new ObservationContext(row.Required("case").Nonblank(), row.Optional("record")?.Nonblank(),
@@ -167,9 +168,9 @@ public static partial class ObservationJson
     {
         // Require an explicit offset and at most seven fractional digits. The platform
         // reader otherwise assumes a local offset or silently drops sub-tick precision.
-        string text = field.Text();
+        var text = field.RawText();
         int length = text.Length > 0 && text[^1] == 'Z' ? text.Length - 1
-            : text.Length >= 6 && text[^6] is '+' or '-' ? text.Length - 6 : -1;
+            : text.Length >= 6 && text[^6] is (byte)'+' or (byte)'-' ? text.Length - 6 : -1;
         if ((length != 19 && (length < 21 || length > 27 || text[19] != '.')) ||
             !field.Value.TryGetDateTimeOffset(out var time))
         {
@@ -233,6 +234,8 @@ public static partial class ObservationJson
             }
 
             writer.WriteEndObject();
+            // The writer otherwise holds the whole document in memory until the end.
+            if (writer.BytesPending > FlushLength) writer.Flush();
         }
 
         writer.WriteEndArray();
