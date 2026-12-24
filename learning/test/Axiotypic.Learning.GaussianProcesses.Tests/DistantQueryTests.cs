@@ -15,6 +15,9 @@ public sealed class DistantQueryTests
 {
     private const double LengthScale = 0.2;
 
+    // One mean and one variance. Exact arithmetic allocates more.
+    private static readonly long ResultBytes = Allocated(() => new GaussianMarginals(new double[1], new double[1], 0));
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // In length scales from the nearest row. The covariances first lose range at about 24, the mean rounds to
@@ -36,8 +39,8 @@ public sealed class DistantQueryTests
             model.PredictInto(query, output);
             return output;
         }));
-        Assert.Equal(ResultBytes(), Allocated(() => model.PredictLatent(query)));
-        Assert.Equal(ResultBytes(), Allocated(() => model.PredictObservations(query)));
+        Assert.Equal(ResultBytes, Allocated(() => model.PredictLatent(query)));
+        Assert.Equal(ResultBytes, Allocated(() => model.PredictObservations(query)));
     }
 
     [Theory]
@@ -121,12 +124,12 @@ public sealed class DistantQueryTests
         {
             var query = Column(x[^1] + distance * LengthScale);
             Assert.Equal(1.3, model.PredictLatent(query).Variance[0]);
-            Assert.Equal(ResultBytes(), Allocated(() => model.PredictLatent(query)));
+            Assert.Equal(ResultBytes, Allocated(() => model.PredictLatent(query)));
         }
 
         var near = Column(x[^1] + 0.5 * LengthScale);
         Assert.InRange(model.PredictLatent(near).Variance[0], 1e-12, 1);
-        Assert.NotEqual(ResultBytes(), Allocated(() => model.PredictLatent(near)));
+        Assert.NotEqual(ResultBytes, Allocated(() => model.PredictLatent(near)));
     }
 
     [Fact]
@@ -139,7 +142,7 @@ public sealed class DistantQueryTests
         {
             var query = Column(x[^1] + distance * LengthScale);
             Assert.Equal(0, model.PredictLatent(query).Mean[0]);
-            Assert.Equal(ResultBytes(), Allocated(() => model.PredictLatent(query)));
+            Assert.Equal(ResultBytes, Allocated(() => model.PredictLatent(query)));
         }
 
         Check(kernel, 1e-9, x, y, x[^1] + 30 * LengthScale, tolerance: 1e-14);
@@ -219,7 +222,7 @@ public sealed class DistantQueryTests
 
         // Responses of zero have a mean of zero, and this variance needs no exact arithmetic.
         var query = Column(x[^1] + nearest * LengthScale);
-        Assert.Equal(ResultBytes(), Allocated(() => model.PredictLatent(query)));
+        Assert.Equal(ResultBytes, Allocated(() => model.PredictLatent(query)));
     }
 
     [Fact]
@@ -293,30 +296,22 @@ public sealed class DistantQueryTests
             QueryProjection.Covariance(new KernelProjection(system, query, first), new KernelProjection(system, query, second)));
     }
 
-    // The result of one query, from a training row close enough to need no exact arithmetic.
-    private static long ResultBytes()
-    {
-        var model = GaussianProcess.Exact(Kernels.SquaredExponential(1, LengthScale), 0.01)
-            .Fit(Column(0), [1], cancellationToken: Token);
-        var query = Column(0.1);
-        return Allocated(() => model.PredictLatent(query));
-    }
-
-    // AllocationCounter protects a count only until the thread allocates. After that, a background collection can add the
-    // unused part of the thread's block to it. Exact arithmetic would add to every run, so the smallest count still shows
-    // it. It also leaves out the scratch storage that the first run rents. KeepAlive
-    // stops the compiler from removing a result that nothing uses.
+    // Returns the median, because AllocationCounter cannot prevent every wrong count. A parallel test can take an array
+    // that the code under test left in the shared pool, so that it allocates another. A spare array in the pool can
+    // instead hide one that is never returned. After the thread allocates, a background collection can also add the
+    // unused part of its block. KeepAlive stops the compiler from removing a result that nothing uses.
     private static long Allocated(Func<object> call)
     {
-        var least = long.MaxValue;
-        for (var i = 0; i < 10; i++)
+        var counts = new long[9];
+        for (var i = 0; i < counts.Length; i++)
         {
             var before = AllocationCounter.Start();
             GC.KeepAlive(call());
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            counts[i] = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        return least;
+        Array.Sort(counts);
+        return counts[counts.Length / 2];
     }
 
     private static (double[] X, double[] Y) Curve(int count, double range)

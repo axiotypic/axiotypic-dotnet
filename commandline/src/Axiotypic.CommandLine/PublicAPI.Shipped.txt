@@ -1,1 +1,67 @@
 #nullable enable
+abstract Axiotypic.CommandLine.Table.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.TableColumn!>!
+abstract Axiotypic.CommandLine.Table.Rows.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+Axiotypic.CommandLine.CommandLineRunner
+Axiotypic.CommandLine.CommandLineRunner.AllowsResponseFiles.get -> bool
+Axiotypic.CommandLine.CommandLineRunner.AllowsResponseFiles.init -> void
+Axiotypic.CommandLine.CommandLineRunner.CancellationExitCode.get -> int
+Axiotypic.CommandLine.CommandLineRunner.CancellationExitCode.init -> void
+Axiotypic.CommandLine.CommandLineRunner.CancellationTimeout.get -> System.TimeSpan
+Axiotypic.CommandLine.CommandLineRunner.CancellationTimeout.init -> void
+Axiotypic.CommandLine.CommandLineRunner.CommandLineRunner(System.CommandLine.RootCommand! root) -> void
+Axiotypic.CommandLine.CommandLineRunner.FailureExitCode.get -> int
+Axiotypic.CommandLine.CommandLineRunner.FailureExitCode.init -> void
+Axiotypic.CommandLine.CommandLineRunner.IsExpected.get -> System.Func<System.Exception!, bool>!
+Axiotypic.CommandLine.CommandLineRunner.IsExpected.init -> void
+Axiotypic.CommandLine.CommandLineRunner.ParseErrorExitCode.get -> int
+Axiotypic.CommandLine.CommandLineRunner.ParseErrorExitCode.init -> void
+Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args) -> System.Threading.Tasks.Task<int>!
+Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args, System.IO.TextWriter! output, System.IO.TextWriter! error, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.get -> System.Func<System.CommandLine.ParseResult!, bool>!
+Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.init -> void
+Axiotypic.CommandLine.LineWriter
+Axiotypic.CommandLine.LineWriter.WriteLine(System.FormattableString! line) -> void
+Axiotypic.CommandLine.OutputFormat
+Axiotypic.CommandLine.ResultWriter<T>
+Axiotypic.CommandLine.ResultWriter<T>.CreateOption(Axiotypic.CommandLine.OutputFormat! defaultFormat) -> System.CommandLine.Option<Axiotypic.CommandLine.OutputFormat!>!
+Axiotypic.CommandLine.ResultWriter<T>.CreateOption(Axiotypic.CommandLine.OutputFormat! defaultFormat, string! name, params string![]! aliases) -> System.CommandLine.Option<Axiotypic.CommandLine.OutputFormat!>!
+Axiotypic.CommandLine.ResultWriter<T>.Culture.get -> System.Globalization.CultureInfo!
+Axiotypic.CommandLine.ResultWriter<T>.Culture.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.Json.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>?
+Axiotypic.CommandLine.ResultWriter<T>.Json.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.ResultWriter() -> void
+Axiotypic.CommandLine.ResultWriter<T>.Table.get -> System.Func<T, Axiotypic.CommandLine.Table!>?
+Axiotypic.CommandLine.ResultWriter<T>.Table.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.TableWidth.get -> int?
+Axiotypic.CommandLine.ResultWriter<T>.TableWidth.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.TableWriter.get -> System.Action<Axiotypic.CommandLine.Table!, System.IO.TextWriter!>?
+Axiotypic.CommandLine.ResultWriter<T>.TableWriter.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.Text.get -> System.Action<T, Axiotypic.CommandLine.LineWriter!>?
+Axiotypic.CommandLine.ResultWriter<T>.Text.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.WriteAsync(T result, Axiotypic.CommandLine.OutputFormat! format, System.IO.TextWriter! output, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Axiotypic.CommandLine.Table
+Axiotypic.CommandLine.Table.EmptyMessage.get -> string?
+Axiotypic.CommandLine.Table.EmptyMessage.init -> void
+Axiotypic.CommandLine.Table.Notes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.CommandLine.Table.Notes.init -> void
+Axiotypic.CommandLine.Table.Title.get -> string?
+Axiotypic.CommandLine.Table.Title.init -> void
+Axiotypic.CommandLine.Table<TRow>
+Axiotypic.CommandLine.Table<TRow>.Table(System.Collections.Generic.IEnumerable<TRow>! items, params Axiotypic.CommandLine.TableColumn<TRow>![]! columns) -> void
+Axiotypic.CommandLine.TableAlignment
+Axiotypic.CommandLine.TableAlignment.Left = 0 -> Axiotypic.CommandLine.TableAlignment
+Axiotypic.CommandLine.TableAlignment.Right = 1 -> Axiotypic.CommandLine.TableAlignment
+Axiotypic.CommandLine.TableColumn
+Axiotypic.CommandLine.TableColumn.Alignment.get -> Axiotypic.CommandLine.TableAlignment
+Axiotypic.CommandLine.TableColumn.Alignment.init -> void
+Axiotypic.CommandLine.TableColumn.Heading.get -> string!
+Axiotypic.CommandLine.TableColumn<TRow>
+Axiotypic.CommandLine.TableColumn<TRow>.Format.get -> string?
+Axiotypic.CommandLine.TableColumn<TRow>.Format.init -> void
+Axiotypic.CommandLine.TableColumn<TRow>.TableColumn(string! heading, System.Func<TRow, object?>! value) -> void
+override Axiotypic.CommandLine.OutputFormat.ToString() -> string!
+override Axiotypic.CommandLine.Table<TRow>.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.TableColumn!>!
+override Axiotypic.CommandLine.Table<TRow>.Rows.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+static Axiotypic.CommandLine.OutputFormat.Json.get -> Axiotypic.CommandLine.OutputFormat!
+static Axiotypic.CommandLine.OutputFormat.Table.get -> Axiotypic.CommandLine.OutputFormat!
+static Axiotypic.CommandLine.OutputFormat.Text.get -> Axiotypic.CommandLine.OutputFormat!

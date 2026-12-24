@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Axiotypic.Widgets" />
-    <None Include="$(FixtureDirectory)/labels-v1.txt" Link="labels-v1.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- A program in the browser has no files beside it. -->
+    <EmbeddedResource Include="$(FixtureDirectory)/labels-v1.txt" LogicalName="labels-v1.txt" />
   </ItemGroup>
 </Project>

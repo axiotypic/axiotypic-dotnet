@@ -144,6 +144,7 @@ public sealed class ConditionedGaussianProcess
         var matrix = joint ? new double[checked(q * q)] : null;
         var means = new double[q];
         var variances = new double[q];
+        var known = new bool[joint ? q : 0];
         var columns = new double[joint ? checked(n * q) : n];
         var rounding = n * (Math.BitIncrement(1.0) - 1) * Covariance.Variance;
         var jointTolerance = 0.0;
@@ -196,6 +197,12 @@ public sealed class ConditionedGaussianProcess
                 variance = 0;
             }
 
+            if (joint)
+            {
+                // Noise makes the reported variance positive, so test the latent variance before adding it.
+                known[i] = variance == 0;
+            }
+
             variances[i] = variance + (observations ? NoiseVariance : 0);
             if (!double.IsFinite(variances[i]))
             {
@@ -213,7 +220,7 @@ public sealed class ConditionedGaussianProcess
                     {
                         value = variance;
                     }
-                    else if (variances[i] == 0 || variances[j] == 0)
+                    else if (known[i] || known[j])
                     {
                         value = 0;
                     }
