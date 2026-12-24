@@ -246,7 +246,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
   without rounding, so every platform gets the same ticks.
 - **Labels.** Those of the x axis are centered under their ticks. Those of the y axis end beside them. The room for a
-  line is the height that the font asks for. In very large text, stacked accents such as those of `Ấ` can reach past it.
+  line is the height that the font asks for and the length that its letters advance. In very large text, stacked accents
+  such as those of `Ấ` can reach past the height, and sloped letters such as an italic `f` past the ends.
 - **Titles.** Each one is centered on the plot area, or as near to that as the page allows. The title of the y axis
   reads upward. A blank title takes no room. A title is one line, so a line break in it is an `UnsupportedLabel`.
 - **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page lacks room only

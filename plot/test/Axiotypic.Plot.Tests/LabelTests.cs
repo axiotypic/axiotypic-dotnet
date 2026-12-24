@@ -166,6 +166,25 @@ public class LabelTests
         Assert.Throws<ArgumentNullException>("culture", () => figure.WithCulture(null!));
     }
 
+    [Theory]
+    [InlineData("fr", false)] // A neutral culture, which has a language and no region.
+    [InlineData("fr", true)]
+    [InlineData("fr-FR", false)]
+    [InlineData("fr-FR", true)]
+    public void AFigureKeepsItsOwnCopyOfANamedCulture(string name, bool isReadOnly)
+    {
+        var culture = new CultureInfo(name);
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+
+        // The caller can still change what a read-only culture wraps.
+        var figure = Halves().WithCulture(isReadOnly ? CultureInfo.ReadOnly(culture) : culture);
+        var hash = figure.GetHashCode();
+        culture.NumberFormat.NumberDecimalSeparator = ";";
+
+        Assert.Equal(["0,0", "0,5", "1,0"], TickLabels(figure, "x", new(200, 300)));
+        Assert.Equal(hash, figure.GetHashCode());
+    }
+
     [Fact]
     public void ADeclinedLabelStopsTheLayout()
     {

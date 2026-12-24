@@ -11,8 +11,9 @@ internal sealed class LabelCulture
 {
     private LabelCulture(CultureInfo culture)
     {
-        // A caller can change a culture later. This copies it unless it can no longer change.
-        Culture = CultureInfo.ReadOnly(culture);
+        // A caller can change a culture later. ReadOnly alone is not enough: for a neutral culture, such as "fr", its result
+        // shares the number format of the original. Clone copies the format too.
+        Culture = CultureInfo.ReadOnly((CultureInfo)culture.Clone());
     }
 
     /// <summary>Gets the culture that a figure has until the caller gives another. It is the same on every machine.</summary>
