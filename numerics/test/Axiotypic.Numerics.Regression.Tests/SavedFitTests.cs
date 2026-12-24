@@ -383,8 +383,9 @@ public sealed class SavedFitTests
     [Fact]
     public void AFitDoesNotCopyTheMatricesOfItsSolver()
     {
-        // The identity and a row of zeros, so the solver itself allocates little else for each fit.
+        // The identity and a row of zeros. The matrix of the covariance is then much larger than the noise of a count.
         const int Columns = 128;
+        const int MatrixBytes = Columns * Columns * sizeof(double);
         var builder = new DesignMatrixBuilder();
         for (var j = 0; j < Columns; j++)
         {
@@ -397,7 +398,10 @@ public sealed class SavedFitTests
         var solver = AllocationCounter.Allocated(() => MultipleLinearRegression.Fit(spec.Design.AsTensorSpan(),
             ((GaussianResponse)spec.Response).Values, includeIntercept: false));
         var fit = AllocationCounter.Allocated(() => GeneralizedLinearModel.FitGaussian(spec));
-        Assert.InRange(fit - solver, 0, Columns * Columns * sizeof(double) / 8);
+
+        // The matrices are large objects, so they cause background collections. Each one can add up to 8 KB to either
+        // count, and the difference can then be negative. One copied matrix adds far more than that.
+        Assert.True(fit - solver < MatrixBytes / 2, $"A fit allocated {fit} bytes, and its solver {solver}.");
     }
 
     [Fact]
