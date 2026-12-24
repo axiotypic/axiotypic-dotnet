@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Measurements.Numerics;
@@ -40,6 +41,8 @@ public readonly record struct ProjectionExclusion(int SourceIndex, ExclusionReas
 /// <summary>Companion schema and row mapping for one projected variable.</summary>
 public abstract class ColumnProjection
 {
+    private readonly List<int> indices;
+
     internal ColumnProjection(IVariableDefinition definition, ReadOnlySeries output, ProjectionRows rows,
         ProjectionPrecision precision)
     {
@@ -48,8 +51,9 @@ public abstract class ColumnProjection
         Precision = precision;
         MissingPolicy = rows.Policy;
         MissingCount = rows.MissingCount;
-        SourceIndices = rows.Indices;
-        Exclusions = rows.Exclusions;
+        indices = rows.Indices;
+        SourceIndices = indices.AsReadOnly();
+        Exclusions = rows.Exclusions.AsReadOnly();
         if (rows.Present is not null)
         {
             Present = new ReadOnlySeries<bool>(rows.Present, output.Name + ".present");
@@ -82,6 +86,9 @@ public abstract class ColumnProjection
 
     /// <summary>The requested numeric representation.</summary>
     public ProjectionPrecision Precision { get; }
+
+    internal bool HasSameRowsAs(ColumnProjection other) => SourceCount == other.SourceCount &&
+        CollectionsMarshal.AsSpan(indices).SequenceEqual(CollectionsMarshal.AsSpan(other.indices));
 }
 
 /// <summary>A projected column whose type parameter describes its output values.</summary>
@@ -108,9 +115,9 @@ public sealed class MeasuredColumn<T> : ColumnProjection<T> where T : notnull, I
     public IReadOnlySeries<T> Series => Values;
 }
 
-internal sealed record ProjectionRows(IReadOnlyList<int> Indices, IReadOnlyList<ProjectionExclusion> Exclusions,
+internal sealed record ProjectionRows(List<int> Indices, List<ProjectionExclusion> Exclusions,
     bool[]? Present, MissingPolicy Policy, int MissingCount)
 {
     internal static ProjectionRows Complete(int length) =>
-        new(Array.AsReadOnly(Enumerable.Range(0, length).ToArray()), [], null, MissingPolicy.Reject, 0);
+        new([.. Enumerable.Range(0, length)], [], null, MissingPolicy.Reject, 0);
 }

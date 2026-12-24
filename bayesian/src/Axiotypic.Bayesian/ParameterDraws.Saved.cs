@@ -8,7 +8,8 @@ namespace Axiotypic.Bayesian;
 public abstract partial class ParameterDraws
 {
     private protected ParameterDraws(SavedDraws saved)
-        : base(saved.Variables, saved.Importance, particleRows: saved.Lineage is not null)
+        : base(saved.Variables, saved.Importance, saved.Lineage is not null ? RowOrder.SelectedAcrossChains
+            : saved.Import is { MoveCount: > 0 } ? RowOrder.SelectedWithinChains : RowOrder.Steps)
     {
         Seed = saved.Seed;
         Parameters = Array.AsReadOnly(saved.Parameters);
@@ -16,6 +17,7 @@ public abstract partial class ParameterDraws
         Lineage = saved.Lineage;
         RowIds = saved.RowIds;
         Sampler = saved.Sampler;
+        Import = saved.Import;
         IsReloaded = true;
         KnownParameterCount = saved.Importance is null && saved.Lineage is null ? Parameters.Count : 0;
     }
@@ -23,12 +25,14 @@ public abstract partial class ParameterDraws
     /// <summary>Gets what a saved file keeps from the training rows.</summary>
     /// <remarks>
     /// This is <see cref="SavedTrainingData.Derived"/> if the draws include a latent curve or a log likelihood, which has
-    /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. It does not count a calculation of your own
-    /// with a value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
-    /// anonymous. Group keys can be names, and a group effect describes one group.
+    /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. A curve counts under any name if you
+    /// record its <c>Values</c>. A curve from <c>At</c> does not count, and neither does a calculation of your own with a
+    /// value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
+    /// anonymous. Group keys can be names, and a group effect describes one group. An imported variable always counts as
+    /// <see cref="SavedTrainingData.Derived"/>, because its file does not say what it is.
     /// </remarks>
     public SavedTrainingData TrainingData => this is Posterior { LogLikelihoods.Count: > 0 } ||
-        Variables.Any(variable => variable.Dimension is { HasTrainingRows: true })
+        Variables.Any(variable => variable.IsImported || variable.Dimension is { HasTrainingRows: true })
         ? SavedTrainingData.Derived : SavedTrainingData.None;
 
     /// <summary>Saves the draws, their labels, their weights and their diagnostics, and leaves the stream open.</summary>
@@ -38,7 +42,8 @@ public abstract partial class ParameterDraws
     /// The file does not hold the model, the training data or, after an update, the draws of the original fit.
     /// </remarks>
     /// <exception cref="NotSupportedException">
-    /// A group key or its comparer has no saved form, or the file would be larger than a limit.
+    /// A group key or its comparer has no saved form, the file would be larger than a limit, or the draws hold the
+    /// independent normals or the coefficients of an approximate curve, because a file has no place for its interval.
     /// </exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         PosteriorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
@@ -64,7 +69,7 @@ public abstract partial class ParameterDraws
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
 internal sealed record SavedDraws(ulong Seed, PosteriorVariable[] Variables, ParameterBlock[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
-    int[]? RowIds = null);
+    int[]? RowIds = null, ImportedRun? Import = null);
 
 public sealed partial class Posterior
 {
@@ -96,6 +101,13 @@ public sealed partial class PosteriorVariable
     /// <summary>Restores a variable from arrays in [chain, draw, element] order.</summary>
     internal PosteriorVariable(int chains, int draws, ParameterBlock block, bool derived, ReadOnlySpan<double> values,
         ReadOnlySpan<double> coordinates)
+        : this(draws, block, derived, Split(values, chains),
+            block.Transform == ParameterTransform.Identity ? null : Split(coordinates, chains))
+    {
+    }
+
+    /// <summary>Restores a variable from one array in [draw, element] order for each chain, and keeps the arrays.</summary>
+    internal PosteriorVariable(int draws, ParameterBlock block, bool derived, double[][] values, double[][]? coordinates)
     {
         Name = block.Name;
         Length = block.Length;
@@ -103,18 +115,15 @@ public sealed partial class PosteriorVariable
         Schema = block.Schema;
         IsDeterministic = derived;
         DrawsPerChain = draws;
-        _values = Split(values, chains);
-        if (block.Transform != ParameterTransform.Identity)
-        {
-            _positions = Split(coordinates, chains);
-            KeepsLogOdds = block.Transform == ParameterTransform.Logit;
-        }
+        _values = values;
+        _positions = coordinates;
+        KeepsLogOdds = block.Transform == ParameterTransform.Logit;
     }
 
-    internal double[] PackValues() => Pack(_values);
+    internal double[] PackValues() => Pack(_values, DrawsPerChain * Length);
 
     /// <summary>Copies the unconstrained coordinates. A chain with no live draw never stored any, so it has zeros.</summary>
-    internal double[] PackCoordinates() => Pack(_positions ?? new double[]?[Chains]);
+    internal double[] PackCoordinates() => Pack(_positions ?? new double[]?[Chains], DrawsPerChain * Length);
 
     private static double[][] Split(ReadOnlySpan<double> values, int chains)
     {
@@ -128,9 +137,9 @@ public sealed partial class PosteriorVariable
         return parts;
     }
 
-    private double[] Pack(double[]?[] parts)
+    /// <summary>Joins one array of the given size for each chain. A missing one gives zeros.</summary>
+    internal static double[] Pack(double[]?[] parts, int size)
     {
-        var size = DrawsPerChain * Length;
         var values = new double[parts.Length * size];
         for (var i = 0; i < parts.Length; i++)
         {

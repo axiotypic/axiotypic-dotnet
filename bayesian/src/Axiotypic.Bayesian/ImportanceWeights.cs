@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -26,6 +26,7 @@ public sealed record WeightCheck(double EffectiveSampleSize, double MaximumWeigh
 public sealed record UpdateDiagnostics(uint Update, int OriginalDraws, int InputDraws, int OutputDraws, ulong Seed, WeightCheck WeightCheck)
 {
     /// <summary>Whether selection alone discarded raw weights that had failed an earlier check.</summary>
+    /// <remarks>An import can leave out earlier updates. <see cref="ImportedRun.HasUnknownUpdates"/> shows this.</remarks>
     public bool EarlierWeightFailure { get; internal init; }
 
     /// <summary>Whether this check or an earlier failed resampling step calls for a joint refit.</summary>
@@ -39,7 +40,7 @@ public abstract partial class ParameterDraws
     {
         UpdatedPosterior updated => updated.UpdateDiagnostics.Update,
         ResampledPosterior resampled => resampled.UpdateDiagnostics.Update,
-        _ => 0,
+        _ => Import?.UpdateCount ?? 0,
     };
 
     /// <summary>Begins a graph for new observations and optional new conditional parameters.</summary>
@@ -174,6 +175,13 @@ internal sealed class ImportanceWeights
         (Raw, Normalized, Check, OriginalDraws, Independent) = (raw, normalized, check, originalDraws, independent);
 
     internal ImportanceWeights(double[] raw, ParameterDraws source, bool smooth, CancellationToken token)
+        : this(raw, source.Chains, source.OriginalDraws, source is PriorDraws || source.Importance?.Independent == true,
+            smooth, source.Lineage, source.ParticleRows, token)
+    {
+    }
+
+    internal ImportanceWeights(double[] raw, int chains, int originalDraws, bool independent, bool smooth,
+        ParticleLineage? lineage = null, bool particleRows = false, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         var maximum = raw.Max();
@@ -183,10 +191,9 @@ internal sealed class ImportanceWeights
         }
 
         Raw = raw;
-        OriginalDraws = source.Importance?.OriginalDraws ?? source.Draws;
-        Independent = source is PriorDraws || source.Importance?.Independent == true;
-        var rows = source.Chains * OriginalDraws;
-        var lineage = source.Lineage;
+        OriginalDraws = originalDraws;
+        Independent = independent;
+        var rows = chains * OriginalDraws;
         var n = lineage?.Counts.Length ?? rows;
         var copies = raw.Length / rows;
         var conditional = copies == 1 && lineage is null ? null : new double[raw.Length];
@@ -196,8 +203,8 @@ internal sealed class ImportanceWeights
         // Each original prior draw is independent. For NUTS estimate relative efficiency
         // on the original chains before sorting the pooled ratios.
         // Particles have no chain order. Use the default tail length in that case.
-        var ess = Independent || source.ParticleRows ? n : ChainDiagnostics.EffectiveSampleSize(
-            new ReadOnlyTensorSpan<double>(weights, [source.Chains, OriginalDraws]));
+        var ess = Independent || particleRows ? n : ChainDiagnostics.EffectiveSampleSize(
+            new ReadOnlyTensorSpan<double>(weights, [chains, OriginalDraws]));
         var efficiency = double.IsFinite(ess) && ess > 0 ? ess / n : 1;
         var sorted = Array.ConvertAll(ratios, x => peak - x);
         var order = Enumerable.Range(0, n).ToArray();
@@ -384,6 +391,48 @@ internal sealed class ImportanceWeights
             }
         }
 
-        return (center * scale, Math.Sqrt(Math.Max(0, sum / mass)) * scale);
+        // Each step above rounds the center.
+        var mean = center * scale;
+        var deviation = Math.Sqrt(Math.Max(0, sum / mass)) * scale;
+        return (CorrectMean(mean, deviation, values, weights, mass), deviation);
+    }
+
+    /// <summary>Adds the average deviation from a rounded mean to it, which puts back what rounding lost.</summary>
+    /// <param name="mean">The rounded mean.</param>
+    /// <param name="standardDeviation">The standard deviation, or NaN for a single draw.</param>
+    /// <param name="values">The draws.</param>
+    /// <param name="weights">The weights, or null if all are equal.</param>
+    /// <param name="mass">The sum of the weights, or the number of draws.</param>
+    internal static double CorrectMean(double mean, double standardDeviation, double[] values, double[]? weights, double mass)
+    {
+        // The deviations round too. If they are larger than the mean, that can add more error than it removes.
+        // The comparison is false for NaN.
+        if (!(Math.Abs(mean) >= standardDeviation))
+        {
+            return mean;
+        }
+
+        // A power of two near the mean keeps the sum in range for very large draws, and the products with the weights
+        // for very small ones. It changes no digits otherwise. The limits keep the unit and its reciprocal finite.
+        var unit = Math.ScaleB(1, -Math.Clamp(Math.ILogB(mean), -1000, 1000));
+        var sum = 0.0;
+        if (weights is null)
+        {
+            sum = InterleavedSums.Deviations(values, mean, unit).Sum;
+        }
+        else
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (weights[i] > 0)
+                {
+                    sum += weights[i] * ((values[i] - mean) * unit);
+                }
+            }
+        }
+
+        // A single deviation can still overflow, if draws near the largest double have both signs.
+        var corrected = mean + sum / mass / unit;
+        return double.IsFinite(corrected) ? corrected : mean;
     }
 }

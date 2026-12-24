@@ -17,7 +17,7 @@ public sealed class GroupEffectTests
     {
         var groups = Groups();
         var model = new Model();
-        var sd = model.HalfNormal("sd", 1);
+        var sd = model.Parameter("sd", new HalfNormal(1));
         var z = model.Parameter("z", new Normal(0, 1), Dimension.ForGroups(groups));
         var effect = model.Deterministic("effect", sd * z);
         Assert.Throws<ArgumentException>(() => Functions.ByRow(Groups(), effect));
@@ -161,6 +161,37 @@ public sealed class GroupEffectTests
         Assert.Equal(3, spec.PredictMean(rows, beta, varying: [mapped]).Length);
     }
 
+    [Fact]
+    public void TwoBlocksOnOneGroupingNeedTheSameGroupForEachRow()
+    {
+        var groups = Groups();
+        var level = new DesignMatrixBuilder(3).Intercept().Build();
+        var slope = new DesignMatrixBuilder().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = new RegressionSpec(level, Response.Gaussian([0d, 1, 2]), Link.Identity)
+            .WithVarying(groups, level).WithVarying(groups, slope);
+        var model = new Model();
+        var beta = model.Coefficients("beta", level.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
+        var first = model.GroupEffects("first", spec.Varying[0], prior).ForRows(level, groups.Map(["C", "A", "C"]));
+        var second = model.GroupEffects("second", spec.Varying[1], prior);
+        var other = second.ForRows(slope, groups.Map(["A", "C", "C"]));
+        var error = Assert.Throws<ArgumentException>(() => spec.PredictMean(level, beta, varying: [first, other]));
+        Assert.StartsWith("Supply the same row membership", error.Message, StringComparison.Ordinal);
+        var same = second.ForRows(slope, groups.Map(["C", "A", "C"]));
+        Assert.Equal(3, spec.PredictMean(level, beta, varying: [first, same]).Length);
+    }
+
+    [Fact]
+    public void AnOutputCannotTakeTheLabelsOfAnotherGrouping()
+    {
+        var model = new Model();
+        var schools = Dimension.ForGroups(Groups());
+        var effect = model.Parameter("a", new Normal(0, 1), schools);
+        Assert.Throws<ArgumentException>(() => model.Deterministic("twice", 2 * effect, Dimension.ForGroups(Groups())));
+        model.Deterministic("twice", 2 * effect, schools);
+        Assert.Same(schools, model.SamplePrior(1, 1, TestContext.Current.CancellationToken)["twice"].Dimension);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -205,11 +236,12 @@ public sealed class GroupEffectTests
         var spec = basic.WithVarying(groups, design);
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        HalfNormal[] scales = [new HalfNormal(1), new HalfNormal(0.5)];
+        var first = new HalfNormal(1);
+        HalfNormal[] scales = [first, new HalfNormal(0.5)];
         var diagonal = GaussianGroupPrior.Diagonal(scales);
         var correlated = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2));
         scales[0] = new HalfNormal(3);
-        Assert.Equal(1, correlated.Scales[0].Scale);
+        Assert.Same(first, correlated.Scales[0]);
         Assert.Throws<ArgumentException>(() => model.GroupEffects("s", spec.Varying[0], diagonal));
         Assert.Throws<ArgumentException>(() => model.GroupEffects("s", independent.Varying[0], correlated));
         var shortPrior = GaussianGroupPrior.Diagonal(new HalfNormal(1));

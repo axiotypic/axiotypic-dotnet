@@ -19,12 +19,15 @@ internal static partial class PosteriorFormat
     private const string PosteriorKind = "posterior";
     private const string UpdatedKind = "updated";
     private const string ResampledKind = "resampled";
+    private const string ImportedKind = "imported";
 
     private const string Identity = "identity";
     private const string Log = "log";
     private const string Logit = "logit";
 
     private const string Nuts = "nuts";
+
+    private const string NetMC = "netmc";
 
     private const string Probability = "probability";
     private const string Density = "density";
@@ -77,6 +80,14 @@ internal static partial class PosteriorFormat
         foreach (var variable in draws.Variables)
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
+            if (variable.Dimension?.Basis is not null)
+            {
+                // A curve from another interval can have the same coordinates, so no check after a load could find it.
+                throw SavedFileError.Save(SavedFileError.UnsupportedContent,
+                    $"The file has no place for the interval of the approximate curve that '{variable.Name}' belongs to. " +
+                    "Leave its z and coefficients out with Keep. Values of the curve that the model records can stay.");
+            }
+
             CheckSize(variable.Length);
         }
 
@@ -131,8 +142,7 @@ internal static partial class PosteriorFormat
 
         public int PositionOf(Dimension dimension) => _positions[dimension];
 
-        public int PositionOf(GroupIndex groups) =>
-            Schemas.FindIndex(schema => schema.Population is null && schema.Groups[0].SharesLevels(groups));
+        public int PositionOf(GroupIndex groups) => _positions[groups.LevelsIdentity];
 
         private void Add(DesignSchema? schema, Dimension? dimension)
         {
@@ -147,7 +157,7 @@ internal static partial class PosteriorFormat
             }
 
             Dimensions.Add(dimension);
-            if (dimension.Groups is { } groups && PositionOf(groups) < 0)
+            if (dimension.Groups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
             {
                 Schemas.Add(new ModelSchema(null, [groups]));
             }
@@ -168,6 +178,7 @@ internal static partial class PosteriorFormat
                 Posterior => PosteriorKind,
                 UpdatedPosterior => UpdatedKind,
                 ResampledPosterior => ResampledKind,
+                ImportedPosterior => ImportedKind,
                 _ => throw SavedFileError.Save(SavedFileError.UnknownType, "This kind of draws cannot be saved."),
             });
             json.WriteNumber("chains", draws.Chains);
@@ -183,14 +194,20 @@ internal static partial class PosteriorFormat
                 WriteSampler(sampler);
             }
 
+            if (draws.Import is { } import)
+            {
+                WriteImport(import);
+            }
+
             switch (draws)
             {
+                case ImportedPosterior { Importance: { } importance }:
+                    WriteWeightCheck(importance.Check);
+                    WriteWeights(importance);
+                    break;
                 case UpdatedPosterior updated:
                     WriteUpdate(updated.UpdateDiagnostics);
-                    json.WriteStartObject("weights");
-                    WriteArray<double>("rawLogWeights", "weights.rawLogWeights", draws.Importance!.Raw, Rows);
-                    WriteArray<double>("normalized", "weights.normalized", draws.Importance.Normalized, Rows);
-                    json.WriteEndObject();
+                    WriteWeights(updated.Importance!);
                     break;
                 case ResampledPosterior resampled:
                     WriteUpdate(resampled.UpdateDiagnostics);
@@ -263,28 +280,17 @@ internal static partial class PosteriorFormat
         private void WriteVariables()
         {
             var positions = new Dictionary<string, int>(StringComparer.Ordinal);
-            json.WriteStartArray("parameters");
             foreach (var block in draws.Parameters)
             {
                 positions.Add(block.Name, positions.Count);
-                json.WriteStartObject();
-                WriteShape(block.Name, block.Length, block.Dimension);
-                if (block.Schema is { } schema)
-                {
-                    json.WriteNumber("schema", labels.PositionOf(schema));
-                }
-
-                json.WriteString("transform", block.Transform switch
-                {
-                    ParameterTransform.Identity => Identity,
-                    ParameterTransform.Log => Log,
-                    ParameterTransform.Logit => Logit,
-                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
-                });
-                json.WriteEndObject();
             }
 
-            json.WriteEndArray();
+            // Only imported draws can have no known parameters.
+            if (positions.Count != 0)
+            {
+                WriteParameters();
+            }
+
             json.WriteStartArray("variables");
             for (var i = 0; i < draws.Variables.Count; i++)
             {
@@ -292,7 +298,19 @@ internal static partial class PosteriorFormat
                 int[] shape = [draws.Chains, draws.Draws, variable.Length];
                 var suffix = FormattableString.Invariant($".{i}");
                 json.WriteStartObject();
-                if (variable.IsDeterministic)
+                if (variable.IsImported)
+                {
+                    WriteShape(variable.Name, variable.Length, null);
+                    json.WriteBoolean("imported", true);
+                    if (variable.CurveBasis is { } basis)
+                    {
+                        json.WriteStartObject("curveBasis");
+                        SavedJson.WriteFiniteNumber(json, "center", basis.Center);
+                        SavedJson.WriteFiniteNumber(json, "halfWidth", basis.HalfWidth);
+                        json.WriteEndObject();
+                    }
+                }
+                else if (variable.IsDeterministic)
                 {
                     WriteShape(variable.Name, variable.Length, variable.Dimension);
                     if (variable.EffectColumn is { } column)
@@ -307,12 +325,37 @@ internal static partial class PosteriorFormat
                 }
 
                 WriteArray<double>("values", "values" + suffix, variable.PackValues(), shape);
-                if (!variable.IsDeterministic &&
-                    draws.Parameters[positions[variable.Name]].Transform != ParameterTransform.Identity)
+                if (positions.TryGetValue(variable.Name, out var position) &&
+                    draws.Parameters[position].Transform != ParameterTransform.Identity)
                 {
                     WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(), shape);
                 }
 
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        private void WriteParameters()
+        {
+            json.WriteStartArray("parameters");
+            foreach (var block in draws.Parameters)
+            {
+                json.WriteStartObject();
+                WriteShape(block.Name, block.Length, block.Dimension);
+                if (block.Schema is { } schema)
+                {
+                    json.WriteNumber("schema", labels.PositionOf(schema));
+                }
+
+                json.WriteString("transform", block.Transform switch
+                {
+                    ParameterTransform.Identity => Identity,
+                    ParameterTransform.Log => Log,
+                    ParameterTransform.Logit => Logit,
+                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
+                });
                 json.WriteEndObject();
             }
 
@@ -419,6 +462,31 @@ internal static partial class PosteriorFormat
             json.WriteEndObject();
         }
 
+        private void WriteImport(ImportedRun import)
+        {
+            var records = new List<ImportedDrawDiagnostics>();
+            for (var chain = 0; chain < import.Chains; chain++)
+            {
+                records.AddRange(import.Statistics(chain));
+            }
+
+            json.WriteStartObject("import");
+            json.WriteString("format", NetMC);
+            json.WriteNumber("version", NetMCFormat.Version);
+            json.WriteNumber("updates", import.UpdateCount);
+            json.WriteNumber("moves", import.MoveCount);
+            json.WriteNumber("originalDraws", import.Draws);
+            int[] shape = [import.Chains, import.Draws];
+            WriteArray<double>("logDensity", "import.logDensity", [.. records.Select(record => record.LogDensity)], shape);
+            WriteArray<double>("meanAcceptance", "import.meanAcceptance", [.. records.Select(record => record.MeanAcceptance)], shape);
+            WriteArray<double>("stepSize", "import.stepSize", [.. records.Select(record => record.StepSize)], shape);
+            WriteArray<int>("depth", "import.depth", [.. records.Select(record => record.Depth)], shape);
+            WriteArray<int>("leapfrogSteps", "import.leapfrogSteps", [.. records.Select(record => record.LeapfrogSteps)], shape);
+            WriteArray<byte>("diverged", "import.diverged",
+                [.. records.Select(record => record.Diverged ? (byte)1 : (byte)0)], shape);
+            json.WriteEndObject();
+        }
+
         private void WriteUpdate(UpdateDiagnostics update)
         {
             json.WriteStartObject("update");
@@ -429,7 +497,19 @@ internal static partial class PosteriorFormat
             json.WriteNumber("seed", update.Seed);
             json.WriteBoolean("earlierWeightFailure", update.EarlierWeightFailure);
             json.WriteEndObject();
-            var check = update.WeightCheck;
+            WriteWeightCheck(update.WeightCheck);
+        }
+
+        private void WriteWeights(ImportanceWeights weights)
+        {
+            json.WriteStartObject("weights");
+            WriteArray<double>("rawLogWeights", "weights.rawLogWeights", weights.Raw, Rows);
+            WriteArray<double>("normalized", "weights.normalized", weights.Normalized, Rows);
+            json.WriteEndObject();
+        }
+
+        private void WriteWeightCheck(WeightCheck check)
+        {
             json.WriteStartObject("weightCheck");
             SavedJson.WriteFiniteNumber(json, "effectiveSampleSize", check.EffectiveSampleSize);
             SavedJson.WriteFiniteNumber(json, "maximumWeight", check.MaximumWeight);

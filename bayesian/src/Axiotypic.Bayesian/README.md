@@ -1,6 +1,7 @@
 # Axiotypic.Bayesian
 
-Build a scalar log density from expressions and compile it to evaluate values and reverse-mode gradients.
+Build a Bayesian model from expressions and sample it with NUTS. Then check the fit, predict, compare models, update
+with new data and save the draws.
 The project has packaging disabled. See the [design builder](../../../numerics/src/Axiotypic.Modeling/README.md)
 for the shared schema, observations and contrasts.
 
@@ -36,7 +37,7 @@ operations. A prediction matrix requires its own offsets when training used them
 
 The model checks the schema identity, row count and finite inputs at construction. The gradient is in
 declaration order. Inspect `target.Parameters` for each block's offset, length, optional dimension
-and whether the position is on the log scale. A compiled model captures the graph as it stands.
+and transform (`Identity`, `Log` or `Logit`). A compiled model captures the graph as it stands.
 Adding another factor later leaves earlier compilations unchanged.
 
 ## Pass other number types
@@ -66,6 +67,7 @@ These calls accept other types:
 - `Observe` with a `Normal` likelihood on `Model`, `ModelScope` and `UpdateModel`
 - `Expr.Constant` with a vector
 - `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
+- `ApproximateGaussianProcess` on `Model` and `ModelScope`, and `At` on the curve that it returns
 - `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
 
 In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another
@@ -116,8 +118,8 @@ Square an amplitude or standard deviation once when translating a model.
 double[] x = [0, 0.5, 1, 1.5];
 double[] y = [1, 0.2, -0.7, -0.4];
 var model = new Model();
-var length = model.HalfNormal("length", 1);
-var amplitude = model.HalfNormal("amplitude", 1);
+var length = model.Parameter("length", new HalfNormal(1));
+var amplitude = model.Parameter("amplitude", new HalfNormal(1));
 var intercept = model.Parameter("intercept", new Normal(0, 1));
 model.ObserveGaussianProcess("response", x, y, length, amplitude * amplitude,
     noiseVariance: 0.04, mean: intercept);
@@ -156,7 +158,7 @@ retains the independent coordinates as `trend.z` and curve values as `trend`.
 
 ```csharp
 var model = new Model();
-var length = model.HalfNormal("length", 1);
+var length = model.Parameter("length", new HalfNormal(1));
 var trend = model.GaussianProcess("trend", [0, 0.5, 1, 1.5], length, variance: 1, jitter: 1e-9);
 var eta = trend.At([0, 1, 1, 1.5]);
 model.Observe("score", new Normal(eta, 0.2), [1, -0.5, -0.7, -0.4]);
@@ -184,8 +186,7 @@ the full query covariance. Sampling a joint prediction uses pivoted Cholesky to
 handle repeated inputs and noiseless interpolation.
 
 Exact conditioning requires quadratic training storage and cubic factorization time.
-The graph uses caller-owned scratch during density evaluation. No approximation or
-jitter is selected automatically. Repeated training inputs in a marginal model require
+No approximation or jitter is selected automatically. Repeated training inputs in a marginal model require
 positive observation noise or explicit jitter. Jitter adjusts the training diagonal
 only. A latent curve applies jitter once per distinct support point. Smooth kernels
 on dense grids often need explicit jitter, especially with a prior on the length scale.
@@ -204,6 +205,126 @@ scale to decide when the remaining positive pivots are negligible.
 See [the conditioning equations](../../../docs/gaussian-processes.md#exact-conditioning),
 [Murray's Cholesky derivatives](https://arxiv.org/abs/1602.07527) and
 [the independent checks](../../test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs).
+
+## Fit an approximate curve
+
+`ApproximateGaussianProcess` approximates a curve with a squared exponential kernel by a weighted sum of sine waves on
+an interval. With n distinct inputs and m waves, an evaluation of the density costs about n × m operations. The exact
+latent curve above needs about n³. Use the approximation for many distinct inputs, for any likelihood.
+
+```csharp
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics.GaussianProcesses;
+
+double[] age = [0, 2, 2, 4, 5, 7, 9, 10];
+var recovered = Response.Binomial([1, 2, 3, 6, 7, 8, 6, 5], 10);
+
+var model = new Model();
+var level = model.Parameter("level", new Normal(0, 1.5));
+var length = model.Parameter("length", new LogNormal(logMean: Math.Log(4), logSd: 0.25));
+var sd = model.Parameter("sd", new HalfNormal(1));
+var basis = new HilbertSpaceBasis(center: 5, halfWidth: 19, count: 16);
+var trend = model.ApproximateGaussianProcess("trend", age, basis, lengthScale: length, variance: sd * sd);
+model.Observe("recovered", BinomialLikelihood.FromLogit(level + trend.Values), recovered);
+model.Deterministic("grid", trend.At([0, 2.5, 5, 7.5, 10]));
+var fit = model.Sample(new NutsOptions(17));
+```
+
+```fsharp
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+open Axiotypic.Numerics.GaussianProcesses
+
+let age = [| 0.; 2.; 2.; 4.; 5.; 7.; 9.; 10. |]
+let recovered = Response.Binomial([| 1; 2; 3; 6; 7; 8; 6; 5 |], 10)
+let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+
+let model =
+    build (
+        bayes {
+            let! level = parameter "level" (Normal(0., 1.5))
+            let! length = parameter "length" (LogNormal(log 4., 0.25))
+            let! sd = parameter "sd" (HalfNormal 1.)
+            let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
+            do! observeBinomial "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
+            let! _ = deterministic "grid" (trend.At [| 0.; 2.5; 5.; 7.5; 10. |])
+            return ()
+        }
+    )
+
+let fit = model.Sample(NutsOptions(17UL))
+```
+
+- **The parameters.** The length scale and variance can be parameters with any prior, calculations or numbers. Two
+  curves can share one. The variance is not a standard deviation, so square a standard deviation once.
+- **The inputs.** `Values` has one value per input, in order. Rows with the same input share one value, which the
+  model evaluates once. `At` gives the same curve at other inputs, which need not be known in advance. An input
+  outside the interval raises `ArgumentOutOfRangeException`, because the waves say nothing about the curve there.
+- **The mean.** The curve varies around zero. Add a level or a regression to it, as above.
+- **What the draws keep.** `trend.z` holds independent standard normals. `trend.coefficients` holds the multiplier of
+  each wave, lowest frequency first. The `Dimension` of both holds the `Basis` and the `Kernel`, and stays with them
+  through `Keep`, `Reweight`, `Resample` and updates. The draws do not hold the values at the inputs. To keep them,
+  pass `trend.Values` to `Deterministic`.
+
+### Choose the interval and the number of functions
+
+Two choices set the accuracy. Let r be the largest distance from the center to an input, now or in a later prediction.
+Let L be the half-width, m the number of functions and ℓ the length scale.
+
+| Rule | Half-width L at least | Count m at least | Error in the covariance |
+| --- | --- | --- | --- |
+| Rule of thumb | the larger of 1.2 r and 3.2 ℓ | 1.75 L / ℓ | No bound. The authors found it by simulation. |
+| Bound | r + 2ℓ | 2 L / ℓ | At most 0.5% of the variance |
+| Stricter bound | r + 3ℓ | 4 L / ℓ | At most 10⁻⁷ of the variance |
+
+The rule of thumb is from section 4 of [Riutort-Mayol and others (2023)](https://doi.org/10.1007/s11222-022-10167-2).
+It can fail badly at the farthest input. With r = 1, ℓ = 0.375, L = 1.2 and m = 6, which meet the rule, the curve there
+has 43% of the right variance. Use a bound if the ends of the data matter.
+The two bounds hold in exact arithmetic at a given length scale, and
+[`HilbertSpaceBasis`](../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs) gives their
+source.
+
+The length scale is usually unknown. Take the half-width for the longest plausible value and the count for the
+shortest. In the example, 95% of the prior for `length` lies between about 2.5 and 6.5, and r is 5. The bound asks for
+L = 5 + 2 × 6.5 = 18 and, with L rounded up to 19, for m = 2 × 19 / 2.5 = 15.2, which the example rounds up to 16.
+
+After the fit, check the draws of the length scale against the basis. The bound turned around gives the range where the
+error is at most 0.5% of the variance: from 2 L / m to (L − r) / 2. In the example that is 2.4 to 7.
+
+```csharp
+var farthest = 5.0; // The largest distance from the center to an input.
+var shortest = 2 * basis.HalfWidth / basis.Count;
+var longest = (basis.HalfWidth - farthest) / 2;
+var outside = fit["length"].Probability(value => value < shortest || value > longest);
+```
+
+```fsharp
+let farthest = 5. // The largest distance from the center to an input.
+let shortest = 2. * basis.HalfWidth / float basis.Count
+let longest = (basis.HalfWidth - farthest) / 2.
+let outside = fit["length"].Probability(fun value -> value < shortest || value > longest)
+```
+
+`outside` is the posterior probability of a length scale outside that range. The library does not calculate it,
+because it does not know the inputs of later predictions, and the length scale can be a calculation. If the
+probability is more than you accept, or many draws lie close to an end, change the basis and fit again. Use more
+functions if the draws are too short, and a wider interval with more functions if they are too long.
+
+- **Too few functions.** The waves are too slow to follow a curve that turns quickly. The curve comes out too smooth,
+  and its uncertainty is too small. With m = L / (2ℓ), the average variance over the interval is less than 57% of the
+  right one. The estimated length scale can also be too long.
+- **An interval that is too tight.** Every wave is zero at both ends. Near an end the curve is pulled to zero, and its
+  uncertainty is too small. More functions do not correct that.
+- **More than you need.** The result does not suffer, but each function adds a parameter and time.
+
+### Save a model with an approximate curve
+
+`Save` throws `NotSupportedException` if the draws hold `trend.z`, `trend.coefficients` or a copy of them. A file has
+no place for the interval, and draws without it could be read as another curve. Keep the other variables, including
+values of the curve that the model recorded, such as `fit.Keep("level", "length", "sd", "grid").Save(file)`. Draws
+from the prior have no `Keep`, so they cannot be saved if the model has such a curve.
 
 ## Fit hierarchical models
 
@@ -326,7 +447,7 @@ observation belongs to group 0. Both group effects share one positive scale.
 ```csharp
 var varying = new Model();
 var population = varying.Coefficients("beta", design.Schema, new Normal(0, 1));
-var scale = varying.HalfNormal("scale", 1);
+var scale = varying.Parameter("scale", new HalfNormal(1));
 var z = varying.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
 var byRow = Functions.Gather(scale * z, [1, 0, 1]);
 varying.Observe("y", spec, population, standardDeviation: 1, additionalPredictor: byRow);
@@ -337,11 +458,43 @@ Each block in `compiled.Parameters` records its coordinate transform and optiona
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
 `compiled.CoordinateCount` counts all unconstrained coordinates.
 
-`HalfNormal` transforms each unconstrained position u to exp(u). Its log factor includes the
+A `HalfNormal` prior transforms each unconstrained position u to exp(u). Its log factor includes the
 half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
 `model.Parameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
+
+### Choose a prior
+
+`Parameter` takes any continuous distribution. The sampler moves along the whole real line, so the model chooses a
+coordinate from the values that the distribution allows. It adds the change of variables to the density.
+
+| Distribution | Values | Coordinate |
+| --- | --- | --- |
+| `Normal` | Any real number | The value |
+| `HalfNormal` | Positive | Logarithm |
+| `LogNormal` | Positive | Logarithm |
+| `Beta` | Between 0 and 1 | Log odds |
+
+```csharp
+var priors = new Model();
+var shift = priors.Parameter("shift", new Normal(0, 1));
+var width = priors.Parameter("width", new HalfNormal(2));
+var share = priors.Parameter("share", new Beta(2, 8), new Dimension("clinic", 3));
+```
+
+```fsharp
+let priors =
+    bayes {
+        let! shift = parameter "shift" (Normal(0., 1.))
+        let! width = parameter "width" (HalfNormal 2.)
+        let! share = parameterOn "share" (Dimension("clinic", 3)) (Beta(2., 8.))
+        return shift, width, share
+    }
+```
+
+`BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
+give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
 ### Estimate the scale of several positive values
 
@@ -351,8 +504,8 @@ Here three sites have their own positive spread, and the sites share one estimat
 ```csharp
 var sites = new Model();
 var site = new Dimension("site", 3);
-var common = sites.HalfNormal("common", 1);
-var spread = sites.HalfNormal("spread", common, site);
+var common = sites.Parameter("common", new HalfNormal(1));
+var spread = sites.Parameter("spread", new HalfNormal(common), site);
 sites.Observe("y", new Normal(0, spread), [0.4, -1.2, 2.5]);
 var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then the three spreads
 ```
@@ -368,18 +521,18 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 
 ### Use log-normal and beta priors
 
-`LogNormal` declares positive values. `Beta` declares values between 0 and 1. In this example each of three clinics
+A `LogNormal` value is positive. A `Beta` value is between 0 and 1. In this example each of three clinics
 has its own rate. The clinics share a mean rate and a concentration, which says how close their rates are.
 
 ```csharp
 var clinics = new Model();
 var clinic = new Dimension("clinic", 3);
-var mean = clinics.Beta("mean", 2, 2);
-var concentration = clinics.LogNormal("concentration", logMean: 2, logSd: 1);
-var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentration, clinic);
+var mean = clinics.Parameter("mean", new Beta(2, 2));
+var concentration = clinics.Parameter("concentration", new LogNormal(logMean: 2, logSd: 1));
+var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) * concentration), clinic);
 ```
 
-| Prior | Parameters | Mean | Variance | Coordinate |
+| Prior | Inputs | Mean | Variance | Coordinate |
 | --- | --- | --- | --- | --- |
 | `LogNormal` | μ = `logMean` and σ = `logSd`, the mean and standard deviation of the logarithm | exp(μ + σ²/2) | (exp(σ²) − 1) exp(2μ + σ²) | ln x |
 | `Beta` | Shapes α = `alpha` and β = `beta` | α/(α + β) | αβ/((α + β)²(α + β + 1)) | Log odds, ln(x/(1 − x)) |
@@ -415,14 +568,14 @@ the others. The second likelihood gives the log odds that a treatment works at e
 
 ```csharp
 var screening = new Model();
-var prevalence = screening.Beta("prevalence", 2, 8);
-var sensitivity = screening.Beta("sensitivity", 18, 2);
+var prevalence = screening.Parameter("prevalence", new Beta(2, 8));
+var sensitivity = screening.Parameter("sensitivity", new Beta(18, 2));
 var positive = prevalence * sensitivity + (1 - prevalence) * 0.05;
 screening.Observe("positives", BinomialLikelihood.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
 screening.Outcome("next", BinomialLikelihood.FromProbability(positive), trials: [100]);
 
 var middle = screening.Parameter("middle", new Normal(2, 1));
-var slope = screening.LogNormal("slope", 0, 0.5);
+var slope = screening.Parameter("slope", new LogNormal(0, 0.5));
 var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
 screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
 ```
@@ -430,15 +583,15 @@ screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomia
 ```fsharp
 let screening =
     bayes {
-        let! prevalence = beta "prevalence" 2. 8.
-        let! sensitivity = beta "sensitivity" 18. 2.
+        let! prevalence = parameter "prevalence" (Beta(2., 8.))
+        let! sensitivity = parameter "sensitivity" (Beta(18., 2.))
         let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
         let positive = prevalence * sensitivity + falseAlarms
         let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
         do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
 
         let! middle = parameter "middle" (Normal(2., 1.))
-        let! slope = logNormal "slope" 0. 0.5
+        let! slope = parameter "slope" (LogNormal(0., 0.5))
         let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
         let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
         do! observeBinomial "cured" (BinomialLikelihood.FromLogit logit) cured
@@ -477,8 +630,8 @@ the model by integration. No parameter per row is needed.
 ```csharp
 var tests = Response.Binomial([1, 9, 5, 2, 8, 10, 0, 6], 10);
 var overdispersed = new Model();
-var rate = overdispersed.Beta("rate", 2, 2);
-var size = overdispersed.LogNormal("size", 1, 1);
+var rate = overdispersed.Parameter("rate", new Beta(2, 2));
+var size = overdispersed.Parameter("size", new LogNormal(1, 1));
 overdispersed.Observe("passes", new BetaBinomial(rate * size, (1 - rate) * size), tests);
 overdispersed.Outcome("next", new BetaBinomial(rate * size, (1 - rate) * size), trials: [20]);
 ```
@@ -534,9 +687,6 @@ times this gradient. Position advances by the full step times W p using the inte
   Keep each mutable state on one trajectory. Independent states can share the integrator if the target
   supports concurrent evaluation.
 
-Each leapfrog step is deterministic. The [integrator tests](../../test/Axiotypic.Bayesian.Tests/LeapfrogTests.cs)
-check exact steps, second-order convergence, reversal and recovery after a failed proposal.
-
 ## Build a No-U-Turn trajectory
 
 Use the same integrator for successive [NUTS transitions](NutsTrajectory.cs). The starting state
@@ -576,12 +726,6 @@ A limit near one biases the draws, even for a standard normal target.
 subtrees. A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`.
 Warm-up uses this mean to adjust the next step size. There is no additional accept/reject draw.
 
-The [trajectory tests](../../test/Axiotypic.Bayesian.Tests/NutsTrajectoryTests.cs) check weighted
-selection, forward and backward expansion, turns, divergence, cached evaluations and seeded replay.
-They also advance independent exact draws from the Gaussian posterior, a logit-transformed
-Beta(2, 3) distribution and a standard normal in 100 dimensions, then check the resulting moments.
-The last case bounds every trajectory at 15 steps, where the end-to-end check alone can miss the turn.
-
 ## Adapt the step size during warm-up
 
 For a new chain, start from a finite state and use a fresh generator. Continue that same stream
@@ -613,11 +757,6 @@ from posterior summaries. To skip adaptation entirely, construct a fixed-step tr
   Inspect these diagnostics and monitor sampling transitions separately. A completed warm-up
   alone cannot establish convergence. Check scaling and the starting point when divergences persist.
   Cancellation takes effect before the next leapfrog step.
-
-The [warm-up tests](../../test/Axiotypic.Bayesian.Tests/NutsWarmupTests.cs) check both search
-directions, failed trials, exact log-step updates, seeded replay and the first fixed transition.
-Independent chains check moments of the shared Gaussian posterior, its prediction at x = 2 and a
-logit-transformed beta variable. The [F# consumer](../../../docs/design-graph.fsx) also exercises warm-up.
 
 ## Adapt the diagonal mass and run independent chains
 
@@ -676,10 +815,6 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
   Reset the moments, bracket a new step size and restart dual averaging at the same position.
   The terminal buffer adapts the step size to the final mass. Both stay fixed during sampling.
 
-The [sampler tests](../../test/Axiotypic.Bayesian.Tests/NutsSamplerTests.cs) check window boundaries,
-random and given starting points, independent streams, serial replay, covariance recovery, cancellation
-and strided tensor output.
-
 ## Inspect named posterior draws
 
 ```csharp
@@ -699,7 +834,7 @@ call `Sample` on a compiled graph. If you already have the raw result from
 draws without running the sampler again. Custom log densities lack the names and transforms
 needed for this projection. Use their raw positions.
 
-[Posterior](Posterior.cs) restores log-scale parameters to the declared positive scale.
+[Posterior](Posterior.cs) restores each parameter to its declared scale.
 `Deterministic` records an expression for evaluation once per retained draw. Its nodes
 are outside the density and gradient unless separately used in a likelihood or prior.
 An invalid output stops projection with the variable, chain, draw and element indices.
@@ -764,9 +899,9 @@ strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize` also accept
 equal-length arrays. Summaries use sample standard deviation, linearly interpolated
 equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
-These are the original-scale split diagnostics used for migration. The algorithm splits
-each chain in two, omitting the central draw for odd lengths. Split R-hat compares pooled
-and within-chain variation. The [ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html)
+`Evaluate` works on the original scale of the draws. It splits each chain in two, omitting
+the central draw for odd lengths. Split R-hat compares pooled and within-chain variation.
+The [ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html)
 uses paired autocorrelations with Geyer's initial monotone sequence. Anticorrelation can
 give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting.
 The weighted overload estimates precision for a self-normalized weighted mean using
@@ -798,11 +933,6 @@ This differs from R's `posterior` 1.8.1, which returns `NA` in this case. It pre
 evidence of disagreement for balanced binary outcomes, including infinite R-hat for
 chains stuck at different constants. If all retained draws are identical, R-hat is
 `NaN`. Check that R-hat is finite before using any convergence threshold.
-
-The [diagnostic tests](../../test/Axiotypic.Bayesian.Tests/ChainDiagnosticsTests.cs)
-use independent autocovariances from R. The [rank tests](../../test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs)
-compare ties, odd chains and scale differences with R's posterior package. The [posterior tests](../../test/Axiotypic.Bayesian.Tests/PosteriorTests.cs)
-exercise transformed parameters, strided exports and paired predictions.
 
 ### Check that the chains reach the edges
 
@@ -860,39 +990,19 @@ units in the last place of `Math.Exp` and `Math.Log` and can vary with the proce
 A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
 in [blocks](CompiledModel.RowBlocks.cs) of 1,024 rows instead. Each block runs forward and then backward while its values
 are still in the processor's cache. The model alone decides the blocks and the order in which their results are added, so
-the number of threads does not change the result. A Gaussian process always runs as a whole. So does a vector of rows
-that two sums use, before the blocks of each sum read it. The
-[measurements](../../benchmarks/Row-blocks-performance.md) compare blocks with whole vectors.
+the number of threads does not change the result. The [measurements](../../benchmarks/Row-blocks-performance.md) compare
+blocks with whole vectors. These always run as a whole:
+
+- a Gaussian process
+- a binomial likelihood of a probability that is not [converted to log odds](#fit-counts-with-any-probability)
+- a beta prior with one shape per element
+- a vector of rows that two sums use, before the blocks of each sum read it
 
 The two-span call rents private workspace. It and the call below run on the calling thread.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
 Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
 gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
 using the derivative.
-
-The [graph tests](../../test/Axiotypic.Bayesian.Tests/GraphTests.cs) compare the compiled density and
-gradient to the independent target below and check a non-centered hierarchy by central differences.
-The [row block tests](../../test/Axiotypic.Bayesian.Tests/RowBlockTests.cs) compare blocks with whole vectors.
-The [F# consumer](../../../docs/design-graph.fsx) builds the same Gaussian model and a custom target.
-
-## Independent Gaussian check
-
-The tests check the graph and sampler against a [handwritten density](../../test/Axiotypic.Bayesian.Tests/GaussianLinearDensity.cs).
-Each coefficient has an independent standard normal prior, including an explicit intercept if present.
-Observation errors are independent standard normals. For residuals r = y − Xβ the joint log
-density and its gradient are
-
-```text
-log p(y, β) = −(n + p) log(2π)/2 − (rᵀr + βᵀβ)/2
-∇β log p(y, β) = Xᵀr − β
-```
-
-The [density interface](ILogDensity.cs) expects a position and a separate writable gradient of equal
-length. [Tests of the handwritten density](../../test/Axiotypic.Bayesian.Tests/GaussianLinearDensityTests.cs)
-check the completed square, prediction variance, central differences on a non-orthogonal matrix and
-input ownership.
-The [same Gaussian data](../../../numerics/test/ModelingReference/GaussianExample.cs) also exercise
-the [scalar least-squares fit](../../../numerics/test/Axiotypic.Modeling.Tests/DesignReferenceTests.cs).
 
 ## Predict means and simulate outcomes
 
@@ -928,8 +1038,9 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
 `PriorDraws` has one chain of independent draws. `Predictions.Source` retains the original prior
 or posterior and the outputs keep its weights and joint indices. Use `ChainValues` for
 [draw, observation] and `CopyDrawsTo` for [chain, draw, observation]. Retain all parameter blocks
-when using `Keep`. A parameter from another model is rejected even if the names match.
-A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+when using `Keep`. Draws in memory work only with the model that made them, even if another model has the same names.
+[Reloaded draws](#save-and-reload-draws) also work with a model that you declare again in the same way. A prediction
+cannot be supplied as new parameter draws. Simulation never updates the fit.
 
 ### Predict at new rows
 
@@ -949,8 +1060,7 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
 Supply fresh offsets or log exposures if training used them. For Gaussian regression supply the scale
 and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects.
-The [F# example](../../../docs/design-graph.fsx) and
-[reference tests](../../test/Axiotypic.Bayesian.Tests/PredictiveTests.cs) exercise both operations.
+
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.
 
@@ -998,7 +1108,7 @@ population draw. Reweight the population parameters and the new effect together.
 ```csharp
 var population = new Model();
 var center = population.Parameter("center", new Normal(0, 2));
-var spread = population.HalfNormal("spread", 1);
+var spread = population.Parameter("spread", new HalfNormal(1));
 population.Observe("previous", new Normal(center, spread), [0.1, -0.4, 0.8, 0.2]);
 var original = population.Sample(new NutsOptions(91));
 
@@ -1039,7 +1149,8 @@ counts for the new trial counts. Poisson predictions include the new exposure.
 
 Inspect `expanded.UpdateDiagnostics` first. If the new effect has poor coverage, the same
 batch can resample and run conditional MCMC. For example, the following uses a fixed step
-size of 0.1 on the unconstrained scale and 10 sweeps for every selected particle.
+size of 0.1 on the unconstrained scale and 10 sweeps for every selected particle. A trajectory has at most 8 doublings
+unless you pass `maxDepth`.
 
 ```csharp
 var moved = group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1, seed: 131);
@@ -1093,9 +1204,7 @@ source. When those draws miss a population region, refit jointly with all the da
 - Particles share ancestors. Storage order does not define a Markov chain, so R-hat, chain
   ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
   reweightings. The weight ESS measures concentration of mass only.
-
-See the [executable F# example](../../../docs/design-graph.fsx) and
-[Gaussian reference checks](../../test/Axiotypic.Bayesian.Tests/ResampleMoveTests.cs).
+  [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
 
 ### Supply log importance ratios directly
 
@@ -1163,7 +1272,8 @@ using var saved = File.OpenRead("schools.axiotypic");
 var loaded = ParameterDraws.Load<Posterior>(saved);
 ```
 
-Use `UpdatedPosterior`, `ResampledPosterior` or `PriorDraws` for the other kinds, or `ParameterDraws` for any of them.
+Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
+`ParameterDraws` for any of them.
 With the same seed, a reloaded posterior gives the same summaries, updates and simulated outcomes as the original,
 bit for bit. This holds for the same version of the library on the same platform.
 
@@ -1193,8 +1303,8 @@ only way to use `PredictGaussianProcess`, because that needs the training data:
 
 ```csharp
 var model = new Model();
-model.ObserveGaussianProcess("y", x, y, model.HalfNormal("length", 1), model.HalfNormal("variance", 1),
-    model.HalfNormal("noise", 0.5));
+model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal(1)),
+    model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(0.5)));
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
@@ -1246,12 +1356,28 @@ Keep the code that declares the model with the file.
   or repeat the update from reloaded draws.
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
-anonymous, because group keys and element names can be names of people. The library cannot check your own
-calculations. If one has a value for each training row, leave it out with `Keep` before you save. `PriorDraws` has no
-`Keep`, so leave the calculation out of the model that you use for `SamplePrior`.
+anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
+The library cannot check your own calculations or a curve from `At`. If one has a value for each training row, leave
+it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the model that you use
+for `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
+
+### Open saved draws in ArviZ
+
+A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plot and check the draws. It needs
+[uv](https://docs.astral.sh/uv/) and a copy of this repository. Run it from `bayesian/arviz-export`:
+
+```shell
+uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
+```
+
+The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
+would ignore the weights. Call `Resample()` first and save the result. The script does not read draws that began with an
+import from NetMC, even after `Resample()`. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
+tree in Python, and explains why some diagnostics differ from those of .NET.
 
 ### Save log likelihoods for LOO and WAIC
 
@@ -1285,6 +1411,96 @@ save. If you know that both files have the same rows in the same order, `Pointwi
 damaged or unknown file throws `FormatException` with a word for the reason. The
 [file layout](../../../docs/saved-files.md#the-fields-of-a-posterior) describes every field. It can still change before
 the first stable release.
+
+### Import a fit from NetMC
+
+[NetMC](https://github.com/frankbuckley/netmc) saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
+it with a call of its own and save the result to a new file:
+
+```csharp
+ImportedPosterior imported;
+using (var netmc = File.OpenRead("fit.json"))
+{
+    imported = ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme);
+}
+
+using (var file = new FileStream("fit.axiotypic", FileMode.CreateNew))
+{
+    imported.Save(file);
+}
+
+var next = imported.BeginUpdate();
+next.Observe("hits", BinomialLikelihood.FromProbability(next.Retain("p")), Response.Binomial([7], 10));
+var updated = next.Update();
+```
+
+```fsharp
+let imported =
+    using (File.OpenRead "fit.json") (fun netmc -> ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme))
+
+using (new FileStream("fit.axiotypic", FileMode.CreateNew)) imported.Save
+
+let next = imported.BeginUpdate()
+next.Observe("hits", BinomialLikelihood.FromProbability(next.Retain "p"), Response.Binomial([| 7 |], 10))
+let updated = next.Update()
+```
+
+The import only reads the original file. `FileMode.CreateNew` fails if the new file exists, so it cannot replace
+anything. Keep the original, because only NetMC can repeat its own steps from it.
+
+**Random numbers.** The second argument is the scheme for every later step, and `PhiloxStreams.Scheme` is the only one.
+You have to name it because NetMC uses another generator, xoshiro256++. The same seed therefore gives other draws here
+than in NetMC. The old seed alone cannot reproduce what NetMC would have drawn next. The import keeps the seed and the
+number of updates. A later step uses them with the new scheme, unless you give another seed. An update of the imported
+draws and the same update of the converted file give the same bits.
+
+**What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
+`imported.Import` has the statistics and the number of divergences, updates and moves.
+
+**What the file does not say.** The library does not guess:
+
+- **The role of a variable.** Each one has `IsImported`, and no dimension, design or group keys. The file does not say
+  which ones are parameters, so `Model.Predict` and similar methods throw. Read the variables by name in `BeginUpdate`.
+- **The settings, energies and warm-up of the sampler.** `Sampler` is null.
+- **Earlier updates.** The file describes only the last one. If there were more, `Import.HasUnknownUpdates` is true. An
+  earlier update can then have failed its weight check and moved the draws.
+- **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
+
+**Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. They differ from the draws of
+[`ResampleAndMove`](#resample-and-move) here:
+
+| | Imported draws that moved | Draws of `ResampleAndMove` |
+| --- | --- | --- |
+| Selection | Within each chain | Across all chains |
+| R-hat | Yes, with two or more chains | NaN, because the chains can share ancestors |
+| Effective sample size | NaN | NaN |
+| `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
+
+Check R-hat for every variable before you use such draws. A high value means that the chains disagree. The moves can be
+too few, the original fit can be too short, or the new data can favor values that it seldom drew. More moves help only
+with the first. NetMC also gives an effective sample size. The import does not, because copies of one draw need not be
+neighbors, and the estimate could then be too high.
+
+The file does not say which rows are copies of one draw. A later update therefore counts each row as separate, and its
+weight check can look better than it should.
+
+**Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
+`CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
+`CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
+file does not hold either one if it was a constant in the model.
+
+**Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
+
+- **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
+  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower.
+- **Smoothing.** Both fit a Pareto tail to the largest weights, up to a fifth of them. NetMC rounds the number of weights
+  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ.
+
+**What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
+fixed words as for [other saved files](../../../docs/saved-files.md#errors). The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
 
 ## Compare predictive accuracy
 
@@ -1367,7 +1583,9 @@ Prior draws and the new parameters of an update take their words in declaration 
 half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
-is drawn again. A beta-binomial outcome takes a beta draw and then a binomial count for each row.
+is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
+uniform values for every try, and one more for its sign after the accepted try. A beta-binomial outcome takes a beta draw
+and then a binomial count for each row.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per
@@ -1384,35 +1602,11 @@ common seed and makes predictions independent of call order.
 
 Generate once per stream and pass the generator through successive samples. Creating it again with the
 same tuple replays the words from the start. Reject unknown operations and indices outside the unsigned
-32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) check the
-first two words of several streams against Philox with manually assembled hexadecimal seeds. They also
-replay chains under different schedules. For exact replay of runs made with NetMC's xoshiro256++ generator, use
+32-bit range. For exact replay of runs made with NetMC's xoshiro256++ generator, use
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
-## Run the checks
+## Evidence
 
-From the repository root use the pinned SDK.
-
-```sh
-dotnet build bayesian/bayesian.slnf -c Release
-dotnet test --solution bayesian/bayesian.slnf -c Release --no-build
-dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
-dotnet build numerics/numerics.slnf -c Release
-dotnet test --solution numerics/numerics.slnf -c Release --no-build
-```
-
-[CalibrationTests](../../test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) simulates Gaussian, binomial and Poisson
-data from the prior, fits a hierarchical model and checks that the true values rank uniformly among the posterior
-draws. The commands above run a small version and list the long checks as skipped. A
-[weekly workflow](../../../.github/workflows/calibration.yml) runs the long checks. To run them yourself, which takes
-several minutes, use:
-
-```sh
-dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explicit only --output Detailed \
-  --show-stdout All
-```
-
-To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
-[validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
-
-NetMC import remains planned work.
+The [tests](../../test/Axiotypic.Bayesian.Tests) compare densities with separate calculations, gradients with finite
+differences, and the sampler with exact and published posteriors. The
+[validation page](../../../docs/numerical-validation.md) says what these checks can and cannot find.

@@ -251,13 +251,13 @@ internal static class SchemaFormat
             return null;
         }
 
-        var names = ReadItems(columnsField, item => item.NonblankText());
+        var names = columnsField.Items(item => item.NonblankText());
         return new DesignSchema(inputs, intercept, terms, names);
     }
 
     private static DesignInput[] ReadInputs(SavedField field, bool intercept)
     {
-        var inputs = ReadItems(field, item =>
+        var inputs = field.Items(item =>
         {
             var kind = item.Required("kind");
             return kind.Text() switch
@@ -416,19 +416,6 @@ internal static class SchemaFormat
             return [];
         }
 
-        return list.Count() != 0 ? ReadItems(list, read) : throw list.Invalid("at least one item");
-    }
-
-    private static T[] ReadItems<T>(SavedField field, Func<SavedField, T> read)
-    {
-        var items = new T[field.Count()];
-        var index = 0;
-        foreach (var element in field.Value.EnumerateArray())
-        {
-            items[index] = read(field.At(element, index));
-            index++;
-        }
-
-        return items;
+        return list.Count() != 0 ? list.Items(read) : throw list.Invalid("at least one item");
     }
 }

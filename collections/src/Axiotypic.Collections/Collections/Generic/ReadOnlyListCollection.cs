@@ -61,10 +61,10 @@ public static class ReadOnlyListCollection
     /// Unsafely creates a <see cref="ReadOnlyListCollection{T}"/> using the provided list as its backing store.
     /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
     /// </summary>
-#pragma warning disable CA1002 // Do not expose generic lists
+#pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     public static ReadOnlyListCollection<T> CreateUnsafe<T>(List<T> items)
     {
         return new(items);
     }
-#pragma warning restore CA1002 // Do not expose generic lists
+#pragma warning restore CA1002
 }

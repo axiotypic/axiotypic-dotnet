@@ -39,9 +39,8 @@ public static partial class ObservationJson
         var batches = new IObservationBatch[array.Count(limits.MaxBatches)];
         int index = 0;
         int remaining = limits.MaxRows;
-        foreach (var element in array.Value.EnumerateArray())
+        foreach (var field in array.Items())
         {
-            var field = array.At(element, index);
             field.CheckObject("definition", "rows");
             var id = ReadReference(field);
             if (!catalog.TryGetDefinition(id, out var definition))

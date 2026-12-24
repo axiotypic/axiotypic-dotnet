@@ -12,7 +12,7 @@ Regression are packages. Bayesian and its F# companion have no package yet.
 - The [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the `bayes`
   computation expression over the same graph.
 
-Priors by term and saved draws are still proposals. The
+Priors by term are still a proposal. The
 [plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the remaining work. All data are synthetic.
 The starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md).
 Run the two analysis examples separately with the common setup and the indicated namespaces in scope.
@@ -388,7 +388,7 @@ Add the companion when an application wants the
 | Public surface | Where it belongs |
 | --- | --- |
 | `DesignSchema`, `RegressionSpec`, terms, contrasts and `GroupIndex<T>` | `Axiotypic.Modeling` |
-| `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and the proposed saved draws | `Axiotypic.Bayesian` |
+| `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and saved draws | `Axiotypic.Bayesian` |
 | `Step<'T>`, `bayes`, `build` and functions that compose graph operations | `Axiotypic.Bayesian.FSharp` |
 
 The companion uses public graph methods and references Modeling directly for the schema and specification
@@ -780,7 +780,7 @@ double[] values = [2.1, 2.8, 3.0, 2.3, 3.1, 3.9, 2.4, 3.6, 4.1];
 var gaussian = new RegressionSpec(design, Response.Gaussian(values), Link.Identity);
 var normalModel = new Model();
 var coefficients = normalModel.Coefficients("beta", schema, prior: new Normal(0, 2));
-var sigma = normalModel.HalfNormal("sigma", 1);
+var sigma = normalModel.Parameter("sigma", new HalfNormal(1));
 normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 ```
 

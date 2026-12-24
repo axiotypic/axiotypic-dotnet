@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Numerics.Tensors;
 using System.Security.Cryptography;
 using System.Text;
@@ -39,6 +40,14 @@ public sealed class SavedPosteriorTests
         ["weightedParticles"] = () => Weighted(Weighted(Fit(Mixed())).Resample(5, Token)),
         ["expandedParticles"] = () => Expand(Move(Expand(Fit(Mixed()))), "third").Updated,
         ["failedCheck"] = () => FailedCheck().Resample(3, Token).Reweight(_ => 0, cancellationToken: Token),
+        ["imported"] = () => NetMCImportTests.Import("original"),
+        ["importedCurve"] = () => NetMCImportTests.Import("curve"),
+        ["importedWeights"] = () => NetMCImportTests.Import("weighted"),
+        ["importedAndExpanded"] = () => Expand(NetMCImportTests.Import("trimmed")).Updated,
+        ["importedMoves"] = () => NetMCImportTests.Import("moved"),
+        ["importedMovesAndExpanded"] = () => Expand(NetMCImportTests.Import("moved")).Updated,
+        ["importedMovesAndMoved"] = () => Move(Expand(NetMCImportTests.Import("moved"))),
+        ["importedAndMoved"] = () => Move(Expand(NetMCImportTests.Import("weighted"))),
     };
 
     public static TheoryData<string> Examples => [.. s_examples.Keys];
@@ -71,7 +80,7 @@ public sealed class SavedPosteriorTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 1]).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
-        var scale = model.HalfNormal("scale", 1);
+        var scale = model.Parameter("scale", new HalfNormal(1));
         var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
         model.Observe("y", design, beta, [0.5, 1.5], 1);
         model.Deterministic("shifted", effect + 1);
@@ -349,7 +358,7 @@ public sealed class SavedPosteriorTests
         var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
         var effects = model.GroupEffects("school", spec.Varying[0],
             GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
-        model.Observe("y", spec, beta, varying: [effects], standardDeviation: model.HalfNormal("sd", 1));
+        model.Observe("y", spec, beta, varying: [effects], standardDeviation: model.Parameter("sd", new HalfNormal(1)));
         var fit = Fit(model);
         var expected = Predict(fit);
 
@@ -646,7 +655,8 @@ public sealed class SavedPosteriorTests
     public void ALogLikelihoodIsFoundByItsName()
     {
         var model = Mixed();
-        model.Observe("z", new BetaBinomial(1 + model.HalfNormal("shape", 1), 2), Response.Binomial([4, 0, 3], [10, 5, 10]));
+        model.Observe("z", new BetaBinomial(1 + model.Parameter("shape", new HalfNormal(1)), 2),
+            Response.Binomial([4, 0, 3], [10, 5, 10]));
         var fit = Fit(model);
         var (y, z) = (model.LogLikelihood(fit, "y", Token), model.LogLikelihood(fit, "z", Token));
         var bytes = Save(fit.WithLogLikelihoods(y).WithLogLikelihoods(z));
@@ -733,7 +743,7 @@ public sealed class SavedPosteriorTests
     public void ACutOrChangedFileFails()
     {
         var model = new Model();
-        model.HalfNormal("scale", 1);
+        model.Parameter("scale", new HalfNormal(1));
         var bytes = Save(model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 2, Draws = 2 }, cancellationToken: Token)
             .Reweight(_ => 0, cancellationToken: Token));
         for (var length = 0; length < bytes.Length; length++)
@@ -811,13 +821,14 @@ public sealed class SavedPosteriorTests
     [InlineData("scored", "DimensionMismatch", "logLikelihoods.0", "length", "3")]
     [InlineData("scored", "MissingField", "logLikelihoods.0", "values", null)]
     [InlineData("prior", "InvalidValue", "", "kind", "\"updated\"", "MissingField")]
+    [InlineData("prior", "InvalidValue", "", "chains", "2")]
     [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[\"Leeds\"]")]
     [InlineData("named", "DimensionMismatch", "dimensions.0", "elementNames", "[]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\"Leeds\"]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\" \"]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
-    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "true")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "false")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
@@ -849,7 +860,47 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "InvalidValue", "moves", "distinctParents", "0")]
     [InlineData("moved", "InvalidValue", "resampling", "distinctAncestors", "41")]
     [InlineData("moved", "InvalidValue", "", "moveCount", "1")]
+    [InlineData("resampled", "InvalidValue", "resampling", "distinctAncestors", "1")]
     [InlineData("moved", "MissingField", "", "moves", null)]
+    [InlineData("imported", "MissingField", "", "import", null)]
+    [InlineData("imported", "InvalidValue", "", "kind", "\"posterior\"")]
+    [InlineData("imported", "InvalidValue", "", "parameters", "[{\"name\":\"p\",\"length\":1,\"transform\":\"identity\"}]")]
+    [InlineData("imported", "InvalidValue", "", "weightCheck", "{}")]
+    [InlineData("imported", "InvalidValue", "", "moveCount", "1")]
+    [InlineData("imported", "UnknownType", "import", "format", "\"other\"")]
+    [InlineData("imported", "UnknownVersion", "import", "version", "2")]
+    [InlineData("imported", "UnknownField", "import", "energy", "1")]
+    [InlineData("imported", "MissingField", "import", "updates", null)]
+    [InlineData("imported", "InvalidValue", "import", "updates", "-1")]
+    [InlineData("imported", "DimensionMismatch", "import", "originalDraws", "16")]
+    [InlineData("imported", "DimensionMismatch", "import", "originalDraws", "64")]
+    [InlineData("imported", "InvalidValue", "import", "originalDraws", "0")]
+    [InlineData("imported", "InvalidValue", "variables.0", "imported", "false")]
+    [InlineData("imported", "InvalidValue", "variables.0", "imported", null)]
+    [InlineData("imported", "InvalidValue", "variables.0", "name", "\"twice\"")]
+    [InlineData("importedCurve", "InvalidValue", "variables.1.curveBasis", "halfWidth", "0")]
+    [InlineData("importedCurve", "InvalidValue", "variables.1.curveBasis", "center", "\"NaN\"")]
+    [InlineData("importedCurve", "MissingField", "variables.1.curveBasis", "center", null)]
+    [InlineData("importedWeights", "InvalidValue", "import", "updates", "0")]
+    [InlineData("importedWeights", "MissingField", "", "weightCheck", null)]
+    [InlineData("importedWeights", "InvalidValue", "", "weights", null)]
+    [InlineData("importedWeights", "InvalidValue", "weightCheck", "effectiveSampleSize", "65")]
+    [InlineData("imported", "MissingField", "import", "moves", null)]
+    [InlineData("imported", "InvalidValue", "import", "moves", "-1")]
+    [InlineData("imported", "InvalidValue", "import", "moves", "1")]
+    [InlineData("importedWeights", "InvalidValue", "import", "moves", "1")]
+    [InlineData("importedMoves", "InvalidValue", "import", "moves", "9")]
+    [InlineData("importedMoves", "InvalidValue", "import", "updates", "0")]
+    [InlineData("importedMoves", "InvalidValue", "", "moveCount", "0")]
+    [InlineData("importedMovesAndExpanded", "InvalidValue", "", "moveCount", "9")]
+    [InlineData("importedMovesAndExpanded", "MissingField", "", "moveCount", "11")]
+    [InlineData("importedMovesAndExpanded", "DimensionMismatch", "update", "originalDraws", "16")]
+    [InlineData("importedMovesAndMoved", "InvalidValue", "", "moveCount", "10")]
+    [InlineData("importedMovesAndMoved", "MissingField", "", "sources", null)]
+    [InlineData("importedAndExpanded", "InvalidValue", "import", "updates", "2")]
+    [InlineData("importedAndExpanded", "DimensionMismatch", "update", "originalDraws", "16")]
+    [InlineData("importedAndExpanded", "MissingField", "", "import", null)]
+    [InlineData("expanded", "InvalidValue", "variables.0", "imported", "true")]
     public void AChangedManifestFailsWithItsWord(string example, string word, string path, string field, string? json,
         string? other = null)
     {
@@ -872,6 +923,29 @@ public sealed class SavedPosteriorTests
                 target[field] = JsonNode.Parse(json);
             }
         }));
+    }
+
+    [Fact]
+    public void ANewerImportGivesItsVersionAndNotItsFields() =>
+        AssertWord("UnknownVersion", Change(Save(s_examples["imported"]()), (manifest, _) =>
+        {
+            manifest["content"]!["import"]!["version"] = 2;
+            manifest["content"]!["import"]!["energy"] = 1;
+        }));
+
+    [Fact]
+    public void KeysThatShareAHashCodeDoNotSlowALoad()
+    {
+        // A hash table for this many keys has as many buckets. The default hash code of a number is the number itself, so
+        // it puts all of these keys in one bucket, and the load takes a minute. It takes about a second with a random seed.
+        const int Length = 43_627;
+        var keys = Enumerable.Range(0, Length).Select(i => i * Length).ToArray();
+        var fit = Mixed().Sample(new NutsOptions(7) { Chains = 1, Warmup = 2, Draws = 1 }, cancellationToken: Token);
+        var bytes = Save(fit.WithLogLikelihoods([.. Enumerable.Range(0, 40).Select(i =>
+            new PointwiseLogLikelihood(fit, $"y{i}", "Normal", LikelihoodKind.Density, new double[Length], Length, keys))]));
+        var watch = Stopwatch.StartNew();
+        _ = Load<Posterior>(bytes);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 
     [Fact]
@@ -913,6 +987,13 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "sources", 1)]
     [InlineData("moved", "resampling.ancestors", 160)]
     [InlineData("resampled", "rowIds", -1)]
+    [InlineData("imported", "import.logDensity", double.NaN)]
+    [InlineData("imported", "import.meanAcceptance", 1.5)]
+    [InlineData("imported", "import.stepSize", 0.0)]
+    [InlineData("imported", "import.depth", 32)]
+    [InlineData("imported", "import.leapfrogSteps", 0)]
+    [InlineData("imported", "import.diverged", 2)]
+    [InlineData("imported", "values.0", double.NaN)]
     public void AnArrayWithABadValueFails(string example, string name, object value)
     {
         AssertWord("InvalidValue", Change(Save(s_examples[example]()), (_, arrays) =>
@@ -947,11 +1028,13 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void ADamagedFileGivesNoOtherException()
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
         var random = new Philox(20261223);
-        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles" })
+        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles",
+            "importedWeights", "importedAndMoved", "importedMoves", "importedMovesAndMoved" })
         {
             var bytes = Save(s_examples[name]());
             for (var i = 0; i < 300; i++)
@@ -977,8 +1060,8 @@ public sealed class SavedPosteriorTests
     {
         var model = new Model();
         var beta = model.Parameter("beta", new Normal(0, 1), new Dimension("item", 2));
-        var scale = model.HalfNormal("scale", 1);
-        var rate = model.Beta("rate", 2, 3);
+        var scale = model.Parameter("scale", new HalfNormal(1));
+        var rate = model.Parameter("rate", new Beta(2, 3));
         model.Deterministic("double", 2 * beta);
         model.Observe("y", new Normal(beta + rate, scale), [0.4, -0.7]);
         return model;
@@ -988,7 +1071,7 @@ public sealed class SavedPosteriorTests
     {
         var model = new Model();
         var site = new Dimension("site", ["Leeds", "York"]);
-        var rate = model.Beta("rate", 2, 3, site);
+        var rate = model.Parameter("rate", new Beta(2, 3), site);
         model.Deterministic("double", 2 * rate, site);
         model.Observe("y", new Normal(rate, 1), [0.4, 0.7]);
         return model;
@@ -999,7 +1082,7 @@ public sealed class SavedPosteriorTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
         var model = new Model();
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.HalfNormal("sigma", 1));
+        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 
@@ -1021,15 +1104,17 @@ public sealed class SavedPosteriorTests
     private static Model MarginalProcess()
     {
         var model = new Model();
-        model.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], model.HalfNormal("length", 1),
-            model.HalfNormal("variance", 1), model.HalfNormal("noise", 0.5));
+        model.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8],
+            model.Parameter("length", new HalfNormal(1)),
+            model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(0.5)));
         return model;
     }
 
     private static Model LatentProcess()
     {
         var model = new Model();
-        var curve = model.GaussianProcess("curve", [-1, 0, 0, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+        var curve = model.GaussianProcess("curve", [-1, 0, 0, 2], model.Parameter("length", new HalfNormal(1)), 1,
+            jitter: 1e-6);
         model.Observe("y", new Normal(curve.Values, 0.5), [0.2, -0.3, 0.1, 0.8]);
         return model;
     }
@@ -1051,13 +1136,13 @@ public sealed class SavedPosteriorTests
     private static UpdatedPosterior FailedCheck() =>
         Fit(Mixed()).Reweight(draw => 60.0 * draw["beta", 0], cancellationToken: Token);
 
-    private static (UpdateModel Batch, UpdatedPosterior Updated) Expand(ParameterDraws draws, string name = "added")
+    internal static (UpdateModel Batch, UpdatedPosterior Updated) Expand(ParameterDraws draws, string name = "added")
     {
         var batch = draws.BeginUpdate();
         batch.RetainAll();
         var center = Functions.Sum(batch.Fitted(draws.Variables[0].Name));
-        var width = batch.HalfNormal(name + ".width", 1);
-        var share = batch.Beta(name + ".share", 2, 2);
+        var width = batch.Parameter(name + ".width", new HalfNormal(1));
+        var share = batch.Parameter(name + ".share", new Beta(2, 2));
         var added = batch.Parameter(name, new Normal(0.1 * center, width));
         batch.Deterministic(name + ".sum", added + share);
         batch.Observe(name + ".y", new Normal(added + share, 1), [0.3]);
@@ -1065,7 +1150,7 @@ public sealed class SavedPosteriorTests
         return (batch, batch.Update(4, cancellationToken: Token));
     }
 
-    private static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
+    internal static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
         step.Batch.ResampleAndMove(step.Updated, 2, 0.2, cancellationToken: Token);
 
     private static Predictions PredictFrom(ParameterDraws draws)
@@ -1075,17 +1160,17 @@ public sealed class SavedPosteriorTests
         return batch.Simulate(draws, 33, Token);
     }
 
-    private static byte[] Save(ParameterDraws draws)
+    internal static byte[] Save(ParameterDraws draws)
     {
         using var stream = new MemoryStream();
         draws.Save(stream);
         return stream.ToArray();
     }
 
-    private static TDraws Load<TDraws>(byte[] bytes) where TDraws : ParameterDraws =>
+    internal static TDraws Load<TDraws>(byte[] bytes) where TDraws : ParameterDraws =>
         ParameterDraws.Load<TDraws>(new MemoryStream(bytes, writable: false));
 
-    private static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
+    internal static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
     {
         var bytes = Save(draws);
         var loaded = Load<TDraws>(bytes);
@@ -1094,7 +1179,7 @@ public sealed class SavedPosteriorTests
     }
 
     // The file covers the internal state, so equal files mean equal state. The rest checks what a caller sees.
-    private static void AssertSame(ParameterDraws expected, ParameterDraws actual)
+    internal static void AssertSame(ParameterDraws expected, ParameterDraws actual)
     {
         Assert.Equal(expected.GetType(), actual.GetType());
         Assert.Equal(Save(expected), Save(actual));
@@ -1106,10 +1191,21 @@ public sealed class SavedPosteriorTests
             Assert.Equal(expected.Sampler.Statistics(chain).ToArray(), actual.Sampler!.Statistics(chain).ToArray());
         }
 
+        Assert.Equal((expected.Import?.UpdateCount, expected.Import?.MoveCount, expected.Import?.Divergences),
+            (actual.Import?.UpdateCount, actual.Import?.MoveCount, actual.Import?.Divergences));
+        for (var chain = 0; chain < (expected.Import is null ? 0 : expected.Chains); chain++)
+        {
+            Assert.Equal(expected.Import!.Statistics(chain).ToArray(), actual.Import!.Statistics(chain).ToArray());
+        }
+
         switch (expected, actual)
         {
             case (UpdatedPosterior first, UpdatedPosterior second):
                 Assert.Equal(first.UpdateDiagnostics, second.UpdateDiagnostics);
+                Assert.Equal(Bits(Flat(first.RawLogWeights())), Bits(Flat(second.RawLogWeights())));
+                break;
+            case (ImportedPosterior first, ImportedPosterior second):
+                Assert.Equal(first.WeightCheck, second.WeightCheck);
                 Assert.Equal(Bits(Flat(first.RawLogWeights())), Bits(Flat(second.RawLogWeights())));
                 break;
             case (ResampledPosterior first, ResampledPosterior second):
@@ -1121,7 +1217,7 @@ public sealed class SavedPosteriorTests
         }
     }
 
-    private static void AssertSameValues(DrawSet expected, DrawSet actual)
+    internal static void AssertSameValues(DrawSet expected, DrawSet actual)
     {
         Assert.Equal(Bits(expected.Weights()), Bits(actual.Weights()));
         Assert.Equal(expected.Summary(), actual.Summary());
@@ -1130,6 +1226,8 @@ public sealed class SavedPosteriorTests
         {
             Assert.Equal((first.Name, first.Length, first.IsDeterministic), (second.Name, second.Length, second.IsDeterministic));
             Assert.Equal((first.Dimension?.Name, first.Dimension?.Length), (second.Dimension?.Name, second.Dimension?.Length));
+            Assert.Equal((first.IsImported, first.CurveBasis?.Center, first.CurveBasis?.HalfWidth, first.CurveBasis?.Count),
+                (second.IsImported, second.CurveBasis?.Center, second.CurveBasis?.HalfWidth, second.CurveBasis?.Count));
             for (var element = 0; element < first.Length; element++)
             {
                 Assert.Equal(Bits(first.Draws(element)), Bits(second.Draws(element)));
@@ -1137,16 +1235,16 @@ public sealed class SavedPosteriorTests
         }
     }
 
-    private static double[] Flat(ReadOnlyTensorSpan<double> values)
+    internal static double[] Flat(ReadOnlyTensorSpan<double> values)
     {
         var flat = new double[values.FlattenedLength];
         values.FlattenTo(flat);
         return flat;
     }
 
-    private static long[] Bits(double[] values) => Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
+    internal static long[] Bits(double[] values) => Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
 
-    private static void AssertWord(string word, Func<object> load)
+    internal static void AssertWord(string word, Func<object> load)
     {
         var error = Assert.Throws<FormatException>(load);
         Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
@@ -1170,7 +1268,7 @@ public sealed class SavedPosteriorTests
     }
 
     /// <summary>Makes a file with a correct layout and checksum from the changed parts of another.</summary>
-    private static Func<ParameterDraws> Change(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
+    internal static Func<ParameterDraws> Change(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
     {
         var (manifest, arrays) = Parts(bytes);
         change(manifest, arrays);
@@ -1208,7 +1306,7 @@ public sealed class SavedPosteriorTests
         }
     }
 
-    private static (JsonObject Manifest, Dictionary<string, FileArray> Arrays) Parts(byte[] bytes)
+    internal static (JsonObject Manifest, Dictionary<string, FileArray> Arrays) Parts(byte[] bytes)
     {
         var headerLength = (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
         var header = JsonNode.Parse(bytes.AsSpan(8, headerLength))!.AsObject();
@@ -1226,5 +1324,5 @@ public sealed class SavedPosteriorTests
         return (manifest, arrays);
     }
 
-    private sealed record FileArray(string Type, int[] Shape, byte[] Bytes);
+    internal sealed record FileArray(string Type, int[] Shape, byte[] Bytes);
 }

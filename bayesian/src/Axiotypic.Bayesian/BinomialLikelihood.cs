@@ -10,7 +10,7 @@ namespace Axiotypic.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
 /// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class BinomialLikelihood
+public sealed class BinomialLikelihood : CountDistribution
 {
     private readonly Expr? _logit;
     private readonly Expr? _logProbability;
@@ -48,9 +48,11 @@ public sealed class BinomialLikelihood
             : new BinomialLikelihood(probability, logProbability: Logarithm(probability));
     }
 
+    internal override string Name => "Binomial";
     internal Expr Probability { get; }
 
-    internal void Validate(object owner, int count) => DistributionInputs.Validate(owner, count, null, Probability);
+    internal void Validate(object owner, int count, string parameter) =>
+        DistributionInputs.Validate(owner, count, null, parameter, Probability);
 
     internal Expr LogTerms(BinomialResponse counts)
     {
@@ -157,7 +159,7 @@ internal static class BinomialKernels
 
     // Neither double.ExpM1 nor a plain subtraction keeps the digits of a small x. Here the error of the rounded exponential
     // is in both the difference and its logarithm, and it cancels.
-    private static double ExpMinusOne(double x)
+    internal static double ExpMinusOne(double x)
     {
         var exp = Math.Exp(x);
         return Math.Abs(x) > 1 ? exp - 1 : exp == 1 ? x : (exp - 1) * x / Math.Log(exp);

@@ -5,6 +5,7 @@ using Axiotypic.Modeling;
 using Axiotypic.Modeling.Formulas;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using static Axiotypic.Bayesian.SavedPosteriorTests;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;
@@ -44,11 +45,11 @@ public class RedeclaredModelTests
         {
             var again = declare();
             var loaded = Reload(draws);
-            AssertSameBits(model.Predict(draws, Token), again.Predict(loaded, Token));
-            AssertSameBits(model.Simulate(draws, 71, Token), again.Simulate(loaded, 71, Token));
+            AssertSameValues(model.Predict(draws, Token), again.Predict(loaded, Token));
+            AssertSameValues(model.Simulate(draws, 71, Token), again.Simulate(loaded, 71, Token));
 
             // Draws that come from reloaded draws still match the model.
-            AssertSameBits(model.Predict(draws.Reweight(_ => 0, cancellationToken: Token), Token),
+            AssertSameValues(model.Predict(draws.Reweight(_ => 0, cancellationToken: Token), Token),
                 again.Predict(loaded.Reweight(_ => 0, cancellationToken: Token), Token));
         }
     }
@@ -61,7 +62,7 @@ public class RedeclaredModelTests
         var weighted = fit.Reweight(draw => 0.1 * draw.Draw, cancellationToken: Token);
         foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
         {
-            AssertSameBits(model.PredictGaussianProcess("y", draws, [0.25, 3], seed: 5, cancellationToken: Token),
+            AssertSameValues(model.PredictGaussianProcess("y", draws, [0.25, 3], seed: 5, cancellationToken: Token),
                 Process().PredictGaussianProcess("y", Reload(draws), [0.25, 3], seed: 5, cancellationToken: Token));
         }
     }
@@ -133,14 +134,16 @@ public class RedeclaredModelTests
         static Model Marginal(double[] points)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", points, [0.2, -0.3, 0.1], model.LogNormal("length", -1.5, 2), 1, 0.5);
+            model.ObserveGaussianProcess("y", points, [0.2, -0.3, 0.1],
+                model.Parameter("length", new LogNormal(-1.5, 2)), 1, 0.5);
             return model;
         }
 
         static Model Latent(double[] points)
         {
             var model = new Model();
-            var curve = model.GaussianProcess("curve", points, model.LogNormal("length", -1.5, 2), 1, jitter: 1e-6);
+            var curve = model.GaussianProcess("curve", points, model.Parameter("length", new LogNormal(-1.5, 2)), 1,
+                jitter: 1e-6);
             model.Observe("y", new Normal(curve.Values, 1), [0.2, -0.3, 0.1]);
             return model;
         }
@@ -190,8 +193,8 @@ public class RedeclaredModelTests
         Model Smooth(double[] points, double[] observed)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", points, observed, model.HalfNormal("length", 1), size * size,
-                noise * size * size * (1 + model.HalfNormal("extra", 1)));
+            model.ObserveGaussianProcess("y", points, observed, model.Parameter("length", new HalfNormal(1)), size * size,
+                noise * size * size * (1 + model.Parameter("extra", new HalfNormal(1))));
             return model;
         }
     }
@@ -204,7 +207,7 @@ public class RedeclaredModelTests
         var model = Declare(0.5);
         var fit = model.Sample(new NutsOptions(7) { Chains = 1, Warmup = 10, Draws = 5 }, cancellationToken: Token);
         var loaded = Reload(fit);
-        AssertSameBits(model.PredictGaussianProcess("y", fit, [0.25], cancellationToken: Token),
+        AssertSameValues(model.PredictGaussianProcess("y", fit, [0.25], cancellationToken: Token),
             Declare(0.5).PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
         AssertMismatch("log density", () => Declare(0.6).PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
 
@@ -213,8 +216,8 @@ public class RedeclaredModelTests
             var model = new Model();
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", rows, Center.Mean).Build();
             var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-            model.Observe("rows", design, beta, rows, model.HalfNormal("sigma", 1));
-            model.ObserveGaussianProcess("y", s_inputs, s_values, model.HalfNormal("length", 1), 1, noise);
+            model.Observe("rows", design, beta, rows, model.Parameter("sigma", new HalfNormal(1)));
+            model.ObserveGaussianProcess("y", s_inputs, s_values, model.Parameter("length", new HalfNormal(1)), 1, noise);
             return model;
         }
     }
@@ -240,7 +243,8 @@ public class RedeclaredModelTests
         static Model Close(double[] inputs)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", inputs, [0.2, -0.3, 0.1], 1 + model.HalfNormal("length", 1), 1, 0, jitter: 1e-15);
+            model.ObserveGaussianProcess("y", inputs, [0.2, -0.3, 0.1],
+                1 + model.Parameter("length", new HalfNormal(1)), 1, 0, jitter: 1e-15);
             return model;
         }
     }
@@ -257,7 +261,8 @@ public class RedeclaredModelTests
         static Model Close(double[] inputs)
         {
             var model = new Model();
-            var curve = model.GaussianProcess("curve", inputs, 1 + model.HalfNormal("length", 1), 1, jitter: 1e-15);
+            var curve = model.GaussianProcess("curve", inputs, 1 + model.Parameter("length", new HalfNormal(1)), 1,
+                jitter: 1e-15);
             model.Observe("y", new Normal(curve.Values, 0.5), [0.2, -0.3, 0.1]);
             return model;
         }
@@ -268,7 +273,8 @@ public class RedeclaredModelTests
     {
         var loaded = Reload(Fit(Curve()));
         var model = new Model();
-        var curve = model.GaussianProcess("curve", [-1, 0, 0.5, 2], model.HalfNormal("length", 1), 1, jitter: 1e-6);
+        var curve = model.GaussianProcess("curve", [-1, 0, 0.5, 2], model.Parameter("length", new HalfNormal(1)), 1,
+            jitter: 1e-6);
         model.Deterministic("doubled", 2 * curve.Values, loaded["curve"].Dimension);
         var predictions = model.Predict(loaded, Token);
         Assert.Equal(2 * loaded["curve"].ChainValues(0)[3, 1], predictions["doubled"].ChainValues(0)[3, 1]);
@@ -293,14 +299,15 @@ public class RedeclaredModelTests
         Model Marginal(double jitter)
         {
             var model = new Model();
-            model.ObserveGaussianProcess("y", inputs, values, 2 + model.HalfNormal("length", 1), 1, 0, jitter: jitter);
+            model.ObserveGaussianProcess("y", inputs, values, 2 + model.Parameter("length", new HalfNormal(1)), 1, 0,
+                jitter: jitter);
             return model;
         }
 
         Model Latent(double jitter)
         {
             var model = new Model();
-            _ = model.GaussianProcess("y", inputs, 2 + model.HalfNormal("length", 1), 1, jitter: jitter);
+            _ = model.GaussianProcess("y", inputs, 2 + model.Parameter("length", new HalfNormal(1)), 1, jitter: jitter);
             return model;
         }
     }
@@ -318,7 +325,7 @@ public class RedeclaredModelTests
         var (again, otherBeta, otherEffects, _) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
         Extend(again, otherBeta, otherEffects);
         var predictions = again.Predict(Reload(fit), Token);
-        AssertSameBits(model.Predict(fit, Token), predictions);
+        AssertSameValues(model.Predict(fit, Token), predictions);
 
         // The new row is in school B, with an age of 3. The six ages have a mean of 2 and a sum of squares of 16.
         var encoded = 1 / Math.Sqrt(16.0 / 5);
@@ -347,8 +354,8 @@ public class RedeclaredModelTests
         foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
         {
             var loaded = Reload(draws);
-            AssertSameBits(model.PredictWithNewGroups(draws, 9, Token), Declare().PredictWithNewGroups(loaded, 9, Token));
-            AssertSameBits(model.Simulate(draws, 9, Token), Declare().Simulate(loaded, 9, Token));
+            AssertSameValues(model.PredictWithNewGroups(draws, 9, Token), Declare().PredictWithNewGroups(loaded, 9, Token));
+            AssertSameValues(model.Simulate(draws, 9, Token), Declare().Simulate(loaded, 9, Token));
         }
 
         static Model Declare()
@@ -384,7 +391,7 @@ public class RedeclaredModelTests
         // The schema in the file needs no training rows.
         var model = new Model();
         _ = model.Coefficients("beta", loaded["beta"].Schema!, new Normal(0, 2));
-        model.Deterministic("scale", model.HalfNormal("sigma", 1));
+        model.Deterministic("scale", model.Parameter("sigma", new HalfNormal(1)));
         Assert.Equal(loaded["sigma"].Draws(), model.Predict(loaded, Token)["scale"].Draws());
         AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "other").Predict(loaded, Token));
         AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 5], "x").Predict(loaded, Token));
@@ -405,7 +412,7 @@ public class RedeclaredModelTests
         AssertMismatch("no parameter in that position", () =>
         {
             var model = Items();
-            model.Deterministic("extra.copy", model.HalfNormal("extra", 1));
+            model.Deterministic("extra.copy", model.Parameter("extra", new HalfNormal(1)));
             model.Predict(loaded, Token);
         });
 
@@ -444,7 +451,14 @@ public class RedeclaredModelTests
     public void ElementNamesInAnotherOrderFail()
     {
         var loaded = Reload(Fit(Sites(["Leeds", "York"])));
-        AssertSameBits(Sites(["Leeds", "York"]).Predict(loaded, Token), Sites(null).Predict(loaded, Token));
+        var expected = Sites(["Leeds", "York"]).Predict(loaded, Token);
+        var actual = Sites(null).Predict(loaded, Token);
+        foreach (var name in new[] { "double", "y" })
+        {
+            Assert.Equal(expected[name].Draws(0), actual[name].Draws(0));
+            Assert.Equal(expected[name].Draws(1), actual[name].Draws(1));
+        }
+
         AssertMismatch("elements of 'rate'", () => Sites(["York", "Leeds"]).Predict(loaded, Token));
         AssertMismatch("elements of 'rate'", () => Sites(["Leeds", "york"]).Predict(loaded, Token));
 
@@ -467,8 +481,8 @@ public class RedeclaredModelTests
     {
         var model = new Model();
         var row = new Dimension(dimension, count);
-        var item = positive ? model.HalfNormal(name, 1, row) : model.Parameter(name, new Normal(0, 1), row);
-        var scale = model.HalfNormal("scale", 1);
+        var item = positive ? model.Parameter(name, new HalfNormal(1), row) : model.Parameter(name, new Normal(0, 1), row);
+        var scale = model.Parameter("scale", new HalfNormal(1));
         model.Deterministic("double", 2 * item);
         model.Observe("y", new Normal(item, scale), new double[count]);
         return model;
@@ -479,7 +493,7 @@ public class RedeclaredModelTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>(name, x, Center.Mean).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.HalfNormal("sigma", 1));
+        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 
@@ -506,15 +520,17 @@ public class RedeclaredModelTests
         GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
         var model = new Model();
-        model.ObserveGaussianProcess("y", inputs ?? s_inputs, values ?? s_values, model.HalfNormal("length", 1),
-            model.HalfNormal("variance", 1), model.HalfNormal("noise", noise), kernel: kernel);
+        model.ObserveGaussianProcess("y", inputs ?? s_inputs, values ?? s_values,
+            model.Parameter("length", new HalfNormal(1)),
+            model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(noise)), kernel: kernel);
         return model;
     }
 
     private static Model Curve(double[]? inputs = null, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
         var model = new Model();
-        var curve = model.GaussianProcess("curve", inputs ?? s_inputs, model.HalfNormal("length", 1), 1, kernel, jitter: 1e-6);
+        var curve = model.GaussianProcess("curve", inputs ?? s_inputs, model.Parameter("length", new HalfNormal(1)),
+            1, kernel, jitter: 1e-6);
         model.Observe("y", new Normal(curve.Values, 0.5), s_values);
         return model;
     }
@@ -522,32 +538,10 @@ public class RedeclaredModelTests
     private static Posterior Fit(Model model) =>
         model.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 }, cancellationToken: Token);
 
-    private static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
-    {
-        using var stream = new MemoryStream();
-        draws.Save(stream);
-        stream.Position = 0;
-        return ParameterDraws.Load<TDraws>(stream);
-    }
-
     private static void AssertMismatch(string part, Action predict)
     {
         var message = Assert.Throws<ArgumentException>(predict).Message;
         Assert.StartsWith("The draws come from a file and do not match this model. ", message, StringComparison.Ordinal);
         Assert.Contains(part, message, StringComparison.Ordinal);
-    }
-
-    private static void AssertSameBits(Predictions expected, Predictions actual)
-    {
-        Assert.Equal(expected.Variables.Select(variable => variable.Name), actual.Variables.Select(variable => variable.Name));
-        Assert.Equal(expected.Weights().Select(BitConverter.DoubleToInt64Bits), actual.Weights().Select(BitConverter.DoubleToInt64Bits));
-        foreach (var (first, second) in expected.Variables.Zip(actual.Variables))
-        {
-            for (var element = 0; element < first.Length; element++)
-            {
-                Assert.Equal(first.Draws(element).Select(BitConverter.DoubleToInt64Bits),
-                    second.Draws(element).Select(BitConverter.DoubleToInt64Bits));
-            }
-        }
     }
 }

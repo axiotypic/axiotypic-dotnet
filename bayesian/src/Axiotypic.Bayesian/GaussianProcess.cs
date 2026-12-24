@@ -96,7 +96,9 @@ public sealed partial class Model
         var node = new GaussianProcessNode(name, points.ToArray(), kernel, jitter, latent: true);
         var z = Parameter(name + ".z", new Normal(0, 1), new Dimension("input", points.Count));
         var unique = new Expr(Operation.GaussianProcess, points.Count, z, parameters) { Process = node };
-        var values = Deterministic(name, Functions.Gather(unique, map), new Dimension("input", inputs.Length) { HasTrainingRows = true });
+        var rows = new Expr(Operation.Gather, map.Length, unique, indices: map,
+            dimension: new Dimension("input", inputs.Length) { HasTrainingRows = true });
+        var values = Deterministic(name, rows);
         _outputs[^1] = _outputs[^1] with { IsCurve = true };
         return new GaussianProcess(index, unique, values);
     }
@@ -127,7 +129,7 @@ public sealed partial class Model
         var all = new Expr(Operation.Concat, 3, parameters, noiseVariance);
         var terms = new Expr(Operation.GaussianProcess, 1, data - mean, all) { Process = node };
         Reserve(name);
-        _outcomes.Add(new(name, inputs.Length, mean, null, null, ProcessTerms: terms));
+        _outcomes.Add(new(name, inputs.Length, mean, null, ProcessTerms: terms));
         _observations.Add(new(name, "GaussianProcess", LikelihoodKind.Density, terms, data.Data!, null, mean));
         AddFactor(terms);
     }

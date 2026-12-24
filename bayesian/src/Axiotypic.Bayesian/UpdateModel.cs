@@ -65,22 +65,9 @@ public sealed partial class UpdateModel
         return new CoefficientExpr(schema, Fitted(name));
     }
 
-    /// <summary>Draws a new parameter from its conditional Gaussian prior.</summary>
-    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) => _graph.Parameter(name, prior, dimension);
-
-    /// <summary>Draws a new positive scalar from a half-normal prior.</summary>
-    public Expr HalfNormal(string name, double scale) => _graph.HalfNormal(name, scale);
-
-    /// <summary>Draws new positive values from a half-normal prior, conditional on its scale.</summary>
-    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) => _graph.HalfNormal(name, scale, dimension);
-
-    /// <summary>Draws new positive values whose logarithms have a Gaussian prior, conditional on its inputs.</summary>
-    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null) =>
-        _graph.LogNormal(name, logMean, logSd, dimension);
-
-    /// <summary>Draws new values between 0 and 1 from a beta prior, conditional on its shapes.</summary>
-    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null) =>
-        _graph.Beta(name, alpha, beta, dimension);
+    /// <summary>Draws a new parameter from any continuous prior, conditional on the inputs of the prior.</summary>
+    public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+        _graph.Parameter(name, prior, dimension);
 
     /// <summary>Draws a new coefficient vector in design order.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>
@@ -234,12 +221,7 @@ public sealed partial class CompiledModel
         }
 
         var outputStart = start + laws.Length;
-        for (var i = 0; i < plan.Outputs.Length; i++)
-        {
-            var output = plan.Outputs[i];
-            variables[outputStart + i] = new PosteriorVariable(source.Chains, draws, output.Name, output.Expression.Length,
-                output.Dimension, null, true);
-        }
+        AllocateOutputs(plan.Outputs, variables, outputStart, source.Chains, draws);
 
         // Only the new likelihoods enter the ratio. Shared subexpressions are evaluated once per proposal.
         var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence).ToArray();
@@ -274,10 +256,7 @@ public sealed partial class CompiledModel
                     DrawPrior(plan.Parameters[i], laws[i], variables[start + i], position, workspace, rng, c, d);
                 }
 
-                foreach (var step in steps)
-                {
-                    step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
-                }
+                Run(steps, position, workspace);
 
                 for (var i = 0; i < plan.Outputs.Length; i++)
                 {

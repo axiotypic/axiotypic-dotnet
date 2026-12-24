@@ -61,6 +61,9 @@ public abstract class GroupIndex
     /// <remarks><c>Map</c> keeps the levels. Two groupings created separately never share them, even with equal keys.</remarks>
     public abstract bool SharesLevels(GroupIndex other);
 
+    /// <summary>Gets the object that is the same for two groupings exactly when <see cref="SharesLevels"/> is true.</summary>
+    internal abstract object LevelsIdentity { get; }
+
     /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>
     internal void ValidateRows(DesignMatrix design)
     {
@@ -132,6 +135,8 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 
     /// <inheritdoc/>
     public override bool SharesLevels(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
+
+    internal override object LevelsIdentity => Levels;
 
     // The usual text of a date leaves out part of a second, so two keys could look the same. The types that allow a
     // missing date also use the current culture.

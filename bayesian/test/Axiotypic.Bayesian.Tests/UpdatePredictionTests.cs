@@ -46,14 +46,14 @@ public sealed class UpdatePredictionTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1));
-        model.HalfNormal("s", 1);
+        model.Parameter("s", new HalfNormal(1));
         model.Outcome("base", new Normal(x, 1), 1);
         var cut = model.SamplePrior(500, 15, token).Reweight(
             d => d["x"] > 0 ? 0 : double.NegativeInfinity, cancellationToken: token);
         var group = cut.BeginUpdate();
         var parent = group.Retain("x");
         var spread = group.Retain("s");
-        var scale = group.HalfNormal("scale", 1);
+        var scale = group.Parameter("scale", new HalfNormal(1));
         group.Outcome("copy", new Normal(parent, 1), 1);
         group.Outcome("positive", new Normal(spread + scale, parent), 1);
         var weighted = group.Update(2, cancellationToken: token);

@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+#pragma warning disable IDE0005 // Some of the projects that link this file import the namespace everywhere.
 using System.Globalization;
+#pragma warning restore IDE0005
 using System.Numerics;
 
 namespace Axiotypic.TestNumbers;
@@ -11,7 +13,9 @@ namespace Axiotypic.TestNumbers;
 /// A number whose checked conversion works for 0 and 1, declines 3 and throws for any other value, as
 /// <see cref="INumberBase{TSelf}.TryConvertToChecked{TOther}"/> allows. No number in .NET does either for a double.
 /// </summary>
-internal readonly record struct UnconvertibleNumber(int Value) : INumberBase<UnconvertibleNumber>
+/// <param name="Value">The value.</param>
+/// <param name="OnConversion">Called at the start of each checked conversion, for a test that counts or cancels.</param>
+internal readonly record struct UnconvertibleNumber(int Value, Action? OnConversion = null) : INumberBase<UnconvertibleNumber>
 {
     public static UnconvertibleNumber One => new(1);
     public static UnconvertibleNumber Zero => new(0);
@@ -54,6 +58,7 @@ internal readonly record struct UnconvertibleNumber(int Value) : INumberBase<Unc
     public static bool TryConvertToChecked<TOther>(UnconvertibleNumber value, [MaybeNullWhen(false)] out TOther result)
         where TOther : INumberBase<TOther>
     {
+        value.OnConversion?.Invoke();
         if (value.Value == 3)
         {
             result = default;

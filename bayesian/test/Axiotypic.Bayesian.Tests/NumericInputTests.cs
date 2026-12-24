@@ -36,7 +36,7 @@ public sealed class NumericInputTests
             (model, prior) => model.Scope("part").Observe("y", prior, observed));
 
         var scale = new Model();
-        var length = scale.HalfNormal("length", 1);
+        var length = scale.Parameter("length", new HalfNormal(1));
         var converted = scale.GaussianProcess("converted", x, length, 1, GaussianProcessKernel.Matern32, 1e-6);
         var generic = scale.GaussianProcess("generic", inputs, length, 1, GaussianProcessKernel.Matern32, jitter: 1e-6);
         Assert.Equal(converted.Values.Left!.Process!.Inputs, generic.Values.Left!.Process!.Inputs);
@@ -56,9 +56,11 @@ public sealed class NumericInputTests
         Assert.Equal(fit.LogMarginalLikelihood, GaussianProcess.Condition(inputs, y, 1.5, 2, 0.1, 0.5,
             GaussianProcessKernel.Matern52).LogMarginalLikelihood);
 
-        var first = Marginal(model => model.ObserveGaussianProcess("y", x, y, 1.5, model.HalfNormal("v", 1), 0.1, jitter: 1e-9));
+        var first = Marginal(model => model.ObserveGaussianProcess("y", x, y, 1.5,
+            model.Parameter("v", new HalfNormal(1)), 0.1, jitter: 1e-9));
         var second = Marginal(model =>
-            model.ObserveGaussianProcess("y", inputs, observed, 1.5, model.HalfNormal("v", 1), 0.1, jitter: 1e-9));
+            model.ObserveGaussianProcess("y", inputs, observed, 1.5, model.Parameter("v", new HalfNormal(1)), 0.1,
+                jitter: 1e-9));
         Assert.Equal(Density(first), Density(second));
         var token = TestContext.Current.CancellationToken;
         var a = first.PredictGaussianProcess("y", first.SamplePrior(5, 3, token), q, seed: 8, cancellationToken: token);
@@ -246,7 +248,8 @@ public sealed class NumericInputTests
         double[] x = [0, 1, 2, 3];
         var fit = GaussianProcess.Condition(x, x, 1, 1, 0.1);
         // One array holds the means and one the covariances with the training inputs. Optimized code can need less.
-        Assert.InRange(Allocated(() => fit.Predict(x)), 1, 2 * Allocated(() => new double[x.Length]));
+        var array = AllocationCounter.Allocated(() => new double[x.Length]);
+        Assert.InRange(AllocationCounter.Allocated(() => fit.Predict(x)), 1, 2 * array);
     }
 
     [Fact]
@@ -280,7 +283,8 @@ public sealed class NumericInputTests
         // The runtime can compile a method again between two calls, and the new code can allocate a little less or more.
         // A copy of this query takes 3,200 bytes, far more than that.
         void AssertNoCopy(Func<object> direct, Func<object> generic) =>
-            Assert.InRange(Allocated(generic) - Allocated(direct), long.MinValue, query.Length * sizeof(double) / 2);
+            Assert.InRange(AllocationCounter.Allocated(generic) - AllocationCounter.Allocated(direct), long.MinValue,
+                query.Length * sizeof(double) / 2);
     }
 
     [Fact]
@@ -288,20 +292,6 @@ public sealed class NumericInputTests
     {
         BigInteger[] ends = [new(double.MaxValue), new(double.MinValue)];
         Assert.Equal([double.MaxValue, double.MinValue], Expr.Constant(ends).Data!);
-    }
-
-    // The smallest of several runs leaves out what the first ones allocate.
-    private static long Allocated(Func<object> call)
-    {
-        var least = long.MaxValue;
-        for (var i = 0; i < 10; i++)
-        {
-            var before = AllocationCounter.Start();
-            call();
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-
-        return least;
     }
 
     private static void AssertSame(GaussianProcessPrediction expected, GaussianProcessPrediction actual)
