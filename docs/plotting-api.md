@@ -209,6 +209,7 @@ and a double are routine combinations.
 | Strided vector | `Column.FromTensor(view)` | `Column.ofTensor &view` in a synchronous scope |
 | Named frame columns | `source.Column<decimal>("price")` | `Source.column<decimal> "price" source` |
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
+| Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
 | Existing numeric points | `Plot.Points(points)` | `Plot.ofPoints points` |
 | Application records | `Plot.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plot.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 

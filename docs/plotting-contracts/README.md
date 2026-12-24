@@ -63,8 +63,7 @@ an array, because F# does not convert an array written inside a call to a span. 
 22 December 2026.
 
 `Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
-`Copy` also has an overload that takes an array, for the same reason as in D2. The `FromNullable` stub
-stays until P8 adds it, as an extension of the real `Column`.
+`Copy` also has an overload that takes an array, for the same reason as in D2.
 
 T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
 feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
@@ -109,6 +108,15 @@ the approved signatures. These members stay here until the changes that need the
 An axis with no title takes the name that its columns share, because the
 [frame example](../plotting-api.md#two-columns-from-a-frame) asks for it. If two columns on the axis have different
 names, the axis has no title.
+
+`Column.FromNullable` and the F# function `Column.ofValueOptions` came with P8. P8 also added to the approved signatures:
+
+| Addition | Reason |
+| --- | --- |
+| `Column.FromNullable` for an array | F# does not convert an array to a span of nullable values. |
+| `Column.Copy(values, present)`, and `Column.ofMasked` in F# | The [rendering page](../plotting-rendering.md#missing-values-and-alignment) treats a false flag as a missing value. The name `present` is the one that `MeasuredColumn.Project` uses. |
+| `Column.ofOptions` in F# | The [API page](../plotting-api.md#make-the-language-boundary-deliberate) asks for `option` as well as `voption`. |
+| `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
 
 Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 
