@@ -105,7 +105,7 @@ public sealed partial class UpdateModel
         _graph.Observe(name, likelihood, counts);
 
     /// <summary>Adds new binomial counts whose probability is any expression.</summary>
-    public void Observe(string name, Binomial likelihood, BinomialResponse counts) =>
+    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
         _graph.Observe(name, likelihood, counts);
 
     /// <summary>Adds a batch of grouped binomial or Poisson counts.</summary>
@@ -132,7 +132,7 @@ public sealed partial class UpdateModel
         _graph.Outcome(name, distribution, trials);
 
     /// <summary>Declares future binomial counts without adding evidence.</summary>
-    public void Outcome(string name, Binomial distribution, ReadOnlySpan<int> trials) =>
+    public void Outcome(string name, BinomialLikelihood distribution, ReadOnlySpan<int> trials) =>
         _graph.Outcome(name, distribution, trials);
 
     /// <summary>Declares future regression rows with the same schema and offset rules as the training data.</summary>
