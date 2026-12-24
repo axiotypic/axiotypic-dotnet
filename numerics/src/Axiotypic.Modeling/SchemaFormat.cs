@@ -112,7 +112,7 @@ internal static class SchemaFormat
     {
         _ = s_format.Check(field);
         field.CheckObject("format", "version", "intercept", "inputs", "terms", "columns", "groups", "designs", "varying");
-        var population = ReadDesign(field, limits);
+        var population = ReadDesign(field, limits.MaxColumns);
         var groups = ReadList(field, "groups", SavedKeyType.ReadGroup);
         if (groups.DistinctBy(group => group.Name).Count() != groups.Length)
         {
@@ -132,10 +132,10 @@ internal static class SchemaFormat
     {
         writer.WriteBoolean("intercept", design?.Terms[0].Kind == TermKind.Intercept);
         writer.WriteStartArray("inputs");
-        var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+        var positions = new Dictionary<DesignInput, int>();
         foreach (var input in design?.Inputs ?? [])
         {
-            positions.Add(input.Name, positions.Count);
+            positions.Add(input, positions.Count);
             input.Write(writer);
         }
 
@@ -151,7 +151,7 @@ internal static class SchemaFormat
             writer.WriteStartArray();
             foreach (var input in term.Inputs)
             {
-                writer.WriteNumberValue(positions[input.Name]);
+                writer.WriteNumberValue(positions[input]);
             }
 
             writer.WriteEndArray();
@@ -214,16 +214,16 @@ internal static class SchemaFormat
         [.. schema.Varying.Select(block => block.Design).Where(design => design != schema.Population).Distinct()];
 
     /// <summary>Reads the four fields of a design, or returns null if it has no columns.</summary>
-    private static DesignSchema? ReadDesign(SavedField field, SavedFileLimits limits)
+    private static DesignSchema? ReadDesign(SavedField field, int maxColumns)
     {
         var intercept = field.Required("intercept").Boolean();
         var inputsField = field.Required("inputs");
         var termsField = field.Required("terms");
         var columnsField = field.Required("columns");
         var columns = columnsField.Count();
-        if (columns > limits.MaxColumns || inputsField.Count() > limits.MaxColumns)
+        if (columns > maxColumns || inputsField.Count() > maxColumns)
         {
-            throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The design at {field.Path} has too many columns.");
+            throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The design at {field.Path} goes over the limit on columns.");
         }
 
         var inputs = ReadInputs(inputsField, intercept);
@@ -234,9 +234,9 @@ internal static class SchemaFormat
         foreach (var (left, right) in terms)
         {
             width += (long)inputs[left].ColumnCount * (right < 0 ? 1 : inputs[right].ColumnCount);
-            if (width > limits.MaxColumns)
+            if (width > maxColumns)
             {
-                throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The design at {field.Path} has too many columns.");
+                throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The design at {field.Path} goes over the limit on columns.");
             }
         }
 
@@ -316,10 +316,15 @@ internal static class SchemaFormat
     private static VaryingSchema[] ReadVarying(SavedField field, DesignSchema? population, GroupIndex[] groups,
         SavedFileLimits limits)
     {
+        // Each design needs a block, so the limit on the total width of the blocks also applies to the designs. Check it
+        // before each design is built.
+        var columnsLeft = limits.MaxColumns;
         var designs = ReadList(field, "designs", item =>
         {
             item.CheckObject("intercept", "inputs", "terms", "columns");
-            return ReadDesign(item, limits) ?? throw item.Invalid("a design with columns");
+            var design = ReadDesign(item, columnsLeft) ?? throw item.Invalid("a design with columns");
+            columnsLeft -= design.ColumnCount;
+            return design;
         });
         var used = new bool[designs.Length];
         var varying = ReadList(field, "varying", item =>
@@ -355,12 +360,16 @@ internal static class SchemaFormat
     /// <summary>Finds a varying block that no regression specification accepts.</summary>
     private static (string Word, string Message)? FindConflict(ModelSchema schema, SavedFileLimits limits)
     {
-        var inputs = new Dictionary<string, DesignInput>(StringComparer.Ordinal);
+        // Blocks can share a design and its names can be long, so number the names of each design once. The blocks below
+        // compare the numbers.
+        var inputs = new Dictionary<string, (int Number, DesignInput Input)>(StringComparer.Ordinal);
         foreach (var input in schema.Population?.Inputs ?? [])
         {
-            inputs.Add(input.Name, input);
+            inputs.Add(input.Name, (inputs.Count, input));
         }
 
+        const int Intercept = -1;
+        var numbers = new Dictionary<DesignSchema, int[]>();
         foreach (var design in schema.Varying.Select(block => block.Design).Distinct())
         {
             if (design.Terms.Any(term => term.Kind is not (TermKind.Intercept or TermKind.Continuous)))
@@ -368,18 +377,35 @@ internal static class SchemaFormat
                 return (SavedFileError.InvalidValue, "Only intercepts and continuous main effects can vary.");
             }
 
-            foreach (var input in design.Inputs)
+            var terms = new int[design.Terms.Count];
+            for (var i = 0; i < terms.Length; i++)
             {
-                if (!inputs.TryAdd(input.Name, input) && !input.SameTransform(inputs[input.Name]))
+                if (design.Terms[i].Kind == TermKind.Intercept)
+                {
+                    terms[i] = Intercept;
+                    continue;
+                }
+
+                var input = design.Terms[i].Inputs[0];
+                if (!inputs.TryGetValue(input.Name, out var known))
+                {
+                    known = (inputs.Count, input);
+                    inputs.Add(input.Name, known);
+                }
+                else if (!input.SameTransform(known.Input))
                 {
                     return (SavedFileError.InvalidValue, "Two designs transform one input in different ways.");
                 }
+
+                terms[i] = known.Number;
             }
+
+            numbers.Add(design, terms);
         }
 
         // Many blocks can share one wide design, so limit their total width as well.
         var width = 0L;
-        var terms = new HashSet<(string Group, TermKind Kind, string Name)>();
+        var used = new HashSet<(GroupIndex Group, int Term)>();
         foreach (var block in schema.Varying)
         {
             width += block.Design.ColumnCount;
@@ -388,9 +414,9 @@ internal static class SchemaFormat
                 return (SavedFileError.LimitExceeded, "The varying blocks have too many columns.");
             }
 
-            foreach (var term in block.Design.Terms)
+            foreach (var term in numbers[block.Design])
             {
-                if (!terms.Add((block.Groups.Name, term.Kind, term.Name)))
+                if (!used.Add((block.Groups, term)))
                 {
                     return (SavedFileError.InvalidValue, "Two varying blocks of one group have the same term.");
                 }

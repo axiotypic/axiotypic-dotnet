@@ -24,9 +24,9 @@ public enum TermKind
 /// <remarks>Only a <see cref="DesignSchema"/> creates terms, so each one identifies the schema that it came from.</remarks>
 public sealed class Term
 {
-    internal Term(DesignSchema owner, int id, TermKind kind, string name, IReadOnlyList<DesignInput> inputs,
+    internal Term(DesignSchema owner, int id, TermKind kind, IReadOnlyList<DesignInput> inputs,
         IReadOnlyList<int> columnIndices) =>
-        (Owner, Id, Kind, Name, Inputs, ColumnIndices) = (owner, id, kind, name, inputs, columnIndices);
+        (Owner, Id, Kind, Inputs, ColumnIndices) = (owner, id, kind, inputs, columnIndices);
 
     internal DesignSchema Owner { get; }
 
@@ -35,7 +35,17 @@ public sealed class Term
     /// <summary>Gets the role of this term.</summary>
     public TermKind Kind { get; }
     /// <summary>Gets the predictor name, or both names joined by a colon for an interaction.</summary>
-    public string Name { get; }
+    /// <remarks>
+    /// Each call joins the names of an interaction again. Many interactions can share one long name, so a schema that kept
+    /// the text of each would need far more memory than its file.
+    /// </remarks>
+    public string Name => Inputs.Count switch
+    {
+        0 => "Intercept",
+        1 => Inputs[0].Name,
+        _ => $"{Inputs[0].Name}:{Inputs[1].Name}",
+    };
+
     /// <summary>Gets the source predictors: none for an intercept and two for an interaction.</summary>
     public IReadOnlyList<DesignInput> Inputs { get; }
     /// <summary>Gets the columns of this term in the design.</summary>
@@ -96,7 +106,7 @@ public sealed class DesignSchema
         {
             columns.Add(new(this, 0, 0, Array.Empty<ColumnComponent>(), names?[0] ?? "Intercept"));
             assignments.Add(
-                new(this, 0, TermKind.Intercept, "Intercept", Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
+                new(this, 0, TermKind.Intercept, Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
         }
 
         // A formula may declare a product before its main effects. Resolve every input's
@@ -126,7 +136,7 @@ public sealed class DesignSchema
                 }
 
                 assignments.Add(
-                    new(this, id, a.TermKind, a.Name, Array.AsReadOnly([a]), Indices(start, a.ColumnCount)));
+                    new(this, id, a.TermKind, Array.AsReadOnly([a]), Indices(start, a.ColumnCount)));
             }
             else
             {
@@ -144,8 +154,7 @@ public sealed class DesignSchema
                 }
 
                 assignments.Add(
-                    new(this, id, TermKind.Interaction, $"{a.Name}:{b.Name}", Array.AsReadOnly([a, b]),
-                        Indices(start, count)));
+                    new(this, id, TermKind.Interaction, Array.AsReadOnly([a, b]), Indices(start, count)));
             }
         }
 
