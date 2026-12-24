@@ -19,8 +19,6 @@ public class HistogramTests
 
         var table = Figure.Single(Panel.Create(layer)).Prepare().Table("heights");
 
-        Assert.Equal(["lower", "upper", "count", "density"], table.ColumnNames);
-        Assert.Equal(2, table.RowCount);
         Assert.Equal([0.0, 1], table.Values<double>("lower"));
         Assert.Equal([1.0, 4], table.Values<double>("upper"));
         Assert.Equal([1, 4], table.Values<int>("count"));
@@ -186,21 +184,56 @@ public class HistogramTests
     }
 
     [Fact]
-    public void EveryMissingOrInfiniteValueIsReportedWithItsRow()
+    public void MissingValuesAreReportedOnceWithTheirNumber()
     {
-        var layer = Mark.Histogram([0, double.NaN, 1, double.PositiveInfinity], _bins, HistogramScale.Density).WithKey("h");
+        AssertMissing([0, double.NaN, 1, double.NaN], "Layer 'h' has 2 missing values in its x channel. The first is in row 1. Use MissingValues.Omit");
+        AssertMissing([0, double.NaN], "Layer 'h' has 1 missing value in its x channel. The first is in row 1.");
+
+        // This type stores its NA as an integer, which looks finite.
+        AssertMissing([(NaInt<int>)1, NaInt<int>.Na], "Layer 'h' has 1 missing value");
+
+        static void AssertMissing<T>(T[] values, string message)
+            where T : notnull
+        {
+            var layer = Mark.Histogram(values, _bins, HistogramScale.Density).WithKey("h");
+            Assert.False(Figure.Single(Panel.Create(layer)).TryPrepare(out _, out var faults));
+            var fault = Assert.Single(faults);
+            Assert.Equal((PlotDiagnosticCode.MissingValue, "h", "x", 1), (fault.Code, fault.Layer, fault.Channel, fault.Row));
+            Assert.StartsWith(message, fault.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void OmittedValuesAreInNoCountAndNoDensity()
+    {
+        // The values that are left are those of the example, with one on each side of the edges.
+        double[] values = [double.NaN, 0, -1, 1, double.NaN, 1, 2, 9, 4, double.NaN];
+
+        var layer = Prepare(Mark.Histogram(values, _bins, HistogramScale.Density, MissingValues.Omit));
+
+        Assert.Equal([1, 4], layer.Table!.Values<int>("count"));
+        Assert.Equal([1 / 5.0, 4 / 15.0], layer.Table.Values<double>("density"));
+        Assert.Equal((1, 1), (layer.Table.CountBelow, layer.Table.CountAbove));
+        Assert.Equal([0, 4, 9], layer.Excluded);
+
+        // The rows are still those of the caller.
+        Assert.Equal([1, 3, 5, 6, 8], Assert.IsType<RowSetSource>(layer.Source).Rows);
+        Assert.Equal([1], Prepare(Mark.Histogram([(NaInt<int>)1, NaInt<int>.Na], _bins, HistogramScale.Count, MissingValues.Omit)).Excluded);
+        Assert.Empty(Prepare(Mark.Histogram(_values, _bins, HistogramScale.Count)).Excluded);
+    }
+
+    [Theory]
+    [InlineData(MissingValues.Reject)]
+    [InlineData(MissingValues.Omit)]
+    public void EveryInfiniteValueIsReportedWithItsRow(MissingValues missing)
+    {
+        var layer = Mark.Histogram([0, double.NegativeInfinity, 1, double.PositiveInfinity], _bins, HistogramScale.Density, missing).WithKey("h");
 
         Assert.False(Figure.Single(Panel.Create(layer)).TryPrepare(out _, out var faults));
 
         Assert.All(faults, fault => Assert.Equal((PlotDiagnosticCode.InvalidData, "h", "x"), (fault.Code, fault.Layer, fault.Channel)));
         Assert.Equal([1, 3], faults.Select(fault => fault.Row));
-        Assert.StartsWith("Layer 'h' has a missing value in row 1.", faults[0].Message, StringComparison.Ordinal);
-        Assert.StartsWith("Layer 'h' has an infinite value in row 3.", faults[1].Message, StringComparison.Ordinal);
-
-        // This type stores its NA as an integer, which looks finite.
-        var codes = Mark.Histogram([(NaInt<int>)1, NaInt<int>.Na], _bins, HistogramScale.Count);
-        Assert.False(Figure.Single(Panel.Create(codes)).TryPrepare(out _, out faults));
-        Assert.Equal(1, Assert.Single(faults).Row);
+        Assert.StartsWith("Layer 'h' has an infinite value in row 1 of its x channel.", faults[0].Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -267,10 +300,11 @@ public class HistogramTests
     public void EqualHistogramsAreEqual()
     {
         var layer = Mark.Histogram(_values, _bins, HistogramScale.Count);
-        var same = Mark.Histogram(_values.AsSpan(), Bins.Edges([0.0, 1, 4]), HistogramScale.Count);
+        var same = Mark.Histogram(Column.Copy(_values), Bins.Edges([0.0, 1, 4]), HistogramScale.Count, MissingValues.Reject);
         Layer[] others =
         [
             Mark.Histogram(_values, _bins, HistogramScale.Density),
+            Mark.Histogram(_values, _bins, HistogramScale.Count, MissingValues.Omit),
             Mark.Histogram(_values, Bins.Edges([0.0, 2, 4]), HistogramScale.Count),
             Mark.Histogram(_values, Bins.Edges([0, 1, 4]), HistogramScale.Count),
             Mark.Histogram(_values[1..], _bins, HistogramScale.Count),
@@ -280,6 +314,7 @@ public class HistogramTests
         Assert.Equal(layer.GetHashCode(), same.GetHashCode());
         Assert.All(others, other => Assert.NotEqual(layer, other));
         Assert.Throws<ArgumentOutOfRangeException>("scale", () => Mark.Histogram(_values, _bins, (HistogramScale)2));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Mark.Histogram(_values, _bins, HistogramScale.Count, (MissingValues)2));
         Assert.Throws<ArgumentNullException>("bins", () => Mark.Histogram(_values, null!, HistogramScale.Count));
         Assert.Throws<ArgumentNullException>("values", () => Mark.Histogram((double[])null!, _bins, HistogramScale.Count));
     }

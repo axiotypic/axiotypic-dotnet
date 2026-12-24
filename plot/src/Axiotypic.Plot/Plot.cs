@@ -106,7 +106,7 @@ public static class Plot
         return Panel.Create(Mark.Line(Column.FromSeries(x), Column.FromSeries(y)));
     }
 
-    /// <summary>Draws a bar for each category, from zero to its height. Copies both arrays.</summary>
+    /// <summary>Draws a bar for each category, from zero to its height. Copies both arrays. See <see cref="Mark.Bars"/>.</summary>
     /// <typeparam name="TX">The type of the categories.</typeparam>
     /// <typeparam name="TY">The type of the heights.</typeparam>
     /// <exception cref="ArgumentNullException">An array is null.</exception>
@@ -117,19 +117,7 @@ public static class Plot
     {
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(heights);
-        return Bars(Column.Copy(categories), Column.Copy(heights));
-    }
-
-    /// <summary>Draws a bar for each category, from zero to its height. See <see cref="Mark.Bars"/>.</summary>
-    /// <typeparam name="TX">The type of the categories.</typeparam>
-    /// <typeparam name="TY">The type of the heights.</typeparam>
-    /// <exception cref="ArgumentNullException">A column is null.</exception>
-    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
-    public static Panel Bars<TX, TY>(Column<TX> categories, Column<TY> heights)
-        where TX : notnull
-        where TY : notnull
-    {
-        return Panel.Create(Mark.Bars(categories, heights));
+        return Panel.Create(Mark.Bars(Column.Copy(categories), Column.Copy(heights)));
     }
 
     /// <summary>

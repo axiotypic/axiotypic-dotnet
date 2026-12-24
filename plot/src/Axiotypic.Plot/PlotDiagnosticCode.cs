@@ -9,6 +9,9 @@ public enum PlotDiagnosticCode
     /// <summary>A value cannot be drawn. It is infinite, a fit is not finite, or an axis has two equal limits.</summary>
     InvalidData,
 
+    /// <summary>A statistic has missing values. The row is the first of them. See <see cref="MissingValues"/>.</summary>
+    MissingValue,
+
     /// <summary>An axis cannot place the type of a layer's values or of its own limits, such as text or categories on a linear
     /// axis.</summary>
     AxisTypeMismatch,

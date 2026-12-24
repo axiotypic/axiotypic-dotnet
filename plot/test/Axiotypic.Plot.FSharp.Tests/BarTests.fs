@@ -39,7 +39,11 @@ let ``Every function gives the same layer as the C# method`` () =
 
     Assert.Equal(Mark.Bars(one, two), Mark.barsColumns one two)
     Assert.Equal(Mark.Counts one, Mark.countsColumn one)
-    Assert.Equal(Mark.Histogram(one, bins, HistogramScale.Count), Mark.histogramColumn bins HistogramScale.Count one)
+    Assert.Equal(
+        Mark.Histogram(one, bins, HistogramScale.Count, MissingValues.Omit),
+        Mark.histogramColumn MissingValues.Omit bins HistogramScale.Count one
+    )
+
     Assert.Equal(Mark.Histogram(one, bins, HistogramScale.Count), Mark.histogram bins HistogramScale.Count [| 1 |])
 
     // Each argument differs, so that no two can trade places.
@@ -49,4 +53,3 @@ let ``Every function gives the same layer as the C# method`` () =
     Assert.Equal(Mark.RuleY 1.5, Mark.ruleY 1.5)
     Assert.Equal(Axis.Category(), Axis.category)
     Assert.Equal(Plot.Bars([| "a" |], [| 1 |]), Plot.bars [| "a" |] [| 1 |])
-    Assert.Equal(Plot.Bars(one, two), Plot.barsColumns one two)

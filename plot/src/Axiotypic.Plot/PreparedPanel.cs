@@ -57,7 +57,12 @@ internal sealed record PreparedLayer(
     ImmutableArray<PreparedColumn> Channels,
     ImmutableArray<RowRun> Runs,
     SourceMap Source,
-    PreparedTable? Table);
+    PreparedTable? Table)
+{
+    /// <summary>Gets the caller's rows that a statistic leaves out because a value is missing, from the lowest to the highest.</summary>
+    /// <remarks>A layer that is not a statistic has none here. Its missing rows are the ones in no run.</remarks>
+    public ImmutableArray<int> Excluded { get; init; } = [];
+}
 
 /// <summary>Neighboring rows of a layer.</summary>
 internal readonly record struct RowRun(int Start, int Length);
@@ -65,9 +70,6 @@ internal readonly record struct RowRun(int Start, int Length);
 /// <summary>A named column. It is a <see cref="PreparedColumn{T}"/> or a <see cref="PreparedCategoryColumn{T}"/>.</summary>
 internal abstract record PreparedColumn(string Name)
 {
-    /// <summary>Gets the number of rows.</summary>
-    public abstract int Length { get; }
-
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
 }
@@ -77,8 +79,6 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     where T : notnull
 {
     private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
-
-    public override int Length => Values.Values.Length;
 
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)

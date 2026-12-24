@@ -29,11 +29,12 @@ module Mark =
     /// order in which the values first appear if the column declares no categories.
     val countsColumn: values: Column<'T> -> Layer when 'T: not null
 
-    /// A bar for each bin, as high as the count or the density of its values. Copies the array.
+    /// A bar for each bin, as high as the count or the density of its values. Copies the array. No value can be missing.
     val histogram: bins: Bins -> scale: HistogramScale -> values: 'T array -> Layer when 'T: not null
 
-    /// A bar for each bin, as high as the count or the density of its values.
-    val histogramColumn: bins: Bins -> scale: HistogramScale -> values: Column<'T> -> Layer when 'T: not null
+    /// A bar for each bin, as high as the count or the density of its values. It rejects or omits missing values.
+    val histogramColumn:
+        missing: MissingValues -> bins: Bins -> scale: HistogramScale -> values: Column<'T> -> Layer when 'T: not null
 
     /// A filled rectangle for each row. Raises ArgumentException for different lengths.
     val rectangles:

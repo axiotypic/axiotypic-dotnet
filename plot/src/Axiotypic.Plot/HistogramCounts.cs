@@ -12,17 +12,17 @@ namespace Axiotypic.Plot;
 /// <param name="Above">The number of values above the last edge.</param>
 internal sealed record HistogramCounts(ImmutableArray<int> Counts, RowSetSource Source, int Below, int Above)
 {
-    /// <summary>Puts each value in its bin. No value can be missing.</summary>
+    /// <summary>Puts the values of some rows in their bins. None of those values can be missing.</summary>
     /// <remarks>
     /// The values can have another type than the edges, and comparing two types exactly is slow. Sort the values in their own type
     /// first. Then each edge needs only a few exact comparisons to find its place among them.
     /// </remarks>
     public static HistogramCounts Create<T>(
-        ImmutableArray<T> values, NumberReader<T> reader, ImmutableArray<ExactNumber> edges)
+        ImmutableArray<T> values, IEnumerable<int> included, NumberReader<T> reader, ImmutableArray<ExactNumber> edges)
         where T : notnull
     {
-        T[] sorted = [.. values];
-        int[] rows = [.. Enumerable.Range(0, sorted.Length)];
+        int[] rows = [.. included];
+        var sorted = Array.ConvertAll(rows, row => values[row]);
         Array.Sort(sorted, rows);
 
         // The place of the first value that is not before each edge. A value on the last edge is before it.

@@ -17,7 +17,6 @@ public class BarTests
     {
         var table = Figure.Single(Plot.Counts(_stages)).Prepare().Table("layer-1");
 
-        Assert.Equal(["key", "position", "text", "count"], table.ColumnNames);
         Assert.Equal([40, 10, 70], table.Values<int>("key"));
         Assert.Equal([0, 1, 2], table.Values<int>("position"));
         Assert.Equal(["Started", "Practicing", "Complete"], table.Values<string>("text"));
@@ -65,6 +64,10 @@ public class BarTests
         var unlisted = Prepare(Panel.Create(Mark.Counts(Column.Copy(["b", null!, "a", null!]))));
         Assert.Equal(["b", "a"], unlisted.X.Categories!.Texts);
         Assert.Equal([1, 1], unlisted.Layers[0].Table!.Values<int>("count"));
+
+        // Only the rows that no band counts are left out.
+        Assert.Empty(listed.Layers[0].Excluded);
+        Assert.Equal([1, 3], unlisted.Layers[0].Excluded);
     }
 
     [Fact]

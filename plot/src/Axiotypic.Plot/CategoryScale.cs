@@ -17,11 +17,7 @@ public sealed class CategoryScale
     {
         _categories = categories;
         _scale = scale;
-        BandWidth = Math.Abs(scale.ToPosition(ExactNumber.FromInteger(1)) - scale.ToPosition(ExactNumber.FromInteger(0)));
     }
-
-    /// <summary>Gets the room for one category, in the units of the page. A bar takes 0.8 of it.</summary>
-    public double BandWidth { get; }
 
     /// <summary>
     /// Returns the middle of the band of a category, in the units of the page. It is a distance from the left edge for the

@@ -45,6 +45,8 @@ public sealed class Axis
     /// <remarks>
     /// The first layer sets the categories and their order. A series that declares its categories gives all of them, in the
     /// declared order. Other values are in the order in which they first appear. A category can have any type.
+    /// Ordinal and nominal categories differ only in where their order comes from. Both are evenly spaced, because the distance
+    /// between two ranks means nothing.
     /// </remarks>
     public static Axis Category()
     {

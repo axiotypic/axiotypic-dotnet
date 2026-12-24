@@ -80,44 +80,58 @@ public static class Mark
         return new(new CountData<T>(values));
     }
 
-    /// <summary>Counts the values in each bin, and draws a bar over each one. Copies the values.</summary>
-    /// <inheritdoc cref="Histogram{T}(Column{T}, Bins, HistogramScale)"/>
+    /// <summary>Counts the values in each bin, and draws a bar over each one. Copies the values, and none can be missing.</summary>
+    /// <inheritdoc cref="Histogram{T}(Column{T}, Bins, HistogramScale, MissingValues)"/>
     public static Layer Histogram<T>(T[] values, Bins bins, HistogramScale scale)
         where T : notnull
     {
-        ArgumentNullException.ThrowIfNull(values);
-        return Histogram(Column.Copy(values), bins, scale);
+        return Histogram(values, bins, scale, MissingValues.Reject);
     }
 
     /// <summary>Counts the values in each bin, and draws a bar over each one. Copies the values.</summary>
-    /// <inheritdoc cref="Histogram{T}(Column{T}, Bins, HistogramScale)"/>
-    public static Layer Histogram<T>(ReadOnlySpan<T> values, Bins bins, HistogramScale scale)
+    /// <inheritdoc cref="Histogram{T}(Column{T}, Bins, HistogramScale, MissingValues)"/>
+    public static Layer Histogram<T>(T[] values, Bins bins, HistogramScale scale, MissingValues missing)
         where T : notnull
     {
-        return Histogram(Column.Copy(values), bins, scale);
+        ArgumentNullException.ThrowIfNull(values);
+        return Histogram(Column.Copy(values), bins, scale, missing);
+    }
+
+    /// <summary>Counts the values in each bin, and draws a bar over each one. No value can be missing.</summary>
+    /// <inheritdoc cref="Histogram{T}(Column{T}, Bins, HistogramScale, MissingValues)"/>
+    public static Layer Histogram<T>(Column<T> values, Bins bins, HistogramScale scale)
+        where T : notnull
+    {
+        return Histogram(values, bins, scale, MissingValues.Reject);
     }
 
     /// <summary>Counts the values in each bin, and draws a bar over each one.</summary>
     /// <remarks>
     /// A bin includes its left edge, and the last one also includes its right edge. Values and edges are compared without rounding,
     /// even when they have different types. Values outside the edges are in no bar and in no density. The
-    /// <see cref="PreparedTable"/> of the layer says how many there are. <see cref="Figure.Prepare"/> reports each missing or
-    /// infinite value.
+    /// <see cref="PreparedTable"/> of the layer says how many there are. It does not count missing values among them.
+    /// <see cref="Figure.Prepare"/> reports each infinite value.
     /// </remarks>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <param name="values">The values to count.</param>
     /// <param name="bins">The edges of the bins.</param>
     /// <param name="scale">What the height of a bar means.</param>
+    /// <param name="missing">What to do with a missing value.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a named value.</exception>
-    public static Layer Histogram<T>(Column<T> values, Bins bins, HistogramScale scale)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> or <paramref name="missing"/> is not a named value.</exception>
+    public static Layer Histogram<T>(Column<T> values, Bins bins, HistogramScale scale, MissingValues missing)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(bins);
-        return Enum.IsDefined(scale)
-            ? new(new HistogramData<T>(values, bins, scale))
-            : throw new ArgumentOutOfRangeException(nameof(scale), scale, "Choose a count or a density.");
+        if (!Enum.IsDefined(scale))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "Choose a count or a density.");
+        }
+
+        return Enum.IsDefined(missing)
+            ? new(new HistogramData<T>(values, bins, scale, missing))
+            : throw new ArgumentOutOfRangeException(nameof(missing), missing, "Choose to reject or to omit missing values.");
     }
 
     /// <summary>Fills a rectangle for each row. The rectangles of a layer are one shape, so two that meet show no line between them.</summary>

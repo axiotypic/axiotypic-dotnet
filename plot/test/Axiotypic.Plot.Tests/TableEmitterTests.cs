@@ -65,7 +65,7 @@ public class TableEmitterTests
     [Fact]
     public void TheHistogramMatchesItsExpectedText()
     {
-        var bars = Mark.Histogram([-1.0, 0, 1, 1, 2, 4, 5, 6], Bins.Edges([0.0, 1, 4]), HistogramScale.Density);
+        var bars = Mark.Histogram([-1, 0, 1, 1, 2, 4, 5, 6, double.NaN], Bins.Edges([0.0, 1, 4]), HistogramScale.Density, MissingValues.Omit);
 
         AssertText("histogram", Figure.Single(Panel.Create(bars.WithKey("heights"), Mark.RuleX(2.5m).WithKey("middle"))));
     }

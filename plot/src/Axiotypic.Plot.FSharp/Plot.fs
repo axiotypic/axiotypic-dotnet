@@ -22,6 +22,4 @@ module Plot =
 
     let bars (categories: 'X array) (heights: 'Y array) : Panel = Plot.Bars(categories, heights)
 
-    let barsColumns (categories: Column<'X>) (heights: Column<'Y>) : Panel = Plot.Bars(categories, heights)
-
     let counts (values: IReadOnlySeries<'T>) : Panel = Plot.Counts values

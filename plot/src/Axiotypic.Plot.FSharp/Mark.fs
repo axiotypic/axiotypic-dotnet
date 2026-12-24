@@ -21,8 +21,8 @@ module Mark =
 
     let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer = Mark.Histogram(values, bins, scale)
 
-    let histogramColumn (bins: Bins) (scale: HistogramScale) (values: Column<'T>) : Layer =
-        Mark.Histogram(values, bins, scale)
+    let histogramColumn (missing: MissingValues) (bins: Bins) (scale: HistogramScale) (values: Column<'T>) : Layer =
+        Mark.Histogram(values, bins, scale, missing)
 
     let rectangles (left: Column<'X>) (right: Column<'X>) (bottom: Column<'Y>) (top: Column<'Y>) : Layer =
         Mark.Rectangles(left, right, bottom, top)

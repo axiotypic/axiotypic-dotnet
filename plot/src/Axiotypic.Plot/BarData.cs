@@ -86,7 +86,11 @@ internal sealed record CountData<T>(Column<T> Values) : MarkData
                 new PreparedColumn<int>("position", Column.Share(places)),
                 new PreparedColumn<string>("text", Column.Share(categories.Texts)),
                 new PreparedColumn<int>("count", heights),
-            ]));
+            ]))
+        {
+            // Numerics skips a missing value too, unless the categories list it.
+            Excluded = [.. Enumerable.Range(0, Values.Values.Length).Where(row => !Values.IsValid(row) && categories.IndexOf(Values.Values[row]) < 0)],
+        };
     }
 
     // The axis can have a looser rule for equal categories than this layer. One bar would then hide another.
@@ -148,7 +152,7 @@ internal sealed record CountData<T>(Column<T> Values) : MarkData
 }
 
 /// <summary>A bar for each bin, as wide as the bin.</summary>
-internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramScale Scale) : MarkData
+internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramScale Scale, MissingValues Missing) : MarkData
     where T : notnull
 {
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
@@ -156,8 +160,12 @@ internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramSc
         var key = layer.Key!;
         var edges = Bins.Exact;
         panel.X.AddLimits(key, edges[0], edges[^1]);
-        var reader = FindReader(key, panel);
-        var counts = reader is null ? HistogramCounts.Empty(Bins.Count) : HistogramCounts.Create(Values.Values, reader, edges);
+        var rows = Enumerable.Range(0, Values.Values.Length);
+        var excluded = ImmutableArray.CreateRange(rows.Where(row => !Values.IsValid(row)));
+        var reader = FindReader(key, excluded, panel);
+        var counts = reader is null
+            ? HistogramCounts.Empty(Bins.Count)
+            : HistogramCounts.Create(Values.Values, rows.Where(Values.IsValid), reader, edges);
         var densities = counts.FindDensities(edges);
 
         // With no value in any bin, a count is zero but a density has no value.
@@ -206,31 +214,42 @@ internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramSc
                     new PreparedColumn<double>("density", Column.Share(densities)),
                 ],
                 counts.Below,
-                counts.Above));
+                counts.Above))
+        {
+            Excluded = excluded,
+        };
     }
 
-    /// <summary>Returns the reader of the values, or null after it reports each row that no bin can take.</summary>
-    private NumberReader<T>? FindReader(string layer, PanelPreparation panel)
+    /// <summary>Returns the reader of the values, or null after it reports what stops the calculation.</summary>
+    private NumberReader<T>? FindReader(string layer, ImmutableArray<int> missing, PanelPreparation panel)
     {
         var reader = panel.X.FindReader(layer, Values);
         var isComplete = reader is not null && Values.Categories is null;
-        for (var row = 0; row < Values.Values.Length; row++)
+        if (Missing == MissingValues.Reject && !missing.IsEmpty)
         {
-            // Leaving a row out would change every density, so that is a choice for the caller.
-            var isPresent = Values.IsValid(row);
-            if (isPresent && (reader is null || reader.IsFinite(Values.Values[row])))
-            {
-                continue;
-            }
-
             isComplete = false;
             panel.X.Report(
-                PlotDiagnosticCode.InvalidData,
+                PlotDiagnosticCode.MissingValue,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Layer '{Preparation.Shorten(layer)}' has {(isPresent ? "an infinite" : "a missing")} value in row {row}. A histogram needs finite values, so leave out this row first."),
+                    $"Layer '{Preparation.Shorten(layer)}' has {missing.Length} missing {(missing.Length == 1 ? "value" : "values")} in its x channel. The first is in row {missing[0]}. Use {nameof(MissingValues)}.{nameof(MissingValues.Omit)} to leave them out of the statistic."),
                 layer,
-                row);
+                missing[0]);
+        }
+
+        for (var row = 0; row < Values.Values.Length && reader is not null; row++)
+        {
+            if (Values.IsValid(row) && !reader.IsFinite(Values.Values[row]))
+            {
+                isComplete = false;
+                panel.X.Report(
+                    PlotDiagnosticCode.InvalidData,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its x channel. A histogram needs finite values."),
+                    layer,
+                    row);
+            }
         }
 
         return isComplete ? reader : null;

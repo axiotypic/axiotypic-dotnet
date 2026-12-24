@@ -134,8 +134,6 @@ internal sealed class PreparedCategories<T> : PreparedCategories
 internal sealed record PreparedCategoryColumn<T>(string Name, Column<T> Values, ImmutableArray<int> Positions) : PreparedColumn(Name)
     where T : notnull
 {
-    public override int Length => Positions.Length;
-
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)
     {

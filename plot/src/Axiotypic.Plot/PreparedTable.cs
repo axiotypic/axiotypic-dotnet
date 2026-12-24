@@ -30,12 +30,6 @@ public sealed class PreparedTable
         CountAbove = countAbove;
     }
 
-    /// <summary>Gets the names of the columns, in order.</summary>
-    public ImmutableArray<string> ColumnNames => ImmutableArray.CreateRange(Columns, column => column.Name);
-
-    /// <summary>Gets the number of rows.</summary>
-    public int RowCount => Columns[0].Length;
-
     /// <summary>Gets how many values are below the first edge of a histogram, or null for any other table.</summary>
     public int? CountBelow { get; }
 
@@ -49,7 +43,9 @@ public sealed class PreparedTable
     /// <typeparam name="T">The type of the column. No other type is converted to it.</typeparam>
     /// <param name="column">The name of the column.</param>
     /// <exception cref="ArgumentNullException"><paramref name="column"/> is null.</exception>
-    /// <exception cref="ArgumentException">The table has no such column, or the column has another type.</exception>
+    /// <exception cref="ArgumentException">
+    /// The table has no such column, or the column has another type. The message lists the columns, or gives the type.
+    /// </exception>
     public ImmutableArray<T> Values<T>(string column)
         where T : notnull
     {
@@ -58,7 +54,7 @@ public sealed class PreparedTable
         {
             PreparedColumn<T> found => found.Values.Values,
             null => throw new ArgumentException(
-                $"The table has no column '{column}'. Its columns are {string.Join(", ", ColumnNames)}.", nameof(column)),
+                $"The table has no column '{column}'. Its columns are {string.Join(", ", Columns.Select(item => item.Name))}.", nameof(column)),
             var other => throw new ArgumentException(
                 $"The column '{column}' has the type {other.GetType().GenericTypeArguments[0].Name}, not {typeof(T).Name}.", nameof(column)),
         };

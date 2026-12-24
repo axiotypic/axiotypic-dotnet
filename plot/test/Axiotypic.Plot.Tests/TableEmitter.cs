@@ -64,6 +64,11 @@ internal static class TableEmitter
             Line(text, 2, $"rows {run.Start} to {run.Start + run.Length - 1}");
         }
 
+        if (!layer.Excluded.IsEmpty)
+        {
+            Line(text, 2, $"left out as missing: {string.Join(", ", layer.Excluded)}");
+        }
+
         foreach (var channel in layer.Channels)
         {
             // The caller gives the ends of a fitted line. Only their heights come from the fit.

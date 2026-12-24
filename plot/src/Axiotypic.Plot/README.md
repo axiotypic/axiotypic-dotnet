@@ -173,7 +173,8 @@ line has a limit that a `double` cannot hold, the height is calculated at the ex
 first.
 
 `PreparedFigure.Table` finds the table of a fitted line, of counts or of a histogram by the key of its layer.
-`table.Values<double>("slope")` returns a column in its own type.
+`table.Values<double>("slope")` returns a column in its own type. A wrong name or type throws an `ArgumentException` that
+lists the columns or gives the type.
 
 ## Compare categories
 
@@ -221,6 +222,8 @@ let heights = Plot.bars [| "North"; "South" |] [| 2.5m; -1m |] |> Panel.add (Mar
 ```
 
 - **Order.** Declared categories keep their order. Other values are in the order in which they first appear.
+- **Ordinal and nominal.** One axis serves both. They differ only in where the order comes from. The bands are evenly
+  spaced, because a rank says nothing about distance.
 - **One axis, one list.** The first layer on a category axis sets its categories. `Prepare` reports `InvalidData` for a
   category that a later layer adds, and `AxisTypeMismatch` for one of another type.
 - **Other marks.** Points and lines can use categories too, on either axis. Give the panel an `Axis.Category()`.
@@ -267,8 +270,9 @@ let below = table.CountBelow // 1, for the value -3
   to one. Values outside the edges are not part of the total. `CountBelow` and `CountAbove` say how many there are.
 - **Exact edges.** Values and edges are compared without rounding, even when they have different types. The decimal `0.1m`
   is below an edge at the double `0.1`, because that double is a little more than a tenth.
-- **Missing or infinite values.** `Prepare` reports each one with its row. Leaving one out would change the densities, so
-  do that yourself first.
+- **Missing values.** `Prepare` reports `MissingValue` with the first row and the number of missing values. To leave them
+  out of the counts and the densities, pass `MissingValues.Omit` as the last argument. In F#, give it to
+  `Mark.histogramColumn`. An infinite value is always reported.
 - **Nothing inside the edges.** Each count is 0 and each density is NaN. A density histogram then draws no bars.
 - **Limits on an axis.** They change what is shown and never the counts.
 

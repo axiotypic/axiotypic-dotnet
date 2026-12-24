@@ -5,6 +5,7 @@ panel panel-1
   layer heights: rectangles
     source: sets of the caller's rows: [1], [2 3 4 5]
     rows 0 to 1
+    left out as missing: 8
     left (Double): 0, 1
     right (Double): 1, 4
     bottom (Int32): 0, 0

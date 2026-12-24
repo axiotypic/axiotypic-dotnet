@@ -147,8 +147,7 @@ public class BarLayoutTests
         Assert.Null(place.X);
         Assert.NotNull(place.Y);
         Assert.Null(place.YCategories);
-        Assert.Equal(100, place.XCategories!.BandWidth, Tolerance);
-        Assert.Equal(99, place.XCategories.ToPosition(40), Tolerance);
+        Assert.Equal(99, place.XCategories!.ToPosition(40), Tolerance);
         Assert.Equal(199, place.XCategories.ToPosition(10), Tolerance);
         Assert.Equal(299, place.XCategories.ToPosition(70), Tolerance);
         Assert.Throws<ArgumentException>("category", () => place.XCategories.ToPosition(0));

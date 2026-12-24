@@ -107,9 +107,10 @@ types and members, which had no approved signature:
 | `Mark.Bars`, `Mark.Counts`, `Mark.Rectangles`, `Mark.RuleX` and `Mark.RuleY`, and `Plot.Bars` | The [API page](../plotting-api.md#ordered-counts) names bars and rules, and the first release has [interval rectangles](../plotting-implementation-plan.md#coverage-of-the-first-release). |
 | `Axis.Category` | A category axis needs a factory before it can have a title. |
 | `CategoryScale`, with `XCategories` and `YCategories` on `PanelLayout` | A category is not a number, so `PlotScale` cannot place it. |
-| `ColumnNames`, `RowCount` and `Values` on `PreparedTable` | Nothing public could read a table. |
+| `Values` on `PreparedTable` | Nothing public could read a table. |
+| `MissingValues`, the overloads of `Mark.Histogram` that take it, and the code `MissingValue` | A statistic rejects missing values unless the caller asks to omit them, as the [rendering page](../plotting-rendering.md#missing-values-and-alignment) proposes. |
 | `CountBelow` and `CountAbove` on `PreparedTable` | A histogram reports the values outside its edges apart from its bins. |
-| `Axis.category`, `Mark.barsColumns`, `Mark.countsColumn`, `Mark.histogramColumn`, `Mark.rectangles`, `Mark.ruleX`, `Mark.ruleY`, `Plot.bars` and `Plot.barsColumns` in F# | They call the C# members above. |
+| `Axis.category`, `Mark.barsColumns`, `Mark.countsColumn`, `Mark.histogramColumn`, `Mark.rectangles`, `Mark.ruleX`, `Mark.ruleY` and `Plot.bars` in F# | They call the C# members above. |
 
 Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 
