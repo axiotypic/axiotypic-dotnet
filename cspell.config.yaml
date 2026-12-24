@@ -75,6 +75,7 @@ words:
   - betabinom
   - betancourt
   - bfgs
+  - bfmi
   - bidi
   - binom
   - biserial
@@ -123,6 +124,7 @@ words:
   - doublings
   - drit
   - dxsm
+  - ebfmi
   - ecdf
   - eckerle
   - efron

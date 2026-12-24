@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -417,7 +418,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     VectorKernels.Negate(x, output);
                     return;
                 case Operation.Exp:
-                    VectorFunctions.Exp(x, output);
+                    ExponentialKernels.Exp(x, output);
                     return;
                 case Operation.Log:
                     TensorPrimitives.Log(x, output);
