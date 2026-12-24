@@ -11,12 +11,12 @@ public static partial class Fourier
     /// <remarks>Reuse a <see cref="RealFourierPlan"/> for repeated transforms of the same length.</remarks>
     public static Complex[] RealForward(ReadOnlySpan<double> input,
         FourierNormalization normalization = FourierNormalization.Backward) =>
-        RealFourierPlan.Create(input.Length).Forward(input, normalization);
+        RealFourierPlan.Create(input.Length, nameof(input)).Forward(input, normalization);
 
     /// <summary>Transforms a real signal into the first floor(length / 2) + 1 destination elements.</summary>
     public static void RealForward(ReadOnlySpan<double> input, Span<Complex> destination,
         FourierNormalization normalization = FourierNormalization.Backward) =>
-        RealFourierPlan.Create(input.Length).Forward(input, destination, normalization);
+        RealFourierPlan.Create(input.Length, nameof(input)).Forward(input, destination, normalization);
 
     /// <summary>Reconstructs a real signal from its nonnegative frequency bins.</summary>
     /// <remarks>

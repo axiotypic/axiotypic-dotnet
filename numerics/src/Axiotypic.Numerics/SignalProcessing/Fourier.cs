@@ -15,22 +15,22 @@ public static partial class Fourier
     /// <summary>Returns the complex spectrum of a nonempty signal, starting with the zero-frequency bin.</summary>
     public static Complex[] Forward(ReadOnlySpan<Complex> input,
         FourierNormalization normalization = FourierNormalization.Backward) =>
-        FourierPlan.Create(input.Length).Forward(input, normalization);
+        FourierPlan.Create(input.Length, nameof(input)).Forward(input, normalization);
 
     /// <summary>Writes the complex spectrum to the first input.Length elements of the destination.</summary>
     /// <remarks>The input and output may be identical or disjoint.</remarks>
     public static void Forward(ReadOnlySpan<Complex> input, Span<Complex> destination,
         FourierNormalization normalization = FourierNormalization.Backward) =>
-        FourierPlan.Create(input.Length).Forward(input, destination, normalization);
+        FourierPlan.Create(input.Length, nameof(input)).Forward(input, destination, normalization);
 
     /// <summary>Returns the inverse transform of a nonempty complex spectrum.</summary>
     public static Complex[] Inverse(ReadOnlySpan<Complex> input,
         FourierNormalization normalization = FourierNormalization.Backward) =>
-        FourierPlan.Create(input.Length).Inverse(input, normalization);
+        FourierPlan.Create(input.Length, nameof(input)).Inverse(input, normalization);
 
     /// <summary>Writes the inverse transform to the first input.Length elements of the destination.</summary>
     /// <remarks>The input and output may be identical or disjoint.</remarks>
     public static void Inverse(ReadOnlySpan<Complex> input, Span<Complex> destination,
         FourierNormalization normalization = FourierNormalization.Backward) =>
-        FourierPlan.Create(input.Length).Inverse(input, destination, normalization);
+        FourierPlan.Create(input.Length, nameof(input)).Inverse(input, destination, normalization);
 }

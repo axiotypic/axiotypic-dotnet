@@ -80,9 +80,12 @@ public sealed class FourierPlan
 
     /// <summary>Precomputes a plan for a transform of 1 to 2^29 values.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The length is less than 1 or more than 2^29.</exception>
-    public static FourierPlan Create(int length)
+    public static FourierPlan Create(int length) => Create(length, nameof(length));
+
+    // The name is that of the caller's parameter which sets the length.
+    internal static FourierPlan Create(int length, string name)
     {
-        ValidateLength(length);
+        ValidateLength(length, name);
         return new(length);
     }
 
@@ -108,14 +111,14 @@ public sealed class FourierPlan
         FourierNormalization normalization = FourierNormalization.Backward) =>
         Transform(input, destination, normalization, inverse: true);
 
-    internal static void ValidateLength(int length)
+    internal static void ValidateLength(int length, string name)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length, name);
         // A longer signal has more real and imaginary parts than one span of doubles can hold, or needs a
         // convolution longer than 2^30, the largest power of two in an Int32.
         if (length > 1 << 29)
         {
-            throw new ArgumentOutOfRangeException(nameof(length), "A complex transform can have at most 2^29 values.");
+            throw new ArgumentOutOfRangeException(name, "A complex transform can have at most 2^29 values.");
         }
     }
 

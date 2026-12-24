@@ -48,11 +48,13 @@ public sealed class RealFourierPlan
 
     /// <summary>Creates a plan for a real signal of 1 to 2^30 samples, or at most 2^29 when the length is odd.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The length is outside that range.</exception>
-    public static RealFourierPlan Create(int length)
+    public static RealFourierPlan Create(int length) => Create(length, nameof(length));
+
+    internal static RealFourierPlan Create(int length, string name)
     {
         // An even length needs only a complex transform of half that length.
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        FourierPlan.ValidateLength((length & 1) == 0 ? length / 2 : length);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length, name);
+        FourierPlan.ValidateLength((length & 1) == 0 ? length / 2 : length, name);
         return new(length);
     }
 
