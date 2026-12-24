@@ -287,8 +287,28 @@ source.
 The length scale is usually unknown. Take the half-width for the longest plausible value and the count for the
 shortest. In the example, 95% of the prior for `length` lies between about 2.5 and 6.5, and r is 5. The bound asks for
 L = 5 + 2 × 6.5 = 18 and, with L rounded up to 19, for m = 2 × 19 / 2.5 = 15.2, which the example rounds up to 16.
-After the fit, compare the draws of `length` with the range that you chose. If they go beyond it, change the basis and
-fit again.
+
+After the fit, check the draws of the length scale against the basis. The bound turned around gives the range where the
+error is at most 0.5% of the variance: from 2 L / m to (L − r) / 2. In the example that is 2.4 to 7.
+
+```csharp
+var farthest = 5.0; // The largest distance from the center to an input.
+var shortest = 2 * basis.HalfWidth / basis.Count;
+var longest = (basis.HalfWidth - farthest) / 2;
+var outside = fit["length"].Probability(value => value < shortest || value > longest);
+```
+
+```fsharp
+let farthest = 5. // The largest distance from the center to an input.
+let shortest = 2. * basis.HalfWidth / float basis.Count
+let longest = (basis.HalfWidth - farthest) / 2.
+let outside = fit["length"].Probability(fun value -> value < shortest || value > longest)
+```
+
+`outside` is the posterior probability of a length scale outside that range. The library does not calculate it,
+because it does not know the inputs of later predictions, and the length scale can be a calculation. If the
+probability is more than you accept, or many draws lie close to an end, change the basis and fit again. Use more
+functions if the draws are too short, and a wider interval with more functions if they are too long.
 
 - **Too few functions.** The waves are too slow to follow a curve that turns quickly. The curve comes out too smooth,
   and its uncertainty is too small. With m = L / (2ℓ), the average variance over the interval is less than 57% of the
