@@ -93,6 +93,8 @@ public class ApiReferenceTests
                 <xref href="Axiotypic.Hidden" data-throw-if-not-resolved="false"></xref>
                 <xref href="System.Missing" data-throw-if-not-resolved="false"></xref>
                 <xref href="Axiotypic.MissingType" data-throw-if-not-resolved="false"></xref>
+                <xref href="Axiotypic.A%601?text=a+link%3f" data-throw-if-not-resolved="false"></xref>
+                <xref href="Axiotypic.MissingWithText?text=a+link" data-throw-if-not-resolved="false"></xref>
             - uid: Axiotypic.B
               commentId: T:Axiotypic.B
               summary: "<xref href=\"Axiotypic.MissingInQuotes\" data-throw-if-not-resolved=\"false\"></xref>"
@@ -108,7 +110,13 @@ public class ApiReferenceTests
             """;
 
         Assert.Equal(
-            ["Axiotypic.MissingType", "Axiotypic.MissingInQuotes", "Axiotypic.MissingFromList", "Axiotypic.MissingException"],
+            [
+                "Axiotypic.MissingType",
+                "Axiotypic.MissingWithText",
+                "Axiotypic.MissingInQuotes",
+                "Axiotypic.MissingFromList",
+                "Axiotypic.MissingException",
+            ],
             ApiReference.FindUnknownReferences([Page], [other], ["Axiotypic.Hidden"]));
     }
 

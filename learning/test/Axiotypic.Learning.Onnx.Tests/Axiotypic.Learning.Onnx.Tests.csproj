@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Learning.Onnx</RootNamespace>
+    <!-- Copy the native files of this machine only. Those for every platform take more than 250 MB. -->
+    <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <ProjectReference Include="../../src/Axiotypic.Learning.Onnx/Axiotypic.Learning.Onnx.csproj" />
+    <Content Include="ReferenceValues/*.json;ReferenceValues/*.onnx;ReferenceValues/*.pipeline" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

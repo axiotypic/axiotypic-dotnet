@@ -83,7 +83,8 @@ Bold and oblique faces can follow as further resources in the same package when 
 | --- | --- |
 | `FontFace` | An immutable snapshot of supplied font data, face index, supported formats, design metrics, character coverage and outline lookup |
 | `FontSet` | Explicit ordered faces and fallback rules. A single face is sufficient. No process-wide mutable catalog. |
-| `TextStyle` | Face or set, positive finite em size, direction and whether unsupported text is rejected or replaced. Language-specific shaping and feature overrides require verified engine support. |
+| `TextStyle` | Face or set, positive finite em size, direction, [language and features](#languages-and-features), and whether unsupported text is rejected or replaced |
+| `FontFeature` | An OpenType feature tag and its value, 1 for on or 0 for off |
 | `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs, logical ranges and diagnostics |
 | `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
 | `GlyphRun` | One face and em size, script, direction, language, glyphs in declared order and cluster mapping |
@@ -122,7 +123,48 @@ match TextLayout.TrySingleLine(label, style) with
         printfn "%A at %d, length %d" diagnostic.Code diagnostic.Start diagnostic.Length
 ```
 
-Report an unsupported feature or language request explicitly. Supply read-only views of owned arrays and
+### Languages and features
+
+A style can name the language of its text and turn font features on or off. This one asks for the Serbian letter
+forms and for digits of equal width, and turns ordinary ligatures off.
+
+```csharp
+var style = new TextStyle(face, size: 16)
+{
+    Language = "sr",
+    Features = [new FontFeature("tnum"), new FontFeature("liga", 0)],
+};
+```
+
+```fsharp
+open System.Collections.Immutable
+
+let style =
+    TextStyle(
+        face,
+        size = 16.,
+        Language = "sr",
+        Features = ImmutableArray.Create(FontFeature "tnum", FontFeature("liga", 0))
+    )
+```
+
+* **What a caller can change.** `kern`, `liga`, `clig`, `dlig`, `calt`, `locl`, `tnum`, `pnum`, `lnum`, `onum`, `zero`,
+  `smcp`, `sups` and `subs`. Kerning, ordinary and contextual ligatures, contextual forms and the forms of the language
+  are on unless the style turns them off.
+* **What a caller cannot turn off.** A feature that the font requires for the script always runs. So does a lookup that
+  another active feature shares with the one turned off.
+* **What the style refuses.** Two choices that contradict each other, such as `tnum` with `pnum`, throw an
+  `ArgumentException`.
+* **What layout reports.** An unknown language, an unsupported feature or value, and a feature that is turned on but
+  absent from the font. A known language without its own forms in the font uses the ordinary forms.
+
+Four outcomes stay apart when a font runs its lookups. A lookup that does not match changes nothing. An operation that
+the library lacks gives `UnsupportedLookup`, damaged data gives `UnsupportedFont`, and too much work gives
+`LimitExceeded`.
+
+### Ownership and lifetime
+
+Supply read-only views of owned arrays and
 synchronous span access for high-volume rendering. Use explicit names for array, span and stream
 factories when overloads would be ambiguous in F#.
 

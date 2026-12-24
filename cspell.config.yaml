@@ -267,6 +267,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - nextafter
   - nfev
   - nfkc
   - nocedal
@@ -408,6 +409,7 @@ words:
   - treebank
   - tridiagonal
   - tril
+  - trimmable
   - triu
   - Tsang
   - ttest

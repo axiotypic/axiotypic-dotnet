@@ -142,6 +142,47 @@ public sealed class ExactStatisticsTests
     }
 
     [Fact]
+    public void Statistics_OfIntegersBeyondTheRangeOfADouble_MatchTheExactAnswers()
+    {
+        var correlations = 0;
+
+        for (var seed = 0; seed < 4 * Samples; seed++)
+        {
+            // The mean is infinite, and the distances between the values fit.
+            var name = $"huge integers {seed}";
+            var origin = seed % 8 < 4 ? BigInteger.One << 1100 : -(BigInteger.One << 1100);
+            var values = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => origin + v);
+            AssertStatistics(values, Convert, SpreadLimit, name);
+
+            // The other side is large in one half of the pairs.
+            var other = Array.ConvertAll(
+                GeneratedSamples.CreateIntegers(seed + 101), v => seed % 2 == 0 ? v : v - origin);
+            var length = Math.Min(values.Length, other.Length);
+            var x = new ExactSample(values.Take(length).Select(Convert));
+            var y = new ExactSample(other.Take(length).Select(Convert));
+
+            if (!x.IsConstant && !y.IsConstant)
+            {
+                correlations++;
+                AssertClose(
+                    ExactSample.Correlation(x, y),
+                    SpanPrimitives.PearsonCorrelation<BigInteger, BigInteger, double>(
+                        values.AsSpan(0, length), other.AsSpan(0, length)),
+                    1L,
+                    CorrelationLimit * Step,
+                    name);
+            }
+        }
+
+        Assert.True(correlations > 3 * Samples);
+
+        static ExactFraction Convert(BigInteger value)
+        {
+            return new(value, 1);
+        }
+    }
+
+    [Fact]
     public void Statistics_OfDecimals_MatchTheExactAnswers()
     {
         for (var seed = 0; seed < 4 * Samples; seed++)

@@ -2,7 +2,7 @@
 
 A Gaussian process describes an unknown curve by how strongly its values at any two inputs vary together. A covariance
 function, or kernel, gives that covariance for each pair of inputs. This package provides kernels and fills covariance
-matrices from them. It does not fit a model.
+matrices from them. It also has a basis that approximates a curve. It does not fit a model.
 
 To fit a Gaussian process, use one of these libraries, which build on this one. Neither has a package yet.
 
@@ -121,3 +121,11 @@ The formulas are in chapter 4 of [Gaussian Processes for Machine Learning](https
 by Rasmussen and Williams (2006).
 
 No kernel here adds observation noise. The libraries that fit a model add it to the diagonal.
+
+## Approximate a curve over many inputs
+
+`HilbertSpaceBasis` writes a smooth curve over one input as a weighted sum of sine waves, for the squared exponential
+kernel. The work then grows with the number of functions and not with the cube of the number of inputs. The guide
+[says how to choose the interval and the number of
+functions](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#basis-functions-for-a-curve),
+and has examples in C# and F#.
