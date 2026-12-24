@@ -8,6 +8,7 @@ ignore: |
   node_modules/
   obj/
   pnpm-lock.yaml
+  renv/
 
 rules:
   # The pinned actions put one space before the release comment.

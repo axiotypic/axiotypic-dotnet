@@ -56,6 +56,15 @@ internal sealed class SampleRepository
         File.WriteAllText(file, text.Replace(original, replacement, StringComparison.Ordinal));
     }
 
+    /// <summary>Adds code to the end of the widgets consumer Labels.Tests.</summary>
+    public static void AddToLabels(Checkout checkout, string code)
+    {
+        Replace(
+            checkout.PathTo("widgets", "test", "PackageConsumers", "Labels.Tests", "Program.cs"),
+            "#if CHECK_COUNT_TYPE",
+            $"{code}\n\n#if CHECK_COUNT_TYPE");
+    }
+
     private static string RelativeToSource(string path)
     {
         return Path.GetRelativePath(TemporaryDirectory.Source.Root, path);

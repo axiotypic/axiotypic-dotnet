@@ -11,9 +11,11 @@ const string usage = """
     check-packages <family> [--offline]    Check a family's packages and their consumers.
     check-trimming <family> [--offline]    Publish a family's trimmedConsumers as ordinary, trimmed and Native AOT
                                            programs. Run each one and compare what they print.
+    check-browser <family> [--offline]     Publish a family's browserConsumers as ordinary programs and for the browser.
+                                           Run each one, the second in Node.js, and compare what they print.
     select-families [--since <commit>]     Print the families to check, as a JSON list, then those with
-                                           trimmedConsumers. With a commit, print only those that the changes from it to
-                                           HEAD can affect.
+                                           trimmedConsumers and those with browserConsumers. With a commit, print only
+                                           those that the changes from it to HEAD can affect.
     ship-api                               Record the unshipped API changes of every published library as shipped.
     check-version [--tag <tag>]            Check that the checkout can be released, and print its version.
     check-release <directory> <version>    Check a release's packages and compare them with the feed.
@@ -37,10 +39,16 @@ try
             FamilyValidation.Run(checkout, family, isOffline: true);
             break;
         case ["check-trimming", var family]:
-            CheckTrimming(checkout, family, isOffline: false);
+            CheckForms(checkout, family, FormCheck.Trimming, isOffline: false);
             break;
         case ["check-trimming", var family, "--offline"]:
-            CheckTrimming(checkout, family, isOffline: true);
+            CheckForms(checkout, family, FormCheck.Trimming, isOffline: true);
+            break;
+        case ["check-browser", var family]:
+            CheckForms(checkout, family, FormCheck.Browser, isOffline: false);
+            break;
+        case ["check-browser", var family, "--offline"]:
+            CheckForms(checkout, family, FormCheck.Browser, isOffline: true);
             break;
         case ["select-families"]:
             SelectFamilies(checkout, since: null);
@@ -80,9 +88,10 @@ catch (CheckFailedException exception)
     return 1;
 }
 
-static void CheckTrimming(Checkout checkout, string family, bool isOffline)
+static void CheckForms(Checkout checkout, string family, FormCheck check, bool isOffline)
 {
-    var summary = PublishedForms.Summarize(family, FamilyValidation.RunTrimmed(checkout, family, isOffline));
+    var summary = PublishedForms.Summarize(
+        family, check, FamilyValidation.RunForms(checkout, family, check, isOffline));
     Console.WriteLine(summary);
     AppendTo("GITHUB_STEP_SUMMARY", summary);
 }
@@ -108,7 +117,8 @@ static void SelectFamilies(Checkout checkout, string? since)
     }
 
     WriteFamilies("families", families);
-    WriteFamilies("trimmed-families", PackageFamilies.SelectTrimmed(checkout, families));
+    WriteFamilies("trimmed-families", PackageFamilies.SelectListed(checkout, families, FormCheck.Trimming));
+    WriteFamilies("browser-families", PackageFamilies.SelectListed(checkout, families, FormCheck.Browser));
 }
 
 static void WriteFamilies(string name, IEnumerable<string> families)

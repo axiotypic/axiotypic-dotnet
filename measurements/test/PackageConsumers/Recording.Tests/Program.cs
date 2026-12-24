@@ -15,7 +15,8 @@ if (JsonSerializer.IsReflectionEnabledByDefault)
 }
 
 var limits = new ObservationDatasetLimits(16384, 12, 2, 3, 2, 4);
-using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "observations-v1.json"));
+using var source = typeof(Program).Assembly.GetManifestResourceStream("observations-v1.json")
+    ?? throw new InvalidOperationException("The program does not hold the archived results.");
 var dataset = ObservationJson.ReadDataset(source, limits);
 var practice = dataset.Catalog.Resolve<decimal>(new DefinitionId("training.practice", 1));
 var start = new DateTimeOffset(2026, 1, 8, 9, 0, 0, TimeSpan.Zero);
