@@ -28,24 +28,9 @@ public sealed partial class ModelScope
     /// <summary>Creates a child scope without registering any parameters.</summary>
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
-    /// <summary>Declares a Gaussian parameter in this scope.</summary>
-    public Expr Parameter(string name, Normal prior, Dimension? dimension = null) =>
+    /// <summary>Declares independent values in this scope with any continuous prior.</summary>
+    public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         _model.Parameter(Qualify(name), prior, dimension);
-
-    /// <summary>Declares a positive scalar in this scope.</summary>
-    public Expr HalfNormal(string name, double scale) => _model.HalfNormal(Qualify(name), scale);
-
-    /// <summary>Declares positive values in this scope, with a half-normal scale that can depend on other parameters.</summary>
-    public Expr HalfNormal(string name, Expr scale, Dimension? dimension = null) =>
-        _model.HalfNormal(Qualify(name), scale, dimension);
-
-    /// <summary>Declares positive values in this scope whose logarithms have a Gaussian prior.</summary>
-    public Expr LogNormal(string name, Expr logMean, Expr logSd, Dimension? dimension = null) =>
-        _model.LogNormal(Qualify(name), logMean, logSd, dimension);
-
-    /// <summary>Declares values between 0 and 1 in this scope with a beta prior.</summary>
-    public Expr Beta(string name, Expr alpha, Expr beta, Dimension? dimension = null) =>
-        _model.Beta(Qualify(name), alpha, beta, dimension);
 
     /// <summary>Declares population coefficients in this scope.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, Normal prior) =>

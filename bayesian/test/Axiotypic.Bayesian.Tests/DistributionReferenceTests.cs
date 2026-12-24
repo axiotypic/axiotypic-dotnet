@@ -39,12 +39,12 @@ public sealed class DistributionReferenceTests
         var test = Find("beta", name);
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
-        model.Beta("x", model.Parameter("alpha"), model.Parameter("beta"));
+        model.Parameter("x", new Beta(model.Parameter("alpha"), model.Parameter("beta")));
         CheckJacobian(test, Check(test, model, inputs));
 
         // Fixed shapes take a path that skips their derivatives.
         var known = new Model();
-        known.Beta("x", inputs[0], inputs[1]);
+        known.Parameter("x", new Beta(inputs[0], inputs[1]));
         var gradient = new double[1];
         Assert.Equal(model.Compile().Evaluate(inputs, new double[3]), known.Compile().Evaluate([inputs[2]], gradient));
         Near("logit", ReferenceFile.Doubles(test.GetProperty("gradient"))[2], gradient[0],
@@ -87,7 +87,7 @@ public sealed class DistributionReferenceTests
     {
         var test = Find("logNormal", name);
         var model = new Model();
-        model.LogNormal("x", model.Parameter("logMean"), model.Parameter("logSd"));
+        model.Parameter("x", new LogNormal(model.Parameter("logMean"), model.Parameter("logSd")));
         CheckJacobian(test, Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs"))));
     }
 

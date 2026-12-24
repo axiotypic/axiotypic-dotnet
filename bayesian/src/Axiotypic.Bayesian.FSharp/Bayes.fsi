@@ -40,30 +40,12 @@ module ModelProgram =
     /// Qualify a component's declarations with one name segment.
     val scope: name: string -> program: Step<'T> -> Step<'T>
 
-    /// A scalar Gaussian parameter.
-    val parameter: name: string -> prior: Normal -> Step<Expr>
-    /// Independent Gaussian parameters on a named dimension.
-    val parameterOn: name: string -> dimension: Dimension -> prior: Normal -> Step<Expr>
-    /// A parameter per fitted group, in key order.
-    val parameterBy: name: string -> groups: GroupIndex -> prior: Normal -> Step<Expr>
-    /// A positive scalar with a half-normal prior and the core log transform.
-    val halfNormal: name: string -> scale: float -> Step<Expr>
-    /// A positive scalar whose half-normal scale can depend on other parameters.
-    val halfNormalExpr: name: string -> scale: Expr -> Step<Expr>
-    /// Independent positive values on a named dimension, with a common or elementwise half-normal scale.
-    val halfNormalOn: name: string -> dimension: Dimension -> scale: Expr -> Step<Expr>
-    /// A positive value whose logarithm has a Gaussian prior with a fixed mean and standard deviation.
-    val logNormal: name: string -> logMean: float -> logSd: float -> Step<Expr>
-    /// A positive value with a log-normal prior whose inputs can depend on other parameters.
-    val logNormalExpr: name: string -> logMean: Expr -> logSd: Expr -> Step<Expr>
-    /// Independent positive values on a named dimension, with common or elementwise log-normal inputs.
-    val logNormalOn: name: string -> dimension: Dimension -> logMean: Expr -> logSd: Expr -> Step<Expr>
-    /// A value between 0 and 1 with a beta prior and fixed shapes.
-    val beta: name: string -> alpha: float -> beta: float -> Step<Expr>
-    /// A value between 0 and 1 with a beta prior whose shapes can depend on other parameters.
-    val betaExpr: name: string -> alpha: Expr -> beta: Expr -> Step<Expr>
-    /// Independent values between 0 and 1 on a named dimension, with common or elementwise shapes.
-    val betaOn: name: string -> dimension: Dimension -> alpha: Expr -> beta: Expr -> Step<Expr>
+    /// One value with any continuous prior, such as HalfNormal 1.0. The inputs of the prior can depend on other parameters.
+    val parameter: name: string -> prior: RealDistribution -> Step<Expr>
+    /// Independent values on a named dimension. Each input of the prior has one value for all of them or one for each.
+    val parameterOn: name: string -> dimension: Dimension -> prior: RealDistribution -> Step<Expr>
+    /// A value per fitted group, in key order.
+    val parameterBy: name: string -> groups: GroupIndex -> prior: RealDistribution -> Step<Expr>
     /// Record a derived expression on each draw and return it.
     val deterministic: name: string -> value: Expr -> Step<Expr>
     /// Register a Gaussian likelihood for a snapshot of an array.

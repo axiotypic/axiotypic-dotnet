@@ -118,8 +118,8 @@ Square an amplitude or standard deviation once when translating a model.
 double[] x = [0, 0.5, 1, 1.5];
 double[] y = [1, 0.2, -0.7, -0.4];
 var model = new Model();
-var length = model.HalfNormal("length", 1);
-var amplitude = model.HalfNormal("amplitude", 1);
+var length = model.Parameter("length", new HalfNormal(1));
+var amplitude = model.Parameter("amplitude", new HalfNormal(1));
 var intercept = model.Parameter("intercept", new Normal(0, 1));
 model.ObserveGaussianProcess("response", x, y, length, amplitude * amplitude,
     noiseVariance: 0.04, mean: intercept);
@@ -158,7 +158,7 @@ retains the independent coordinates as `trend.z` and curve values as `trend`.
 
 ```csharp
 var model = new Model();
-var length = model.HalfNormal("length", 1);
+var length = model.Parameter("length", new HalfNormal(1));
 var trend = model.GaussianProcess("trend", [0, 0.5, 1, 1.5], length, variance: 1, jitter: 1e-9);
 var eta = trend.At([0, 1, 1, 1.5]);
 model.Observe("score", new Normal(eta, 0.2), [1, -0.5, -0.7, -0.4]);
@@ -223,8 +223,8 @@ var recovered = Response.Binomial([1, 2, 3, 6, 7, 8, 6, 5], 10);
 
 var model = new Model();
 var level = model.Parameter("level", new Normal(0, 1.5));
-var length = model.LogNormal("length", logMean: Math.Log(4), logSd: 0.25);
-var sd = model.HalfNormal("sd", 1);
+var length = model.Parameter("length", new LogNormal(logMean: Math.Log(4), logSd: 0.25));
+var sd = model.Parameter("sd", new HalfNormal(1));
 var basis = new HilbertSpaceBasis(center: 5, halfWidth: 19, count: 16);
 var trend = model.ApproximateGaussianProcess("trend", age, basis, lengthScale: length, variance: sd * sd);
 model.Observe("recovered", BinomialLikelihood.FromLogit(level + trend.Values), recovered);
@@ -246,8 +246,8 @@ let model =
     build (
         bayes {
             let! level = parameter "level" (Normal(0., 1.5))
-            let! length = logNormal "length" (log 4.) 0.25
-            let! sd = halfNormal "sd" 1.
+            let! length = parameter "length" (LogNormal(log 4., 0.25))
+            let! sd = parameter "sd" (HalfNormal 1.)
             let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
             do! observeBinomial "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
             let! _ = deterministic "grid" (trend.At [| 0.; 2.5; 5.; 7.5; 10. |])
@@ -488,7 +488,7 @@ observation belongs to group 0. Both group effects share one positive scale.
 ```csharp
 var varying = new Model();
 var population = varying.Coefficients("beta", design.Schema, new Normal(0, 1));
-var scale = varying.HalfNormal("scale", 1);
+var scale = varying.Parameter("scale", new HalfNormal(1));
 var z = varying.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
 var byRow = Functions.Gather(scale * z, [1, 0, 1]);
 varying.Observe("y", spec, population, standardDeviation: 1, additionalPredictor: byRow);
@@ -499,11 +499,43 @@ Each block in `compiled.Parameters` records its coordinate transform and optiona
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
 `compiled.CoordinateCount` counts all unconstrained coordinates.
 
-`HalfNormal` transforms each unconstrained position u to exp(u). Its log factor includes the
+A `HalfNormal` prior transforms each unconstrained position u to exp(u). Its log factor includes the
 half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
 `model.Parameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
+
+### Choose a prior
+
+`Parameter` takes any continuous distribution. The sampler moves along the whole real line, so the model chooses a
+coordinate from the values that the distribution allows. It adds the change of variables to the density.
+
+| Distribution | Values | Coordinate |
+| --- | --- | --- |
+| `Normal` | Any real number | The value |
+| `HalfNormal` | Positive | Logarithm |
+| `LogNormal` | Positive | Logarithm |
+| `Beta` | Between 0 and 1 | Log odds |
+
+```csharp
+var priors = new Model();
+var shift = priors.Parameter("shift", new Normal(0, 1));
+var width = priors.Parameter("width", new HalfNormal(2));
+var share = priors.Parameter("share", new Beta(2, 8), new Dimension("clinic", 3));
+```
+
+```fsharp
+let priors =
+    bayes {
+        let! shift = parameter "shift" (Normal(0., 1.))
+        let! width = parameter "width" (HalfNormal 2.)
+        let! share = parameterOn "share" (Dimension("clinic", 3)) (Beta(2., 8.))
+        return shift, width, share
+    }
+```
+
+`BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
+give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
 ### Estimate the scale of several positive values
 
@@ -513,8 +545,8 @@ Here three sites have their own positive spread, and the sites share one estimat
 ```csharp
 var sites = new Model();
 var site = new Dimension("site", 3);
-var common = sites.HalfNormal("common", 1);
-var spread = sites.HalfNormal("spread", common, site);
+var common = sites.Parameter("common", new HalfNormal(1));
+var spread = sites.Parameter("spread", new HalfNormal(common), site);
 sites.Observe("y", new Normal(0, spread), [0.4, -1.2, 2.5]);
 var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then the three spreads
 ```
@@ -530,18 +562,18 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 
 ### Use log-normal and beta priors
 
-`LogNormal` declares positive values. `Beta` declares values between 0 and 1. In this example each of three clinics
+A `LogNormal` value is positive. A `Beta` value is between 0 and 1. In this example each of three clinics
 has its own rate. The clinics share a mean rate and a concentration, which says how close their rates are.
 
 ```csharp
 var clinics = new Model();
 var clinic = new Dimension("clinic", 3);
-var mean = clinics.Beta("mean", 2, 2);
-var concentration = clinics.LogNormal("concentration", logMean: 2, logSd: 1);
-var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentration, clinic);
+var mean = clinics.Parameter("mean", new Beta(2, 2));
+var concentration = clinics.Parameter("concentration", new LogNormal(logMean: 2, logSd: 1));
+var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) * concentration), clinic);
 ```
 
-| Prior | Parameters | Mean | Variance | Coordinate |
+| Prior | Inputs | Mean | Variance | Coordinate |
 | --- | --- | --- | --- | --- |
 | `LogNormal` | μ = `logMean` and σ = `logSd`, the mean and standard deviation of the logarithm | exp(μ + σ²/2) | (exp(σ²) − 1) exp(2μ + σ²) | ln x |
 | `Beta` | Shapes α = `alpha` and β = `beta` | α/(α + β) | αβ/((α + β)²(α + β + 1)) | Log odds, ln(x/(1 − x)) |
@@ -577,14 +609,14 @@ the others. The second likelihood gives the log odds that a treatment works at e
 
 ```csharp
 var screening = new Model();
-var prevalence = screening.Beta("prevalence", 2, 8);
-var sensitivity = screening.Beta("sensitivity", 18, 2);
+var prevalence = screening.Parameter("prevalence", new Beta(2, 8));
+var sensitivity = screening.Parameter("sensitivity", new Beta(18, 2));
 var positive = prevalence * sensitivity + (1 - prevalence) * 0.05;
 screening.Observe("positives", BinomialLikelihood.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
 screening.Outcome("next", BinomialLikelihood.FromProbability(positive), trials: [100]);
 
 var middle = screening.Parameter("middle", new Normal(2, 1));
-var slope = screening.LogNormal("slope", 0, 0.5);
+var slope = screening.Parameter("slope", new LogNormal(0, 0.5));
 var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
 screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
 ```
@@ -592,15 +624,15 @@ screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomia
 ```fsharp
 let screening =
     bayes {
-        let! prevalence = beta "prevalence" 2. 8.
-        let! sensitivity = beta "sensitivity" 18. 2.
+        let! prevalence = parameter "prevalence" (Beta(2., 8.))
+        let! sensitivity = parameter "sensitivity" (Beta(18., 2.))
         let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
         let positive = prevalence * sensitivity + falseAlarms
         let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
         do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
 
         let! middle = parameter "middle" (Normal(2., 1.))
-        let! slope = logNormal "slope" 0. 0.5
+        let! slope = parameter "slope" (LogNormal(0., 0.5))
         let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
         let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
         do! observeBinomial "cured" (BinomialLikelihood.FromLogit logit) cured
@@ -639,8 +671,8 @@ the model by integration. No parameter per row is needed.
 ```csharp
 var tests = Response.Binomial([1, 9, 5, 2, 8, 10, 0, 6], 10);
 var overdispersed = new Model();
-var rate = overdispersed.Beta("rate", 2, 2);
-var size = overdispersed.LogNormal("size", 1, 1);
+var rate = overdispersed.Parameter("rate", new Beta(2, 2));
+var size = overdispersed.Parameter("size", new LogNormal(1, 1));
 overdispersed.Observe("passes", new BetaBinomial(rate * size, (1 - rate) * size), tests);
 overdispersed.Outcome("next", new BetaBinomial(rate * size, (1 - rate) * size), trials: [20]);
 ```
@@ -1160,7 +1192,7 @@ population draw. Reweight the population parameters and the new effect together.
 ```csharp
 var population = new Model();
 var center = population.Parameter("center", new Normal(0, 2));
-var spread = population.HalfNormal("spread", 1);
+var spread = population.Parameter("spread", new HalfNormal(1));
 population.Observe("previous", new Normal(center, spread), [0.1, -0.4, 0.8, 0.2]);
 var original = population.Sample(new NutsOptions(91));
 
@@ -1255,6 +1287,7 @@ source. When those draws miss a population region, refit jointly with all the da
 - Particles share ancestors. Storage order does not define a Markov chain, so R-hat, chain
   ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
   reweightings. The weight ESS measures concentration of mass only.
+  [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
 
 See the [executable F# example](../../../docs/design-graph.fsx) and
 [Gaussian reference checks](../../test/Axiotypic.Bayesian.Tests/ResampleMoveTests.cs).
@@ -1356,8 +1389,8 @@ only way to use `PredictGaussianProcess`, because that needs the training data:
 
 ```csharp
 var model = new Model();
-model.ObserveGaussianProcess("y", x, y, model.HalfNormal("length", 1), model.HalfNormal("variance", 1),
-    model.HalfNormal("noise", 0.5));
+model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal(1)),
+    model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(0.5)));
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
@@ -1416,6 +1449,20 @@ for `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
+
+### Open saved draws in ArviZ
+
+A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plot and check the draws. It needs
+[uv](https://docs.astral.sh/uv/) and a copy of this repository. Run it from `bayesian/arviz-export`:
+
+```shell
+uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
+```
+
+The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
+would ignore the weights. Call `Resample()` first and save the result. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
+tree in Python, and explains why some diagnostics differ from those of .NET.
 
 ### Save log likelihoods for LOO and WAIC
 
@@ -1493,7 +1540,7 @@ number of updates. A later step uses them with the new scheme, unless you give a
 draws and the same update of the converted file give the same bits.
 
 **What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
-`imported.Import` has the statistics, the number of divergences and the number of updates.
+`imported.Import` has the statistics and the number of divergences, updates and moves.
 
 **What the file does not say.** The library does not guess:
 
@@ -1504,13 +1551,32 @@ draws and the same update of the converted file give the same bits.
   earlier update can then have failed its weight check and moved the draws.
 - **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
 
+**Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. They differ from the draws of
+[`ResampleAndMove`](#resample-and-move) here:
+
+| | Imported draws that moved | Draws of `ResampleAndMove` |
+| --- | --- | --- |
+| Selection | Within each chain | Across all chains |
+| R-hat | Yes, with two or more chains | NaN, because the chains can share ancestors |
+| Effective sample size | NaN | NaN |
+| `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
+
+Check R-hat for every variable before you use such draws. A high value means that the chains disagree. The moves can be
+too few, the original fit can be too short, or the new data can favor values that it seldom drew. More moves help only
+with the first. NetMC also gives an effective sample size. The import does not, because copies of one draw need not be
+neighbors, and the estimate could then be too high.
+
+The file does not say which rows are copies of one draw. A later update therefore counts each row as separate, and its
+weight check can look better than it should.
+
 **Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
 `CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
 `CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
 file does not hold either one if it was a constant in the model.
 
 **Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
-the same as in NetMC, apart from rounding. With weights, two rules differ:
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
 
 - **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
   corrects the bias of a small sample. Axiotypic does not divide, so its value is lower. In the test file, with 64 draws,
@@ -1520,9 +1586,8 @@ the same as in NetMC, apart from rounding. With weights, two rules differ:
   NetMC and −0.46 here, and the mean differs by 0.06% of its Monte Carlo standard error.
 
 **What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
-fixed words as for [other saved files](../../../docs/saved-files.md#errors). If NetMC resampled and moved the draws, the
-import fails with `UnsupportedContent`. Those draws need a rule for their chains that is not decided yet. The largest
-file is 256 MiB unless you pass other `SavedFileLimits`.
+fixed words as for [other saved files](../../../docs/saved-files.md#errors). The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
 
 ## Compare predictive accuracy
 
@@ -1652,5 +1717,3 @@ dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explic
 
 To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
 [validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
-
-The import of NetMC draws that moved remains planned work.

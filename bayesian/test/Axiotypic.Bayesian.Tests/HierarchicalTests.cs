@@ -161,8 +161,8 @@ public sealed class HierarchicalTests
         {
             var intercept = school.Scope("intercept");
             var slope = school.Scope("slope");
-            var sa = intercept.HalfNormal("scale", 1);
-            var sb = slope.HalfNormal("scale", 0.5);
+            var sa = intercept.Parameter("scale", new HalfNormal(1));
+            var sb = slope.Parameter("scale", new HalfNormal(0.5));
             var factor = school.CorrelationMatrix("correlation", 2, CorrelationPrior.Lkj(2)).Cholesky;
             var dimension = Dimension.ForGroups(groups);
             var za = intercept.Parameter("z", new Normal(0, 1), dimension);
@@ -188,10 +188,10 @@ public sealed class HierarchicalTests
             Assert.Equal(left[i], right[i], 12);
         }
 
-        var error = Assert.Throws<ArgumentException>(() => graph.HalfNormal("school.slope.scale", 1));
+        var error = Assert.Throws<ArgumentException>(() => graph.Parameter("school.slope.scale", new HalfNormal(1)));
         Assert.Contains("school.slope.scale", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => graph.Scope("school.slope"));
-        Assert.Throws<ArgumentException>(() => graph.Scope("school").HalfNormal("bad\nname", 1));
+        Assert.Throws<ArgumentException>(() => graph.Scope("school").Parameter("bad\nname", new HalfNormal(1)));
         Assert.Throws<ArgumentException>(() => graph.Scope(" "));
     }
 

@@ -8,6 +8,8 @@
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <!-- One test checks that the compiler refuses a count distribution as a prior. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/netmc/*.json" CopyToOutputDirectory="PreserveNewest" />
