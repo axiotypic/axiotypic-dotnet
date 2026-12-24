@@ -428,6 +428,16 @@ def test_weighted_draws_are_refused_with_advice():
     assert "call Resample()" in message
 
 
+@pytest.mark.parametrize(
+    ("name", "field", "value"),
+    [("prior", "kind", "imported"), ("resampled", "import", {}), ("weighted", "import", {})],
+)
+def test_draws_that_began_with_an_import_are_refused(path, name, field, value):
+    file = SavedFile(name)
+    file.content[field] = value
+    assert "import from NetMC" in assert_refused(file.write(path), "UnsupportedContent")
+
+
 def test_every_changed_bit_and_missing_byte_is_found(path):
     data = (FILES / "scored.axiotypic").read_bytes()
     for position in range(0, len(data), 97):

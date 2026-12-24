@@ -73,7 +73,8 @@ def read_draws(path, *, max_bytes=MAX_FILE_BYTES):
     """Reads a file of saved draws and returns a DataTree with the group ``prior`` or ``posterior``.
 
     A fit also has the group ``sample_stats``. Resampled draws have the one sample dimension ``sample``. Raises
-    SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds weighted draws.
+    SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds draws with weights
+    or from an import.
     """
     with open(path, "rb") as file:
         # A pipe does not know its size, so count the bytes too.
@@ -183,6 +184,12 @@ def _read_format(manifest):
     if manifest["trainingData"] not in ("none", "derived", "rows"):
         raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
     kind = content.get("kind")
+    # Look for an import first. The advice for weighted draws would lead to another file that this script refuses.
+    if kind == "imported" or "import" in content:
+        raise SavedDrawsError(
+            "UnsupportedContent",
+            "This script does not read draws that began with an import from NetMC.",
+        )
     if kind == "updated":
         raise SavedDrawsError(
             "UnsupportedContent",
