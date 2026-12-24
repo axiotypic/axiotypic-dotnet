@@ -2,8 +2,8 @@
 
 This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data. It
 will write them as SVG.
-The project is in development and has packaging disabled. It can describe a figure but not draw one yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add drawing, in order.
+The project is in development and has packaging disabled. It can describe a figure and check it, but not draw one
+yet. The [implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add drawing, in order.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
@@ -104,6 +104,75 @@ a key used twice. A layer with no key gets one from its place in the panel, such
 of your own to a layer that you want to find again after you change the figure.
 
 The new layer takes over the key, unless `WithKey` gave it one of its own.
+
+## Check a figure before drawing it
+
+`Prepare` checks the data, finds the limits of each axis and works out the values behind a fitted line. It throws a
+`PlotException` that lists every problem in the figure. `TryPrepare` returns the same list without an exception.
+
+```csharp
+using Axiotypic.Plot;
+
+var dose = Mark.Points(Column.Copy([0, 1, 10]), Column.Copy(["low", "mid", "high"])).WithKey("dose");
+var response = Mark.Line(Column.Copy([0, 10]), Column.Copy([1.0, double.PositiveInfinity])).WithKey("response");
+var figure = Figure.Single(Panel.Create(dose, response).WithY(Axis.Linear()));
+
+if (!figure.TryPrepare(out var prepared, out var diagnostics))
+{
+    // AxisTypeMismatch dose y
+    // InvalidData response y 1
+    foreach (var diagnostic in diagnostics)
+    {
+        Console.WriteLine($"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}");
+    }
+}
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let dose =
+    Mark.pointsColumns (Column.ofArray [| 0; 1; 10 |]) (Column.ofArray [| "low"; "mid"; "high" |])
+    |> Mark.withKey "dose"
+
+let response =
+    Mark.lineColumns (Column.ofArray [| 0; 10 |]) (Column.ofArray [| 1.; infinity |]) |> Mark.withKey "response"
+
+let figure = Panel.create [ dose; response ] |> Panel.withY Axis.linear |> Figure.single
+
+match Figure.tryPrepare figure with
+| Ok _ -> printfn "Ready to draw"
+| Error diagnostics ->
+    // AxisTypeMismatch dose y
+    // InvalidData response y 1
+    for diagnostic in diagnostics do
+        printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
+```
+
+Test the code of a diagnostic and never its message. Rows count from zero.
+
+| In the data | What `Prepare` does |
+| --- | --- |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
+| An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
+| Text, dates, `char`, `bool` or categories | Reports `AxisTypeMismatch`. An axis that is not set is linear, because there is no other kind yet. |
+| No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
+| One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
+| Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
+| A fixed axis that starts and ends at one value | Reports `InvalidData`. |
+
+A linear axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`, `double`, `NFloat`, `decimal`,
+`NaInt<T>` and `NaFloat<T>`. It takes no other type, even one that implements `INumber<T>`, because a conversion might
+round it without saying so.
+
+`Prepare` never rounds a value or a limit. A column stays in its own type, and a limit such as 2⁵³ + 1 stays exact. Only
+the height of a fitted line is rounded, once, to the nearest `double`. A fit is already in that type. If the domain of the
+line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the limit
+first.
+
+`PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
+slope, but has no public members to read them with yet.
 
 ## Hold the data in columns
 
