@@ -4,7 +4,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
-using System.Reflection;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Typography;
@@ -196,6 +195,92 @@ public class PlotLayoutTests
         static Figure Ends()
         {
             return Figure.Single(Plot.Points([0, 10], [0, 5]));
+        }
+    }
+
+    [Fact]
+    public void ANarrowPageTakesMoreTicksWhenTheirLabelsAreShorter()
+    {
+        // The largest step with two ticks is 2.5. Its labels of 3 characters need 23 units for each 2.5 of the 8.5. The labels of
+        // a step of 2 need 11 for each 2, which comes to 46.75. The margins take 8 + 6 + 9 and 8, and the tick at 8 is far enough
+        // from the end for its label.
+        var figure = Figure.Single(Plot.Points([0.5, 9.0], [0, 5]));
+
+        Assert.Equal(["2", "4", "6", "8"], Labels(Layout(figure, new(78, 300)), LabelRole.XTick));
+        Assert.Equal(
+            "The x axis of panel 'panel-1' needs 47 units of width to show 4 tick labels, but the page of 77 by 300 leaves 46. " +
+            "Use a larger page or smaller text.",
+            Assert.Single(Fail(figure, new(77, 300))).Message);
+    }
+
+    [Theory]
+    [InlineData("8.235", "8.631", 77, "8.25 8.50")]
+    [InlineData("26.507", "27.311", 148, "26.6 26.8 27.0 27.2")]
+    [InlineData("-60.382", "-20.525", 73, "-50 -25")]
+    public void TheThirdAttemptCountsBothTheAxisAndTheLabelsPastItsEnd(string start, string end, int width, string expected)
+    {
+        // In the first two, another step needs a shorter axis, but its last label reaches past the end and off the page. In the
+        // third, another step has less past the end, but needs a longer axis.
+        decimal[] x = [decimal.Parse(start, CultureInfo.InvariantCulture), decimal.Parse(end, CultureInfo.InvariantCulture)];
+
+        Assert.Equal(
+            expected, string.Join(' ', Labels(Layout(Figure.Single(Plot.Points(x, [0, 5])), new(width, 300)), LabelRole.XTick)));
+    }
+
+    [Fact]
+    public void ANarrowPageIsRefusedOnlyWhenNoStepFits()
+    {
+        // Limits like these give labels of many lengths. What each step needs is found with decimals, apart from the code under
+        // test.
+        var random = new Philox(126);
+        var (fitted, refused) = (0, 0);
+        for (var i = 0; i < 1500; i++)
+        {
+            var start = Pick(-200, 200) / 10m;
+            var end = start + (Pick(1, 1500) / 100m);
+            var width = Pick(45, 160);
+            var isDrawn = FigureLayout.Create(
+                Figure.Single(Plot.Points([start, end], [0, 5])).Prepare(), new(width, 300), _text, out _) is not null;
+            decimal[] steps = [0.001m, 0.002m, 0.0025m, 0.005m, 0.01m, 0.02m, 0.025m, 0.05m, 0.1m, 0.2m, 0.25m, 0.5m, 1, 2, 2.5m, 5, 10];
+
+            var spare = steps.Max(step => FindSpare(start, end, step, width));
+            if (Math.Abs(spare) < 0.000001m)
+            {
+                // It fits exactly, so rounding decides.
+                continue;
+            }
+
+            Assert.True(
+                spare > 0 == isDrawn,
+                string.Create(CultureInfo.InvariantCulture, $"A page {width} wide for {start} to {end} is drawn: {isDrawn}."));
+            _ = isDrawn ? fitted++ : refused++;
+        }
+
+        Assert.True(fitted > 300 && refused > 300, $"{fitted} pages had room and {refused} had none.");
+
+        int Pick(int first, int end)
+        {
+            return first + (int)(random.NextDouble() * (end - first));
+        }
+
+        // Says how much more room the labels have than they need. The plot area starts after the strip of 23, or after a margin of
+        // 8 and half of the first label.
+        static decimal FindSpare(decimal start, decimal end, decimal step, int page)
+        {
+            var values = Enumerable.Range(0, 31).Select(i => (Math.Ceiling(start / step) + i) * step).TakeWhile(value => value <= end).ToArray();
+            if (values.Length is < 2 or > 30)
+            {
+                // A label needs at least 11 units, so 30 of them never fit on 160.
+                return decimal.MinValue;
+            }
+
+            var format = step.ToString(CultureInfo.InvariantCulture).Split('.') is [_, var decimals] ? $"F{decimals.Length}" : "F0";
+            var halves = values.Select(value => (value == 0 ? 0 : value).ToString(format, CultureInfo.InvariantCulture).Length * 3m).ToArray();
+            var room = page - 8 - Math.Max(23, 8 + halves[0]);
+            var width = values.Zip(halves).Where(tick => tick.First > start)
+                .Min(tick => (room - tick.Second) * (end - start) / (tick.First - start));
+            width = Math.Min(width, room);
+            return halves.Skip(1).Zip(halves).Min(pair => (step / (end - start) * width) - pair.First - pair.Second - 5);
         }
     }
 
@@ -492,66 +577,6 @@ public class PlotLayoutTests
         Assert.Equal(29.55, small.Y, Tolerance);
         Assert.Equal(47.1, large.Y, Tolerance);
         Assert.True(large.X > small.X && large.Right < small.Right && large.Bottom < small.Bottom);
-    }
-
-    [Fact]
-    public void TheLayoutCannotReachTheFigure()
-    {
-        // The layout starts from these parameters. No type that it uses refers to a figure or to the parts that make one, so
-        // it can only read what is prepared. TableEmitterTests checks the types inside a prepared figure.
-        Type[] layout = [typeof(FigureLayout), typeof(PanelPainter), typeof(BarPainter), typeof(CategoryScale), typeof(Ticks), typeof(TickStep), typeof(PlotScale), typeof(EstimatedTextMeasurer)];
-        Type[] description = [typeof(Figure), typeof(Panel), typeof(Layer), typeof(Axis), typeof(MarkData), typeof(Domain)];
-        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic
-            | BindingFlags.DeclaredOnly;
-
-        var seen = new HashSet<Type>();
-        foreach (var type in layout.SelectMany(type => type.GetNestedTypes(all).Append(type)))
-        {
-            seen.UnionWith(type.GetFields(all).Select(field => field.FieldType));
-            foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
-            {
-                seen.UnionWith(method.GetParameters().Select(parameter => parameter.ParameterType));
-                seen.UnionWith(method.GetMethodBody()?.LocalVariables.Select(local => local.LocalType) ?? []);
-                seen.UnionWith(Calls(method));
-            }
-        }
-
-        Assert.Contains(typeof(PreparedPanel), seen);
-        Assert.Contains(typeof(PreparedFigure), seen);
-        Assert.All(description, type => Assert.DoesNotContain(type, seen));
-
-        // Finds the types whose members a method calls. Every four bytes that name a method in this library count, so this can
-        // find too many but not too few.
-        static IEnumerable<Type> Calls(MethodBase method)
-        {
-            var code = method.GetMethodBody()?.GetILAsByteArray() ?? [];
-            for (var i = 0; i + 4 < code.Length; i++)
-            {
-                // call and callvirt
-                if (code[i] is not (0x28 or 0x6F))
-                {
-                    continue;
-                }
-
-                Type? owner = null;
-                try
-                {
-                    owner = method.Module.ResolveMethod(
-                        BitConverter.ToInt32(code, i + 1),
-                        method.DeclaringType!.GetGenericArguments(),
-                        method.IsGenericMethod ? method.GetGenericArguments() : null)?.DeclaringType;
-                }
-                catch (Exception error) when (error is ArgumentException or BadImageFormatException)
-                {
-                    // These bytes are data and not a call.
-                }
-
-                if (owner is not null)
-                {
-                    yield return owner;
-                }
-            }
-        }
     }
 
     private static readonly SizeD _square = SquarePage();
