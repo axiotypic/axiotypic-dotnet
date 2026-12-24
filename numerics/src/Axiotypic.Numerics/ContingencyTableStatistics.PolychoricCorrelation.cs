@@ -10,6 +10,10 @@ namespace Axiotypic.Numerics;
 
 public static partial class ContingencyTableStatistics
 {
+    // The largest inverse hyperbolic tangent to search. The correlation is then within 4e-15 of 1. Far beyond it, the
+    // logarithm of a small probability is too large for a double to hold its differences.
+    private const double SearchLimit = 17.0;
+
     private static readonly ScalarSolverOptions s_solverOptions =
         new() { AbsoluteTolerance = 1e-15, RelativeTolerance = 4e-16 };
 
@@ -148,13 +152,13 @@ public static partial class ContingencyTableStatistics
 
         while (GetSlope(cells, high) > 0.0)
         {
-            // The correlation is already 1 to the last digit. Tiny weights can put the highest likelihood far beyond.
-            if (Math.Tanh(high) == 1.0)
+            // Tiny weights can put the highest likelihood beyond the limit.
+            if (high == SearchLimit)
             {
                 return sign;
             }
 
-            (low, high) = (high, 2.0 * high);
+            (low, high) = (high, Math.Min(2.0 * high, SearchLimit));
         }
 
         // Adding zero turns -0 into 0.
@@ -201,20 +205,31 @@ public static partial class ContingencyTableStatistics
         {
             for (var column = 0; column < table.Columns.Length; column++)
             {
-                var (low, high) = (columns[column], columns[column + 1]);
+                var (lowRow, highRow) = GetRange(rows, row);
+                var (low, high) = GetRange(columns, column);
 
-                // A range is empty if its share of the counts is too small for a double to tell its limits apart.
-                if (!table[row, column].IsZero && rows[row] < rows[row + 1] && low < high)
+                // A range is still empty if its share of the counts is too small for a double.
+                if (!table[row, column].IsZero && lowRow < highRow && low < high)
                 {
                     var range = isReversed
-                        ? new NormalRectangle(rows[row], rows[row + 1], -high, -low)
-                        : new NormalRectangle(rows[row], rows[row + 1], low, high);
+                        ? new NormalRectangle(lowRow, highRow, -high, -low)
+                        : new NormalRectangle(lowRow, highRow, low, high);
                     cells.Add((range, ExactUnits.Divide(table[row, column], table.Total)));
                 }
             }
         }
 
         return cells;
+    }
+
+    /// <summary>
+    /// Gets the range of a category. The limits of a tiny share can round to the same number. Any narrow range there
+    /// then gives the same slope of the likelihood, because the slope is of a logarithm.
+    /// </summary>
+    private static (double Low, double High) GetRange(double[] limits, int category)
+    {
+        var (low, high) = (limits[category], limits[category + 1]);
+        return (low, low == high ? low + (1e-15 * (1.0 + Math.Abs(low))) : high);
     }
 
     /// <summary>Gets the limits that cut a standard normal distribution into these shares.</summary>

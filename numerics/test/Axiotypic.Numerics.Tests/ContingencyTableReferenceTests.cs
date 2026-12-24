@@ -46,7 +46,7 @@ public sealed class ContingencyTableReferenceTests
 
     [Theory]
     [MemberData(nameof(Rectangles))]
-    public void NormalRectangle_KeepsTheDigitsOfASmallProbability(string name)
+    public void NormalRectangle_KeepsItsDigits(string name)
     {
         var entry = ReferenceFile.Find(s_reference.GetProperty("rectangles"), name);
         var limits = entry.GetProperty("limits").EnumerateArray()
@@ -57,12 +57,18 @@ public sealed class ContingencyTableReferenceTests
         var z = Math.Atanh(entry.GetProperty("correlation").GetDouble());
         var expected = entry.GetProperty("probability").GetDouble();
 
+        var slope = entry.GetProperty("slope").GetDouble();
+
         // A limit of 2 on both sides makes the exponent of the smallest about 90, and the correlation of 0.9999
         // multiplies any rounding of the limits by up to 70.
-        var (value, exponent) = new NormalRectangle(limits[0], limits[1], limits[2], limits[3]).GetProbability(z);
-        Assert.Equal(expected, value * Math.Exp(exponent), 1e-13 * expected);
+        AssertMatches(new NormalRectangle(limits[0], limits[1], limits[2], limits[3]));
+        AssertMatches(new NormalRectangle(limits[2], limits[3], limits[0], limits[1]));
 
-        (value, exponent) = new NormalRectangle(limits[2], limits[3], limits[0], limits[1]).GetProbability(z);
-        Assert.Equal(expected, value * Math.Exp(exponent), 1e-13 * expected);
+        void AssertMatches(NormalRectangle rectangle)
+        {
+            var (value, exponent) = rectangle.GetProbability(z);
+            Assert.Equal(expected, value * Math.Exp(exponent), 1e-13 * expected);
+            Assert.Equal(slope, rectangle.GetSlopeOfLogProbability(z), 1e-13 * (1.0 + Math.Abs(slope)));
+        }
     }
 }

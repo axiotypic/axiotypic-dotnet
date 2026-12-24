@@ -38,6 +38,10 @@ TABLES = {
     # One observation is far from the others, and its probability at the result is about 2e-56.
     "one_mistake": [[1000, 30, 1], [40, 5000, 20], [0, 35, 900]],
     "large_counts": [[2_000_000_011, 300_000_007, 5_000_003], [400_000_003, 1_000_000_007, 250_000_001]],
+    # The middle cell has a tiny probability in both directions.
+    "narrow_middle": [[1_000_000, 0, 2_000_000], [0, 1, 0], [2_000_000, 0, 4_000_000]],
+    # The limits of the middle row round to the same double. Without that row the correlation would be 1.
+    "tiny_row": [[1e18, 1e18], [1.0, 0.0], [0.0, 1e18]],
     "weighted": [[0.25, 1.5, 3.125], [2.75, 1.0, 0.5], [4.5, 0.125, 0.0625]],
 }
 
@@ -58,6 +62,9 @@ RECTANGLES = [
     (-INFINITY, INFINITY, 1.5, 2.5, 0.7),
     (2.0, 3.0, -INFINITY, INFINITY, 0.99),
     (-1.0, 1.0, 5.0, 5.00006103515625, 0.5),
+    (-0.5, -0.5 + 2**-30, -0.25, -0.25 + 2**-30, 0.0),
+    (-0.5, -0.5 + 2**-30, -0.25, -0.25 + 2**-30, 0.9),
+    (0.75, 0.75 + 2**-30, -3.0, -2.0, 0.4),
 ]
 
 
@@ -109,6 +116,16 @@ def corner(h, k, correlation):
     return mp.exp(-(h * h + k * k - 2 * h * k * correlation) / (2 * rest)) / (2 * mp.pi * mp.sqrt(rest))
 
 
+def corners(x0, x1, y0, y1, correlation):
+    """The derivative of the probability of a rectangle by the correlation."""
+    return (
+        corner(x0, y0, correlation)
+        + corner(x1, y1, correlation)
+        - corner(x0, y1, correlation)
+        - corner(x1, y0, correlation)
+    )
+
+
 def limits(totals):
     whole = sum(totals)
     inner = [mp.sqrt(2) * mp.erfinv(2 * sum(totals[:i]) / whole - 1) for i in range(1, len(totals))]
@@ -133,9 +150,7 @@ def polychoric(table):
     def slope(z):
         r = mp.tanh(z)
         return sum(
-            count
-            * (corner(x0, y0, r) + corner(x1, y1, r) - corner(x0, y1, r) - corner(x1, y0, r))
-            / rectangle(x0, x1, y0, y1, r)
+            count * corners(x0, x1, y0, y1, r) / rectangle(x0, x1, y0, y1, r)
             for x0, x1, y0, y1, count in cells
         )
 
@@ -191,7 +206,15 @@ def rectangle_entry(index, values):
         raise ArithmeticError(f"The two integrals differ for rectangle {values}: {probability} and {check}")
     # JSON has no infinity, so a missing limit is null.
     ends = [None if np.isinf(value) else value for value in values[:4]]
-    return {"name": str(index), "limits": ends, "correlation": values[4], "probability": float(probability)}
+    # The derivative of the logarithm of the probability by the inverse hyperbolic tangent of the correlation.
+    slope = (1 - correlation**2) * corners(x0, x1, y0, y1, correlation) / probability
+    return {
+        "name": str(index),
+        "limits": ends,
+        "correlation": values[4],
+        "probability": float(probability),
+        "slope": float(slope),
+    }
 
 
 def main():

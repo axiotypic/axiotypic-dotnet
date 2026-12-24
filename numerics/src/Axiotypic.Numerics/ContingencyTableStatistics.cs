@@ -20,10 +20,10 @@ public static partial class ContingencyTableStatistics
 {
     /// <summary>Gets the phi coefficient of a table with two rows and two columns, from -1 to 1.</summary>
     /// <remarks>
-    /// This is the Pearson correlation of the row and the column, with each numbered 0 and 1. It is above 0 if most
-    /// observations are in the top left and the bottom right, and exchanging the rows or the columns changes its sign.
-    /// It can reach 1 only if the two variables split the observations in the same proportions. The result is NaN if a
-    /// row or a column is all zeros.
+    /// This is the Pearson correlation of the row and the column, with each numbered 0 and 1. It is above 0 if the
+    /// top left cell holds more observations than the totals of its row and column would give it by chance. Exchanging
+    /// the rows or the columns changes the sign. It can reach 1 only if the two variables split the observations in the
+    /// same proportions. The result is NaN if a row or a column is all zeros.
     /// </remarks>
     /// <param name="observed">The number of observations in each cell. It has two rows and two columns.</param>
     /// <exception cref="NumericsArgumentException">The table does not have two rows and two columns, or a count is
@@ -184,8 +184,9 @@ public static partial class ContingencyTableStatistics
             return Math.Abs(Phi(table));
         }
 
-        // The chi-squared statistic over the total. No term is negative, so nothing cancels.
-        var sum = 0.0;
+        // The chi-squared statistic over the total is a sum of squares. A square can be too small for a double when V is
+        // not, so take the roots first and divide them by the largest.
+        var roots = new double[table.Rows.Length * table.Columns.Length];
         var squaredTotal = table.Total * table.Total;
 
         for (var row = 0; row < table.Rows.Length; row++)
@@ -194,12 +195,29 @@ public static partial class ContingencyTableStatistics
             {
                 var product = table.Rows[row] * table.Columns[column];
                 var distance = (table[row, column] * table.Total) - product;
-                sum += ExactUnits.Divide(distance * distance, squaredTotal * product);
+                roots[(row * table.Columns.Length) + column] =
+                    ExactUnits.Divide(distance * distance, squaredTotal * product, squareRoot: true);
             }
         }
 
+        var largest = roots.Max();
+
+        if (largest == 0.0)
+        {
+            return 0.0;
+        }
+
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+
+        foreach (var root in roots)
+        {
+            var part = root / largest;
+            sum.Add(part * part);
+        }
+
         // Rounding can take a perfect association just above one.
-        return Math.Min(1.0, Math.Sqrt(sum / (Math.Min(table.Rows.Length, table.Columns.Length) - 1)));
+        var categories = Math.Min(table.Rows.Length, table.Columns.Length);
+        return Math.Min(1.0, largest * Math.Sqrt(sum.GetSum() / (categories - 1)));
     }
 
     private static double MutualInformation(ExactCounts? table)
@@ -212,24 +230,41 @@ public static partial class ContingencyTableStatistics
         // The usual sum of p ln(p / q), where p is the share of a cell and q the product of the shares of its row and
         // column, has terms of both signs that nearly cancel in a weak association. The shares and the products both
         // add up to one, so adding q - p to each term changes nothing, and then none is negative.
-        var sum = 0.0;
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
 
         for (var row = 0; row < table.Rows.Length; row++)
         {
             for (var column = 0; column < table.Columns.Length; column++)
             {
-                var product = table.Rows[row] * table.Columns[column];
-                var scaled = table[row, column] * table.Total;
-                var ratio = scaled.IsZero ? double.PositiveInfinity : ExactUnits.Divide(product, scaled);
-
-                sum += double.IsPositiveInfinity(ratio)
-                    ? ExactUnits.Divide(product, table.Total * table.Total)
-                    : ExactUnits.Divide(table[row, column], table.Total)
-                        * GammaFunctions.Deviance(ExactUnits.Divide(product - scaled, scaled), ratio);
+                sum.Add(GetInformation(table, row, column));
             }
         }
 
-        return sum;
+        return sum.GetSum();
+    }
+
+    /// <summary>Gets p ln(p / q) + q - p for a cell.</summary>
+    private static double GetInformation(ExactCounts table, int row, int column)
+    {
+        var product = table.Rows[row] * table.Columns[column];
+        var scaled = table[row, column] * table.Total;
+        var ratio = scaled.IsZero ? double.PositiveInfinity : ExactUnits.Divide(product, scaled);
+
+        // Take out the larger of p and q, because the smaller can be too small for a double.
+        if (ratio > 1.0)
+        {
+            var expected = ExactUnits.Divide(product, table.Total * table.Total);
+            return double.IsPositiveInfinity(ratio)
+                ? expected
+                : expected * (GammaFunctions.Deviance(ExactUnits.Divide(product - scaled, scaled), ratio) / ratio);
+        }
+
+        var share = ExactUnits.Divide(table[row, column], table.Total);
+
+        // Here q / p is too small for a double, or has lost digits. Next to its logarithm it is nothing.
+        return ratio < 1e-300
+            ? share * (BigInteger.Log(scaled) - BigInteger.Log(product) - 1.0)
+            : share * GammaFunctions.Deviance(ExactUnits.Divide(product - scaled, scaled), ratio);
     }
 
     /// <summary>

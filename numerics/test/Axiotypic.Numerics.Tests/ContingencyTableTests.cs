@@ -95,6 +95,14 @@ public sealed class ContingencyTableTests
     }
 
     [Fact]
+    public void Phi_HasTheSignOfTheDifferenceFromIndependence()
+    {
+        // Nine of the 15 observations are on the main diagonal, but 8 · 1 is less than 3 · 3.
+        Assert.Equal(
+            -1.0 / 44.0, ContingencyTableStatistics.Phi(Matrix.Create<int>([8, 3, 3, 1], 2, 2)), Tolerance);
+    }
+
+    [Fact]
     public void CramersV_FollowsFromTheChiSquaredStatistic()
     {
         int[] counts = [12, 5, 9, 1, 7, 20, 3, 3, 14, 6, 2, 11];
@@ -327,6 +335,101 @@ public sealed class ContingencyTableTests
             1.0, ContingencyTableStatistics.PolychoricCorrelation(Matrix.Create<double>([1, tiny, tiny, 1], 2, 2)));
         Assert.Equal(
             -1.0, ContingencyTableStatistics.PolychoricCorrelation(Matrix.Create<double>([tiny, 1, 1, tiny], 2, 2)));
+    }
+
+    [Fact]
+    public void Polychoric_WithWeightsThatDifferByThirtyDigits_Ends()
+    {
+        double[] counts = [1, 1e30, 0, 0, 2.5e18, 0, 0, 1, 1, 0, 1, 1, 1e30, 1, 0, 0];
+
+        Assert.InRange(ContingencyTableStatistics.PolychoricCorrelation(Matrix.Create<double>(counts, 4, 4)), -1.0, 0.0);
+    }
+
+    [Theory]
+    [InlineData(1_000)]
+    [InlineData(1_000_000_000)]
+    [InlineData(1_000_000_000_000_000)]
+    public void Polychoric_AfterReversingBothOrders_IsTheSame(long k)
+    {
+        // The middle cell has a tiny probability. For a large k the correlation is about 0.0582 / k.
+        var table = Matrix.Create<long>([k, 0, 2 * k, 0, 1, 0, 2 * k, 0, 4 * k], 3, 3);
+        var reversed = Matrix.Create<long>([4 * k, 0, 2 * k, 0, 1, 0, 2 * k, 0, k], 3, 3);
+        var correlation = ContingencyTableStatistics.PolychoricCorrelation(table);
+
+        Assert.Equal(correlation, ContingencyTableStatistics.PolychoricCorrelation(reversed), Tolerance);
+        Assert.InRange(correlation, 0.0, 0.1 / k);
+    }
+
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e9)]
+    [InlineData(1e18)]
+    public void Polychoric_OfRandomWeights_DoesNotDependOnTheOrientation(double largest)
+    {
+        var random = new Philox(1979);
+
+        for (var i = 0; i < 30; i++)
+        {
+            var (rows, columns) = (random.NextInt32(2, 6), random.NextInt32(2, 6));
+            var counts = new double[rows * columns];
+            var transposed = new double[counts.Length];
+
+            for (var j = 0; j < counts.Length; j++)
+            {
+                counts[j] = Math.Pow(largest, random.NextInt32(3) == 0 ? random.NextDouble() : random.NextInt32(2));
+                transposed[(j % columns * rows) + (j / columns)] = counts[j];
+            }
+
+            var expected = ContingencyTableStatistics.PolychoricCorrelation(Matrix.Create<double>(counts, rows, columns));
+            Assert.Equal(
+                expected,
+                ContingencyTableStatistics.PolychoricCorrelation(Matrix.Create<double>(transposed, columns, rows)),
+                1e-12);
+
+            Array.Reverse(counts);
+            Assert.Equal(
+                expected,
+                ContingencyTableStatistics.PolychoricCorrelation(Matrix.Create<double>(counts, rows, columns)),
+                1e-12);
+        }
+    }
+
+    [Fact]
+    public void MutualInformation_KeepsATermWhoseShareIsTooSmallForADouble()
+    {
+        // The row determines the column, so this is the entropy of the row.
+        var diagonal = Matrix.Create<double>([1e200, 0, 0, 0, 1e200, 0, 0, 0, 1e-200], 3, 3);
+        Assert.Equal(Math.Log(2.0), ContingencyTableStatistics.MutualInformation(diagonal), Tolerance);
+
+        // The expected share of the first cell is 1e-48, and its own share of 1e-324 is next to nothing.
+        var corner = Matrix.Create<double>([1e-300, 1, 1, 1e24], 2, 2);
+        Assert.Equal(1e-48, ContingencyTableStatistics.MutualInformation(corner), 1e-61);
+    }
+
+    [Fact]
+    public void MutualInformation_OfALargeTable_AddsUpWithoutRounding()
+    {
+        var counts = new int[10_000];
+
+        for (var i = 0; i < 100; i++)
+        {
+            counts[101 * i] = 1;
+        }
+
+        Assert.Equal(
+            Math.Log(100.0), ContingencyTableStatistics.MutualInformation(Matrix.Create<int>(counts, 100, 100)), 2e-15);
+    }
+
+    [Fact]
+    public void CramersV_DoesNotLoseASmallAssociation()
+    {
+        // The first two columns have the same proportions, so merging them does not change V, which is t / (1 + t).
+        const double T = 1e-200;
+        var split = Matrix.Create<double>([1, 1, 2 * T, T, T, 0], 2, 3);
+        var merged = Matrix.Create<double>([2, 2 * T, 2 * T, 0], 2, 2);
+
+        Assert.Equal(T, ContingencyTableStatistics.CramersV(split), Tolerance * T);
+        Assert.Equal(T, ContingencyTableStatistics.CramersV(merged), Tolerance * T);
     }
 
     [Fact]
