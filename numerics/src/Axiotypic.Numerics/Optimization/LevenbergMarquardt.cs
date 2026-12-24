@@ -194,9 +194,11 @@ public static partial class LevenbergMarquardt
                     return SolverStatus.EvaluationLimit;
                 }
 
+                // A parameter that no residual has depended on yet has no scale. With any other, its value could
+                // exceed the size of the rest by so much that every step would look negligible.
                 for (var i = 0; i < point.Length; i++)
                 {
-                    _work[i] = ProductRatio(point[i], _scales[i], norm);
+                    _work[i] = _scales[i] == 0 ? 0 : ProductRatio(point[i], _scales[i], norm);
                 }
 
                 var size = DenseMatrix.Norm(_work);
@@ -231,7 +233,7 @@ public static partial class LevenbergMarquardt
                     for (var k = 0; k < point.Length; k++)
                     {
                         var j = qr.ColumnPermutation[k];
-                        _trial[j] = point[j] + ProductRatio(_step[k], norm, _scales[j]);
+                        _trial[j] = _scales[j] == 0 ? point[j] : point[j] + ProductRatio(_step[k], norm, _scales[j]);
                     }
 
                     if (_trial.SequenceEqual(point) || length == 0)
@@ -385,11 +387,6 @@ public static partial class LevenbergMarquardt
                 var length = DenseMatrix.Norm(_values);
                 if (length == 0)
                 {
-                    if (_scales[j] == 0)
-                    {
-                        _scales[j] = 1;
-                    }
-
                     continue;
                 }
 
