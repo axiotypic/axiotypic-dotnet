@@ -15,6 +15,22 @@ module Mark =
 
     let fittedLine (fit: LinearRegressionResult) (domain: Range<'T>) : Layer = Mark.FittedLine(fit, domain)
 
+    let barsColumns (categories: Column<'X>) (heights: Column<'Y>) : Layer = Mark.Bars(categories, heights)
+
+    let countsColumn (values: Column<'T>) : Layer = Mark.Counts values
+
+    let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer = Mark.Histogram(values, bins, scale)
+
+    let histogramColumn (bins: Bins) (scale: HistogramScale) (values: Column<'T>) : Layer =
+        Mark.Histogram(values, bins, scale)
+
+    let rectangles (left: Column<'X>) (right: Column<'X>) (bottom: Column<'Y>) (top: Column<'Y>) : Layer =
+        Mark.Rectangles(left, right, bottom, top)
+
+    let ruleX (value: 'T) : Layer = Mark.RuleX value
+
+    let ruleY (value: 'T) : Layer = Mark.RuleY value
+
     let withTitle (title: string) (layer: Layer) : Layer = layer.WithTitle title
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key

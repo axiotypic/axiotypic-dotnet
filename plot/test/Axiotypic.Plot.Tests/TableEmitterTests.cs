@@ -53,6 +53,24 @@ public class TableEmitterTests
     }
 
     [Fact]
+    public void TheStageChartMatchesItsExpectedText()
+    {
+        var stages = Series.Create([70, 40, 70], "stage", CategorySet.CreateOrdered(40, 10, 70))
+            .WithValueLabels([new(40, "Started"), new(10, "Practicing"), new(70, "Complete")]);
+        var bars = Plot.Counts(stages).WithY(Axis.Linear().WithTitle("Responses"));
+
+        AssertText("stages", Figure.Single(bars).WithTitle("Responses by stage"));
+    }
+
+    [Fact]
+    public void TheHistogramMatchesItsExpectedText()
+    {
+        var bars = Mark.Histogram([-1.0, 0, 1, 1, 2, 4, 5, 6], Bins.Edges([0.0, 1, 4]), HistogramScale.Density);
+
+        AssertText("histogram", Figure.Single(Panel.Create(bars.WithKey("heights"), Mark.RuleX(2.5m).WithKey("middle"))));
+    }
+
+    [Fact]
     public void EveryNumberTypeCanBeWritten()
     {
         var write = new Func<string>(Write<int>).Method.GetGenericMethodDefinition();
@@ -108,7 +126,7 @@ public class TableEmitterTests
     {
         // The emitter can then print all of it without those libraries. This finds each type that a reader can reach.
         var seen = new HashSet<Type>();
-        var waiting = new Queue<Type>([typeof(PreparedFigure), typeof(RowSource), typeof(FitSource), typeof(PreparedColumn<int>)]);
+        var waiting = new Queue<Type>([typeof(PreparedFigure), typeof(RowSource), typeof(FitSource), typeof(PreparedColumn<int>), typeof(RowSetSource), typeof(PreparedCategoryColumn<int>), typeof(PreparedCategories<int>)]);
         while (waiting.TryDequeue(out var type))
         {
             if (!seen.Add(type))

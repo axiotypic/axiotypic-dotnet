@@ -1,0 +1,14 @@
+figure "Responses by stage"
+panel panel-1
+  x: categories from -0.5 to 2.5, key (Int32): 40, 10, 70, shown as "Started", "Practicing", "Complete"
+  y: linear from 0 to 2, "Responses"
+  layer layer-1: bars
+    source: sets of the caller's rows: [1], [], [0 2]
+    rows 0 to 2
+    x (Int32): 40, 10, 70, at 0, 1, 2
+    y (Int32): 1, 0, 2
+    table
+      key (Int32): 40, 10, 70
+      position (Int32): 0, 1, 2
+      text (String): Started, Practicing, Complete
+      count (Int32): 1, 0, 2

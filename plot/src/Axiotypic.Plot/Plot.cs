@@ -105,4 +105,43 @@ public static class Plot
         ArgumentNullException.ThrowIfNull(y);
         return Panel.Create(Mark.Line(Column.FromSeries(x), Column.FromSeries(y)));
     }
+
+    /// <summary>Draws a bar for each category, from zero to its height. Copies both arrays.</summary>
+    /// <typeparam name="TX">The type of the categories.</typeparam>
+    /// <typeparam name="TY">The type of the heights.</typeparam>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
+    /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
+    public static Panel Bars<TX, TY>(TX[] categories, TY[] heights)
+        where TX : notnull
+        where TY : notnull
+    {
+        ArgumentNullException.ThrowIfNull(categories);
+        ArgumentNullException.ThrowIfNull(heights);
+        return Bars(Column.Copy(categories), Column.Copy(heights));
+    }
+
+    /// <summary>Draws a bar for each category, from zero to its height. See <see cref="Mark.Bars"/>.</summary>
+    /// <typeparam name="TX">The type of the categories.</typeparam>
+    /// <typeparam name="TY">The type of the heights.</typeparam>
+    /// <exception cref="ArgumentNullException">A column is null.</exception>
+    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
+    public static Panel Bars<TX, TY>(Column<TX> categories, Column<TY> heights)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Panel.Create(Mark.Bars(categories, heights));
+    }
+
+    /// <summary>
+    /// Draws a bar for each category of a series, as high as the number of rows that have it. See <see cref="Mark.Counts"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the categories.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    /// <exception cref="ArgumentException"><see cref="Column.FromSeries{T}"/> rejects the series.</exception>
+    public static Panel Counts<T>(IReadOnlySeries<T> values)
+        where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return Panel.Create(Mark.Counts(Column.FromSeries(values)));
+    }
 }

@@ -8,6 +8,9 @@ namespace Axiotypic.Plot;
 /// <summary>What a layer draws. It holds the caller's values, and nothing worked out from them.</summary>
 internal abstract record MarkData
 {
+    /// <summary>Gets whether the layer needs categories on the horizontal axis.</summary>
+    public virtual bool NeedsCategories => false;
+
     /// <summary>Checks the data for a panel, and works out what to draw.</summary>
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
 }
@@ -17,6 +20,9 @@ internal enum MarkKind
 {
     Points,
     Line,
+    Bars,
+    Rectangles,
+    Rule,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

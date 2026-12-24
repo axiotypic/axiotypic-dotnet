@@ -6,16 +6,20 @@ using System.Numerics;
 namespace Axiotypic.Plot;
 
 /// <summary>Says how a panel places values along one side. An axis never changes, and threads can share one.</summary>
-/// <remarks>Two axes are equal when they have the same title and the same limits, in the same number type.</remarks>
+/// <remarks>Two axes are equal when they are of the same kind and have the same title and the same limits, in the same number type.</remarks>
 public sealed class Axis
 {
-    private static readonly Axis _linear = new(null, null);
+    private static readonly Axis _linear = new(ScaleKind.Linear, null, null);
+    private static readonly Axis _category = new(ScaleKind.Category, null, null);
 
-    private Axis(Domain? domain, string? title)
+    private Axis(ScaleKind kind, Domain? domain, string? title)
     {
+        Kind = kind;
         Domain = domain;
         Title = title;
     }
+
+    internal ScaleKind Kind { get; }
 
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
@@ -34,27 +38,37 @@ public sealed class Axis
     public static Axis Linear<T>(Range<T> domain)
         where T : INumber<T>, IMinMaxValue<T>
     {
-        return new(Domain.Create(domain, nameof(domain)), null);
+        return new(ScaleKind.Linear, Domain.Create(domain, nameof(domain)), null);
     }
 
-    /// <summary>Returns an axis with this title and the same limits.</summary>
+    /// <summary>Makes an axis that gives each category a band of the same width.</summary>
+    /// <remarks>
+    /// The first layer sets the categories and their order. A series that declares its categories gives all of them, in the
+    /// declared order. Other values are in the order in which they first appear. A category can have any type.
+    /// </remarks>
+    public static Axis Category()
+    {
+        return _category;
+    }
+
+    /// <summary>Returns an axis of the same kind with this title and the same limits.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Axis WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Domain, title);
+        return new(Kind, Domain, title);
     }
 
-    /// <summary>Says whether another axis has the same title and the same limits, in the same number type.</summary>
+    /// <summary>Says whether another axis is of the same kind and has the same title and the same limits, in the same number type.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
-            || (obj is Axis other && Title == other.Title && Equals(Domain, other.Domain));
+            || (obj is Axis other && Kind == other.Kind && Title == other.Title && Equals(Domain, other.Domain));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain);
+        return HashCode.Combine(Kind, Title, Domain);
     }
 }

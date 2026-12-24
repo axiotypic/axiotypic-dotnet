@@ -12,4 +12,6 @@ module Axis =
 
     let linearBetween (domain: Range<'T>) : Axis = Axis.Linear domain
 
+    let category: Axis = Axis.Category()
+
     let withTitle (title: string) (axis: Axis) : Axis = axis.WithTitle title

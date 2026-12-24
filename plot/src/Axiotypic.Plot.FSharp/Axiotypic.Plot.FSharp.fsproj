@@ -9,6 +9,8 @@
   <ItemGroup>
     <Compile Include="Column.fsi" />
     <Compile Include="Column.fs" />
+    <Compile Include="Bins.fsi" />
+    <Compile Include="Bins.fs" />
     <Compile Include="Mark.fsi" />
     <Compile Include="Mark.fs" />
     <Compile Include="Axis.fsi" />

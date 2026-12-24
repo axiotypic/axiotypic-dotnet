@@ -60,12 +60,14 @@ public static class Column
     {
         ArgumentNullException.ThrowIfNull(values);
         var categories = values.IsCategorical ? CopyCategories(values) : null;
+        var labels = values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null;
         return new(
             [.. values.AsReadOnlySpan()],
             values.Name,
             categories,
             categories is null ? null : IndexCategories(categories).IndexOf,
-            values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null);
+            labels,
+            labels is null ? null : value => value is not null && labels.TryGetLabel(value, out var label) ? label : null);
     }
 
     private static ReadOnlyCategorySet<T> CopyCategories<T>(IReadOnlySeries<T> values)

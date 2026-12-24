@@ -13,6 +13,7 @@ internal static class PanelPainter
     private const double PointRadius = 3;
     private const double LineWidth = 2;
     private const double AxisWidth = 1;
+    private const double RuleWidth = 1;
 
     // Okabe and Ito chose these colors so that people with any common type of color vision can tell them apart. See
     // https://doi.org/10.1038/nmeth.1618. Their yellow is left out, because it is hard to see on white.
@@ -38,12 +39,17 @@ internal static class PanelPainter
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Colors.White);
         builder.DrawPath(MakeAxes(area, xTicks, yTicks, tickLength), new(Colors.Black, AxisWidth));
 
-        // An axis has no scale only when no layer has a row to draw.
-        if (x is not null && y is not null)
+        for (var i = 0; i < panel.Layers.Length; i++)
         {
-            for (var i = 0; i < panel.Layers.Length; i++)
+            var (layer, color) = (panel.Layers[i], _colors[i % _colors.Length]);
+            if (layer.Kind == MarkKind.Rule)
             {
-                Paint(builder, panel.Layers[i], x, y, _colors[i % _colors.Length]);
+                PaintRule(builder, layer, area, x, y, color);
+            }
+            else if (x is not null && y is not null)
+            {
+                // Without both scales, this layer has no row to draw.
+                Paint(builder, panel, layer, x, y, color);
             }
         }
 
@@ -74,7 +80,26 @@ internal static class PanelPainter
         return path.Build();
     }
 
-    private static void Paint(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color)
+    private static void PaintRule(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, Rgba32 color)
+    {
+        // A rule needs only the scale of its own axis, so it shows even in a panel with nothing else.
+        var value = layer.Channels[0].ReadExact(0);
+        var isVertical = layer.Channels[0].Name == "x";
+        if ((isVertical ? x : y) is not { } scale || !scale.Contains(value))
+        {
+            return;
+        }
+
+        var position = scale.ToPosition(value);
+        var (start, end) = isVertical
+            ? (new PointD(position, area.Bottom), new PointD(position, area.Y))
+            : (new PointD(area.X, position), new PointD(area.Right, position));
+        builder.DrawLine(start, end, new(color, RuleWidth));
+    }
+
+    private static void Paint(
+        PictureBuilder builder, PreparedPanel panel, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color)
     {
         switch (layer.Kind)
         {
@@ -84,6 +109,9 @@ internal static class PanelPainter
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
                 builder.DrawPath(MakeLine(layer, x, y), new(color, LineWidth) { Cap = LineCap.Round, Join = LineJoin.Round });
+                break;
+            case MarkKind.Bars or MarkKind.Rectangles:
+                builder.FillPath(new BarPainter(panel, x, y).MakeBars(layer), color);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");

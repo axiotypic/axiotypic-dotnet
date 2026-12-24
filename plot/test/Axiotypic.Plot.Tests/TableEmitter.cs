@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -20,7 +21,7 @@ internal static class TableEmitter
     private const string FitFormat = "G12";
 
     private static readonly MethodInfo _describe =
-        new Func<PreparedColumn<int>, string?, string>(Describe).Method.GetGenericMethodDefinition();
+        new Func<string, Column<int>, string?, string>(Describe).Method.GetGenericMethodDefinition();
 
     public static string Write(PreparedFigure figure)
     {
@@ -46,6 +47,9 @@ internal static class TableEmitter
         {
             MarkKind.Points => "points",
             MarkKind.Line => "line",
+            MarkKind.Bars => "bars",
+            MarkKind.Rectangles => "rectangles",
+            MarkKind.Rule => "rule",
             _ => throw new NotSupportedException($"{layer.Kind}"),
         };
         Line(text, 1, $"layer {layer.Key}: {kind}{Quote(", ", layer.Title)}");
@@ -72,8 +76,12 @@ internal static class TableEmitter
             Line(text, 2, $"table");
             foreach (var column in table.Columns)
             {
-                // Only a fit has a table.
-                Line(text, 3, Describe(column, FitFormat));
+                Line(text, 3, Describe(column, layer.Source is FitSource ? FitFormat : null));
+            }
+
+            if (table.CountBelow is not null || table.CountAbove is not null)
+            {
+                Line(text, 3, $"below: {table.CountBelow}, above: {table.CountAbove}");
             }
         }
     }
@@ -83,10 +91,14 @@ internal static class TableEmitter
         var kind = scale.Kind switch
         {
             ScaleKind.Linear => "linear",
+            ScaleKind.Category => "categories",
             _ => throw new NotSupportedException($"{scale.Kind}"),
         };
         var limits = scale.Domain is { } domain ? $"from {domain.Start} to {domain.End}" : "with no limits";
-        return $"{kind} {limits}{Quote(", ", scale.Title)}";
+        var categories = scale.Categories is { } bands
+            ? $", {Describe(bands.Keys, null)}, shown as {string.Join(", ", bands.Texts.Select(label => $"\"{label}\""))}"
+            : "";
+        return $"{kind} {limits}{Quote(", ", scale.Title)}{categories}";
     }
 
     private static string Describe(SourceMap source)
@@ -94,6 +106,8 @@ internal static class TableEmitter
         return source switch
         {
             RowSource => "the caller's rows",
+            RowSetSource sets => $"sets of the caller's rows: {string.Join(", ", sets.Offsets.Skip(1).Zip(sets.Offsets, (end, start) =>
+                $"[{string.Join(" ", sets.Rows[start..end])}]"))}",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",
             _ => throw new NotSupportedException($"{source}"),
@@ -108,18 +122,23 @@ internal static class TableEmitter
     // A column of any number type reaches the reader below, so a new type needs no change here.
     private static string Describe(PreparedColumn column, string? format)
     {
-        return (string)_describe.MakeGenericMethod(column.GetType().GenericTypeArguments).Invoke(null, [column, format])!;
+        var values = column.GetType().GetProperty("Values")!.GetValue(column);
+        var text = (string)_describe.MakeGenericMethod(column.GetType().GenericTypeArguments).Invoke(null, [column.Name, values, format])!;
+        return column.GetType().GetProperty("Positions")?.GetValue(column) is ImmutableArray<int> positions
+            ? $"{text}, at {string.Join(", ", positions)}"
+            : text;
     }
 
-    private static string Describe<T>(PreparedColumn<T> column, string? format)
-        where T : IFormattable
+    private static string Describe<T>(string name, Column<T> column, string? format)
+        where T : notnull
     {
         var type = typeof(T).IsGenericType
             ? $"{typeof(T).Name.Split('`')[0]}<{typeof(T).GenericTypeArguments[0].Name}>"
             : typeof(T).Name;
-        var values = column.Values.Values.Select((value, row) =>
-            column.Values.IsValid(row) ? value.ToString(format, CultureInfo.InvariantCulture) : "missing");
-        return $"{column.Name} ({type}{Quote(", named ", column.Values.Name)}): {string.Join(", ", values)}".TrimEnd();
+        var values = column.Values.Select((value, row) => !column.IsValid(row)
+            ? "missing"
+            : value is IFormattable number ? number.ToString(format, CultureInfo.InvariantCulture) : $"{value}");
+        return $"{name} ({type}{Quote(", named ", column.Name)}): {string.Join(", ", values)}".TrimEnd();
     }
 
     private static string Quote(string before, string? title)

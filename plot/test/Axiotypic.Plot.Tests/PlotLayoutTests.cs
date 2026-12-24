@@ -499,7 +499,7 @@ public class PlotLayoutTests
     {
         // The layout starts from these parameters. No type that it uses refers to a figure or to the parts that make one, so
         // it can only read what is prepared. TableEmitterTests checks the types inside a prepared figure.
-        Type[] layout = [typeof(FigureLayout), typeof(PanelPainter), typeof(Ticks), typeof(TickStep), typeof(PlotScale), typeof(EstimatedTextMeasurer)];
+        Type[] layout = [typeof(FigureLayout), typeof(PanelPainter), typeof(BarPainter), typeof(CategoryScale), typeof(Ticks), typeof(TickStep), typeof(PlotScale), typeof(EstimatedTextMeasurer)];
         Type[] description = [typeof(Figure), typeof(Panel), typeof(Layer), typeof(Axis), typeof(MarkData), typeof(Domain)];
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic
             | BindingFlags.DeclaredOnly;

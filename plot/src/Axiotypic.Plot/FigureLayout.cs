@@ -74,11 +74,11 @@ internal sealed class FigureLayout
         var xLabelOffset = Math.Max(TickLength + Gap, overhang);
         var bottom = Padding + _xTitleStrip + (_panel.X.Domain is null ? overhang : xLabelOffset + _lineHeight);
         var height = _size.Height - top - bottom;
-        var y = Fit(_panel.Y.Domain, height, ticks => new(ticks, 0, height, Room(ticks, _ => _lineHeight, 0)));
+        var y = Fit(_panel.Y, height, ticks => new(ticks, 0, height, Room(ticks, _ => _lineHeight, 0)));
 
         var yLabels = y.Ticks.IsEmpty ? 0 : y.Ticks.Max(tick => _text.Measure(tick.Label)) + Gap + TickLength;
         var left = Padding + _yTitleStrip + yLabels;
-        var x = Fit(_panel.X.Domain, _size.Width - Padding - left, ticks => FitX(ticks, left));
+        var x = Fit(_panel.X, _size.Width - Padding - left, ticks => FitX(ticks, left));
         return new(top, xLabelOffset, x, y);
     }
 
@@ -105,14 +105,21 @@ internal sealed class FigureLayout
     }
 
     /// <summary>Lays an axis out with fewer ticks each time, until the labels fit or there are only enough to show a scale.</summary>
-    /// <param name="domain">The limits, or null for an axis with no ticks.</param>
+    /// <param name="scale">The scale. It has no ticks if it has no limits.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
-    private AxisFit Fit(PreparedDomain? domain, double length, Func<ImmutableArray<Tick>, AxisFit> arrange)
+    private AxisFit Fit(PreparedScale scale, double length, Func<ImmutableArray<Tick>, AxisFit> arrange)
     {
-        if (domain is null)
+        if (scale.Domain is not { } domain)
         {
             return arrange([]);
+        }
+
+        // Without its label, no reader could tell which category a band is. So show all of them, or report that they do not fit.
+        if (scale.Categories is { Texts: var texts })
+        {
+            return arrange(ImmutableArray.CreateRange(texts.Select(
+                (text, i) => new Tick(ExactNumber.FromInteger(i), ((2.0 * i) + 1) / (2.0 * texts.Length), text))));
         }
 
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
@@ -200,7 +207,19 @@ internal sealed class FigureLayout
         var x = _panel.X.Domain is { } xDomain ? new PlotScale(xDomain, area.X, area.Width) : null;
         var y = _panel.Y.Domain is { } yDomain ? new PlotScale(yDomain, area.Bottom, -area.Height) : null;
         var picture = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength);
-        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area));
+        var place = new PanelLayout(
+            _panel.Key,
+            area,
+            _panel.X.Categories is null ? x : null,
+            _panel.Y.Categories is null ? y : null,
+            FindCategories(_panel.X, x),
+            FindCategories(_panel.Y, y));
+        return new(picture, [place], PlaceLabels(margins, area));
+
+        static CategoryScale? FindCategories(PreparedScale scale, PlotScale? positions)
+        {
+            return scale.Categories is { } categories && positions is not null ? new(categories, positions) : null;
+        }
     }
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area)

@@ -1,0 +1,21 @@
+figure
+panel panel-1
+  x: linear from 0 to 4
+  y: linear from 0 to 0.266666666666666662965923251249478198587894439697265625
+  layer heights: rectangles
+    source: sets of the caller's rows: [1], [2 3 4 5]
+    rows 0 to 1
+    left (Double): 0, 1
+    right (Double): 1, 4
+    bottom (Int32): 0, 0
+    top (Double): 0.2, 0.26666666666666666
+    table
+      lower (Double): 0, 1
+      upper (Double): 1, 4
+      count (Int32): 1, 4
+      density (Double): 0.2, 0.26666666666666666
+      below: 1, above: 2
+  layer middle: rule
+    source: the caller's rows
+    rows 0 to 0
+    x (Decimal): 2.5

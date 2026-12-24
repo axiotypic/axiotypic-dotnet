@@ -18,6 +18,9 @@ internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale 
 internal enum ScaleKind
 {
     Linear,
+
+    /// <summary>Each category has a band that is 1 wide, with its position in the middle. The first position is 0.</summary>
+    Category,
 }
 
 /// <summary>One side of a panel.</summary>
@@ -26,7 +29,9 @@ internal enum ScaleKind
 /// <param name="Domain">
 /// The limits, or null when the axis has none and no row is drawn. Preparation never makes up limits for a panel with no data.
 /// </param>
-internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDomain? Domain);
+/// <param name="Categories">The categories, or null on a linear scale and on a scale that no layer gives any.</param>
+internal sealed record PreparedScale(
+    ScaleKind Kind, string? Title, PreparedDomain? Domain, PreparedCategories? Categories = null);
 
 /// <summary>The exact limits of a scale. The start is always less than the end.</summary>
 internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
@@ -35,7 +40,10 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
 /// <param name="Key">The key of the layer within its panel.</param>
 /// <param name="Kind">What the layer draws.</param>
 /// <param name="Title">The caller's title, or null.</param>
-/// <param name="Channels">The positions, as one column called <c>x</c> and one called <c>y</c>. They have equal lengths.</param>
+/// <param name="Channels">
+/// The positions, as columns of equal length. Rectangles have <c>left</c>, <c>right</c>, <c>bottom</c> and <c>top</c>. A rule has
+/// <c>x</c> or <c>y</c>, and every other mark has both.
+/// </param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in either channel is in none of them. A line joins the rows of one
 /// run and leaves a gap before the next.
@@ -54,9 +62,12 @@ internal sealed record PreparedLayer(
 /// <summary>Neighboring rows of a layer.</summary>
 internal readonly record struct RowRun(int Start, int Length);
 
-/// <summary>A named column. It is always a <see cref="PreparedColumn{T}"/>.</summary>
+/// <summary>A named column. It is a <see cref="PreparedColumn{T}"/> or a <see cref="PreparedCategoryColumn{T}"/>.</summary>
 internal abstract record PreparedColumn(string Name)
 {
+    /// <summary>Gets the number of rows.</summary>
+    public abstract int Length { get; }
+
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
 }
@@ -66,6 +77,8 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     where T : notnull
 {
     private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
+
+    public override int Length => Values.Values.Length;
 
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)

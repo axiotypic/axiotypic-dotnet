@@ -33,18 +33,23 @@ public sealed class Column<T>
     // Gives the position of a value's category among those that are not missing. Null when there are no categories.
     private readonly Func<T, int>? _categoryOf;
 
+    // Gives the text to show for a value, or null for a value that has none. Null when there are no labels.
+    private readonly Func<T, string?>? _labelOf;
+
     internal Column(
         ImmutableArray<T> values,
         string? name = null,
         IReadOnlyCategorySet? categories = null,
         Func<T, int>? categoryOf = null,
-        IReadOnlyValueLabelCollection? valueLabels = null)
+        IReadOnlyValueLabelCollection? valueLabels = null,
+        Func<T, string?>? labelOf = null)
     {
         Values = values;
         Name = name;
         Categories = categories;
         _categoryOf = categoryOf;
         ValueLabels = valueLabels;
+        _labelOf = labelOf;
         for (var row = 0; row < values.Length; row++)
         {
             if (IsMissing(values[row]))
@@ -78,6 +83,21 @@ public sealed class Column<T>
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Values.Length);
         return _isMissing is null || !_isMissing[row];
+    }
+
+    /// <summary>
+    /// Returns the position of a value's category among those that are not missing, or -1 when the set does not have it. The value
+    /// cannot be missing, and the column must have categories.
+    /// </summary>
+    internal int CategoryOf(T value)
+    {
+        return _categoryOf!(value);
+    }
+
+    /// <summary>Returns the text to show for a value, or null when the source gives it none.</summary>
+    internal string? LabelOf(T value)
+    {
+        return _labelOf?.Invoke(value);
     }
 
     /// <summary>Says whether another column holds equal values in the same rows, with the same description.</summary>
@@ -159,7 +179,8 @@ public sealed class Column<T>
             : ((IEnumerable)first).Cast<object>().SequenceEqual(((IEnumerable)second).Cast<object>());
     }
 
-    private static bool IsMissing(T value)
+    /// <summary>Says whether a value is null, a NaN or an NA.</summary>
+    internal static bool IsMissing(T value)
     {
         // A series cannot hold the last two types, so Numerics does not look for their NaN.
         return CategorySet.IsMissing(value)
