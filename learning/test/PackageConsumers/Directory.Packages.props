@@ -8,5 +8,6 @@
   <!-- Every Axiotypic package shares the repository's version. -->
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Learning" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Learning.GaussianProcesses" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>

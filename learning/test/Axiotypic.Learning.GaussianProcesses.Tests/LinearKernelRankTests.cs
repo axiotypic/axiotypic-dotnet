@@ -42,7 +42,7 @@ public sealed class LinearKernelRankTests
         CheckProportionalRows(kernel, a, b, 1e-155);
 
         var independent = Tensor.Create(new double[] { a, 0, 0, b }, [2, 2]);
-        var fit = GaussianProcess.Exact(kernel, 0).Fit(independent, [1e-155, -1e-155],
+        var fit = GaussianProcessRegressors.Exact(kernel, 0).Fit(independent, [1e-155, -1e-155],
             cancellationToken: TestContext.Current.CancellationToken);
         var predictions = fit.Predict(independent);
         Assert.Equal(1, predictions[0] / 1e-155, 1e-14);
@@ -51,7 +51,7 @@ public sealed class LinearKernelRankTests
 
     private static void CheckProportionalRows(Kernel kernel, double a, double b, double target)
     {
-        var estimator = GaussianProcess.Exact(kernel, noiseVariance: 0);
+        var estimator = GaussianProcessRegressors.Exact(kernel, noiseVariance: 0);
         var forward = Tensor.Create(new double[] { a, b }, [2, 1]);
         var reverse = Tensor.Create(new double[] { b, a }, [2, 1]);
         var error = Assert.Throws<InvalidOperationException>(() =>
@@ -70,7 +70,7 @@ public sealed class LinearKernelRankTests
     [InlineData(436, 1, 1.005e-155)]
     public void NoiselessFitRejectsProportionalRowsInEitherOrder(int width, double variance, double scale)
     {
-        var estimator = GaussianProcess.Exact(Kernels.Linear(variance), noiseVariance: 0);
+        var estimator = GaussianProcessRegressors.Exact(Kernels.Linear(variance), noiseVariance: 0);
         foreach (var reversed in new[] { false, true })
         {
             double[] targets = reversed ? [0, scale] : [scale, 0];
@@ -89,7 +89,7 @@ public sealed class LinearKernelRankTests
     [InlineData(512)]
     public void NoiselessFitInterpolatesIndependentWideRowsInEitherOrder(int width)
     {
-        var estimator = GaussianProcess.Exact(Kernels.Linear(1), noiseVariance: 0);
+        var estimator = GaussianProcessRegressors.Exact(Kernels.Linear(1), noiseVariance: 0);
         var query = WideRows(width, 1, reversed: false, orthogonal: true);
         foreach (var reversed in new[] { false, true })
         {

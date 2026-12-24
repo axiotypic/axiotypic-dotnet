@@ -159,6 +159,12 @@ public sealed class RegressionSpec
             throw new ArgumentException("The coefficients belong to another schema.", nameof(coefficients));
         }
 
+        return PredictMean(rows, coefficients, Link, offset);
+    }
+
+    // Regression also calls this for a fit that was loaded from a file and has no specification.
+    internal static double[] PredictMean(DesignMatrix rows, CoefficientVector coefficients, Link link, Offset? offset)
+    {
         var result = new double[rows.RowCount];
         for (var i = 0; i < result.Length; i++)
         {
@@ -171,12 +177,12 @@ public sealed class RegressionSpec
                 throw new OverflowException($"The predictor overflowed at row {i}.");
             }
 
-            if (Link == Link.Logit)
+            if (link == Link.Logit)
             {
                 var tail = Math.Exp(-Math.Abs(result[i]));
                 result[i] = result[i] >= 0 ? 1 / (1 + tail) : tail / (1 + tail);
             }
-            else if (Link == Link.Log)
+            else if (link == Link.Log)
             {
                 result[i] = Math.Exp(result[i]);
                 if (double.IsInfinity(result[i]))
@@ -203,24 +209,28 @@ public sealed class RegressionSpec
 
     /// <summary>Checks the population schema and offset only. Mixed models must also validate each local design and group map.</summary>
     internal void ValidatePopulationRows(DesignMatrix rows, Offset? offset = null)
+        => ValidateRows(Design.Schema, Offset?.IsLogExposure, rows, offset);
+
+    // The second argument says whether the training offset came from exposures. It is null if there was no offset.
+    internal static void ValidateRows(DesignSchema schema, bool? isLogExposure, DesignMatrix rows, Offset? offset)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (rows.Schema != Design.Schema)
+        if (rows.Schema != schema)
         {
             throw new ArgumentException("Transform the prediction rows with the training schema.", nameof(rows));
         }
 
-        if (Offset is not null && offset is null)
+        if (isLogExposure is not null && offset is null)
         {
             throw new ArgumentException("Supply offsets for the prediction rows.", nameof(offset));
         }
 
-        if (Offset is null && offset is not null)
+        if (isLogExposure is null && offset is not null)
         {
             throw new ArgumentException("This specification has no offset.", nameof(offset));
         }
 
-        if (offset?.IsLogExposure != Offset?.IsLogExposure)
+        if (offset?.IsLogExposure != isLogExposure)
         {
             throw new ArgumentException("Supply the same kind of offset as in training.", nameof(offset));
         }

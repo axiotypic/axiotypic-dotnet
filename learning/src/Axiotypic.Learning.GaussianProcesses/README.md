@@ -1,0 +1,155 @@
+# Axiotypic.Learning.GaussianProcesses
+
+Gaussian process regression predicts a number from one or more features, and says how uncertain each prediction is. You
+choose a kernel, which says how strongly the values at two inputs vary together. Each prediction is a weighted sum of the
+training responses, and the kernel sets the weights. With most kernels, the uncertainty grows as the new input moves away
+from the training rows.
+
+This package fits the exact model on the CPU with .NET 11. Kernels come from
+[Axiotypic.Numerics.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md).
+The model works in the pipelines and the cross-validation of
+[Axiotypic.Learning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning/README.md).
+NuGet installs both with this package. If you also reference them yourself, use the [same
+version](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#one-version) for every Axiotypic
+package.
+
+It works in trimmed programs and with Native AOT.
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
+**A fitted model keeps its training data, and it cannot be saved yet.** [Training data and saving](#training-data-and-saving)
+says what that means for you.
+
+## Fit and predict in C#
+
+```csharp
+using Axiotypic.Learning.GaussianProcesses;
+using Axiotypic.Numerics.GaussianProcesses;
+using System.Numerics.Tensors;
+
+var x = Tensor.Create(new double[] { -1, 0, 1 }, [3, 1]);
+double[] y = [1, 4, 4];
+var query = Tensor.Create(new double[] { 2 }, [1, 1]);
+
+var kernel = Kernels.Constant(variance: 1) + Kernels.Linear(variance: 1);
+var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1).Fit(x, y);
+
+double mean = model.Predict(query)[0];                          // 4.25
+double latent = model.PredictLatent(query).Variance[0];         // 19/12, about 1.583
+double observed = model.PredictObservations(query).Variance[0]; // 31/12, about 2.583
+```
+
+## Fit and predict in F#
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Learning.GaussianProcesses
+open Axiotypic.Numerics.GaussianProcesses
+
+let column (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let x = column [| -1.; 0.; 1. |]
+let y = [| 1.; 4.; 4. |]
+let query = column [| 2. |]
+
+let kernel = Kernels.Constant(variance = 1.) + Kernels.Linear(variance = 1.)
+let model = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.).Fit(x, y)
+
+let mean = model.Predict(query)[0] // 4.25
+let latent = model.PredictLatent(query).Variance[0] // 19/12, about 1.583
+let observed = model.PredictObservations(query).Variance[0] // 31/12, about 2.583
+```
+
+## Choose a prediction
+
+| Method | Returns for each query row |
+| --- | --- |
+| `Predict`, `PredictInto` | The mean only. This is the fastest. |
+| `PredictLatent` | The mean, and the variance of the underlying curve |
+| `PredictObservations` | The mean, and the variance of a new measurement: the curve and its noise |
+| `PredictJointLatent` | The mean, and the covariance of the curve between every pair of queries |
+
+Use `PredictLatent` to ask where the curve is, and `PredictObservations` to ask what the next measurement could be. Use
+`PredictJointLatent` for a difference, a sum or an average over several inputs, because the errors at nearby inputs are
+related. It needs memory for the square of the number of queries.
+
+Every variance is a variance, not a standard deviation. Take the square root for a standard deviation. Also square a
+standard deviation before you pass it as `noiseVariance`.
+
+## What the model assumes
+
+- **Fixed parameters.** You supply the kernel variances, the length scale and the noise variance. The package does not
+  estimate them. `LogMarginalLikelihood` is the log probability density of the training responses, so you can compare
+  settings on the same rows. The variances do not include any uncertainty about the settings.
+- **A prior mean of zero.** Far from the training rows, a squared exponential kernel predicts zero. Subtract a typical
+  value from the responses, or add a constant kernel.
+- **Equal, independent noise.** Every observation has the same noise variance. Zero asks for a curve through every point.
+- **Feature scaling.** Each squared exponential term uses one length scale across all features. Put features on a common
+  scale first, for example with a pipeline.
+
+```csharp
+using Axiotypic.Learning;
+
+var pipeline = Pipeline.Start(Transforms.Standardize())
+    .Then(GaussianProcessRegressors.Exact(kernel, noiseVariance: 1))
+    .Fit(x, y);
+double fromPipeline = pipeline.Predict(query)[0];
+
+// The model inside a pipeline takes standardized rows.
+var standardized = pipeline.Standardizer.Transform(query);
+double variance = pipeline.Model.PredictLatent(standardized).Variance[0];
+```
+
+```fsharp
+open Axiotypic.Learning
+
+let pipeline =
+    Pipeline
+        .Start(Transforms.Standardize())
+        .Then(GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.))
+        .Fit(x, y)
+
+let fromPipeline = pipeline.Predict(query)[0]
+
+// The model inside a pipeline takes standardized rows.
+let standardized = pipeline.Standardizer.Transform(query)
+let variance = pipeline.Model.PredictLatent(standardized).Variance[0]
+```
+
+## Training data and saving
+
+A fitted model holds a copy of every training row and response for as long as the model lives. It needs them to predict.
+Treat a model in memory as you treat the data that it was fitted to.
+
+No file format covers the model yet. `Save` on a pipeline that holds one throws `NotSupportedException` and writes
+nothing. To predict in another program, keep the training data and the parameters there, and fit again.
+
+## Size, time and errors
+
+For n training rows, a fit takes time in proportion to n³ and memory in proportion to n². At 10,000 rows, one matrix
+of doubles takes about 763 MiB, and a fit needs two. `GaussianProcessRegressors.EstimateExactFitBytes` estimates the
+memory before you start.
+
+Little noise makes the matrix close to singular, which means that rounding errors grow. The model then recalculates the
+affected results at higher precision. That can take seconds for a few hundred rows. The first such prediction is the
+slowest, because the model keeps up to 64 MiB of intermediate values for the next ones. The [guide][conditioning] says
+when this happens, and the [measurements][timings] show the cost.
+
+`Fit` adds nothing to the diagonal except your noise. It throws `InvalidOperationException` if the matrix is singular to
+working precision, for example with a repeated row and no noise. It also throws if positive noise is too small relative
+to any diagonal entry of the training covariance. With a linear kernel, those entries grow with the square of the
+features, so a change of units can matter. The "Noise" paragraph of the [guide][conditioning] gives the threshold.
+
+A result outside the range of a `double` throws `OverflowException`. `PredictLatent`, `PredictObservations` and
+`PredictJointLatent` calculate the prior variance of each query row first. They can throw where the prediction itself is
+finite and `Predict` succeeds.
+
+Several threads can predict from one model at the same time.
+
+[conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
+[timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise
