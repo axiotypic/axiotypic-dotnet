@@ -29,7 +29,7 @@ internal static class LayoutFont
         var lookupList = Offsets(lookups.Select(lookup =>
             lookup.MarkSet is { } set
                 ? TrueTypeFile.Words([lookup.Type, 0x10, 1, 10, set, .. lookup.Subtable])
-                : TrueTypeFile.Words([lookup.Type, 0, 1, 8, .. lookup.Subtable])));
+                : TrueTypeFile.Words([lookup.Type, lookup.Flags, 1, 8, .. lookup.Subtable])));
         var scripts = 10;
         var featuresAt = scripts + scriptList.Length;
         return
@@ -96,6 +96,15 @@ internal static class LayoutFont
         return new(2, 1, 12, 4, 0, 1, 18, 1, 1, first, 1, second, change);
     }
 
+    /// <summary>Position type 6, format 1: puts a mark above another copy of it.</summary>
+    /// <param name="mark">The glyph of both marks.</param>
+    /// <param name="rise">How far the second one goes up.</param>
+    public static Lookup StackMark(int mark, int rise)
+    {
+        // The offsets of the coverages and of the two lists of anchors. One coverage serves both marks.
+        return new(6, 1, 12, 12, 1, 18, 30, 1, 1, mark, 1, 0, 6, 1, 0, 0, 1, 4, 1, 0, rise);
+    }
+
     // A script has the offset of its default language system, or zero, and then a row for each named one.
     private static byte[] ScriptOf(LanguageSystem[] systems)
     {
@@ -155,5 +164,8 @@ internal static class LayoutFont
     {
         /// <summary>The set of marks in GDEF that the lookup sees, or null to see every mark.</summary>
         public int? MarkSet { get; init; }
+
+        /// <summary>The flags in the OpenType format, for a lookup without a set of marks. 2 skips letters.</summary>
+        public int Flags { get; init; }
     }
 }
