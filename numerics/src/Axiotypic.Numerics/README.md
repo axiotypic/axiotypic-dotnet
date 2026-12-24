@@ -655,7 +655,7 @@ Two distributions describe an amount that is not known yet, such as next year's 
 
 ```csharp
 var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
-var expected = cost.Mean;                   // 110, which is above the most likely cost.
+var expected = cost.Mean;                    // 110, which is above the most likely cost.
 var overBudget = cost.UpperProbability(120); // 0.257
 var ninetieth = cost.Quantile(0.9);          // 131.3
 double[] costs = cost.Sample(10_000, new Philox(seed: 42));
@@ -663,7 +663,7 @@ double[] costs = cost.Sample(10_000, new Philox(seed: 42));
 
 ```fsharp
 let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
-let expected = cost.Mean                   // 110, which is above the most likely cost.
+let expected = cost.Mean                    // 110, which is above the most likely cost.
 let overBudget = cost.UpperProbability 120. // 0.257
 let ninetieth = cost.Quantile 0.9           // 131.3
 let costs = cost.Sample(10_000, Philox(seed = 42))
