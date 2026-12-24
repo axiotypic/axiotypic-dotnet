@@ -68,14 +68,20 @@ public sealed class SummaryMeanTests
         Assert.Equal(0.5, mean / double.MaxValue, 12);
     }
 
-    // The deviations of these draws round, but their sum does not. A correction would only add error.
+    // The deviations of these draws round, but their sum does not. A correction would only add error. The squares of the
+    // largest and smallest draws do not fit in a double.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AMeanSmallerThanTheSpreadIsNotCorrected(bool weighted)
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(700, false)]
+    [InlineData(700, true)]
+    [InlineData(-700, false)]
+    [InlineData(-700, true)]
+    public void AMeanSmallerThanTheSpreadIsNotCorrected(int exponent, bool weighted)
     {
-        var small = Math.ScaleB(1, -60);
-        double[] values = [1, -1, small, 0];
+        var large = Math.ScaleB(1, exponent);
+        var small = Math.ScaleB(1, exponent - 60);
+        double[] values = [large, -large, small, 0];
         var mean = Variable(values, weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary().Mean;
         Assert.Equal(0.25, mean / small, 12);
     }

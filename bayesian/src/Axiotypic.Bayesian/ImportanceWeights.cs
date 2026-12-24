@@ -396,15 +396,16 @@ internal sealed class ImportanceWeights
         }
 
         var deviation = Math.Sqrt(Math.Max(0, sum / mass)) * scale;
-        return (CorrectMean(mean, deviations / mass, deviation * deviation), deviation);
+        return (CorrectMean(mean, deviations / mass, deviation), deviation);
     }
 
     /// <summary>Adds the average deviation from a rounded mean to it, which puts back what rounding lost.</summary>
-    internal static double CorrectMean(double mean, double averageDeviation, double averageSquare)
+    internal static double CorrectMean(double mean, double averageDeviation, double standardDeviation)
     {
         // The deviations round too. If they are larger than the mean, that can add more error than it removes.
-        // The comparison is false for NaN.
-        if (!(mean * mean >= averageSquare))
+        // The comparison is false for NaN, which is the standard deviation of a single draw. Squares could overflow or
+        // round to zero.
+        if (!(Math.Abs(mean) >= standardDeviation))
         {
             return mean;
         }
