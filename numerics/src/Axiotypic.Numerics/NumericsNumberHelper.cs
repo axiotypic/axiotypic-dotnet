@@ -143,6 +143,23 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> if a mean with a <see cref="Decimal32"/> result needs <see cref="Decimal128"/> for
+    /// this type of input. A <see cref="double"/> rounds such values, so large ones that cancel would leave an error that
+    /// can hide the others.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsMeanComputedInDecimal128<T, TResult>()
+    {
+        return IsDecimal32<TResult>()
+            && !ConvertsExactlyToDouble<T>()
+            && (FitsDecimal128<T>()
+                || typeof(T) == typeof(NaInt<long>)
+                || typeof(T) == typeof(NaInt<ulong>)
+                || typeof(T) == typeof(NaInt<nint>)
+                || typeof(T) == typeof(NaInt<nuint>));
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> for the types that have no value outside the normal range of a
     /// <see cref="double"/>, apart from those it holds exactly. The answer for any other type of more than four bytes,
     /// such as one of the caller's own, is <see langword="false"/>.

@@ -43,7 +43,9 @@ public static partial class SpanPrimitives
             return new DescriptiveStatistics<TResult>
             {
                 Count = wide.Count,
-                Mean = TResult.CreateChecked(wide.Mean),
+                Mean = NumericsNumberHelper.IsMeanComputedInDecimal128<T, TResult>()
+                    ? Mean<T, TResult>(span)
+                    : TResult.CreateChecked(wide.Mean),
                 StandardDeviation = TResult.CreateChecked(wide.StandardDeviation),
                 Minimum = TResult.CreateChecked(wide.Minimum),
                 LowerQuartile = TResult.CreateChecked(wide.LowerQuartile),

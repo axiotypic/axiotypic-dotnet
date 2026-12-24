@@ -29,7 +29,9 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. If every value is
-    /// finite in <see cref="double"/>, so is the mean there, even when the sum is not.
+    /// finite in <see cref="double"/>, so is the mean there, even when the sum is not. For a <see cref="Decimal32"/>
+    /// result, decimals and integers of up to 64 bits that a <see cref="double"/> would round are added in
+    /// <see cref="Decimal128"/> instead.
     /// Eight or more <see cref="double"/> values, with or without NA, are added in eight interleaved running sums,
     /// which give the same result on every processor and for a span, series or sequence. Fewer values, and other
     /// element types, are added from left to right.
@@ -41,6 +43,11 @@ public static partial class SpanPrimitives
         where TResult : struct, INumberBase<TResult>
     {
         EmptySequenceException.ThrowIfEmpty(span);
+
+        if (NumericsNumberHelper.IsMeanComputedInDecimal128<T, TResult>())
+        {
+            return TResult.CreateChecked(Mean<T, Decimal128>(span));
+        }
 
         if (NumericsNumberHelper.IsStatisticComputedInDouble<TResult>())
         {

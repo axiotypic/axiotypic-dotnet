@@ -80,7 +80,8 @@ differences and squares. IEEE NaN and infinity follow the arithmetic of the sele
 
 A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed
 in `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the
-arithmetic mean, even when the sum overflows.
+arithmetic mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64
+bits, in `Decimal128` if a `double` would round them.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.
