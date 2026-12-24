@@ -591,8 +591,10 @@ let detector =
     |> build
 ```
 
-- **Prefer the log rate where you have it.** Every finite log rate up to about 709 gives a rate, so no position is left
-  out for being negative. It also keeps rates that a `double` rounds to 0, such as exp(−800).
+- **Which form to choose.** Use `FromLogRate` if your model gives the logarithm, as when effects multiply. Every log rate
+  up to about 709 gives a rate, so no position is left out for being negative. It also keeps rates that a `double` rounds
+  to 0, such as exp(−800), and takes less than half the time per row for many rows. Use `FromRate` if your model adds
+  parts of the rate. Taking the logarithm of such a sum yourself gains nothing, and it fails where the sum is 0.
 - **Time, area or size.** If the rows cover different lengths of time, multiply the rate per unit of time by the time of
   each row, as above. For a log rate, add the logarithm: `logRate + Functions.Log(Expr.Constant(hours))`. A regression
   does this with `Offset.LogExposure`. Give the times of the new rows in the same way for `Outcome`.
