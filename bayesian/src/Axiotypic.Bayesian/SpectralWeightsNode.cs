@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -43,8 +42,12 @@ internal sealed class SpectralWeightsNode(HilbertSpaceBasis basis)
             return;
         }
 
-        target[0] += TensorPrimitives.Dot(upstream, byLengthScale);
-        target[1] += TensorPrimitives.Dot(upstream, byVariance);
+        // Add in order. The order in a vectorized sum can depend on the address of the data, and so can its rounding.
+        for (var j = 0; j < count; j++)
+        {
+            target[0] += upstream[j] * byLengthScale[j];
+            target[1] += upstream[j] * byVariance[j];
+        }
     }
 
     private static bool IsValid(ReadOnlySpan<double> parameters) =>

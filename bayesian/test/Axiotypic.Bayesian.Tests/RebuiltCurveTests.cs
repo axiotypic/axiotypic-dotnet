@@ -122,6 +122,30 @@ public sealed class RebuiltCurveTests
     }
 
     [Fact]
+    public void ReloadedDrawsWithoutTheCoefficientsRefuseToRebuildTheCurve()
+    {
+        using var file = new MemoryStream();
+        Fit(draws: 5).Keep("length", "values").Save(file);
+        file.Position = 0;
+        var loaded = ParameterDraws.Load<Posterior>(file);
+        var update = loaded.BeginUpdate();
+        foreach (var rebuild in new Action[] { () => loaded.PredictCurve("trend", [0.0], Token), () => update.FittedCurve("trend", [0.0]) })
+        {
+            var error = Assert.Throws<ArgumentException>("name", rebuild);
+            Assert.Contains("do not hold 'trend.coefficients'", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void SummariesNameTheCurveAndThePosition()
+    {
+        var posterior = Fit(draws: 5);
+        Assert.Equal("trend.z[0]", posterior["trend.z"].Summary(0).Name);
+        Assert.Equal("trend.coefficients[11]", posterior["trend.coefficients"].Summary(11).Name);
+        Assert.Equal("trend[1]", posterior.PredictCurve("trend", [0, 2], Token)["trend"].Summary(1).Name);
+    }
+
+    [Fact]
     public void OtherNumberTypesGiveTheSameCurve()
     {
         var posterior = Fit(draws: 5);
