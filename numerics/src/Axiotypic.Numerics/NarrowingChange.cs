@@ -35,9 +35,10 @@ internal static class NarrowingChange
 
         // The change lies next to the point where the result type rounds the other way, and the first rounding may have
         // moved it onto or across that point.
-        var from = Count(earlier);
-        var difference = Count(value) - from;
-        return TResult.CreateChecked(DivideToOdd(difference, isRatio ? from : UnitsPerOne<T>()));
+        var units = new ExactUnits<T>([value, earlier]);
+        var from = units.Count(earlier);
+        var difference = units.Count(value) - from;
+        return TResult.CreateChecked(DivideToOdd(difference, isRatio ? from : units.PerOne));
     }
 
     /// <summary>
@@ -68,28 +69,5 @@ internal static class NarrowingChange
 
         var magnitude = Math.ScaleB(isExact ? digits : digits | 1, -shift);
         return negative ? -magnitude : magnitude;
-    }
-
-    // Every type counts in a unit small enough to make each of its values a whole number.
-    private static BigInteger Count<T>(T item)
-        where T : struct, INumberBase<T>
-    {
-        if (typeof(T) == typeof(decimal))
-        {
-            var number = decimal.CreateChecked(item);
-            var whole = decimal.Truncate(number);
-            return ((BigInteger)whole * UnitsPerOne<T>()) + (BigInteger)((number - whole) * 1e28m);
-        }
-
-        return NumericsNumberHelper.IsComputedInDouble<T>()
-            ? ExactDouble.InSubnormalUnits(double.CreateChecked(item))
-            : BigInteger.CreateChecked(item);
-    }
-
-    private static BigInteger UnitsPerOne<T>()
-    {
-        return typeof(T) == typeof(decimal) ? BigInteger.Pow(10, 28)
-            : NumericsNumberHelper.IsComputedInDouble<T>() ? BigInteger.One << -ExactDouble.SubnormalExponent
-            : BigInteger.One;
     }
 }
