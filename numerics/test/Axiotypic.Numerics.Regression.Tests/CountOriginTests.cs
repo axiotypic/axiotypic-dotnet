@@ -178,6 +178,22 @@ public sealed class CountOriginTests
         Assert.IsNotType<Separated>(FitWithOpposingRow(origin, -1e-8).Value);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    [InlineData(1e8)]
+    public void TranslatingAnUnrelatedPredictorDoesNotInventSeparation(double origin)
+    {
+        // The slope of x splits the first two rows. The other two oppose it weakly, but with many trials.
+        const int Trials = 1 << 30;
+        var weak = Math.ScaleB(1.0, -34);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [1, -1, -weak, weak])
+            .Continuous("z", [origin - 1, origin - 1, origin + 1, origin + 1]).Build();
+        var fit = Fit(design, Response.Binomial([1, 0, Trials, 0], [1, 1, Trials, Trials])).GetFitOrThrow();
+        // By symmetry only this slope b is not zero, and 1 / (1 + exp(b)) is Trials * weak / 2 = 1/32, to within 1e-10.
+        Assert.Equal(Math.Log(31), fit.Coefficients[1], 1e-8);
+    }
+
     // Every outcome with a positive w is one, and only the last row keeps the coefficient of w finite.
     private static FitResult<RegressionFit> FitWithOpposingRow(double origin, double opposing)
     {

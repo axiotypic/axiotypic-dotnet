@@ -94,7 +94,7 @@ internal sealed class CountSolver
     private readonly double[] _columns;
     private readonly double[] _eta;
     private readonly double[] _partial;
-    private double _separationTolerance;
+    private readonly double[] _amplification;
 
     private CountSolver(RegressionSpec spec)
     {
@@ -111,6 +111,7 @@ internal sealed class CountSolver
         _columns = new double[_design.Length];
         _eta = new double[_n];
         _partial = new double[_n];
+        _amplification = new double[_p];
         for (var j = 0; j < _p; j++)
         {
             for (var i = 0; i < _n; i++)
@@ -162,11 +163,11 @@ internal sealed class CountSolver
         // correlated would otherwise cancel in Xβ and hide the final decreases in deviance.
         design.GetU().CopyTo(_design);
 
-        // U spans the columns of the design only to rounding error times the condition of the design. A separating
-        // direction therefore moves the rows that it should keep fixed by that much, so allow for it in Separates. A row
-        // that really opposes the direction by so little looks the same. The limit keeps larger ones out.
-        var condition = design.SingularValues[0] / design.SingularValues[_p - 1];
-        _separationTolerance = 32 * _p * (double.BitIncrement(1) - 1) * Math.Min(1e4, condition);
+        // U is the design times V S⁻¹, which enlarges rounding error in the design by a different factor along each axis.
+        for (var j = 0; j < _p; j++)
+        {
+            _amplification[j] = design.SingularValues[0] / design.SingularValues[j];
+        }
 
         // A column-major copy lets each linear predictor accumulate in passes over the observations.
         for (var i = 0; i < _n; i++)
@@ -412,7 +413,18 @@ internal sealed class CountSolver
     // pure rows can improve, while rows with both outcomes must stay fixed.
     private bool Separates(ReadOnlySpan<double> direction)
     {
-        var tolerance = _separationTolerance * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
+        // A separating direction moves the rows that it should keep fixed by the rounding error in U along it, so allow
+        // for that. A row that really opposes the direction by so little looks the same. The limit keeps larger ones out.
+        var size = 0.0;
+        var amplified = 0.0;
+        for (var j = 0; j < _p; j++)
+        {
+            var magnitude = Math.Abs(direction[j]);
+            size = Math.Max(size, magnitude);
+            amplified = Math.Max(amplified, magnitude * _amplification[j]);
+        }
+
+        var tolerance = 32 * _p * (double.BitIncrement(1) - 1) * Math.Min(1e4 * size, amplified);
         for (var i = 0; i < _n; i++)
         {
             // Do not discard opposing evidence just because a row is small.
