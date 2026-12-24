@@ -56,7 +56,7 @@ let counts =
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
+`LogNormal`, `Beta` and [your own](#your-own-distribution). `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
 fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
 
 ```fsharp
@@ -77,6 +77,28 @@ shows the group keys. See
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+
+## Your own distribution
+
+`CustomDistribution` makes a distribution from a density that you write. `parameter`, `parameterOn`, `parameterBy` and
+`observeValues` accept it. This one suits the largest value of many, such as the highest level of a river in each year:
+
+```fsharp
+open Axiotypic.Numerics
+
+let gumbel (location: Expr) (scale: Expr) =
+    CustomDistribution("Gumbel", Support.Real, [| location; scale |],
+        (fun x ->
+            let z = (x - location) / scale
+            -z - Functions.Exp(-z) - Functions.Log scale),
+        (fun inputs rng -> inputs[0] - inputs[1] * log (-(log (rng.NextDouble())))),
+        location + Expr.FromDouble 0.5772156649 * scale)
+
+(gumbel (Expr.FromDouble 3.) (Expr.FromDouble 0.5)).CheckDraws(seed = 1UL)
+```
+
+The last two arguments, the draw function and the mean, are optional. The
+[core README](../Axiotypic.Bayesian/README.md#write-your-own-distribution) explains each part, the checks and the errors.
 
 ## Log-normal and beta priors
 

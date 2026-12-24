@@ -34,7 +34,19 @@ public abstract class DrawSet
     /// <summary>Gets the variables in declaration order within each kind.</summary>
     public IReadOnlyList<PosteriorVariable> Variables { get; }
     /// <summary>Gets a named variable using ordinal matching.</summary>
-    public PosteriorVariable this[string name] => _lookup[name];
+    public PosteriorVariable this[string name]
+    {
+        get
+        {
+            CheckIncluded(name);
+            return _lookup[name];
+        }
+    }
+
+    // Explains why a variable that the model declares is not here.
+    private protected virtual void CheckIncluded(string name)
+    {
+    }
 
     private protected PosteriorVariable[] Select(string[] names)
     {
@@ -168,8 +180,22 @@ public sealed class PriorDraws : ParameterDraws
 /// <summary>Conditional means or replicated observations in their source's joint draw order.</summary>
 public sealed class Predictions : DrawSet
 {
-    internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables)
-        : base(variables, source.Importance, source.ParticleRows) => (Source, Seed) = (source, seed);
+    private readonly string[] _withoutMean;
+
+    internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables, string[]? withoutMean = null)
+        : base(variables, source.Importance, source.ParticleRows) =>
+        (Source, Seed, _withoutMean) = (source, seed, withoutMean ?? []);
+
+    private protected override void CheckIncluded(string name) => CheckMean(_withoutMean, name);
+
+    internal static void CheckMean(string[] withoutMean, string? name)
+    {
+        if (withoutMean.Contains(name))
+        {
+            throw new InvalidOperationException(
+                $"The model does not know the mean of '{name}'. Give its distribution a mean, or use Simulate.");
+        }
+    }
 
     /// <summary>Gets the parameter draws used for this prediction.</summary>
     public ParameterDraws Source { get; }

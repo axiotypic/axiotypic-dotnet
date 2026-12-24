@@ -18,8 +18,9 @@ public delegate double DrawFunction(ReadOnlySpan<double> inputs, IRandomSource r
 /// <para>
 /// <b>The density.</b> The function gets the values as an expression and returns the natural logarithm of the density of
 /// each one. Write the density of the value itself. The model adds the change of variables for a parameter. Include every
-/// constant. A density without them gives the same fit, but wrong scores in a model comparison. A model calls the
-/// function several times when you declare something, and never during a fit.
+/// constant. Without a fixed number the fit is the same, but the scores in a model comparison are wrong. Without a part
+/// that depends on an input, such as the logarithm of a scale, the fit is wrong too. A model calls the function several
+/// times when you declare something, and never during a fit.
 /// </para>
 /// <para>
 /// <b>The draws.</b> Without a draw function you can still fit a model. Prior draws, simulated outcomes and an update that
@@ -45,8 +46,8 @@ public sealed partial class CustomDistribution : RealDistribution
     /// <param name="logDensity">Returns the log density of each value, as a vector of the same length.</param>
     /// <param name="draw">Draws one value, or null if you have no way to draw.</param>
     /// <param name="mean">
-    /// The mean, common to all elements or one for each. Without it, <c>Predict</c> throws
-    /// <see cref="InvalidOperationException"/> for a model that uses this distribution for data or an outcome.
+    /// The mean, common to all elements or one for each. Without it, <c>Predict</c> leaves out the data and outcomes that
+    /// have this distribution. <see cref="Predictions"/> throws <see cref="InvalidOperationException"/> if you ask for one.
     /// </param>
     /// <exception cref="ArgumentException">
     /// The name is blank, an input is missing, or the mean depends on a parameter that is not
@@ -74,7 +75,10 @@ public sealed partial class CustomDistribution : RealDistribution
     internal override Support Support { get; }
     internal override string Range => Support.Range;
 
-    // Demand stops every use of this placeholder.
+    internal override bool CanDraw => _draw is not null;
+    internal override bool HasMean => _mean is not null;
+
+    // Nothing reads this placeholder, because HasMean is then false.
     internal override Expr Mean => _mean ?? 0;
     internal override string InputName => "input";
 
@@ -89,21 +93,6 @@ public sealed partial class CustomDistribution : RealDistribution
     {
         var density = Functions.Sum(Terms(values));
         return Support.LogJacobian(coordinates) is { } change ? density + Functions.Sum(change) : density;
-    }
-
-    internal override void Demand(bool draws, string name)
-    {
-        if (draws && _draw is null)
-        {
-            throw new InvalidOperationException(
-                $"The distribution '{Name}' of '{name}' has no way to draw. Give it a draw function.");
-        }
-
-        if (!draws && _mean is null)
-        {
-            throw new InvalidOperationException(
-                $"The distribution '{Name}' of '{name}' has no mean. Give it one to predict, or use Simulate.");
-        }
     }
 
     internal override double Draw(ReadOnlySpan<double> inputs, IRandomSource rng)

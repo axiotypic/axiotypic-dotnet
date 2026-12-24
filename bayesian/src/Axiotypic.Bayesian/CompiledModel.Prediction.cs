@@ -11,7 +11,10 @@ public sealed partial class CompiledModel
     private readonly OutcomeSpec[] _outcomes;
 
     /// <summary>Draws the joint prior and evaluates named outputs, without warm-up or conditioning on observations.</summary>
-    /// <remarks>A free parameter or custom log factor has no known generative law and prevents prior sampling.</remarks>
+    /// <remarks>
+    /// A free parameter or custom log factor has no known generative law and prevents prior sampling. So does a
+    /// <see cref="CustomDistribution"/> without a draw function.
+    /// </remarks>
     public PriorDraws SamplePrior(int draws, ulong seed, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(draws);
@@ -82,9 +85,13 @@ public sealed partial class CompiledModel
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var outputCount = seed.HasValue ? 0 : Outputs.Count;
-        var variables = new PosteriorVariable[outputCount + _outcomes.Length];
+        // One response without a mean must not stop the predictions of everything else.
+        var outcomes = seed.HasValue ? _outcomes : Array.FindAll(_outcomes, outcome => outcome.HasMean);
+        string[] omitted = [.. _outcomes.Except(outcomes).Select(outcome => outcome.Name)];
+        var variables = new PosteriorVariable[outputCount + outcomes.Length];
         if (variables.Length == 0)
         {
+            Predictions.CheckMean(omitted, omitted.FirstOrDefault());
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
         }
 
@@ -93,12 +100,12 @@ public sealed partial class CompiledModel
             AllocateOutputs(variables, 0, source.Chains, source.Draws);
         }
 
-        var laws = new Law[_outcomes.Length];
+        var laws = new Law[outcomes.Length];
         var size = seed.HasValue ? 0 : OutputWorkspaceLength;
         var length = 0;
         for (var i = 0; i < laws.Length; i++)
         {
-            var outcome = _outcomes[i];
+            var outcome = outcomes[i];
             laws[i] = new Law(outcome, seed.HasValue);
             size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
@@ -114,7 +121,7 @@ public sealed partial class CompiledModel
         }
 
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
-        var drawNoise = seed.HasValue && _outcomes.Any(outcome => outcome.UseDrawStream);
+        var drawNoise = seed.HasValue && outcomes.Any(outcome => outcome.UseDrawStream);
         var innovations = new double[groupCount];
         var inputs = update is null ? Bind(source, cancellationToken) : null;
         var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
@@ -185,9 +192,9 @@ public sealed partial class CompiledModel
                 {
                     var variable = variables[outputCount + i];
                     var values = buffer.AsSpan(0, variable.Length);
-                    var noise = _outcomes[i].UseDrawStream ? future : rng;
+                    var noise = outcomes[i].UseDrawStream ? future : rng;
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
-                    if (noise is not null && _outcomes[i].Distribution is { } distribution)
+                    if (noise is not null && outcomes[i].Distribution is { } distribution)
                     {
                         var transform = distribution.Support.Transform;
                         foreach (ref var value in values)
@@ -201,7 +208,7 @@ public sealed partial class CompiledModel
             }
         }
 
-        return new Predictions(source, groupSeed, variables);
+        return new Predictions(source, groupSeed, variables, omitted);
     }
 
     // A prior can depend on an omitted population variable even when the sampled effect
@@ -340,7 +347,12 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
-            spec.Distribution?.Demand(draws, spec.Name);
+            if (draws && spec.Distribution is { CanDraw: false } silent)
+            {
+                throw new InvalidOperationException(
+                    $"The distribution '{silent.Name}' of '{spec.Name}' has no way to draw. Give it a draw function.");
+            }
+
             _spec = spec;
             _inputs = new double[spec.Distribution?.Inputs.Length ?? 0];
             // A random value needs no mean, which can overflow on its own.

@@ -73,12 +73,11 @@ public abstract class RealDistribution
         return ObservedTerms(data);
     }
 
-    /// <summary>Throws if the distribution cannot give draws or, without draws, a mean.</summary>
-    /// <param name="draws">Whether random values are needed, and not the mean.</param>
-    /// <param name="name">The name of the parameter or response, for the error.</param>
-    internal virtual void Demand(bool draws, string name)
-    {
-    }
+    /// <summary>Gets whether <see cref="Draw"/> works.</summary>
+    internal virtual bool CanDraw => true;
+
+    /// <summary>Gets whether <see cref="Mean"/> is known. If not, its value means nothing.</summary>
+    internal virtual bool HasMean => true;
 
     /// <summary>Copies observed values and returns the log density of each one as an expression, with every constant.</summary>
     /// <remarks>

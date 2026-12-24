@@ -136,10 +136,10 @@ which now accompany the original-scale diagnostics.
    expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
    NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw
-   from them. `AddLogDensity` and `AddLogLikelihood` already cover the density here, so the switch does not wait for
-   more. As an extension, let a caller's distribution also give prior draws, simulated outcomes and a pointwise log
-   likelihood. Check that a caller's copy of a built-in distribution gives the same density, gradient, draws and LOO
-   as the original.
+   from them. Here a [caller's distribution](../bayesian/src/Axiotypic.Bayesian/README.md#write-your-own-distribution) can
+   also give prior draws, simulated outcomes and a pointwise log likelihood. The switch needs only its density. A
+   caller's copy of a built-in distribution must give the same density, gradient, draws and LOO as the original, up to
+   rounding.
 
    `Family` in Modeling has only Gaussian, binomial and Poisson. It stays as it is, as
    [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/49) on 23 December 2026, so that Modeling can be

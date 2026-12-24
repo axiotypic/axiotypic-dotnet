@@ -9,6 +9,9 @@ namespace Axiotypic.Bayesian;
 internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Trials,
     bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null)
 {
+    /// <summary>Gets whether <see cref="Mean"/> is known.</summary>
+    internal bool HasMean => Distribution?.HasMean ?? true;
+
     internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
     {
         var (alpha, beta) = distribution.Shapes;

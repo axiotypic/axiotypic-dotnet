@@ -340,9 +340,13 @@ For coefficient blocks, `Schema.Columns` supplies the column labels in parameter
 
 A `HalfNormal` prior transforms each unconstrained position u to exp(u). Its log factor includes the
 half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
-indices and at a scalar used across a vector. For a custom target declare real coordinates with
-`model.Parameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
-Jacobian yourself for any transformation you introduce when defining a density on another scale.
+indices and at a scalar used across a vector.
+
+If the library does not have the distribution that you need, [write your own](#write-your-own-distribution). For a density
+that is not a distribution of separate values, declare real coordinates with `model.Parameter(name)` and add a scalar
+factor with `model.AddLogDensity(expression)`. Include the Jacobian yourself for any transformation you introduce when
+defining a density on another scale. One call to `AddLogDensity` stops `SamplePrior` for the whole model, because the
+library cannot draw from a density alone.
 
 ### Choose a prior
 
@@ -372,6 +376,8 @@ let priors =
         return shift, width, share
     }
 ```
+
+`CustomDistribution` takes the coordinate from [the support that you give it](#write-your-own-distribution).
 
 `BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
 give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
@@ -821,7 +827,172 @@ A result that treats all groups alike, such as the density of a new reading, doe
 - A count can be impossible in one of the groups, as with a probability of exactly zero. Its log probability there is minus
   infinity, and the other group then explains the count alone.
 - `LogLikelihood`, `Simulate` and `SamplePrior` do not know about densities from `AddLogDensity`. A model like these has
-  no leave-one-out score.
+  no leave-one-out score. For continuous data, [write the mixture as a distribution](#mix-two-distributions) to get one.
+
+## Write your own distribution
+
+Use `CustomDistribution` for a distribution that the library does not have. It works as a prior, for data and in
+simulated outcomes, updates and leave-one-out scores, as a built-in one does. You write the log density as an expression,
+say which values are possible and, if you can, how to draw a value.
+
+The Gumbel distribution describes the largest value of many, such as the highest level of a river in each year. It is
+skewed, because a very high level is more likely than a very low one:
+
+```csharp
+static CustomDistribution Gumbel(Expr location, Expr scale) => new("Gumbel", Support.Real, inputs: [location, scale],
+    logDensity: x =>
+    {
+        var z = (x - location) / scale;
+        return -z - Functions.Exp(-z) - Functions.Log(scale);
+    },
+    draw: (inputs, rng) => inputs[0] - inputs[1] * Math.Log(-Math.Log(rng.NextDouble())),
+    mean: location + 0.5772156649 * scale);
+
+double[] levels = [3.1, 2.8, 3.9, 3.3, 2.9, 4.6, 3.2, 3.0, 3.6, 2.7]; // invented, in meters
+var river = new Model();
+var typical = river.Parameter("typical", new Normal(3, 2));
+var spread = river.Parameter("spread", new HalfNormal(1));
+river.Observe("level", Gumbel(typical, spread), levels);
+river.Outcome("next", Gumbel(typical, spread), count: 1);
+
+var before = river.SamplePrior(draws: 1000, seed: 1);
+var fit = river.Sample(new NutsOptions(2));
+var next = river.Simulate(fit, seed: 3)["next"];
+var score = river.LogLikelihood(fit, "level").Loo();
+```
+
+```fsharp
+let gumbel (location: Expr) (scale: Expr) =
+    CustomDistribution("Gumbel", Support.Real, [| location; scale |],
+        (fun x ->
+            let z = (x - location) / scale
+            -z - Functions.Exp(-z) - Functions.Log scale),
+        (fun inputs rng -> inputs[0] - inputs[1] * log (-(log (rng.NextDouble())))),
+        location + Expr.FromDouble 0.5772156649 * scale)
+
+let river =
+    bayes {
+        let! typical = parameter "typical" (Normal(3., 2.))
+        let! spread = parameter "spread" (HalfNormal 1.)
+        do! observeValues "level" (gumbel typical spread) [| 3.1; 2.8; 3.9; 3.3; 2.9; 4.6; 3.2; 3.0; 3.6; 2.7 |]
+    }
+    |> build
+```
+
+`rng.NextDouble()` needs `using Axiotypic.Numerics;`, or `open Axiotypic.Numerics` in F#.
+
+| Part | What to give |
+| --- | --- |
+| `support` | `Support.Real`, `Support.Positive`, `Support.NonNegative` or `Support.Unit` for 0 to 1. `NonNegative` also accepts an observed 0 |
+| `inputs` | Every expression that the density uses. The draw function gets their values in the same order |
+| `logDensity` | The natural logarithm of the density of each value, with every constant. Return one result for each value, and do not add them up |
+| `draw` | Optional. One value on the scale of the data, from the random numbers that the function receives |
+| `mean` | Optional. `Predict` uses it |
+
+**You never write a change of variables.** Give the density of the value itself. The support tells the model which
+coordinate to use, and the model adds the change of variables. Compare the two ways to give a river scale a half-Cauchy
+prior. The first one also stops every prior draw of the model:
+
+```csharp
+// By hand: the first term is the change of variables, and a constant is missing.
+var byHand = new Model();
+var logScale = byHand.Parameter("logScale");
+byHand.AddLogDensity(logScale - Functions.Log(1 + Functions.Exp(2 * logScale)));
+
+// As a distribution: prior draws and leave-one-out scores work.
+var width = river.Parameter("width", new CustomDistribution("HalfCauchy", Support.NonNegative, inputs: [],
+    logDensity: x => Math.Log(2 / Math.PI) - Functions.Log(1 + x * x),
+    draw: (inputs, rng) => Math.Tan(Math.PI / 2 * rng.NextDouble())));
+```
+
+### Check a density
+
+A wrong density gives a wrong answer without an error. Put both of these checks in a test, with ordinary fixed numbers as
+inputs:
+
+```csharp
+Gumbel(3, 0.5).CheckDensity();       // the density adds up to one
+Gumbel(3, 0.5).CheckDraws(seed: 1);  // the same, and 100,000 draws match the density
+```
+
+**Include every constant.** If you leave out a fixed number, such as ln(2 / π), the fit is the same, because the sampler
+uses only differences. But each log likelihood is wrong by that number, so a comparison with another model is wrong. If
+you leave out a part that depends on an input, such as the logarithm of the scale, the fit is wrong too. `CheckDensity`
+finds both mistakes. It accepts a total between 0.999999 and 1.000001.
+
+- **Tails and limits.** The check adds up the density on the coordinate that the sampler uses. A half-Cauchy density has a
+  heavy tail, and a beta density can be infinite at 0. Both are smooth on that coordinate.
+- **Narrow peaks.** The check looks in many short intervals. `CheckDensity` can miss a narrow peak far from zero. The
+  total is then too small, so the check fails. It does not pass by mistake. `CheckDraws` also looks where the draws are.
+- **Draws.** `CheckDraws` compares the share of draws below many limits with the density. It finds a difference of more
+  than about 0.01 in such a share. It fails for a correct distribution with fewer than one seed in a million. Without a
+  draw function it throws, and does not pass.
+- **What the checks do not cover.** They use only the inputs that you give, so try a few. They do not check the mean.
+
+### Mix two distributions
+
+Inside the density, `LogDensity` of another distribution gives its log density for each value. This is the
+[mixture of two groups](#separate-two-groups) as a distribution, so each reading has its own log likelihood:
+
+```csharp
+static CustomDistribution TwoGroups(Expr share, Expr low, Expr high, Expr sd) =>
+    new("TwoGroups", Support.Real, inputs: [share, low, high, sd],
+        logDensity: x => Functions.LogAddExp(
+            Functions.Log(share) + new Normal(low, sd).LogDensity(x),
+            Functions.Log(1 - share) + new Normal(high, sd).LogDensity(x)),
+        draw: (inputs, rng) =>
+        {
+            var center = rng.NextDouble() < inputs[0] ? inputs[1] : inputs[2];
+            return new NormalDistribution(center, inputs[3]).Sample(rng);
+        });
+```
+
+```fsharp
+let twoGroups (share: Expr) (low: Expr) (high: Expr) (sd: Expr) =
+    CustomDistribution("TwoGroups", Support.Real, [| share; low; high; sd |],
+        (fun x ->
+            Functions.LogAddExp(
+                Functions.Log share + Normal(low, sd).LogDensity x,
+                Functions.Log(Expr.FromDouble 1. - share) + Normal(high, sd).LogDensity x)),
+        (fun inputs rng ->
+            let center = if rng.NextDouble() < inputs[0] then inputs[1] else inputs[2]
+            NormalDistribution(center, inputs[3]).Sample rng))
+```
+
+Mix only distributions that can give every value that the mixture allows. The value is not known when you declare the
+model, so `LogDensity` of an expression cannot refuse it. If a value is outside the range of one part, such as a negative
+value for `HalfNormal`, the whole result is not a number, and a fit rejects the position. That is not the density of the
+mixture. `CheckDensity` finds this mistake.
+
+### Rules and errors
+
+- **Without a draw function**, a fit and its scores work. `SamplePrior`, `Simulate` and an update that adds such a
+  parameter throw `InvalidOperationException` with the name of the distribution.
+- **Without a mean**, `Predict` leaves out the responses with that distribution. Asking its result for one of them throws
+  `InvalidOperationException`.
+- **A draw that is not possible**, such as NaN, infinity or a value outside the support, throws `ArithmeticException` with
+  the name of the distribution, the chain, the draw and the row. A draw for `Support.Unit` that rounds to exactly 0 or 1
+  counts as outside.
+- **An exception in your function** reaches your code unchanged. A failed declaration leaves the model as it was.
+- **Errors in the density.** A declaration throws `ArgumentException` if the function:
+  - returns the wrong number of values, such as one total
+  - lets the density of one element depend on another, as in `x - mean` with the mean of x. The log likelihood of each
+    observation would then be wrong
+  - uses a parameter that is not among the inputs, or one from another model
+  - returns different expressions for the same values
+  - changes the model.
+- **When the functions run.** The model calls the density function a few times for each declaration, and never while it
+  samples. It calls the draw function once for each value. Threads that use one model at the same time can call it at the
+  same time. Use only the arguments, and never `System.Random` or a variable that changes. The same seed then gives the
+  same draws for any number of threads.
+- **Speed.** A fit costs about as much as one with a built-in distribution whose density has the same operations.
+- **A copy of a built-in distribution** gives the same results up to rounding. The built-in ones often combine the density
+  and the change of variables, which keeps more digits. For example, a copy of `Beta` loses digits for shapes in the
+  millions.
+- **Saved files.** A file holds the draws, the transform of each parameter and, with log likelihoods, the name of the
+  distribution. It does not hold your functions. To simulate from reloaded draws, declare the model again with the same
+  code. The library can tell that a parameter has another transform, but not that your formula changed.
+- A distribution of counts cannot be written in this way yet.
 
 ## Take a leapfrog step
 
@@ -1196,7 +1367,7 @@ double predictedMean = means["y"].ChainValues(0)[20, 2];
 double replicatedValue = after["y"].ChainValues(0)[20, 2];
 ```
 
-- `SamplePrior` samples normal, half-normal, log-normal, beta and correlation priors in declaration order,
+- `SamplePrior` samples built-in priors, [your own](#write-your-own-distribution) and correlation priors in declaration order,
   then evaluates the named calculations. A conditional prior sees the preceding draws, including
   shared scales and group effects. It ignores observations. A free parameter or custom log factor
   prevents direct prior sampling because the sampler cannot infer a generative law from a density.
@@ -1658,6 +1829,10 @@ Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
 is drawn again. A row of a continuous outcome takes the same values as an element of that prior. A beta-binomial outcome
 takes a beta draw and then a binomial count for each row.
+
+The draw function of [your own distribution](#write-your-own-distribution) reads from the same stream, and can take as many
+values as it needs. If you change how many it takes, every later value in that stream changes: later elements, later
+parameters or responses, and later draws of the chain. Earlier values, other chains and the draws of a fit stay the same.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per

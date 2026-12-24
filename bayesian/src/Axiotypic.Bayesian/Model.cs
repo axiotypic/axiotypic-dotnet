@@ -460,6 +460,11 @@ public sealed partial class Model
     }
 
     /// <summary>Adds one scalar log factor. Use <see cref="Functions.Sum"/> for vector contributions.</summary>
+    /// <remarks>
+    /// After one call, <see cref="SamplePrior"/> throws for the whole model, because the library cannot draw from a density
+    /// alone. For a prior or a likelihood with separate values, a <see cref="CustomDistribution"/> keeps prior draws, simulated
+    /// outcomes and leave-one-out scores.
+    /// </remarks>
     public void AddLogDensity(Expr factor)
     {
         AddFactor(factor);

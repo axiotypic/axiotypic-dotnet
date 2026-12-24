@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="BayesTests.fs" />
     <Compile Include="SumOutTests.fs" />
+    <Compile Include="CustomDistributionTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="PosteriorExchangeTests.fs" />
   </ItemGroup>

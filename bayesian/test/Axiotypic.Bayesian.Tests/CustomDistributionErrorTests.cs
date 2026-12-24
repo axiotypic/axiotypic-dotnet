@@ -47,7 +47,7 @@ public sealed class CustomDistributionErrorTests
     }
 
     [Fact]
-    public void WithoutAMeanOnlyAPredictionFails()
+    public void WithoutAMeanAPredictionLeavesTheResponseOut()
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
@@ -56,7 +56,17 @@ public sealed class CustomDistributionErrorTests
         var prior = model.SamplePrior(10, 1, token);
         Assert.Equal(10, model.Simulate(prior, 2, token)["size"].DrawsPerChain);
         var error = Assert.Throws<InvalidOperationException>(() => model.Predict(prior, token));
-        Assert.Contains("'HalfCauchy' of 'size' has no mean", error.Message, StringComparison.Ordinal);
+        Assert.Contains("does not know the mean of 'size'", error.Message, StringComparison.Ordinal);
+
+        // Other responses and calculations do not need that mean.
+        model.Outcome("known", new Normal(2, 1), 1);
+        model.Deterministic("one", Expr.Constant(1));
+        var means = model.Predict(prior, token);
+        Assert.Equal(["one", "known"], means.Variables.Select(variable => variable.Name));
+        Assert.Equal(2, means["known"].Draws()[3]);
+        error = Assert.Throws<InvalidOperationException>(() => means["size"]);
+        Assert.Contains("does not know the mean of 'size'", error.Message, StringComparison.Ordinal);
+        Assert.Throws<KeyNotFoundException>(() => means["other"]);
     }
 
     // A sort is a lookup in another order, which is the only way to write one.

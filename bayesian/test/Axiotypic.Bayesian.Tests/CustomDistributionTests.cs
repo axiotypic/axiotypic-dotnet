@@ -236,6 +236,41 @@ public sealed class CustomDistributionTests
         }
     }
 
+    // The README has the same model and values.
+    [Fact]
+    public void TheReadmeExampleFitsASkewedDistribution()
+    {
+        static CustomDistribution Gumbel(Expr location, Expr scale) => new("Gumbel", Support.Real, inputs: [location, scale],
+            logDensity: x =>
+            {
+                var z = (x - location) / scale;
+                return -z - Functions.Exp(-z) - Functions.Log(scale);
+            },
+            draw: (inputs, rng) => inputs[0] - (inputs[1] * Math.Log(-Math.Log(rng.NextDouble()))),
+            mean: location + (0.5772156649 * scale));
+
+        var token = TestContext.Current.CancellationToken;
+        Gumbel(3, 0.5).CheckDensity();
+        Gumbel(3, 0.5).CheckDraws(seed: 1);
+        double[] levels = [3.1, 2.8, 3.9, 3.3, 2.9, 4.6, 3.2, 3.0, 3.6, 2.7];
+        var river = new Model();
+        var typical = river.Parameter("typical", new Normal(3, 2));
+        var spread = river.Parameter("spread", new HalfNormal(1));
+        river.Observe("level", Gumbel(typical, spread), levels);
+        river.Outcome("next", Gumbel(typical, spread), count: 1);
+        var width = river.Parameter("width", new CustomDistribution("HalfCauchy", Support.NonNegative, inputs: [],
+            logDensity: x => Math.Log(2 / Math.PI) - Functions.Log(1 + (x * x)),
+            draw: (inputs, rng) => Math.Tan(Math.PI / 2 * rng.NextDouble())));
+        Assert.Equal(1, width.Length);
+
+        Assert.Equal(1000, river.SamplePrior(draws: 1000, seed: 1, token).Draws);
+        var fit = river.Sample(new NutsOptions(2) { Chains = 2, Draws = 500 }, cancellationToken: token);
+        var next = river.Simulate(fit, seed: 3, token)["next"].Draws();
+        // The mean of the distribution at the mean of the data is 3.3.
+        Assert.InRange(next.Average(), 3.0, 3.7);
+        Assert.Equal(levels.Length, river.LogLikelihood(fit, "level", token).Loo(token).Pointwise.Count);
+    }
+
     [Fact]
     public void AMixtureHasALogLikelihoodForEachObservation()
     {
@@ -268,6 +303,12 @@ public sealed class CustomDistributionTests
         Assert.All(log.Loo(token).Pointwise, unit => Assert.True(double.IsFinite(unit.Elpd)));
         Assert.Equal(200, model.Simulate(fit, 3, token)["y"].DrawsPerChain);
         TwoNormals(0.3, -1, 2, 0.5).CheckDraws(8);
+
+        // The half-normal part has no value below 0, so the total loses the mass that the other part has there.
+        var partial = new CustomDistribution("Partial", Support.Real, [], x => Functions.LogAddExp(
+            Math.Log(0.5) + new Normal(0, 1).LogDensity(x), Math.Log(0.5) + new HalfNormal(1).LogDensity(x)));
+        Assert.Contains("adds up to 0.75", Assert.Throws<InvalidOperationException>(partial.CheckDensity).Message,
+            StringComparison.Ordinal);
     }
 
     // A component sees the values as an expression. For a parameter it reaches the coordinate behind them.
@@ -302,6 +343,27 @@ public sealed class CustomDistributionTests
             // One value can meet an input with many values.
             var several = name == "Normal" ? new Normal(0.3, Expr.Constant([1, 2, 3])) : Original(name, Expr.Constant([1, 2, 3]));
             Assert.Equal(3, several.LogDensity(position).Length);
+        }
+    }
+
+    // This density has no logarithm that would fail on its own for a value outside the support.
+    [Fact]
+    public void TheDensityOfAnExpressionOutsideTheSupportRejectsThePosition()
+    {
+        foreach (var (support, inside, outside) in new (Support, double[], double[])[]
+        {
+            (Support.Real, [-5, 0, 5], []),
+            (Support.Positive, [0.1, 5], [0, -0.1]),
+            (Support.NonNegative, [0.1, 5], [0, -0.1]),
+            (Support.Unit, [0.1, 0.9], [0, -0.1, 1, 1.1]),
+        })
+        {
+            var flat = new CustomDistribution("Flat", support, [], x => 0 * x);
+            var model = new Model();
+            model.AddLogDensity(flat.LogDensity(model.Parameter("x")));
+            var target = model.Compile();
+            Assert.All(inside, x => Assert.Equal(0, target.Evaluate([x], new double[1])));
+            Assert.All(outside, x => Assert.Equal(double.NegativeInfinity, target.Evaluate([x], new double[1])));
         }
     }
 

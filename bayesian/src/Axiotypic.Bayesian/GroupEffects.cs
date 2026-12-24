@@ -8,7 +8,7 @@ namespace Axiotypic.Bayesian;
 /// <summary>Scale priors in local column order and an optional joint correlation prior.</summary>
 /// <remarks>
 /// A scale is the standard deviation of the group effects. Its prior can be any continuous distribution that gives only
-/// positive values, such as <see cref="HalfNormal"/> or <see cref="LogNormal"/>.
+/// positive values, such as <see cref="HalfNormal"/>, <see cref="LogNormal"/> or a <see cref="CustomDistribution"/>.
 /// </remarks>
 public sealed class GaussianGroupPrior
 {
