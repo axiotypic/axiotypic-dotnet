@@ -58,5 +58,14 @@
     "Pipelines.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests"
+  ],
+
+  // The check in Numerics must also reach a program that gets Numerics through this package.
+  "failingBuilds": [
+    {
+      "consumer": "Pipelines.Tests",
+      "property": "IsBrowserConsumer",
+      "error": "error AXNU0001:.*UseMonoRuntime to false"
+    }
   ]
 }

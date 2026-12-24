@@ -23,7 +23,7 @@ public sealed class PosteriorExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(10, Directory.GetFiles(folder).Length);
+        Assert.Equal(12, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -35,6 +35,7 @@ public sealed class PosteriorExchangeTests
         }
 
         Check<Posterior>("process", draws => PredictCurve(DeclareProcess(), draws));
+        Check<Posterior>("scored", Scores);
         Check<PriorDraws>("prior", Results);
         Check<UpdatedPosterior>("weighted", Results);
         Check<ResampledPosterior>("moved", Results);
@@ -53,6 +54,7 @@ public sealed class PosteriorExchangeTests
         var process = DeclareProcess();
         var fit = Fit(process);
         SaveDraws("process", fit, draws => PredictCurve(process, draws));
+        SaveDraws("scored", fit.WithLogLikelihoods(process.LogLikelihood(fit, "y", Token)), Scores);
         SaveDraws("prior", process.SamplePrior(30, 4, Token), Results);
 
         // One draw has no weight, so it has no value for the new parameter.
@@ -116,6 +118,12 @@ public sealed class PosteriorExchangeTests
         batch.Outcome("next", new Normal(batch.Fitted(first), 1), 1);
         return [.. Bits(draws), .. Bits(updated), .. Bits(updated.Resample(cancellationToken: Token)),
             .. Bits(batch.Simulate(updated, 71, Token))];
+    }
+
+    private static byte[] Scores(Posterior draws)
+    {
+        var score = draws.LogLikelihood("y").Loo(Token);
+        return [.. BitConverter.GetBytes(score.Elpd), .. BitConverter.GetBytes(score.EffectiveParameters)];
     }
 
     private static byte[] PredictCurve(Model model, ParameterDraws draws) =>

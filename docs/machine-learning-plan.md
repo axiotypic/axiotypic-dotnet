@@ -7,8 +7,8 @@ regression. The [C#](../learning/test/Axiotypic.Learning.Tests) and
 [F#](../learning/test/Axiotypic.Learning.FSharp.Tests/LearningTests.fs) tests exercise the APIs.
 A fitted pipeline can be [saved and loaded](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline).
 `Axiotypic.Learning` is a package from version 0.21.0. GP regression is in a
-[second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md), which version 0.21.0 does not
-include. Adapters and trainable GP parameters are future work.
+[second package](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md), which version 0.22.0 and
+earlier do not include. Adapters and trainable GP parameters are future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a

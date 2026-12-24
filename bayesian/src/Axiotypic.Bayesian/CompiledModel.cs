@@ -11,10 +11,12 @@ namespace Axiotypic.Bayesian;
 /// The forward pass retains each intermediate value. The backward pass adds all downstream contributions
 /// before visiting a shared operand. See Baydin et al., Automatic Differentiation in Machine Learning
 /// (2018), section 3.2, https://jmlr.org/papers/v18/17-468.html.
+/// A sum over many rows runs a block of rows at a time. The blocks depend only on the model.
 /// </remarks>
-public sealed partial class CompiledModel : ILogDensity
+public sealed partial class CompiledModel : IDiagnosedLogDensity
 {
     private readonly Step[] _steps;
+    private readonly int _firstLate;
     private readonly int _size;
 
     private readonly Step[] _outputSteps;
@@ -37,7 +39,7 @@ public sealed partial class CompiledModel : ILogDensity
         CoordinateCount = coordinateCount;
         Parameters = Array.AsReadOnly(parameters);
 
-        _steps = CompileSteps([root], out _size, out var connected, out _);
+        _steps = CompileSteps([root], out _size, out var connected, out _, useBlocks: true);
         if (connected != parameters.Sum(block => block.Length))
         {
             throw new InvalidOperationException("Every declared parameter must contribute to the log density.");
@@ -48,47 +50,66 @@ public sealed partial class CompiledModel : ILogDensity
         _outputSteps = CompileSteps(outputs.Select(o => o.Expression).ToArray(),
             out var length, out _, out _outputOffsets);
         OutputWorkspaceLength = length;
-        WorkspaceLength = checked(2 * _size);
+        var late = Array.FindIndex(_steps, step => step.Late);
+        _firstLate = late < 0 ? _steps.Length : late;
+        var factors = _steps.Select(step => step.Blocks).OfType<RowBlocks>().ToArray();
+        WorkspaceLength = checked((2 * _size) + factors.Select(blocks => blocks.WorkspaceLength).DefaultIfEmpty().Max());
+        RepaysWorkers = Array.Exists(factors, blocks => blocks.RepaysWorkers);
     }
 
-    private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets)
+    // Lists every operand before the nodes that use it.
+    private static List<Expr> Order(Expr[] roots)
     {
         // Iterative postorder avoids consuming the call stack for a long sum of likelihoods.
-        var positions = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
-        // Only nodes that depend on a parameter need derivatives in the reverse pass.
-        var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        var steps = new List<Step>();
+        var order = new List<Expr>();
+        var visited = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<Expr>();
         foreach (var root in roots)
         {
             stack.Push(root);
         }
 
-        size = 0;
-        connected = 0;
         while (stack.TryPeek(out var node))
         {
-            if (positions.ContainsKey(node))
+            if (visited.Contains(node))
             {
                 stack.Pop();
-                continue;
             }
-
-            if (node.Left is { } a && !positions.ContainsKey(a))
+            else if (node.Left is { } left && !visited.Contains(left))
             {
-                stack.Push(a);
-                continue;
+                stack.Push(left);
             }
-
-            if (node.Right is { } b && !positions.ContainsKey(b))
+            else if (node.Right is { } right && !visited.Contains(right))
             {
-                stack.Push(b);
-                continue;
+                stack.Push(right);
             }
+            else
+            {
+                stack.Pop();
+                visited.Add(node);
+                order.Add(node);
+            }
+        }
 
-            stack.Pop();
-            var left = node.Left is null ? 0 : positions[node.Left];
-            var right = node.Right is null ? 0 : positions[node.Right];
+        return order;
+    }
+
+    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks.
+    private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
+        bool useBlocks = false)
+    {
+        var order = Order(roots);
+        var assigned = useBlocks ? RowBlocks.Assign(order) : [];
+        var members = new Dictionary<Expr, List<Expr>>(ReferenceEqualityComparer.Instance);
+        var positions = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+        // Only nodes that depend on a parameter need derivatives in the reverse pass.
+        var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var steps = new List<Step>();
+        size = 0;
+        connected = 0;
+        foreach (var node in order)
+        {
             var leftActive = node.Left is not null && active.Contains(node.Left);
             var rightActive = node.Right is not null && active.Contains(node.Right);
             if (leftActive || rightActive || node.Operation == Operation.Parameter)
@@ -96,9 +117,35 @@ public sealed partial class CompiledModel : ILogDensity
                 active.Add(node);
             }
 
+            if (assigned.TryGetValue(node, out var factor))
+            {
+                if (factor is not null)
+                {
+                    if (!members.TryGetValue(factor, out var list))
+                    {
+                        members.Add(factor, list = []);
+                    }
+
+                    list.Add(node);
+                }
+
+                continue;
+            }
+
+            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active) : null;
+            var left = node.Left is null || blocks is not null ? 0 : positions[node.Left];
+            var right = node.Right is null ? 0 : positions[node.Right];
+
+            var isLate = blocks is not null || (node.Left is not null && late.Contains(node.Left))
+                || (node.Right is not null && late.Contains(node.Right));
+            if (isLate)
+            {
+                late.Add(node);
+            }
+
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? 0));
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive));
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)
@@ -148,16 +195,24 @@ public sealed partial class CompiledModel : ILogDensity
     /// <summary>Gets the number of doubles needed for the values and their derivatives.</summary>
     public int WorkspaceLength { get; }
 
-    /// <summary>Evaluates with a private pooled workspace, safe for simultaneous calls.</summary>
-    public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        => EvaluatePooled(position, gradient, out _);
+    // Whether more than one worker can make an evaluation faster.
+    internal bool RepaysWorkers { get; }
 
-    internal double EvaluatePooled(ReadOnlySpan<double> position, Span<double> gradient, out Rejection rejection)
+    /// <summary>Evaluates on the calling thread with a private pooled workspace, safe for simultaneous calls.</summary>
+    public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        => Evaluate(position, gradient, workers: 1, out _);
+
+    double IDiagnosedLogDensity.Evaluate(ReadOnlySpan<double> position, Span<double> gradient, out Rejection rejection)
+        => Evaluate(position, gradient, workers: 1, out rejection);
+
+    // The number of workers does not change the result.
+    internal double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, int workers, out Rejection rejection)
     {
         var buffer = ArrayPool<double>.Shared.Rent(WorkspaceLength);
         try
         {
-            return EvaluateCore(position, gradient, buffer.AsSpan(0, WorkspaceLength), out rejection);
+            return EvaluateCore(position, gradient, buffer.AsSpan(0, WorkspaceLength), workers > 1 ? buffer : null,
+                workers, out rejection);
         }
         finally
         {
@@ -165,16 +220,18 @@ public sealed partial class CompiledModel : ILogDensity
         }
     }
 
-    /// <summary>Evaluates in caller-provided scratch space, overwriting the gradient.</summary>
+    /// <summary>Evaluates on the calling thread in caller-provided scratch space, overwriting the gradient.</summary>
     /// <remarks>
     /// The three regions must be disjoint. A non-finite graph value or final gradient rejects the
-    /// position, returning negative infinity and filling the gradient with NaN.
+    /// position, returning negative infinity and filling the gradient with NaN. The value and the gradient of
+    /// some of the rows count as graph values.
     /// </remarks>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace)
-        => EvaluateCore(position, gradient, workspace, out _);
+        => EvaluateCore(position, gradient, workspace, null, 1, out _);
 
+    // Other threads can use the workspace only as an array. Null keeps the evaluation on this thread.
     private double EvaluateCore(ReadOnlySpan<double> position, Span<double> gradient, Span<double> workspace,
-        out Rejection rejection)
+        double[]? sharedWorkspace, int workers, out Rejection rejection)
     {
         if (position.Length != CoordinateCount)
         {
@@ -195,9 +252,7 @@ public sealed partial class CompiledModel : ILogDensity
         var derivatives = workspace.Slice(_size, _size);
         foreach (var step in _steps)
         {
-            var output = values.Slice(step.Start, step.Node.Length);
-            step.Forward(position, values, output);
-            if (!VectorKernels.AllFinite(output))
+            if (!step.Late && !TryForward(step, position, values))
             {
                 rejection = new Rejection(FiniteDensity: false, step.Node.Process);
                 return Reject(gradient);
@@ -208,7 +263,33 @@ public sealed partial class CompiledModel : ILogDensity
         derivatives[^1] = 1;
         for (var i = _steps.Length - 1; i >= 0; i--)
         {
-            _steps[i].Reverse(values, derivatives, gradient);
+            var step = _steps[i];
+            if (step.Blocks is not { } blocks)
+            {
+                step.Reverse(values, derivatives, gradient);
+                continue;
+            }
+
+            var factor = sharedWorkspace is not null && blocks.RepaysWorkers
+                ? blocks.Evaluate(sharedWorkspace, _size, workers)
+                : blocks.Evaluate(values, derivatives, workspace[(2 * _size)..]);
+            if (!double.IsFinite(factor))
+            {
+                rejection = new Rejection(FiniteDensity: false, Process: null);
+                return Reject(gradient);
+            }
+
+            values[step.Start] = factor;
+        }
+
+        for (var i = _firstLate; i < _steps.Length; i++)
+        {
+            ref readonly var step = ref _steps[i];
+            if (step.Late && step.Blocks is null && !TryForward(step, position, values))
+            {
+                rejection = new Rejection(FiniteDensity: false, Process: null);
+                return Reject(gradient);
+            }
         }
 
         rejection = default;
@@ -221,6 +302,34 @@ public sealed partial class CompiledModel : ILogDensity
         return values[^1];
     }
 
+    // Returns the density without the reverse pass, and does not reject the position. A factor in blocks still runs its
+    // own rows backward. The workspace needs its full length, and its derivatives mean nothing afterward.
+    private double EvaluateDensity(ReadOnlySpan<double> position, Span<double> workspace)
+    {
+        var values = workspace[.._size];
+        foreach (var step in _steps)
+        {
+            if (step.Blocks is { } blocks)
+            {
+                values[step.Start] = blocks.Evaluate(values, workspace.Slice(_size, _size), workspace[(2 * _size)..]);
+            }
+            else
+            {
+                step.Forward(position, values, values.Slice(step.Start, step.Node.Length));
+            }
+        }
+
+        return values[^1];
+    }
+
+    // Evaluates one step and returns whether every value is finite.
+    private static bool TryForward(in Step step, ReadOnlySpan<double> position, Span<double> values)
+    {
+        var output = values.Slice(step.Start, step.Node.Length);
+        step.Forward(position, values, output);
+        return VectorKernels.AllFinite(output);
+    }
+
     private static double Reject(Span<double> gradient)
     {
         gradient.Fill(double.NaN);
@@ -229,7 +338,10 @@ public sealed partial class CompiledModel : ILogDensity
 
     // Each operation runs as one kernel over its whole slice. Elementwise arithmetic gives the same bits as
     // the scalar operators. Sums into a broadcast operand run in element order.
-    private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive)
+    // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
+    // which does not read it.
+    private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
+        RowBlocks? Blocks, bool Late)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -250,9 +362,6 @@ public sealed partial class CompiledModel : ILogDensity
                     x.CopyTo(output);
                     y.CopyTo(output[width..]);
                     return;
-                case Operation.Constant:
-                    Node.Data.AsSpan().CopyTo(output);
-                    return;
                 case Operation.Sum:
                     var sum = 0.0;
                     foreach (var value in x)
@@ -262,13 +371,30 @@ public sealed partial class CompiledModel : ILogDensity
 
                     output[0] = sum;
                     return;
+                default:
+                    ForwardRows(Node, 0, x, y, output);
+                    return;
+            }
+        }
+
+        // Writes consecutive rows of a node, starting at the given row. An operand with one value per row holds the
+        // same rows. Any other operand is whole.
+        internal static void ForwardRows(Expr node, int first, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+            Span<double> output)
+        {
+            switch (node.Operation)
+            {
+                case Operation.Constant:
+                    Rows(node, 0, first, output.Length).CopyTo(output);
+                    return;
                 case Operation.Dot:
-                    VectorKernels.MultiplyByColumns(Node.Data, x, output);
+                    VectorKernels.MultiplyByColumns(node.Data.AsSpan(first), node.Length, x, output);
                     return;
                 case Operation.Gather:
+                    var indices = node.Indices.AsSpan(first, output.Length);
                     for (var i = 0; i < output.Length; i++)
                     {
-                        output[i] = x[Node.Indices![i]];
+                        output[i] = x[indices[i]];
                     }
 
                     return;
@@ -318,11 +444,12 @@ public sealed partial class CompiledModel : ILogDensity
                     return;
                 case Operation.BetaLogit:
                     // The right operand joins the first shape to the second.
-                    var split = Node.Right!.Left!.Length;
+                    var split = node.Right!.Left!.Length;
                     BetaKernels.LogDensity(x, y[..split], y[split..], output);
                     return;
                 case Operation.BetaBinomial:
-                    BetaKernels.LogProbability(Node.Data, x, y, output);
+                    BetaKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        Rows(node, 2, first, output.Length), x, y, output);
                     return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
@@ -352,15 +479,15 @@ public sealed partial class CompiledModel : ILogDensity
             }
 
             var dx = derivatives.Slice(Left, width);
-            var dy = Node.Right is { } right ? derivatives.Slice(Right, right.Length) : default;
+            var dy = RightActive ? derivatives.Slice(Right, Node.Right!.Length) : default;
             var x = values.Slice(Left, width);
-            var y = Node.Right is not null ? values.Slice(Right, dy.Length) : default;
+            var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
             {
                 case Operation.GaussianProcess:
                     var process = Node.Process!;
                     var scratch = (Start - process.WorkspaceLength)..Start;
-                    process.Reverse(x, y, values[scratch], upstream, derivatives[scratch], dx, RightActive ? dy : default);
+                    process.Reverse(x, y, values[scratch], upstream, derivatives[scratch], dx, dy);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
@@ -377,11 +504,25 @@ public sealed partial class CompiledModel : ILogDensity
                 case Operation.Sum:
                     VectorKernels.Add(dx, upstream, dx);
                     return;
+                default:
+                    ReverseRows(Node, 0, upstream, values.Slice(Start, Node.Length), x, y, LeftActive ? dx : default, dy);
+                    return;
+            }
+        }
+
+        // Adds the derivatives of the rows that ForwardRows wrote. An operand without parameters has an empty target.
+        internal static void ReverseRows(Expr node, int first, ReadOnlySpan<double> upstream, ReadOnlySpan<double> output,
+            ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> dx, Span<double> dy)
+        {
+            var leftActive = !dx.IsEmpty;
+            var rightActive = !dy.IsEmpty;
+            switch (node.Operation)
+            {
                 case Operation.Dot:
                     // The derivative with respect to the vector is the transposed matrix times the adjoint.
-                    for (var j = 0; j < width; j++)
+                    for (var j = 0; j < dx.Length; j++)
                     {
-                        var column = Node.Data.AsSpan(j * upstream.Length, upstream.Length);
+                        var column = Rows(node, j, first, upstream.Length);
                         var sum = dx[j] + TensorPrimitives.Dot(column, upstream);
                         if (!double.IsFinite(sum))
                         {
@@ -399,69 +540,71 @@ public sealed partial class CompiledModel : ILogDensity
 
                     return;
                 case Operation.Gather:
+                    var indices = node.Indices.AsSpan(first, upstream.Length);
                     for (var i = 0; i < upstream.Length; i++)
                     {
-                        dx[Node.Indices![i]] += upstream[i];
+                        dx[indices[i]] += upstream[i];
                     }
 
                     return;
                 case Operation.Add:
-                    if (LeftActive)
+                    if (leftActive)
                     {
                         VectorKernels.Accumulate(dx, upstream);
                     }
 
-                    if (RightActive)
+                    if (rightActive)
                     {
                         VectorKernels.Accumulate(dy, upstream);
                     }
 
                     return;
                 case Operation.Subtract:
-                    if (LeftActive)
+                    if (leftActive)
                     {
                         VectorKernels.Accumulate(dx, upstream);
                     }
 
-                    if (RightActive)
+                    if (rightActive)
                     {
                         VectorKernels.AccumulateNegated(dy, upstream);
                     }
 
                     return;
                 case Operation.Multiply:
-                    if (LeftActive)
+                    if (leftActive)
                     {
                         VectorKernels.AccumulateProduct(dx, upstream, y);
                     }
 
-                    if (RightActive)
+                    if (rightActive)
                     {
                         VectorKernels.AccumulateProduct(dy, upstream, x);
                     }
 
                     return;
                 case Operation.BetaLogit:
-                    var split = Node.Right!.Left!.Length;
-                    BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], LeftActive ? dx : default,
-                        RightActive ? dy[..split] : default, RightActive ? dy[split..] : default);
+                    var split = node.Right!.Left!.Length;
+                    BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], dx,
+                        rightActive ? dy[..split] : default, rightActive ? dy[split..] : default);
                     return;
                 case Operation.BetaBinomial:
-                    BetaKernels.AccumulateProbabilityDerivatives(upstream, Node.Data, x, y, dx, dy);
+                    BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),
+                        Rows(node, 1, first, upstream.Length), x, y, dx, dy);
                     return;
                 case Operation.Divide:
-                    DivideReverse(upstream, values.Slice(Start, Node.Length), dx, dy, x, y);
+                    DivideReverse(upstream, output, dx, dy, x, y, sameOperand: ReferenceEquals(node.Left, node.Right));
                     return;
             }
 
             // The remaining operations are unary, so only the left operand is active.
-            switch (Node.Operation)
+            switch (node.Operation)
             {
                 case Operation.Negate:
                     VectorKernels.AccumulateNegated(dx, upstream);
                     return;
                 case Operation.Exp:
-                    VectorKernels.AccumulateProduct(dx, upstream, values.Slice(Start, Node.Length));
+                    VectorKernels.AccumulateProduct(dx, upstream, output);
                     return;
                 case Operation.Log:
                     for (var i = 0; i < dx.Length; i++)
@@ -500,11 +643,17 @@ public sealed partial class CompiledModel : ILogDensity
             }
         }
 
-        private void DivideReverse(ReadOnlySpan<double> upstream, ReadOnlySpan<double> quotients, Span<double> dx,
-            Span<double> dy, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+        // The data of a node are one or more columns with a value for each of its rows.
+        private static ReadOnlySpan<double> Rows(Expr node, int column, int first, int count) =>
+            node.Data.AsSpan(checked((column * node.Length) + first), count);
+
+        private static void DivideReverse(ReadOnlySpan<double> upstream, ReadOnlySpan<double> quotients, Span<double> dx,
+            Span<double> dy, ReadOnlySpan<double> x, ReadOnlySpan<double> y, bool sameOperand)
         {
+            var leftActive = !dx.IsEmpty;
+            var rightActive = !dy.IsEmpty;
             var sx = x.Length == 1 ? 0 : 1;
-            if (RightActive && y.Length == 1 && Left != Right)
+            if (rightActive && y.Length == 1 && !sameOperand)
             {
                 // Hold the derivative of a common denominator in a register.
                 var denominator = y[0];
@@ -512,7 +661,7 @@ public sealed partial class CompiledModel : ILogDensity
                 for (var i = 0; i < upstream.Length; i++)
                 {
                     var scaled = upstream[i] / denominator;
-                    if (LeftActive)
+                    if (leftActive)
                     {
                         dx[i * sx] += scaled;
                     }
@@ -528,12 +677,12 @@ public sealed partial class CompiledModel : ILogDensity
             for (var i = 0; i < upstream.Length; i++)
             {
                 var scaled = upstream[i] / y[i * sy];
-                if (LeftActive)
+                if (leftActive)
                 {
                     dx[i * sx] += scaled;
                 }
 
-                if (RightActive)
+                if (rightActive)
                 {
                     dy[i * sy] -= DivisionContribution(upstream[i], scaled, quotients[i], x[i * sx], y[i * sy]);
                 }
