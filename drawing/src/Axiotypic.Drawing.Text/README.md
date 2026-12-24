@@ -52,8 +52,8 @@ let save () =
 
 ## Turn a text
 
-Draw it into a picture of its own, and place that picture. This title reads upward and starts at (30, 200), so its page is
-taller than the one above.
+Draw it into a picture of its own, and place that picture. This title reads upward and starts at (30, 200), so its page
+is taller than the one above.
 
 ```csharp
 var title = new PictureBuilder(new SizeD(0, 0));
