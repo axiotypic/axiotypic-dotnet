@@ -99,7 +99,11 @@ public sealed class NistAnovaTests
         var test = fit.WaldTest(Contrast.Stack(differences).EqualTo());
 
         Assert.Equal((groups - 1, response.Length - groups), (test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom!.Value));
-        Check(name, "f", test.Statistic);
+
+        // The file sets the digits for the deviations of single values. This statistic comes from differences of about
+        // 0.1 between means of about 1.5, over up to 18,009 rows. Rounding that grows with the square root of the rows
+        // changes it by about 2 × √18009 × 1.1e-16 × 1.5 / 0.1 = 4.5e-13 of its size.
+        Check(name, "f", test.Statistic, mostDigits: 11);
     }
 
     private static GaussianFit Fit(string name)
@@ -136,13 +140,13 @@ public sealed class NistAnovaTests
         return ([.. treatments], [.. response]);
     }
 
-    private static void Check(string name, string statistic, double actual)
+    private static void Check(string name, string statistic, double actual, int mostDigits = int.MaxValue)
     {
         var entry = ReferenceFile.Find(s_cases, name).GetProperty(statistic);
         var certified = entry.GetProperty("certified").GetDouble();
 
         // nist_anova.py sets the required digits from the data, not from our results.
-        var required = entry.GetProperty("digits").GetInt32();
+        var required = Math.Min(mostDigits, entry.GetProperty("digits").GetInt32());
 
         // The log relative error counts the correct digits. An exact match gives infinity.
         var digits = -Math.Log10(Math.Abs((actual - certified) / certified));
