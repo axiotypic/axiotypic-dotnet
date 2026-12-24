@@ -98,6 +98,16 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.Equal(expected, diagnostic.Location.SourceTree!.GetText(Token).ToString(diagnostic.Location.SourceSpan));
     }
 
+    [Fact]
+    public void Reports_an_invalid_case_of_a_union_that_cannot_be_reopened()
+    {
+        var (_, generator) = Compile(
+            "using Axiotypic.Outcomes; public union Choice(NotFoundOutcome, string) : IOutcomeUnion;");
+
+        Assert.Equal(["AXOG0001", "AXOG0002"], generator.Diagnostics.Select(diagnostic => diagnostic.Id).Order());
+        Assert.Empty(generator.GeneratedTrees);
+    }
+
     [Theory]
     [InlineData("public partial union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]
     [InlineData("public union Choice(NotFoundOutcome) : IOutcomeUnion { public Outcome AsOutcome => (Outcome)Value!; }")]

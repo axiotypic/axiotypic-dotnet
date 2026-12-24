@@ -146,12 +146,20 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             return (null, null, []);
         }
 
-        if (missing is not null && union.PartialRequired is { } partialRequired)
+        var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
+        string? source = null;
+        if (missing is not null)
         {
-            return (null, null, [partialRequired]);
+            if (union.PartialRequired is { } partialRequired)
+            {
+                diagnostics.Add(partialRequired);
+            }
+            else
+            {
+                source = Close(union.Opening, union.Indent, missing);
+            }
         }
 
-        var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         foreach (var member in union.Cases)
         {
             if (!member.Bases.Contains(targets.SuccessBase) && !member.Bases.Contains(targets.FailureBase))
@@ -161,7 +169,6 @@ public sealed class OutcomeUnionGenerator : IIncrementalGenerator
             }
         }
 
-        var source = missing is null ? null : Close(union.Opening, union.Indent, missing);
         return (union.HintName, source, diagnostics.ToImmutable());
     }
 
