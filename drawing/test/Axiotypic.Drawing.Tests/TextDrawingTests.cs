@@ -186,20 +186,41 @@ public class TextDrawingTests
     [Fact]
     public void ThreadsShareTheShapesOfAFont()
     {
-        var face = LoadNoto();
-        var pictures = new Picture[16];
-
-        _ = Parallel.For(0, pictures.Length, i =>
-            pictures[i] = Build(builder => builder.DrawText(Line("abcdefgh", face, 10 + i), new(0, 20), Colors.Black)));
-        var root = Parse(Write(Build(builder =>
+        // The threads start each round together, with a font whose shapes nobody has asked for yet. One round can pass by
+        // luck if the threads happen to take turns.
+        const string Letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const int Rounds = 40;
+        var lines = new TextLine[Rounds];
+        for (var round = 0; round < Rounds; round++)
         {
-            foreach (var picture in pictures)
-            {
-                builder.DrawPicture(picture, Affine2D.Identity);
-            }
-        })));
+            lines[round] = Line(Letters, LoadNoto(), 10);
+        }
 
-        Assert.Equal(8, Definitions(root).Length);
+        Picture[][] pictures = [new Picture[Rounds], new Picture[Rounds], new Picture[Rounds], new Picture[Rounds]];
+        using var start = new Barrier(pictures.Length);
+        var threads = pictures.Select(own => new Thread(() =>
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                start.SignalAndWait();
+                own[round] = Build(builder => builder.DrawText(lines[round], new(0, 20), Colors.Black));
+            }
+        })).ToList();
+        threads.ForEach(thread => thread.Start());
+        threads.ForEach(thread => thread.Join());
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var root = Parse(Write(Build(builder =>
+            {
+                foreach (var own in pictures)
+                {
+                    builder.DrawPicture(own[round], Affine2D.Identity);
+                }
+            })));
+
+            Assert.Equal(Letters.Length, Definitions(root).Length);
+        }
     }
 
     [Fact]
@@ -484,6 +505,72 @@ public class TextDrawingTests
         {
             builder.DrawText(Line(text, DejaVuSans.Regular, 10), new(10, 20), Colors.Black);
         }
+    }
+
+    [Fact]
+    public void TextsThatLookTheSameInTheFileAreDescribedOnce()
+    {
+        var picture = Build(builder =>
+        {
+            builder.DrawText(Line("a\u0001", DejaVuSans.Regular, 10, UnsupportedText.Replace), new(10, 20), Colors.Black);
+            builder.DrawText(Line("a\u0002", DejaVuSans.Regular, 10, UnsupportedText.Replace), new(10, 40), Colors.Black);
+        });
+
+        Assert.Equal("a\uFFFD", Parse(Write(picture)).Element(Svg("desc"))!.Value);
+    }
+
+    [Fact]
+    public void ALabelInTwoVersionsOfAPageKeepsItsTitleOnEachCopy()
+    {
+        // Both pages hold the same label, so the file defines its outlines once and refers to them.
+        var page = new PictureBuilder(s_page);
+        page.DrawText(Line("first", DejaVuSans.Regular, 10), new(10, 20), Colors.Black);
+        var before = page.Build();
+        page.DrawText(Line("second", DejaVuSans.Regular, 10), new(10, 40), Colors.Black);
+        var after = page.Build();
+
+        var root = Parse(Write(Build(builder =>
+        {
+            builder.DrawPicture(before, Affine2D.Identity);
+            builder.DrawPicture(after, Affine2D.Translation(100, 0));
+        })));
+
+        Assert.Equal(["first", "first", "second"], root.Descendants(Svg("title")).Select(title => title.Value));
+    }
+
+    [Fact]
+    public void TheDefinitionOfARepeatedTextIsHiddenFromScreenReaders()
+    {
+        var label = Build(builder => builder.DrawText(Line("a", DejaVuSans.Regular, 10), new(0, 0), Colors.Black));
+        var shape = Build(builder => builder.FillRectangle(new(0, 0, 5, 5), Colors.Red));
+
+        Assert.Equal("true", HiddenOf(Twice(label)));
+        Assert.Null(HiddenOf(label));
+        Assert.Null(HiddenOf(Twice(shape)));
+
+        static Picture Twice(Picture picture)
+        {
+            return Build(builder =>
+            {
+                builder.DrawPicture(picture, Affine2D.Translation(10, 20));
+                builder.DrawPicture(picture, Affine2D.Translation(10, 40));
+            });
+        }
+
+        static string? HiddenOf(Picture picture)
+        {
+            return Parse(Write(picture)).Element(Svg("defs"))!.Attribute("aria-hidden")?.Value;
+        }
+    }
+
+    [Fact]
+    public void ABaselineCanLieBetweenWholeUnits()
+    {
+        // The box of A in DejaVu Sans, at 0.01 units for each font unit.
+        var marks = Read(builder =>
+            builder.DrawText(Line("A", DejaVuSans.Regular, 20.48), new(5.25, 30.375), Colors.Black));
+
+        AssertBoxes([new Glyph(0, 0, 16, 1493, 1368, 1493).At(5.25, 30.375, 0.01)], marks);
     }
 
     [Fact]
