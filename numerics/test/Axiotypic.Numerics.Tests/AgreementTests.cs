@@ -368,6 +368,38 @@ public sealed class AgreementTests
     }
 
     [Fact]
+    public void Intraclass_KeepsTheDifferencesOfRatersWhoAreFarApart()
+    {
+        // One origin for the whole table is zero here, and the nearest doubles of the large scores are all the same.
+        const long Far = 1L << 60;
+        long[] consistent = [0, Far, 1, Far + 1, 2, Far + 2];
+        long[] mixed = [0, Far + 5, 1, Far + 1, 2, Far + 3, 7, Far + 9];
+
+        foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
+        {
+            Check(consistent, form);
+            Check(mixed, form);
+        }
+
+        Assert.Equal(1.0, GetValue(consistent, IntraclassCorrelationForm.ConsistencySingle));
+        Assert.Equal(1.0, GetValue(consistent, IntraclassCorrelationForm.ConsistencyAverage));
+
+        static void Check(long[] ratings, IntraclassCorrelationForm form)
+        {
+            ExactFraction[] exact = [.. ratings.Select(v => (ExactFraction)v)];
+            var (numerator, denominator) = ExactAssociation.IntraclassCorrelation([.. exact.Chunk(2)], form);
+            var expected = GetQuotient(numerator, denominator);
+            Assert.Equal(expected, GetValue(ratings, form), 1e-14 * Math.Abs(expected));
+        }
+
+        static double GetValue(long[] ratings, IntraclassCorrelationForm form)
+        {
+            var table = new ReadOnlyTensorSpan<long>(ratings, [ratings.Length / 2, 2]);
+            return ColumnStatistics.IntraclassCorrelation(table, form).Value;
+        }
+    }
+
+    [Fact]
     public void Intraclass_KeepsTheDigitsOfLargeAndSmallNumbers()
     {
         long[] large = [.. s_published.Select(v => (1L << 60) + (long)v)];

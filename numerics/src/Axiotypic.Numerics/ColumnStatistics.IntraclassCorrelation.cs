@@ -123,26 +123,63 @@ public static partial class ColumnStatistics
     {
         // A common origin does not change the result. The sums are exact and cannot overflow, so the values need no
         // scale, which could turn small ones into zeros.
-        var center = new SampleCenter<T, double>(ratings);
+        //
+        // Raters can be so far apart that a double cannot hold the small differences between the scores of one. Those
+        // differences decide how the rows vary and what is left, and adding a number to a column changes neither. So
+        // measure them from an origin for each column. Only the differences between the raters need a common one.
+        var origin = new SampleCenter<T, double>(ratings).Origin;
         using var buffer = new PooledBuffer<double>(ratings.Length);
+        using var columnBuffer = new PooledBuffer<T>(rows);
+        using var scoreBuffer = new PooledBuffer<double>(rows);
         var values = buffer.Values;
+        var column = columnBuffer.Values;
+        var scores = scoreBuffer.Values;
+        var isFinite = true;
+        var raterSquares = new ExactProductSum();
+        var raterTotal = new ExactProductSum();
 
-        for (var i = 0; i < values.Length; i++)
+        for (var j = 0; j < columns; j++)
         {
-            values[i] = NumericsNumberHelper.ConvertInputChecked<T, double>(ratings[i] - center.Origin);
+            for (var i = 0; i < rows; i++)
+            {
+                column[i] = ratings[(i * columns) + j];
+                scores[i] = NumericsNumberHelper.ConvertInputChecked<T, double>(column[i] - origin);
+            }
+
+            if (!TensorPrimitives.IsFiniteAll<double>(scores))
+            {
+                isFinite = false;
+                break;
+            }
+
+            var sum = ExactDotProduct.Sum(scores, CancellationToken.None);
+            raterTotal.Add(sum);
+            raterSquares.Add(Multiply(sum, sum));
+            var columnOrigin = new SampleCenter<T, double>(column).Origin;
+
+            for (var i = 0; i < rows; i++)
+            {
+                values[(i * columns) + j] =
+                    NumericsNumberHelper.ConvertInputChecked<T, double>(column[i] - columnOrigin);
+            }
         }
+
+        // The sum of squares between the raters, times the number of values.
+        var betweenColumns = Subtract(Multiply(raterSquares, columns), Multiply(raterTotal, raterTotal));
 
         return new IntraclassCorrelationResult
         {
-            Value = TensorPrimitives.IsFiniteAll<double>(values)
-                ? GetIntraclassCorrelation(values, rows, columns, form)
-                : double.NaN,
+            Value = isFinite ? GetIntraclassCorrelation(values, rows, columns, betweenColumns, form) : double.NaN,
             Form = form,
         };
     }
 
     private static double GetIntraclassCorrelation(
-        ReadOnlySpan<double> values, int rows, int columns, IntraclassCorrelationForm form)
+        ReadOnlySpan<double> values,
+        int rows,
+        int columns,
+        ExactProductSum betweenColumns,
+        IntraclassCorrelationForm form)
     {
         // Three ways to split the same total: every value alone, a sum for each row, and a sum for each column.
         var squares = ExactDotProduct.Compute(values, values);
@@ -171,13 +208,15 @@ public static partial class ColumnStatistics
             columnSquares.Add(Multiply(sum, sum));
         }
 
-        // The sums of squares of an analysis of variance, each times the number of values. No division is needed.
+        // The other sums of squares of an analysis of variance, each times the number of values. No division is needed.
         var scaledRowSquares = Multiply(rowSquares, rows);
         var totalSquare = Multiply(total, total);
         var betweenRows = Subtract(scaledRowSquares, totalSquare);
-        var betweenColumns = Subtract(Multiply(columnSquares, columns), totalSquare);
-        var withinRows = Subtract(Multiply(Multiply(squares, rows), columns), scaledRowSquares);
-        var residual = Subtract(withinRows, betweenColumns);
+        var residual = Subtract(
+            Subtract(Multiply(Multiply(squares, rows), columns), scaledRowSquares),
+            Subtract(Multiply(columnSquares, columns), totalSquare));
+        var withinRows = residual;
+        withinRows.Add(betweenColumns);
 
         // The mean squares, all times the same number, which cancels. Between is the mean square of the rows, and noise
         // is that of the rows' own differences. Shift is what differences between the raters add to the mean of a row.
