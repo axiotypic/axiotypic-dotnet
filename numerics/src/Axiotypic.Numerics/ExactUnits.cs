@@ -10,17 +10,34 @@ internal static class ExactUnits
 {
     /// <summary>
     /// Gets how far <paramref name="x"/> less <paramref name="y"/> is from <paramref name="difference"/>, rounded once.
-    /// All must be finite, and <see cref="ExactUnits{T}.IsExact"/> true.
+    /// All must be finite, and <see cref="ExactUnits{T}.IsExact"/> true for both types.
     /// </summary>
     /// <returns>A value and the power of two to multiply it by, because the product can be too large for a
     /// <see cref="double"/>.</returns>
-    public static (double Value, int Exponent) GetDistance<T>(T x, T y, double difference)
-        where T : struct, INumberBase<T>
+    public static (double Value, int Exponent) GetDistance<TX, TY>(TX x, TY y, double difference)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
     {
-        var units = new ExactUnits<T>([x, y]);
+        BigInteger gap;
+        BigInteger perOne;
+
+        if (typeof(TX) == typeof(TY))
+        {
+            var other = (TX)(object)y;
+            var units = new ExactUnits<TX>([x, other]);
+            gap = units.Count(x) - units.Count(other);
+            perOne = units.PerOne;
+        }
+        else
+        {
+            var unitX = new ExactUnits<TX>([x]);
+            var unitY = new ExactUnits<TY>([y]);
+            gap = (unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne);
+            perOne = unitX.PerOne * unitY.PerOne;
+        }
+
         var tested = new ExactUnits<double>([difference]);
-        var distance = ((units.Count(x) - units.Count(y)) * tested.PerOne) - (tested.Count(difference) * units.PerOne);
-        return DivideScaled(distance, units.PerOne * tested.PerOne);
+        return DivideScaled((gap * tested.PerOne) - (tested.Count(difference) * perOne), perOne * tested.PerOne);
     }
 
     /// <summary>Divides whole numbers, and takes the square root if asked.</summary>

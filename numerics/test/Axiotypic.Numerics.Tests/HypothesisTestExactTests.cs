@@ -436,6 +436,95 @@ public sealed class HypothesisTestExactTests
     }
 
     [Fact]
+    public void TTests_OfDecimal32_FindNoDistanceWhereThereIsNone()
+    {
+        // Zero divided by zero is undefined. Any rounding left over would give a p-value of zero instead.
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        static void Check<T>()
+            where T : struct, INumber<T>
+        {
+            // The same value in both samples, which most types cannot convert to a double without rounding.
+            CheckConstants<T, T>((1, -13), (1, -13), 0.0);
+            CheckConstants<T, decimal>((1, -13), (1, -13), 0.0);
+            CheckConstants<T, Decimal64>((2_844_185, -8), (2_844_185, -8), 0.0);
+            CheckConstants<T, Decimal128>((2_844_185, -8), (2_844_185, -8), 0.0);
+            CheckConstants<T, ulong>((1_234_567, 13), (1_234_567, 13), 0.0);
+            CheckConstants<T, Int128>((1_234_567, 30), (1_234_567, 30), 0.0);
+            CheckConstants<T, BigInteger>((1_657_926, 44), (1_657_926, 44), 0.0);
+
+            // The means round to doubles by different amounts.
+            CheckConstants<T, T>((1_502, -3), (502, -3), 1.0);
+            CheckConstants<T, NaFloat<Decimal32>>((83, -1), (13, -1), 7.0);
+            CheckConstants<T, decimal>((762, -1), (742, -1), 2.0);
+            CheckConstants<T, Decimal64>((762, -1), (742, -1), 2.0);
+            CheckConstants<T, Decimal128>((83, -1), (13, -1), 7.0);
+
+            // The binary type holds only its own side exactly.
+            CheckPairs<T, double>([(40, -3), (165, -3)], [(125, -3), (250, -3)], -0.085);
+            CheckPairs<T, NaFloat<double>>([(40, -3), (165, -3)], [(125, -3), (250, -3)], -0.085);
+            CheckPairs<T, int>([(11, -1), (31, -1), (71, -1)], [(1, 0), (3, 0), (7, 0)], 0.1);
+            CheckPairs<T, long>([(11, -1), (31, -1), (71, -1)], [(1, 0), (3, 0), (7, 0)], 0.1);
+            CheckPairs<T, decimal>([(8_687, -4), (1_433, -4), (132, -4)], [(8_555, -4), (1_301, -4), (0, 0)], 0.0132);
+        }
+
+        static void CheckConstants<TX, TY>((int Digits, int Exponent) x, (int Digits, int Exponent) y, double difference)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            var first = Enumerable.Repeat(ParseDecimal<TX>(x.Digits, x.Exponent), 2).ToArray();
+            var second = Enumerable.Repeat(ParseDecimal<TY>(y.Digits, y.Exponent), 2).ToArray();
+
+            foreach (var pooled in new[] { false, true })
+            {
+                CheckUndefined(TTest.TwoSample(first, second, difference, equalVariances: pooled), difference);
+                CheckUndefined(TTest.TwoSample(second, first, -difference, equalVariances: pooled), -difference);
+            }
+
+            CheckPairs<TX, TY>([x, x], [y, y], difference);
+        }
+
+        static void CheckPairs<TX, TY>(
+            (int Digits, int Exponent)[] x, (int Digits, int Exponent)[] y, double difference)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            var first = Array.ConvertAll(x, v => ParseDecimal<TX>(v.Digits, v.Exponent));
+            var second = Array.ConvertAll(y, v => ParseDecimal<TY>(v.Digits, v.Exponent));
+            CheckUndefined(TTest.Paired(first, second, difference), difference);
+            CheckUndefined(TTest.Paired(second, first, -difference), -difference);
+        }
+
+        static void CheckUndefined(TTestResult result, double difference)
+        {
+            Assert.Equal((difference, 0.0), (result.Estimate, result.StandardError));
+            Assert.Equal((double.NaN, double.NaN), (result.Statistic, result.PValue));
+        }
+    }
+
+    [Fact]
+    public void Paired_OfDecimal32AndAnInfiniteValue_HasAnInfiniteEstimate()
+    {
+        Decimal32[] finite = [(Decimal32)1, (Decimal32)2];
+        Decimal32[] infinite = [(Decimal32)1, Decimal32.PositiveInfinity];
+
+        Check<double>(infinite, [1, 2], double.PositiveInfinity);
+        Check<decimal>(infinite, [1, 2], double.PositiveInfinity);
+        Check<Int128>(infinite, [1, 2], double.PositiveInfinity);
+        Check<double>(finite, [1, double.PositiveInfinity], double.NegativeInfinity);
+        Check<Decimal128>(finite, [Decimal128.One, Decimal128.PositiveInfinity], double.NegativeInfinity);
+
+        static void Check<T>(Decimal32[] x, T[] y, double expected)
+            where T : struct, INumber<T>
+        {
+            Assert.Equal(expected, TTest.Paired(x, y).Estimate);
+            Assert.Equal(-expected, TTest.Paired(y, x).Estimate);
+            Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
+        }
+    }
+
+    [Fact]
     public void TTests_OfDecimal32AndDoublesBeyondItsRange_KeepTheirEstimates()
     {
         Decimal32[] x = [(Decimal32)1, (Decimal32)2, (Decimal32)3];
