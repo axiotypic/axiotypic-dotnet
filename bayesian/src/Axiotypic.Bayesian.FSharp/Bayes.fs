@@ -70,6 +70,9 @@ module ModelProgram =
     let observeNegativeBinomial name (likelihood: NegativeBinomial) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
+    let outcomeNegativeBinomial name (distribution: NegativeBinomial) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)
     let byRow groups effect = Functions.ByRow(groups, effect)

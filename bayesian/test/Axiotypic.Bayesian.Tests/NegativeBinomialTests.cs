@@ -232,10 +232,15 @@ public sealed class NegativeBinomialTests
         Assert.Throws<ArgumentOutOfRangeException>("count", () => model.Outcome("y", new NegativeBinomial(mean, 1), 0));
         Assert.Equal(before, model.Compile().Evaluate([0.3], new double[1]));
 
-        model.Scope("study").Observe("y", new NegativeBinomial(mean, 1), counts);
+        var scope = model.Scope("study");
+        scope.Observe("y", new NegativeBinomial(mean, 1), counts);
+        scope.Outcome("next", new NegativeBinomial(mean, 1), 2);
         model.Observe("y", new NegativeBinomial(mean, 1), counts);
         var p = Probabilities(3, Math.Exp(0.3), 1);
         Assert.Equal(before + (2 * Math.Log(p[1] * p[2])), model.Compile().Evaluate([0.3], new double[1]), 12);
+        var token = TestContext.Current.CancellationToken;
+        var prior = model.SamplePrior(3, 1, token);
+        Assert.Equal(prior["mean"].Draws(), model.Predict(prior, token)["study.next"].Draws(1));
     }
 
     [Fact]

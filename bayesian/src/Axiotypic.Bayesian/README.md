@@ -714,7 +714,9 @@ let center (calls: PoissonResponse) =
     bayes {
         let! level = parameter "level" (LogNormal(1.5, 1.))
         let! variation = parameter "variation" (HalfNormal 1.)
-        do! observeNegativeBinomial "calls" (NegativeBinomial(level, variation * variation)) calls
+        let distribution = NegativeBinomial(level, variation * variation)
+        do! observeNegativeBinomial "calls" distribution calls
+        do! outcomeNegativeBinomial "next" distribution 7
     }
 ```
 

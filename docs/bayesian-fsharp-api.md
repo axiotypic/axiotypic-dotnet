@@ -252,6 +252,7 @@ observeValues             : string -> RealDistribution -> float array -> Step<un
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
 observeNegativeBinomial   : string -> NegativeBinomial -> PoissonResponse -> Step<unit>
+outcomeNegativeBinomial   : string -> NegativeBinomial -> int -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr

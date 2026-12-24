@@ -65,6 +65,8 @@ module ModelProgram =
 
     /// Register a negative binomial likelihood for counts of events that vary more than a Poisson allows.
     val observeNegativeBinomial: name: string -> likelihood: NegativeBinomial -> counts: PoissonResponse -> Step<unit>
+    /// Declare new rows with a negative binomial distribution, without adding evidence.
+    val outcomeNegativeBinomial: name: string -> distribution: NegativeBinomial -> count: int -> Step<unit>
 
     /// Population coefficients in schema order.
     val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>

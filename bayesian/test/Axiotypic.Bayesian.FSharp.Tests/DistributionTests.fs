@@ -84,13 +84,17 @@ module DistributionTests =
             bayes {
                 let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
                 let! variation = parameter "variation" (HalfNormal 1.)
-                do! observeNegativeBinomial "y" (NegativeBinomial(spec.PredictMean beta, variation * variation)) counts
+                let distribution = NegativeBinomial(spec.PredictMean beta, variation * variation)
+                do! observeNegativeBinomial "y" distribution counts
+                do! scope "part" (outcomeNegativeBinomial "next" (NegativeBinomial(4., variation)) 2)
             }
         let direct = Model()
         let beta = direct.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
         let variation = direct.Parameter("variation", HalfNormal 1.)
         direct.Observe("y", NegativeBinomial(spec.PredictMean beta, variation * variation), counts)
         let fit = check program direct
+        let model = build program
+        Assert.Equal(4., model.Predict(model.Sample options).["part.next"].Draws(1).[0])
         let batch = fit.BeginUpdate()
         let more = NegativeBinomial(number 3., batch.Retain "variation")
         batch.Observe("next", more, Response.Poisson(ReadOnlySpan [| 4; 0 |]))

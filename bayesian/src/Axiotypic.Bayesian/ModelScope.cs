@@ -75,6 +75,10 @@ public sealed class ModelScope
     public void Observe(string name, NegativeBinomial likelihood, PoissonResponse counts) =>
         _model.Observe(Qualify(name), likelihood, counts);
 
+    /// <summary>Declares negative binomial prediction rows in this scope, without adding evidence.</summary>
+    public void Outcome(string name, NegativeBinomial distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
     /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
         Expr? additionalPredictor = null) =>
