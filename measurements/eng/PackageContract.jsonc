@@ -55,6 +55,8 @@
 
   // These must give the same results as ordinary, trimmed and Native AOT programs.
   "trimmedConsumers": ["Recording.Tests", "Recording.FSharp.Tests"],
+  // And as programs for the browser.
+  "browserConsumers": ["Recording.Tests", "Recording.FSharp.Tests"],
 
   // Binding seconds as minutes must not compile.
   "failingBuilds": [

@@ -3,7 +3,7 @@ name: Packages
 # Checks the packages of each family that has a package contract: builds them with the packages they depend on, all from
 # the checkout at the shared version, then restores them into standalone consumers and runs those. A family joins by
 # adding data, as eng/packages/README.md describes, and needs no change here. The consumers that a contract lists for it
-# are also published trimmed and with Native AOT.
+# are also published trimmed and with Native AOT, or for the browser.
 
 on:
   pull_request:
@@ -42,6 +42,7 @@ jobs:
     outputs:
       families: ${{ steps.select.outputs.families }}
       trimmed-families: ${{ steps.select.outputs.trimmed-families }}
+      browser-families: ${{ steps.select.outputs.browser-families }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +74,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
+      # Node.js runs the programs for the browser.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
 
       # The variable turns on the tests that build and check sample packages. Fail if any test is skipped after all.
       - name: Test package validation and release rules
@@ -128,3 +134,32 @@ jobs:
         env:
           FAMILY: ${{ matrix.family }}
         run: dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming "$FAMILY"
+
+  # The programs do not depend on the platform that builds them, so one runner is enough.
+  browser:
+    name: Run ${{ matrix.family }} for the browser
+    needs: select
+    if: needs.select.outputs.browser-families != '[]'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        family: ${{ fromJson(needs.select.outputs.browser-families) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Node.js runs the programs for the browser.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Compare ordinary consumers with those for the browser
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: dotnet run --project eng/src/Axiotypic.Engineering -- check-browser "$FAMILY"
