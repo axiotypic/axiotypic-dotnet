@@ -359,8 +359,11 @@ class _Posterior:
         _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"})
         name = _text(item["name"], where)
         length = _integer(item["length"], where, 1)
-        if len({"schema", "elementNames", "trainingRows"} & item.keys()) > 1:
-            raise SavedDrawsError("InvalidValue", f"{where} has two sources of labels.")
+        if item.get("trainingRows", True) is not True:
+            raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
+        # The rows of a curve can have names, but the elements of groups already have their keys.
+        if "schema" in item and {"elementNames", "trainingRows"} & item.keys():
+            raise SavedDrawsError("InvalidValue", f"{where} has groups and something else that describes its elements.")
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["keys"]
             if labels is None:
@@ -375,8 +378,6 @@ class _Posterior:
                 raise SavedDrawsError("RepeatedKey", f"{where} repeats an element name.")
             labels = _text_labels(names)
         else:
-            if item.get("trainingRows", True) is not True:
-                raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
             return _Dimension(name, length, None, None, (where,))
         if len(labels.values) != length:

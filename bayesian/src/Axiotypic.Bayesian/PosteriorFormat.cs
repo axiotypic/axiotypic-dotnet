@@ -80,6 +80,14 @@ internal static partial class PosteriorFormat
         foreach (var variable in draws.Variables)
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
+            if (variable.Dimension?.Basis is not null)
+            {
+                // A curve from another interval can have the same coordinates, so no check after a load could find it.
+                throw SavedFileError.Save(SavedFileError.UnsupportedContent,
+                    $"The file has no place for the interval of the approximate curve that '{variable.Name}' belongs to. " +
+                    "Leave its z and coefficients out with Keep. Values of the curve that the model records can stay.");
+            }
+
             CheckSize(variable.Length);
         }
 
