@@ -86,6 +86,64 @@ these symbols:
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 
+## Sums of logarithms
+
+`log_sum_exp.py` writes `log_sum_exp.json`, which [`LogSumExpTests`](../LogSumExpTests.cs) reads. Run it with
+`uv run --locked log_sum_exp.py`. It adds up the exponentials directly. mpmath has exponents of any size, so none of them
+rounds to zero or overflows, and 60 digits are enough. The script stops if SciPy's `logsumexp` disagrees.
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `vectors` | The logarithm of one total, and its derivatives | One term, equal terms, and terms from -1e6 to 1e6 |
+| `pairs` | The same for two operands, element by element | Both orders, ties, and terms from -1e6 to 1e6 |
+| `spreads` | The same for 3,000 to 10,000 terms | The test repeats the arithmetic that makes the terms. The JSON holds some of the derivatives |
+
+Each tolerance is `16 × ε` times a scale, as above. `M` is the largest term, `R` is the result and `w` is the
+derivative, which is the share of a term in the total. `d` is the distance of a term from `M`, and `D` is the average of
+`d` with the shares as weights. An exponential carries the rounding of its own distance, which is where `d` and `D` come
+from.
+
+| Result | Scale |
+| --- | --- |
+| Logarithm of the total | `1 + \|M\| + \|R\| + D` |
+| Derivative for a term | `w (1 + d + D)` |
+
+A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
+rounding error of about 1e-10.
+
+## Sums over an unknown
+
+`sum_out.py` writes `sum_out.json`, which [`SumOutTests`](../SumOutTests.cs) reads. Run it with
+`uv run --locked sum_out.py`. It multiplies and adds probabilities themselves with 80 digits, and never uses their
+logarithms before the end. Derivatives come from [mpmath's](https://mpmath.org/) numerical differentiation of that density.
+
+| List | Checks |
+| --- | --- |
+| `coal` | The density of two Poisson rates that change in an unknown year, and its derivatives |
+| `coalPosterior` | The exact mean and standard deviation of the year and of both rates, and the probability of each year |
+| `mixture` | The density of a mixture of two normal distributions, and its derivatives. SciPy checks the moderate cases |
+
+**Coal mining accidents.** The counts are the yearly numbers of explosions in British coal mines with 10 or more deaths.
+R. G. Jarrett published the intervals between them in "A note on the intervals between coal-mining disasters",
+*Biometrika* 66, 191-193 (1979). We counted the dates in the data frame `coal` of the R package
+[boot](https://cran.r-project.org/package=boot) 1.3-30, whose license is "Unlimited". It cites Jarrett, and took the
+dates from Hand et al., *A Handbook of Small Data Sets* (1994). We downloaded the package on 24 December 2026. Its 191
+dates run from March 1851 to March 1962. We left out the last one, because 1962 is not complete. Other sources differ by
+one accident in a few years, so their answers differ a little.
+
+**The exact answer.** Each rate has an exponential prior with a mean of 1. If the year of the change is known, a rate with
+`s` accidents in `n` years has a gamma distribution with shape `1 + s` and rate `1 + n`. The integral over both rates is
+then `Γ(1 + s) / (1 + n)^(1 + s)` for one, times the same for the other. The script adds that up over the 111 possible
+years. The bounds for the fit were set before the first run: a tenth of the exact standard deviation for each mean and
+standard deviation, and 0.015 for the probability of a year.
+
+**The readings** of the mixture are invented.
+
+Each tolerance of a density is `32 × ε` times the sum of the sizes of the logarithms in it, over all observations. For the
+mixture these are `1 + |ln p| + |ln σ| + z²` for each reading and group, where `p` is the share of the group and `z` is
+`(x - m) / σ`. A derivative carries the same errors through the weights, so its scale multiplies that size by the size of
+the derivatives of the terms.
+
 ## Chain diagnostics from R
 
 `chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and

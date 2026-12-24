@@ -581,6 +581,248 @@ row the two models are the same, so the data cannot tell you α + β.
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
+## Add up probabilities stored as logarithms
+
+A model works with the logarithms of probabilities. Sometimes you need the logarithm of a sum of probabilities, for
+example when a value can come from one of two sources. `Functions.Log(Functions.Sum(Functions.Exp(x)))` fails for small
+probabilities, because exp(−800) rounds to zero in a `double`. A few hundred observations can give a log probability of
+that size. Use these functions instead:
+
+| Function | Result |
+| --- | --- |
+| `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
+| `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
+
+Here a measurement comes from a precise instrument with a probability whose log odds are `logit`, and otherwise from a
+coarse one:
+
+```csharp
+double[] measurements = [0.1, -0.2, 4.0];
+var instruments = new Model();
+var logit = instruments.Parameter("logit", new Normal(0, 1.5));
+var precise = Functions.LogLogistic(logit) + new Normal(0, 1).LogDensity(measurements);
+var coarse = Functions.Log1mLogistic(logit) + new Normal(0, 5).LogDensity(measurements);
+instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
+```
+
+```fsharp
+let measurements = [| 0.1; -0.2; 4.0 |]
+let instruments = Model()
+let logit = instruments.Parameter("logit", Normal(0., 1.5))
+let precise = Functions.LogLogistic logit + Normal(0., 1.).LogDensity measurements
+let coarse = Functions.Log1mLogistic logit + Normal(0., 5.).LogDensity measurements
+instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
+```
+
+- **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
+- **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms
+  have equal shares.
+- **Impossible terms.** Minus infinity is the logarithm of zero. A fit normally rejects a position with an infinite
+  value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
+  term must come from `Functions.Log` of zero or from a binomial likelihood. It can pass through `Functions.Sum`,
+  `Functions.Gather`, an addition, or a subtraction of a finite value. If every term is impossible, the fit rejects the
+  position.
+- Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
+
+## Sum out an unknown with a few possible values
+
+The sampler follows the slope of the density. An unknown that has only a few possible values, such as the year of a change
+or the group that a reading came from, has no slope. You can still use one. Add up the probability of the data over all
+its possible values, and give the sampler that total. The total depends only on the other unknowns, which have slopes.
+After the fit, each draw gives the probability of every possible value.
+
+Three pieces do this:
+
+- **The log probability of each observation.** `distribution.LogDensity(observed)` returns it for `Normal` and the other
+  continuous distributions. `BinomialLikelihood` and `BetaBinomial` have `LogProbability(counts)`. The result is an
+  expression with every constant, and it has the same terms that `Observe` adds up. Nothing is added to the model.
+- **The total.** [`LogSumExp` and `LogAddExp`](#add-up-probabilities-stored-as-logarithms) add up probabilities that are
+  stored as logarithms.
+- **The probability of each value.** Divide the probability of the data with one value by the total. With logarithms this
+  is `Functions.Exp(logOfOne - logOfTotal)`. Declare it with `Deterministic`, and its mean over the draws is the answer.
+  Do not calculate `Functions.Exp(logOfOne)` alone, because it can round to zero.
+
+`LogDensity` accepts the values that `Observe` accepts and refuses the rest. An input of the distribution can have one
+value for all observations or one for each. A single observed value can also have an input with many values, and the
+result then has one log density for each of them.
+
+### Find the year of a change
+
+These are the numbers of accidents with 10 or more deaths in British coal mines, for each year from 1851 to 1961. They
+[come from a paper by Jarrett](../../test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#sums-over-an-unknown). At some
+point the accidents became rarer. The model has one rate before the change and another after it, and any of the 111 years
+can be the first one with the new rate. Before the data, each year is equally likely.
+
+```csharp
+int[] accidents =
+[
+    4, 5, 4, 1, 0, 4, 3, 4, 0, 6, 3, 3, 4, 0, 2, 6, 3, 3, 5, 4, 5, 3, 1, 4, 4, 1, 5, 5, 3, 4, 2, 5, 2,
+    2, 3, 4, 2, 1, 3, 2, 2, 1, 1, 1, 1, 3, 0, 0, 1, 0, 1, 1, 0, 0, 3, 1, 0, 3, 2, 2, 0, 1, 1, 1, 0, 1,
+    0, 1, 0, 0, 0, 2, 1, 0, 0, 0, 1, 1, 0, 2, 3, 3, 1, 1, 2, 1, 1, 1, 1, 2, 3, 3, 0, 0, 0, 1, 4, 0, 0,
+    0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0
+];
+var years = accidents.Length;
+var model = new Model();
+var logBefore = model.Parameter("logBefore");
+var logAfter = model.Parameter("logAfter");
+// Each rate has an exponential prior with a mean of 1. Its log is the change of variables.
+model.AddLogDensity(logBefore - Functions.Exp(logBefore) + logAfter - Functions.Exp(logAfter));
+
+// The Poisson log probability of each year's count, at each of the two rates.
+var counts = Expr.Constant([.. accidents.Select(y => (double)y)]);
+var response = Response.Poisson(accidents);
+var logFactorials = Expr.Constant([.. Enumerable.Range(0, years).Select(response.LogFactorial)]);
+var old = counts * logBefore - Functions.Exp(logBefore) - logFactorials;
+var changed = counts * logAfter - Functions.Exp(logAfter) - logFactorials;
+
+// Row k says which rate applies in each year if the change comes in year k.
+var isOld = new double[years * years];
+var isNew = new double[years * years];
+for (var k = 0; k < years; k++)
+{
+    for (var year = 0; year < years; year++)
+    {
+        (isOld[(k * years) + year], isNew[(k * years) + year]) = year < k ? (1, 0) : (0, 1);
+    }
+}
+
+nint[] shape = [years, years];
+var byYear = Functions.Dot(new ReadOnlyTensorSpan<double>(isOld, shape), old)
+    + Functions.Dot(new ReadOnlyTensorSpan<double>(isNew, shape), changed) - Math.Log(years);
+var total = Functions.LogSumExp(byYear);
+model.AddLogDensity(total);
+
+var names = new Dimension("year", [.. Enumerable.Range(1851, years).Select(year => $"{year}")]);
+model.Deterministic("before", Functions.Exp(logBefore));
+model.Deterministic("after", Functions.Exp(logAfter));
+model.Deterministic("year", Functions.Exp(byYear - total), names);
+
+var fit = model.Sample(new NutsOptions(1851) { Chains = 4, Draws = 1000 });
+double[] chances = [.. fit["year"].Summaries().Select(year => year.Mean)]; // one probability for each year
+var mean = chances.Select((chance, i) => chance * (1851 + i)).Sum();       // about 1891.1
+```
+
+```fsharp
+let accidents =
+    [|
+        4; 5; 4; 1; 0; 4; 3; 4; 0; 6; 3; 3; 4; 0; 2; 6; 3; 3; 5; 4; 5; 3; 1; 4; 4; 1; 5; 5; 3; 4; 2; 5;
+        2; 2; 3; 4; 2; 1; 3; 2; 2; 1; 1; 1; 1; 3; 0; 0; 1; 0; 1; 1; 0; 0; 3; 1; 0; 3; 2; 2; 0; 1; 1; 1;
+        0; 1; 0; 1; 0; 0; 0; 2; 1; 0; 0; 0; 1; 1; 0; 2; 3; 3; 1; 1; 2; 1; 1; 1; 1; 2; 3; 3; 0; 0; 0; 1;
+        4; 0; 0; 0; 1; 0; 0; 0; 0; 0; 1; 0; 0; 1; 0
+    |]
+let years = accidents.Length
+let model = Model()
+let logBefore = model.Parameter "logBefore"
+let logAfter = model.Parameter "logAfter"
+// Each rate has an exponential prior with a mean of 1. Its log is the change of variables.
+model.AddLogDensity(logBefore - Functions.Exp logBefore + logAfter - Functions.Exp logAfter)
+
+// The Poisson log probability of each year's count, at each of the two rates.
+let counts = Expr.Constant(Array.map float accidents)
+let response = Response.Poisson(ReadOnlySpan<int> accidents)
+let logFactorials = Expr.Constant(Array.init years response.LogFactorial)
+let logProbability logRate = counts * logRate - Functions.Exp logRate - logFactorials
+
+// Row k says whether a rate applies in each year if the change comes in year k.
+let perYear applies terms =
+    let table = Array2D.init years years (fun k year -> if applies k year then 1. else 0.)
+    Functions.Dot(ReadOnlyTensorSpan<float> table, terms)
+let byYear =
+    perYear (fun k year -> year < k) (logProbability logBefore)
+    + perYear (fun k year -> year >= k) (logProbability logAfter)
+    - Expr.FromDouble(log (float years))
+let total = Functions.LogSumExp byYear
+model.AddLogDensity total
+
+let names = Dimension("year", Array.init years (fun i -> string (1851 + i)))
+model.Deterministic("before", Functions.Exp logBefore) |> ignore
+model.Deterministic("after", Functions.Exp logAfter) |> ignore
+model.Deterministic("year", Functions.Exp(byYear - total), names) |> ignore
+
+let fit = model.Sample(NutsOptions(1851UL, Chains = 4, Draws = 1000))
+let chances = fit["year"].Summaries() |> Seq.map _.Mean |> Seq.toArray
+let mean = chances |> Array.mapi (fun i chance -> chance * float (1851 + i)) |> Array.sum // about 1891.1
+```
+
+The most likely first year with the new rate is 1892, with a probability of about 0.25. With these priors the exact
+answer is known, because each rate has a gamma distribution for a given year. The
+[tests](../../test/Axiotypic.Bayesian.Tests/SumOutTests.cs) compare the fit with it: a mean year of 1891.08, 3.06 accidents
+a year before the change and 0.92 after it.
+
+### Separate two groups
+
+These 20 invented readings come from two groups, and nobody recorded which one. Each reading belongs to the lower group
+with probability `share`. The density of a reading is therefore `share` times its density in the lower group, plus
+`1 - share` times its density in the upper group.
+
+```csharp
+double[] readings =
+    [1.2, 1.9, 2.3, 2.1, 1.6, 2.8, 2.0, 1.4, 4.6, 5.2, 5.9, 4.9, 5.4, 3.5, 5.0, 4.3, 5.7, 5.1, 2.5, 4.8];
+var mixture = new Model();
+var share = mixture.Parameter("share", new Beta(2, 2));
+var low = mixture.Parameter("low", new Normal(3, 3));
+var gap = mixture.Parameter("gap", new HalfNormal(3));
+var sd = mixture.Parameter("sd", new HalfNormal(1));
+var first = Functions.Log(share) + new Normal(low, sd).LogDensity(readings);
+var second = Functions.Log(1 - share) + new Normal(low + gap, sd).LogDensity(readings);
+var either = Functions.LogAddExp(first, second);
+mixture.AddLogDensity(Functions.Sum(either));
+mixture.Deterministic("fromFirst", Functions.Exp(first - either));
+
+var groups = mixture.Sample(new NutsOptions(7) { Chains = 4, Draws = 1000 });
+var chance = groups["fromFirst"].Summary(13).Mean; // the chance that the reading of 3.5 is from the lower group
+```
+
+```fsharp
+let readings =
+    [| 1.2; 1.9; 2.3; 2.1; 1.6; 2.8; 2.0; 1.4; 4.6; 5.2; 5.9; 4.9; 5.4; 3.5; 5.0; 4.3; 5.7; 5.1; 2.5; 4.8 |]
+let mixture = Model()
+let share = mixture.Parameter("share", Beta(2., 2.))
+let low = mixture.Parameter("low", Normal(3., 3.))
+let gap = mixture.Parameter("gap", HalfNormal 3.)
+let sd = mixture.Parameter("sd", HalfNormal 1.)
+let first = Functions.Log share + Normal(low, sd).LogDensity readings
+let second = Functions.Log(Expr.FromDouble 1. - share) + Normal(low + gap, sd).LogDensity readings
+let either = Functions.LogAddExp(first, second)
+mixture.AddLogDensity(Functions.Sum either)
+mixture.Deterministic("fromFirst", Functions.Exp(first - either)) |> ignore
+
+let groups = mixture.Sample(NutsOptions(7UL, Chains = 4, Draws = 1000))
+let chance = groups["fromFirst"].Summary(13).Mean // the chance that the reading of 3.5 is from the lower group
+```
+
+#### Groups that swap names
+
+Why does the model use a gap, and not two means with the same prior? Suppose that it had `mean1` and `mean2`. The data say
+that one group is near 2 and the other near 5. They cannot say which of the two is called group 1. The parameters
+(`mean1` = 2, `mean2` = 5) and (`mean1` = 5, `mean2` = 2), with the share swapped too, have the same density. This is
+called label switching.
+
+One chain can settle on the first answer and another chain on the second, or a chain can jump between them. The average
+of `mean1` is then somewhere between 2 and 5, where neither group is. `RHat` is far above 1 if the chains settle on
+different answers. If every chain happens to settle on the same one, `RHat` looks fine, and only luck chose the names.
+
+Give the groups something that tells them apart:
+
+- **An order.** The example declares the lower mean and a positive `gap`. The upper mean is `low + gap`, so it is always
+  the larger. This works well if the groups differ clearly in that quantity. If they barely differ, `gap` is close to
+  zero and the names mean little.
+- **A known group.** In the [example with two instruments](#add-up-probabilities-stored-as-logarithms), each group has a
+  known spread, so they cannot swap. A group that you know from earlier data, with its own narrow prior, does the same.
+
+A result that treats all groups alike, such as the density of a new reading, does not depend on the names.
+
+#### More to know
+
+- For three or more groups, combine the first two and then add the next, as in
+  `LogAddExp(LogAddExp(first, second), third)`. The weights must add up to one.
+- A distribution with a limited range refuses a value outside it, also in a mixture. For example, `HalfNormal` refuses a
+  negative reading. If a group cannot give some of the readings, leave its term out for them.
+- A count can be impossible in one of the groups, as with a probability of exactly zero. Its log probability there is minus
+  infinity, and the other group then explains the count alone.
+- `LogLikelihood`, `Simulate` and `SamplePrior` do not know about densities from `AddLogDensity`. A model like these has
+  no leave-one-out score.
+
 ## Take a leapfrog step
 
 [LeapfrogIntegrator](LeapfrogIntegrator.cs) advances a position and momentum for any
@@ -888,8 +1130,8 @@ exercise transformed parameters, strided exports and paired predictions.
 ## Execution and validation
 
 [Expressions](Expr.cs) support arithmetic, negation, scalar broadcasting, constants and the
-[functions](Functions.cs) for logarithms, exponentials, logistic probabilities, sums, gathers, design
-columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
+[functions](Functions.cs) for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers,
+design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
 parameters in the same model and connect each to the target.
 
 Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. The graph also
@@ -911,9 +1153,9 @@ that two sums use, before the blocks of each sum read it. The
 
 The two-span call rents private workspace. It and the call below run on the calling thread.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
-Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
-gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
-using the derivative.
+Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final gradient
+rejects the position with negative infinity and a NaN gradient. The one exception is
+[the logarithm of zero](#add-up-probabilities-stored-as-logarithms). Check for rejection before using the derivative.
 
 The [graph tests](../../test/Axiotypic.Bayesian.Tests/GraphTests.cs) compare the compiled density and
 gradient to the independent target below and check a non-centered hierarchy by central differences.

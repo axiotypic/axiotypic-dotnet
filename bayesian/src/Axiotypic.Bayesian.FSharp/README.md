@@ -115,6 +115,22 @@ let cures (doses: Expr) (counts: BinomialResponse) =
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
+## Unknowns with a few possible values
+
+Some models have an unknown such as the year of a change, or the group that a reading came from. Add up the probability
+over its possible values with `Functions.LogSumExp` or `Functions.LogAddExp`. `LogDensity` of a distribution, and
+`LogProbability` of `BinomialLikelihood` and `BetaBinomial`, give the terms:
+
+```fsharp
+let first = Functions.Log share + Normal(low, sd).LogDensity readings
+let second = Functions.Log(Expr.FromDouble 1. - share) + Normal(low + gap, sd).LogDensity readings
+model.AddLogDensity(Functions.Sum(Functions.LogAddExp(first, second)))
+```
+
+These are methods of the core library, and need no wrapper. A density of your own goes on a `Model` with `AddLogDensity`.
+The [core README](../Axiotypic.Bayesian/README.md#sum-out-an-unknown-with-a-few-possible-values) has two complete
+examples in F#, and shows how to get the probability of each possible value after the fit.
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,

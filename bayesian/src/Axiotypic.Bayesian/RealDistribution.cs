@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -53,6 +55,49 @@ public abstract class RealDistribution
 
     /// <summary>Draws one unconstrained coordinate, which can stay finite where the value itself rounds to a limit.</summary>
     internal abstract double Draw(ReadOnlySpan<double> inputs, IRandomSource rng);
+
+    /// <summary>Copies observed values and returns the log density of each one as an expression, with every constant.</summary>
+    /// <remarks>
+    /// Use this to build a density of your own, for example of values that can come from one of two distributions. These
+    /// are the terms that <see cref="Model.Observe(string, RealDistribution, ReadOnlySpan{double})"/> adds up. This method
+    /// adds nothing to a model. Pass a scalar result to <see cref="Model.AddLogDensity"/>.
+    /// <para>
+    /// An input of the distribution has one value for all observed values or one for each. A single observed value can
+    /// also have an input with many values. The result then has the log density of that observed value for each of them.
+    /// </para>
+    /// </remarks>
+    /// <param name="observed">
+    /// One or more finite values that the distribution can give, with the same limits as in <c>Observe</c>.
+    /// </param>
+    /// <returns>One log density for each observed value, or for each value of the inputs if there is one observed value.</returns>
+    /// <exception cref="ArgumentException">
+    /// A value is not finite, the distribution cannot give it, or the number of values does not match the inputs.
+    /// </exception>
+    public Expr LogDensity(ReadOnlySpan<double> observed)
+    {
+        var data = Expr.Constant(observed, nameof(observed));
+        CheckObserved(data.Data!, nameof(observed));
+        var rows = DistributionInputs.Rows(observed.Length, nameof(observed), Inputs);
+        if (rows != observed.Length)
+        {
+            var copies = new double[rows];
+            Array.Fill(copies, observed[0]);
+            data = Expr.Constant(copies);
+        }
+
+        return ObservedTerms(data);
+    }
+
+    /// <summary>Converts observed values of any number type to doubles and returns the log density of each one.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <inheritdoc cref="LogDensity(ReadOnlySpan{double})" path="/returns"/>
+    /// <exception cref="ArgumentException">
+    /// A value is missing, not finite or out of range for a double, the distribution cannot give it, or the number of
+    /// values does not match the inputs.
+    /// </exception>
+    [OverloadResolutionPriority(-1)]
+    public Expr LogDensity<T>(ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+        LogDensity(NumericValues.ToDoubles(observed, nameof(observed)));
 
     internal void Validate(object owner, int count, string parameter, Dimension? dimension = null) =>
         DistributionInputs.Validate(owner, count, dimension, parameter, Inputs);
