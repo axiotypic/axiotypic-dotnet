@@ -36,4 +36,5 @@ identifier, and never commit a secret.
   `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more.
 - **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
   the scope. Open pull requests as drafts, and fill in the [template](.github/pull_request_template.md).
-- **AI authorship:** disclose it in pull requests and issues, never in files.
+- **AI authorship:** disclose it in pull requests and issues, never in files. Do not put a link to an AI session in a
+  commit message, pull request or issue. This includes the `Claude-Session` line that Claude Code adds.

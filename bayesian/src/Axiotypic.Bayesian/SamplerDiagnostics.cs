@@ -27,6 +27,49 @@ public sealed class SamplerDiagnostics
     /// <summary>Gets the number of retained transitions stopped by the depth limit.</summary>
     public int MaximumDepthHits => Count(NutsTermination.MaximumDepth);
 
+    /// <summary>Gets the energy-based fraction of missing information (E-BFMI) of one chain, excluding warm-up.</summary>
+    /// <remarks>
+    /// This is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances
+    /// from the mean energy. A low value means that the chain reaches the edges of the posterior slowly. ArviZ gives a
+    /// rule of thumb that a value below 0.3 points to poor sampling. The result is NaN for a chain with one draw, or
+    /// with the same energy at every draw. See Betancourt (2016), https://arxiv.org/abs/1604.00695.
+    /// </remarks>
+    public double Ebfmi(int chain)
+    {
+        var records = Statistics(chain);
+        var energies = new double[records.Length];
+        var maximum = 0.0;
+        for (var i = 0; i < energies.Length; i++)
+        {
+            energies[i] = records[i].Energy;
+            maximum = Math.Max(maximum, Math.Abs(energies[i]));
+        }
+
+        // Scale by an exact power of two, so that no square overflows or rounds to zero. Subtract the first energy, so
+        // that the spread of equal energies is exactly zero.
+        var shift = maximum == 0 ? 0 : -Math.ILogB(maximum);
+        var first = Math.ScaleB(energies[0], shift);
+        var sum = 0.0;
+        for (var i = 0; i < energies.Length; i++)
+        {
+            energies[i] = Math.ScaleB(energies[i], shift) - first;
+            sum += energies[i];
+        }
+
+        var mean = sum / energies.Length;
+        var changes = 0.0;
+        var spread = 0.0;
+        for (var i = 0; i < energies.Length; i++)
+        {
+            var change = energies[i] - energies[Math.Max(i - 1, 0)];
+            var distance = energies[i] - mean;
+            changes += change * change;
+            spread += distance * distance;
+        }
+
+        return changes / spread;
+    }
+
     private int Count(NutsTermination reason)
     {
         var count = 0;

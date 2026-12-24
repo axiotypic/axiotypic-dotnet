@@ -19,8 +19,7 @@ one-dimensional inputs and derivatives with respect to kernel parameters.
 ## One model, several questions
 
 Reference the [Axiotypic.Learning.GaussianProcesses](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
-package. Version 0.22.0 and earlier do not include it. The
-[kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It
+package. The [kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It
 provides constant, linear and squared exponential kernels and their sums. The estimator uses a zero
 prior mean, fixed parameters and no jitter. Further kernels, fitting and approximations remain proposals.
 The example reproduces the [executable reference](machine-learning-reference.fsx)
