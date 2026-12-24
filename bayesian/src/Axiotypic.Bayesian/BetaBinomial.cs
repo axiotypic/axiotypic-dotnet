@@ -23,6 +23,18 @@ public sealed class BetaBinomial : CountDistribution
         Shapes = new BetaShapes(alpha, beta);
     }
 
+    /// <summary>Returns the log probability of each count as an expression, with every constant.</summary>
+    /// <remarks>
+    /// Use this to build a density of your own, for example of counts that can come from one of two distributions. These
+    /// are the terms that <c>Observe</c> adds up. This method adds nothing to a model. Pass a scalar result to
+    /// <see cref="Model.AddLogDensity"/>. A single count can also have shapes with many values. The result then has the log
+    /// probability of that count for each of them.
+    /// </remarks>
+    /// <param name="counts">One or more counts. Their number must match the shapes, unless one of the two is single.</param>
+    /// <returns>One log probability for each count, or for each value of the shapes if there is one count.</returns>
+    /// <exception cref="ArgumentException">A count is missing, or the number of counts does not match.</exception>
+    public Expr LogProbability(BinomialResponse counts) => LogTerms(CountsFor(counts, Shapes.Alpha, Shapes.Beta));
+
     internal override string Name => "BetaBinomial";
     internal BetaShapes Shapes { get; }
 
@@ -62,6 +74,25 @@ internal static class DistributionInputs
         {
             throw new ArgumentOutOfRangeException(parameter);
         }
+    }
+
+    /// <summary>Returns the number of terms that observed values and inputs give, where one of either can repeat.</summary>
+    internal static int Rows(int observed, string parameter, params ReadOnlySpan<Expr> inputs)
+    {
+        var rows = observed;
+        object? owner = null;
+        foreach (var input in inputs)
+        {
+            owner ??= input.Owner;
+            if (observed == 1)
+            {
+                rows = Math.Max(rows, input.Length);
+            }
+        }
+
+        // Without a parameter there is no model to compare with.
+        Validate(owner ?? inputs[0], rows, null, parameter, inputs);
+        return rows;
     }
 
     internal static void Validate(object owner, int count, Dimension? dimension, string parameter,

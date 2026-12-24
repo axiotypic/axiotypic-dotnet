@@ -48,6 +48,20 @@ public sealed class BinomialLikelihood : CountDistribution
             : new BinomialLikelihood(probability, logProbability: Logarithm(probability));
     }
 
+    /// <summary>Returns the log probability of each count as an expression, with every constant.</summary>
+    /// <remarks>
+    /// Use this to build a density of your own, for example of counts that can come from one of two distributions. These
+    /// are the terms that <c>Observe</c> adds up. This method adds nothing to a model. Pass a scalar result to
+    /// <see cref="Model.AddLogDensity"/>. A single count can also have a probability with many values. The result then has
+    /// the log probability of that count for each of them.
+    /// </remarks>
+    /// <param name="counts">
+    /// One or more counts. Their number must match the probabilities, unless one of the two is single.
+    /// </param>
+    /// <returns>One log probability for each count, or for each value of the probability if there is one count.</returns>
+    /// <exception cref="ArgumentException">A count is missing, or the number of counts does not match.</exception>
+    public Expr LogProbability(BinomialResponse counts) => LogTerms(CountsFor(counts, Probability));
+
     internal override string Name => "Binomial";
     internal Expr Probability { get; }
 

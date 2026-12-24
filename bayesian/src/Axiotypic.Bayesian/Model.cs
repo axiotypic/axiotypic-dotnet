@@ -297,7 +297,7 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
         likelihood.Validate(_owner, counts.Count, nameof(likelihood));
-        CheckComplete(counts);
+        CountDistribution.CheckComplete(counts);
         var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
         AddCounts(likelihood, likelihood.LogTerms(counts), counts, outcome);
     }
@@ -312,19 +312,8 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
         likelihood.Validate(_owner, counts.Count, nameof(likelihood));
-        CheckComplete(counts);
+        CountDistribution.CheckComplete(counts);
         AddBinomial(name, likelihood, counts);
-    }
-
-    private static void CheckComplete(BinomialResponse counts)
-    {
-        for (var i = 0; i < counts.Count; i++)
-        {
-            if (counts.MissingSuccesses[i] || counts.MissingTrials[i])
-            {
-                throw new ArgumentException($"Missing count at row {i}.", nameof(counts));
-            }
-        }
     }
 
     private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
