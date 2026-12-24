@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FitExchangeTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
+    <ProjectReference Include="../Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
