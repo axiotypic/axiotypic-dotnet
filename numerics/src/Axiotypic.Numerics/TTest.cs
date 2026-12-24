@@ -16,8 +16,9 @@ namespace Axiotypic.Numerics;
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
 /// so that the differences between close values are kept.</para>
 /// <para>Two samples of the same type are subtracted from each other before they are converted, so their values can even
-/// be too large for a <see cref="double"/>. Samples of two types are not. If they hold integers of more than 25 digits
-/// that are close together, convert one sample to the type of the other first.</para>
+/// be too large for a <see cref="double"/>. Samples of two types are not, unless one is <see cref="Decimal32"/> or
+/// <see cref="Decimal64"/>. If they hold integers of more than 25 digits that are close together, convert one sample to
+/// the type of the other first.</para>
 /// </remarks>
 public static class TTest
 {
@@ -238,8 +239,8 @@ public static class TTest
         var scaledError = double.ScaleB(standardError, errorExponent - exponent);
 
         if ((typeof(TX) == typeof(TY)
-                || NumericsNumberHelper.IsDecimal32<TX>()
-                || NumericsNumberHelper.IsDecimal32<TY>())
+                || NumericsNumberHelper.IsNarrowDecimal<TX>()
+                || NumericsNumberHelper.IsNarrowDecimal<TY>())
             && (LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
                 || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
             && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
@@ -423,7 +424,11 @@ public static class TTest
                     - (NumericsNumberHelper.ConvertInputChecked<T, double>(nearest) * scale));
         }
 
-        return (rest.GetSum() / values.Length) + (NumericsNumberHelper.SubtractInDecimal128(nearest, mean) * scale);
+        // What the mean lost is far smaller than the mean. If a double could not hold it, scale it first, which is slower.
+        var rounding = Math.Abs(mean) < 1e-290
+            ? NumericsNumberHelper.SubtractInDecimal128(nearest, mean, scale)
+            : NumericsNumberHelper.SubtractInDecimal128(nearest, mean) * scale;
+        return (rest.GetSum() / values.Length) + rounding;
     }
 
     /// <summary>
@@ -439,11 +444,17 @@ public static class TTest
             return false;
         }
 
-        // The remainder of a Decimal32 is measured in a wider type, so it is already accurate. Without a standard
-        // error, however, any rounding at all could decide the test.
+        // Without a standard error, any rounding at all could decide the test.
+        var isNarrowDecimal = NumericsNumberHelper.IsNarrowDecimal<T>();
+        if (isNarrowDecimal && standardError == 0.0)
+        {
+            return true;
+        }
+
+        // Otherwise the remainder of a Decimal32 is accurate enough, because its values cannot be very close together.
         if (NumericsNumberHelper.IsDecimal32<T>())
         {
-            return standardError == 0.0;
+            return false;
         }
 
         // Each remainder rounds. This lets it round by up to 64 times 2⁻⁵³ standard errors, because the other calculation
@@ -453,9 +464,12 @@ public static class TTest
             return true;
         }
 
-        // An integer type holds a large double exactly. A decimal type can round the mean itself, which is near one here.
-        // SampleVariance allows the same ratio for values that do not convert exactly.
-        return !NumericsNumberHelper.IsIntegerType<T>() && standardError < 1.0 / (1L << 10);
+        // An integer type holds a large double exactly, and the remainder of a Decimal64 allows for the rounding of the
+        // mean. Another decimal type can round the mean itself, which is near one here. SampleVariance allows the same
+        // ratio for values that do not convert exactly.
+        return !isNarrowDecimal
+            && !NumericsNumberHelper.IsIntegerType<T>()
+            && standardError < 1.0 / (1L << 10);
     }
 
     /// <summary>
