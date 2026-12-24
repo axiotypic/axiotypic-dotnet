@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
+
 namespace Axiotypic.Drawing.Tests;
 
 public class PictureTests
@@ -289,6 +291,90 @@ public class PictureTests
             Colors.Red);
 
         _ = Assert.Single(builder.Build().Commands);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-400, 300)]
+    [InlineData(-589, -590)]
+    public void ALineIsNotMistakenForAThinTriangle(int xExponent, int yExponent)
+    {
+        // The step from the first point to the last is three times the step to the second, so they are in line. Doubles round
+        // the longer step, up in one direction and down in the other. In the last case both products are close to one and a
+        // half times the smallest double, so that one becomes once and the other twice that double.
+        const long half = 1L << 52;
+        PointD At(long x, long y)
+        {
+            return new(Math.ScaleB(x, xExponent), Math.ScaleB(y, yExponent));
+        }
+
+        var builder = new PictureBuilder(s_page);
+        builder.FillPath(
+            Contours([[At(-2 * half, -2 * half), At(-half + 1, -half - 1), At(half + 3, half - 3)]]),
+            Colors.Red);
+
+        Assert.Empty(builder.Build().Commands);
+    }
+
+    [Fact]
+    public void ALineWhoseProductsRoundApartIsStillALine()
+    {
+        // The rounded products differ by 2.1e-16 of their sum, which is more than half of what the first check allows for.
+        PointD[] corners =
+        [
+            new(-10272661582161160, 1825.9533414552038),
+            new(42905161106147440, -2350.257241417644),
+            new(64176290181470880, -4020.741474566783),
+        ];
+
+        Assert.Null(Ink.OfFill(Contours([corners]), Colors.Red));
+    }
+
+    [Fact]
+    public void OnlyPointsExactlyInLineAreALine()
+    {
+        // Every coordinate is a whole number that a double can hold, but most steps between them are too long for one. A change
+        // of one in the last point is then as small as the rounding.
+        var numbers = new GeneratedNumbers(20261224);
+        var rounded = 0;
+        for (var i = 0; i < 5000; i++)
+        {
+            var (x, y) = (Whole(-(1L << 53), -(1L << 52)), Whole(-(1L << 53), -(1L << 52)));
+            var (stepX, stepY) = (Whole(1L << 51, 1L << 52), Whole(1L << 51, 1L << 52));
+            var (endX, endY) = (x + (3 * stepX), y + (3 * stepY));
+            var off = i % 2 == 0 ? 1 : -1;
+
+            Assert.Null(InkOf(endX, endY));
+            Assert.NotNull(InkOf(endX + off, endY));
+            Assert.NotNull(InkOf(endX, endY + off));
+            rounded += (long)((double)endX - x) != endX - x ? 1 : 0;
+
+            RectD? InkOf(long lastX, long lastY)
+            {
+                return Ink.OfFill(Contours([[new(x, y), new(x + stepX, y + stepY), new(lastX, lastY)]]), Colors.Red);
+            }
+        }
+
+        Assert.True(rounded > 1000, $"Only {rounded} steps were rounded.");
+
+        long Whole(long low, long high)
+        {
+            return (long)numbers.Next(low, high);
+        }
+    }
+
+    [Fact]
+    public void LookingForALineAllocatesNothingWhenTheShapeIsNotOne()
+    {
+        var path = Contours([[new(0.1, 0.2), new(10.3, 0.4), new(10.5, 20.6)]]);
+        _ = Ink.OfFill(path, Colors.Red);
+
+        var before = AllocationCounter.Start();
+        var ink = Ink.OfFill(path, Colors.Red);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(path.Bounds, ink);
+        Assert.Equal(0, allocated);
     }
 
     [Fact]
