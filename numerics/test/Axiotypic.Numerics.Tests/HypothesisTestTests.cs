@@ -149,6 +149,152 @@ public sealed class HypothesisTestTests
         Assert.Equal(-1.0, TTest.TwoSample(maximum, above).Estimate);
     }
 
+    [Theory]
+    [InlineData(120)]
+    [InlineData(1100)]
+    public void IntegersTooLongForADouble_KeepTheirDifferences(int power)
+    {
+        // Half a step between doubles away from one, or beyond them all.
+        var h = (BigInteger.One << power) + (BigInteger.One << (power - 53)) + 1;
+        BigInteger[] x = [h + 1, h + 3, h + 5];
+        BigInteger[] y = [h, h + 1, h + 2];
+
+        // The differences are 1, 2 and 3. With two degrees of freedom, the p-value is 1 - t / √(t² + 2).
+        var paired = TTest.Paired(x, y);
+        Assert.Equal(2.0, paired.Estimate);
+        Assert.Equal(Math.Sqrt(1.0 / 3.0), paired.StandardError, 1e-15);
+        Assert.Equal(Math.Sqrt(12.0), paired.Statistic, 1e-14);
+        Assert.Equal(1.0 - Math.Sqrt(12.0 / 14.0), paired.PValue, 1e-14);
+
+        // The variances are 4 and 1, and each sample has three values.
+        var welch = TTest.TwoSample(x, y);
+        Assert.Equal(2.0, welch.Estimate, 1e-15);
+        Assert.Equal(Math.Sqrt(5.0 / 3.0), welch.StandardError, 1e-15);
+        Assert.Equal(2.0 / Math.Sqrt(5.0 / 3.0), welch.Statistic, 1e-14);
+        Assert.Equal(50.0 / 17.0, welch.DegreesOfFreedom, 1e-14);
+
+        var pooled = TTest.TwoSample(x, y, equalVariances: true);
+        Assert.Equal(welch.Statistic, pooled.Statistic, 1e-14);
+        Assert.Equal(4.0, pooled.DegreesOfFreedom);
+
+        // Neither the direction nor the value tested changes the estimate.
+        Assert.Equal(-paired.Statistic, TTest.Paired(y, x).Statistic, 1e-14);
+        Assert.Equal(-welch.Statistic, TTest.TwoSample(y, x).Statistic, 1e-14);
+        Assert.Equal(0.0, TTest.TwoSample(x, y, 2.0).Statistic, 1e-14);
+        Assert.Equal(double.NegativeInfinity, TTest.TwoSample(x, y, double.PositiveInfinity).Statistic);
+        Assert.Equal(welch.GetConfidenceInterval(), TTest.TwoSample(x, y, 1e300).GetConfidenceInterval());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public void LongIntegersOnBothSidesOfZero_DoNotWrap(int power)
+    {
+        // Their difference is a little less than 2¹²⁸, which does not fit in the type. The further from its limits, the
+        // more the mean of a sample differs from the nearest double.
+        var inset = Int128.One << power;
+        Int128[] high = [Int128.MaxValue - inset, Int128.MaxValue - inset - 1, Int128.MaxValue - inset - 2];
+        Int128[] low = [Int128.MinValue + inset, Int128.MinValue + inset + 1, Int128.MinValue + inset + 2];
+        var range = Math.ScaleB(1.0, 128);
+        var error = Math.Sqrt(2.0 / 3.0);
+
+        var result = TTest.TwoSample(high, low);
+        Assert.Equal(range, result.Estimate);
+        Assert.Equal(range / error, result.Statistic, range * 1e-15);
+        Assert.Equal(-range, TTest.TwoSample(low, high).Estimate);
+        Assert.Equal(range, TTest.Paired(high, low).Estimate);
+        Assert.Equal(-range, TTest.Paired(low, high).Estimate);
+
+        // The smallest value has no opposite.
+        Int128[] small = [-1, 0, 1];
+        Assert.Equal(-0.5 * range, TTest.TwoSample(low, small).Estimate);
+        Assert.Equal(-(double)(inset + 1) / error, TTest.TwoSample(small, low, 0.5 * range).Statistic, (double)inset * 1e-14);
+    }
+
+    [Fact]
+    public void EqualLongIntegers_KeepAGapOfOne()
+    {
+        var h = (Int128.One << 120) + (Int128.One << 66);
+        Int128[] lower = [h, h, h];
+        Int128[] upper = [h + 1, h + 1];
+
+        foreach (var equalVariances in new[] { false, true })
+        {
+            var result = TTest.TwoSample(upper, lower, equalVariances: equalVariances);
+            Assert.Equal((1.0, 0.0), (result.Estimate, result.StandardError));
+            Assert.Equal((double.PositiveInfinity, 0.0), (result.Statistic, result.PValue));
+            Assert.Equal(double.NaN, TTest.TwoSample(upper, lower, 1.0, equalVariances: equalVariances).Statistic);
+
+            var same = TTest.TwoSample(lower, lower, equalVariances: equalVariances);
+            Assert.Equal((0.0, double.NaN), (same.Estimate, same.Statistic));
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfLongIntegersWithOneBelowTheRest_KeepsItsDigits()
+    {
+        // Measured from the smallest value, the means are 3 - (3 / 20,000) and 3 - (3 / 15,000). Each rounds by up to
+        // 2e-16, which must not reach their difference.
+        var h = (Int128.One << 120) + (Int128.One << 66);
+        Int128[] x = [h, .. Enumerable.Repeat(h + 3, 19_999)];
+        Int128[] y = [h, .. Enumerable.Repeat(h + 3, 14_999)];
+
+        Assert.Equal(5e-5, TTest.TwoSample(x, y).Estimate, 5e-18);
+    }
+
+    [Fact]
+    public void DecimalsTooLargeForADouble_KeepTheirDifferences()
+    {
+        // The unit is 1e300, so the differences fit in a double and the values do not.
+        int[] near = [0, 3, 4, 9];
+        int[] other = [2, 7, 5, 11];
+        var (x, y) = (Array.ConvertAll(near, Far), Array.ConvertAll(other, Far));
+        Assert.Equal(double.PositiveInfinity, double.CreateChecked(x[0]));
+
+        foreach (var difference in new[] { 0.0, -1.0 })
+        {
+            Check(TTest.Paired(near, other, difference), TTest.Paired(x, y, difference * 1e300));
+            Check(TTest.TwoSample(near, other, difference), TTest.TwoSample(x, y, difference * 1e300));
+        }
+
+        static Decimal128 Far(int value)
+        {
+            return Decimal128.CreateChecked(1_000_000_000_000 + value) * Decimal128.CreateChecked(1e300);
+        }
+
+        static void Check(TTestResult expected, TTestResult actual)
+        {
+            Assert.Equal(expected.Statistic, actual.Statistic, 1e-13);
+            Assert.Equal(expected.PValue, actual.PValue, 1e-13);
+            Assert.Equal(expected.Estimate, actual.Estimate / 1e300, 1e-13);
+            Assert.Equal(expected.StandardError, actual.StandardError / 1e300, 1e-13);
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfADifferenceThatADecimalTypeRounds_KeepsItsDigits()
+    {
+        // A Decimal64 has 16 digits, so it can hold these values but not the difference tested.
+        const long Origin = 1_400_000_000_000_000_000;
+        Decimal64[] x = [(Decimal64)(Origin - 1_000), (Decimal64)Origin, (Decimal64)(Origin + 1_000)];
+        Decimal64[] y = [-1_000, 0, 1_000];
+
+        var result = TTest.TwoSample(x, y, Origin + 768);
+        Assert.Equal((double)Origin, result.Estimate);
+        Assert.Equal(-0.768 / Math.Sqrt(2.0 / 3.0), result.Statistic, 1e-14);
+    }
+
+    [Fact]
+    public void ANumberTypeThatCannotReadADouble_KeepsItsDifferencesBeyondOne()
+    {
+        var h = BigInteger.One << 1100;
+        OneWayInteger<int>[] x = [new(h + 1), new(h + 3), new(h + 5)];
+        OneWayInteger<int>[] y = [new(h), new(h + 1), new(h + 2)];
+
+        Assert.Equal(Math.Sqrt(12.0), TTest.Paired(x, y).Statistic, 1e-14);
+        Assert.Equal(2.0 / Math.Sqrt(5.0 / 3.0), TTest.TwoSample(x, y).Statistic, 1e-14);
+    }
+
     [Fact]
     public void LargeSignedAndUnsignedSamples_KeepTheGapAcrossTheSignedLimit()
     {
@@ -274,7 +420,8 @@ public sealed class HypothesisTestTests
         }
 
         // An estimate without a value has no interval, not even an infinite end of a one-sided one.
-        var oneSided = TTest.TwoSample(far, far, alternative: AlternativeHypothesis.Greater);
+        var farther = Array.ConvertAll(far, v => 2 * v);
+        var oneSided = TTest.TwoSample(far, farther, alternative: AlternativeHypothesis.Greater);
         Assert.Equal(double.NaN, oneSided.Estimate);
         Assert.Equal((double.NaN, double.NaN), oneSided.GetConfidenceInterval());
     }
@@ -328,7 +475,26 @@ public sealed class HypothesisTestTests
         AssertNaN(TTest.OneSample(beyond, 1.0));
         AssertNaN(TTest.TwoSample(beyond, s_sample));
         AssertNaN(TTest.Paired(s_sample, beyond));
-        AssertNaN(TTest.Paired(beyond, beyond));
+
+        // Its differences from itself are zero, as they are for any finite sample.
+        var same = TTest.Paired(beyond, beyond);
+        Assert.Equal((double.NaN, double.NaN), (same.Statistic, same.PValue));
+        Assert.Equal((0.0, 0.0), (same.Estimate, same.StandardError));
+
+        // These differences are too large as well.
+        BigInteger[] small = [1, 2, 3, 4, 5];
+        AssertNaN(TTest.Paired(beyond, small));
+        AssertNaN(TTest.Paired(beyond, Array.ConvertAll(beyond, v => -v)));
+        AssertNaN(TTest.Paired(small, beyond));
+        Assert.Equal(double.NaN, TTest.Paired(small, beyond).Estimate);
+
+        // Subtracting two missing or infinite values in their own type must not hide them.
+        NaInt<Int128>[] missingLong = [Int128.One << 120, NaInt<Int128>.Na, (Int128.One << 120) + 1];
+        AssertNaN(TTest.Paired(missingLong, missingLong));
+        AssertNaN(TTest.TwoSample(missingLong, missingLong));
+        Decimal128[] infinite = [1, Decimal128.PositiveInfinity, 3];
+        AssertNaN(TTest.Paired(infinite, infinite));
+        AssertNaN(TTest.TwoSample(infinite, infinite));
 
         // The interval of the mean does not depend on the one tested.
         var untested = TTest.OneSample(s_sample, double.NaN);

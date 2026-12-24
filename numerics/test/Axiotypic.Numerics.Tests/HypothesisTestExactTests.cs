@@ -161,15 +161,124 @@ public sealed class HypothesisTestExactTests
     }
 
     [Fact]
+    public void TTests_OfCloseIntegersTooLongForADouble_MatchTheExactAnswer()
+    {
+        // The mean lies about 2⁶⁶ from the nearest double, so its remainder has too many digits for another one.
+        var origin = (BigInteger.One << 120) + ((BigInteger.One << 66) / 3);
+        Check<Int128>(origin);
+        Check<Int128>(-origin);
+        Check<Int128>((BigInteger)Int128.MaxValue - 1_000);
+        Check<Int128>((BigInteger)Int128.MinValue + 1_000);
+        Check<UInt128>((BigInteger)UInt128.MaxValue - 1_000);
+        Check<NaInt<Int128>>(origin);
+        Check<BigInteger>(origin);
+        Check<BigInteger>(-(origin << 800));
+        Check(BigInteger.Pow(10, 33) + 123_456_789, v => (Decimal128)(Int128)v);
+
+        // These are too large for a double. The last ones lie on both sides of the limit.
+        Check<BigInteger>(BigInteger.One << 1100);
+        Check<BigInteger>(-(BigInteger.One << 1100));
+        Check<BigInteger>((BigInteger.One << 1024) - (BigInteger.One << 970) - 500);
+
+        static void Check<T>(BigInteger origin, Func<BigInteger, T>? convert = null)
+            where T : struct, INumber<T>
+        {
+            convert ??= T.CreateChecked;
+
+            for (var seed = 0; seed < Samples / 4; seed++)
+            {
+                var name = $"{typeof(T).Name}, origin of {origin.GetBitLength()} bits, seed {seed}";
+                var limit = seed % 2 == 0 ? 10 : 1_000;
+                var x = CreateNear(origin, 2 * seed, 3 + (seed % 7), limit);
+                var y = CreateNear(origin, (2 * seed) + 1, 3 + (seed % 5), limit);
+                var (exactX, exactY) = (Array.ConvertAll(x, Exact), Array.ConvertAll(y, Exact));
+                var (valuesX, valuesY) = (Array.ConvertAll(x, v => convert(v)), Array.ConvertAll(y, v => convert(v)));
+                var count = Math.Min(x.Length, y.Length);
+
+                foreach (var difference in new[] { 0.0, 1.0, -2.5 })
+                {
+                    CheckTwoSample(exactX, exactY, difference, TTest.TwoSample(valuesX, valuesY, difference), name);
+                    CheckTwoSample(exactY, exactX, difference, TTest.TwoSample(valuesY, valuesX, difference), name);
+                    CheckTwoSample(
+                        exactX,
+                        exactY,
+                        difference,
+                        TTest.TwoSample(valuesX, valuesY, difference, equalVariances: true),
+                        name,
+                        equalVariances: true);
+                    CheckPaired(
+                        exactX[..count],
+                        exactY[..count],
+                        difference,
+                        TTest.Paired(valuesX.AsSpan(0, count), valuesY.AsSpan(0, count), difference),
+                        name);
+                    CheckPaired(
+                        exactY[..count],
+                        exactX[..count],
+                        difference,
+                        TTest.Paired(valuesY.AsSpan(0, count), valuesX.AsSpan(0, count), difference),
+                        name);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfADifferenceThatCancelsTheGapBetweenLongIntegers_MatchesTheExactAnswer()
+    {
+        var gap = BigInteger.One << 120;
+        var rest = (BigInteger.One << 66) / 3;
+        var difference = (double)gap;
+
+        for (var seed = 0; seed < Samples; seed++)
+        {
+            var x = CreateNear(gap + rest, 2 * seed, 5, 10);
+            var y = CreateNear(rest, (2 * seed) + 1, 4, 10);
+            var (exactX, exactY) = (Array.ConvertAll(x, Exact), Array.ConvertAll(y, Exact));
+            var (longX, longY) = (Array.ConvertAll(x, v => (UInt128)v), Array.ConvertAll(y, v => (UInt128)v));
+
+            CheckTwoSample(exactX, exactY, difference, TTest.TwoSample(longX, longY, difference), $"Seed {seed}");
+            CheckTwoSample(exactY, exactX, -difference, TTest.TwoSample(longY, longX, -difference), $"Seed {seed}");
+        }
+    }
+
+    [Fact]
+    public void TwoSample_OfDecimalsCloseTogether_MatchesTheExactAnswer()
+    {
+        for (var seed = 0; seed < Samples; seed++)
+        {
+            // A double holds these differences well, but converting a decimal of this size to one can round it badly.
+            var origin = 1_000_000_000m * (seed + 1) / (Samples + 1);
+            var x = Array.ConvertAll(GeneratedSamples.CreateChoices(2 * seed, 5, 100), v => origin + (v * 1e-8m));
+            var y = Array.ConvertAll(GeneratedSamples.CreateChoices((2 * seed) + 1, 4, 100), v => origin + (v * 1e-8m));
+            var exactX = Array.ConvertAll(x, v => (ExactFraction)v);
+            var exactY = Array.ConvertAll(y, v => (ExactFraction)v);
+
+            CheckTwoSample(exactX, exactY, 0.0, TTest.TwoSample(x, y), $"Seed {seed}");
+            CheckTwoSample(exactX, exactY, 1e-7, TTest.TwoSample(x, y, 1e-7), $"Seed {seed}, other difference");
+        }
+    }
+
+    [Fact]
     public void TTests_OfDecimalsThatRoundToTheSameDouble_KeepTheirDifferences()
     {
-        const decimal Origin = 1_234_567_890_123_456.7m;
-        decimal[] x = [Origin + 0.01m, Origin + 0.02m, Origin + 0.04m];
-        decimal[] y = [Origin + 0.06m, Origin + 0.07m, Origin + 0.05m];
-        var (exactX, exactY) = (Array.ConvertAll(x, v => (ExactFraction)v), Array.ConvertAll(y, v => (ExactFraction)v));
+        Check(1_234_567_890_123_456.7m, 0.01m);
 
-        CheckTwoSample(exactX, exactY, 0.0, TTest.TwoSample(x, y), "Two samples");
-        CheckPaired(exactX, exactY, 0.0, TTest.Paired(x, y), "Pairs");
+        // These differ only in the last digit that a decimal has.
+        Check(1m / 3m, 1e-28m);
+        Check(-1.234567890123456789012345678m, 1e-27m);
+        Check(79_228_162_514_264_337_593_543_950_000m, 1m);
+
+        static void Check(decimal origin, decimal unit)
+        {
+            decimal[] x = [origin + unit, origin + (2 * unit), origin + (4 * unit)];
+            decimal[] y = [origin + (6 * unit), origin + (7 * unit), origin + (5 * unit)];
+            var exactX = Array.ConvertAll(x, v => (ExactFraction)v);
+            var exactY = Array.ConvertAll(y, v => (ExactFraction)v);
+
+            CheckTwoSample(exactX, exactY, 0.0, TTest.TwoSample(x, y), $"Two samples near {origin}");
+            CheckPaired(exactX, exactY, 0.0, TTest.Paired(x, y), $"Pairs near {origin}");
+        }
     }
 
     [Fact]
@@ -331,6 +440,17 @@ public sealed class HypothesisTestExactTests
     private static (double[] X, double[] Y) CreatePair(SampleKind kind, int seed)
     {
         return (GeneratedSamples.Create(kind, seed), GeneratedSamples.Create(kind, seed + Samples));
+    }
+
+    /// <summary>Makes whole numbers from <paramref name="origin"/> up to a limit away from it.</summary>
+    private static BigInteger[] CreateNear(BigInteger origin, int seed, int count, int limit)
+    {
+        return Array.ConvertAll(GeneratedSamples.CreateChoices(seed, count, limit), v => origin + v);
+    }
+
+    private static ExactFraction Exact(BigInteger value)
+    {
+        return new(value, 1);
     }
 
     /// <summary>Makes counts that are small, or large and close together.</summary>

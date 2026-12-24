@@ -173,9 +173,8 @@ internal static class ExactLinearRegression
 
         public BigInteger PerOne { get; }
 
-        // An integer can have more digits than a double, so read it directly. An integer type cannot hold a half. This
-        // needs no list of types, and the caller can bring its own.
-        public static bool IsIntegerType { get; } = T.IsInteger(T.One / (T.One + T.One));
+        // An integer can have more digits than a double, so read it directly.
+        public static bool IsIntegerType { get; } = NumericsNumberHelper.IsIntegerType<T>();
 
         // Whether Count reads every value without rounding. The caller's own integer may not convert to BigInteger.
         public static bool IsExact { get; } = IsIntegerType
