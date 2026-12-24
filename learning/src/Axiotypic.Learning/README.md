@@ -100,10 +100,11 @@ let fitted = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])
 let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
 ```
 
-Both copy features of another type into a new array of doubles, and convert each value once. Doubles are not copied. The
-conversion can round, for example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a value that is
-missing, not finite or out of range for a `double` raises `ArgumentException` for `features`. A destination that overlaps
-the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
+`FitNumeric` always copies its features and targets into new arrays of doubles, so use `Fit` if they are doubles
+already. Predictions copy only features of another type. Each value is converted once. The conversion can round, for
+example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, a value that is missing, not finite or out
+of range for a `double` raises `ArgumentException` for `features`. A destination that overlaps the features raises it
+for `destination`. `PredictInto` then leaves the destination unchanged.
 
 These predictions are extension methods of `IRegressionModel`, so they also work with a model of your own.
 
