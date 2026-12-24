@@ -150,6 +150,8 @@ Each of these methods measures how strongly two variables go together. Choose on
 | How much does a number depend on a yes or no answer? | `PearsonCorrelation`, with 1 for yes and 0 for no | -1 to 1 |
 | How does every column of a table vary with every other? | [`ColumnStatistics.CorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
 | How strong is the link between two columns after allowing for the others? | [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
+| How close are two measurements of the same things to being equal? | [`ConcordanceCorrelation`](#agreement) | -1 to 1 |
+| How well do two or more raters agree? | [`ColumnStatistics.IntraclassCorrelation`](#agreement) | At most 1 |
 
 ```csharp
 using Axiotypic.Numerics;
@@ -190,10 +192,11 @@ let ratio = classes.CorrelationRatio<string, float> marks // 0.894
 ```
 
 All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
-a side whose numbers are all the same. The bias-corrected one also gives NaN if all but the smallest and the largest
-are the same, as in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which
-use only the order. The groups of a correlation ratio are labels, even if they are written as numbers, so only a
-missing one gives NaN. To correlate two element types, name them and the result:
+a side whose numbers are all the same, except in the concordance correlation. That is then 0, or NaN if every number on
+both sides is the same. The bias-corrected one also gives NaN if all but the smallest and the largest are the same, as
+in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which use only the order.
+The groups of a correlation ratio are labels, even if they are written as numbers, so only a missing one gives NaN. To
+correlate two element types, name them and the result:
 `ages.PearsonCorrelation<int, double, double>(scores)`.
 
 **Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
@@ -213,13 +216,13 @@ of the point-biserial correlation. If the series of groups has categories, their
 group. A set that ignores case makes one group of "A" and "a".
 
 **P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
-numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman and
-Kendall correlations. For the distance correlations and the correlation ratio, only a large result shows a
+numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
+and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
 connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
 distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
-correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded numbers, so two
+correlations, round the result itself. Spearman, Kendall and concordance need neither. The test compares the rounded numbers, so two
 that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that close, so do not
 keep fewer digits.
 
@@ -302,6 +305,78 @@ feet. If the others determine one of the two columns, nothing is left of it to c
 NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
 allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
 are often far from zero by chance.
+
+### Agreement
+
+A correlation of 1 does not mean that two measurements agree. A scale that always reads 1 kg too much has a Pearson
+correlation of 1 with a correct one. The measures of agreement ask whether the numbers themselves are the same.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+double[] scale = [1, 2, 3];
+double[] other = [2, 3, 4];
+var pearson = SpanPrimitives.PearsonCorrelation(scale, other);         // 1
+var concordance = SpanPrimitives.ConcordanceCorrelation(scale, other); // 0.571
+
+// Six people in the rows, each scored by the same four judges in the columns, from Shrout and Fleiss (1979).
+double[] scores =
+[
+    9, 2, 5, 8,
+    6, 1, 3, 2,
+    8, 4, 6, 8,
+    7, 1, 2, 6,
+    10, 5, 6, 9,
+    6, 2, 4, 7,
+];
+var table = new ReadOnlyTensorSpan<double>(scores, [6, 4]);
+var agreement = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.AgreementSingle);
+var consistency = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencySingle);
+// agreement.Value is 0.290 and consistency.Value is 0.715.
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let scale = Series.Create [| 1.0; 2.0; 3.0 |]
+let other = Series.Create [| 2.0; 3.0; 4.0 |]
+let concordance = scale.ConcordanceCorrelation<float> other // 0.571
+
+let judges: IReadOnlySeries<float>[] =
+    [| Series.Create [| 9.0; 6.0; 8.0; 7.0; 10.0; 6.0 |]
+       Series.Create [| 2.0; 1.0; 4.0; 1.0; 5.0; 2.0 |]
+       Series.Create [| 5.0; 3.0; 6.0; 2.0; 6.0; 4.0 |]
+       Series.Create [| 8.0; 2.0; 8.0; 6.0; 9.0; 7.0 |] |]
+
+let agreement = ColumnStatistics.IntraclassCorrelation(judges, IntraclassCorrelationForm.AgreementSingle)
+// agreement.Value is 0.290.
+```
+
+**Concordance.** `ConcordanceCorrelation` is the measure of Lin (1989) for pairs of numbers. It is 1 only if the two
+numbers of every pair are equal. It is never further from zero than the Pearson correlation. The difference shows how
+much is lost because one reads higher than the other, or varies more. It divides by the number of pairs n, as Lin did. A
+program that divides by n - 1 gives 0.667 for this example.
+
+**Intraclass correlation.** `IntraclassCorrelation` takes any number of raters, or repeated measurements. It estimates
+the share of the variation in the scores that comes from the people scored, and not from the judges or from chance. You
+must choose one of six forms, because they answer different questions. For these scores they run from 0.17 to 0.91. The
+result names its form, so that you can report it.
+
+| Who scored? | Use the score of one rater | Use the mean of all the raters |
+| --- | --- | --- |
+| The same raters scored everyone, and a rater who scores higher throughout disagrees | `AgreementSingle`, or ICC(2,1): 0.29 | `AgreementAverage`, or ICC(2,k): 0.62 |
+| The same raters scored everyone, and a rater who scores higher throughout does not matter | `ConsistencySingle`, or ICC(3,1): 0.71 | `ConsistencyAverage`, or ICC(3,k): 0.91 |
+| Each person had different raters | `OneWaySingle`, or ICC(1,1): 0.17 | `OneWayAverage`, or ICC(1,k): 0.44 |
+
+Agreement matters if you compare a score with a fixed limit, such as a pass mark. Consistency is enough if you only rank
+people. `ConsistencyAverage` equals Cronbach's alpha, with one question of a test in each column.
+
+An intraclass correlation is low if the people are much alike, even if the raters differ little. It can fall below zero
+if the raters agree less than by chance. The average forms then have no lower limit, and are negative infinity if every
+row has the same mean. `AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive
+number there, even above 1, and some programs report that. Every value counts, so one missing value gives NaN. Remove
+incomplete rows first.
 
 ## Pairwise distances and hierarchical clustering
 

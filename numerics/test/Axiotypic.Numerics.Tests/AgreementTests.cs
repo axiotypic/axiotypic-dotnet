@@ -1,0 +1,405 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Numerics;
+
+/// <summary>Checks Lin's concordance correlation and the intraclass correlations on small examples.</summary>
+public sealed class AgreementTests
+{
+    // The sums are exact, so the only errors are those of the last division here and there.
+    private const double Tolerance = 4e-16;
+
+    // The example of Shrout and Fleiss (1979), https://doi.org/10.1037/0033-2909.86.2.420: four judges and six targets.
+    private static readonly double[] s_published =
+    [
+        9, 2, 5, 8,
+        6, 1, 3, 2,
+        8, 4, 6, 8,
+        7, 1, 2, 6,
+        10, 5, 6, 9,
+        6, 2, 4, 7,
+    ];
+
+    public static TheoryData<SampleKind> Kinds => [.. Enum.GetValues<SampleKind>()];
+
+    public static TheoryData<IntraclassCorrelationForm> Forms => [.. Enum.GetValues<IntraclassCorrelationForm>()];
+
+    // -------- Lin's concordance correlation --------
+
+    [Fact]
+    public void Concordance_CountsADistanceThatPearsonIgnores()
+    {
+        // The covariance and both variances are 2/3 and the means are 1 apart, so this is 4/3 over 7/3.
+        double[] x = [1, 2, 3];
+        double[] y = [2, 3, 4];
+
+        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation(x, y), Tolerance);
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y));
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(y, x));
+        Assert.Equal(4.0 / 7.0, Series.Create(x).ConcordanceCorrelation(Series.Create(y)));
+        Assert.Equal((float)(4.0 / 7.0), SpanPrimitives.ConcordanceCorrelation<int, decimal, float>([1, 2, 3], [2, 3, 4]));
+    }
+
+    [Fact]
+    public void Concordance_ReadsStridedTensors()
+    {
+        double[] pairs = [1, 2, 2, 3, 3, 4];
+        var x = new ReadOnlyTensorSpan<double>(pairs, [3], [2]);
+        var y = new ReadOnlyTensorSpan<double>(pairs.AsSpan(1), [3], [2]);
+
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y));
+        Assert.Equal((Half)(4.0 / 7.0), SpanPrimitives.ConcordanceCorrelation<double, double, Half>(x, y));
+    }
+
+    [Fact]
+    public void Concordance_IsOneOnlyForEqualPairs()
+    {
+        double[] x = [0.1, 0.7, 0.3, 1.9];
+
+        Assert.Equal(1.0, SpanPrimitives.ConcordanceCorrelation<double>(x, [.. x]));
+        Assert.Equal(-1.0, SpanPrimitives.ConcordanceCorrelation<double>([-1, 0, 1], [1, 0, -1]));
+        Assert.InRange(SpanPrimitives.ConcordanceCorrelation<double>(x, [0.1, 0.7, 0.3, 1.8]), 0.99, 0.999);
+    }
+
+    [Fact]
+    public void Concordance_OfConstants_IsZeroUnlessNothingVaries()
+    {
+        Assert.Equal(0.0, SpanPrimitives.ConcordanceCorrelation<double>([5, 5, 5], [1, 2, 3]));
+        Assert.Equal(0.0, SpanPrimitives.ConcordanceCorrelation<double>([5, 5, 5], [6, 6, 6]));
+        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation<double>([0.1, 0.1, 0.1], [0.1, 0.1, 0.1]));
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void Concordance_OfAMissingOrInfiniteValue_IsNaN(double value)
+    {
+        double[] x = [1, value, 3];
+        double[] y = [2, 3, 4];
+
+        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation(x, y));
+        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation(y, x));
+        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation(x, x));
+        Assert.Equal(
+            double.NaN,
+            SpanPrimitives.ConcordanceCorrelation<NaInt<int>, double, double>([1, NaInt<int>.Na, 3], y));
+    }
+
+    [Fact]
+    public void Concordance_KeepsTheDigitsOfLargeNumbers()
+    {
+        // The nearest doubles of these are 128 or 256 apart.
+        const long Origin = 1L << 60;
+        long[] x = [Origin + 1, Origin + 2, Origin + 3];
+        long[] y = [Origin + 2, Origin + 3, Origin + 4];
+        ulong[] other = [.. y.Select(v => (ulong)v)];
+
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<long, long, double>(x, y));
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<long, ulong, double>(x, other));
+
+        var huge = BigInteger.One << 2000;
+        BigInteger[] hugeX = [huge + 1, huge + 2, huge + 3];
+        BigInteger[] hugeY = [huge + 2, huge + 3, huge + 4];
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<BigInteger, BigInteger, double>(hugeX, hugeY));
+    }
+
+    [Theory]
+    [InlineData(1e-320)]
+    [InlineData(1e-200)]
+    [InlineData(1e200)]
+    [InlineData(4e307)]
+    public void Concordance_IsTheSameInAnyUnit(double unit)
+    {
+        double[] x = [1 * unit, 2 * unit, 3 * unit];
+        double[] y = [2 * unit, 3 * unit, 4 * unit];
+
+        // A number near 1e-320 has only three or four digits, but these are whole multiples of the unit.
+        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y), 1e-3 * (unit < 1e-300 ? 1 : 1e-12));
+    }
+
+    [Fact]
+    public void Concordance_MatchesTheExactAnswer()
+    {
+        var random = new Philox(1989);
+
+        for (var i = 0; i < 400; i++)
+        {
+            var (count, digits, offset) = (random.NextInt32(2, 9), random.NextInt32(0, 4), random.NextInt32(3) * 1e6);
+            var x = Sample(random, count, digits, 0.0);
+            var y = random.NextInt32(4) == 0 ? [.. x] : Sample(random, count, digits, offset);
+            var expected = ExactAssociation.ConcordanceCorrelation(Exact(x), Exact(y));
+
+            Assert.Equal(expected?.ToDouble() ?? double.NaN, SpanPrimitives.ConcordanceCorrelation(x, y), Tolerance);
+
+            // The same values as decimals, against the exact answer for those.
+            decimal[] tenthsX = [.. x.Select(v => (decimal)v)];
+            decimal[] tenthsY = [.. y.Select(v => (decimal)v)];
+            expected = ExactAssociation.ConcordanceCorrelation(Exact(tenthsX), Exact(tenthsY));
+
+            Assert.Equal(
+                expected?.ToDouble() ?? double.NaN,
+                SpanPrimitives.ConcordanceCorrelation<decimal, decimal, double>(tenthsX, tenthsY),
+                2 * Tolerance);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void Agreement_OfDifficultNumbers_MatchesTheExactAnswer(SampleKind kind)
+    {
+        for (var seed = 0; seed < 25; seed++)
+        {
+            var values = GeneratedSamples.Create(kind, seed);
+            var half = values.Length / 2;
+            var (x, y) = (values[..half], values[half..(2 * half)]);
+            var expected = ExactAssociation.ConcordanceCorrelation(Exact(x), Exact(y));
+
+            AssertClose(expected?.ToDouble() ?? double.NaN, SpanPrimitives.ConcordanceCorrelation(x, y));
+
+            foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
+            {
+                double[] ratings = [.. x, .. y];
+                var (numerator, denominator) = ExactAssociation.IntraclassCorrelation(
+                    [.. Exact(ratings).Chunk(2)], form);
+
+                AssertClose(GetQuotient(numerator, denominator), Intraclass(Table(ratings, 2), form));
+            }
+        }
+    }
+
+    [Fact]
+    public void Concordance_RejectsSequencesThatDoNotPair()
+    {
+        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation<double>([1, 2], [1, 2, 3]));
+        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation<double>([1], [1]));
+        Assert.Throws<ArgumentNullException>(
+            () => Series.Create([1.0, 2.0]).ConcordanceCorrelation<double>(null!));
+        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation(
+            new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2]), new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2])));
+    }
+
+    // -------- Intraclass correlation --------
+
+    [Theory]
+    [InlineData(IntraclassCorrelationForm.OneWaySingle, 0.17)]
+    [InlineData(IntraclassCorrelationForm.AgreementSingle, 0.29)]
+    [InlineData(IntraclassCorrelationForm.ConsistencySingle, 0.71)]
+    [InlineData(IntraclassCorrelationForm.OneWayAverage, 0.44)]
+    [InlineData(IntraclassCorrelationForm.AgreementAverage, 0.62)]
+    [InlineData(IntraclassCorrelationForm.ConsistencyAverage, 0.91)]
+    public void Intraclass_MatchesShroutAndFleiss(IntraclassCorrelationForm form, double published)
+    {
+        var result = ColumnStatistics.IntraclassCorrelation(Table(s_published, 4), form);
+        IReadOnlySeries<double>[] raters =
+            [.. Enumerable.Range(0, 4).Select(j => Series.Create(s_published.Where((_, i) => i % 4 == j).ToArray()))];
+
+        Assert.Equal(form, result.Form);
+        Assert.Equal(published, Math.Round(result.Value, 2));
+        Assert.Equal(result, ColumnStatistics.IntraclassCorrelation(raters, form));
+
+        // The same ratings, stored by rater and with a gap after each.
+        var strided = new double[48];
+
+        for (var i = 0; i < s_published.Length; i++)
+        {
+            strided[(((i % 4 * 6) + (i / 4)) * 2)] = s_published[i];
+        }
+
+        Assert.Equal(
+            result,
+            ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<double>(strided, [6, 4], [2, 12]), form));
+    }
+
+    [Fact]
+    public void Intraclass_DiffersInWhatCountsAsDisagreement()
+    {
+        // The second rater always gives one more.
+        var table = Table([1, 2, 2, 3, 3, 4], 2);
+
+        // The mean squares are 2 between subjects, 1/2 within them, 3/2 between raters and 0 for what is left.
+        Assert.Equal(0.6, Intraclass(table, IntraclassCorrelationForm.OneWaySingle), Tolerance);
+        Assert.Equal(2.0 / 3.0, Intraclass(table, IntraclassCorrelationForm.AgreementSingle), Tolerance);
+        Assert.Equal(1.0, Intraclass(table, IntraclassCorrelationForm.ConsistencySingle));
+        Assert.Equal(0.75, Intraclass(table, IntraclassCorrelationForm.OneWayAverage), Tolerance);
+        Assert.Equal(0.8, Intraclass(table, IntraclassCorrelationForm.AgreementAverage), Tolerance);
+        Assert.Equal(1.0, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public void Intraclass_OfRatersWhoAgreeFully_IsOne(IntraclassCorrelationForm form)
+    {
+        Assert.Equal(1.0, Intraclass(Table([0.1, 0.1, 0.1, 0.7, 0.7, 0.7, 1.9, 1.9, 1.9], 3), form));
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public void Intraclass_OfAMissingInfiniteOrConstantTable_IsNaN(IntraclassCorrelationForm form)
+    {
+        Assert.Equal(double.NaN, Intraclass(Table([1, 2, double.NaN, 4, 5, 7], 2), form));
+        Assert.Equal(double.NaN, Intraclass(Table([1, 2, double.PositiveInfinity, 4, 5, 7], 2), form));
+        Assert.Equal(double.NaN, Intraclass(Table([0.1, 0.1, 0.1, 0.1, 0.1, 0.1], 2), form));
+
+        NaInt<int>[] ratings = [1, 2, NaInt<int>.Na, 4, 5, 7];
+        Assert.Equal(
+            double.NaN,
+            ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<NaInt<int>>(ratings, [3, 2]), form).Value);
+    }
+
+    [Fact]
+    public void Intraclass_OfRatersWhoEachGiveOneScore_ComparesOnlyTheRaters()
+    {
+        // In doubles, ten times 0.1 does not add up to 1. The rows are still all alike.
+        double[] row = [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.7];
+        var table = Table([.. row, .. row, .. row], 10);
+
+        Assert.Equal(-1.0 / 9.0, Intraclass(table, IntraclassCorrelationForm.OneWaySingle), Tolerance);
+        Assert.Equal(0.0, Intraclass(table, IntraclassCorrelationForm.AgreementSingle));
+        Assert.Equal(double.NaN, Intraclass(table, IntraclassCorrelationForm.ConsistencySingle));
+        Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.OneWayAverage));
+        Assert.Equal(0.0, Intraclass(table, IntraclassCorrelationForm.AgreementAverage));
+        Assert.Equal(double.NaN, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
+    }
+
+    [Fact]
+    public void Intraclass_OfOppositeRatings_IsNeverPositive()
+    {
+        // Both raters have the same mean, and both rows. The formula for the agreement of averages gives 2.
+        var table = Table([1, 2, 2, 1], 2);
+
+        Assert.Equal(-1.0, Intraclass(table, IntraclassCorrelationForm.OneWaySingle));
+        Assert.Equal(-1.0, Intraclass(table, IntraclassCorrelationForm.ConsistencySingle));
+        Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.OneWayAverage));
+        Assert.Equal(double.NaN, Intraclass(table, IntraclassCorrelationForm.AgreementAverage));
+        Assert.Equal(double.NegativeInfinity, Intraclass(table, IntraclassCorrelationForm.ConsistencyAverage));
+    }
+
+    [Fact]
+    public void Intraclass_KeepsTheDigitsOfLargeAndSmallNumbers()
+    {
+        long[] large = [.. s_published.Select(v => (1L << 60) + (long)v)];
+        var huge = BigInteger.One << 2000;
+        BigInteger[] beyondDouble = [.. s_published.Select(v => huge + (long)v)];
+        var tiny = Table([.. s_published.Select(v => v * double.Epsilon)], 4);
+        var wide = Table([.. s_published.Select(v => (v - 5.5) * 3e307)], 4);
+
+        foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
+        {
+            var expected = Intraclass(Table(s_published, 4), form);
+
+            Assert.Equal(
+                expected,
+                ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<long>(large, [6, 4]), form).Value);
+            Assert.Equal(
+                expected,
+                ColumnStatistics.IntraclassCorrelation(
+                    new ReadOnlyTensorSpan<BigInteger>(beyondDouble, [6, 4]), form).Value);
+            Assert.Equal(expected, Intraclass(tiny, form));
+            Assert.Equal(expected, Intraclass(wide, form), 1e-14);
+        }
+    }
+
+    [Fact]
+    public void Intraclass_MatchesTheExactAnswer()
+    {
+        var random = new Philox(1979);
+        var (finite, infinite, undefined) = (0, 0, 0);
+
+        for (var i = 0; i < 300; i++)
+        {
+            var (rows, columns) = (random.NextInt32(2, 7), random.NextInt32(2, 6));
+            var values = Sample(random, rows * columns, random.NextInt32(0, 3), random.NextInt32(3) * 1e6);
+            ExactFraction[][] exact = [.. Exact(values).Chunk(columns)];
+
+            foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
+            {
+                var (numerator, denominator) = ExactAssociation.IntraclassCorrelation(exact, form);
+                var expected = GetQuotient(numerator, denominator);
+
+                AssertClose(expected, Intraclass(Table(values, columns), form));
+                finite += double.IsFinite(expected) ? 1 : 0;
+                infinite += double.IsNegativeInfinity(expected) ? 1 : 0;
+                undefined += double.IsNaN(expected) ? 1 : 0;
+            }
+        }
+
+        // Each kind of answer must occur, or the loop checks less than it seems to.
+        Assert.All([finite, infinite, undefined], count => Assert.InRange(count, 5, 1800));
+    }
+
+    [Fact]
+    public void Intraclass_RejectsATableThatIsTooSmall()
+    {
+        const IntraclassCorrelationForm Form = IntraclassCorrelationForm.ConsistencySingle;
+        IReadOnlySeries<double> scores = Series.Create([1.0, 2.0]);
+
+        Assert.Throws<NumericsArgumentException>(() => ColumnStatistics.IntraclassCorrelation(Table([1, 2], 2), Form));
+        Assert.Throws<NumericsArgumentException>(() => ColumnStatistics.IntraclassCorrelation(Table([1, 2], 1), Form));
+        Assert.Throws<NumericsArgumentException>(
+            () => ColumnStatistics.IntraclassCorrelation(new ReadOnlyTensorSpan<double>([1, 2, 3, 4]), Form));
+        Assert.Throws<NumericsArgumentException>(() => ColumnStatistics.IntraclassCorrelation([scores], Form));
+        Assert.Throws<NumericsArgumentException>(
+            () => ColumnStatistics.IntraclassCorrelation([scores, Series.Create([1.0, 2.0, 3.0])], Form));
+        Assert.Throws<ArgumentNullException>(
+            () => ColumnStatistics.IntraclassCorrelation((IReadOnlyList<IReadOnlySeries<double>>)null!, Form));
+        Assert.Throws<ArgumentNullException>(() => ColumnStatistics.IntraclassCorrelation([scores, null!], Form));
+        Assert.Throws<ArgumentOutOfRangeException>("form", () => ColumnStatistics.IntraclassCorrelation(
+            Table([1, 2, 3, 4], 2), (IntraclassCorrelationForm)6));
+        Assert.Throws<ArgumentOutOfRangeException>("form", () => ColumnStatistics.IntraclassCorrelation(
+            [scores, scores], (IntraclassCorrelationForm)(-1)));
+    }
+
+    /// <summary>
+    /// Gets the quotient if the denominator is positive. As the denominator falls to zero, that falls without limit.
+    /// </summary>
+    private static double GetQuotient(ExactFraction numerator, ExactFraction denominator)
+    {
+        return denominator.Numerator.Sign switch
+        {
+            > 0 => (numerator / denominator).ToDouble(),
+            0 when numerator.Numerator.Sign < 0 => double.NegativeInfinity,
+            _ => double.NaN,
+        };
+    }
+
+    private static void AssertClose(double expected, double actual)
+    {
+        if (double.IsFinite(expected))
+        {
+            Assert.Equal(expected, actual, Tolerance * Math.Max(1.0, Math.Abs(expected)));
+        }
+        else
+        {
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    private static double Intraclass(ReadOnlyTensorSpan<double> table, IntraclassCorrelationForm form)
+    {
+        return ColumnStatistics.IntraclassCorrelation(table, form).Value;
+    }
+
+    private static ReadOnlyTensorSpan<double> Table(double[] values, int columns)
+    {
+        return new ReadOnlyTensorSpan<double>(values, [values.Length / columns, columns]);
+    }
+
+    private static double[] Sample(Philox random, int count, int digits, double offset)
+    {
+        return [.. Enumerable.Range(0, count).Select(_ => offset + Math.Round(random.NextDouble() * 3, digits))];
+    }
+
+    private static ExactFraction[] Exact(double[] values)
+    {
+        return Array.ConvertAll(values, v => (ExactFraction)v);
+    }
+
+    private static ExactFraction[] Exact(decimal[] values)
+    {
+        return Array.ConvertAll(values, v => (ExactFraction)v);
+    }
+}
