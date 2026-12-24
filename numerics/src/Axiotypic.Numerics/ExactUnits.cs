@@ -8,6 +8,15 @@ namespace Axiotypic.Numerics;
 /// <summary>Calculates with whole numbers of units, so that nothing rounds before the result.</summary>
 internal static class ExactUnits
 {
+    private static readonly BigInteger[] s_powersOfTen =
+        [.. Enumerable.Range(0, 64).Select(exponent => BigInteger.Pow(10, exponent))];
+
+    /// <summary>Gets a power of ten. Most are in a table, because working one out can take longer than the division.</summary>
+    public static BigInteger PowerOfTen(int exponent)
+    {
+        return exponent < s_powersOfTen.Length ? s_powersOfTen[exponent] : BigInteger.Pow(10, exponent);
+    }
+
     /// <summary>
     /// Gets how far <paramref name="x"/> less <paramref name="y"/> is from <paramref name="difference"/>, rounded once.
     /// All must be finite, and <see cref="ExactUnits{T}.IsExact"/> true for both types.
@@ -18,7 +27,7 @@ internal static class ExactUnits
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        var (gap, perOne) = CountGap(x, y);
+        var (gap, perOne) = GetGap(x, y);
         var tested = new ExactUnits<double>([difference]);
         return DivideScaled((gap * tested.PerOne) - (tested.Count(difference) * perOne), perOne * tested.PerOne);
     }
@@ -32,7 +41,54 @@ internal static class ExactUnits
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        var (gap, perOne) = CountGap(x, y);
+        var (gap, perOne) = GetGap(x, y);
+        return RoundOnce(gap, perOne, scale);
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="Subtract"/> for a <see cref="Decimal64"/>, which takes less time to read.
+    /// </summary>
+    public static double GetNearestDifference<T>(Decimal64 value, T other, double scale)
+        where T : struct, INumberBase<T>
+    {
+        _ = NumericsNumberHelper.TryReadDigits(value, out var digits, out var exponent);
+        var multiplier = PowerOfTen(Math.Max(exponent, 0));
+        var divisor = PowerOfTen(Math.Max(-exponent, 0));
+
+        var units = new ExactUnits<T>([other]);
+        var gap = (digits * multiplier * units.PerOne) - (units.Count(other) * divisor);
+        return RoundOnce(gap, divisor * units.PerOne, scale);
+    }
+
+    /// <summary>Divides whole numbers, and takes the square root if asked.</summary>
+    public static double Divide(BigInteger numerator, BigInteger denominator, bool squareRoot = false)
+    {
+        var (value, exponent) = DivideScaled(numerator, denominator);
+        return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
+    }
+
+    /// <summary>Gets the difference as a number of units, and how many of them make one.</summary>
+    private static (BigInteger Gap, BigInteger PerOne) GetGap<TX, TY>(TX x, TY y)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        if (typeof(TX) == typeof(TY))
+        {
+            var other = (TX)(object)y;
+            var units = new ExactUnits<TX>([x, other]);
+            return (units.Count(x) - units.Count(other), units.PerOne);
+        }
+
+        var unitX = new ExactUnits<TX>([x]);
+        var unitY = new ExactUnits<TY>([y]);
+        return ((unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne), unitX.PerOne * unitY.PerOne);
+    }
+
+    /// <summary>
+    /// Gets the <see cref="double"/> nearest to a number of units times <paramref name="scale"/>, a power of two.
+    /// </summary>
+    private static double RoundOnce(BigInteger gap, BigInteger perOne, double scale)
+    {
         if (gap.IsZero)
         {
             return 0.0;
@@ -66,30 +122,6 @@ internal static class ExactUnits
         {
             return value << Math.Max(power, 0);
         }
-    }
-
-    /// <summary>Divides whole numbers, and takes the square root if asked.</summary>
-    public static double Divide(BigInteger numerator, BigInteger denominator, bool squareRoot = false)
-    {
-        var (value, exponent) = DivideScaled(numerator, denominator);
-        return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
-    }
-
-    // Counts the difference between two values in a unit that both have a whole number of.
-    private static (BigInteger Gap, BigInteger PerOne) CountGap<TX, TY>(TX x, TY y)
-        where TX : struct, INumberBase<TX>
-        where TY : struct, INumberBase<TY>
-    {
-        if (typeof(TX) == typeof(TY))
-        {
-            var other = (TX)(object)y;
-            var units = new ExactUnits<TX>([x, other]);
-            return (units.Count(x) - units.Count(other), units.PerOne);
-        }
-
-        var unitX = new ExactUnits<TX>([x]);
-        var unitY = new ExactUnits<TY>([y]);
-        return ((unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne), unitX.PerOne * unitY.PerOne);
     }
 
     // Form a quotient with 60 to 62 significant bits, then let the conversion from long round it to
@@ -135,7 +167,7 @@ internal readonly struct ExactUnits<T>
                 _places = Math.Max(_places, -ReadDecimal(item).Exponent);
             }
 
-            PerOne = BigInteger.Pow(10, _places);
+            PerOne = ExactUnits.PowerOfTen(_places);
             return;
         }
 
@@ -176,7 +208,7 @@ internal readonly struct ExactUnits<T>
         if (IsDecimalFloatingPoint)
         {
             var (digits, exponent) = ReadDecimal(item);
-            return digits * BigInteger.Pow(10, _places + exponent);
+            return digits * ExactUnits.PowerOfTen(_places + exponent);
         }
 
         if (IsIntegerType)
@@ -196,6 +228,14 @@ internal readonly struct ExactUnits<T>
     // has the exponent that ILogB gives, and the last is 33 places lower.
     private static (BigInteger Digits, int Exponent) ReadDecimal(T item)
     {
+        if (NumericsNumberHelper.IsDecimal64<T>())
+        {
+            // The bits of this type give the same number in much less time.
+            _ = NumericsNumberHelper.TryReadDigits(
+                NumericsNumberHelper.ConvertInputChecked<T, Decimal64>(item), out var digits, out var power);
+            return (digits, digits == 0L ? 0 : power);
+        }
+
         var value = Decimal128.CreateChecked(item);
         if (value == Decimal128.Zero)
         {

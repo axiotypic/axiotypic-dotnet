@@ -603,47 +603,87 @@ public static class TTest
             isFinite &= double.IsFinite(differences[i]);
         }
 
-        if (isFinite && NeedsExactDifferences(x, y, scale, differences))
+        if (isFinite)
         {
-            for (var i = 0; i < differences.Length; i++)
-            {
-                differences[i] = ExactUnits.Subtract(x[i], y[i], scale);
-            }
+            SubtractExactlyIfClose(x, y, scale, differences);
         }
 
         return isFinite;
     }
 
     /// <summary>
-    /// Returns whether rounding could decide how much the differences from <see cref="GetMixedDifference"/> spread. Then
-    /// pairs with one difference could seem to have several.
+    /// Subtracts each pair again and rounds each difference once, if rounding could decide how much the differences
+    /// spread. Otherwise pairs with one difference could seem to have several.
     /// </summary>
+    private static void SubtractExactlyIfClose<TX, TY>(
+        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, Span<double> differences)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        if (NeedsExactDifferences(x, y, scale, differences))
+        {
+            for (var i = 0; i < differences.Length; i++)
+            {
+                differences[i] = ExactUnits.Subtract(x[i], y[i], scale);
+            }
+        }
+    }
+
     private static bool NeedsExactDifferences<TX, TY>(
         ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, ReadOnlySpan<double> differences)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        // Two integers round once, and so do two decimals. The distance of a narrow decimal allows for its rounding.
-        if (NumericsNumberHelper.IsNarrowDecimal<TX>()
-            || NumericsNumberHelper.IsNarrowDecimal<TY>()
-            || (ExactUnits<TX>.IsIntegerType == ExactUnits<TY>.IsIntegerType
-                && !NumericsNumberHelper.IsComputedInDouble<TX>()
-                && !NumericsNumberHelper.IsComputedInDouble<TY>())
+        // The difference from a Decimal64 is the nearest double already.
+        if (NumericsNumberHelper.IsDecimal64<TX>()
+            || NumericsNumberHelper.IsDecimal64<TY>()
             || !ExactUnits<TX>.IsExact
             || !ExactUnits<TY>.IsExact)
         {
             return false;
         }
 
-        // Values of opposite signs convert to double before they add, so the result rounds twice.
-        const double TwoRoundings = 1.0 / (1L << 50);
+        // Values of opposite signs can convert to double before they add. A decimal rounds several times on the way, so
+        // two results that should be equal can differ by almost this share of them.
+        const double Rounding = 1.0 / (1L << 49);
 
-        var smallest = TensorPrimitives.Min(differences);
-        var largest = TensorPrimitives.Max(differences);
-        var spread = largest - smallest;
+        var first = differences[0];
+        var tolerance = Math.Max(
+            Rounding * Math.Abs(first), Math.Max(GetRounding<TX, TY>(x), GetRounding<TY, TX>(y)) * scale);
+        var isSame = true;
 
-        return spread < TwoRoundings * Math.Max(-smallest, largest)
-            || spread < Math.Max(GetRounding<TX, TY>(x), GetRounding<TY, TX>(y)) * scale;
+        // Most samples leave this loop at their second pair.
+        foreach (var item in differences)
+        {
+            if (Math.Abs(item - first) >= tolerance)
+            {
+                return false;
+            }
+
+            isSame &= item == first;
+        }
+
+        // These subtract before they convert, so results that are the same need no second look.
+        var isSubtractedFirst = typeof(TX) == typeof(TY)
+            ? !HasOppositeSigns(x, y)
+            : ExactUnits<TX>.IsIntegerType == ExactUnits<TY>.IsIntegerType
+                && !NumericsNumberHelper.IsComputedInDouble<TX>()
+                && !NumericsNumberHelper.IsComputedInDouble<TY>();
+
+        return !isSame || !isSubtractedFirst;
+
+        static bool HasOppositeSigns(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+        {
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (TX.IsNegative(x[i]) != TY.IsNegative(y[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // Gets 2⁵³ times the most that a double can round by when it becomes the other type.
         static double GetRounding<T, TOther>(ReadOnlySpan<T> values)
@@ -708,6 +748,25 @@ public static class TTest
         // Each of these ways subtracts one value from the other, so equal values give zero and either order gives the
         // same answer. Two distances from an origin round twice, which could separate equal values or give pairs with
         // one difference a spread.
+        if (NumericsNumberHelper.IsDecimal64<TX>())
+        {
+            var value = NumericsNumberHelper.ConvertInputChecked<TX, Decimal64>(x);
+
+            if (NumericsNumberHelper.TryGetNearestDifference(value, y, scale, out var nearest))
+            {
+                return nearest;
+            }
+        }
+        else if (NumericsNumberHelper.IsDecimal64<TY>())
+        {
+            var value = NumericsNumberHelper.ConvertInputChecked<TY, Decimal64>(y);
+
+            if (NumericsNumberHelper.TryGetNearestDifference(value, x, scale, out var nearest))
+            {
+                return -nearest;
+            }
+        }
+
         var fast = GetFastDifference(x, y, scale);
 
         if (double.IsFinite(fast))
