@@ -1083,8 +1083,9 @@ processes share all their parameters, the check cannot show that their names wer
 Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
 covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
 a process in a model with thousands of other rows, because the allowance follows the total log density.
-If rounding makes the covariance impossible to factor, these methods throw `ArithmeticException`. Fit such a model with
-a small `jitter`.
+These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
+difference that is too large to accept. The second error does not show whether the model is the same. Fit such a model
+again with a larger `jitter`.
 
 **Check the training data yourself.** The log density can be the same for other data. It does not change if you add 100
 to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not

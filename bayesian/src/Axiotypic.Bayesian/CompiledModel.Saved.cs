@@ -22,7 +22,8 @@ public sealed partial class CompiledModel
     // or fewer and three other sets of processor instructions, no result needed more than 4 times the machine epsilon.
     private const double CovarianceRounding = 10 * DoubleConstants.MachineEpsilon;
 
-    // A curve that differs by more than this part of its size is never the same one.
+    // A curve that differs by more than this part of its size is not accepted. If rounding can explain the difference, the
+    // check cannot tell whether the model is another one.
     private const double MostCurveRounding = 0.05;
 
     // The same for a log density, for each point or unit of the density. Without a limit, two inputs that are almost equal
@@ -145,10 +146,16 @@ public sealed partial class CompiledModel
                 }
 
                 // The tolerance costs more than the curve, and the same processor gives the same bits.
-                if (difference != 0 && !(difference <= CurveTolerance(output, values, workspace)))
+                if (difference != 0)
                 {
-                    throw Mismatch($"The curve '{saved.Name}' has other values in the file. " +
-                        "Use the same inputs, kernel, jitter and fixed parameters.");
+                    var (accepted, rounding) = CurveTolerance(output, values, workspace);
+                    if (!(difference <= accepted))
+                    {
+                        throw difference <= rounding
+                            ? CannotCompare($"curve '{saved.Name}'", chain, draw)
+                            : Mismatch($"The curve '{saved.Name}' has other values in the file. " +
+                                "Use the same inputs, kernel, jitter and fixed parameters.");
+                    }
                 }
             }
         }
@@ -191,17 +198,22 @@ public sealed partial class CompiledModel
                     throw CannotFactor(process, chain, draw * copies);
                 }
 
-                if (!double.IsFinite(density) || !(Math.Abs(saved - density) <= DensityTolerance(saved, workspace)))
+                var difference = Math.Abs(saved - density);
+                var (accepted, rounding) = double.IsFinite(density) ? DensityTolerance(saved, workspace) : (0, 0);
+                if (!(difference <= accepted))
                 {
-                    throw Mismatch("The log density of the model differs from the one in the file. " +
-                        "Use the same priors, likelihood and training data.");
+                    throw difference <= rounding
+                        ? CannotCompare("log density", chain, draw * copies)
+                        : Mismatch("The log density of the model differs from the one in the file. " +
+                            "Use the same priors, likelihood and training data.");
                 }
             }
         }
     }
 
-    // The tolerance follows the size of the curve, so it means the same in any unit of measurement.
-    private double CurveTolerance(int output, ReadOnlySpan<double> values, ReadOnlySpan<double> workspace)
+    // The largest difference to accept, and the largest that rounding can explain. Both follow the size of the curve, so
+    // they mean the same in any unit of measurement.
+    private (double Accepted, double Rounding) CurveTolerance(int output, ReadOnlySpan<double> values, ReadOnlySpan<double> workspace)
     {
         var size = Math.Abs(TensorPrimitives.MaxMagnitude(values));
         var rounding = 0.0;
@@ -214,11 +226,11 @@ public sealed partial class CompiledModel
             }
         }
 
-        return size * (RecomputedTolerance + rounding);
+        return (size * (RecomputedTolerance + Math.Min(MostCurveRounding, rounding)), size * (RecomputedTolerance + rounding));
     }
 
     // Call this after Evaluate, which leaves the values and then the derivatives of the density in the workspace.
-    private double DensityTolerance(double saved, ReadOnlySpan<double> workspace)
+    private (double Accepted, double Rounding) DensityTolerance(double saved, ReadOnlySpan<double> workspace)
     {
         var rounding = 0.0;
         var size = Math.Max(1, Math.Abs(saved));
@@ -246,14 +258,12 @@ public sealed partial class CompiledModel
             }
         }
 
-        return (RecomputedTolerance * size) + Math.Min(rounding, MostDensityRounding * Math.Max(size, points));
+        var tolerance = RecomputedTolerance * size;
+        return (tolerance + Math.Min(rounding, MostDensityRounding * Math.Max(size, points)), tolerance + rounding);
     }
 
-    private static double CurveRounding(Step step, ReadOnlySpan<double> workspace)
-    {
-        var lower = Factor(step, workspace);
-        return Math.Min(MostCurveRounding, CovarianceRounding * ScaledInverseTrace(lower, step.Node.Length));
-    }
+    private static double CurveRounding(Step step, ReadOnlySpan<double> workspace) =>
+        CovarianceRounding * ScaledInverseTrace(Factor(step, workspace), step.Node.Length);
 
     private static ReadOnlySpan<double> Factor(Step step, ReadOnlySpan<double> workspace)
     {
@@ -335,6 +345,11 @@ public sealed partial class CompiledModel
     // that the model is another one.
     private static ArithmeticException CannotFactor(GaussianProcessNode process, int chain, int draw) =>
         new($"{process.FailureMessage} Failed at chain {chain}, draw {draw} of the file.");
+
+    private static ArithmeticException CannotCompare(string value, int chain, int draw) =>
+        new($"The {value} of the model differs from the one in the file at chain {chain}, draw {draw}. The covariance is so " +
+            "close to singular that rounding on another processor can explain this, so the check cannot show whether the " +
+            "model is the same. Check the model and its training data, and fit it again with a larger jitter.");
 
     private static ArgumentException Mismatch(string message) =>
         new("The draws come from a file and do not match this model. " + message);

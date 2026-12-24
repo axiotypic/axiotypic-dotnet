@@ -225,10 +225,15 @@ public class RedeclaredModelTests
         // Two inputs that are almost equal make the rounding error larger than the whole difference between the models.
         var loaded = Reload(Fit(Close([0, 1, 2])));
         _ = Predict([0, 1, 2]);
-        foreach (var middle in new[] { 1e-8, 1e-7, 1e-6, 1e-4 })
+        foreach (var middle in new[] { 1e-8, 1e-7 })
         {
-            AssertMismatch("log density", () => Predict([0, middle, 2]));
+            var error = Assert.Throws<ArithmeticException>(() => Predict([0, middle, 2]));
+            Assert.Contains("cannot show whether the model is the same", error.Message, StringComparison.Ordinal);
         }
+
+        // Rounding cannot explain these differences.
+        AssertMismatch("log density", () => Predict([0, 1e-4, 2]));
+        AssertMismatch("log density", () => Predict([0, 1.01, 2]));
 
         Predictions Predict(double[] inputs) => Close(inputs).PredictGaussianProcess("y", loaded, [0.5], cancellationToken: Token);
 
@@ -236,6 +241,24 @@ public class RedeclaredModelTests
         {
             var model = new Model();
             model.ObserveGaussianProcess("y", inputs, [0.2, -0.3, 0.1], 1 + model.HalfNormal("length", 1), 1, 0, jitter: 1e-15);
+            return model;
+        }
+    }
+
+    [Fact]
+    public void ANearlySingularCurveCannotBeCompared()
+    {
+        var loaded = Reload(Fit(Close([0, 1, 2])));
+        _ = Close([0, 1, 2]).Predict(loaded, Token);
+        var error = Assert.Throws<ArithmeticException>(() => Close([0, 1e-8, 2]).Predict(loaded, Token));
+        Assert.Contains("The curve 'curve' of the model differs", error.Message, StringComparison.Ordinal);
+        AssertMismatch("The curve 'curve' has other values", () => Close([0, 1.01, 2]).Predict(loaded, Token));
+
+        static Model Close(double[] inputs)
+        {
+            var model = new Model();
+            var curve = model.GaussianProcess("curve", inputs, 1 + model.HalfNormal("length", 1), 1, jitter: 1e-15);
+            model.Observe("y", new Normal(curve.Values, 0.5), [0.2, -0.3, 0.1]);
             return model;
         }
     }
