@@ -292,7 +292,7 @@ one must close.
 | Capability | Preview | Evidence today, and what remains |
 | --- | --- | --- |
 | Precomposed Latin, Greek, digits and scientific symbols with default kerning and ligatures | Qualify | Ten of ten scientific labels and the 50 selection cases match |
-| Decomposed accents and stacked combining marks | Qualify | 12 differences open. Text from a clipboard or a file name often arrives decomposed, so this cannot wait |
+| Decomposed accents and stacked combining marks | Qualify | The 12 recorded differences match in a complete line, in glyphs, positions and ink. Text from a clipboard or a file name often arrives decomposed |
 | Run-wide features, with tabular and old-style figures, and named language systems | Qualify | 50 of 50, with nine rejections tested |
 | Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | 8 differences open. These are invisible in pasted text and must add no ink, width or replacement glyph |
 | Variation selectors | Qualify | 2 differences open |
