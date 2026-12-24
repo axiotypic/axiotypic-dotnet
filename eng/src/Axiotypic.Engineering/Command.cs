@@ -23,12 +23,21 @@ internal static class Command
     /// <summary>Runs a program and keeps its output.</summary>
     public static ProcessTextOutput Capture(string directory, string program, params IEnumerable<string> arguments)
     {
-        return Process.RunAndCaptureText(new ProcessStartInfo(program, arguments)
+        return Capture(directory, Timeout.InfiniteTimeSpan, program, arguments);
+    }
+
+    /// <summary>Runs a program for no longer than a limit, and keeps its output.</summary>
+    /// <exception cref="TimeoutException">The program did not end in time, so it was stopped.</exception>
+    public static ProcessTextOutput Capture(
+        string directory, TimeSpan limit, string program, params IEnumerable<string> arguments)
+    {
+        var start = new ProcessStartInfo(program, arguments)
         {
             WorkingDirectory = directory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-        });
+        };
+        return Process.RunAndCaptureText(start, limit);
     }
 
     /// <summary>Runs Git and returns its output without the last line ending.</summary>

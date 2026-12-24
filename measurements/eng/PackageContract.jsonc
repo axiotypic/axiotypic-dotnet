@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.20.0",
+  "baseline": "v0.21.0",
 
   "releaseOrder": ["Axiotypic.Measurements", "Axiotypic.Observations", "Axiotypic.Measurements.Numerics"],
 
@@ -55,6 +55,8 @@
 
   // These must give the same results as ordinary, trimmed and Native AOT programs.
   "trimmedConsumers": ["Recording.Tests", "Recording.FSharp.Tests"],
+  // And as programs for the browser.
+  "browserConsumers": ["Recording.Tests", "Recording.FSharp.Tests"],
 
   // Binding seconds as minutes must not compile.
   "failingBuilds": [

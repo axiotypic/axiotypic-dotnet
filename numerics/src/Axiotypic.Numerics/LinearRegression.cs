@@ -14,8 +14,8 @@ namespace Axiotypic.Numerics;
 /// <para>
 /// A <see cref="BigInteger"/> or <see cref="Decimal128"/>, for example, can be too large for a <see cref="double"/>. A
 /// line through such values has a slope if the distances between them fit in a <see cref="double"/>. If either sample
-/// is of a decimal floating-point type, the intercept is NaN, and so is its standard error if the predictor is the one
-/// too large. A line fixed at zero has NaN for its slope and statistics.
+/// is of the caller's own type that holds fractions, the intercept is NaN, and so is its standard error if the
+/// predictor is the one too large. A line fixed at zero has NaN for its slope and statistics.
 /// </para>
 /// </remarks>
 public static class LinearRegression

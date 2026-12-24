@@ -618,12 +618,13 @@ no standard error or interval. Both fits require at least two pairs.
 For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
 with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
 use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
-The sums read integers, `decimal` and binary floating-point values exactly. They round `Decimal32`, `Decimal64` and
-`Decimal128` to `double` first, which can merge close values.
+The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
+your own to `double` first, which can merge close values.
 
-Values such as those of a `BigInteger` can be too large for a `double`. A fit with an intercept still works if the
-distances between them fit in one, and also uses exact sums. The exception is a fit with a `Decimal32`, `Decimal64` or
-`Decimal128` sample. It has no exact sums, so its intercept is NaN and a straight line can show a little scatter.
+Values such as those of a `BigInteger` or a `Decimal128` can be too large for a `double`. A fit with an intercept
+still works if the distances between them fit in one, and also uses exact sums. The exception is a fit with a
+fractional number type of your own. It has no exact sums, so its intercept is NaN and a straight line can show a
+little scatter.
 A line through zero needs the values themselves, so its slope and statistics are NaN.
 
 ## Least squares and multiple linear regression

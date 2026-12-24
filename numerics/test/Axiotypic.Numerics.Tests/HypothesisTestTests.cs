@@ -288,8 +288,8 @@ public sealed class HypothesisTestTests
     public void ANumberTypeThatCannotReadADouble_KeepsItsDifferencesBeyondOne()
     {
         var h = BigInteger.One << 1100;
-        OneWayInteger<int>[] x = [new(h + 1), new(h + 3), new(h + 5)];
-        OneWayInteger<int>[] y = [new(h), new(h + 1), new(h + 2)];
+        OneWayNumber<BigInteger, double>[] x = [new(h + 1), new(h + 3), new(h + 5)];
+        OneWayNumber<BigInteger, double>[] y = [new(h), new(h + 1), new(h + 2)];
 
         Assert.Equal(Math.Sqrt(12.0), TTest.Paired(x, y).Statistic, 1e-14);
         Assert.Equal(2.0 / Math.Sqrt(5.0 / 3.0), TTest.TwoSample(x, y).Statistic, 1e-14);

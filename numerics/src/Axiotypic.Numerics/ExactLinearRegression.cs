@@ -150,7 +150,9 @@ internal static class ExactLinearRegression
     private readonly struct Units<T> where T : struct, INumberBase<T>
     {
         private const decimal DecimalScale = 1e28m;
-        private readonly int _bits;
+
+        // A unit is 2 to the power of minus this, or 10 for a decimal floating-point type.
+        private readonly int _places;
 
         public Units(ReadOnlySpan<T> values)
         {
@@ -160,15 +162,26 @@ internal static class ExactLinearRegression
                 return;
             }
 
+            if (IsDecimalFloatingPoint)
+            {
+                foreach (var item in values)
+                {
+                    _places = Math.Max(_places, -ReadDecimal(item).Exponent);
+                }
+
+                PerOne = BigInteger.Pow(10, _places);
+                return;
+            }
+
             if (!IsIntegerType)
             {
                 foreach (var item in values)
                 {
-                    _bits = Math.Max(_bits, FractionBits(double.CreateChecked(item)));
+                    _places = Math.Max(_places, FractionBits(double.CreateChecked(item)));
                 }
             }
 
-            PerOne = BigInteger.One << _bits;
+            PerOne = BigInteger.One << _places;
         }
 
         public BigInteger PerOne { get; }
@@ -179,7 +192,17 @@ internal static class ExactLinearRegression
         // Whether Count reads every value without rounding. The caller's own integer may not convert to BigInteger.
         public static bool IsExact { get; } = IsIntegerType
             ? INumberConversion<T>.ToChecked(T.Zero, out BigInteger _)
-            : typeof(T) == typeof(decimal) || NumericsNumberHelper.IsComputedInDouble<T>();
+            : typeof(T) == typeof(decimal) || IsDecimalFloatingPoint || NumericsNumberHelper.IsComputedInDouble<T>();
+
+        // Reading one of these through a double would round its fraction, and merge values that differ only in the last
+        // of their digits.
+        private static bool IsDecimalFloatingPoint =>
+            typeof(T) == typeof(Decimal32)
+            || typeof(T) == typeof(Decimal64)
+            || typeof(T) == typeof(Decimal128)
+            || typeof(T) == typeof(NaFloat<Decimal32>)
+            || typeof(T) == typeof(NaFloat<Decimal64>)
+            || typeof(T) == typeof(NaFloat<Decimal128>);
 
         public BigInteger Count(T item)
         {
@@ -188,6 +211,12 @@ internal static class ExactLinearRegression
                 var number = decimal.CreateChecked(item);
                 var whole = decimal.Truncate(number);
                 return ((BigInteger)whole * PerOne) + (BigInteger)((number - whole) * DecimalScale);
+            }
+
+            if (IsDecimalFloatingPoint)
+            {
+                var (digits, exponent) = ReadDecimal(item);
+                return digits * BigInteger.Pow(10, _places + exponent);
             }
 
             if (IsIntegerType)
@@ -199,7 +228,22 @@ internal static class ExactLinearRegression
             // the whole column's shift to a large value could overflow before conversion to BigInteger.
             var value = double.CreateChecked(item);
             var bits = FractionBits(value);
-            return (BigInteger)Math.ScaleB(value, bits) << (_bits - bits);
+            return (BigInteger)Math.ScaleB(value, bits) << (_places - bits);
+        }
+
+        // Get a whole number and the power of ten to multiply it by. Decimal128 holds every value of the narrower types.
+        // BigInteger does not convert from it, but Int128 does, and has room for all its 34 digits. The first of them
+        // has the exponent that ILogB gives, and the last is 33 places lower.
+        private static (BigInteger Digits, int Exponent) ReadDecimal(T item)
+        {
+            var value = Decimal128.CreateChecked(item);
+            if (value == Decimal128.Zero)
+            {
+                return (BigInteger.Zero, 0);
+            }
+
+            var exponent = Decimal128.ILogB(value) - 33;
+            return (Int128.CreateChecked(Decimal128.ScaleB(value, -exponent)), exponent);
         }
 
         private static int FractionBits(double value)
