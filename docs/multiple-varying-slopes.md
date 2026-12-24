@@ -1,8 +1,9 @@
 # Multiple correlated varying slopes
 
 **Available from source.** The [Bayesian graph](../bayesian/src/Axiotypic.Bayesian/CorrelationPrior.cs)
-supports multiple slopes, including prior simulation and saved pairwise correlations. The standalone
-Numerics transform and inverse remain proposed extensions.
+supports multiple slopes, including prior simulation and saved pairwise correlations. Numerics has the
+[transform, its inverse, the density and a sampler](../numerics/src/Axiotypic.Numerics/README.md#priors-for-correlation-matrices)
+as separate operations. The graph does not call them.
 
 Keep the [correlated pair API](bayesian-correlated-effects.md). A varying block
 determines its dimension from the number of encoded local columns. Give it one prior per scale and
@@ -235,15 +236,15 @@ on the log prior, multiply its derivative by that multiplier. No dense Jacobian 
 
 ## Where the implementation belongs
 
-| Project | Responsibilities, with the Numerics row still proposed |
+| Project | Responsibilities |
 | --- | --- |
 | `Axiotypic.Modeling` | Bind the group index, encoded local design, column order and covariance choice. |
 | `Axiotypic.Numerics` | Concrete factor transforms, log-beta calculations, LKJ density and prior sampling. |
 | `Axiotypic.Bayesian` | Symbolic factor, reverse pass, group effects, likelihood, diagnostics and saved axes. |
 | `Axiotypic.Bayesian.FSharp` | Delegate `correlationMatrix` and `groupEffects` to the same graph. |
 
-Start with the following numerical operations. These are design signatures. Use `double` for the first
-inference path and follow the existing [tensor conventions](statistical-modelling.md#numeric-storage-and-tensor-axes).
+Numerics has the following operations. They use `double`, for the first inference path, and follow the existing
+[tensor conventions](statistical-modelling.md#numeric-storage-and-tensor-axes).
 
 ```text
 CorrelationCholesky.Constrain(ReadOnlySpan<double> t, TensorSpan<double> lower)
@@ -258,12 +259,16 @@ LkjCorrelationDistribution(int order, double eta)
 Infer *q* from the square factor for the transform. Require exactly *q(q − 1)/2* coordinates, validate
 shapes and unsupported overlap before writing, and respect strides. A factor is `[coefficient, coefficient]`.
 Keep the one-dimensional position and gradient interfaces. Use a stable log-beta calculation for the
-normalizer. The current [incomplete beta helper](../numerics/src/Axiotypic.Numerics/BetaFunction.cs)
+normalizer. The [incomplete beta helper](../numerics/src/Axiotypic.Numerics/BetaFunction.cs)
 computes probabilities and does not directly supply this log normalizer.
+
+`Constrain` and `SampleFactor` throw `ArithmeticException` when a diagonal entry is below the smallest normal
+`double`. A smaller entry would have lost digits. `Unconstrain` and `LogDensityOfFactor` accept rows whose length is
+within 1e-12 of one, or within *q* × 2⁻⁵¹ if that is larger.
 
 ### Delivery sequence
 
-The graph covers the first two steps. The numerical kernels remain.
+The graph covers the first two steps, and Numerics the third.
 
 1. **Test the mathematics.** Establish independent scalar answers before optimizing graph operations.
    Compare the transformed-beta target with the factor density plus Jacobian, including η below one.

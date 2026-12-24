@@ -6,7 +6,7 @@ using System.Globalization;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A figure has a problem that stops it from being drawn.</summary>
+/// <summary>A figure has a problem that stops it from being drawn, or does not fit on its page.</summary>
 public sealed class PlotException : Exception
 {
     // An infinite value in every row would otherwise make a message as long as the data.

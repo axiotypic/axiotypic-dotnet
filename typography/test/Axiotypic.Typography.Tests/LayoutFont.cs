@@ -53,6 +53,12 @@ internal static class LayoutFont
         return new(2, 1, 8, 1, 14, 1, 1, 1, 2, 1, 1);
     }
 
+    /// <summary>Substitution type 2: replaces a glyph with a number of copies of it, which can be none.</summary>
+    public static Lookup Expand(int glyph, int count)
+    {
+        return new(2, [1, 8, 1, 14, 1, 1, glyph, count, .. Enumerable.Repeat(glyph, count)]);
+    }
+
     /// <summary>Substitution type 4: joins glyphs into one.</summary>
     public static Lookup Join(int ligature, params int[] glyphs)
     {

@@ -5,10 +5,8 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
-open System.Collections.Immutable
 open System.Numerics.Tensors
 open Axiotypic
-open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -51,15 +49,6 @@ module Plot =
 module Figure =
     let facetColumns (by: Column<'T>) (shared: SharedScale) (panel: Panel) : Figure =
         FactoryStubs.FacetColumns(panel, by, shared)
-
-    let tryLayout
-        (size: SizeD)
-        (style: TextStyle)
-        (figure: PreparedFigure)
-        : Result<PlotLayout, ImmutableArray<PlotDiagnostic>> =
-        match figure.TryLayout(size, style) with
-        | true, NonNull layout, _ -> Ok layout
-        | _, _, diagnostics -> Error diagnostics
 
 /// A panel that keeps its F# units until it is finished. The titles and limits stay apart until then, because setting an
 /// axis on a panel replaces the axis that was there.
