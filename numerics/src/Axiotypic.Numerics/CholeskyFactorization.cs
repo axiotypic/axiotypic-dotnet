@@ -26,21 +26,36 @@ public sealed partial class CholeskyFactorization
     {
         Order = order;
         _factor = matrix;
-        for (var i = 0; i < order; i++)
+        if (order >= MinBlockedOrder && Vector.IsHardwareAccelerated && !HasTinyDiagonal(matrix, order) &&
+            IsSymmetric(matrix, order))
         {
-            for (var j = 0; j <= i; j++)
+            FactorInBlocks(matrix, order);
+        }
+        else
+        {
+            // This also reports the first fault of a matrix that is not symmetric.
+            FactorRows(matrix, order, 0, order, checkSymmetry: true);
+        }
+    }
+
+    // Factors the diagonal block of the given rows. The products of the columns before it are already subtracted.
+    private static void FactorRows(double[] matrix, int order, int start, int count, bool checkSymmetry)
+    {
+        for (var i = start; i < start + count; i++)
+        {
+            for (var j = start; j <= i; j++)
             {
                 var index = i * order + j;
                 var sum = matrix[index];
-                if (sum != matrix[j * order + i])
+                if (checkSymmetry && sum != matrix[j * order + i])
                 {
                     throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
                 }
 
                 // A vectorized product has a fixed cost that short rows do not repay.
-                var x = matrix.AsSpan(i * order, j);
-                var y = matrix.AsSpan(j * order, j);
-                if (j < 32)
+                var x = matrix.AsSpan(i * order + start, j - start);
+                var y = matrix.AsSpan(j * order + start, j - start);
+                if (x.Length < 32)
                 {
                     for (var k = 0; k < x.Length; k++)
                     {
@@ -54,7 +69,8 @@ public sealed partial class CholeskyFactorization
 
                 if (i == j)
                 {
-                    if (sum <= 0)
+                    // The sum can be NaN if an earlier block has an entry that is not finite.
+                    if (!(sum > 0))
                     {
                         ThrowNotPositiveDefinite();
                     }

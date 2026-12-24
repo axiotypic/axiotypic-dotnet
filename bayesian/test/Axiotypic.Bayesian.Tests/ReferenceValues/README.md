@@ -1,29 +1,38 @@
-# Distribution reference values
+# Reference values
 
-[`DistributionReferenceTests`](../DistributionReferenceTests.cs) compares our log densities and derivatives with
-`distributions.json`. `distributions.py` writes that file. It evaluates the textbook formulas with
-[mpmath](https://mpmath.org/) at 700 digits. The .NET build and tests only read the JSON, so they need no
-Python or R.
+The Bayesian tests compare their results with the JSON files in this directory. Python and R scripts write them. The .NET
+build and tests only read the files, so they do not need Python, R or the network.
 
-The formulas are differences of log gamma values. For large inputs those values are far larger than their difference,
-so ordinary arithmetic loses most of its digits. 700 digits leave enough for every case here. Each input is the exact
-value of its `double`.
+| Script | Writes | Contents |
+| --- | --- | --- |
+| `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
+| `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
+| `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+
+## Update the values
+
+Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
+
+```shell
+uv run --locked distributions.py
+uv run --locked published_posteriors.py
+uv run --locked nist_mcmc.py
+```
+
+With nothing changed, a script should leave its file as it was. To move to newer packages, edit `pyproject.toml` and
+run `uv lock` first. Commit `uv.lock` and the JSON together, and check any value that moved.
+
+## Distributions
+
+The script evaluates the textbook formulas. They are differences of log gamma values. For large inputs those values are
+far larger than their difference, so ordinary arithmetic loses most of its digits. 700 digits leave enough for every case
+here. Each input is the exact value of its `double`.
 
 The script also compares the moderate cases with [SciPy](https://docs.scipy.org/doc/scipy/reference/stats.html), and
 stops if the two disagree. This checks that the script has the right formula.
 
-## Update the values
-
-Install [uv](https://docs.astral.sh/uv/), then run the script from this directory:
-
-```shell
-uv run --locked distributions.py
-```
-
-With nothing changed, the script should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and
-run `uv lock` first. Commit `uv.lock` and the JSON together, and check any value that moved.
-
-## Cases
+### Cases
 
 | List | Checks | Cases |
 | --- | --- | --- |
@@ -37,7 +46,7 @@ run `uv lock` first. Commit `uv.lock` and the JSON together, and check any value
 The beta and log-normal densities include the change of variables from the value to its coordinate. The JSON holds
 that term as `jacobian`. The tests check that each result would fail without it, wherever the term is not zero.
 
-## Tolerances
+### Tolerances
 
 The script sets each tolerance from the inputs. It does not use our results. Each one is `16 × ε` times a scale, where
 `ε` is 2⁻⁵². The scale adds up the sizes of the terms that a good method cannot avoid. A plain difference of log gamma
@@ -74,19 +83,33 @@ these symbols:
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 
+## Published posteriors
+
+The script names the posteriordb commit that it reads and the day it was read.
+
+posteriordb uses the BSD 3-Clause License. Its [notice](../THIRD-PARTY-NOTICES.txt) covers the values here.
+Its [licensing rules](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/README.md#licensing)
+say that a dataset under another license names it in its own entry. The script stops if one does. The file holds only
+the data that the models use.
+
+| Dataset | Origin |
+| --- | --- |
+| `eight_schools` | Eight estimates and standard errors that [Rubin (1981)](https://doi.org/10.3102/10769986006004377) published. A [posteriordb script](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/eight_schools/eight_schools.R) lists them. |
+| `sblrc` | Simulated by a [posteriordb script](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/sblr/sblr.R). |
+| `kidiq` | A [subsample](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of the National Longitudinal Survey of Youth. |
+| `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds. |
+| `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh. |
+| `nes_logit_data` | The [1992 American National Election Study](https://electionstudies.org/data-center/1992-time-series-study/). |
+
+For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
+Models*.
+
 ## NIST posteriors
 
-`nist_mcmc.py` writes `nist_mcmc.json`, which [`NistMcmcTests`](../NistMcmcTests.cs) reads. It downloads the six
-[MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
+The script downloads the six [MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
 [`mcmc01.dat`](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01.dat). The JSON records the address of each file and the
 day it was read, because the files have no version number. The files and the pages that describe them state no terms of
-use. To write the values again, run this from the directory of the script:
-
-```shell
-uv run --locked nist_mcmc.py
-```
-
-To read local copies, add `--nist-directory PATH`.
+use. To read local copies, pass `--nist-directory PATH`.
 
 Each dataset has 11 values from a normal distribution with unknown mean `mu` and standard deviation `sigma`. The prior
 density is `1 / sigma`. NIST certifies the mean, the standard deviation and the 2.5%, 50% and 97.5% quantiles of the

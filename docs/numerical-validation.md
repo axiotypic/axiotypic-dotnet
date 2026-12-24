@@ -14,9 +14,10 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples | Real datasets |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six NIST posteriors](#what-the-nist-posterior-check-does) | Published posteriors |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
-The [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) lists every
+The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
+[Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
 Python generator. The largest gaps are in the models, so the work starts there.
 
 ## Results of a trial
@@ -174,6 +175,27 @@ the combined standard error of both runs.
 
 **Done when** the six posteriors pass with fixed seeds, no divergences and thresholds chosen in advance.
 
+#### What the posterior check does
+
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits all six
+posteriors in every test run. One job of each pull request tests without SIMD instructions, and leaves them out to save
+time. The [full checks](../.github/workflows/full.yml) run them that way each night and before a release.
+
+- **Comparisons.** The six posteriors have 26 parameters. Each has a mean and a mean square, which makes 52 comparisons.
+- **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two
+  tails, gives a threshold of 4.27 combined standard errors. The test calculates it from the number of comparisons.
+- **Chains.** Each fit has four chains of 20,000 draws after a warm-up of 1,000. The seed is the same in every run.
+- **Mixing.** A fit must have no divergences and no trajectory that reaches the depth limit. Each quantity needs an
+  R-hat of at most 1.01 and at least 8,000 effective draws. The reference has about 10,000.
+- **Step size.** The target acceptance is 0.99. At 0.95, which Stan used for Eight Schools, one of 30 trial runs had a
+  divergence.
+- **Power.** With 8,000 effective draws, the threshold is 0.06 posterior standard deviations. A second fit gives the
+  scale of Eight Schools a half-Cauchy prior of 2.5 instead of 5 and must fail. In trials, the check also caught an
+  omitted Jacobian for the residual scale of `sblrc-blr`.
+- **Limits.** Only Eight Schools tests the priors closely, and its half-Cauchy scale of 5.5 instead of 5 still passed. In
+  the other five the data outweigh the priors. The check misses a prior scale that is wrong by 10%, and an omitted
+  Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
+
 ### 3. The remaining NIST datasets
 
 | Group | Datasets | Certified values | Compare with |
@@ -274,7 +296,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 
 | Source | Terms found | What we do |
 | --- | --- | --- |
-| posteriordb | BSD 3-Clause for the repository. Some datasets can have other licenses. The entries above state none | Commit summaries and data with the notice, after checking each source |
+| posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
