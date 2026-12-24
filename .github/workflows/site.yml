@@ -1,0 +1,43 @@
+name: Site
+
+# Builds the documentation site and checks its citations, references and links. It does not publish the site. The plan
+# in docs/documentation-site.md adds jobs that do.
+
+# There is no filter on paths, because almost any change can break the site. The build reads the comments and DOIs in
+# source files, scripts and Markdown throughout the repository, and it compiles libraries with the shared settings.
+# It runs on main too, because two pull requests can each pass and still break the site together.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The build runs code from the pull request, so it has no secrets and a read-only token.
+permissions:
+  contents: read
+
+# Every run builds the whole site, so a newer run on main repeats what it cancels.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The script restores docfx, and downloads the release of Quarto that site/QuartoRelease.cs pins.
+      - name: Build
+        run: dotnet run --file site/Build.cs

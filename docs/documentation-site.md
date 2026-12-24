@@ -128,8 +128,12 @@ implement, and neither need be the source of the test values. For example, a pag
 the original test and, separately, the Royston approximation that
 [the code](../numerics/src/Axiotypic.Numerics/ShapiroWilkTest.cs) follows.
 
-Cite a work only after reading the part cited. Paraphrase it and write the equations in our own notation. Do not copy
-figures or passages.
+Read the part of a work that you cite. If you cannot get the work, you can still cite it in two cases:
+
+- **The source code names it.** Add a note to the page with the title "Citation not checked". Say what nobody has checked.
+- **A work that you have read refers to it.** Name both works in the text, so that the reader can see which one you read.
+
+Paraphrase each source and write the equations in our own notation. Do not copy figures or passages.
 
 ### Links between methods and APIs
 
@@ -208,8 +212,8 @@ The figures come from the [plans](https://learn.microsoft.com/en-us/azure/static
 Free as for personal projects. Three previews would also run out when several documentation pull requests are open. The
 lowest US dollar list price for Standard was $9 a month for an app, and some regions cost more.
 
-The published C# libraries have roughly 500 public types, and docfx writes one page for each type by default. The site
-should fit well within the file limit. Record its size and file count in the prototype.
+The prototype has about 600 files and takes 52 MB. It documents three libraries, and docfx writes one page for each
+type. The published C# libraries have roughly 500 public types, so the whole site should fit well within both limits.
 
 ### Environments
 

@@ -29,6 +29,9 @@ public sealed class Dimension
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 
+    // A saved file must say that it holds a value for each training row.
+    internal bool HasTrainingRows { get; init; }
+
     /// <summary>Gets the dimension name.</summary>
     public string Name { get; }
     /// <summary>Gets the number of elements.</summary>
@@ -464,4 +467,8 @@ public sealed partial class Model
 internal readonly record struct ParameterPrior(Normal? Gaussian = null, double[]? PartialShapes = null,
     BetaShapes? Shapes = null, bool Folded = false);
 
-internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension);
+internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
+{
+    /// <summary>Gets the local design column that a group effect multiplies, or null for any other output.</summary>
+    internal DesignColumn? EffectColumn { get; init; }
+}

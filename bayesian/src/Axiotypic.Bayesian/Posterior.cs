@@ -4,16 +4,13 @@
 namespace Axiotypic.Bayesian;
 
 /// <summary>Joint NUTS draws on the declared scales, including named deterministic outputs.</summary>
-public sealed class Posterior : ParameterDraws
+public sealed partial class Posterior : ParameterDraws
 {
-    private readonly ReadOnlyMemory<NutsDrawDiagnostics>[] _diagnostics;
-
-    private Posterior(NutsOptions options, ReadOnlyMemory<NutsDrawDiagnostics>[] chains, PosteriorVariable[] variables,
-        IReadOnlyList<ParameterBlock> parameters, object densityId) : base(options.Seed, variables, parameters)
+    private Posterior(SamplerDiagnostics sampler, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
+        object? densityId) : base(sampler.Options.Seed, variables, parameters)
     {
         DensityId = densityId;
-        Options = options;
-        _diagnostics = chains;
+        Sampler = sampler;
     }
 
     internal static Posterior From(NutsSample sample, CompiledModel model, CancellationToken cancellationToken)
@@ -46,40 +43,25 @@ public sealed class Posterior : ParameterDraws
             }
         }
 
-        return new Posterior(options, sample.Chains.Select(c => c.RetainedDiagnostics).ToArray(), variables, model.Parameters, model.DensityId);
+        var sampler = new SamplerDiagnostics(options, sample.Chains.Select(c => c.RetainedDiagnostics).ToArray());
+        return new Posterior(sampler, variables, model.Parameters, model.DensityId);
     }
 
-    internal object DensityId { get; }
+    // Null after a reload. A file cannot show that a new model has the same priors and data.
+    internal object? DensityId { get; }
 
     /// <summary>Gets the sampling settings.</summary>
-    public NutsOptions Options { get; }
+    public NutsOptions Options => Sampler!.Options;
     /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
-    public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => _diagnostics[chain].Span;
+    public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
-    public int Divergences => Count(NutsTermination.Divergence);
+    public int Divergences => Sampler!.Divergences;
     /// <summary>Gets the number of retained transitions stopped by the depth limit.</summary>
-    public int MaximumDepthHits => Count(NutsTermination.MaximumDepth);
-
-    private int Count(NutsTermination reason)
-    {
-        var count = 0;
-        foreach (var chain in _diagnostics)
-        {
-            foreach (var diagnostic in chain.Span)
-            {
-                if (diagnostic.Termination == reason)
-                {
-                    count++;
-                }
-            }
-        }
-
-        return count;
-    }
+    public int MaximumDepthHits => Sampler!.MaximumDepthHits;
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     public Posterior Keep(params string[] names)
-        => new(Options, _diagnostics, Select(names), Parameters, DensityId);
+        => new(Sampler!, Select(names), Parameters, DensityId);
 }
 
 /// <summary>Marginal sample statistics, a central interval and diagnostics for one element.</summary>

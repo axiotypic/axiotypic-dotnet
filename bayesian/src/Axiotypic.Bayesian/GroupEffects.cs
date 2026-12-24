@@ -241,6 +241,7 @@ public sealed partial class Model
             standard[i] = Parameter($"{paths[i]}.z", new Normal(0, 1), dimension);
             var value = GroupEffect.Transform(i, standard, scales, omega?.Cholesky);
             effects[i] = Deterministic($"{paths[i]}.effect", value, dimension);
+            _outputs[^1] = _outputs[^1] with { EffectColumn = design.Schema.Columns[i] };
         }
 
         return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), scales, omega?.Cholesky);

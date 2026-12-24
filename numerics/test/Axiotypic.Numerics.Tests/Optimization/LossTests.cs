@@ -312,15 +312,15 @@ public sealed class LossTests
                 new TensorSpan<double>(gradient, shape));
         }
 
-        Run();
-        var before = AllocationCounter.Start();
-        for (var i = 0; i < 100; i++)
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
         {
-            Run();
-        }
+            for (var i = 0; i < 100; i++)
+            {
+                Run();
+            }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
+            return gradient;
+        }));
     }
 
     private static double Evaluate(double[] logits, int[] labels, double[] gradient,
