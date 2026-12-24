@@ -148,6 +148,8 @@ Each of these methods measures how strongly two variables go together. Choose on
 | How strong is a connection of any kind, in samples of different sizes? | `BiasCorrectedSquaredDistanceCorrelation` | -1 to 1 |
 | How much does a number depend on the group it belongs to? | `CorrelationRatio` | 0 to 1 |
 | How much does a number depend on a yes or no answer? | `PearsonCorrelation`, with 1 for yes and 0 for no | -1 to 1 |
+| How does every column of a table vary with every other? | [`ColumnStatistics.CorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
+| How strong is the link between two columns after allowing for the others? | [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
 
 ```csharp
 using Axiotypic.Numerics;
@@ -229,6 +231,77 @@ var test = PermutationTest.Pairings(dose, effect,
     iterations: 50_000, rng: new Philox(1), alternative: AlternativeHypothesis.Greater);
 // The statistic is 0.916, the square of 0.957. The p-value is 0.0016, from all 40,320 orders of the effects.
 ```
+
+### Every pair of columns
+
+`ColumnStatistics` measures every two columns of a table at once, and returns a `NumericMatrix<double>`. Each row is
+one observation, such as a person, and each column one thing you measured. Older children have larger feet and read
+better, so shoe size goes with reading. The partial correlation asks whether it still does among children of the
+same age.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+// One child in each row: age, shoe size and reading score.
+double[] children =
+[
+    6, 29, 10,
+    6, 31, 12,
+    7, 31, 17,
+    7, 32, 15,
+    8, 33, 19,
+    8, 32, 20,
+    9, 34, 26,
+    9, 35, 24,
+];
+var table = new ReadOnlyTensorSpan<double>(children, [8, 3]);
+
+var correlations = ColumnStatistics.CorrelationMatrix(table);
+var ranks = ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman);
+var partial = ColumnStatistics.PartialCorrelationMatrix(table);
+var covariances = ColumnStatistics.CovarianceMatrix(table);
+
+// Columns count from zero, so shoe size is column 1 and reading is column 2.
+var together = correlations[1, 2]; // 0.904
+var allowingForAge = partial[1, 2]; // 0.027
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let columns: IReadOnlySeries<float>[] =
+    [| Series.Create [| 6.0; 6.0; 7.0; 7.0; 8.0; 8.0; 9.0; 9.0 |]
+       Series.Create [| 29.0; 31.0; 31.0; 32.0; 33.0; 32.0; 34.0; 35.0 |]
+       Series.Create [| 10.0; 12.0; 17.0; 15.0; 19.0; 20.0; 26.0; 24.0 |] |]
+
+let correlations = ColumnStatistics.CorrelationMatrix columns
+let partial = ColumnStatistics.PartialCorrelationMatrix columns
+
+let together = correlations[1, 2] // 0.904
+let allowingForAge = partial[1, 2] // 0.027
+```
+
+**Which one to use.** Use the Pearson form, the default, for links close to a straight line. Use the Spearman form for
+links that rise or fall in a curve, or if a few values lie far from the rest. A covariance is a correlation times the
+standard deviations of the two columns, so its size depends on their units. Other calculations need it, but a
+correlation is easier to read.
+
+**What a partial correlation allows for.** It allows for every other column, and only for a straight-line link with
+them. To allow for fewer, pass fewer columns. It cannot allow for something that the table leaves out, and it does not
+show that one column causes another. Do not include a column that the two you compare both affect, because that can
+create a link between unrelated columns.
+
+**Missing values and constant columns.** In a covariance or a correlation matrix, a missing value gives NaN only for
+its own column. Every partial correlation uses every column, so there one missing value makes them all NaN. Remove
+incomplete rows first. A column whose values are all the same has covariances of zero and correlations of NaN. In a
+partial correlation, this includes values that differ only by rounding, such as shares that add up to 1.
+
+**Columns that determine each other.** A total and its parts are an example, as are the same length in meters and in
+feet. If the others determine one of the two columns, nothing is left of it to compare, and the partial correlation is
+NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
+allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
+are often far from zero by chance.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -899,6 +972,10 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
   `OverflowException`. Name a result type that can: `double` for `decimal`, and `double` or `NaInt<int>` for integers. An
   integer result drops the fraction of each value first, so the change from 10.95 to 11.05 would be 1. A relative change
   needs a floating-point result.
+- **`float` and `Half` results.** A difference or relative change is rounded once, from its exact value. The exception
+  is a number type of your own that holds fractions or does not convert to `BigInteger`. Its change can be rounded to
+  `double` first, so the result can be one unit in the last place away. A relative change also needs values in the
+  normal range of a `double`. For the exception, the difference must be in that range too, or be zero.
 - **F#.** Name the type of the values, as above, so that the compiler can choose between the two forms of a method.
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
