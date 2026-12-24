@@ -79,7 +79,7 @@ public sealed class ModelScope
         _model.Observe(Qualify(name), likelihood, counts);
 
     /// <summary>Adds independent binomial counts in this scope.</summary>
-    public void Observe(string name, Binomial likelihood, BinomialResponse counts) =>
+    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
         _model.Observe(Qualify(name), likelihood, counts);
 
     /// <summary>Adds a regression likelihood with optional hand-built deviations.</summary>

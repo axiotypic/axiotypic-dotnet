@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -425,6 +426,25 @@ public sealed class LinearRegressionTests
             fit = LinearRegression.Fit(x, y, includeIntercept: false);
             Assert.Equal(10.0, fit.Slope);
             AssertPerfect(fit);
+        }
+    }
+
+    [Fact]
+    public void LargeDecimal32Values_KeepTheirIntercept()
+    {
+        // Seven digits cannot hold half of a predictor, or the double nearest to it.
+        int[] x = [1_234_567, 1_234_569, 1_234_572, 1_234_573, 1_234_578];
+        int[] y = [7_654_321, 7_654_329, 7_654_327, 7_654_335, 7_654_341];
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var fit = LinearRegression.Fit(
+                Array.ConvertAll(x, v => ParseDecimal<T>(v, 90)), Array.ConvertAll(y, v => ParseDecimal<T>(v, 90)));
+            Assert.Equal(299.0 / 177.0, fit.Slope, 1e-14);
+            Assert.Equal(1.0, fit.Intercept / 1e90 / (985_679_548.0 / 177.0), 1e-14);
         }
     }
 
@@ -868,21 +888,6 @@ public sealed class LinearRegressionTests
             Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetSlopeConfidenceInterval(level));
             Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetInterceptConfidenceInterval(level));
         }
-    }
-
-    private static T ParseDecimal<T>(BigInteger digits, int exponent)
-        where T : struct, INumberBase<T>
-    {
-        return T.Parse(
-            string.Create(CultureInfo.InvariantCulture, $"{digits}E{exponent}"),
-            NumberStyles.Float,
-            CultureInfo.InvariantCulture);
-    }
-
-    private static ExactFraction PowerOfTen(int exponent)
-    {
-        var power = BigInteger.Pow(10, Math.Abs(exponent));
-        return exponent < 0 ? new(1, power) : new(power, 1);
     }
 
     private static void AssertClose(ExactFraction expected, double actual)

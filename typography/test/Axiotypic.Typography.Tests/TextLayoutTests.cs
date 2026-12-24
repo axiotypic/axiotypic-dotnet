@@ -194,16 +194,19 @@ public class TextLayoutTests
         for (var part = 1; part < 1000; part += 7)
         {
             Assert.Null(InkOf((0, 0, true), (3 * 1001, 7 * 1001, true), (3 * part, 7 * part, true)));
+            Assert.Null(InkOf((0, 0, true), (1001, 1001, true), (part, part, true)));
         }
 
         // One unit away from the line is enough for some area.
         Assert.NotNull(InkOf((0, 0, true), (110, 300, true), (60, 151, true)));
         Assert.NotNull(InkOf((0, 0, true), (50, 26, false), (200, 100, true)));
+        Assert.NotNull(InkOf((-16_000, -16_000, true), (-15_999, -15_999, true), (16_000, 15_999, true)));
 
-        // Each letter after A is a copy of the one before it at a third of the size. By E, the points are rounded.
+        // Each letter after A is a copy of the one before it at a third of the size. By E, the points are rounded,
+        // and the offset of each copy makes the rounding larger than the points alone would.
         static TextBounds? InkOf(params (int X, int Y, bool IsOnCurve)[] contour)
         {
-            var copies = Enumerable.Range(1, 4).Select(glyph => TrueTypeFile.Composite(0, [0x0B, glyph, 0, 0, 0x1555]));
+            var copies = Enumerable.Range(1, 4).Select(glyph => TrueTypeFile.Composite(0, [0x0B, glyph, 1000, 700, 0x1555]));
             var file = new TrueTypeFile([[], TrueTypeFile.Simple(contour), .. copies]);
             file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'E', 1))));
             return TextLayout.SingleLine("ABCDE", new(file.Load(), 1000)).InkBounds;
@@ -693,6 +696,7 @@ public class TextLayoutTests
     [InlineData("\uA7D0")] // A Latin letter that the font lacks
     [InlineData("\uA7D0A")]
     [InlineData("\t")]
+    [InlineData("A\u05B0")] // Only the mark has a script that the library lacks.
     public void AFeatureThatTheFontLacksIsReportedEvenIfEveryLetterIsReplaced(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -702,6 +706,34 @@ public class TextLayoutTests
 
         // The library never shapes Hebrew, so what the font has for it does not matter.
         Assert.Single(TextLayout.SingleLine("\u05D0", style).Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("\u061F", "Arab")]
+    [InlineData("\u064E", "Arab")]
+    [InlineData("\u200F", null)]
+    [InlineData("\u05D0", "Hebr")]
+    [InlineData("\uE000", "Zzzz")] // A private character
+    [InlineData("\u0378", "Zzzz")] // An unassigned one
+    public void AFeatureDoesNotMatterForTextThatTheLibraryNeverShapes(string character, string? script)
+    {
+        // The font has the feature for Greek only, and the library asks for the Latin rules for shared characters.
+        var file = Create(500, 400);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments((0x3B1, 0x3B1, 1))));
+        file.Tables["GSUB"] = TableOf([new("grek", null, null, 0)], [new("tnum", 0)], Replace(1, 1));
+        var style = new TextStyle(file.Load(), 1000) { Features = [new("tnum")], UnsupportedText = UnsupportedText.Replace };
+
+        foreach (var text in new[] { character, character + "\u03B1" })
+        {
+            var line = TextLayout.SingleLine(text, style);
+
+            var diagnostic = Assert.Single(line.Diagnostics);
+            Assert.Equal((TextDiagnosticCode.UnsupportedScript, 0, 1), (diagnostic.Code, diagnostic.Start, diagnostic.Length));
+            Assert.Equal(script, diagnostic.Script);
+            Assert.Equal(text.Length == 1 ? [0] : [0, 1], line.Runs.SelectMany(run => run.Glyphs).Select(glyph => glyph.GlyphId));
+        }
+
+        _ = AssertFails(TextDiagnosticCode.UnsupportedFeature, 0, 1, "1", style);
     }
 
     [Fact]

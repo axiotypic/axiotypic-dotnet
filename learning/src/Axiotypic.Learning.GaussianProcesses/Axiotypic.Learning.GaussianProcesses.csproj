@@ -2,12 +2,11 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Exact Gaussian process regression and predictive uncertainty.</Description>
-    <!-- The GP API is for source evaluation pending the first core release. -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses.Tests" />
     <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
   </ItemGroup>
 </Project>
