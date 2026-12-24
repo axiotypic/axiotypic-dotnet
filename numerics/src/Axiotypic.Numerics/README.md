@@ -294,7 +294,8 @@ create a link between unrelated columns.
 
 **Missing values and constant columns.** In a covariance or a correlation matrix, a missing value gives NaN only for
 its own column. Every partial correlation uses every column, so there one missing value makes them all NaN. Remove
-incomplete rows first. A column whose values are all the same has covariances of zero and correlations of NaN.
+incomplete rows first. A column whose values are all the same has covariances of zero and correlations of NaN. In a
+partial correlation, this includes values that differ only by rounding, such as shares that add up to 1.
 
 **Columns that determine each other.** A total and its parts are an example, as are the same length in meters and in
 feet. If the others determine one of the two columns, nothing is left of it to compare, and the partial correlation is

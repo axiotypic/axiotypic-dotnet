@@ -274,6 +274,102 @@ public sealed class ColumnStatisticsTests
     }
 
     [Fact]
+    public void PartialCorrelation_TakesAColumnThatVariesOnlyByRounding_AsConstant()
+    {
+        // Three shares of a whole add up to 1, or to the nearest number on either side of it.
+        var random = new Random(29);
+        var parts = Enumerable.Range(0, 50)
+            .Select(_ => new[] { random.NextDouble(), random.NextDouble(), random.NextDouble() })
+            .ToArray();
+        double[][] shares = [.. Enumerable.Range(0, 3).Select(k => parts.Select(p => p[k] / p.Sum()).ToArray())];
+        double[] total = [.. Enumerable.Range(0, 50).Select(i => shares[0][i] + shares[1][i] + shares[2][i])];
+        double[] x = [.. Enumerable.Range(0, 50).Select(_ => random.NextDouble())];
+        double[] y = [.. x.Select(v => v + random.NextDouble())];
+        Assert.Equal(3, total.Distinct().Count());
+
+        double[] one = [.. total.Select(_ => 1.0)];
+        var expected = GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable([.. shares, x, y, one])));
+        var actual = GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable([.. shares, x, y, total])));
+
+        Assert.Equal(-1.0, expected[1]);
+        Assert.InRange(expected[(3 * 6) + 4], 0.1, 0.99);
+        Assert.Equal(double.NaN, expected[^1]);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void PartialCorrelation_MeasuresEachColumnAgainstItsOwnRounding()
+    {
+        // A float holds an air pressure in pascals to about a hundredth, and the other columns far more closely.
+        var random = new Random(30);
+        var a = Enumerable.Range(0, 200).Select(_ => random.NextDouble()).ToArray();
+        double[] b = [.. a.Select(v => v + (0.02 * random.NextDouble()))];
+        double[] c = [.. a.Select(v => v + random.NextDouble())];
+        double[] pressure = [.. a.Select(_ => 101_325 + (10 * random.NextDouble()))];
+        double[][] columns = [a, b, c, pressure];
+        var expected = ColumnStatistics.PartialCorrelationMatrix(CreateTable(columns));
+        var actual = ColumnStatistics.PartialCorrelationMatrix(
+            CreateTable([.. columns.Select(column => Array.ConvertAll(column, v => (float)v))]));
+
+        Assert.InRange(expected[0, 1], 0.99, 0.9999);
+        AssertClose(expected, actual, 0.001);
+    }
+
+    [Fact]
+    public void PartialCorrelation_OfManyColumnsOfANarrowType_IsClose()
+    {
+        // Columns that have nothing to do with each other, in types that hold two or three digits. The values are from 1 to
+        // 2, so that their rounding is large beside the differences between them.
+        var random = new Random(31);
+        var columns = Enumerable.Range(0, 40)
+            .Select(_ => Enumerable.Range(0, 300).Select(_ => 1.0 + random.NextDouble()).ToArray())
+            .ToArray();
+        var expected = ColumnStatistics.PartialCorrelationMatrix(CreateTable(columns));
+
+        AssertClose(expected, GetPartialCorrelations<BFloat16>(), 0.02);
+        AssertClose(expected, GetPartialCorrelations<Half>(), 0.002);
+        AssertClose(expected, GetPartialCorrelations<float>(), 1e-6);
+
+        NumericMatrix<double> GetPartialCorrelations<T>()
+            where T : struct, INumber<T>
+        {
+            return ColumnStatistics.PartialCorrelationMatrix(
+                CreateTable([.. columns.Select(column => Array.ConvertAll(column, T.CreateChecked))]));
+        }
+    }
+
+    [Fact]
+    public void PartialCorrelation_OfUnrelatedColumns_IsNeverOne()
+    {
+        // Two other columns differ from a third pair by a trace of a and of b. As the trace gets smaller, it changes from
+        // a relation that determines a and b, which gives NaN, to rounding, which leaves their own weak correlation.
+        var random = new Random(32);
+        var (undefined, numbers) = (0, 0);
+
+        for (var trial = 0; trial < 1_000; trial++)
+        {
+            var trace = Math.Pow(10, -15 + (trial % 100 / 25.0));
+            var columns = Enumerable.Range(0, 4)
+                .Select(_ => Enumerable.Range(0, 40).Select(_ => random.NextDouble() - 0.5).ToArray())
+                .ToList();
+            columns.Add([.. columns[2].Zip(columns[0], (c, a) => c + (trace * a))]);
+            columns.Add([.. columns[3].Zip(columns[1], (c, b) => c + (trace * b))]);
+            var value = ColumnStatistics.PartialCorrelationMatrix(CreateTable([.. columns]))[0, 1];
+
+            if (double.IsNaN(value))
+            {
+                undefined++;
+                continue;
+            }
+
+            Assert.True(Math.Abs(value) is > 0.0 and < 0.9, $"Trial {trial}, trace {trace:E1}: {value:R}.");
+            numbers++;
+        }
+
+        Assert.True(undefined > 100 && numbers > 100, $"{undefined}, {numbers}");
+    }
+
+    [Fact]
     public void PartialCorrelation_IgnoresARepeatedColumnToAllowFor()
     {
         // An age in years and in months. Allowing for both is the same as allowing for one.
@@ -419,7 +515,7 @@ public sealed class ColumnStatisticsTests
         AssertClose(
             ColumnStatistics.PartialCorrelationMatrix(plain),
             ColumnStatistics.PartialCorrelationMatrix(scaled),
-            0.0);
+            Tolerance);
 
         var covariance = ColumnStatistics.CovarianceMatrix(scaled);
         Assert.Equal(double.PositiveInfinity, covariance[0, 0]);

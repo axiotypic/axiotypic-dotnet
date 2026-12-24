@@ -133,7 +133,8 @@ public static partial class ColumnStatistics
     /// <para>
     /// Every result uses every column, so a single missing value makes them all NaN. So does an infinite one with
     /// <see cref="CorrelationMethod.Pearson"/>. Rounding hides whether one column determines another exactly, so
-    /// differences about as small as the rounding of the values count as none.
+    /// differences about as small as the rounding of the values count as none. A column whose values differ by no more
+    /// than that counts as one whose values are all the same.
     /// </para>
     /// </remarks>
     /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
@@ -288,8 +289,8 @@ public static partial class ColumnStatistics
         public int[] Exponents { get; } = new int[count];
 
         /// <summary>
-        /// Gets how far the rounding of its values can move each column, as a multiple of the column's standard
-        /// deviation. It is zero for exact values.
+        /// Gets the typical rounding of the values of each column, as a multiple of the column's standard deviation. It
+        /// is zero for exact values.
         /// </summary>
         public double[] Roundings { get; } = new double[count];
 
@@ -361,11 +362,15 @@ public static partial class ColumnStatistics
             }
 
             var largest = 0.0;
+            var squares = 0.0;
             var isWhole = true;
 
             foreach (var value in source)
             {
-                largest = Math.Max(largest, Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(value)));
+                var size = Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(value));
+                var scaled = double.ScaleB(size, -Exponents[column]);
+                largest = Math.Max(largest, size);
+                squares += scaled * scaled;
                 isWhole &= T.IsInteger(value);
             }
 
@@ -375,8 +380,9 @@ public static partial class ColumnStatistics
                 return 0.0;
             }
 
-            var spread = TensorPrimitives.Norm<double>(this[column]) / Math.Sqrt(length);
-            return step * double.ScaleB(largest, -Exponents[column]) / spread;
+            // Rounding moves a value by up to half a step times its size either way. If every distance is equally likely,
+            // the standard deviation is the whole range divided by √12.
+            return step * Math.Sqrt(squares / 12.0) / TensorPrimitives.Norm<double>(this[column]);
         }
 
         /// <summary>

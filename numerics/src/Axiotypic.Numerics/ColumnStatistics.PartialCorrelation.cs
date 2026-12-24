@@ -9,15 +9,15 @@ public static partial class ColumnStatistics
 {
     // The partial correlations come from the inverse of the correlation matrix C: that of columns i and j is -P[i, j]
     // / √(P[i, i] P[j, j]) with P = C⁻¹. Forming C would square the condition number and lose half the digits of
-    // columns that nearly determine each other. With Z = QR for the centered columns Z, scaled to length one, C = RᵀR
-    // and P = WWᵀ, where W is the inverse of R. So each result is minus the cosine of the angle between two rows of
-    // W, and the length of row i is one over the length of what is left of column i after a regression on the rest.
+    // columns that nearly determine each other. Take Z = QR for the centered columns Z, with W the inverse of R. Then P
+    // is WWᵀ apart from the scale of each column, which cancels. So each result is minus the cosine of the angle
+    // between two rows of W, and the length of row i is one over the length of what is left of column i after a
+    // regression on the rest.
     private static NumericMatrix<double> GetPartialCorrelation(CenteredColumns table)
     {
         var count = table.Count;
         var result = new double[checked(count * count)];
         var isConstant = new bool[count];
-        var rounding = 0.0;
 
         for (var i = 0; i < count; i++)
         {
@@ -30,24 +30,28 @@ public static partial class ColumnStatistics
                 return new NumericMatrix<double>(result, count, count);
             }
 
-            if (length == 0.0)
+            // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size
+            // of the table. That of the values is independent from one to the next, so it grows with the square root of
+            // the number of columns that add up. In random tables of up to 100,000 rows or 30 columns that add up, no more
+            // than 1.4 times the size in brackets was left. The factor leaves room for tables that do worse.
+            var error = RoundingFactor
+                * ((Epsilon * Math.Max(table.Length, count)) + (table.Roundings[i] * Math.Sqrt(count)));
+
+            // Rounding could account for all of the differences between the values.
+            if (length == 0.0 || error >= 1.0)
             {
                 isConstant[i] = true;
+                column.Clear();
                 continue;
             }
 
-            TensorPrimitives.Divide(column, length, column);
-            rounding = Math.Max(rounding, table.Roundings[i]);
+            // Measure each column in units of its own error. Then a length of one means the same for all of them, and
+            // the factorization chooses the most precise columns first.
+            TensorPrimitives.Divide(column, length * error, column);
         }
 
         var qr = QrFactorization.Create(table.AsTensor(), pivotColumns: true);
-
-        // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size
-        // of the table, and that of the values with the number of columns that add up. In random tables of up to
-        // 100,000 rows, the two together stayed below the size in brackets. The factor leaves room for tables that do
-        // worse.
-        var tolerance = RoundingFactor * ((Epsilon * Math.Max(table.Length, count)) + (rounding * count));
-        var basis = new Basis(qr, tolerance);
+        var basis = new Basis(qr);
 
         for (var i = 0; i < count; i++)
         {
@@ -69,7 +73,8 @@ public static partial class ColumnStatistics
     private const double RoundingFactor = 4.0;
 
     /// <summary>
-    /// The columns that the factorization chose first, which are independent, and the others in terms of them.
+    /// The columns that the factorization chose first, which are independent, and the others in terms of them. Each
+    /// column is in units of its error, so a length of up to one can be rounding.
     /// </summary>
     /// <remarks>
     /// A dependent column k is a sum of basis columns i, each times a weight. That gives one relation between the
@@ -97,13 +102,13 @@ public static partial class ColumnStatistics
         // How far rounding can turn each row of weights, or infinity for a row of zeros.
         private readonly double[] _errors;
 
-        public Basis(QrFactorization qr, double tolerance)
+        public Basis(QrFactorization qr)
         {
             var count = qr.ColumnCount;
             var r = qr.GetR();
             _rank = 0;
 
-            while (_rank < Math.Min(qr.RowCount, count) && Math.Abs(r[(_rank * count) + _rank]) > tolerance)
+            while (_rank < Math.Min(qr.RowCount, count) && Math.Abs(r[(_rank * count) + _rank]) > 1.0)
             {
                 _rank++;
             }
@@ -144,7 +149,7 @@ public static partial class ColumnStatistics
                 // A weight matters only for the part of column i that the rest of the basis cannot supply.
                 var remainder = 1.0 / Math.Sqrt(_correlations[(i * _rank) + i]);
                 var length = TensorPrimitives.Norm<double>(weights);
-                _errors[i] = length * remainder > tolerance ? tolerance / (length * remainder) : double.PositiveInfinity;
+                _errors[i] = length * remainder > 1.0 ? 1.0 / (length * remainder) : double.PositiveInfinity;
                 TensorPrimitives.Divide(weights, length, weights);
             }
 
@@ -155,6 +160,12 @@ public static partial class ColumnStatistics
         /// factorization.</summary>
         public double GetPartialCorrelation(int i, int j)
         {
+            // The basis determines each of the two. A table with more columns than rows has many such pairs.
+            if (i >= _rank && j >= _rank)
+            {
+                return double.NaN;
+            }
+
             var (isFreeI, isFreeJ) = (IsFree(i), IsFree(j));
 
             if (isFreeI && isFreeJ)
@@ -183,7 +194,10 @@ public static partial class ColumnStatistics
                 squares += difference * difference;
             }
 
-            return Math.Sqrt(squares) <= GetError(i) + GetError(j) + (4.0 * Epsilon) ? -Math.Sign(cosine) : double.NaN;
+            // Two large errors add up to more than any sine. An angle of 45 degrees is still far from a multiple.
+            var sine = Math.Sqrt(squares);
+            var isMultiple = sine <= GetError(i) + GetError(j) + (4.0 * Epsilon) && sine < Math.Abs(cosine);
+            return isMultiple ? -Math.Sign(cosine) : double.NaN;
         }
 
         // Whether no relation involves the column.
