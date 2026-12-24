@@ -124,6 +124,55 @@ public sealed class SummaryNameTests
         Assert.Equal(["rate[a]", "rate[A]"], Names(model.SamplePrior(2, 1, Token)["rate"]));
     }
 
+    [Fact]
+    public void ACalculationCannotReorderTheNamesOfItsParameters()
+    {
+        var model = new Model();
+        var site = new Dimension("site", ["Leeds", "York"]);
+        var swapped = new Dimension("site", ["York", "Leeds"]);
+        var plain = model.Parameter("plain", new Normal(0, 1), new Dimension("site", 2));
+        var rate = model.Beta("rate", 2, 3, site);
+        var spread = model.HalfNormal("spread", 1, swapped);
+        var effect = model.Parameter("effect", new Normal(0, 1),
+            Dimension.ForGroups(GroupIndex.Create(Series.Create(["York", "Leeds"], name: "group"), ["York", "Leeds"])));
+        AssertReordered(swapped, rate, 2 * rate, Functions.Log(1 - rate), plain / (1 + Functions.Exp(-rate)));
+        AssertReordered(site, spread, effect, plain + effect);
+        AssertReordered(site, rate - spread);
+        AssertReordered(swapped, rate - spread);
+
+        // Each step uses the last one twice, so a search that repeats work would never end.
+        var shared = rate;
+        for (var i = 0; i < 100; i++)
+        {
+            shared += shared;
+        }
+
+        AssertReordered(swapped, shared);
+
+        // The failed names are still free.
+        model.Deterministic("copy", Functions.Gather(rate, [1, 0]), swapped);
+        model.Deterministic("same", 2 * rate, site);
+        model.Deterministic("shared", shared, site);
+        model.Deterministic("pair", rate - plain, new Dimension("pair", ["first", "second"]));
+        model.Deterministic("overlap", 2 * rate, new Dimension("site", ["York", "Hull"]));
+        model.Deterministic("total", Functions.Sum(rate) * plain, swapped);
+        var draws = model.SamplePrior(5, 3, Token);
+        Assert.Equal(["copy[York]", "copy[Leeds]"], Names(draws["copy"]));
+        Assert.Equal(draws["rate"].Summary(0).Mean, draws["copy"].Summary(1).Mean, 12);
+        Assert.NotEqual(draws["rate"].Summary(1).Mean, draws["copy"].Summary(1).Mean, 12);
+
+        var batch = draws.BeginUpdate();
+        Assert.Throws<ArgumentException>("dimension", () => batch.Deterministic("copy", 2 * batch.Fitted("rate"), swapped));
+
+        void AssertReordered(Dimension names, params Expr[] values)
+        {
+            foreach (var value in values)
+            {
+                Assert.Throws<ArgumentException>("dimension", () => model.Deterministic("copy", value, names));
+            }
+        }
+    }
+
     private static string[] NamesOf<T>(T[] keys) where T : notnull, IEquatable<T> =>
         NamesOf(Dimension.ForGroups(GroupIndex.Create(Series.Create(keys, name: "group"), keys)));
 

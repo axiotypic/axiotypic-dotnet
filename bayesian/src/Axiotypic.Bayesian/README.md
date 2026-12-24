@@ -676,6 +676,8 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
   give the same text, the summary shows positions for all of them.
 - A saved file keeps the names and the keys.
+- If a calculation has the same names as a parameter in it, or the same group keys, they must be in the same order.
+  Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
 ## Check convergence and sampling precision
 

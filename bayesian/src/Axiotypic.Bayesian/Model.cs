@@ -90,6 +90,23 @@ public sealed class Dimension
         return texts.Length == 0 ? null : texts[element];
     }
 
+    /// <summary>Finds whether the other dimension has the element names of this one in another order.</summary>
+    internal bool Reorders(Dimension other)
+    {
+        if (ElementNames is null || other.Length != Length)
+        {
+            return false;
+        }
+
+        var labels = new string?[Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            labels[i] = other.ElementLabel(i);
+        }
+
+        return !ElementNames.SequenceEqual(labels) && new HashSet<string?>(ElementNames, StringComparer.Ordinal).SetEquals(labels);
+    }
+
     private static string[] KeyTexts(GroupIndex groups)
     {
         var texts = new string[groups.Count];
@@ -468,6 +485,13 @@ public sealed partial class Model
     }
 
     /// <summary>Records an expression to evaluate on each retained joint draw, outside the density.</summary>
+    /// <remarks>
+    /// If the dimension has element names, a parameter in the expression cannot have the same names in another order.
+    /// Its group keys count as names. To change the order, use <see cref="Functions.Gather"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The expression belongs to another model, the name is blank or in use, or the dimension does not match the expression.
+    /// </exception>
     public Expr Deterministic(string name, Expr value, Dimension? dimension = null)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -484,6 +508,12 @@ public sealed partial class Model
         if (dimension?.Groups is { } groups && (value.GroupDimension is null || !groups.SharesLevels(value.GroupDimension.Groups!)))
         {
             throw new ArgumentException("The output belongs to a different group dimension.", nameof(dimension));
+        }
+
+        if (dimension?.ElementNames is not null && value.HasOtherOrder(dimension))
+        {
+            throw new ArgumentException("A parameter in the expression has the same element names in another order. " +
+                "Use the order of the parameter, or change the order of the values with Functions.Gather.", nameof(dimension));
         }
 
         dimension ??= value.GroupDimension;
