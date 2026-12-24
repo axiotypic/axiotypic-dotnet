@@ -225,12 +225,11 @@ internal static class MixedFitFormat
                 $"The schema has another number of varying blocks than {field.Path}.");
         }
 
-        var effects = new FittedGroupEffects[schema.Varying.Count];
-        for (var i = 0; i < effects.Length; i++)
+        var position = 0;
+        return field.Items(item =>
         {
-            var item = field.At(i);
             item.CheckObject("singular", "covariance", "modes");
-            var block = schema.Varying[i];
+            var block = schema.Varying[position++];
             var q = block.Design.ColumnCount;
             var covarianceField = item.Required("covariance");
             var covariance = ReadCovariance(file, covarianceField, q);
@@ -239,11 +238,9 @@ internal static class MixedFitFormat
                 throw covarianceField.Invalid("no covariance between the columns of a diagonal block");
             }
 
-            effects[i] = new FittedGroupEffects(block, covariance,
+            return new FittedGroupEffects(block, covariance,
                 FitFormat.Finite(file, item.Required("modes"), block.Groups.Count, q), item.Required("singular").Boolean());
-        }
-
-        return effects;
+        });
     }
 
     private static bool IsDiagonal(ReadOnlySpan<double> matrix, int n)
