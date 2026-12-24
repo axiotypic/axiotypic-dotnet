@@ -1,7 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+// The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
+// result can differ there, so a result is checked to a tolerance and printed with six decimals.
+//
+// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
+// trimmer warns about it.
+
 open System
+open System.Globalization
 open Axiotypic.Modeling
 open Axiotypic.Numerics
 open Axiotypic.Numerics.FSharp
@@ -11,10 +18,14 @@ open type Axiotypic.Modeling.Formulas.SeriesFormula
 // Every expected value is an exact fraction near 1, so this absolute tolerance allows for rounding only.
 let tolerance = 1e-12
 
+let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
+
 // The comparison is false for NaN, so NaN fails too.
 let near label name expected actual =
     if not (abs (actual - expected) <= tolerance) then
-        failwith $"%s{label}: expected the %s{name} to be %.17g{expected}, found %.17g{actual}."
+        failwith (label + ": expected the " + name + " to be " + text expected + ", found " + text actual + ".")
+
+    Console.WriteLine(label + ", " + name + ": " + actual.ToString("F6", CultureInfo.InvariantCulture))
 
 // The shared Gaussian test in docs/statistical-modelling-plan.md.
 let scores = [| 1.; 4.; 4. |]
@@ -33,8 +44,9 @@ let check label (spec: RegressionSpec) =
     let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
 
     if fit.Coefficients.Length <> 2 || fit.DegreesOfFreedom <> 1 then
-        let found = $"{fit.Coefficients.Length} coefficients and {fit.DegreesOfFreedom} residual degrees of freedom"
-        failwith $"%s{label}: found %s{found}."
+        let coefficients = fit.Coefficients.Length.ToString()
+        let degrees = fit.DegreesOfFreedom.ToString()
+        failwith (label + ": found " + coefficients + " coefficients and " + degrees + " residual degrees of freedom.")
 
     let covariance (row: int) (column: int) =
         fit.Covariance[ReadOnlySpan<nativeint>([| nativeint row; nativeint column |])]
@@ -67,8 +79,8 @@ let aliased =
     DesignMatrixBuilder().Intercept().Continuous(x).Continuous("copy", ReadOnlySpan<float>([| -1.; 0.; 1. |])).Build()
 
 match GeneralizedLinearModel.Fit(RegressionSpec(aliased, Response.Gaussian(y), Link.Identity)).Value with
-| :? RankDeficient -> ()
-| other -> failwith $"aliased design: expected a rank-deficient result, found %O{other}."
+| :? RankDeficient -> Console.WriteLine "aliased design: rank deficient"
+| other -> failwith ("aliased design: expected a rank-deficient result, found " + string other + ".")
 
 // Fit takes one argument, so it also works as a function value.
 let fits = [ spec ] |> List.map GeneralizedLinearModel.Fit
