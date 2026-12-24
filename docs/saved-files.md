@@ -667,7 +667,7 @@ training row, leave it out with `Keep` before saving. Draws from the prior have 
 of the model that makes them.
 
 **Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields, so it gets a new version.
+coefficients. That change adds fields. Until the first stable release, it can change version 1 in place.
 
 ## The rules in each format
 
