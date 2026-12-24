@@ -107,7 +107,7 @@ public sealed partial class GaussianFit
             throw new ArgumentException("Supply one nonzero contrast row.", nameof(hypothesis));
         }
 
-        var test = Estimate(hypothesis.Contrast).Test(0, hypothesis.Target[0]);
+        var test = Estimate(hypothesis.Contrast, nameof(hypothesis)).Test(0, hypothesis.Target[0]);
         return new TTestResult
         {
             Estimate = test.Estimate,

@@ -50,7 +50,7 @@ public sealed partial class KenwardRogerInference
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
         var estimate = contrast.Evaluate(_fit.Coefficients)[0];
         var error = Math.Sqrt(Transform(contrast, Covariance)[0]);
-        var (df, _) = Reference(contrast);
+        var (df, _) = Reference(contrast, nameof(hypothesis));
         var t = (estimate - hypothesis.Target[0] / scales[0]) / error;
         return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
     }
@@ -67,7 +67,7 @@ public sealed partial class KenwardRogerInference
         }
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
-        var (df, scaling) = Reference(contrast);
+        var (df, scaling) = Reference(contrast, nameof(hypothesis));
         var difference = contrast.Evaluate(_fit.Coefficients);
         var adjusted = Transform(contrast, Covariance);
         var errors = StandardErrors(adjusted, q);
@@ -122,7 +122,7 @@ public sealed partial class KenwardRogerInference
     // Moment matching uses the original covariance Phi. The adjusted covariance
     // enters only the Wald statistic. Standardize the restrictions before solving
     // so predictor units cannot change the numerical rank of a joint hypothesis.
-    private (double Degrees, double Scaling) Reference(Contrast contrast)
+    private (double Degrees, double Scaling) Reference(Contrast contrast, string parameter)
     {
         var q = contrast.RowCount;
         var covariance = Transform(contrast, _fit.Covariance);
@@ -132,7 +132,7 @@ public sealed partial class KenwardRogerInference
         var eigenvalues = SymmetricEigenDecomposition.Create(matrix).Eigenvalues;
         if (!(eigenvalues[0] > q * (Math.BitIncrement(1.0) - 1) * eigenvalues[^1]))
         {
-            throw new ArgumentException("Supply linearly independent restrictions.", nameof(contrast));
+            throw new ArgumentException("Supply linearly independent restrictions.", parameter);
         }
 
         // U_i = (L Phi L')^-1 L (d Phi / d theta_i) L'.

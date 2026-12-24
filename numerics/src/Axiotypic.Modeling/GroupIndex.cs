@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Axiotypic.Numerics;
 
@@ -25,32 +26,26 @@ public abstract class GroupIndex
 
     /// <summary>Snapshots a named series, preserving category equality and the declared or supplied order.</summary>
     public static GroupIndex<T> Create<T>(IReadOnlySeries<T> series, T[]? levels = null)
-        where T : notnull, IEquatable<T>
-    {
-        ArgumentNullException.ThrowIfNull(series);
-        var name = series.Name;
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return Create(name, series, levels);
-    }
+        where T : notnull, IEquatable<T> => Create(DesignMatrixBuilder.SeriesName(series), series, levels);
 
     internal static GroupIndex<T> Create<T>(string name, IReadOnlySeries<T> series, T[]? levels)
         where T : notnull, IEquatable<T>
     {
         var lookup = DesignMatrixBuilder.Levels(name, series, levels);
-        return new GroupIndex<T>(name, lookup, Encode(name, lookup, series.AsReadOnlySpan()));
+        return new GroupIndex<T>(name, lookup, Encode(name, lookup, series.AsReadOnlySpan(), nameof(series)));
     }
 
-    private protected static int[] Encode<T>(string name, CategoryLookup<T> lookup, ReadOnlySpan<T> values)
-        where T : notnull, IEquatable<T>
+    private protected static int[] Encode<T>(string name, CategoryLookup<T> lookup, ReadOnlySpan<T> values,
+        [CallerArgumentExpression(nameof(values))] string? parameter = null) where T : notnull, IEquatable<T>
     {
-        ArgumentOutOfRangeException.ThrowIfZero(values.Length);
+        ArgumentOutOfRangeException.ThrowIfZero(values.Length, parameter);
         var codes = new int[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
             codes[i] = lookup.IndexOf(values[i]);
             if (codes[i] < 0)
             {
-                throw new ArgumentException($"Missing or unknown group '{name}' at row {i}.", nameof(values));
+                throw new ArgumentException($"Missing or unknown group '{name}' at row {i}.", parameter);
             }
         }
 

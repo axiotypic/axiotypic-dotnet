@@ -286,6 +286,11 @@ public sealed class RegressionSpec
             throw new InvalidOperationException("Resampling requires a complete specification.");
         }
 
+        if (response.Family != Response.Family)
+        {
+            throw new ArgumentException($"Supply {Response.Family} data, as in this specification.", nameof(response));
+        }
+
         return new RegressionSpec(Design, response, Link, Offset, FullColumnIndices.ToArray(), null,
             Array.AsReadOnly(CopyBlocks().ToArray()));
     }
