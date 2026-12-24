@@ -89,7 +89,8 @@ standard deviation before you pass it as `noiseVariance`.
 - **A prior mean of zero.** Far from the training rows, a squared exponential kernel predicts zero. Subtract a typical
   value from the responses, or add a constant kernel.
 - **Equal, independent noise.** Every observation has the same noise variance. Zero asks for a curve through every point.
-- **One length scale.** It applies to every feature. Put features on a common scale first, for example with a pipeline.
+- **Feature scaling.** Each squared exponential term uses one length scale across all features. Put features on a common
+  scale first, for example with a pipeline.
 
 ```csharp
 using Axiotypic.Learning;
@@ -140,8 +141,13 @@ slowest, because the model keeps up to 64 MiB of intermediate values for the nex
 when this happens, and the [measurements][timings] show the cost.
 
 `Fit` adds nothing to the diagonal except your noise. It throws `InvalidOperationException` if the matrix is singular to
-working precision, for example with a repeated row and no noise, or if positive noise is too small for a `double` to
-represent beside the kernel variance. A result outside the range of a `double` throws `OverflowException`.
+working precision, for example with a repeated row and no noise. It also throws if positive noise is too small relative
+to any diagonal entry of the training covariance. With a linear kernel, those entries grow with the square of the
+features, so a change of units can matter. The "Noise" paragraph of the [guide][conditioning] gives the threshold.
+
+A result outside the range of a `double` throws `OverflowException`. `PredictLatent`, `PredictObservations` and
+`PredictJointLatent` calculate the prior variance of each query row first. They can throw where the prediction itself is
+finite and `Predict` succeeds.
 
 Several threads can predict from one model at the same time.
 

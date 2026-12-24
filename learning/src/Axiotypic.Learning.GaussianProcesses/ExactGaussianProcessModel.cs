@@ -133,14 +133,18 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
     /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
     /// finite.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double. The prior variance of a query row
+    /// is one of the values calculated, so this can happen where the posterior mean and variance are finite. The mean
+    /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public GaussianMarginals PredictLatent(Tensor<double> features) => PredictMarginals(features, 0);
 
     /// <summary>Returns the mean and variance for a new noisy observation at each query row.</summary>
     /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
     /// finite.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double. The prior variance of a query row
+    /// is one of the values calculated, so this can happen where the posterior mean and variance are finite. The mean
+    /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public GaussianMarginals PredictObservations(Tensor<double> features) => PredictMarginals(features, NoiseVariance);
 
@@ -151,7 +155,9 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
     /// finite.</exception>
     /// <exception cref="OverflowException">A result is outside the range of a double, or a matrix is
-    /// too large for an array.</exception>
+    /// too large for an array. The prior covariances of the query rows are among the values calculated, so this can
+    /// happen where the posterior means and covariances are finite. The means alone, from
+    /// <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public JointGaussianPrediction PredictJointLatent(Tensor<double> features)
     {
