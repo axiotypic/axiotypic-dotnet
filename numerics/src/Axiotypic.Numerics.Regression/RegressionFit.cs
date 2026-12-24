@@ -106,18 +106,21 @@ public abstract class RegressionFit
     }
 
     /// <summary>Writes what the robust methods need of each training row.</summary>
-    /// <param name="basis">Receives one row for each observation. The columns are orthonormal.</param>
-    /// <param name="residuals">Receives the residuals in units of their estimated standard deviation.</param>
+    /// <param name="rows">Receives a vector u for each observation.</param>
+    /// <param name="scores">Receives the residuals, each in the units that its vector needs.</param>
+    /// <param name="sizes">Receives the size of the numbers that each score is the difference of.</param>
+    /// <param name="leverage">Receives the pull of each observation on its own fitted value.</param>
     /// <remarks>
-    /// Let f be the factor that <see cref="EstimateRow"/> writes for a linear function, and u a row of the basis. The
-    /// observation adds f·u times its residual to the error of the estimate, to first order.
+    /// Let f be the factor that <see cref="EstimateRow"/> writes for a linear function. An observation adds f·u times its
+    /// score to the error of the estimate, to first order.
     /// </remarks>
-    private protected abstract void ReadScores(Span<double> basis, Span<double> residuals);
+    private protected abstract void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
+        Span<double> leverage);
 
-    internal void GetScores(Span<double> basis, Span<double> residuals)
+    internal void GetScores(Span<double> rows, Span<double> scores, Span<double> sizes, Span<double> leverage)
     {
         RequireInference();
-        ReadScores(basis, residuals);
+        ReadScores(rows, scores, sizes, leverage);
     }
 
     internal void ValidateContrast(Contrast contrast)
@@ -176,7 +179,7 @@ public abstract class RegressionFit
                 throw new ArgumentException("Each restriction needs a finite, positive standard error.", nameof(hypothesis));
             }
 
-            difference[i] = (value - hypothesis.Target[i]) / error;
+            difference[i] = MarginalEstimate.GetStatistic(value, hypothesis.Target[i], error);
             TensorPrimitives.Divide<double>(row, error, row);
         }
 

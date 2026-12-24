@@ -10,6 +10,7 @@ namespace Axiotypic.Measurements.Numerics;
 public static class ProjectedStatistics
 {
     /// <summary>Counts present values in declaration order, including zero counts for unused categories.</summary>
+    /// <exception cref="InvalidOperationException">The definition is not categorical.</exception>
     public static int[] CategoryCounts<T>(this ColumnProjection<T> column) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -18,29 +19,25 @@ public static class ProjectedStatistics
             throw new InvalidOperationException("A categorical definition is required.");
         }
 
-        if (domain.IsOrdered && (column.Present is null || column.MissingCount == 0))
+        var values = column.Values.AsReadOnlySpan();
+        var present = column.Present is { } mask ? mask.AsReadOnlySpan() : default;
+        var lookup = new CategoryLookup<T>([.. domain.Categories.Select(static category => category.Code)]);
+        var counts = new int[lookup.Keys.Count];
+        for (int i = 0; i < values.Length; i++)
         {
-            return column.Values.CategoryCounts();
-        }
-
-        // Unordered set enumeration need not be declaration order. Use the definition's positions.
-        var positions = new Dictionary<T, int>(domain.Categories.Count);
-        for (int i = 0; i < domain.Categories.Count; i++)
-        {
-            positions.Add(domain.Categories[i].Code, i);
-        }
-
-        var counts = new int[positions.Count];
-        for (int i = 0; i < column.Values.Length; i++)
-        {
-            if (column.Present is null || column.Present[i]) counts[positions[column.Values[i]]]++;
+            if (present.IsEmpty || present[i]) counts[lookup.IndexOf(values[i])]++;
         }
 
         return counts;
     }
 
     /// <summary>Gets an observed order statistic without interpolation. At 0.5 this gives the lower median.</summary>
+    /// <remarks>
+    /// Its rank, counted from 1 for the lowest value, is the probability times the number of values, rounded up. A
+    /// probability of 0 gives the lowest value.
+    /// </remarks>
     /// <returns>False for an empty input or any retained missing row. Omitted rows do not contribute.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is not from 0 to 1.</exception>
     /// <exception cref="InvalidOperationException">The definition does not declare an applicable order.</exception>
     public static bool TryQuantile<T>(this ColumnProjection<T> column, double probability,
         [MaybeNullWhen(false)] out T value) where T : notnull, IEquatable<T>

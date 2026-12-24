@@ -213,7 +213,16 @@ public sealed class NutsSamplerTests
     {
         var token = TestContext.Current.CancellationToken;
         var target = Target();
-        var options = new NutsOptions(49) { Chains = 2, Warmup = 100, Draws = 5, AdaptMass = false, MaxDepth = 2 };
+        // The low energy limit makes some warm-up trajectories count as divergent.
+        var options = new NutsOptions(49)
+        {
+            Chains = 2,
+            Warmup = 100,
+            Draws = 5,
+            AdaptMass = false,
+            MaxDepth = 2,
+            MaxEnergyIncrease = 1,
+        };
         var run = NutsSampler.Sample(target, options, cancellationToken: token);
         var buffer = Enumerable.Repeat(-1d, 40).ToArray();
         run.CopyDrawsTo(new TensorSpan<double>(buffer, [2, 5, 2], [2, 8, 1]));
@@ -222,9 +231,15 @@ public sealed class NutsSamplerTests
             var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
             // The random start takes the first values of the stream, and warm-up continues from there.
             var state = new LeapfrogIntegrator(target).CreateState(Start(rng, 2), [0, 0]);
-            var warm = NutsWarmup.Run(state, rng, 100, maxDepth: 2, cancellationToken: token);
+            var warm = NutsWarmup.Run(state, rng, 100, maxDepth: 2, maxEnergyIncrease: 1, cancellationToken: token);
             state = warm.State;
             var chain = run.Chains[i];
+            Assert.InRange(warm.Divergences, 1, 99);
+            Assert.InRange(warm.MaximumDepthHits, 1, 99);
+            Assert.NotEqual(warm.Divergences, warm.MaximumDepthHits);
+            Assert.Equal(warm.Divergences, chain.WarmupDivergences);
+            Assert.Equal(warm.MaximumDepthHits, chain.WarmupMaximumDepthHits);
+            Assert.Equal(warm.MeanAcceptance, chain.WarmupMeanAcceptance);
             Assert.Equal(0, chain.MassUpdates);
             Assert.Equal([1d, 1], chain.InverseMass.ToArray());
             Assert.Equal(5, chain.Diagnostics.Length);
@@ -246,8 +261,7 @@ public sealed class NutsSamplerTests
     {
         var options = new NutsOptions(412) { Chains = 24, Warmup = 750, Draws = 1000, MaxDegreeOfParallelism = 4 };
         var run = NutsSampler.Sample(Target(), options, cancellationToken: TestContext.Current.CancellationToken);
-        var sums = new double[5];
-        var squares = new double[5];
+        var averages = new List<double[]>();
         foreach (var chain in run.Chains)
         {
             Assert.InRange(chain.InverseMass[0], 0.005, 0.2);
@@ -265,21 +279,14 @@ public sealed class NutsSamplerTests
                 moments[4] += x * y;
             }
 
-            for (var i = 0; i < moments.Length; i++)
-            {
-                var mean = moments[i] / options.Draws;
-                sums[i] += mean;
-                squares[i] += mean * mean;
-            }
+            averages.Add(Array.ConvertAll(moments, sum => sum / options.Draws));
         }
 
-        // Independent chain means account for serial dependence within each block.
         double[] expected = [0, 0, 1, 1, 0];
-        for (var i = 0; i < sums.Length; i++)
+        double[] variances = [1, 1, 2, 2, 1];
+        for (var i = 0; i < expected.Length; i++)
         {
-            var mean = sums[i] / options.Chains;
-            var error = Math.Sqrt((squares[i] / options.Chains - mean * mean) / (options.Chains - 1));
-            Assert.InRange(Math.Abs(mean - expected[i]), 0, 6 * error);
+            NutsWarmupTests.CheckMean([.. averages.Select(moments => moments[i])], options.Draws, expected[i], variances[i]);
         }
     }
 

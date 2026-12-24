@@ -145,7 +145,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
             }
 
             // Place factor scratch before the result so the root remains the last value.
-            size = checked(size + (node.Process?.WorkspaceLength ?? 0));
+            size = checked(size + (node.Process?.WorkspaceLength ?? node.Weights?.WorkspaceLength ?? 0));
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate));
             positions.Add(node, size);
             size = checked(size + node.Length);
@@ -359,6 +359,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     var process = Node.Process!;
                     process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
                     return;
+                case Operation.SpectralWeights:
+                    Node.Weights!.Forward(x, output);
+                    return;
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[width..]);
@@ -496,6 +499,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     var scratch = (Start - process.WorkspaceLength)..Start;
                     process.Reverse(x, y, values[scratch], upstream, derivatives[scratch], dx, dy);
                     return;
+                case Operation.SpectralWeights:
+                    var weights = Node.Weights!;
+                    weights.Reverse(x, upstream, derivatives[(Start - weights.WorkspaceLength)..Start], dx);
+                    return;
                 case Operation.Concat:
                     if (LeftActive)
                     {
@@ -534,7 +541,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                         if (!double.IsFinite(sum))
                         {
                             // The products can overflow on their own and still cancel against the adjoint that
-                            // other terms have left. Add them to it one at a time, in row order, as before.
+                            // other terms have left. Add them to it one at a time, in row order.
                             sum = dx[j];
                             for (var i = 0; i < column.Length; i++)
                             {

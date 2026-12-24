@@ -133,11 +133,10 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
                     adjoint[j * n + j] -= sensitivity * lower[i * n + j];
                 }
 
-                for (var k = 0; k < j; k++)
-                {
-                    adjoint[i * n + k] -= sensitivity * lower[j * n + k];
-                    adjoint[j * n + k] -= sensitivity * lower[i * n + k];
-                }
+                // On the diagonal both lines update the same row, which counts the pair twice.
+                var factor = -sensitivity;
+                VectorKernels.AccumulateProduct(adjoint.Slice(i * n, j), lower.Slice(j * n, j), new ReadOnlySpan<double>(in factor));
+                VectorKernels.AccumulateProduct(adjoint.Slice(j * n, j), lower.Slice(i * n, j), new ReadOnlySpan<double>(in factor));
 
                 var correlation = StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], parameters[0], out var slope);
                 dp[0] += sensitivity * slope * parameters[1] / parameters[0];

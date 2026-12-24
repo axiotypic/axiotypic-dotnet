@@ -15,7 +15,7 @@ public sealed record RobustTest
         Label = label;
         Estimate = estimate;
         StandardError = standardError;
-        Statistic = (estimate - target) / standardError;
+        Statistic = MarginalEstimate.GetStatistic(estimate, target, standardError);
         DegreesOfFreedom = degreesOfFreedom;
         PValue = 2 * MarginalEstimate.Reference(degreesOfFreedom).UpperProbability(Math.Abs(Statistic));
         Method = method;
@@ -84,8 +84,7 @@ public sealed class RobustInference
     private readonly int _width;
     private readonly double[] _covariance;
 
-    // A smaller part of the usual error is what rounding leaves when the scores cancel.
-    private readonly double _smallestRelativeError;
+    private readonly RoundingLimit _limit;
 
     internal RobustInference(RegressionFit fit, ErrorMethod method)
     {
@@ -101,12 +100,9 @@ public sealed class RobustInference
             throw new InvalidOperationException($"The {method.Name} errors are too large for a double.");
         }
 
-        // A method can multiply the rounding error by about the square root of n / (n - p). Ten leaves some room.
-        _smallestRelativeError = Math.Max(1e-10,
-            10 * Math.Sqrt((double)scores.Rows / scores.DegreesOfFreedom) * scores.GetRoundingError());
-
         // MᵀM = RᵀR, so the triangle can replace a longer M.
-        _parts = count <= p ? parts : QrFactorization.Create(new ReadOnlyTensorSpan<double>(parts, [count, p])).GetR();
+        _parts = RoundingLimit.Triangle(parts, p);
+        _limit = new RoundingLimit(scores);
         _width = Math.Min(count, p);
 
         _covariance = new double[checked(p * p)];
@@ -184,12 +180,15 @@ public sealed class RobustInference
                 $"The {Method.Name} errors can test at most {most} restrictions together, not {count}."), nameof(hypothesis));
         }
 
+        // The statistic divides each restriction by its error, and the rounding that it carries grows as much.
+        var tolerance = 1e-10;
         for (var i = 0; i < count; i++)
         {
-            _ = Test(hypothesis.Contrast, i, 0);
+            var (_, error, limit) = EstimateError(hypothesis.Contrast.RowSpan(i), $"'{hypothesis.Contrast.Labels[i]}'");
+            tolerance = Math.Max(tolerance, limit / error);
         }
 
-        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, _smallestRelativeError) ??
+        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, tolerance) ??
             throw new ArgumentException(
                 $"The restrictions are dependent, or the {Method.Name} errors cannot tell them apart.", nameof(hypothesis));
         if (DegreesOfFreedom is not int degrees)
@@ -234,7 +233,7 @@ public sealed class RobustInference
                 return new FittedInterval(double.NaN, double.NaN, double.NaN);
             }
 
-            var (_, error) = EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
+            var (_, error, _) = EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
             return new FittedInterval(means[i], Math.FusedMultiplyAdd(-critical, error, means[i]),
                 Math.FusedMultiplyAdd(critical, error, means[i]));
         });
@@ -274,24 +273,25 @@ public sealed class RobustInference
     private RobustTest Test(Contrast contrast, int row, double target)
     {
         var label = contrast.Labels[row];
-        var (estimate, error) = EstimateError(contrast.RowSpan(row), $"'{label}'");
+        var (estimate, error, _) = EstimateError(contrast.RowSpan(row), $"'{label}'");
         return new RobustTest(label, estimate, error, target, DegreesOfFreedom, Method.Name);
     }
 
-    private (double Estimate, double Error) EstimateError(ReadOnlySpan<double> weights, string what)
+    private (double Estimate, double Error, double Limit) EstimateError(ReadOnlySpan<double> weights, string what)
     {
         var usual = new double[_fit.Rank];
         var estimate = _fit.EstimateRow(weights, usual);
         var factor = new double[_width];
         Transform(usual, factor);
         var error = Length(factor);
-        if (error <= _smallestRelativeError * Length(usual) && weights.IndexOfAnyExcept(0d) >= 0)
+        var limit = _limit.Get(usual);
+        if (error <= limit && weights.IndexOfAnyExcept(0d) >= 0)
         {
             throw new InvalidOperationException(
                 $"The {Method.Name} error of {what} cannot be estimated. The residuals that it depends on add up to zero, apart from rounding, as they do for a category that only one group or one row has.");
         }
 
-        return (estimate, error);
+        return (estimate, error, limit);
     }
 
     private double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
@@ -310,7 +310,7 @@ public sealed class RobustInference
         }
     }
 
-    private static double Length(ReadOnlySpan<double> vector)
+    internal static double Length(ReadOnlySpan<double> vector)
     {
         var length = 0.0;
         foreach (var value in vector)
