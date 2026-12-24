@@ -134,6 +134,24 @@ public sealed class PosteriorTests
         Assert.Throws<ArgumentException>(() => v.CopyDrawsTo(0, new TensorSpan<double>(buffer, [2, 100], [0, 1])));
     }
 
+    [Fact]
+    public void ASummaryOfAllElementsEqualsTheSummaryOfEach()
+    {
+        var model = new Model();
+        var v = model.Parameter("v", new Normal(0, 1), new Dimension("part", 3));
+        // Many of these round to zero, so ties take the place of ranks that other elements have without a tie.
+        model.Deterministic("ties", Functions.Exp(-1000 * v * v));
+        model.Deterministic("constant", 0 * v);
+        var posterior = model.Sample(s_settings with { Draws = 75 }, cancellationToken: TestContext.Current.CancellationToken);
+        ElementSummary[] each = [.. posterior.Variables.SelectMany(variable =>
+            Enumerable.Range(0, variable.Length).Select(i => variable.Summary(i, 0.8)))];
+        Assert.Equal(9, each.Length);
+        Assert.InRange(posterior["ties"].Draws(2).Count(0.0), 20, 130);
+        Assert.Equal(each, posterior.Summary(0.8));
+        Assert.Equal(each, posterior.Variables.SelectMany(x => x.Summaries(0.8)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => posterior.Summary(1));
+    }
+
     [Theory]
     [InlineData(1, 1, 1)]
     [InlineData(3, 1, 2)]

@@ -318,7 +318,10 @@ public sealed partial class PosteriorVariable
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
     public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
-        Enumerable.Range(0, Length).Select(i => Summary(i, level)).ToArray();
+        Summaries(level, new double[checked(Chains * DrawsPerChain)]).ToArray();
+
+    internal IEnumerable<ElementSummary> Summaries(double level, double[] knownScores) =>
+        Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
@@ -326,7 +329,9 @@ public sealed partial class PosteriorVariable
     /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
     /// only for imported draws that moved in more than one chain, because those chains stayed apart.
     /// </remarks>
-    public ElementSummary Summary(int element = 0, double level = 0.9)
+    public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
+
+    private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
         if (level is not (> 0 and < 1))
         {
@@ -352,7 +357,7 @@ public sealed partial class PosteriorVariable
         // sample size. R-hat compares whole chains, and needs only that they share no ancestor.
         var (diagnostics, ranks) = _order switch
         {
-            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix)),
+            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix, knownScores)),
             RowOrder.SelectedWithinChains when Chains > 1 => (
                 (RHat: ChainDiagnostics.SplitRHat(matrix), EffectiveSampleSize: double.NaN),
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),

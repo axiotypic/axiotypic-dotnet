@@ -94,8 +94,12 @@ public closed class DrawSet
     }
 
     /// <summary>Summarizes all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
-    public IReadOnlyList<ElementSummary> Summary(double level = 0.9) =>
-        Variables.SelectMany(v => v.Summaries(level)).ToArray();
+    public IReadOnlyList<ElementSummary> Summary(double level = 0.9)
+    {
+        // Every element has the same number of draws, so all of them can share the normal scores of the ranks.
+        var knownScores = new double[checked(Chains * Draws)];
+        return Variables.SelectMany(v => v.Summaries(level, knownScores)).ToArray();
+    }
 
     /// <summary>Exports normalized weights in chain-major order.</summary>
     public double[] Weights()
