@@ -1,4 +1,11 @@
 #nullable enable
+Axiotypic.Numerics.Regression.DesignRank
+Axiotypic.Numerics.Regression.DesignRank.AliasedColumns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.DesignColumn!>!
+Axiotypic.Numerics.Regression.DesignRank.Rank.get -> int
+Axiotypic.Numerics.Regression.DesignRank.Schema.get -> Axiotypic.Modeling.DesignSchema!
+Axiotypic.Numerics.Regression.DesignRank.Tolerance.get -> double
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+const Axiotypic.Numerics.Regression.DesignRank.DefaultTolerance = 1E-13 -> double
+static Axiotypic.Numerics.Regression.DesignRank.Create(Axiotypic.Modeling.DesignMatrix! design, double tolerance = 1E-13) -> Axiotypic.Numerics.Regression.DesignRank!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!

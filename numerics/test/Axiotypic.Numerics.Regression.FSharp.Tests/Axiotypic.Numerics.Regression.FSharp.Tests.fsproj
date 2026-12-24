@@ -4,6 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="DesignRankTests.fs" />
     <Compile Include="FitExchangeTests.fs" />
   </ItemGroup>
   <ItemGroup>

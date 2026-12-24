@@ -395,7 +395,7 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To see which column to change, use [`DesignRank`](#find-dependent-columns). |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
@@ -409,10 +409,62 @@ far above it. The check misses two cases:
 - It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
   milliseconds and in seconds, can still fit with coefficients that have no meaning.
 
+`DesignRank` [finds both](#find-dependent-columns).
+
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
 for executable checks.
+
+### Find dependent columns
+
+`DesignRank.Create` names each column that is a combination of the columns before it, and counts the independent ones.
+Here one column repeats another in different units:
+
+```csharp
+double[] milliseconds = [1766534400250, 1766534407125, 1766534415500, 1766534431875];
+double[] seconds = [.. milliseconds.Select(time => time / 1000)];
+var design = new DesignMatrixBuilder().Intercept()
+    .Continuous("milliseconds", milliseconds).Continuous("seconds", seconds).Build();
+
+var result = DesignRank.Create(design);
+int rank = result.Rank;                              // 2 of the 3 columns
+string name = result.AliasedColumns[0].DisplayName;  // seconds
+```
+
+```fsharp
+let milliseconds = [| 1766534400250.0; 1766534407125.0; 1766534415500.0; 1766534431875.0 |]
+let seconds = milliseconds |> Array.map (fun time -> time / 1000.0)
+
+let design =
+    DesignMatrixBuilder()
+        .Intercept()
+        .Continuous("milliseconds", ReadOnlySpan milliseconds)
+        .Continuous("seconds", ReadOnlySpan seconds)
+        .Build()
+
+let result = DesignRank.Create design
+let rank = result.Rank // 2 of the 3 columns
+let name = result.AliasedColumns[0].DisplayName // seconds
+```
+
+- **Order.** It takes the columns in design order. If two repeat each other, it reports the later one.
+- **Rule.** It rebuilds each column as closely as possible from the columns that it kept. The column is a combination if
+  what is left is at most 1e−13 of the size of the column plus the sizes of the pieces that rebuild it. The units of a
+  column do not matter.
+- **Tolerance.** Pass `tolerance` to use another value than 1e−13. The result reports the value in `Tolerance`.
+- **Input.** A design can have more columns than rows. It cannot have missing values.
+- **Fits.** The fits keep their own checks. `FitGaussian` can fit a design in which `DesignRank` finds a combination, and
+  a fit can refuse a design in which it finds none.
+
+The rule assumes that the data have about 15 correct digits. It has these limits:
+
+| Data | Result | What to do |
+| --- | --- | --- |
+| Time stamps that span less than about 1.2 ms in Unix time, or 44 ms in .NET ticks | Reported, beside an intercept, although they vary | Subtract the first value, before you convert to `double` |
+| A start and an end that are very close together, such as Unix microseconds about 100 µs apart | The end is reported, although it is independent | Use the duration instead of the end, or lower the tolerance |
+| A combination that was rounded to 12 digits or fewer, or stored in single precision | Missed | Raise the tolerance, for example to 1e−6 for single precision |
+| Rounding that builds up over many rows, such as a clock that adds 0.1 for each of 100,000 rows | Missed | Calculate each value directly, for example from the row number |
 
 ## Save and load a fit
 
