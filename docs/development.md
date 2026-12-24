@@ -18,6 +18,10 @@ This page covers the layout of the repository, the checks that CI runs and the t
   It never sets a version.
 - **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. Source generators target `netstandard2.0`
   and link the code they share from `eng/generators`.
+- **Libraries in the browser.** The build fails if a C# library calls a .NET API that is marked as not working in a browser
+  (CA1416). A library that cannot run there sets `CheckBrowserCalls` to `false` in its project, with a comment that says
+  why. The build [misses some calls](../eng/packages/README.md#programs-for-the-browser), so it does not prove that a
+  library works in a browser.
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
