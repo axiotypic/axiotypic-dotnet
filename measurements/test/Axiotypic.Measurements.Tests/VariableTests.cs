@@ -48,9 +48,20 @@ public class VariableTests
     [InlineData((MeasurementScale)99)]
     public void UnsupportedScalesFailExplicitly(MeasurementScale scale)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyzeAs(scale, MeasurementScale.Nominal));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ScaleRules.CanAnalyzeAs(MeasurementScale.Absolute, scale));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Variable.Numeric(Id, scale, new NumericDomain<int>(0, 1)));
+        AssertNamed("declared", () => ScaleRules.CanAnalyzeAs(scale, MeasurementScale.Nominal));
+        AssertNamed("requested", () => ScaleRules.CanAnalyzeAs(MeasurementScale.Absolute, scale));
+        AssertNamed("scale", () => ScaleRules.SupportsOrder(scale));
+        AssertNamed("scale", () => ScaleRules.SupportsDifferences(scale));
+        AssertNamed("scale", () => ScaleRules.SupportsRatios(scale));
+        AssertNamed("scale", () => ScaleRules.HasFixedReference(scale));
+        AssertNamed("scale", () => Variable.Numeric(Id, scale, new NumericDomain<int>(0, 1)));
+        AssertNamed("scale", () => Variable.Categorical(Id, scale, new Category<int>("a", 1, "A")));
+        AssertNamed("scale", () => Variable.Quantity(Id, scale, KnownUnits.Minute, new NumericDomain<decimal>(0, 1)));
+
+        static void AssertNamed(string parameter, Func<object> call)
+        {
+            Assert.Equal(parameter, Assert.Throws<ArgumentOutOfRangeException>(call).ParamName);
+        }
     }
 
     [Fact]

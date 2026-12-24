@@ -69,8 +69,10 @@ public class ObservationTests
         Assert.Equal(Id, issue.DefinitionId);
         Assert.Equal("value", issue.Path);
         Assert.Null(issue.ConversionError);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Observation.RecordQuantity(Practice, Context, tooLong));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Observation.RecordStored(Practice, Context, 300m));
+        Assert.Equal("input", Assert.Throws<ArgumentOutOfRangeException>(
+            () => Observation.RecordQuantity(Practice, Context, tooLong)).ParamName);
+        Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(
+            () => Observation.RecordStored(Practice, Context, 300m)).ParamName);
     }
 
     [Fact]
@@ -86,7 +88,8 @@ public class ObservationTests
         Assert.Null(result);
         Assert.Equal("MissingStorageUnit", issue.Code);
         Assert.Equal("definition.storageUnit", issue.Path);
-        Assert.Throws<ArgumentException>(() => Observation.RecordQuantity(score, Context, input));
+        Assert.Equal("definition", Assert.Throws<ArgumentException>(
+            () => Observation.RecordQuantity(score, Context, input)).ParamName);
         var rounded = UnitConverter.ConvertRounded(new DecimalQuantity(1, KnownUnits.Second), KnownUnits.Minute, 2, MidpointRounding.ToEven);
         Assert.Equal(0.02m, Observation.RecordQuantity(Practice, Context, rounded).Value);
 
@@ -99,7 +102,8 @@ public class ObservationTests
             Assert.Equal(reason.ToString(), issue.Code);
             Assert.Equal(definition.Id, issue.DefinitionId);
             Assert.Equal(path, issue.Path);
-            Assert.Throws<T>(() => Observation.RecordQuantity(definition, Context, input));
+            var exception = Assert.Throws<T>(() => Observation.RecordQuantity(definition, Context, input));
+            Assert.Equal(exception is ArgumentException ? "input" : null, (exception as ArgumentException)?.ParamName);
         }
     }
 
