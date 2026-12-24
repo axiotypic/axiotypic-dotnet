@@ -2,7 +2,7 @@
 name = "axiotypic-learning-onnx-check"
 version = "0"
 description = "Checks exported graphs with the ONNX project's own checker and evaluator."
-requires-python = "==3.14.*"
+requires-python = "==3.15.*"
 dependencies = [
     "numpy==2.5.5",
     "onnx==1.24.0",

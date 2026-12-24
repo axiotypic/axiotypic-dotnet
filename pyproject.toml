@@ -2,7 +2,7 @@
 name = "axiotypic-dotnet-lint"
 version = "0"
 description = "Linters for Python, R and YAML. The .NET build and tests do not use this file."
-requires-python = "==3.14.*"
+requires-python = "==3.15.*"
 
 [dependency-groups]
 dev = [
