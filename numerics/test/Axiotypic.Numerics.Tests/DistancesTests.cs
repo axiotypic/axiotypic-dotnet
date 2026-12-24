@@ -74,6 +74,99 @@ public sealed class DistancesTests
         Assert.Equal(double.PositiveInfinity, Distances.Between<double>([1e200], [0], DistanceMetric.SquaredEuclidean));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(19)]
+    [InlineData(20)]
+    [InlineData(255)]
+    public void DifferencesAddInTheSameOrderForEveryElementType(int length)
+    {
+        var rng = new Pcg64Dxsm(7301);
+        for (var trial = 0; trial < 20; trial++)
+        {
+            // Values of many sizes make the order show in the last bits.
+            var x = Values();
+            var y = Values();
+            Check(DistanceMetric.SquaredEuclidean, value => value * value, (a, b) => a + b);
+            Check(DistanceMetric.Manhattan, Math.Abs, (a, b) => a + b);
+            Check(DistanceMetric.Chebyshev, Math.Abs, Math.Max);
+
+            void Check(DistanceMetric metric, Func<double, double> term, Func<double, double, double> combine)
+            {
+                var expected = InDocumentedOrder([.. x.Zip(y, (a, b) => term((double)a - b))], combine);
+                Assert.Equal(expected, Between(value => value));
+                Assert.Equal(expected, Between(value => (double)value));
+                Assert.Equal(expected, Between(value => new NaFloat<double>(value)));
+
+                double Between<T>(Func<float, T> convert) where T : struct, INumberBase<T>
+                    => Distances.Between<T>([.. x.Select(convert)], [.. y.Select(convert)], metric);
+            }
+        }
+
+        float[] Values()
+        {
+            return [.. Enumerable.Range(0, length)
+                .Select(_ => (float)((rng.NextDouble() - 0.5) * Math.Pow(10, 6 * rng.NextDouble())))];
+        }
+    }
+
+    // Fewer than 16 terms combine from left to right. From 16 on, lane j takes the terms at j, j + 4, j + 8 and so on.
+    // The lanes combine as (0 and 2) and (1 and 3), and the terms after the last whole block follow from left to right.
+    private static double InDocumentedOrder(double[] terms, Func<double, double, double> combine)
+    {
+        var blocks = terms.Length < 16 ? 0 : terms.Length - terms.Length % 4;
+        var lanes = new double[4];
+        for (var i = 0; i < blocks; i++)
+        {
+            lanes[i % 4] = combine(lanes[i % 4], terms[i]);
+        }
+
+        var total = combine(combine(lanes[0], lanes[2]), combine(lanes[1], lanes[3]));
+        return terms.Skip(blocks).Aggregate(total, combine);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(9)]
+    [InlineData(16)]
+    [InlineData(19)]
+    public void NonfiniteValuesPropagateFromEveryPosition(int length)
+    {
+        const double infinity = double.PositiveInfinity;
+        foreach (var metric in Enum.GetValues<DistanceMetric>())
+        {
+            var angle = metric is DistanceMetric.Cosine or DistanceMetric.Correlation;
+            for (var i = 0; i < length; i++)
+            {
+                Assert.Equal(double.NaN, Between(i, double.NaN, 1));
+                Assert.Equal(double.NaN, Between(i, 1, double.NaN));
+                Assert.Equal(double.NaN, Between(i, infinity, infinity));
+                Assert.Equal(angle ? double.NaN : infinity, Between(i, infinity, 1));
+                Assert.Equal(angle ? double.NaN : infinity, Between(i, 1, -infinity));
+                // NaN takes precedence over an infinity before or after it.
+                Assert.Equal(double.NaN, Between(i, infinity, 1, missing: length - 1 - i));
+            }
+
+            double Between(int position, double left, double right, int missing = -1)
+            {
+                double[] x = [.. Enumerable.Range(0, length).Select(i => (double)i)];
+                double[] y = [.. Enumerable.Range(0, length).Select(i => (double)i * i)];
+                x[position] = left;
+                y[position] = right;
+                if (missing >= 0)
+                {
+                    y[missing] = double.NaN;
+                }
+
+                return Distances.Between<double>(x, y, metric);
+            }
+        }
+    }
+
     [Fact]
     public void UndefinedAnglesAndCorrelationReturnNaN()
     {

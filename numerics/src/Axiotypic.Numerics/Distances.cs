@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -36,6 +37,8 @@ public static partial class Distances
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)metric, (uint)DistanceMetric.Correlation, nameof(metric));
     }
 
+    // Inlined so that a pair of narrow rows costs one call.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static double Compute<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, DistanceMetric metric)
         where T : struct, INumberBase<T>
     {
@@ -49,23 +52,17 @@ public static partial class Distances
             return CosineDistance(x, y);
         }
 
-        double result = 0;
-        if (metric is DistanceMetric.Manhattan or DistanceMetric.Chebyshev)
+        if (metric == DistanceMetric.Manhattan)
         {
-            for (var i = 0; i < x.Length; i++)
-            {
-                var difference = Math.Abs(Difference(x[i], y[i]));
-                result = metric == DistanceMetric.Chebyshev ? Math.Max(result, difference) : result + difference;
-            }
-
-            return result;
+            return Accumulate<T, AbsoluteSum>(x, y);
         }
 
-        for (var i = 0; i < x.Length; i++)
+        if (metric == DistanceMetric.Chebyshev)
         {
-            var difference = Difference(x[i], y[i]);
-            result += difference * difference;
+            return Accumulate<T, AbsoluteMaximum>(x, y);
         }
+
+        var result = Accumulate<T, SquareSum>(x, y);
 
         // The norm can be representable even when its square overflows or underflows.
         if (!double.IsNormal(result) && !double.IsNaN(result))
