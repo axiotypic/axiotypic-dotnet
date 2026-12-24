@@ -86,11 +86,16 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
     {
         private double _x;
         private double _y;
+        private double _largest;
 
         public bool IsFilled { get; private set; }
 
         public void Add(double x, double y)
         {
+            // The cross product below is zero for a point on the line. The points of a scaled component are rounded, by an
+            // amount that depends on their distance from the origin, so allow for that. A real difference is far larger,
+            // because fonts store whole numbers up to 32,767.
+            _largest = Math.Max(_largest, Math.Max(Math.Abs(x), Math.Abs(y)));
             x -= startX;
             y -= startY;
             if (_x == 0 && _y == 0)
@@ -99,10 +104,8 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
                 return;
             }
 
-            // The cross product is zero for a point on the line. The points of a scaled component are rounded, so allow for
-            // that. Font units are whole numbers up to 32,767, so a real difference is far larger.
-            var (left, right) = (_x * y, _y * x);
-            IsFilled |= Math.Abs(left - right) > 1e-12 * (Math.Abs(left) + Math.Abs(right));
+            var length = Math.Abs(_x) + Math.Abs(_y) + Math.Abs(x) + Math.Abs(y);
+            IsFilled |= Math.Abs((_x * y) - (_y * x)) > 1e-13 * _largest * length;
         }
     }
 }
