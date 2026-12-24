@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Numerics;
@@ -41,7 +42,7 @@ public sealed class AssociationTests
             SpanPrimitives.KendallCorrelation<double>([1, 2, 3, 4], y),
             SpanPrimitives.KendallCorrelation<double>([double.NegativeInfinity, -1e300, 5, double.PositiveInfinity], y));
 
-        // These longs round to the same double.
+        // The first two of these longs round to the same double.
         long[] close = [(1L << 53) + 1, 1L << 53, (1L << 53) + 2];
         int[] order = [2, 1, 3];
         Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<long, int, double>(close, order));
@@ -155,6 +156,36 @@ public sealed class AssociationTests
         Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio(numbers, values));
         Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio(text, values));
         Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio([1.0, 1.0, double.NaN, 2.0], values));
+        AssertNaNIsMissing<Decimal32>();
+        AssertNaNIsMissing<Decimal64>();
+        AssertNaNIsMissing<Decimal128>();
+
+        void AssertNaNIsMissing<T>()
+            where T : struct, IFloatingPointIeee754<T>
+        {
+            Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio([T.One, T.One, T.NaN, T.Zero], values));
+            Assert.Equal(Math.Sqrt(0.8), SpanPrimitives.CorrelationRatio([T.One, T.One, T.Zero, T.Zero], values), Tolerance);
+        }
+    }
+
+    [Fact]
+    public void CorrelationRatio_OfLabelsThatShareAHash_TakesLinearTime()
+    {
+        // The default hash of a long is its high half XOR its low half.
+        var labels = new long[60_000];
+        var values = new double[labels.Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            labels[i] = ((long)i << 32) | (uint)i;
+            values[i] = i;
+        }
+
+        Assert.Single(labels.Select(label => label.GetHashCode()).Distinct());
+
+        // Comparing each label with all those before it takes many seconds, and a hash with a key takes milliseconds.
+        var start = TimeProvider.System.GetTimestamp();
+        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio(labels, values));
+        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(2));
     }
 
     [Fact]
@@ -222,6 +253,41 @@ public sealed class AssociationTests
         var groups = Series.Create(labels, categories: CategorySet.Create([1, 2, double.NaN]));
 
         Assert.Equal(double.NaN, groups.CorrelationRatio(Series.Create([1.0, 2.0, 3.0, 4.0])));
+
+        var text = Series.Create(["a", null!, "b", "b"], categories: CategorySet.Create<string>(["a", "b", null!]));
+        Assert.Equal([1, 2, 1], text.CategoryCounts());
+        Assert.Equal(double.NaN, text.CorrelationRatio(Series.Create([1.0, 2.0, 3.0, 4.0])));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CorrelationRatio_OfALabelOutsideTheSet_ThrowsWhereverAMissingLabelIs(bool ordered)
+    {
+        var values = Series.Create([1.0, 2.0, 3.0, 4.0]);
+
+        foreach (var labels in new double[][] { [double.NaN, 5, 1, 2], [5, 1, double.NaN, 2] })
+        {
+            CategorySet<double> set = new([1, 2, 5], ordered);
+            var groups = Series.Create(labels, categories: set);
+            Assert.Equal(double.NaN, groups.CorrelationRatio(values));
+
+            // The set can change after the series has checked its labels.
+            Assert.True(set.Remove(5));
+            _ = Assert.Throws<NumericsArgumentException>(() => groups.CategoryCounts());
+            _ = Assert.Throws<NumericsArgumentException>(() => groups.CorrelationRatio(values));
+        }
+    }
+
+    [Fact]
+    public void CorrelationRatio_OfASeriesWithCategoriesOfAnotherType_NamesTheGroups()
+    {
+        var groups = new SeriesWithOtherCategories();
+        var values = Series.Create([1.0, 2.0]);
+
+        Assert.Equal(
+            "groups", Assert.Throws<NumericsArgumentException>(() => groups.CorrelationRatio(values)).ParamName);
+        Assert.Equal("series", Assert.Throws<NumericsArgumentException>(() => groups.CategoryCounts()).ParamName);
     }
 
     // -------- All of them --------
@@ -410,6 +476,34 @@ public sealed class AssociationTests
         Assert.Equal(2.0 / 720.0, distance.PValue, Tolerance);
     }
 
+    [Fact]
+    public void PermutationTests_OfARoundedMeasure_CountEveryTie()
+    {
+        // Counted in whole numbers, 432 of the 720 orders of y reach the first statistic. The second is exactly zero, so
+        // all 720 do. Without the rounding the p-values are 0.2111 and 0.6889.
+        Assert.Equal(
+            0.6,
+            GetPValue(SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation, [0, 1, 0, 1, 0, 3], [3, 4, 2, 0, 4, 1]),
+            Tolerance);
+        Assert.Equal(
+            1.0,
+            GetPValue(SpanPrimitives.DistanceCorrelation, [0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]),
+            Tolerance);
+
+        static double GetPValue(Func<ReadOnlySpan<double>, ReadOnlySpan<double>, double> statistic, double[] x, double[] y)
+        {
+            var result = PermutationTest.Pairings(
+                x,
+                y,
+                (a, b) => Math.Round(statistic(a, b), 6),
+                iterations: 720,
+                rng: new Philox(1),
+                alternative: AlternativeHypothesis.Greater);
+            Assert.True(result.IsExact);
+            return result.PValue;
+        }
+    }
+
     private static T[] MeasureAll<T>(T[] x, T[] y)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -419,5 +513,50 @@ public sealed class AssociationTests
             SpanPrimitives.DistanceCorrelation(x, y),
             SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y),
         ];
+    }
+    /// <summary>A series from outside the library whose categories are of another type than its labels.</summary>
+    private sealed class SeriesWithOtherCategories : IReadOnlySeries<string>
+    {
+        private readonly string[] _labels = ["a", "b"];
+
+        public string? Name => null;
+
+        public int Length => _labels.Length;
+
+        public int Count => _labels.Length;
+
+        public bool IsCategorical => true;
+
+        public bool IsNumeric => false;
+
+        public SeriesDataType DataType => SeriesDataType.String;
+
+        public bool IsEmpty => false;
+
+        public bool IsNullable => true;
+
+        public Type ItemType => typeof(string);
+
+        public IReadOnlyCategorySet Categories => ReadOnlyCategorySet.Create([1, 2]);
+
+        public bool HasValueLabels => false;
+
+        public IReadOnlyValueLabelCollection<string> ValueLabels => throw new NotSupportedException();
+
+        IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => throw new NotSupportedException();
+
+        public string this[int index] => _labels[index];
+
+        public ReadOnlySpan<string> AsReadOnlySpan() => _labels;
+
+        public SeriesValue GetValue(int index) => throw new NotSupportedException();
+
+        public IReadOnlySeries<string> Slice(int start, int length) => throw new NotSupportedException();
+
+        public bool Equals(IReadOnlySeries<string>? other) => ReferenceEquals(this, other);
+
+        public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)_labels).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

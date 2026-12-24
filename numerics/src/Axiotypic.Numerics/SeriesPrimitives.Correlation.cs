@@ -152,11 +152,12 @@ public static partial class SeriesPrimitives
     /// two observations, as a <typeparamref name="TResult"/>.
     /// </summary>
     /// <param name="groups">The group of each observation. If the series has categories, their set decides which
-    /// labels are the same, so a set that ignores case makes one group of "A" and "a".</param>
+    /// labels are the same, so a set that ignores case makes one group of "A" and "a". An ordered set decides by the
+    /// position that its <c>IndexOf</c> gives a label.</param>
     /// <param name="values">The number for each observation.</param>
     /// <exception cref="NumericsArgumentException">The series differ in length or have fewer than two observations, or a
     /// label of a series with categories is neither a category nor missing.</exception>
-    /// <inheritdoc cref="SpanPrimitives.CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
+    /// <inheritdoc cref="SpanPrimitives.CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})" path="/remarks"/>
     public static TResult CorrelationRatio<TGroup, T, TResult>(
         this IReadOnlySeries<TGroup> groups, IReadOnlySeries<T> values)
         where TGroup : IEquatable<TGroup>

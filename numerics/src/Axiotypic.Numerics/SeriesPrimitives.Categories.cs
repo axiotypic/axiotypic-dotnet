@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics;
 
 public static partial class SeriesPrimitives
@@ -82,13 +84,14 @@ public static partial class SeriesPrimitives
 
     /// <summary>
     /// Gets the position of each value's category by the rules of the set. Returns <see langword="false"/> if a value is
-    /// missing.
+    /// missing, after it has checked them all.
     /// </summary>
     private static bool TryGetPositions<T>(
         ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> positions)
         where T : IEquatable<T>
     {
         var unordered = categories.IsOrdered ? null : new UnorderedPositions<T>(categories);
+        var isComplete = true;
 
         for (var i = 0; i < values.Length; i++)
         {
@@ -96,13 +99,15 @@ public static partial class SeriesPrimitives
 
             if (CategorySet.IsMissing(value))
             {
-                return false;
+                // A later value can still be one that the set does not hold.
+                isComplete = false;
+                continue;
             }
 
             positions[i] = unordered is null ? OrderedPosition(categories, value) : unordered.Find(value);
         }
 
-        return true;
+        return isComplete;
     }
 
     private static IDictionary<CategoryKey<T>, int> IndexCategories<T>(
@@ -321,14 +326,15 @@ public static partial class SeriesPrimitives
         return -1;
     }
 
-    private static IReadOnlyCategorySet<T> GetCategories<T>(IReadOnlySeries<T> series)
+    private static IReadOnlyCategorySet<T> GetCategories<T>(
+        IReadOnlySeries<T> series, [CallerArgumentExpression(nameof(series))] string? name = null)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(series);
 
         if (!series.IsCategorical || series.Categories is not IReadOnlyCategorySet<T> categories)
         {
-            throw new NumericsArgumentException("The series has no categories.", nameof(series));
+            throw new NumericsArgumentException("The series has no categories.", name);
         }
 
         return categories;
