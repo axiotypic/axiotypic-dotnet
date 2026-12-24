@@ -74,6 +74,7 @@ public sealed partial class Model
 {
     /// <summary>Copies counts and adds their independent negative binomial log likelihoods, with every constant.</summary>
     /// <remarks>
+    /// A <see cref="PoissonResponse"/> holds the counts and says which are missing. It does not make this a Poisson model.
     /// The same <paramref name="counts"/> in a Poisson regression give a model that <see cref="ModelComparison"/> can
     /// compare with this one.
     /// </remarks>

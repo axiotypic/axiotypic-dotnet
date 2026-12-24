@@ -53,17 +53,24 @@ public sealed class GammaTests
     }
 
     [Fact]
-    public void AValueThatRoundsToZeroIsAnError()
+    public void ASimulatedValueThatRoundsToZeroBecomesTheSmallestPositiveOne()
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         model.Parameter("unused", new Normal(0, 1));
         model.Outcome("y", new Gamma(0.001, 1), 1);
-        var prior = model.SamplePrior(200, 3, token);
-        var error = Assert.Throws<ArithmeticException>(() => model.Simulate(prior, 4, token));
-        Assert.Contains("'y' is too small", error.Message, StringComparison.Ordinal);
+        var prior = model.SamplePrior(20_000, 3, token);
+        var values = model.Simulate(prior, 4, token)["y"].Draws();
+        Assert.DoesNotContain(0, values);
+        // Half of the smallest double and less rounds to zero. The chance of less than t is close to t to the power 0.001.
+        CheckFraction(values, double.Epsilon, Math.Exp(0.001 * (Math.Log(double.Epsilon) + Math.Log(1.5))));
         Assert.Equal(0.001, model.Predict(prior, token)["y"].Draws()[0], 15);
+        // A model accepts the values as data.
+        var again = new Model();
+        again.Observe("y", new Gamma(again.Parameter("shape", new Exponential(1)), 1), values);
+        Assert.True(double.IsFinite(again.Compile().Evaluate([-7], new double[1])));
 
+        // The prior of a parameter still refuses such a value, as every positive prior does.
         var parameter = new Model();
         parameter.Parameter("x", new Gamma(0.001, 1));
         Assert.Throws<ArithmeticException>(() => parameter.SamplePrior(200, 3, token));

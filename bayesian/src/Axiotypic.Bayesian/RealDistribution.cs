@@ -33,8 +33,8 @@ public abstract class RealDistribution
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>
     internal abstract string InputName { get; }
 
-    /// <summary>Gets whether a simulated value that is too small for a double is an error, and not a zero.</summary>
-    internal virtual bool RefusesRoundingToZero => false;
+    /// <summary>Gets whether a simulated value too small for a double becomes the smallest positive one, and not zero.</summary>
+    internal virtual bool RaisesRoundedZero => false;
 
     /// <summary>Returns the log density of all coordinates together, including the change of variables.</summary>
     /// <param name="coordinates">The unconstrained coordinates.</param>

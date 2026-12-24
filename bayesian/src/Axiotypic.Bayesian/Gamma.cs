@@ -41,8 +41,8 @@ public sealed class Gamma : RealDistribution
     internal override Expr Mean => _shape / _rate;
     internal override string InputName => "shape or rate";
 
-    // A small shape often gives values that are too small for a double. A 0 would look like a value that cannot occur.
-    internal override bool RefusesRoundingToZero => true;
+    // A small shape often gives values that are too small for a double. A 0 would be a value that cannot occur.
+    internal override bool RaisesRoundedZero => true;
 
     internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogTerms(coordinates));
 

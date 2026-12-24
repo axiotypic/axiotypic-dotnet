@@ -22,7 +22,7 @@ public sealed class NegativeBinomialReferenceTests
     [Fact]
     public void TheFileHasEveryCase()
     {
-        Assert.Equal(33, Means.Count);
+        Assert.Equal(40, Means.Count);
         Assert.Equal(11, LogMeans.Count);
     }
 

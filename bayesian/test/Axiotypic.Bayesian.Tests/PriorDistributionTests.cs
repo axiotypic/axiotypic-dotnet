@@ -137,6 +137,32 @@ public sealed class PriorDistributionTests
         }
     }
 
+    // Each expected number came from R 4.3, SciPy and PyMC with the calls that the README lists, which agree to 14 digits.
+    [Fact]
+    public void TheParametersMatchThoseOfOtherPrograms()
+    {
+        foreach (var (distribution, expected) in new (RealDistribution, double)[]
+        {
+            (new StudentT(3, 0.5, 2), -1.92069340079746), (new HalfStudentT(3, 2), -1.43245524343934),
+            (new HalfCauchy(2), -1.68850660975508), (new Gamma(3, 2), -0.952449136755769),
+            (new Exponential(2), -2.70685281944005),
+        })
+        {
+            Check(expected, model => model.Observe("y", distribution, [1.7]));
+        }
+
+        Check(-2.26381879996829, model => model.Observe("y", new NegativeBinomial(4, 0.3), Response.Poisson([5])));
+
+        static void Check(double expected, Action<Model> observe)
+        {
+            var model = new Model();
+            model.Parameter("unused", new Normal(0, 1));
+            var before = model.Compile().Evaluate([0], new double[1]);
+            observe(model);
+            Assert.Equal(expected, model.Compile().Evaluate([0], new double[1]) - before, 12);
+        }
+    }
+
     [Fact]
     public void AFixedInputOutOfRangeNamesTheArgument()
     {

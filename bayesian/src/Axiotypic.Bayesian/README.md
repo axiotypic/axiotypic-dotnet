@@ -526,8 +526,9 @@ let queue =
   SciPy uses the scale. To set a scale s, pass `1 / s`. To set a mean m and a shape a, pass a and a/m.
 - `Exponential(b)` is `Gamma(1, b)`. It also accepts an observed 0, where its density is b.
 - **Small shapes.** A gamma value with a shape well below 1 is often tiny. With a shape of 0.001, almost half of the values
-  are too small for a `double`. `SamplePrior` and `Simulate` then throw `ArithmeticException` rather than give 0. The
-  density itself uses the logarithm, so it stays finite.
+  are too small for a `double`. With 0.01 it is about 1 in 1,700. `Simulate` then gives the smallest positive `double`,
+  about 5e-324, because a gamma value is never 0. `SamplePrior` throws `ArithmeticException`, as it does for every
+  positive prior. The density itself uses the logarithm, so it stays finite.
 - **Accuracy.** The density stays accurate for a large shape, where a formula with `Functions.LogGamma` loses digits.
 
 | This library | Stan | PyMC | R | SciPy |
@@ -587,7 +588,7 @@ model does not change.
 - `Predict` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a large
   μ or σ and then throws `ArithmeticException`. `Simulate` fails only if a simulated value overflows.
 - A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
-  A simulated gamma value that is too small for a `double` throws `ArithmeticException` instead.
+  A simulated gamma value that is too small for a `double` becomes the smallest positive one instead.
 
 ## Fit counts with any probability
 
@@ -719,7 +720,8 @@ let center (calls: PoissonResponse) =
 
 - **Regression.** Pass the mean of a Poisson regression, which includes any exposure: `spec.PredictMean(beta)`. The model
   then uses the linear predictor itself, so a mean too small or too large for a `double` keeps its logarithm.
-- **The counts** are a `PoissonResponse` from Modeling, so a Poisson regression can use the same ones. Use
+- **The counts** are a `PoissonResponse`, although this is not a Poisson model. That type from Modeling only holds counts
+  of 0 or more and says which are missing. A Poisson regression can then use the same ones. Use
   [leave-one-out scores](#compare-predictive-accuracy) to compare the two models. A missing count is an error.
 - **Limits.** The mean must be more than 0, and the overdispersion 0 or more. Each has one value for all rows or one per
   row. A constant outside these limits throws `ArgumentOutOfRangeException` before the name is reserved. If an
