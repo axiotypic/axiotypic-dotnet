@@ -213,8 +213,8 @@ to share the effects, or reuse only the bound scales and factor to share a popul
   priors follow that order. If a program builds the model, derive the array of priors from
   `block.Design.Schema.Columns`. The model checks the number of priors. It cannot tell that two valid priors are in the
   wrong order.
-- **Prior.** `GaussianGroupPrior.Correlated(scales, correlation)` copies the array of half-normal scale priors. For
-  another positive prior, such as a log-normal, write the [component](#f-component) by hand.
+- **Prior.** `GaussianGroupPrior.Correlated(scales, correlation)` copies the array of scale priors. Each can be any
+  continuous distribution that gives only positive values, such as a half-normal or a log-normal. A `Normal` is refused.
 - **Correlation prior.** `CorrelationPrior.Lkj(double eta)` does not depend on the dimension.
   `ModelScope.CorrelationMatrix(name, order, prior)` creates a `CorrelationExpr` with a symbolic `Cholesky` factor.
   `GroupEffects` takes the order from the block. A correlation prior is one joint distribution, because independent

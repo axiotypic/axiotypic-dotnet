@@ -142,12 +142,16 @@ open Axiotypic.Modeling
 let schools (spec: RegressionSpec) =
     bayes {
         let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
-        let scales = [| HalfNormal(1.); HalfNormal(0.5) |]
+        let scales: RealDistribution array = [| HalfNormal 1.; LogNormal(-1., 0.5) |]
         let prior = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.))
         let! school = groupEffects "school" spec.Varying[0] prior
         do! observeMixed "y" spec beta [| school |]
     }
 ```
+
+A scale prior can be any continuous distribution that gives only positive values. Give an array that you bind to a
+name the type `RealDistribution array`, as above. An array written inside a call to `Correlated` needs no type.
+`Diagonal` takes the priors as separate arguments, as in `GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
 
 For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,
