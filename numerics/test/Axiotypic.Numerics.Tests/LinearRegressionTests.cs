@@ -449,6 +449,27 @@ public sealed class LinearRegressionTests
     }
 
     [Fact]
+    public void LargeDecimal64Values_KeepTheirIntercept()
+    {
+        // The slope is one, so the intercept is the difference between the means. It is small, and rounding either origin
+        // to a double changes it by hundreds.
+        BigInteger start = 9_134_567_890_123_450;
+        int[] x = [0, 1, 2, 3, 4];
+        int[] y = [13, 11, 15, 13, 17];
+        Check<Decimal64>();
+        Check<NaFloat<Decimal64>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var fit = LinearRegression.Fit(
+                Array.ConvertAll(x, v => ParseDecimal<T>(start + v, 3)),
+                Array.ConvertAll(y, v => ParseDecimal<T>(start + v, 3)));
+            Assert.Equal((1.0, 11_800.0), (fit.Slope, fit.Intercept));
+        }
+    }
+
+    [Fact]
     public void NearlyPerfectDecimalFits_MatchExactSumsAndProducts()
     {
         Check<Decimal64>(16, 280);

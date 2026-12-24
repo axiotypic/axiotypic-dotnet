@@ -73,7 +73,10 @@ public static class GeneralizedLinearModel
     }
 
     /// <summary>Fits a Gaussian response with identity link, retaining the schema and observation order.</summary>
-    /// <remarks>No row or aliased column is dropped.</remarks>
+    /// <remarks>
+    /// No row or aliased column is dropped. With an intercept, the result is <see cref="RankDeficient"/> if another
+    /// column is constant apart from rounding.
+    /// </remarks>
     public static FitResult<GaussianFit> FitGaussian(RegressionSpec spec)
     {
         RequireFixedEffects(spec);
@@ -105,6 +108,11 @@ public static class GeneralizedLinearModel
 
         var design = spec.Design.AsTensorSpan();
         var intercept = spec.Design.Schema.Terms[0].Kind == TermKind.Intercept;
+        if (intercept && HasNearlyConstantColumn(spec.Design))
+        {
+            return new RankDeficient();
+        }
+
         LeastSquaresResult result;
         try
         {
@@ -121,5 +129,30 @@ public static class GeneralizedLinearModel
         }
 
         return new GaussianFit(spec, result);
+    }
+
+    // With an intercept, the solver subtracts an origin from a column whose values are close together, and scales what
+    // is left to about one. If only rounding is left, the rank check then sees an ordinary column. So compare the range
+    // of each column with the size of its values first. Eight rounding steps cover a total of about ten shares.
+    private static bool HasNearlyConstantColumn(DesignMatrix design)
+    {
+        const double Tolerance = 8 * DoubleConstants.MachineEpsilon;
+        for (var j = 1; j < design.ColumnCount; j++)
+        {
+            var smallest = design[0, j];
+            var largest = smallest;
+            for (var i = 1; i < design.RowCount; i++)
+            {
+                smallest = Math.Min(smallest, design[i, j]);
+                largest = Math.Max(largest, design[i, j]);
+            }
+
+            if (largest - smallest <= Tolerance * Math.Max(Math.Abs(smallest), Math.Abs(largest)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
