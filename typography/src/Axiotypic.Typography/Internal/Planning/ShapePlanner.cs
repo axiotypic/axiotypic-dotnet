@@ -42,14 +42,19 @@ internal static class ShapePlanner
                 TextDiagnosticCode.UnsupportedScript, $"The library does not lay out the script {run.Script}.", run));
         }
 
-        Tag? language = null;
-        if (style.Language is { } name && !OpenTypeTags.TryGetLanguage(name, out language))
+        if (FindProblem(style) is { } problem)
         {
-            throw new TypographyException(new TextDiagnostic(
-                TextDiagnosticCode.UnsupportedLanguage, $"The library does not know the language '{name}'.", run));
+            throw new TypographyException(new TextDiagnostic(problem.Code, problem.Message, run));
         }
 
-        var choices = ReadChoices(style.Features, run);
+        Tag? language = null;
+        if (style.Language is { } name)
+        {
+            _ = OpenTypeTags.TryGetLanguage(name, out language);
+        }
+
+        var choices = style.Features.DistinctBy(feature => feature.Tag)
+            .ToDictionary(feature => Tag.Parse(feature.Tag), feature => feature.Value == 1);
         var policy = Shaper.SelectShaper(script);
         var forms = new Dictionary<Tag, ushort>();
         var present = new HashSet<Tag>();
@@ -103,22 +108,23 @@ internal static class ShapePlanner
         }
     }
 
-    private static Dictionary<Tag, bool> ReadChoices(ImmutableArray<FontFeature> features, ScriptRun run)
+    /// <summary>Finds a language or a feature that the library does not support, whatever the text and the font.</summary>
+    public static (TextDiagnosticCode Code, string Message)? FindProblem(TextStyle style)
     {
-        var choices = new Dictionary<Tag, bool>();
-        foreach (var feature in features)
+        if (style.Language is { } language && !OpenTypeTags.TryGetLanguage(language, out _))
         {
-            var tag = Tag.Parse(feature.Tag);
-            if (!s_choices.Contains(tag) || feature.Value > 1)
-            {
-                var what = feature.Value > 1 ? $"the value {feature.Value} for feature" : "feature";
-                throw new TypographyException(new TextDiagnostic(
-                    TextDiagnosticCode.UnsupportedFeature, $"The library does not support {what} '{feature.Tag}'.", run));
-            }
-
-            choices[tag] = feature.Value == 1;
+            return (TextDiagnosticCode.UnsupportedLanguage, $"The library does not know the language '{language}'.");
         }
 
-        return choices;
+        foreach (var feature in style.Features)
+        {
+            if (!s_choices.Contains(Tag.Parse(feature.Tag)) || feature.Value > 1)
+            {
+                var what = feature.Value > 1 ? $"the value {feature.Value} for feature" : "feature";
+                return (TextDiagnosticCode.UnsupportedFeature, $"The library does not support {what} '{feature.Tag}'.");
+            }
+        }
+
+        return null;
     }
 }
