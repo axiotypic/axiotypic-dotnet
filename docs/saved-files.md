@@ -618,8 +618,10 @@ Every format can follow every rule. Three need care:
   solved. Dropping them would change some predictions. [The fields of a pipeline](#the-fields-of-a-pipeline) gives the
   details.
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
-  updates and predictions from fitted values need no model. A later change will let the caller declare the model again,
-  and Bayesian will check names, lengths, transforms and schemas. It cannot check that the priors or data are the same,
-  so the documentation must say so.
+  updates and predictions from fitted values need no model. For other predictions the caller declares the model again,
+  and Bayesian checks names, lengths, transforms, dimensions, schemas, group keys and the values of latent curves. A
+  Gaussian process also predicts from its training data, so Bayesian compares the total log density of the model with
+  the saved `logDensity` of every original draw. Other predictions cannot show that the priors, data or formulas are
+  the same.
 - **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.

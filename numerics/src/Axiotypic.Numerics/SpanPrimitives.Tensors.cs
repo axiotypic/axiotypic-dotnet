@@ -409,4 +409,95 @@ public static partial class SpanPrimitives
         using var second = new TensorSample<TY>(y);
         return SpearmanCorrelation<TX, TY, TResult>(first.Values, second.Values);
     }
+
+    /// <inheritdoc cref="KendallCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static T KendallCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return KendallCorrelation<T, T, T>(x, y);
+    }
+
+    /// <inheritdoc cref="KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static TResult KendallCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var first = new TensorSample<TX>(x);
+        using var second = new TensorSample<TY>(y);
+        return KendallCorrelation<TX, TY, TResult>(first.Values, second.Values);
+    }
+
+    /// <inheritdoc cref="DistanceCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static T DistanceCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return DistanceCorrelation<T, T, T>(x, y);
+    }
+
+    /// <inheritdoc cref="DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static TResult DistanceCorrelation<TX, TY, TResult>(ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var first = new TensorSample<TX>(x);
+        using var second = new TensorSample<TY>(y);
+        return DistanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
+    }
+
+    /// <inheritdoc cref="BiasCorrectedSquaredDistanceCorrelation{T}(ReadOnlySpan{T}, ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static T BiasCorrectedSquaredDistanceCorrelation<T>(ReadOnlyTensorSpan<T> x, ReadOnlyTensorSpan<T> y)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return BiasCorrectedSquaredDistanceCorrelation<T, T, T>(x, y);
+    }
+
+    /// <inheritdoc cref="BiasCorrectedSquaredDistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static TResult BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(
+        ReadOnlyTensorSpan<TX> x, ReadOnlyTensorSpan<TY> y)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var first = new TensorSample<TX>(x);
+        using var second = new TensorSample<TY>(y);
+        return BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(first.Values, second.Values);
+    }
+
+    /// <inheritdoc cref="CorrelationRatio{TGroup, T}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static T CorrelationRatio<TGroup, T>(ReadOnlyTensorSpan<TGroup> groups, ReadOnlyTensorSpan<T> values)
+        where TGroup : IEquatable<TGroup>
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        return CorrelationRatio<TGroup, T, T>(groups, values);
+    }
+
+    /// <inheritdoc cref="CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">Both tensors must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static TResult CorrelationRatio<TGroup, T, TResult>(
+        ReadOnlyTensorSpan<TGroup> groups, ReadOnlyTensorSpan<T> values)
+        where TGroup : IEquatable<TGroup>
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        using var labels = new TensorSample<TGroup>(groups);
+        using var numbers = new TensorSample<T>(values);
+        return CorrelationRatio<TGroup, T, TResult>(labels.Values, numbers.Values);
+    }
 }
