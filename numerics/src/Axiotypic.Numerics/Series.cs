@@ -227,10 +227,16 @@ public abstract partial class Series : SeriesBase, ISeries
     }
 
     /// <summary>
-    /// Creates a series of the given <paramref name="length"/> whose contents are
-    /// unspecified until written. Useful as a destination for primitive operations
-    /// that overwrite every element. The array is zeroed, so it holds no stale data.
+    /// Creates a series of the given <paramref name="length"/> whose elements are zero, or the default value of
+    /// <typeparamref name="T"/>, until written. Useful as a destination for primitive operations that overwrite every
+    /// element.
     /// </summary>
+    /// <remarks>
+    /// If <paramref name="categories"/> does not include the default value, create the series without categories, write
+    /// the elements, and then call <see cref="Series{T}.WithCategories"/>.
+    /// </remarks>
+    /// <exception cref="NumericsArgumentException">The series is not empty, and the default value of
+    /// <typeparamref name="T"/> is neither in <paramref name="categories"/> nor missing.</exception>
     public static Series<T> CreateUninitialized<T>(
         int length,
         string? name = null,
