@@ -31,9 +31,18 @@ internal static class DenseMatrix
         where T : struct, INumberBase<T>
     {
         var result = new double[checked(rows * columns)];
+        CopyTo(matrix, rows, columns, result, columnMajor, name);
+        return result;
+    }
+
+    // Fills the result, which has one place for each entry. An invalid entry leaves it partly written.
+    public static void CopyTo<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, Span<double> result,
+        bool columnMajor = false, [CallerArgumentExpression(nameof(matrix))] string? name = null)
+        where T : struct, INumberBase<T>
+    {
         if (CopyRows(matrix, rows, columns, columnMajor, result, name))
         {
-            return result;
+            return;
         }
 
         for (var i = 0; i < rows; i++)
@@ -43,14 +52,12 @@ internal static class DenseMatrix
                 result[columnMajor ? j * rows + i : i * columns + j] = Read(matrix[i, j], name);
             }
         }
-
-        return result;
     }
 
     // Reads rows of adjacent entries as spans, as a dense, padded or broadcast view provides.
     // Entries are read in the order of the element loop. Returns false when the rows are not adjacent.
     private static bool CopyRows<T>(ReadOnlyTensorSpan<T> matrix, int rows, int columns, bool columnMajor,
-        double[] result, string? name) where T : struct, INumberBase<T>
+        Span<double> result, string? name) where T : struct, INumberBase<T>
     {
         var isDouble = typeof(T) == typeof(double);
         ReadOnlySpan<T> all = default;
@@ -83,7 +90,7 @@ internal static class DenseMatrix
 
                 if (isDouble && !columnMajor)
                 {
-                    SpanViews.As<T, double>(row).CopyTo(result.AsSpan(i * columns, columns));
+                    SpanViews.As<T, double>(row).CopyTo(result.Slice(i * columns, columns));
                     continue;
                 }
 

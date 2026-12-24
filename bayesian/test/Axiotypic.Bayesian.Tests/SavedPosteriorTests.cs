@@ -43,6 +43,9 @@ public sealed class SavedPosteriorTests
         ["importedCurve"] = () => NetMCImportTests.Import("curve"),
         ["importedWeights"] = () => NetMCImportTests.Import("weighted"),
         ["importedAndExpanded"] = () => Expand(NetMCImportTests.Import("trimmed")).Updated,
+        ["importedMoves"] = () => NetMCImportTests.Import("moved"),
+        ["importedMovesAndExpanded"] = () => Expand(NetMCImportTests.Import("moved")).Updated,
+        ["importedMovesAndMoved"] = () => Move(Expand(NetMCImportTests.Import("moved"))),
         ["importedAndMoved"] = () => Move(Expand(NetMCImportTests.Import("weighted"))),
     };
 
@@ -879,6 +882,18 @@ public sealed class SavedPosteriorTests
     [InlineData("importedWeights", "MissingField", "", "weightCheck", null)]
     [InlineData("importedWeights", "InvalidValue", "", "weights", null)]
     [InlineData("importedWeights", "InvalidValue", "weightCheck", "effectiveSampleSize", "65")]
+    [InlineData("imported", "MissingField", "import", "moves", null)]
+    [InlineData("imported", "InvalidValue", "import", "moves", "-1")]
+    [InlineData("imported", "InvalidValue", "import", "moves", "1")]
+    [InlineData("importedWeights", "InvalidValue", "import", "moves", "1")]
+    [InlineData("importedMoves", "InvalidValue", "import", "moves", "9")]
+    [InlineData("importedMoves", "InvalidValue", "import", "updates", "0")]
+    [InlineData("importedMoves", "InvalidValue", "", "moveCount", "0")]
+    [InlineData("importedMovesAndExpanded", "InvalidValue", "", "moveCount", "9")]
+    [InlineData("importedMovesAndExpanded", "MissingField", "", "moveCount", "11")]
+    [InlineData("importedMovesAndExpanded", "DimensionMismatch", "update", "originalDraws", "16")]
+    [InlineData("importedMovesAndMoved", "InvalidValue", "", "moveCount", "10")]
+    [InlineData("importedMovesAndMoved", "MissingField", "", "sources", null)]
     [InlineData("importedAndExpanded", "InvalidValue", "import", "updates", "2")]
     [InlineData("importedAndExpanded", "DimensionMismatch", "update", "originalDraws", "16")]
     [InlineData("importedAndExpanded", "MissingField", "", "import", null)]
@@ -992,7 +1007,7 @@ public sealed class SavedPosteriorTests
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
         var random = new Philox(20261223);
         foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles",
-            "importedWeights", "importedAndMoved" })
+            "importedWeights", "importedAndMoved", "importedMoves", "importedMovesAndMoved" })
         {
             var bytes = Save(s_examples[name]());
             for (var i = 0; i < 300; i++)
@@ -1149,7 +1164,8 @@ public sealed class SavedPosteriorTests
             Assert.Equal(expected.Sampler.Statistics(chain).ToArray(), actual.Sampler!.Statistics(chain).ToArray());
         }
 
-        Assert.Equal((expected.Import?.UpdateCount, expected.Import?.Divergences), (actual.Import?.UpdateCount, actual.Import?.Divergences));
+        Assert.Equal((expected.Import?.UpdateCount, expected.Import?.MoveCount, expected.Import?.Divergences),
+            (actual.Import?.UpdateCount, actual.Import?.MoveCount, actual.Import?.Divergences));
         for (var chain = 0; chain < (expected.Import is null ? 0 : expected.Chains); chain++)
         {
             Assert.Equal(expected.Import!.Statistics(chain).ToArray(), actual.Import!.Statistics(chain).ToArray());
