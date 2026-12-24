@@ -10,12 +10,13 @@ open Axiotypic.Plot.FSharp
 open Xunit
 
 let private runs (y: Column<'T>) =
-    let figure = Plot.pointsColumns (Column.ofArray [| 0; 1; 2; 3 |]) y |> Figure.single
+    // A line joins the rows of one run and has a gap before the next.
+    let figure = Mark.lineColumns (Column.ofArray [| 0; 1; 2; 3 |]) y |> Panel.single |> Figure.single
     let layer = (Figure.prepare figure).Panels[0].Layers[0]
     [ for run in layer.Runs -> run.Start, run.Length ]
 
 [<Fact>]
-let ``Every kind of missing value takes out the same row`` () =
+let ``Every kind of missing value breaks the line at the same row`` () =
     // Row 2 is missing, so rows 0 and 1 are joined and row 3 is alone.
     let expected = [ 0, 2; 3, 1 ]
 

@@ -345,6 +345,8 @@ let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single
 let empty = prepared.IsEmpty // false
 ```
 
+`Plot.Points` and `Plot.Line` do not take an array of nullable values or of options. Make a column first, as above.
+
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
 
