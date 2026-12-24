@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>
@@ -248,6 +250,50 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(decimal.MaxValue - 1m, SpanPrimitives.Median<decimal>([decimal.MaxValue, decimal.MaxValue - 2m]));
         Assert.Equal(decimal.MinValue + 1m, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MinValue + 2m]));
         Assert.Equal(0m, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MaxValue]));
+    }
+
+    [Fact]
+    public void Median_OfTwoLongDecimals_IsNotOutsideThem()
+    {
+        // The sum of each pair has one digit more than the type holds.
+        AssertMedian<decimal>("7.3333333333333333333333333333", "7.3333333333333333333333333333", "7.3333333333333333333333333333");
+        AssertMedian<decimal>("-7.1428571428571428571428571429", "-7.1428571428571428571428571427", "-7.1428571428571428571428571428");
+        AssertDecimalFloatingPoint<Decimal32>("9.99999");
+        AssertDecimalFloatingPoint<Decimal64>("9.99999999999999");
+        AssertDecimalFloatingPoint<Decimal128>("9.99999999999999999999999999999999");
+
+        // The formula for finite values would subtract these.
+        Assert.Equal(
+            Decimal64.PositiveInfinity,
+            SpanPrimitives.Median<Decimal64>([Decimal64.PositiveInfinity, Decimal64.PositiveInfinity]));
+
+        static void AssertDecimalFloatingPoint<T>(string start)
+            where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            AssertBoth(start + "9", start + "9", start + "9");
+            AssertBoth(start + "7", start + "9", start + "8");
+            AssertBoth("-" + start + "9", "-" + start + "7", "-" + start + "8");
+            Assert.Equal(T.MaxValue, SpanPrimitives.Median<T>([T.MaxValue, T.MaxValue]));
+
+            static void AssertBoth(string lower, string upper, string expected)
+            {
+                AssertMedian<T>(lower, upper, expected);
+                AssertMedian<NaFloat<T>>(lower, upper, expected);
+                Assert.Equal(Parse<T>(expected), SpanPrimitives.Quantile<T>([Parse<T>(lower), Parse<T>(upper)], 0.5));
+            }
+        }
+
+        static void AssertMedian<T>(string lower, string upper, string expected)
+            where T : struct, INumber<T>
+        {
+            Assert.Equal(Parse<T>(expected), SpanPrimitives.Median<T>([Parse<T>(lower), Parse<T>(upper)]));
+        }
+
+        static T Parse<T>(string text)
+            where T : struct, INumber<T>
+        {
+            return T.Parse(text, CultureInfo.InvariantCulture);
+        }
     }
 
     [Fact]

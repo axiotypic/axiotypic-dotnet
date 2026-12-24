@@ -156,11 +156,13 @@ public static partial class SpanPrimitives
             return qa + qb + ((ra + rb) / two);
         }
 
-        if (typeof(TResult) == typeof(decimal)
-            && Math.Abs((decimal)(object)a) > decimal.MaxValue - Math.Abs((decimal)(object)b))
+        // In base ten, a sum that gains a digit can round, and half of it can then lie outside the two values. A sum of
+        // decimals can also throw. The difference between values of the same sign always fits, and adding half of it
+        // stays between them.
+        if ((typeof(TResult) == typeof(decimal) || NumericsNumberHelper.IsDecimalFloatingPoint<TResult>())
+            && TResult.IsFinite(a)
+            && TResult.IsFinite(b))
         {
-            // Decimal addition can throw before we can inspect the result. Here both
-            // values have the same sign, so their difference fits.
             return a + ((b - a) / two);
         }
 
