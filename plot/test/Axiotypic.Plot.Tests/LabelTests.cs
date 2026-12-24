@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Text;
+using Axiotypic.Plot.Svg;
 using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
@@ -335,6 +336,43 @@ public class LabelTests
         Assert.NotNull(Figure.Single(Panel.Create()).Prepare().Layout(_page, style));
     }
 
+    [Fact]
+    public void AFeatureThatTheFontLacksStopsEitherStyle()
+    {
+        // DejaVu Sans has no small capitals. Replacement concerns the text, so it does not help.
+        Assert.All([UnsupportedText.Reject, UnsupportedText.Replace], unsupported =>
+        {
+            var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = unsupported, Features = [new FontFeature("smcp")] };
+
+            var error = Assert.Throws<PlotException>(() => Write(Dose(), style, out _));
+
+            Assert.All(error.Diagnostics, item => Assert.Equal(TextDiagnosticCode.UnsupportedFeature, item.Text!.Code));
+            Assert.Equal(["Response by dose", "Dose", "Response", "0"], error.Diagnostics.Take(4).Select(item => item.Label));
+        });
+    }
+
+    [Theory]
+    [InlineData("\u066B", "-", TextDiagnosticCode.UnsupportedScript)] // The Arabic decimal separator.
+    [InlineData(".", "\u061C-", TextDiagnosticCode.UnsupportedScript)] // Some Arabic cultures put this mark before a minus sign.
+    [InlineData("\u2E32", "-", TextDiagnosticCode.MissingGlyph)] // A turned comma, which the font lacks.
+    [InlineData(".", "\uFE63", TextDiagnosticCode.MissingGlyph)] // A small hyphen, which the font lacks.
+    public void ACultureWithASignThatCannotBeSetIsDeclinedOrReplaced(string separator, string minus, TextDiagnosticCode code)
+    {
+        var figure = Figure.Single(Plot.Points([-1.0, 1.0], [0, 1000])).WithCulture(Culture(separator, minus));
+
+        var error = Assert.Throws<PlotException>(() => Write(figure, _style, out _));
+
+        Assert.All(error.Diagnostics, item => Assert.Equal((PlotDiagnosticCode.UnsupportedLabel, "x", code), (item.Code, item.Channel, item.Text!.Code)));
+        Assert.All(error.Diagnostics, item => Assert.Contains(separator == "." ? minus : separator, item.Label!, StringComparison.Ordinal));
+        Assert.Equal(separator == "." ? 2 : 5, error.Diagnostics.Length);
+
+        Write(figure, _replacing, out var length);
+        Assert.True(length > 0);
+        Assert.Equal(
+            error.Diagnostics.Select(item => item.Label),
+            figure.Prepare().Layout(_page, _replacing).Diagnostics.Select(item => item.Label));
+    }
+
     [Theory]
     [InlineData(1e-160)]
     [InlineData(double.Epsilon)]
@@ -455,6 +493,23 @@ public class LabelTests
             var lines = new LabelLines(_style);
             return (FigureLayout.Create(Dose().Prepare(), _page, lines, out _)!, new(lines));
         }
+    }
+
+    /// <summary>Writes a file, and checks that a call that fails writes nothing.</summary>
+    private static void Write(Figure figure, TextStyle style, out long length)
+    {
+        using var stream = new MemoryStream();
+        try
+        {
+            PlotSvg.Write(figure, stream, _page, style);
+        }
+        catch (PlotException)
+        {
+            Assert.Equal(0, stream.Length);
+            throw;
+        }
+
+        length = stream.Length;
     }
 
     private static Figure Dose()
