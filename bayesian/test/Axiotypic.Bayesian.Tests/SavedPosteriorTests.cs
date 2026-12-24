@@ -817,7 +817,7 @@ public sealed class SavedPosteriorTests
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",\" \"]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
-    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "true")]
+    [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "false")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]

@@ -54,6 +54,12 @@ public sealed partial class Dimension
         ElementNames = Array.AsReadOnly(names);
     }
 
+    private Dimension(Dimension names, Dimension origin)
+    {
+        (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
+        (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
+    }
+
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
     /// <remarks>
     /// A summary shows each group key as text that does not depend on the current culture. Dates have their ISO 8601
@@ -70,6 +76,11 @@ public sealed partial class Dimension
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
+
+    // What a file must know about recorded values stays with them under any name and dimension.
+    internal static Dimension? ForRecord(Dimension? chosen, Dimension? origin) =>
+        origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? chosen
+            : chosen is null || chosen == origin ? origin : new Dimension(chosen, origin);
 
     /// <summary>Gets the dimension name.</summary>
     public string Name { get; }
@@ -497,6 +508,7 @@ public sealed partial class Model
     /// <remarks>
     /// If the dimension has element names, a parameter in the expression cannot have the same names in another order.
     /// Its group keys count as names. To change the order, use <see cref="Functions.Gather"/>.
+    /// A curve at its training inputs and the coefficients of an approximate curve stay marked as such under any name.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The expression belongs to another model, the name is blank or in use, or the dimension does not match the expression.
@@ -525,7 +537,7 @@ public sealed partial class Model
                 "Use the order of the parameter, or change the order of the values with Functions.Gather.", nameof(dimension));
         }
 
-        dimension ??= value.GroupDimension;
+        dimension = Dimension.ForRecord(dimension ?? value.GroupDimension, value.Dimension);
         Reserve(name);
         _outputs.Add(new NamedOutput(name, value, dimension));
         return value;
