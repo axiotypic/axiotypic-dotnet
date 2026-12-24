@@ -47,7 +47,7 @@ public sealed class ImportedPosterior : ParameterDraws
     /// </remarks>
     /// <exception cref="ArgumentException">The scheme is unknown.</exception>
     /// <exception cref="FormatException">
-    /// The file is damaged, unknown or larger than a limit, or NetMC resampled and moved its draws.
+    /// The file is damaged, unknown or larger than a limit.
     /// </exception>
     public static ImportedPosterior FromNetMC(Stream source, string randomStreams, SavedFileLimits? limits = null)
     {
@@ -89,7 +89,8 @@ public sealed class ImportedRun
 {
     private readonly ImportedDrawDiagnostics[][] _chains;
 
-    internal ImportedRun(uint updateCount, ImportedDrawDiagnostics[][] chains) => (UpdateCount, _chains) = (updateCount, chains);
+    internal ImportedRun(uint updateCount, int moveCount, ImportedDrawDiagnostics[][] chains) =>
+        (UpdateCount, MoveCount, _chains) = (updateCount, moveCount, chains);
 
     /// <summary>Gets the number of updates before the import.</summary>
     public uint UpdateCount { get; }
@@ -101,6 +102,21 @@ public sealed class ImportedRun
     /// </remarks>
     public bool HasUnknownUpdates => UpdateCount > 1;
 
+    /// <summary>Gets how often the last update moved each draw, or 0 if it did not select and move them.</summary>
+    /// <remarks>
+    /// <para>
+    /// NetMC does this when the weights are too uneven. Each chain selects from its own draws, so R-hat can compare the
+    /// chains if there are several, and a high value warns that they disagree. Draws from
+    /// <see cref="UpdateModel.ResampleAndMove"/> have no R-hat, because that selection runs across all chains. Neither has
+    /// an effective sample size.
+    /// </para>
+    /// <para>
+    /// The file has no other record of the moves. It does not say which draws descend from the same one, so the weight
+    /// check of a later update counts each as separate and can look better than it should.
+    /// </para>
+    /// </remarks>
+    public int MoveCount { get; }
+
     /// <summary>Gets the number of draws per chain in the original fit.</summary>
     public int Draws => _chains[0].Length;
 
@@ -111,6 +127,9 @@ public sealed class ImportedRun
     public int Divergences => _chains.Sum(chain => chain.Count(draw => draw.Diverged));
 
     internal int Chains => _chains.Length;
+
+    // Without moves, copies of an original draw are neighbors. After them, nothing says which rows are copies.
+    internal int SourceDraws(int draws) => MoveCount > 0 ? draws : Draws;
 }
 
 public abstract partial class ParameterDraws
@@ -120,7 +139,7 @@ public abstract partial class ParameterDraws
     public ImportedRun? Import { get; private protected init; }
 
     // An unweighted import can already have several rows for each draw of the original fit.
-    internal int OriginalDraws => Importance?.OriginalDraws ?? Import?.Draws ?? Draws;
+    internal int OriginalDraws => Importance?.OriginalDraws ?? Import?.SourceDraws(Draws) ?? Draws;
 }
 
 public sealed partial class PosteriorVariable

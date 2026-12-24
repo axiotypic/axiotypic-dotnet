@@ -225,6 +225,6 @@ public sealed class SummaryMeanTests
             }
         }
 
-        return variable.WithEstimation(weights, particleRows: false);
+        return variable.WithEstimation(weights, RowOrder.Steps);
     }
 }
