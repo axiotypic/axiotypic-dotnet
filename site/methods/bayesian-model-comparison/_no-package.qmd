@@ -1,0 +1,9 @@
+<!-- Other pages include this file, so it starts with a note and not a heading. -->
+<!-- markdownlint-disable-file first-line-heading -->
+
+::: {.callout-warning}
+
+## No package yet
+
+Axiotypic.Bayesian is in development and has no package. Its API can change.
+:::
