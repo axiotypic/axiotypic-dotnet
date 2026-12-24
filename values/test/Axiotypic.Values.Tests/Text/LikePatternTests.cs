@@ -128,6 +128,54 @@ public class LikePatternTests
     }
 
     [Fact]
+    public void Parsing_AString_KeepsIt()
+    {
+        var text = new string('a', LikePattern.MaxLength);
+
+        Assert.True(LikePattern.TryParse(text, out var pattern));
+        Assert.Same(text, pattern.ToString());
+        Assert.Same(text, LikePattern.Parse(text, null).ToString());
+        Assert.Same(text, new LikePattern(text).ToString());
+        Assert.Equal(pattern, LikePattern.Parse(text.AsSpan(), null));
+        Assert.Equal(pattern, new LikePattern(text.AsSpan()));
+
+        var before = AllocationCounter.Start();
+        _ = LikePattern.TryParse(text, null, out pattern);
+        _ = LikePattern.Parse(text, null);
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Parsing_AStringAboveTheMaximumLength_Fails()
+    {
+        var text = new string('a', LikePattern.MaxLength + 1);
+
+        Assert.False(LikePattern.TryParse(text, out var pattern));
+        Assert.Equal(LikePattern.Empty, pattern);
+        _ = Assert.Throws<FormatException>(() => LikePattern.Parse(text, null));
+    }
+
+    [Fact]
+    public void ParsingAndConstructing_RefuseANullString()
+    {
+        Assert.False(LikePattern.TryParse(null, out var pattern));
+        Assert.Equal(LikePattern.Empty, pattern);
+        _ = Assert.Throws<ArgumentNullException>("s", () => LikePattern.Parse(null!, null));
+        _ = Assert.Throws<ArgumentNullException>("pattern", () => new LikePattern(null!));
+    }
+
+    [Fact]
+    public void Parsing_AnEmptyString_GivesTheEmptyPattern()
+    {
+        Assert.True(LikePattern.TryParse("", out var pattern));
+        Assert.Equal(LikePattern.Empty, pattern);
+        Assert.Equal(LikePattern.Empty, LikePattern.Parse("", null));
+        Assert.Equal(LikePattern.Empty, LikePattern.Parse([], null));
+        Assert.Equal("", pattern.ToString());
+    }
+
+    [Fact]
     public void Empty_And_ConstructedEmpty_HaveSameEqualityAndHashCode()
     {
         var empty = LikePattern.Empty;

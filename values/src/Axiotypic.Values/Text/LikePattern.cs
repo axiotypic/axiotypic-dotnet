@@ -72,11 +72,8 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="pattern"/> is invalid.
     /// </exception>
-    public LikePattern(string pattern)
+    public LikePattern(string pattern) : this(pattern, true)
     {
-        ArgumentNullException.ThrowIfNull(pattern);
-        EnsureIsValid(pattern);
-        _pattern = pattern.Length == 0 ? null : pattern;
     }
 
     /// <summary>
@@ -86,18 +83,22 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="pattern"/> is invalid.
     /// </exception>
-    public LikePattern(ReadOnlySpan<char> pattern) : this(pattern, true)
+    public LikePattern(ReadOnlySpan<char> pattern)
     {
+        EnsureIsValid(pattern);
+        _pattern = pattern.IsEmpty ? null : pattern.ToString();
     }
 
-    private LikePattern(ReadOnlySpan<char> pattern, bool validate)
+    private LikePattern(string pattern, bool validate)
     {
+        ArgumentNullException.ThrowIfNull(pattern);
+
         if (validate)
         {
             EnsureIsValid(pattern);
         }
 
-        _pattern = pattern.IsEmpty ? null : pattern.ToString();
+        _pattern = pattern.Length == 0 ? null : pattern;
     }
 
     /// <summary>
@@ -214,7 +215,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
             return false;
         }
 
-        result = new(s, validate: false);
+        result = new(s.ToString(), validate: false);
         return true;
     }
 
@@ -246,13 +247,14 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <inheritdoc/>
     public static bool TryParse(string? s, IFormatProvider? provider, out LikePattern result)
     {
-        if (s is null)
+        if (s is null || !IsValid(s))
         {
             result = default;
             return false;
         }
 
-        return TryParse(s.AsSpan(), provider, out result);
+        result = new(s, validate: false);
+        return true;
     }
 
     /// <summary>
@@ -269,7 +271,9 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     public static LikePattern Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return Parse(s.AsSpan(), provider);
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<LikePattern>($"Invalid {nameof(LikePattern)} value.");
     }
 
     /// <inheritdoc/>
