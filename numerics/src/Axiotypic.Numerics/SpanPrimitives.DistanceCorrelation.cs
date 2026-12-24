@@ -39,12 +39,14 @@ public static partial class SpanPrimitives
     /// <para>
     /// For a p-value use <c>Pairings</c> of <see cref="PermutationTest"/> with
     /// <see cref="AlternativeHypothesis.Greater"/>, because only a large result shows a connection. If values repeat,
-    /// round the result to six digits in the callback. Rounding error can otherwise hide ties near zero, and the
-    /// p-value is then too small.
+    /// square the result in the callback and round the square to 13 digits. Rounding error can otherwise hide ties near
+    /// zero, and the p-value is then too small. The test compares the rounded squares, so two that differ by less count
+    /// as a tie, and the p-value can be too large. An outlier can bring them that close, so do not keep fewer digits.
     /// </para>
     /// <para>
     /// The result is NaN if a value is missing, infinite or beyond the range of a <see cref="double"/>, or if every
-    /// value of either sequence is the same. The time grows with the square of the number of pairs, and the memory with
+    /// value of either sequence is the same. Differences that are all too small for a <see cref="double"/>, as a
+    /// <see cref="System.Numerics.Decimal128"/> can have, count as none. The time grows with the square of the number of pairs, and the memory with
     /// the number of pairs. The buffers are rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
     /// </remarks>
@@ -84,12 +86,13 @@ public static partial class SpanPrimitives
     /// <see cref="DistanceCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>, and is near zero on
     /// average when nothing connects x and y, whatever the size of the sample. The result is from -1 to 1. A negative
     /// one is not a sign of opposite movement. It is an estimate that fell below zero by chance, so do not take its
-    /// root. A p-value needs the same two steps as for the distance correlation.
+    /// root. For a p-value do as for the distance correlation, but round the result itself and not its square.
     /// </para>
     /// <para>
     /// The result is NaN if a value is missing or infinite, or if one other than the smallest and the largest is beyond
     /// the range of a <see cref="double"/>. It is also NaN if all the values of a sequence are the same, or all but its
-    /// smallest and its largest, because the correction then leaves no spread. The time and memory are those of the
+    /// smallest and its largest, because the correction then leaves no spread. Differences too small for a
+    /// <see cref="double"/> count as none, as in the distance correlation. The time and memory are those of the
     /// distance correlation.
     /// </para>
     /// </remarks>

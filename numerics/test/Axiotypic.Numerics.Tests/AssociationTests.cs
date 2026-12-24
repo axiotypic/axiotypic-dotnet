@@ -388,6 +388,18 @@ public sealed class AssociationTests
     }
 
     [Fact]
+    public void DifferencesTooSmallForADouble_GiveNaNWhereDistanceMatters()
+    {
+        int[] x = [0, 1, 2, 3];
+        var y = Array.ConvertAll(x, i => Decimal128.ScaleB(1, -300) + Decimal128.ScaleB(i, -330));
+
+        Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<int, Decimal128, double>(x, y));
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<int, Decimal128, double>(x, y));
+        Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<int, Decimal128, double>(x, y));
+        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, Decimal128, double>(x, y));
+    }
+
+    [Fact]
     public void IntegersBeyondTheRangeOfADouble_GiveNaNWhereDistanceMatters()
     {
         int[] y = [0, 1, 2, 3];
@@ -480,22 +492,33 @@ public sealed class AssociationTests
     public void PermutationTests_OfARoundedMeasure_CountEveryTie()
     {
         // Counted in whole numbers, 432 of the 720 orders of y reach the first statistic. The second is exactly zero, so
-        // all 720 do. Without the rounding the p-values are 0.2111 and 0.6889.
+        // all 720 do. Without the rounding the p-values are 0.2111 and 0.6889. The square root magnifies a rounding error
+        // near zero, so the distance correlation is squared first.
         Assert.Equal(
             0.6,
             GetPValue(SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation, [0, 1, 0, 1, 0, 3], [3, 4, 2, 0, 4, 1]),
             Tolerance);
         Assert.Equal(
             1.0,
-            GetPValue(SpanPrimitives.DistanceCorrelation, [0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]),
+            GetPValue(
+                (a, b) => Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2),
+                [0, 0, 0, 1, 1, 1],
+                [0, 1, 2, 0, 1, 2]),
             Tolerance);
+
+        // The outlier brings the results close together. Only the 2 of the 20 ways to share out y that keep the zeros
+        // together reach the statistic.
+        double[] x = [0, 0, 0, 1, 1, 1];
+        double[] y = [0, 0, 0, 1, 1, 1e9];
+        Assert.Equal(0.1, GetPValue((a, b) => Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2), x, y), Tolerance);
+        Assert.Equal(0.1, GetPValue((a, b) => Math.Pow(SpanPrimitives.CorrelationRatio(a, b), 2), x, y), Tolerance);
 
         static double GetPValue(Func<ReadOnlySpan<double>, ReadOnlySpan<double>, double> statistic, double[] x, double[] y)
         {
             var result = PermutationTest.Pairings(
                 x,
                 y,
-                (a, b) => Math.Round(statistic(a, b), 6),
+                (a, b) => Math.Round(statistic(a, b), 13),
                 iterations: 720,
                 rng: new Philox(1),
                 alternative: AlternativeHypothesis.Greater);

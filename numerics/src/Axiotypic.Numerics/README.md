@@ -208,17 +208,21 @@ group. A set that ignores case makes one group of "A" and "a".
 **P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
 numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman and
 Kendall correlations. For the distance correlations and the correlation ratio, only a large result shows a
-connection, so pass `AlternativeHypothesis.Greater`. If values repeat, also round the result to six digits. Spearman
-and Kendall do not need that. In the others, rounding error can hide ties near zero, and the p-value is then too
-small.
+connection, so pass `AlternativeHypothesis.Greater`.
+
+If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
+distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
+correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded numbers, so two
+that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that close, so do not
+keep fewer digits.
 
 ```csharp
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
 double[] effect = [1, 2, 2, 3, 5, 4, 6, 6];
 var test = PermutationTest.Pairings(dose, effect,
-    (a, b) => Math.Round(SpanPrimitives.DistanceCorrelation(a, b), 6),
+    (a, b) => Math.Round(Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2), 13),
     iterations: 50_000, rng: new Philox(1), alternative: AlternativeHypothesis.Greater);
-// The statistic is 0.957 and the p-value 0.0016, from all 40,320 orders of the effects.
+// The statistic is 0.916, the square of 0.957. The p-value is 0.0016, from all 40,320 orders of the effects.
 ```
 
 ## Pairwise distances and hierarchical clustering
