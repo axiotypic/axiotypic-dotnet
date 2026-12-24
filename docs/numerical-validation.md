@@ -175,7 +175,8 @@ the combined standard error of both runs.
 #### What the posterior check does
 
 [PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits all six
-posteriors in every test run.
+posteriors in every test run. One job of each pull request tests without SIMD instructions, and leaves them out to save
+time. The [full checks](../.github/workflows/full.yml) run them that way each night and before a release.
 
 - **Comparisons.** The six posteriors have 26 parameters. Each has a mean and a mean square, which makes 52 comparisons.
 - **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two
