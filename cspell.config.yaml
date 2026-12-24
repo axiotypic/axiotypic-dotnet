@@ -77,6 +77,7 @@ words:
   - betancourt
   - bfgs
   - bidi
+  - binom
   - biserial
   - bitgen
   - bitstream
@@ -367,6 +368,7 @@ words:
   - roundoff
   - royston
   - Rscript
+  - rstv
   - rtol
   - rvalue
   - samp

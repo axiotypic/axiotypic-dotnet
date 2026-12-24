@@ -13,6 +13,13 @@ open Axiotypic.Numerics
 open Axiotypic.Plot
 open Axiotypic.Typography
 
+/// F# does not see the C# extension properties, so these members call them.
+[<AutoOpen>]
+module DiagnosticStubs =
+    type PlotDiagnostic with
+        member diagnostic.Label: string | null = MethodStubs.get_Label diagnostic
+        member diagnostic.Text: TextDiagnostic | null = MethodStubs.get_Text diagnostic
+
 // F# reads a module here and the real module of the same name as one. These hold what the real ones do not have yet.
 
 module Column =
@@ -44,13 +51,6 @@ module Plot =
 module Figure =
     let facetColumns (by: Column<'T>) (shared: SharedScale) (panel: Panel) : Figure =
         FactoryStubs.FacetColumns(panel, by, shared)
-
-    let prepare (figure: Figure) : PreparedFigure = figure.Prepare()
-
-    let tryPrepare (figure: Figure) : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
-        match figure.TryPrepare() with
-        | true, NonNull prepared, _ -> Ok prepared
-        | _, _, diagnostics -> Error diagnostics
 
     let tryLayout
         (size: SizeD)

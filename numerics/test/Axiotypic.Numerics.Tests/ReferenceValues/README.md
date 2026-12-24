@@ -37,6 +37,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `spectral.py` | `svd.json`, `symmetric_eigen.json` | [Singular values](../../../Linear-algebra.md#singular-value-decomposition) and [symmetric eigenproblems](../../../Linear-algebra.md#symmetric-eigenproblems) from NumPy, checked against SciPy, with rank, pseudoinverses and minimum-norm solutions. |
 | `least_squares.py` | `least_squares.json`, `nist_least_squares.json` | NumPy and SciPy [regression fits](../../../Least-squares.md), and NIST's certified results for its 11 linear datasets. |
 | `nist_univariate.py` | `nist_univariate.json` | The observations of NIST's nine univariate datasets, with the certified mean, standard deviation and lag-1 autocorrelation, and the [digits to require](#digits-to-require) of each. |
+| `nist_anova.py` | `nist_anova.json` | The observations of NIST's 11 analysis of variance datasets, with every certified result and the [digits to require](#digits-to-require) of each. The Regression tests read it. |
 | `interpolation.py` | `interpolation.json` | [Linear, cubic and PCHIP interpolation and moving averages](../../../Interpolation.md) from NumPy and SciPy. |
 | `savitzky_golay.py` | `savitzky_golay.json` | SciPy's [Savitzky–Golay](../../../Interpolation.md) coefficients and filtered signals, checked against NumPy polynomial fits. |
 | `integration.py` | `integration.json` | [Sampled and adaptive integrals](../../../Integration.md) and Gauss–Legendre rules from SciPy, checked against NumPy and exact results. With `--print-rule` it writes no file and derives the Gauss–Kronrod constants. |
@@ -73,14 +74,19 @@ its packages, write its file and check it.
 
 ## NIST data
 
-`least_squares.py`, `nist_nonlinear.py` and `nist_univariate.py` download the original `.dat` files of NIST's
-[linear regression](https://www.itl.nist.gov/div898/strd/lls/lls.shtml),
-[nonlinear regression](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) and
-[univariate](https://www.itl.nist.gov/div898/strd/univ/homepage.html) datasets. To read local copies instead, pass
-`--nist-directory PATH`.
+`least_squares.py`, `nist_nonlinear.py`, `nist_univariate.py` and `nist_anova.py` download the original `.dat` files of
+NIST's [linear regression](https://www.itl.nist.gov/div898/strd/lls/lls.shtml),
+[nonlinear regression](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml),
+[univariate](https://www.itl.nist.gov/div898/strd/univ/homepage.html) and
+[analysis of variance](https://www.itl.nist.gov/div898/strd/anova/anova.html) datasets. To read local copies instead,
+pass `--nist-directory PATH`.
 
-The univariate files have no version number, so `nist_univariate.json` records the day they were downloaded. The files
-and the pages that describe them state no terms of use.
+The univariate and analysis of variance files have no version number, so their JSON files record the day they were
+downloaded. The files and the pages that describe them state no terms of use.
+
+Nine of the analysis of variance datasets are generated. After its first value, each treatment repeats the next two. So
+`nist_anova.json` holds three values for each treatment and the number of `replicates`, in place of up to 18,009
+observations. `nist_anova.py` leaves out only what the three values give back exactly.
 
 `nist.json` is recorded by hand. It holds the observations, published results and source URLs of the linear datasets
 Norris, NoInt1 and NoInt2, and of the
@@ -89,8 +95,8 @@ Norris, NoInt1 and NoInt2, and of the
 
 ### Digits to require
 
-`nist_univariate.py` sets the number of correct digits that a test requires. It uses mpmath and never our results, and
-it adds two relative errors:
+`nist_univariate.py` and `nist_anova.py` set the number of correct digits that a test requires. They use mpmath and never
+our results, and they add two relative errors:
 
 - **`dataError`** is the distance from the certified value to the exact result for the data in `double`. It includes
   the digits that NIST does not print.
@@ -99,9 +105,11 @@ it adds two relative errors:
 
 The allowance is an estimate that depends on the data, not a limit on the error of our method. It ignores terms that
 cancel. The PiDigits autocorrelation is a small sum of large terms of both signs, and its error is more than twice the
-allowance on some processors. It still has the digits that the test requires.
+allowance on some processors. The regression fit adds each term to the length of a vector, which rounds more often than
+a direct sum. Some results for SmLs02 and SmLs03 therefore exceed the allowance. All of them still have the digits that
+the tests require.
 
-The digits are −log10 of the sum, rounded down, and at most the 15 that NIST prints. The script stops if a certified
+The digits are −log10 of the sum, rounded down, and at most the 15 that NIST prints. A script stops if a certified
 value is not the exact result for NIST's decimal data, to the digits printed.
 
 ## Distribution coefficients

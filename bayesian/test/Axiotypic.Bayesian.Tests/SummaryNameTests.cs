@@ -1,0 +1,218 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections;
+using System.Globalization;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class SummaryNameTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void GroupKeysNameTheirEffectsInKeyOrder()
+    {
+        // C comes first, and no row has D.
+        var school = Series.Create(["B", "A", "C", "B"], name: "school",
+            categories: new CategorySet<string>(["C", "A", "B", "D"], ordered: true));
+        var spec = Gaussian(Series.Create([0.3, -0.4, 0.5, 0.7], name: "y")).On(Intercept + (Intercept | school));
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var effects = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        model.Observe("y", spec, beta, varying: [effects], standardDeviation: 1);
+        model.Deterministic("double", 2 * effects.Effects[0]);
+        var fit = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 20, Draws = 10 }, cancellationToken: Token);
+        using var stream = new MemoryStream();
+        fit.Save(stream);
+        stream.Position = 0;
+        foreach (var draws in new ParameterDraws[] { fit, ParameterDraws.Load<Posterior>(stream), fit.Reweight(_ => 0, cancellationToken: Token) })
+        {
+            Assert.Equal(["school.intercept.effect[C]", "school.intercept.effect[A]", "school.intercept.effect[B]",
+                "school.intercept.effect[D]"], Names(draws["school.intercept.effect"]));
+            Assert.Equal(["double[C]", "double[A]", "double[B]", "double[D]"], Names(draws["double"]));
+            Assert.Equal(["beta[Intercept]"], Names(draws["beta"]));
+            Assert.Equal(["school.intercept.scale"], Names(draws["school.intercept.scale"]));
+
+            // The position still finds the element.
+            Assert.Equal(draws["double"].Draws(2).Average(), draws["double"].Summary(2).Mean, 12);
+        }
+    }
+
+    [Fact]
+    public void ElementNamesReplacePositions()
+    {
+        string[] names = ["Leeds", "York"];
+        var site = new Dimension("site", names);
+        names[0] = "Hull";
+        Assert.Equal(2, site.Length);
+        Assert.Equal(["Leeds", "York"], site.ElementNames);
+        Assert.False(site.ElementNames is string[]);
+        Assert.Null(new Dimension("site", 2).ElementNames);
+        Assert.Equal(["rate[Leeds]", "rate[York]"], NamesOf(site));
+        Assert.Equal(["rate[0]", "rate[1]"], NamesOf(new Dimension("site", 2)));
+        Assert.Equal(["rate[Leeds]"], NamesOf(new Dimension("site", ["Leeds"])));
+    }
+
+    [Fact]
+    public void KeysHaveTheSameTextInEveryCulture()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            foreach (var current in new[]
+            {
+                CultureInfo.InvariantCulture,
+                new CultureInfo("")
+                {
+                    NumberFormat = new NumberFormatInfo { NegativeSign = "minus ", NumberDecimalSeparator = "," },
+                    DateTimeFormat = new DateTimeFormatInfo { ShortDatePattern = "dd.MM.yyyy" },
+                },
+            })
+            {
+                CultureInfo.CurrentCulture = current;
+                Assert.Equal(["rate[-12]", "rate[3]"], NamesOf([-12, 3]));
+                Assert.Equal(["rate[-12]", "rate[3]"], NamesOf([new NaInt<int>(-12), new NaInt<int>(3)]));
+                Assert.Equal(["rate[-1.5]", "rate[2]"], NamesOf([-1.5, 2]));
+                Assert.Equal(["rate[True]", "rate[False]"], NamesOf([true, false]));
+
+                // These differ by less than a second.
+                var time = new DateTime(2026, 12, 24, 9, 30, 0, DateTimeKind.Utc);
+                string[] expected = ["rate[2026-12-24T09:30:00.0000000Z]", "rate[2026-12-24T09:30:00.0010000Z]"];
+                Assert.Equal(expected, NamesOf([time, time.AddMilliseconds(1)]));
+                Assert.Equal(expected, NamesOf<NaValue<DateTime>>([time, time.AddMilliseconds(1)]));
+                var offset = new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.FromHours(1));
+                Assert.Equal(["rate[2026-12-24T09:30:00.0000000+01:00]"], NamesOf([offset]));
+                Assert.Equal(["rate[2026-12-24T09:30:00.0000000+01:00]"], NamesOf<NaValue<DateTimeOffset>>([offset]));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public void KeysWithTheSameTextKeepTheirPositions()
+    {
+        Assert.Equal(["rate[A]", "rate[B]"], NamesOf(new Room("A", 1), new Room("B", 1)));
+        Assert.Equal(["rate[0]", "rate[1]", "rate[2]"], NamesOf(new Room("A", 1), new Room("B", 1), new Room("A", 2)));
+
+        // Series accepts a fixed list of types, so only a caller's own series can hold other keys.
+        static string[] NamesOf(params Room[] rooms) =>
+            SummaryNameTests.NamesOf(Dimension.ForGroups(GroupIndex.Create(new Rooms(rooms), rooms)));
+    }
+
+    [Fact]
+    public void AnInvalidListOfNamesLeavesTheModelUnchanged()
+    {
+        var model = new Model();
+        foreach (var names in new string[][] { [], [""], ["a", " "], ["a", null!], ["a", "b", "a"] })
+        {
+            var error = Assert.Throws<ArgumentException>(() => model.Parameter("rate", new Normal(0, 1), new Dimension("site", names)));
+            Assert.Equal("elementNames", error.ParamName);
+        }
+
+        Assert.Throws<ArgumentNullException>("elementNames", () => new Dimension("site", null!));
+        Assert.Throws<ArgumentException>("name", () => new Dimension(" ", ["a"]));
+
+        // The name is still free, and names that differ only in case are different.
+        model.Parameter("rate", new Normal(0, 1), new Dimension("site", ["a", "A"]));
+        Assert.Equal(["rate[a]", "rate[A]"], Names(model.SamplePrior(2, 1, Token)["rate"]));
+    }
+
+    [Fact]
+    public void ACalculationCannotReorderTheNamesOfItsParameters()
+    {
+        var model = new Model();
+        var site = new Dimension("site", ["Leeds", "York"]);
+        var swapped = new Dimension("site", ["York", "Leeds"]);
+        var plain = model.Parameter("plain", new Normal(0, 1), new Dimension("site", 2));
+        var rate = model.Beta("rate", 2, 3, site);
+        var spread = model.HalfNormal("spread", 1, swapped);
+        var effect = model.Parameter("effect", new Normal(0, 1),
+            Dimension.ForGroups(GroupIndex.Create(Series.Create(["York", "Leeds"], name: "group"), ["York", "Leeds"])));
+        AssertReordered(swapped, rate, 2 * rate, Functions.Log(1 - rate), plain / (1 + Functions.Exp(-rate)));
+        AssertReordered(site, spread, effect, plain + effect);
+        AssertReordered(site, rate - spread);
+        AssertReordered(swapped, rate - spread);
+
+        // Each step uses the last one twice, so a search that repeats work would never end.
+        var shared = rate;
+        for (var i = 0; i < 100; i++)
+        {
+            shared += shared;
+        }
+
+        AssertReordered(swapped, shared);
+
+        // The failed names are still free.
+        model.Deterministic("copy", Functions.Gather(rate, [1, 0]), swapped);
+        model.Deterministic("same", 2 * rate, site);
+        model.Deterministic("shared", shared, site);
+        model.Deterministic("pair", rate - plain, new Dimension("pair", ["first", "second"]));
+        model.Deterministic("overlap", 2 * rate, new Dimension("site", ["York", "Hull"]));
+        model.Deterministic("total", Functions.Sum(rate) * plain, swapped);
+        var draws = model.SamplePrior(5, 3, Token);
+        Assert.Equal(["copy[York]", "copy[Leeds]"], Names(draws["copy"]));
+        Assert.Equal(draws["rate"].Summary(0).Mean, draws["copy"].Summary(1).Mean, 12);
+        Assert.NotEqual(draws["rate"].Summary(1).Mean, draws["copy"].Summary(1).Mean, 12);
+
+        var batch = draws.BeginUpdate();
+        Assert.Throws<ArgumentException>("dimension", () => batch.Deterministic("copy", 2 * batch.Fitted("rate"), swapped));
+
+        void AssertReordered(Dimension names, params Expr[] values)
+        {
+            foreach (var value in values)
+            {
+                Assert.Throws<ArgumentException>("dimension", () => model.Deterministic("copy", value, names));
+            }
+        }
+    }
+
+    private static string[] NamesOf<T>(T[] keys) where T : notnull, IEquatable<T> =>
+        NamesOf(Dimension.ForGroups(GroupIndex.Create(Series.Create(keys, name: "group"), keys)));
+
+    private static string[] NamesOf(Dimension dimension)
+    {
+        var model = new Model();
+        model.Parameter("rate", new Normal(0, 1), dimension);
+        return Names(model.SamplePrior(2, 1, Token)["rate"]);
+    }
+
+    private static string[] Names(PosteriorVariable variable) => [.. variable.Summaries().Select(summary => summary.Name)];
+
+    private readonly record struct Room(string Building, int Number)
+    {
+        public override string ToString() => Building;
+    }
+
+    private sealed class Rooms(Room[] values) : IReadOnlySeries<Room>
+    {
+        public Room this[int index] => values[index];
+        public string? Name => "room";
+        public int Length => values.Length;
+        public int Count => values.Length;
+        public bool IsCategorical => false;
+        public bool IsNumeric => false;
+        public bool IsEmpty => values.Length == 0;
+        public bool IsNullable => false;
+        public bool HasValueLabels => false;
+        public SeriesDataType DataType => SeriesDataType.String;
+        public Type ItemType => typeof(Room);
+        public IReadOnlyCategorySet Categories => new ReadOnlyCategorySet<Room>();
+        public IReadOnlyValueLabelCollection<Room> ValueLabels => new ValueLabelCollection<Room>();
+        IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
+        public ReadOnlySpan<Room> AsReadOnlySpan() => values;
+        public SeriesValue GetValue(int index) => throw new NotSupportedException();
+        public IReadOnlySeries<Room> Slice(int start, int length) => new Rooms(values[start..(start + length)]);
+        public bool Equals(IReadOnlySeries<Room>? other) => ReferenceEquals(this, other);
+        public override bool Equals(object? obj) => ReferenceEquals(this, obj);
+        public override int GetHashCode() => values.Length;
+        public IEnumerator<Room> GetEnumerator() => ((IEnumerable<Room>)values).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => values.GetEnumerator();
+    }
+}
