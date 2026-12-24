@@ -113,7 +113,8 @@ public sealed class Expr
     /// <summary>Finds whether an element comes from one that has the name of another element of a dimension.</summary>
     /// <remarks>
     /// This follows only the operations that keep each element in its place. A caller can pair different names, or use
-    /// <see cref="Functions.Gather"/> to change the order.
+    /// <see cref="Functions.Gather"/> to change the order. The one exception is a concatenation, which joins the shapes of
+    /// a beta density. Anywhere else its operands are shorter than the dimension, so they cannot have all of its names.
     /// </remarks>
     internal bool HasOtherOrder(Dimension names)
     {
@@ -128,7 +129,8 @@ public sealed class Expr
 
             if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or
                 Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or
-                Operation.LogGamma or Operation.LogAddExp))
+                Operation.LogGamma or Operation.LogAddExp or Operation.BetaLogit or Operation.BetaBinomial or
+                Operation.Binomial or Operation.BinomialOfLog or Operation.Concat))
             {
                 continue;
             }

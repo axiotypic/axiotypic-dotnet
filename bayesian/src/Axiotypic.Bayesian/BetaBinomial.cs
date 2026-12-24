@@ -53,7 +53,8 @@ public sealed class BetaBinomial : CountDistribution
             data[(2 * rows) + i] = BetaKernels.CountTerm(data[i], data[rows + i]);
         }
 
-        return new Expr(Operation.BetaBinomial, rows, Shapes.Alpha, Shapes.Beta, data: data);
+        return new Expr(Operation.BetaBinomial, rows, Shapes.Alpha, Shapes.Beta, data: data,
+            dimension: DistributionInputs.GroupsOf(rows, Shapes.Alpha, Shapes.Beta));
     }
 }
 
@@ -93,6 +94,20 @@ internal static class DistributionInputs
         // Without a parameter there is no model to compare with.
         Validate(owner ?? inputs[0], rows, null, parameter, inputs);
         return rows;
+    }
+
+    /// <summary>Returns the groups that the inputs have one value for, or null, as elementwise arithmetic does.</summary>
+    internal static Dimension? GroupsOf(int rows, params ReadOnlySpan<Expr> inputs)
+    {
+        foreach (var input in inputs)
+        {
+            if (input.GroupDimension is { } dimension && dimension.Length == rows)
+            {
+                return dimension;
+            }
+        }
+
+        return null;
     }
 
     internal static void Validate(object owner, int count, Dimension? dimension, string parameter,

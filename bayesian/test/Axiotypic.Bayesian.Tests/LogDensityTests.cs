@@ -130,6 +130,25 @@ public sealed class LogDensityTests
         Assert.Equal(1, new Normal(0, 1).LogDensity([1.0]).Length);
     }
 
+    // The group keys and the element names of an input must survive, so that a result can have them too.
+    [Theory]
+    [MemberData(nameof(Distributions))]
+    [MemberData(nameof(CountDistributions))]
+    public void TheTermsKeepTheGroupsAndTheOrderOfAnInput(string name)
+    {
+        var groups = Dimension.ForGroups(GroupIndex.Create(Series.Create(["a", "b", "c"], name: "site"), ["a", "b", "c"]));
+        var model = new Model();
+        model.Deterministic("grouped", Exp(Terms(model.Parameter("x", groups))), groups);
+
+        var named = model.Parameter("named", new Dimension("site", ["a", "b", "c"]));
+        Assert.Throws<ArgumentException>("dimension",
+            () => model.Deterministic("reordered", Terms(named), new Dimension("site", ["c", "b", "a"])));
+
+        Expr Terms(Expr x) => name is "Normal" or "HalfNormal" or "LogNormal" or "Beta"
+            ? Create(name, x).LogDensity([0.2, 0.35, 0.1])
+            : LogProbability(name, x, Response.Binomial([0, 2, 9], 9));
+    }
+
     // Neither chance can explain both counts, so each term is minus infinity for one of them.
     [Fact]
     public void AMixtureCanHaveACountThatOneOfItsPartsCannotGive()

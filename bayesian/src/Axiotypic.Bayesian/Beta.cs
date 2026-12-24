@@ -64,7 +64,8 @@ public sealed class Beta : RealDistribution
     private Expr LogitTerms(Expr logits)
     {
         var shapes = new Expr(Operation.Concat, checked(_alpha.Length + _beta.Length), _alpha, _beta);
-        return new Expr(Operation.BetaLogit, logits.Length, logits, shapes);
+        return new Expr(Operation.BetaLogit, logits.Length, logits, shapes,
+            dimension: DistributionInputs.GroupsOf(logits.Length, _alpha, _beta));
     }
 
     // Near 1/2 the two logarithms cancel. There, 2 x - 1 is exact and the odds are 1 + (2 x - 1) / (1 - x). Near 0 the

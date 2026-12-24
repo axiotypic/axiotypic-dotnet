@@ -84,9 +84,10 @@ public sealed class BinomialLikelihood : CountDistribution
         if (_logit is null)
         {
             double[] data = [.. hits, .. failures, .. constants];
+            var groups = DistributionInputs.GroupsOf(rows, Probability);
             return _logProbability is null
-                ? new Expr(Operation.Binomial, rows, Probability, data: data)
-                : new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data);
+                ? new Expr(Operation.Binomial, rows, Probability, data: data, dimension: groups)
+                : new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data, dimension: groups);
         }
 
         return Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(_logit)
