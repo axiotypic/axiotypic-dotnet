@@ -11,6 +11,16 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// The tests and intervals assume independent, normally distributed errors of equal variance. A missing or infinite
 /// value on either side gives NaN for the fitted coefficients and statistics. Results are in double precision.
+/// <para>
+/// A <see cref="BigInteger"/> or <see cref="Decimal128"/>, for example, can be too large for a <see cref="double"/>. A
+/// line through such values has a slope if the distances between them fit in a <see cref="double"/>. A line fixed at
+/// zero has NaN for its slope and statistics.
+/// </para>
+/// <para>
+/// The intercept of such a line needs types that can be read exactly. The caller's own type cannot if it holds
+/// fractions or does not convert to <see cref="BigInteger"/>. Then the intercept is NaN if every value of a sample is
+/// too large, and so is its standard error if that sample is the predictor.
+/// </para>
 /// </remarks>
 public static class LinearRegression
 {
@@ -75,8 +85,15 @@ public static class LinearRegression
         var correlation = Math.Clamp(xy / Math.Sqrt(xx * yy), -1.0, 1.0);
 
         // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also erase a small
-        // value or product that determines a coefficient. In either case use the original observations.
-        if (double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14))
+        // value or product that determines a coefficient. The intercept needs the origins. If a value is too large for
+        // a double, so can the origin be, and one just below the largest double loses digits when it is converted. In
+        // each case use the original observations.
+        var originX = GetOrigin(centerX);
+        var originY = GetOrigin(centerY);
+        var needsExact = centerX.ExceedsResult || centerY.ExceedsResult
+            ? double.IsFinite(slope)
+            : double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14);
+        if (needsExact && ExactLinearRegression.CanFit(x, y))
         {
             return ExactLinearRegression.Fit(x, y, alternative, includeIntercept);
         }
@@ -96,10 +113,8 @@ public static class LinearRegression
             }
 
             offset = offsets.GetSum() / x.Length;
-            var (originX, restX) = GetOrigin(centerX);
-            var (originY, restY) = GetOrigin(centerY);
             var originDifference = Math.FusedMultiplyAdd(-slope, originX, originY);
-            var remainder = Math.FusedMultiplyAdd(-slope, restX, restY);
+            var remainder = Math.FusedMultiplyAdd(-slope, GetOriginRemainder(centerX), GetOriginRemainder(centerY));
             intercept = Math.ScaleB(originDifference + (remainder + offset), centerY.Exponent);
             var meanX = originX + centerX.MeanOffset;
             interceptFactor = double.Hypot(1.0 / Math.Sqrt(x.Length), meanX / Math.Sqrt(xx));
@@ -200,12 +215,20 @@ public static class LinearRegression
         return center.Exponent > 0 && (double.IsSubnormal(scaled) || (scaled == 0.0 && value != center.Origin));
     }
 
-    // Preserve the low bits of a large integer origin when the two origins nearly cancel in the intercept.
-    private static (double Value, double Remainder) GetOrigin<T>(SampleCenter<T, double> center)
+    // An origin too large for a double gives NaN, so that whatever depends on it is NaN too.
+    private static double GetOrigin<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
         var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
-        var remainder = NumericsNumberHelper.GetDistance(center.Origin, origin, 1.0);
-        return (Math.ScaleB(origin, -center.Exponent), Math.ScaleB(remainder, -center.Exponent));
+        return double.IsFinite(origin) ? Math.ScaleB(origin, -center.Exponent) : double.NaN;
+    }
+
+    // Preserve the low bits of a large integer origin when the two origins nearly cancel in the intercept. This needs a
+    // conversion from double, which the caller's own number type may not have.
+    private static double GetOriginRemainder<T>(SampleCenter<T, double> center)
+        where T : struct, INumberBase<T>
+    {
+        var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
+        return Math.ScaleB(NumericsNumberHelper.GetDistance(center.Origin, origin, 1.0), -center.Exponent);
     }
 }

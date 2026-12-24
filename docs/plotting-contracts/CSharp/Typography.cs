@@ -6,24 +6,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Typography
 {
-    /// <summary>What to do with text that the engine declines or the font lacks.</summary>
-    public enum UnsupportedText
-    {
-        Reject,
-        Replace,
-    }
-
-    public sealed class TextStyle
-    {
-        public TextStyle(FontFace face, double size) => throw null!;
-
-        public FontFace Face => throw null!;
-
-        public double Size => throw null!;
-
-        public UnsupportedText UnsupportedText { get; init; }
-    }
-
     public static class TextLayout
     {
         /// <exception cref="TypographyException">The style rejects part of the text.</exception>

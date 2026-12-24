@@ -251,6 +251,121 @@ public sealed class HypothesisTestTests
             TTest.TwoSample(numbers, halves), TTest.TwoSample(whole, decimals));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1_000_000)]
+    public void ValuesBeyondTheRangeOfADouble_KeepTheirStandardErrors(int unit)
+    {
+        // The mean does not fit in a double, so there is no statistic. The spread does fit.
+        var h = BigInteger.One << 1100;
+        int[] near = [0, 3 * unit, 4 * unit, 9 * unit];
+        var far = Array.ConvertAll(near, v => h + v);
+
+        var one = TTest.OneSample(far, 1.0);
+        Assert.Equal(TTest.OneSample(near, 1.0).StandardError, one.StandardError, 1e-14 * unit);
+        Assert.Equal((double.NaN, double.NaN), (one.Statistic, one.PValue));
+        Assert.Equal(double.PositiveInfinity, one.Estimate);
+
+        foreach (var equalVariances in new[] { false, true })
+        {
+            var expected = TTest.TwoSample(near, s_sample, equalVariances: equalVariances);
+            var two = TTest.TwoSample(far, s_sample, equalVariances: equalVariances);
+            Assert.Equal(expected.StandardError, two.StandardError, 1e-14 * unit);
+            Assert.Equal(expected.DegreesOfFreedom, two.DegreesOfFreedom, 1e-13);
+            Assert.Equal((double.NaN, double.NaN, double.NaN), (two.Statistic, two.PValue, two.Estimate));
+        }
+
+        // An estimate without a value has no interval, not even an infinite end of a one-sided one.
+        var oneSided = TTest.TwoSample(far, far, alternative: AlternativeHypothesis.Greater);
+        Assert.Equal(double.NaN, oneSided.Estimate);
+        Assert.Equal((double.NaN, double.NaN), oneSided.GetConfidenceInterval());
+    }
+
+    [Fact]
+    public void EqualValuesBeyondTheRangeOfADouble_AreFartherThanAnyMean()
+    {
+        var h = BigInteger.One << 1100;
+        BigInteger[] sample = [h, h, h];
+        BigInteger[] negative = [-h, -h, -h];
+
+        foreach (var mean in new[] { double.MinValue, -4.0, 0.0, 3.99, 4.0, double.MaxValue })
+        {
+            var above = TTest.OneSample(sample, mean);
+            var below = TTest.OneSample(negative, mean, AlternativeHypothesis.Less);
+            Assert.Equal((double.PositiveInfinity, 0.0), (above.Statistic, above.PValue));
+            Assert.Equal((double.NegativeInfinity, 0.0), (below.Statistic, below.PValue));
+        }
+
+        Assert.Equal(double.NegativeInfinity, TTest.OneSample(sample, double.PositiveInfinity).Statistic);
+        Assert.Equal(double.PositiveInfinity, TTest.OneSample(sample, double.NegativeInfinity).Statistic);
+        Assert.Equal(double.NaN, TTest.OneSample(sample, double.NaN).Statistic);
+    }
+
+    [Fact]
+    public void MeanWithinADouble_OfValuesBeyondIt_KeepsItsStatistic()
+    {
+        // Two to the power of 1024 is too large for a double. The mean of these is five eighths of it.
+        var unit = BigInteger.One << 1023;
+        var expected = TTest.OneSample([2, 1, 1, 1], 0.0);
+        var actual = TTest.OneSample([2 * unit, unit, unit, unit], 0.0);
+        Assert.Equal(5.0, actual.Statistic, 1e-14);
+        Assert.Equal(expected.PValue, actual.PValue, 1e-14);
+        Assert.Equal(Math.ScaleB(1.25, 1023), actual.Estimate);
+        Assert.Equal(Math.ScaleB(0.25, 1023), actual.StandardError, Math.ScaleB(1e-15, 1023));
+
+        // Only the upper end of the interval is too large.
+        var (lower, upper) = actual.GetConfidenceInterval();
+        Assert.Equal(expected.GetConfidenceInterval().Lower, Math.ScaleB(lower, -1023), 1e-14);
+        Assert.Equal(double.PositiveInfinity, upper);
+    }
+
+    [Fact]
+    public void MeanEqualToTheLargestDouble_OfValuesOnBothSidesOfIt_IsFound()
+    {
+        // The smaller value rounds up when it is converted. Adding half the range to that would overflow.
+        var largest = (BigInteger)double.MaxValue;
+        var distance = 3 * (BigInteger.One << 970);
+        BigInteger[] sample = [largest - distance, largest + distance];
+
+        var one = TTest.OneSample(sample, double.MaxValue);
+        Assert.Equal((0.0, 1.0, double.MaxValue), (one.Statistic, one.PValue, one.Estimate));
+
+        var two = TTest.TwoSample(sample, new[] { double.MaxValue, double.MaxValue });
+        Assert.Equal((0.0, 1.0, 0.0), (two.Statistic, two.PValue, two.Estimate));
+    }
+
+    [Fact]
+    public void IntervalOfAnEstimateTooLargeForADouble_IsInfiniteOnlyIfItsEndsAre()
+    {
+        // In this unit the interval is from -1.9 to 10.9, so an infinite lower end would be false.
+        var unit = BigInteger.One << 1022;
+        var wide = TTest.OneSample([4 * unit, 5 * unit], 0.0);
+        Assert.Equal(double.PositiveInfinity, wide.Estimate);
+        Assert.Equal((double.NaN, double.PositiveInfinity), wide.GetConfidenceInterval());
+        wide = TTest.OneSample([-4 * unit, -5 * unit], 0.0);
+        Assert.Equal((double.NegativeInfinity, double.NaN), wide.GetConfidenceInterval());
+
+        // At this level the only finite end is 3.0, which lies below the estimate and would fit.
+        wide = TTest.OneSample([4 * unit, 5 * unit], 0.0, AlternativeHypothesis.Less);
+        Assert.Equal((double.NegativeInfinity, double.NaN), wide.GetConfidenceInterval(0.1));
+
+        // The difference of the means is 1.05 times the largest double, and the p-value is above 0.05.
+        const double Max = double.MaxValue;
+        var difference = TTest.TwoSample([Max, 0.5 * Max], [-0.5 * Max, -0.1 * Max]);
+        Assert.Equal(double.PositiveInfinity, difference.Estimate);
+        Assert.InRange(difference.PValue, 0.05, 0.1);
+        Assert.Equal((double.NaN, double.PositiveInfinity), difference.GetConfidenceInterval());
+
+        // These lie so close together that no end of the interval can fit.
+        var h = BigInteger.One << 1100;
+        Assert.Equal(
+            (double.PositiveInfinity, double.PositiveInfinity),
+            TTest.OneSample([h, h + 1, h + 3], 0.0).GetConfidenceInterval());
+        Assert.Equal(
+            (double.NegativeInfinity, double.NegativeInfinity),
+            TTest.OneSample([-h, -h - 1, -h - 3], 0.0).GetConfidenceInterval());
+    }
+
     [Fact]
     public void MissingAndInfiniteValues_GiveNaN()
     {

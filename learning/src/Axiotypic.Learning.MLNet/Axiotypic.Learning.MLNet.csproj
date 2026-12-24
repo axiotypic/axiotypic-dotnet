@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>A trial of ML.NET data views and scoring with Axiotypic regression pipelines.</Description>
+    <!-- A trial to decide whether to publish an adapter. See docs/machine-learning-execution.md#mlnet. -->
+    <IsPackable>false</IsPackable>
+    <!-- ML.NET finds its components by reflection, and its assemblies are not marked as trimmable. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Learning.MLNet.Tests" />
+    <PackageReference Include="Microsoft.ML" />
+    <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
+  </ItemGroup>
+</Project>

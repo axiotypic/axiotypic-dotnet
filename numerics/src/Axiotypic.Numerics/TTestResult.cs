@@ -38,7 +38,8 @@ public readonly record struct TTestResult
     /// Gets the confidence interval of <see cref="Estimate"/>. For a one-sided test, one end is infinite.
     /// </summary>
     /// <param name="level">The confidence level, such as 0.95, between 0 and 1.</param>
-    /// <returns>The ends of the interval, which are NaN if the standard error is.</returns>
+    /// <returns>The ends of the interval. They are NaN if the estimate or its standard error is. If the estimate is too
+    /// large for a <see cref="double"/>, an end that may still fit is NaN.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
     {

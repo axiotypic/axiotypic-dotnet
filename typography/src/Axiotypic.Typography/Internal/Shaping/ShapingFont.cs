@@ -38,6 +38,11 @@ internal abstract class ShapingFont
     public LookupRunner? GposRunner { get; }
 
     /// <summary>
+    /// Gets the number of glyphs. A lookup can make only glyphs below it.
+    /// </summary>
+    public abstract int GlyphCount { get; }
+
+    /// <summary>
     /// Gets the advance widths, or <see langword="null"/> if the face has none.
     /// </summary>
     public abstract HorizontalMetrics? Metrics { get; }

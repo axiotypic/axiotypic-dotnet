@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
@@ -110,6 +111,28 @@ public sealed class DistancesTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void CorrelationOfIntegersBeyondTheRangeOfADouble_DependsOnlyOnTheirDistances()
+    {
+        var h = BigInteger.One << 1100;
+        int[] near = [0, 1, 2, 5, 9, 7, 3, 3, 3, 1, 0, 6];
+        BigInteger[] far = [h, h + 1, h + 2, h + 5, h + 9, h + 7, -h - 3, -h - 3, -h - 3, 1 - h, -h, 6 - h];
+        var expected = Distances.Pairwise(new ReadOnlyTensorSpan<int>(near, [4, 3]), DistanceMetric.Correlation);
+        var matrix = new ReadOnlyTensorSpan<BigInteger>(far, [4, 3]);
+        var actual = Distances.Pairwise(matrix, DistanceMetric.Correlation);
+
+        Assert.Equal(3, expected.Count(double.IsFinite));
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], actual[i], 1e-15);
+        }
+
+        Assert.Equal(actual[0], Distances.Between(far.AsSpan(0, 3), far.AsSpan(3, 3), DistanceMetric.Correlation));
+
+        // An angle at zero needs the values themselves.
+        Assert.All(Distances.Pairwise(matrix, DistanceMetric.Cosine), value => Assert.Equal(double.NaN, value));
     }
 
     [Fact]
