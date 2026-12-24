@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -247,6 +248,41 @@ public sealed class ExactStatisticsTests
             var unit = seed % 2 == 0 ? 0.01m : 1_000_000.01m;
             var values = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => v * unit);
             AssertStatistics(values, v => v, ConvertedSpreadLimit, $"decimals {seed}");
+        }
+    }
+
+    [Fact]
+    public void Statistics_OfDecimal32_MatchTheExactAnswers()
+    {
+        for (var seed = 0; seed < 3 * Samples; seed++)
+        {
+            // Values that share all but their last digits or most of them, and values of both signs up to all seven digits.
+            var (origin, limit) = (seed % 3) switch
+            {
+                0 => (1_000_000 + (seed * 10_000), 20),
+                1 => (-1_000_000 - (seed * 10_000), 10_000),
+                _ => (0, 10_000_000),
+            };
+            var exponent = seed % 2 == 0 ? -7 : 80;
+            var digits = Array.ConvertAll(GeneratedSamples.CreateIntegers(seed), v => origin + (v % limit));
+            var exact = Array.ConvertAll(digits, v => v * PowerOfTen(exponent));
+
+            Check(Array.ConvertAll(digits, v => ParseDecimal<Decimal32>(v, exponent)));
+            Check(Array.ConvertAll(digits, v => ParseDecimal<NaFloat<Decimal32>>(v, exponent)));
+
+            void Check<T>(T[] values)
+                where T : struct, INumber<T>
+            {
+                var name = $"{typeof(T).Name} {seed}";
+                var index = 0;
+                AssertStatistics(values, _ => exact[index++], ConvertedSpreadLimit, name);
+
+                // Around a value of the sample instead of its mean.
+                var squares = exact.Select(v => (v - exact[0]) * (v - exact[0])).Aggregate((a, b) => a + b);
+                var variance = squares / (long)(values.Length - 1);
+                var actual = SpanPrimitives.Variance<T, double>(values, values[0]);
+                AssertClose(variance, actual, variance, SpreadLimit * Step, $"{name}, about a value");
+            }
         }
     }
 

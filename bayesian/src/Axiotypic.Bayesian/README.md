@@ -407,7 +407,7 @@ var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentratio
 ## Fit counts with any probability
 
 A [regression specification](#compile-logistic-regression) computes the probability of success from a design matrix. If
-your probability has another form, pass it as an expression in a `Binomial`. Pass its log odds,
+your probability has another form, pass it as an expression in a `BinomialLikelihood`. Pass its log odds,
 ln(p/(1 − p)), if you have them.
 
 In this example a test finds a share of the affected people, called its sensitivity, and gives a false alarm for 5% of
@@ -418,13 +418,13 @@ var screening = new Model();
 var prevalence = screening.Beta("prevalence", 2, 8);
 var sensitivity = screening.Beta("sensitivity", 18, 2);
 var positive = prevalence * sensitivity + (1 - prevalence) * 0.05;
-screening.Observe("positives", Binomial.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
-screening.Outcome("next", Binomial.FromProbability(positive), trials: [100]);
+screening.Observe("positives", BinomialLikelihood.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
+screening.Outcome("next", BinomialLikelihood.FromProbability(positive), trials: [100]);
 
 var middle = screening.Parameter("middle", new Normal(2, 1));
 var slope = screening.LogNormal("slope", 0, 0.5);
 var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
-screening.Observe("cured", Binomial.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
+screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
 ```
 
 ```fsharp
@@ -435,13 +435,13 @@ let screening =
         let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
         let positive = prevalence * sensitivity + falseAlarms
         let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
-        do! observeBinomial "positives" (Binomial.FromProbability positive) tests
+        do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
 
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = logNormal "slope" 0. 0.5
         let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
         let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
-        do! observeBinomial "cured" (Binomial.FromLogit logit) cured
+        do! observeBinomial "cured" (BinomialLikelihood.FromLogit logit) cured
     }
     |> build
 ```
@@ -465,9 +465,6 @@ let screening =
 - A sum that should be exactly 1 can round to a slightly larger value, which is also rejected. Use the logit, or rewrite
   the expression, if your data favor probabilities that close to 1.
 - The logit or probability has one value for all rows or one per row. A missing count is an error.
-- `SeriesFormula` has a `Binomial` method for [regression formulas](#compile-logistic-regression). If a C# file imports
-  it with `using static`, add `using Binomial = Axiotypic.Bayesian.Binomial;` to use both by their short names. In F#,
-  put `open type Axiotypic.Modeling.Formulas.SeriesFormula` after `open Axiotypic.Bayesian`.
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the binomial
   regression with the same logit.
 
@@ -641,7 +638,7 @@ sample.CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(
 A [chain](NutsSample.cs) owns the retained unconstrained positions. Its read-only tensor view
 has axes `[draw, coordinate]`. Use the compiled model's parameter blocks to interpret coordinates,
 including any transformations. `CopyDrawsTo` writes a caller-owned `[chain, draw, coordinate]`
-tensor, including the final axis for a scalar. Every retained transition has a log density,
+tensor, including the final axis for a scalar. Every retained transition has a log density, energy,
 termination reason, depth, leapfrog count, mean acceptance and maximum energy increase.
 Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics
 alone cannot establish convergence.
@@ -711,8 +708,8 @@ The raw sampler still permits inspection of the underlying positions.
 Use `GetDraw(chain, draw)` or `Probability` for joint events. `Keep("beta", "mu")`
 shares the selected immutable buffers and preserves their alignment. Coefficient blocks
 retain their training schema and column labels. Vector variables retain their declared
-dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences` and `MaximumDepthHits`
-exclude warm-up.
+dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences`, `MaximumDepthHits` and
+[`Ebfmi(chain)`](#check-that-the-chains-reach-the-edges) exclude warm-up.
 
 | Operation | Axes | Ownership |
 | --- | --- | --- |
@@ -806,6 +803,42 @@ The [diagnostic tests](../../test/Axiotypic.Bayesian.Tests/ChainDiagnosticsTests
 use independent autocovariances from R. The [rank tests](../../test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs)
 compare ties, odd chains and scale differences with R's posterior package. The [posterior tests](../../test/Axiotypic.Bayesian.Tests/PosteriorTests.cs)
 exercise transformed parameters, strided exports and paired predictions.
+
+### Check that the chains reach the edges
+
+R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
+shows this problem. NUTS gives each draw a random push. The energy of a draw is the kinetic energy of that push, at the
+selected state, minus the log density. If the energy changes little from one draw to the next compared with how much it
+varies overall, the chain reaches the edges slowly.
+
+`Ebfmi` gives the energy-based fraction of missing information (E-BFMI) of one chain:
+
+```csharp
+for (var chain = 0; chain < posterior.Chains; chain++)
+{
+    Console.WriteLine($"Chain {chain}: E-BFMI = {posterior.Ebfmi(chain):F2}");
+}
+```
+
+It is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances from the
+mean energy. The method is from [Betancourt (2016)](https://arxiv.org/abs/1604.00695). Independent normal parameters give
+about 1. [ArviZ](https://python.arviz.org/) gives a rule of thumb that a value below 0.3 points to poor sampling. The
+library applies no limit and gives no warning. The value is `NaN` for a chain with one draw, or with the same energy at
+every draw.
+
+If a value is low:
+
+- **Look for normal effects that share a scale.** For effects with a `Normal(mu, scale)` prior, try drawing `z` from a
+  standard normal and using `mu + scale * z`. The prior stays the same. The example in
+  [Compose a varying intercept](#compose-a-varying-intercept) uses `mu = 0`. `GroupEffects` already works this way.
+- **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
+  normal or half-normal prior.
+- **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
+  precise, but they do not remove the cause.
+
+After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
+energies. `Sampler` is null for draws that began with the prior. A [saved file](#save-and-reload-draws) keeps the
+energies.
 
 ## Execution and validation
 

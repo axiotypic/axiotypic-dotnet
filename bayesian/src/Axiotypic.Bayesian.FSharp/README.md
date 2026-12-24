@@ -100,11 +100,11 @@ let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = logNormal "slope" 0. 0.5
-        do! observeBinomial "cured" (Binomial.FromLogit(slope * (doses - middle))) counts
+        do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
     }
 ```
 
-Use `Binomial.FromProbability` for a probability. The core README explains the
+Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
 ## Varying intercepts and slopes
@@ -133,6 +133,19 @@ use a population-only specification and `observeWithEffects` or
 See the [full school example](../../../docs/bayesian-fsharp-api.md),
 [public signatures](Bayes.fsi) and [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
 Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
+
+## Check the sampler
+
+F# reads the diagnostics of a run from the same members as C#. A low `Ebfmi` means that a chain reaches the edges of the
+posterior slowly:
+
+```fsharp
+for chain in 0 .. posterior.Chains - 1 do
+    printfn $"Chain {chain}: E-BFMI = {posterior.Ebfmi chain:F2}"
+```
+
+The core README says
+[what to try](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-that-the-chains-reach-the-edges).
 
 ## Save and reload draws
 

@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -20,6 +21,35 @@ public sealed class DistancesTests
             Distances.Between<Half>([(Half)1, (Half)4], [(Half)4, (Half)0], DistanceMetric.SquaredEuclidean));
         Assert.Equal(2,
             Distances.Between<long>([long.MaxValue - 1, long.MaxValue], [2, 1], DistanceMetric.Correlation));
+    }
+
+    [Theory]
+    [InlineData(1_000_001, -7, 1_000_004, -7, 3e-7)]
+    [InlineData(-9_999_999, 90, -9_999_998, 90, 1e90)]
+    // The difference has more than seven digits.
+    [InlineData(1_000_001, 0, 5_500_000, -7, 1_000_000.45)]
+    [InlineData(1_000_001, 0, -5_500_000, -7, 1_000_001.55)]
+    [InlineData(9_999_999, 10, 1, 0, 99_999_989_999_999_999.0)]
+    public void DifferencesOfDecimal32_RoundOnlyToADouble(
+        int digitsX, int exponentX, int digitsY, int exponentY, double expected)
+    {
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var x = ParseDecimal<T>(digitsX, exponentX);
+            var y = ParseDecimal<T>(digitsY, exponentY);
+
+            foreach (var metric in new[] { DistanceMetric.Manhattan, DistanceMetric.Chebyshev })
+            {
+                Assert.Equal(expected, Distances.Between<T>([x], [y], metric));
+                Assert.Equal(expected, Distances.Between<T>([y], [x], metric));
+            }
+
+            Assert.Equal(1.0, Distances.Between<T>([x], [y]) / expected, 1e-15);
+        }
     }
 
     [Theory]

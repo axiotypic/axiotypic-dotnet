@@ -65,12 +65,60 @@ internal static partial class NumericsNumberHelper
 
     /// <summary>
     /// Returns <see langword="true"/> for the types whose values all convert to <see cref="double"/> without rounding.
-    /// Converting large integers and decimals can merge values that differ.
+    /// Converting large integers and decimals can merge values that differ, or change the distance between them. The
+    /// caller's own type counts as exact if it has at most four bytes.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ConvertsExactlyToDouble<T>()
     {
-        return Unsafe.SizeOf<T>() <= 4 || IsComputedInDouble<T>();
+        return (Unsafe.SizeOf<T>() <= 4 && !IsDecimal32<T>()) || IsComputedInDouble<T>();
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for <see cref="Decimal32"/>, with or without NA. It has only seven digits, so a
+    /// difference between two values that are not close together rounds far more in this type than in
+    /// <see cref="double"/>. Use <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> instead.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsDecimal32<T>()
+    {
+        return typeof(T) == typeof(Decimal32) || typeof(T) == typeof(NaFloat<Decimal32>);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for <see cref="Decimal32"/> and <see cref="Decimal64"/>, with or without NA. They
+    /// have too few digits to tell every <see cref="double"/> from its neighbors.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsNarrowDecimal<T>()
+    {
+        return IsDecimal32<T>() || typeof(T) == typeof(Decimal64) || typeof(T) == typeof(NaFloat<Decimal64>);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for the decimal floating-point types, with or without NA.
+    /// <see cref="Decimal128"/> holds every value of the narrower ones.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsDecimalFloatingPoint<T>()
+    {
+        return IsNarrowDecimal<T>() || typeof(T) == typeof(Decimal128) || typeof(T) == typeof(NaFloat<Decimal128>);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> for the types that <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> converts
+    /// without rounding, apart from the digits of a <see cref="double"/> after the first 34.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool FitsDecimal128<T>()
+    {
+        return ConvertsExactlyToDouble<T>()
+            || IsDecimalFloatingPoint<T>()
+            || typeof(T) == typeof(decimal)
+            || typeof(T) == typeof(long)
+            || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(nint)
+            || typeof(T) == typeof(nuint);
     }
 
     /// <summary>
@@ -88,6 +136,12 @@ internal static partial class NumericsNumberHelper
     internal static double GetDistance<T>(T item, double origin, double scale)
         where T : struct, INumberBase<T>
     {
+        if (IsDecimal32<T>())
+        {
+            // Decimal32 would round the origin to seven digits.
+            return SubtractInDecimal128(item, origin) * scale;
+        }
+
         if (!ConvertsExactlyToDouble<T>() && double.IsFinite(origin))
         {
             var nearest = T.CreateSaturating(origin);
@@ -95,7 +149,7 @@ internal static partial class NumericsNumberHelper
             // Opposite signs add magnitudes, so converting them first loses nothing that matters.
             if (T.IsNegative(item) == T.IsNegative(nearest))
             {
-                var distance = SubtractSameSign(item, nearest);
+                var distance = SubtractInOwnType(item, nearest);
                 var rounded = ConvertInputChecked<T, double>(nearest);
                 if (Math.Abs(rounded) >= (1L << 53) && T.IsInteger(nearest))
                 {
@@ -105,7 +159,7 @@ internal static partial class NumericsNumberHelper
                     var half = typeof(T) == typeof(decimal)
                         ? T.CreateChecked((Int128)(rounded * 0.5))
                         : T.CreateChecked(rounded * 0.5);
-                    distance += SubtractSameSign(nearest - half, half);
+                    distance += SubtractInOwnType(nearest - half, half);
                 }
 
                 return (distance - (origin - rounded)) * scale;
@@ -117,13 +171,57 @@ internal static partial class NumericsNumberHelper
 
     /// <summary>
     /// Subtracts values of the same sign before conversion to keep differences between close integers and
-    /// decimals. Subtracting the smaller magnitude from the larger also works for unsigned types.
+    /// decimals.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static double SubtractSameSign<T>(T value, T origin)
+        where T : struct, INumberBase<T>
+    {
+        // The choice is apart from the subtraction so that the compiler still inlines that for the other types.
+        return IsDecimal32<T>() ? SubtractInDecimal128(value, origin) : SubtractInOwnType(value, origin);
+    }
+
+    /// <summary>
+    /// Subtracts values of the same sign before conversion. Subtracting the smaller magnitude from the larger also
+    /// works for unsigned types.
+    /// </summary>
+    private static double SubtractInOwnType<T>(T value, T origin)
         where T : struct, INumberBase<T>
     {
         return T.MaxMagnitude(value, origin) == value
             ? ConvertInputChecked<T, double>(value - origin)
             : -ConvertInputChecked<T, double>(origin - value);
+    }
+
+    /// <summary>
+    /// Subtracts two numbers of any signs in <see cref="Decimal128"/>, which holds every value of the narrower decimal
+    /// floating-point types and the first 34 digits of a <see cref="double"/>. Converting a <see cref="double"/> to it
+    /// is slow, so do not repeat that for each value of a sample.
+    /// </summary>
+    internal static double SubtractInDecimal128<TX, TY>(TX x, TY y)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        return (double)(ConvertToDecimal128(x) - ConvertToDecimal128(y));
+    }
+
+    /// <summary>
+    /// Subtracts as <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> does, and scales the difference before it
+    /// becomes a <see cref="double"/>. A subnormal difference then keeps its digits.
+    /// </summary>
+    internal static double SubtractInDecimal128<TX, TY>(TX x, TY y, double scale)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        return (double)((ConvertToDecimal128(x) - ConvertToDecimal128(y)) * (Decimal128)scale);
+    }
+
+    private static Decimal128 ConvertToDecimal128<T>(T item)
+        where T : struct, INumberBase<T>
+    {
+        // The caller's own small type may convert only to a double, which holds it exactly.
+        return ConvertsExactlyToDouble<T>()
+            ? (Decimal128)ConvertInputChecked<T, double>(item)
+            : ConvertInputChecked<T, Decimal128>(item);
     }
 }
