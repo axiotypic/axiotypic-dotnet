@@ -97,7 +97,7 @@ public static partial class ColumnStatistics
         private readonly int _dependentCount;
         private readonly double[] _correlations;
 
-        // For each column, its weight in each relation, scaled to length one.
+        // For each basis column, its weight in each relation, scaled to length one.
         private readonly double[] _weights;
 
         // How far rounding can turn each row of weights, or infinity for a row of zeros.
@@ -116,7 +116,7 @@ public static partial class ColumnStatistics
 
             _dependentCount = count - _rank;
             _correlations = new double[_rank * _rank];
-            _weights = new double[checked(count * _dependentCount)];
+            _weights = new double[_rank * _dependentCount];
             _errors = new double[count];
 
             if (_rank == 0)

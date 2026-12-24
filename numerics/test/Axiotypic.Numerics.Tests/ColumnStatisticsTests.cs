@@ -114,6 +114,32 @@ public sealed class ColumnStatisticsTests
         }
     }
 
+    [Theory]
+    [InlineData(1e150, 1e-20)]
+    [InlineData(1e10, 1e-150)]
+    [InlineData(1e-10, 1e-150)]
+    public void Covariance_KeepsSmallProductsBesideLargeValues(double large, double small)
+    {
+        // Each large value is beside a zero, so only the last two rows count. Both means are zero.
+        var table = CreateTable([large, -large, 0, 0, small, -small], [0, 0, large, -large, small, -small]);
+        var expected = 2.0 * small * small / 5.0;
+
+        Assert.Equal(1.0, ColumnStatistics.CovarianceMatrix(table)[0, 1] / expected, Tolerance);
+    }
+
+    [Fact]
+    public void Matrices_OfValuesTooFarApartForADouble_AreNaN()
+    {
+        var h = BigInteger.One << 1100;
+        var table = CreateTable([-h, 0, h], [1, 2, 4]);
+
+        const double NaN = double.NaN;
+        AssertClose([NaN, NaN, NaN, 7.0 / 3.0], ColumnStatistics.CovarianceMatrix(table), Tolerance);
+        AssertClose([NaN, NaN, NaN, 1], ColumnStatistics.CorrelationMatrix(table), Tolerance);
+        AssertClose([NaN, NaN, NaN, NaN], ColumnStatistics.PartialCorrelationMatrix(table), Tolerance);
+        AssertClose([1, 1, 1, 1], ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman), Tolerance);
+    }
+
     [Fact]
     public void PartialCorrelation_MatchesTheExactAnswer_ForAnyDependence()
     {
@@ -313,6 +339,22 @@ public sealed class ColumnStatisticsTests
 
         Assert.InRange(expected[0, 1], 0.99, 0.9999);
         AssertClose(expected, actual, 0.001);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1_000_000.25f)]
+    public void PartialCorrelation_IsTheSame_WhenAnUnrelatedColumnMoves(float offset)
+    {
+        // The third column has a correlation of zero with the other two, and a float holds each of its values exactly.
+        float[] x = [1, -1, 1, -1];
+        float[] y = [7, -1, 1, -7];
+        float[] other = [2 + offset, -2 + offset, -2 + offset, 2 + offset];
+
+        AssertClose(
+            [1, 0.8, 0, 0.8, 1, 0, 0, 0, 1],
+            ColumnStatistics.PartialCorrelationMatrix(CreateTable(x, y, other)),
+            Tolerance);
     }
 
     [Fact]

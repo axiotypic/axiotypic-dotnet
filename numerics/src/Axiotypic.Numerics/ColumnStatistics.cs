@@ -14,6 +14,10 @@ namespace Axiotypic.Numerics;
 /// <c>[i, j]</c>, and also at <c>[j, i]</c>. All results are in double precision.
 /// </para>
 /// <para>
+/// A finite value can be too large for a <see cref="double"/>, as a <see cref="BigInteger"/> can. Except for ranks, it
+/// counts as infinite unless the distances between the values of its column fit in a <see cref="double"/>.
+/// </para>
+/// <para>
 /// The methods take a buffer of one double for each value in the table from
 /// <see cref="System.Buffers.ArrayPool{T}.Shared"/>, and so throw an <see cref="OverflowException"/> for a table of
 /// more than <see cref="int.MaxValue"/> values.
@@ -185,17 +189,56 @@ public static partial class ColumnStatistics
     {
         var count = table.Count;
         var result = table.GetProducts();
+        var smallest = new double[count];
 
         for (var i = 0; i < count; i++)
         {
+            smallest[i] = GetSmallestSize(table[i]);
+
             for (var j = 0; j <= i; j++)
             {
-                result[(i * count) + j] = result[(j * count) + i] = double.ScaleB(
-                    result[(i * count) + j] / (table.Length - 1), table.Exponents[i] + table.Exponents[j]);
+                var product = result[(i * count) + j];
+                var exponent = table.Exponents[i] + table.Exponents[j];
+
+                // If the large values of one column are beside zeros in the other, only small products are left. They
+                // can round to zero, although the covariance fits once it has its units again.
+                if (Math.Abs(product) < NegligibleRounding
+                    && smallest[i] * smallest[j] < DoubleConstants.SmallestNormal)
+                {
+                    var exact = ExactDotProduct.Compute(table[i], table[j]);
+                    exact.Multiply(1.0, exponent);
+                    result[(i * count) + j] = result[(j * count) + i] = exact.GetSum(table.Length - 1);
+                    continue;
+                }
+
+                result[(i * count) + j] = result[(j * count) + i] =
+                    double.ScaleB(product / (table.Length - 1), exponent);
             }
         }
 
         return new NumericMatrix<double>(result, count, count);
+    }
+
+    // Products that round below the smallest normal number are off by at most 2⁻¹⁰⁷⁵ each. For any number of rows,
+    // that is too little to change a sum of this size, which is about 2⁻⁹⁵⁰.
+    private const double NegligibleRounding = 1e-286;
+
+    /// <summary>Gets the size of the value nearest to zero, leaving out zeros.</summary>
+    private static double GetSmallestSize(ReadOnlySpan<double> values)
+    {
+        var smallest = double.PositiveInfinity;
+
+        foreach (var value in values)
+        {
+            var size = Math.Abs(value);
+
+            if (size > 0.0 && size < smallest)
+            {
+                smallest = size;
+            }
+        }
+
+        return smallest;
     }
 
     private static NumericMatrix<double> GetCorrelation(in CenteredColumns table)
