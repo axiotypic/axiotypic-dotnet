@@ -12,6 +12,10 @@ internal enum CrossRefinement : byte
     None,
     Mean,
     Projection,
+
+    // The lost range cannot change the variance of this query, but it can still
+    // change the covariance with another one.
+    Covariance,
 }
 
 /// <summary>Immutable covariance function over rows of finite, real-valued features.</summary>
@@ -31,7 +35,7 @@ public abstract class Kernel
     /// Returns the coefficients when the kernel has the form
     /// linearVariance × dot(x, y) + constantVariance.
     /// </summary>
-    public virtual bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
+    internal virtual bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
     {
         linearVariance = constantVariance = 0;
         return false;
@@ -45,6 +49,26 @@ public abstract class Kernel
         return false;
     }
 
+    // No covariance is larger than this.
+    internal virtual double Maximum => double.PositiveInfinity;
+
+    // The part of a covariance that a negative term can cancel, and a bound on it for every pair of rows.
+    // Both are zero if no term can be negative, or if only products of features cancel. Those keep their digits.
+    internal virtual double MaximumCancelable => 0;
+
+    internal virtual double Cancelable(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => 0;
+
+    // Returns the prior variance without rounding, if it is the same at every row.
+    internal virtual bool TryGetVariance(out ExactProductSum variance)
+    {
+        variance = default;
+        return false;
+    }
+
+    // Whether a negative term leaves less than half of the positive ones, given their sum in units of 2^-512. The
+    // rounding error of the positive terms can then be a much greater part of the sum.
+    internal virtual bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance) => false;
+
     /// <summary>Returns a kernel that adds this covariance and <paramref name="other"/>.</summary>
     public Kernel Add(Kernel other)
     {
@@ -53,6 +77,8 @@ public abstract class Kernel
     }
 
     /// <summary>Writes the symmetric covariance matrix of all pairs of feature rows.</summary>
+    /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
+    /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
     public void Symmetric(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         var rows = RowCount(features, nameof(features));
@@ -75,6 +101,8 @@ public abstract class Kernel
     /// Writes the rectangular covariance matrix with one row per row of <paramref name="x"/>
     /// and one column per row of <paramref name="y"/>. Both inputs must have the same feature count.
     /// </summary>
+    /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
+    /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
     public void Cross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y, Span<double> destination)
     {
         ValidateCross(x, y, destination);
@@ -101,7 +129,7 @@ public abstract class Kernel
     /// </remarks>
     /// <exception cref="OverflowException">An entry in the requested matrix or product
     /// exceeds the range of double precision, even if the other output is finite.</exception>
-    public void CrossAndMultiply(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
+    internal void CrossAndMultiply(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
         ScaledLinearSolution weights, Span<double> destination, Span<double> product)
     {
         ArgumentNullException.ThrowIfNull(weights);
@@ -112,6 +140,7 @@ public abstract class Kernel
         // losses can change only a product smaller than this limit.
         var weightPower = WeightPower(weights);
         var limit = Math.ScaleB(right.Count, weightPower - 1019);
+        var cancellationLimit = CancellationLimit(weights);
         for (var i = 0; i < left.Count; i++)
         {
             var features = left.Get(i);
@@ -122,7 +151,8 @@ public abstract class Kernel
             }
 
             if (!weights.TryDotFast(row, 1, out product[i]) ||
-                (Math.Abs(product[i]) < limit && !TensorPrimitives.IsNormalAll<double>(row)))
+                (Math.Abs(product[i]) < limit && !TensorPrimitives.IsNormalAll<double>(row)) ||
+                HidesCancellation(features, right, weights, product[i], cancellationLimit))
             {
                 product[i] = MultiplyExact(features, right, weights, weightPower, out _);
                 if (!double.IsFinite(product[i]))
@@ -133,7 +163,7 @@ public abstract class Kernel
         }
     }
 
-    // The fitted model replaces every flagged product by refining the solve.
+    // The fitted model replaces every flagged product, by refining the solve where it has to.
     // For mean-only predictions the cross matrix is scratch and a flagged
     // row need not be representable. Public matrix operations still check it.
     internal void CrossForPrediction(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
@@ -145,6 +175,7 @@ public abstract class Kernel
         using var left = new MatrixLanes<double>(x, reread: false);
         using var right = new MatrixLanes<double>(y, reread: true);
         var weightPower = WeightPower(weights);
+        var cancellationLimit = CancellationLimit(weights);
         for (var i = 0; i < left.Count; i++)
         {
             var features = left.Get(i);
@@ -152,16 +183,25 @@ public abstract class Kernel
             if (!TryFill(features, right, row))
             {
                 (product[i], refine[i]) = meanOnly ? (0, CrossRefinement.Mean) : throw CovarianceOverflow();
+                continue;
             }
-            else if (Math.Abs(TensorPrimitives.MaxMagnitude<double>(row)) < minimumCrossMagnitude &&
-                LosesRange(features, right, row))
+
+            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+            if (largest < minimumCrossMagnitude && LosesRange(features, right, row))
             {
                 // Even one lost term can dominate the projection after the
                 // triangular solve. A normal entry elsewhere in the row may
                 // belong to an independent direction with zero weight.
                 (product[i], refine[i]) = (0, CrossRefinement.Projection);
             }
-            else if (weights.TryDotFast(row, 1, out product[i]))
+            else if (largest == 0)
+            {
+                // No range was lost, so every covariance is zero.
+                (product[i], refine[i]) = (0, CrossRefinement.None);
+            }
+            else if ((weights.TryDotFast(row, 1, out product[i])
+                || (largest < Math.Min(1, minimumCrossMagnitude) && TryDotScaled(weights, row, out product[i])))
+                && !HidesCancellation(features, right, weights, product[i], cancellationLimit))
             {
                 refine[i] = CrossRefinement.None;
             }
@@ -174,6 +214,45 @@ public abstract class Kernel
                     : (value, canceled ? CrossRefinement.Mean : CrossRefinement.None);
             }
         }
+    }
+
+    // Multiplies a row whose product may be too small for a double. The entries must be below 1, and
+    // normal or zero. Multiplying them by 2^512 and back is then exact.
+    private static bool TryDotScaled(ScaledLinearSolution weights, Span<double> row, out double product)
+    {
+        TensorPrimitives.Multiply(row, Math.ScaleB(1, CompensatedSum.ScaledPower), row);
+        var succeeded = weights.TryDotFast(row, 1, out product);
+        TensorPrimitives.Multiply(row, Math.ScaleB(1, -CompensatedSum.ScaledPower), row);
+        product = Math.ScaleB(product, -CompensatedSum.ScaledPower);
+        return succeeded;
+    }
+
+    // Writes the covariances of one row of x with every row of y, in units of 2^-512. This keeps
+    // covariances that are too small for a double. Stops at the first entry that is not finite. Reports
+    // whether an entry can have lost digits because its terms cancel.
+    internal bool TryCrossScaled(in ReadOnlyTensorSpan<double> x, int i, in ReadOnlyTensorSpan<double> y,
+        Span<double> row, out bool canceled)
+    {
+        canceled = false;
+        using var left = new MatrixLanes<double>(x, reread: false);
+        using var right = new MatrixLanes<double>(y, reread: true);
+        var features = left.Get(i);
+        for (var j = 0; j < row.Length; j++)
+        {
+            // Keep the digits of a normal covariance, so that a query gets the same mean from every method.
+            var other = right.Get(j);
+            var covariance = Evaluate(features, other);
+            row[j] = double.IsNormal(covariance) ? Math.ScaleB(covariance, CompensatedSum.ScaledPower)
+                : EvaluateScaled(features, other);
+            if (!double.IsFinite(row[j]))
+            {
+                return false;
+            }
+
+            canceled = canceled || Cancels(features, other, row[j]);
+        }
+
+        return true;
     }
 
     // Writes one row of the cross-covariance matrix. Stops at the first entry that is not finite.
@@ -197,13 +276,61 @@ public abstract class Kernel
     {
         for (var j = 0; j < row.Length; j++)
         {
-            if (!double.IsNormal(row[j]) && (row[j] != 0 || ExactCovariance(x, y.Get(j)).Sign != 0))
+            if (!double.IsNormal(row[j]) && (row[j] != 0 || !IsZero(x, y.Get(j))))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    // Terms that cancel within a covariance cannot matter to a product of at least this size.
+    private double CancellationLimit(ScaledLinearSolution weights)
+    {
+        var maximum = MaximumCancelable;
+        if (maximum == 0)
+        {
+            return 0;
+        }
+
+        // Weights with exponents always use exact arithmetic, so their values alone are enough.
+        double limit = 0;
+        for (var j = 0; j < weights.Length; j++)
+        {
+            limit += CancellationThreshold(weights.GetComponent(j).Value, maximum);
+        }
+
+        return limit;
+    }
+
+    // TryDotFast compares the product with the rounded covariances. If the terms of those already
+    // canceled, their rounding errors can be larger than the product. Apply the same test to the terms.
+    private bool HidesCancellation(ReadOnlySpan<double> x, in MatrixLanes<double> y, ScaledLinearSolution weights,
+        double product, double limit)
+    {
+        if (Math.Abs(product) >= limit)
+        {
+            return false;
+        }
+
+        double threshold = 0;
+        for (var j = 0; j < weights.Length; j++)
+        {
+            threshold += CancellationThreshold(weights.GetComponent(j).Value, Cancelable(x, y.Get(j)));
+        }
+
+        // If the threshold is not a number, use exact arithmetic.
+        return !(Math.Abs(product) >= threshold);
+    }
+
+    // Returns |weight| × covariance × 2^-26. Scaling the sum instead could overflow first. Scaling the larger
+    // factor keeps the digits of the smaller one.
+    private static double CancellationThreshold(double weight, double covariance)
+    {
+        const double Scale = 1.0 / (1 << 26);
+        weight = Math.Abs(weight);
+        return weight > covariance ? weight * Scale * covariance : weight * (covariance * Scale);
     }
 
     // The least power p ≥ -1100 with every weight below 2^(p + 1). Smaller weights cannot
@@ -253,6 +380,8 @@ public abstract class Kernel
     }
 
     /// <summary>Writes one prior variance per row without constructing a square matrix.</summary>
+    /// <exception cref="OverflowException">A variance exceeds the range of double precision. The destination may be
+    /// partly written.</exception>
     public void Diagonal(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         var rows = RowCount(features, nameof(features));
@@ -274,7 +403,7 @@ public abstract class Kernel
     /// products, kernel sums and projection products are accumulated together before rounding.
     /// The projections must be finite and of equal length. This operation can allocate.
     /// </remarks>
-    public double CovarianceResidual(in ReadOnlyTensorSpan<double> features, int firstRow, int secondRow,
+    internal double CovarianceResidual(in ReadOnlyTensorSpan<double> features, int firstRow, int secondRow,
         ReadOnlySpan<double> firstProjection, ReadOnlySpan<double> secondProjection)
     {
         var rows = RowCount(features, nameof(features));
@@ -314,10 +443,16 @@ public abstract class Kernel
     // Both rows have the same length and finite elements.
     internal abstract double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y);
 
-    // Returns a covariance below the normal range in units of 2^-512, where it keeps the bits
-    // that Evaluate loses. A kernel that has no better method scales the rounded value.
-    internal virtual double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        Math.ScaleB(Evaluate(x, y), CompensatedSum.ScaledPower);
+    // Returns a covariance in units of 2^-512, for one below the normal range. It keeps the bits that Evaluate loses.
+    internal virtual double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var covariance = ExactCovariance(x, y);
+        covariance.Multiply(1, CompensatedSum.ScaledPower);
+        return covariance.GetSum();
+    }
+
+    // Whether ExactCovariance gives zero. A sum may answer false when its terms cancel exactly.
+    internal virtual bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => ExactCovariance(x, y).Sign == 0;
 
     // Keep linear products and component sums unrounded until the projection is subtracted.
     // The weight power adds bits for a product with a weight of about 2^weightPower.

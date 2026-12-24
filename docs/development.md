@@ -1,0 +1,126 @@
+# Develop the libraries
+
+This page covers the layout of the repository, the checks that CI runs and the tasks that come up less often. The
+[contributor guide](../CONTRIBUTING.md) covers what every change needs, such as how to build, test and lint.
+
+## Layout of a family
+
+```text
+<family>/
+  src/<project>/
+  test/<project>.Tests/
+  benchmarks/<project>.Benchmarks/
+  <family>.slnf
+```
+
+- **Build properties.** Every project takes the root `Directory.Build.props`, including the shared version. A family
+  that needs settings of its own adds a `Directory.Build.props` that imports the root one with `GetPathOfFileAbove`.
+  It never sets a version.
+- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. Source generators target `netstandard2.0`
+  and link the code they share from `eng/generators`.
+- **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
+  on Microsoft.Testing.Platform.
+- **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
+- **Versions and releases.** All families share one version and release together. See the
+  [versioning policy](versioning.md).
+
+## What CI checks
+
+- **Every pull request, and every push to `main`.** CI builds and tests the whole solution on Ubuntu and Windows (x64 and
+  Arm64), and [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on
+  Ubuntu Arm64. The other builds also run F# scripts from `docs/`.
+- **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
+  Server and the packages of every family.
+- **Prose does not start a build.** If a change touches only Markdown and `cspell.config.yaml`, CI skips the five builds,
+  and GitHub counts them as passed. Lint still runs. It also compiles the examples on the plotting pages.
+- **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
+  includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
+
+## Tests that need a SQL Server
+
+The deployment tests in `sql/` that need a SQL Server are skipped unless `AXIOTYPIC_SQL_TESTS_CONNECTION` holds a
+connection string. Use a local server and a login that may create databases. The tests also need `sqlpackage` on the
+path. They create databases whose names start with `axiotypic-sql-test-` and drop each one. The
+[SQL Server workflow](../.github/workflows/sql-server.yml) runs them all, and shows how to start a server in a container.
+
+## Write a script
+
+Write a new script in C#, and not in PowerShell. Choose between two places:
+
+- **A task on packages or releases** is a command of
+  [`eng/src/Axiotypic.Engineering`](../eng/src/Axiotypic.Engineering/Program.cs), an ordinary console project. Its commands
+  share code and tests. To list them, run `dotnet run --project eng/src/Axiotypic.Engineering`. The command that
+  publishes holds a secret, so the project references no packages.
+- **A script that shares no code with those commands** is a
+  [file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps). The SDK that `global.json` names builds
+  the file and runs it. The [check of the plotting examples](plotting-contracts/Check.cs) is one to copy.
+
+Run a file-based app with this command:
+
+```shell
+dotnet run --file path/to/Script.cs -- <arguments>
+```
+
+When you write one, follow these rules:
+
+- **Logic in a second file.** Keep the script short. Put the rest in a file that it names with `#:include`, and compile
+  that file into `eng/test/Axiotypic.Engineering.Tests` to test it. The SDK then keeps the built script and rebuilds it
+  when either file changes. With `#:project`, or a wildcard in `#:include`, it does more work on every run.
+- **`--` before the arguments.** Without it, a script that is already built takes longer to start.
+- **`#:property IsPackable=false`.** Otherwise the script gets the settings of a published library.
+- **Paths.** Find the script's own directory with `AppContext.GetData("EntryPointFileDirectoryPath")`. CI changes the
+  value of `[CallerFilePath]`.
+- **Secrets.** Build the script in an earlier step that has no secret. Then give the secret to
+  `dotnet run --no-build --file`, so that no build can read it.
+
+The SDK builds a file-based app with the same rules as the rest of the C#, but only when it runs. The solution holds the
+files that the tests compile, and not the app itself. To format the app, run `dotnet format path/to/Script.cs`.
+
+## Validate packages
+
+Use the .NET SDK and a checkout with release tags. The command checks one family's packages: it compares their public
+APIs with a baseline release, checks their contents, and restores them from a local NuGet feed into standalone programs
+that it then runs. It needs no package credentials. [Measurements](../measurements/eng/README.md) is one family that has
+these checks. To add another family, follow the [guide](../eng/packages/README.md#add-a-family).
+
+```shell
+git fetch origin --tags
+dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
+```
+
+## Update the Python reference values
+
+Numerics tests compare results with values recorded from NumPy, SciPy, pandas, mpmath, R and NIST. The tests read
+JSON files, so building and testing need no Python or R. To add a case or move to newer Python packages, follow the
+[reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md). It lists what each script
+writes and the uv commands to run.
+
+## Run benchmarks
+
+Run the Numerics benchmarks in Release mode from the repository root.
+See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of boxed cells and F# copies.
+
+```shell
+dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*"
+```
+
+Use a narrower filter such as `"*Sum*"` or `"*SeriesValue*"` to select benchmarks. Add `--job Dry` for
+a quick check that the selected cases run. BenchmarkDotNet writes reports to `BenchmarkDotNet.Artifacts/results/`.
+
+See the measurements for [distances and clustering](../numerics/benchmarks/Clustering-performance.md),
+[tensor reductions](../numerics/benchmarks/Tensor-reductions-performance.md),
+[dense linear algebra](../numerics/benchmarks/Linear-algebra-performance.md),
+[matrix products and batched solves](../numerics/benchmarks/Dense-operations-performance.md),
+[least squares and regression](../numerics/benchmarks/Least-squares-performance.md),
+[Learning pipelines and Gaussian processes](../learning/benchmarks/Learning-performance.md),
+[SVD, symmetric eigenproblems and minimum-norm solves](../numerics/benchmarks/Spectral-performance.md),
+[interpolation and smoothing](../numerics/benchmarks/Interpolation-performance.md),
+[statistical resampling](../numerics/benchmarks/Statistical-resampling-performance.md),
+[optimization and root finding](../numerics/benchmarks/Optimization-performance.md),
+[batch losses and gradients](../numerics/benchmarks/Losses-performance.md),
+[reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
+[SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
+[numerical integration](../numerics/benchmarks/Integration-performance.md),
+[differential equations](../numerics/benchmarks/Differential-equations-performance.md),
+[missing values](../numerics/benchmarks/NA-performance.md) and
+[Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).

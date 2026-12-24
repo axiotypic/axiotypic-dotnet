@@ -1,0 +1,25 @@
+#nullable enable
+Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.Matern32 = 1 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.Matern52 = 2 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential = 0 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Numerics.GaussianProcesses.Kernel
+Axiotypic.Numerics.GaussianProcesses.Kernel.Add(Axiotypic.Numerics.GaussianProcesses.Kernel! other) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
+Axiotypic.Numerics.GaussianProcesses.Kernel.Cross(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> x, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> y, System.Span<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.Kernel.Diagonal(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.Kernel.Symmetric(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.Kernels
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Cross(System.ReadOnlySpan<double> first, System.ReadOnlySpan<double> second, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Diagonal(System.ReadOnlySpan<double> inputs, System.Span<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Evaluate(double x, double y) -> double
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Fill(System.ReadOnlySpan<double> inputs, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Kernel.get -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.LengthScale.get -> double
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.StationaryCovariance(double lengthScale, double variance, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential) -> void
+Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Variance.get -> double
+static Axiotypic.Numerics.GaussianProcesses.Kernel.operator +(Axiotypic.Numerics.GaussianProcesses.Kernel! left, Axiotypic.Numerics.GaussianProcesses.Kernel! right) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
+static Axiotypic.Numerics.GaussianProcesses.Kernels.Constant(double variance) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
+static Axiotypic.Numerics.GaussianProcesses.Kernels.Linear(double variance) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
+static Axiotypic.Numerics.GaussianProcesses.Kernels.SquaredExponential(double variance, double lengthScale) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
+static Axiotypic.Numerics.GaussianProcesses.Kernels.Sum(Axiotypic.Numerics.GaussianProcesses.Kernel! left, Axiotypic.Numerics.GaussianProcesses.Kernel! right) -> Axiotypic.Numerics.GaussianProcesses.Kernel!

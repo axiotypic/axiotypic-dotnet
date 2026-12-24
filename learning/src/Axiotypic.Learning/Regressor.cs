@@ -33,8 +33,9 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var run = FitOptions.Resolve(options);
         DenseData.ValidateTraining(features, targets);
-        var model = FitCore(features, targets, FitOptions.Resolve(options), cancellationToken);
+        var model = FitCore(features, targets, run, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return model;
     }
@@ -47,6 +48,7 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         cancellationToken.ThrowIfCancellationRequested();
+        var run = FitOptions.Resolve(options);
         var (rows, columns) = DenseData.TrainingShape(features.Lengths, targets.Length);
         var x = new double[checked(rows * columns)];
         var y = new double[rows];
@@ -62,7 +64,7 @@ public abstract class Regressor<TModel> : IRegressor<TModel> where TModel : IReg
             y[i] = double.CreateChecked(targets[i]);
         }
 
-        return FitSpan(x.AsReadOnlyTensorSpan([rows, columns]), y, options, cancellationToken);
+        return FitSpan(x.AsReadOnlyTensorSpan([rows, columns]), y, run, cancellationToken);
     }
 
     /// <summary>Fits validated finite data. Copy any state needed after this call returns.</summary>
