@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../typography/test/Axiotypic.Typography.Tests/TrueTypeFile.cs" Link="TrueTypeFile.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/DejaVuSans.ttf"

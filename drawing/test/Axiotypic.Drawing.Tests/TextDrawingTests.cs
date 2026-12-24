@@ -10,6 +10,7 @@ using Axiotypic.Drawing.Text;
 using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
+using TrueTypeFile = Axiotypic.Typography.Tests.TrueTypeFile;
 
 namespace Axiotypic.Drawing.Tests;
 
@@ -72,6 +73,35 @@ public class TextDrawingTests
         AssertBoxes(expected, written[1..^1]);
         AssertBoxes(expected, PageMark.Replay(picture)[1..^1]);
         Assert.All(written[1..^1], mark => Assert.Equal((Colors.Black, null), (mark.Fill, mark.Outline)));
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(2000)]
+    public void TwoFontsWithTheSameGlyphNumberHaveTwoOutlines(int unitsPerEm)
+    {
+        // Each font has a square as its glyph 1, of 100 units for A and of 300 for B. Both are 500 wide.
+        var style = new TextStyle(Square('A', 100, 1000), 100) { FallbackFaces = [Square('B', 300, unitsPerEm)] };
+        var line = TextLayout.SingleLine("ABA", style);
+        Assert.Equal([1, 1, 1], line.Runs.SelectMany(run => run.Glyphs).Select(glyph => glyph.GlyphId));
+        var second = 100.0 / unitsPerEm;
+        var picture = Build(builder => builder.DrawText(line, new(10, 40), Colors.Black));
+
+        RectD[] expected =
+        [
+            new(10, 30, 10, 10), new(60, 40 - (300 * second), 300 * second, 300 * second), new(60 + (500 * second), 30, 10, 10),
+        ];
+        AssertBoxes(expected, SvgReader.Read(Parse(Write(picture))));
+        AssertBoxes(expected, PageMark.Replay(picture));
+
+        static FontFace Square(char letter, int side, int unitsPerEm)
+        {
+            var file = new TrueTypeFile([], TrueTypeFile.Simple([(0, 0, true), (side, 0, true), (side, side, true), (0, side, true)]));
+            file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments((letter, letter, 1))));
+            file.Tables["head"][18] = (byte)(unitsPerEm >> 8);
+            file.Tables["head"][19] = (byte)unitsPerEm;
+            return file.Load();
+        }
     }
 
     [Theory]
