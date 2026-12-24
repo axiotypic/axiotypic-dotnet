@@ -1,6 +1,8 @@
-# Reproduce the synthetic checks in MixedModelTests.cs with lme4.
-# Generated with R 4.6.2 and lme4 2.1.0. The .NET tests use the resulting constants.
-library(lme4)
+# Write mixed_models.json from lme4, lmerTest and pbkrtest. README.md says how to run this. With --check, compare the
+# file with new results instead, and write nothing.
+source("../../Axiotypic.Numerics.Tests/ReferenceValues/reference_file.R")
+use_locked_packages()
+suppressPackageStartupMessages(library(lme4))
 
 i <- 1:96
 g <- rep(1:16, each = 6)
@@ -13,59 +15,107 @@ eta <- 0.4 * x + effect + noise + shift
 y <- 3 + eta
 hits <- round(20 * plogis(eta - 0.3))
 events <- round(exp(eta + 1.2))
-
-report <- function(fit) {
-  print(c(fixef(fit), sigma(fit)^2, as.numeric(logLik(fit))))
-  print(as.data.frame(VarCorr(fit))$vcov)
-  print(ranef(fit)$school[1, ])
-  print(fitted(fit)[1:2])
-  print(as.matrix(vcov(fit, use.hessian = FALSE)))
-}
-
-options(digits = 13)
-linear <- lmerControl(optimizer = "bobyqa", optCtrl = list(rhoend = 1e-10))
-counts <- glmerControl(optimizer = "bobyqa", tolPwrss = 1e-10, calc.derivs = FALSE)
-report(lmer(y ~ x + offset(shift) + (1 + x | school), control = linear))
-report(lmer(y ~ x + offset(shift) + (1 + x || school), REML = FALSE, control = linear))
-report(glmer(cbind(hits, 20 - hits) ~ x + offset(shift) + (1 + x | school),
-             family = binomial(), nAGQ = 1, control = counts))
-report(glmer(events ~ x + offset(shift) + (1 + x | school),
-             family = poisson(), nAGQ = 1, control = counts))
-
-# Reproduce the small-sample comparisons with lmerTest 3.2.1.
-library(lmerTest)
-
-# The .NET scaling tests express the slope estimates and group covariance in these units.
-correlated_ml <- lmer(y ~ x + offset(shift) + (1 + x | school), REML = FALSE, control = linear)
-report(correlated_ml)
-print(coef(summary(correlated_ml)))
-
-inference <- function(fit) {
-  print(contest1D(fit, c(1, 0.7), rhs = 3, confint = TRUE))
-  print(contestMD(fit, diag(2), rhs = c(3, 0.3)))
-  print(coef(summary(fit)))
-}
-
 keep <- i %% 7 != 0 & (x != 2 | g %% 3 != 0)
-inference(lmer(y ~ x + offset(shift) + (1 + x | school), subset = keep, control = linear))
-inference(lmer(y ~ x + offset(shift) + (1 + x || school), subset = keep, REML = FALSE, control = linear))
 
-# Kenward-Roger covariance and scaled tests with pbkrtest 0.5.5.
-library(pbkrtest)
-kenward <- function(fit) {
-  print(as.matrix(vcovAdj(fit)))
-  print(contest1D(fit, c(1, 0.7), rhs = 3, ddf = "Kenward-Roger", confint = TRUE))
-  print(KRmodcomp(fit, diag(2), betaH = c(3, 0.3))$stats)
+# bobyqa compares likelihoods, which rounding makes flat near the maximum. It stops within about 1e-7 of the best
+# parameters, at a point that depends on the platform. One Newton step then finds where the slope is zero.
+polished <- function(fn, par, lower, upper, control) {
+  par <- minqa::bobyqa(par, fn, lower, upper, control)$par
+  par <- par - solve(numDeriv::hessian(fn, par), numDeriv::grad(fn, par, method.args = list(d = 0.01)))
+  stopifnot(par > lower)
+  list(par = par, fval = fn(par), conv = 0, message = "")
+}
+linear <- lmerControl(optimizer = polished, optCtrl = list(rhoend = 1e-10))
+counts <- glmerControl(optimizer = polished, tolPwrss = 1e-13, calc.derivs = FALSE, optCtrl = list(rhoend = 1e-10))
+
+fit_case <- function(name, fit) {
+  list(
+    name = name,
+    logLikelihood = as.numeric(logLik(fit)),
+    dispersion = sigma(fit)^2,
+    coefficients = fixef(fit),
+    covariance = as.matrix(vcov(fit, use.hessian = FALSE)),
+    # The off-diagonal terms are zero for uncorrelated effects. lme4 then has one block for each effect.
+    groupCovariance = as.matrix(Matrix::bdiag(VarCorr(fit))),
+    firstGroupEffects = unlist(ranef(fit)$school[1, ]),
+    firstFittedValue = fitted(fit)[1]
+  )
 }
 
-kenward(lmer(y ~ x + offset(shift) + (1 + x | school), subset = keep, control = linear))
-kenward(lmer(y ~ x + offset(shift) + (1 + x || school), subset = keep, control = linear))
+fits <- list(
+  fit_case("correlatedReml", lmer(y ~ x + offset(shift) + (1 + x | school), control = linear)),
+  fit_case("uncorrelatedMl", lmer(y ~ x + offset(shift) + (1 + x || school), REML = FALSE, control = linear)),
+  fit_case("correlatedMl", lmer(y ~ x + offset(shift) + (1 + x | school), REML = FALSE, control = linear)),
+  fit_case("binomial", glmer(cbind(hits, 20 - hits) ~ x + offset(shift) + (1 + x | school),
+                             family = binomial(), nAGQ = 1, control = counts)),
+  fit_case("poisson", glmer(events ~ x + offset(shift) + (1 + x | school),
+                            family = poisson(), nAGQ = 1, control = counts))
+)
 
-# A partial joint test in a model with crossed grouping factors.
+# Small-sample tests. Those of lmerTest use a numerical Hessian in unprofiled coordinates.
+suppressPackageStartupMessages(library(lmerTest))
+library(pbkrtest)
+
+# Test that the intercept plus 0.7 slopes is 3.
+single_test <- function(fit, ddf) {
+  test <- contest1D(fit, c(1, 0.7), rhs = 3, ddf = ddf, confint = TRUE)
+  list(estimate = test[["Estimate"]], standardError = test[["Std. Error"]], degreesOfFreedom = test[["df"]],
+       statistic = test[["t value"]], pValue = test[["Pr(>|t|)"]], lower = test[["lower"]], upper = test[["upper"]])
+}
+
+satterthwaite_case <- function(name, fit) {
+  # Test that the intercept is 3 and the slope is 0.3.
+  joint <- contestMD(fit, diag(2), rhs = c(3, 0.3))
+  list(
+    name = name,
+    single = single_test(fit, "Satterthwaite"),
+    joint = list(degreesOfFreedom = joint[["DenDF"]], statistic = joint[["F value"]], pValue = joint[["Pr(>F)"]]),
+    slopeDegreesOfFreedom = coef(summary(fit))["x", "df"]
+  )
+}
+
+kenward_roger_joint <- function(fit, restrictions, values) {
+  test <- KRmodcomp(fit, restrictions, betaH = values)$stats
+  list(degreesOfFreedom = test$ddf, scaling = test$F.scaling, statistic = test$Fstat, pValue = test$p.value)
+}
+
+kenward_roger_case <- function(name, fit) {
+  list(
+    name = name,
+    covariance = as.matrix(vcovAdj(fit)),
+    single = single_test(fit, "Kenward-Roger"),
+    joint = kenward_roger_joint(fit, diag(2), c(3, 0.3))
+  )
+}
+
+unbalanced <- lmer(y ~ x + offset(shift) + (1 + x | school), subset = keep, control = linear)
+unbalanced_uncorrelated <- lmer(y ~ x + offset(shift) + (1 + x || school), subset = keep, control = linear)
+unbalanced_ml <- lmer(y ~ x + offset(shift) + (1 + x || school), subset = keep, REML = FALSE, control = linear)
+
+# A partial and a full joint test in a model with crossed grouping factors.
 reader <- factor((3 * g + i + i %/% 4) %% 5)
 z <- sin(i * 0.83)
 score <- y + 0.6 * z + c(-1, 0.5, -0.2, 1.3, -0.6)[reader]
 crossed <- lmer(score ~ x + z + offset(shift) + (1 + x | school) + (1 | reader), control = linear)
-print(as.matrix(vcovAdj(crossed)))
-print(KRmodcomp(crossed, rbind(c(1, 0.5, 0), c(0, -1, 1)), betaH = c(3, 0.3, 0.6))$stats)
-print(KRmodcomp(crossed, diag(3), betaH = c(3, 0.3, 0.6))$stats)
+crossed_case <- list(
+  name = "kenwardRogerCrossed",
+  covariance = as.matrix(vcovAdj(crossed)),
+  partial = kenward_roger_joint(crossed, rbind(c(1, 0.5, 0), c(0, -1, 1)), c(3, 0.3, 0.6)),
+  full = kenward_roger_joint(crossed, diag(3), c(3, 0.3, 0.6))
+)
+
+inference <- list(
+  satterthwaite_case("satterthwaiteCorrelatedReml", unbalanced),
+  satterthwaite_case("satterthwaiteUncorrelatedMl", unbalanced_ml),
+  kenward_roger_case("kenwardRogerCorrelated", unbalanced),
+  kenward_roger_case("kenwardRogerUncorrelated", unbalanced_uncorrelated),
+  crossed_case
+)
+
+# Rounding moves the Satterthwaite degrees of freedom most. Every tolerance in the .NET tests is at least ten
+# times larger.
+save_or_check("mixed_models.json", c(fits, inference), packages = c("lme4", "lmerTest", "pbkrtest"),
+              tolerance = function(path) {
+                freedom <- grepl("^cases[.]satterthwaite.*degreesOfFreedom$", path, ignore.case = TRUE)
+                if (freedom) 5e-7 else 5e-10
+              })
