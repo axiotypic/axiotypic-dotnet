@@ -271,7 +271,7 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   takes that dimension from the group's ordered keys. A scalar prior on a vector means a separate
   variate per coordinate. Validate vector priors against the dimension.
   For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
-- These functions take any `RealDistribution`: `Normal`, `HalfNormal`, `LogNormal` or `Beta`. The model chooses the
+- These functions take any `RealDistribution`, such as `Normal`, `HalfNormal` or `StudentT`. The model chooses the
   [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values that the distribution allows.
   Each input of a distribution is one value for all elements, or one for each. The core README gives the [mean and
   variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors).

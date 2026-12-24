@@ -74,6 +74,10 @@ public sealed class RowBlockTests
     [InlineData("log-normal data")]
     [InlineData("beta data, common shapes")]
     [InlineData("beta data, one shape by row")]
+    [InlineData("student t data, common inputs")]
+    [InlineData("student t data, inputs by row")]
+    [InlineData("half-student t prior")]
+    [InlineData("half-student t data")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
     {
@@ -106,6 +110,10 @@ public sealed class RowBlockTests
                 "log-normal data" => new LogNormal(row, Exp(a)).ObservedTerms(shares),
                 "beta data, common shapes" => new Beta(Exp(a), 2).ObservedTerms(shares),
                 "beta data, one shape by row" => new Beta(positive, Exp(a)).ObservedTerms(shares),
+                "student t data, common inputs" => new StudentT(Exp(a), a, 0.8).ObservedTerms(data),
+                "student t data, inputs by row" => new StudentT(positive, row, Exp(a)).ObservedTerms(data),
+                "half-student t prior" => StudentTDensity.OfLogSize(row - a, Exp(a)),
+                "half-student t data" => new HalfStudentT(positive, positive).ObservedTerms(shares),
                 _ => 1 - (data * data),
             };
             return [Sum(terms), Sum(-0.5 * (row * row))];

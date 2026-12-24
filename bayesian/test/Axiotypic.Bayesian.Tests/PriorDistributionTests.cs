@@ -14,12 +14,16 @@ public sealed class PriorDistributionTests
     private const int Site = 3;
     private static readonly Dimension s_site = new("site", Site);
 
-    public static TheoryData<string> Priors => ["Normal", "HalfNormal", "LogNormal", "Beta"];
+    public static TheoryData<string> Priors =>
+        ["Normal", "HalfNormal", "LogNormal", "Beta", "StudentT", "HalfStudentT", "HalfCauchy"];
 
     // The hand-built factors are the graphs that the priors have always produced. Any other order of the additions could
     // change the last bit of the density, and so every draw of a fit.
     [Theory]
-    [MemberData(nameof(Priors))]
+    [InlineData("Normal")]
+    [InlineData("HalfNormal")]
+    [InlineData("LogNormal")]
+    [InlineData("Beta")]
     public void APriorHasTheSameDensityAndDrawsAsItsFactorWrittenByHand(string name)
     {
         var token = TestContext.Current.CancellationToken;
@@ -101,6 +105,9 @@ public sealed class PriorDistributionTests
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         string[] Errors(string type, string prior) => [.. compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText($$"""
             using Axiotypic.Bayesian;
+            using Axiotypic.Modeling;
+            using Axiotypic.Numerics;
+            using static Axiotypic.Modeling.Formulas.SeriesFormula;
             static class Consumer
             {
                 public static Expr Declare({{type}} model, Expr x, CountDistribution any) => model.Parameter("x", {{prior}});
@@ -110,8 +117,13 @@ public sealed class PriorDistributionTests
 
         foreach (var type in new[] { "Model", "ModelScope", "UpdateModel" })
         {
-            // The same source compiles with a continuous distribution, so nothing else is wrong with it.
-            foreach (var prior in new[] { "new Normal(0, x)", "new HalfNormal(x)", "new LogNormal(0, x)", "new Beta(x, 2)" })
+            // The same source compiles with a continuous distribution, so nothing else is wrong with it. No name clashes
+            // with one that a program is likely to import as well.
+            foreach (var prior in new[]
+            {
+                "new Normal(0, x)", "new HalfNormal(x)", "new LogNormal(0, x)", "new Beta(x, 2)", "new StudentT(x, 0, 1)",
+                "new HalfStudentT(3, x)", "new HalfCauchy(x)",
+            })
             {
                 Assert.Empty(Errors(type, prior));
             }
@@ -120,6 +132,29 @@ public sealed class PriorDistributionTests
             {
                 Assert.Equal(["CS1503"], Errors(type, prior));
             }
+        }
+    }
+
+    // Each expected number came from R 4.3, SciPy and PyMC with the calls that the README lists, which agree to 14 digits.
+    [Fact]
+    public void TheParametersMatchThoseOfOtherPrograms()
+    {
+        foreach (var (distribution, expected) in new (RealDistribution, double)[]
+        {
+            (new StudentT(3, 0.5, 2), -1.92069340079746), (new HalfStudentT(3, 2), -1.43245524343934),
+            (new HalfCauchy(2), -1.68850660975508),
+        })
+        {
+            Check(expected, model => model.Observe("y", distribution, [1.7]));
+        }
+
+        static void Check(double expected, Action<Model> observe)
+        {
+            var model = new Model();
+            model.Parameter("unused", new Normal(0, 1));
+            var before = model.Compile().Evaluate([0], new double[1]);
+            observe(model);
+            Assert.Equal(expected, model.Compile().Evaluate([0], new double[1]) - before, 12);
         }
     }
 
@@ -133,10 +168,17 @@ public sealed class PriorDistributionTests
             Assert.Throws<ArgumentOutOfRangeException>("logSd", () => new LogNormal(0, bad));
             Assert.Throws<ArgumentOutOfRangeException>("alpha", () => new Beta(bad, 1));
             Assert.Throws<ArgumentOutOfRangeException>("beta", () => new Beta(1, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("degreesOfFreedom", () => new StudentT(bad, 0, 1));
+            Assert.Throws<ArgumentOutOfRangeException>("scale", () => new StudentT(3, 0, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("degreesOfFreedom", () => new HalfStudentT(bad, 1));
+            Assert.Throws<ArgumentOutOfRangeException>("scale", () => new HalfStudentT(3, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("scale", () => new HalfCauchy(bad));
         }
 
         Assert.Throws<ArgumentOutOfRangeException>("mean", () => new Normal(double.NaN, 1));
         Assert.Throws<ArgumentOutOfRangeException>("logMean", () => new LogNormal(double.NaN, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("location", () => new StudentT(3, double.NaN, 1));
+        Assert.Throws<ArgumentNullException>("location", () => new StudentT(3, null!, 1));
         Assert.Throws<ArgumentNullException>("prior", () => new Model().Parameter("x", (RealDistribution)null!));
     }
 
@@ -269,6 +311,9 @@ public sealed class PriorDistributionTests
         "Normal" => new Normal(0.3, input),
         "HalfNormal" => new HalfNormal(input),
         "LogNormal" => new LogNormal(0.3, input),
+        "StudentT" => new StudentT(3, 0.3, input),
+        "HalfStudentT" => new HalfStudentT(input, 0.6),
+        "HalfCauchy" => new HalfCauchy(input),
         _ => new Beta(input, 1.7),
     };
 
@@ -301,6 +346,9 @@ public sealed class PriorDistributionTests
         var z = NormalDistribution.Standard.Sample(rng);
         return name switch
         {
+            "StudentT" => 0.3 + (input * StudentTTests.Next(z, 3, rng)),
+            "HalfStudentT" => 0.6 * Math.Abs(StudentTTests.Next(z, input, rng)),
+            "HalfCauchy" => input * Math.Abs(StudentTTests.Next(z, 1, rng)),
             "Normal" => 0.3 + (input * z),
             "HalfNormal" => Math.Abs(input * z),
             _ => Math.Exp(0.3 + (input * z)),

@@ -392,7 +392,8 @@ public sealed partial class CompiledModel
                             throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
                         }
 
-                        throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                        var reason = step.Node.Function?.FailureMessage is { } message ? $" {message}" : string.Empty;
+                        throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.{reason}");
                     }
                 }
             }

@@ -118,7 +118,7 @@ public sealed class DistributionReferenceTests
     }
 
     // The last input is the observed value.
-    private static double CheckData(JsonElement test, Func<Model, RealDistribution> create)
+    internal static double CheckData(JsonElement test, Func<Model, RealDistribution> create)
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();
@@ -128,7 +128,7 @@ public sealed class DistributionReferenceTests
 
     private static JsonElement Find(string group, string name) => ReferenceFile.Find(s_data.GetProperty(group), name);
 
-    private static double Check(JsonElement test, Model model, double[] point)
+    internal static double Check(JsonElement test, Model model, double[] point)
     {
         var gradient = new double[point.Length];
         var value = model.Compile().Evaluate(point, gradient);
@@ -144,14 +144,14 @@ public sealed class DistributionReferenceTests
     }
 
     // The value would fail its check without the log of the change of variables.
-    private static void CheckJacobian(JsonElement test, double value)
+    internal static void CheckJacobian(JsonElement test, double value)
     {
         var jacobian = test.GetProperty("jacobian").GetDouble();
         var error = Math.Abs(value - jacobian - test.GetProperty("value").GetDouble());
         Assert.True(jacobian == 0 || error > 1000 * test.GetProperty("tolerance").GetDouble());
     }
 
-    private static void Near(string what, double expected, double actual, double tolerance)
+    internal static void Near(string what, double expected, double actual, double tolerance)
     {
         Assert.True(Math.Abs(actual - expected) <= tolerance,
             $"The {what} is {actual:R}. Expected {expected:R} within {tolerance:R}.");

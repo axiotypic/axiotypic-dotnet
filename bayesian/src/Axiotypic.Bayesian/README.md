@@ -355,6 +355,8 @@ coordinate from the values that the distribution allows. It adds the change of v
 | `HalfNormal` | Positive | Logarithm |
 | `LogNormal` | Positive | Logarithm |
 | `Beta` | Between 0 and 1 | Log odds |
+| `StudentT` | Any real number | The value |
+| `HalfStudentT`, `HalfCauchy` | Positive | Logarithm |
 
 ```csharp
 var priors = new Model();
@@ -433,14 +435,68 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 - `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
   `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
   `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
-- A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
+- A value of a positive prior that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+### Use distributions with heavy tails
+
+A `StudentT` distribution gives values far from its center more often than a normal distribution does. As a likelihood it
+lets a few extreme values fit without pulling the center toward them. `HalfStudentT` and `HalfCauchy` are priors for a
+scale that is probably moderate but could be large.
+
+```csharp
+var robust = new Model();
+var level = robust.Parameter("level", new Normal(0, 10));
+var spread = robust.Parameter("spread", new HalfCauchy(5));
+robust.Observe("y", new StudentT(4, level, spread), [0.3, -1.1, 0.8, 9.5, 0.1, -0.4]);
+```
+
+```fsharp
+let robust =
+    bayes {
+        let! level = parameter "level" (Normal(0., 10.))
+        let! spread = parameter "spread" (HalfCauchy 5.)
+        do! observeValues "y" (StudentT(4., level, spread)) [| 0.3; -1.1; 0.8; 9.5; 0.1; -0.4 |]
+    }
+    |> build
+```
+
+| Distribution | Inputs | Mean | Variance |
+| --- | --- | --- | --- |
+| `StudentT` | ν = `degreesOfFreedom`, m = `location`, s = `scale` | m if ν > 1 | s² ν/(ν − 2) if ν > 2 |
+| `HalfStudentT` | ν = `degreesOfFreedom`, s = `scale` | 2s √(ν/π) Γ((ν + 1)/2) / (Γ(ν/2)(ν − 1)) if ν > 1 | s² ν/(ν − 2) − mean² if ν > 2 |
+| `HalfCauchy` | s = `scale`, which is the median | None | None |
+
+- **Degrees of freedom.** They are positive and can be a fraction. With 1, a Student t is a Cauchy distribution, so write
+  `new StudentT(1, location, scale)` for a Cauchy prior. `HalfCauchy(s)` is `HalfStudentT(1, s)`. As ν grows, the
+  distribution approaches `Normal` or `HalfNormal`.
+- **The scale is not the standard deviation.** It is smaller, and with 2 degrees of freedom or fewer the standard
+  deviation is infinite or does not exist.
+- **Accuracy.** The density and its derivatives stay accurate from ν = 1e-300 to 1e300. A formula with
+  `Functions.LogGamma` loses digits as ν grows.
+- **Means.** `Predict` throws `ArithmeticException` for a row with 1 degree of freedom or fewer, because the mean does not
+  exist. The error names the outcome and stops the whole call. To predict other quantities, declare them with
+  `draws.BeginUpdate()` and call `Predict` on that. `Simulate` still works. If you estimate ν, keep it above 1, for
+  example with `1 + extra` for a positive parameter `extra`.
+- **Very large values.** With few degrees of freedom, a draw can be too large for a `double`. It then throws
+  `ArithmeticException`. With 1 degree of freedom this almost never happens. With 0.01 it happens to about 1 draw in
+  1,000.
+
+| This library | Stan | PyMC | R | SciPy |
+| --- | --- | --- | --- | --- |
+| `StudentT(ν, m, s)` | `student_t(ν, m, s)` | `StudentT(nu=ν, mu=m, sigma=s)` | `dt((x - m) / s, df = ν) / s` | `t(df=ν, loc=m, scale=s)` |
+| `HalfStudentT(ν, s)` | `student_t(ν, 0, s)`, with `<lower=0>` | `HalfStudentT(nu=ν, sigma=s)` | `2 * dt(x / s, df = ν) / s` | Twice the density of `t(df=ν, scale=s)` |
+| `HalfCauchy(s)` | `cauchy(0, s)`, with `<lower=0>` | `HalfCauchy(beta=s)` | `2 * dcauchy(x, scale = s)` | `halfcauchy(scale=s)` |
+
+In Stan, a half distribution is the full one for a variable with `<lower=0>`. Its log density leaves out ln 2 for each
+value, unless the program truncates the distribution. The draws are the same.
 
 ## Fit continuous data
 
 `Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
-such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. `Outcome` declares new rows.
+such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. Use `StudentT` where a few values can
+be [far from the rest](#use-distributions-with-heavy-tails). `Outcome` declares new rows.
 
 ```csharp
 var clicks = new Model();
@@ -467,8 +523,9 @@ model does not change.
 
 | Distribution | Accepts | At the limits |
 | --- | --- | --- |
-| `Normal` | Any finite value | |
+| `Normal`, `StudentT` | Any finite value | |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
+| `HalfStudentT`, `HalfCauchy` | 0 or more | At 0 the density is highest, and is 2/(πs) for a `HalfCauchy` with scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
 
@@ -1095,12 +1152,12 @@ var expected = group.Predict(expanded)["nextVisit"].Summary();
 var future = group.Simulate(expanded, seed: 130)["nextVisit"].Summary();
 ```
 
-New normal, half-normal, log-normal and beta parameters are drawn from their conditional priors in
-declaration order. The proposal density cancels the new prior in the importance ratio. Each parent gets
-`drawsEach` consecutive proposals within its chain. Without new parameters each parent appears
-once. The update stream uses the seed (the original seed by default), cumulative update number
-and chain. More proposals improve coverage of new parameters only. They cannot recover regions
-of the original posterior absent from the source draws.
+New parameters are drawn from their conditional priors in declaration order. The proposal density
+cancels the new prior in the importance ratio. Each parent gets `drawsEach` consecutive proposals
+within its chain. Without new parameters each parent appears once. The update stream uses the seed
+(the original seed by default), cumulative update number and chain. More proposals improve coverage
+of new parameters only. They cannot recover regions of the original posterior absent from the source
+draws.
 
 Use the graph that declared the outcome. `group.Predict` evaluates the new batch's named
 calculations and conditional means. `group.Simulate` draws fresh observations for both
@@ -1450,7 +1507,8 @@ Prior draws and the new parameters of an update take their words in declaration 
 half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
-is drawn again. A row of a continuous outcome takes the same values as an element of that prior. A beta-binomial outcome
+is drawn again. A Student t, half-Student t or half-Cauchy element takes one normal value and then one gamma value with
+shape ν/2. A row of a continuous outcome takes the same values as an element of that prior. A beta-binomial outcome
 takes a beta draw and then a binomial count for each row.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
