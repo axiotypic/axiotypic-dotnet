@@ -153,10 +153,7 @@ public sealed class LkjCorrelationDistribution
         {
             for (var j = 0; j < i; j++)
             {
-                // The log odds of a beta variable are the difference of the logarithms of two gamma variables. They stay
-                // finite where the beta variable rounds to 0 or 1.
-                var first = SampleLogGamma(rng, _shapes[j]);
-                t[k++] = first - SampleLogGamma(rng, _shapes[j]);
+                t[k++] = rng.NextBetaLogit(_shapes[j], _shapes[j]);
             }
         }
 
@@ -196,42 +193,6 @@ public sealed class LkjCorrelationDistribution
 
         return Math.Log(2.0) - x - GammaFunctions.LogOnePlus(Math.Exp(-2.0 * x));
     }
-
-    /// <summary>
-    /// Draws the logarithm of a gamma variable, less a term that depends on the shape alone and so cancels from the
-    /// difference of two draws. For a large shape that term would round away the digits of the difference.
-    /// </summary>
-    /// <remarks>
-    /// Marsaglia and Tsang (2000), https://doi.org/10.1145/358407.358414. Each try takes a normal value and then a
-    /// uniform one. A shape below one takes a further uniform value after the accepted try.
-    /// </remarks>
-    private static double SampleLogGamma(IRandomSource rng, double shape)
-    {
-        var d = (shape < 1.0 ? shape + 1.0 : shape) - (1.0 / 3.0);
-        var c = 1.0 / (3.0 * Math.Sqrt(d));
-        while (true)
-        {
-            var x = NormalDistribution.Standard.Sample(rng);
-            var logUniform = LogUniform(rng);
-            var step = c * x;
-            var root = 1.0 + step;
-            if (root <= 0.0)
-            {
-                continue;
-            }
-
-            // The variable is d times the cube of the root. This is the cube less one.
-            var excess = step * (3.0 + (step * (3.0 + step)));
-            if (logUniform < (0.5 * x * x) - (d * GammaFunctions.Deviance(excess, root * root * root)))
-            {
-                var result = 3.0 * GammaFunctions.LogOnePlus(step);
-                return shape < 1.0 ? result + (LogUniform(rng) / shape) : result;
-            }
-        }
-    }
-
-    // One less a draw from [0, 1) is never zero.
-    private static double LogUniform(IRandomSource rng) => Math.Log(1.0 - rng.NextDouble());
 
     private void CheckOrder(in ReadOnlyTensorSpan<double> matrix, string name)
     {
