@@ -108,6 +108,9 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
 
+The overloads without a method always add from left to right. For a span of the result type, `None` is faster but adds
+in another order, so its result can differ. The difference can be large if large values cancel.
+
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
 opposite infinities produce NaN. An unknown method is rejected even for empty input. Finite values never give NaN.
