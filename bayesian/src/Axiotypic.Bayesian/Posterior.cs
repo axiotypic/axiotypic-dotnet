@@ -13,6 +13,14 @@ public sealed partial class Posterior : ParameterDraws
         Sampler = sampler;
     }
 
+    private Posterior(Posterior source, PointwiseLogLikelihood[] logLikelihoods)
+        : this(source.Sampler!, [.. source.Variables], source.Parameters, source.DensityId)
+    {
+        IsReloaded = source.IsReloaded;
+        KnownParameterCount = source.KnownParameterCount;
+        _logLikelihoods = Array.ConvertAll(logLikelihoods, item => item.For(this));
+    }
+
     internal static Posterior From(NutsSample sample, CompiledModel model, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -61,7 +69,7 @@ public sealed partial class Posterior : ParameterDraws
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     public Posterior Keep(params string[] names)
-        => new(Sampler!, Select(names), Parameters, DensityId);
+        => new(Sampler!, Select(names), Parameters, DensityId) { IsReloaded = IsReloaded, KnownParameterCount = KnownParameterCount };
 }
 
 /// <summary>Marginal sample statistics, a central interval and diagnostics for one element.</summary>

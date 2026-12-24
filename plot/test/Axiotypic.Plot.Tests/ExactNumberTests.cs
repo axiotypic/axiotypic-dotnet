@@ -1,0 +1,146 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Numerics;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Plot.Tests;
+
+public class ExactNumberTests
+{
+    // Values where a conversion is most likely to go wrong: zero, neighbors, subnormals, powers of two and the ends.
+    private static readonly double[] _doubles =
+    [
+        0, 1, -1, 0.1, -2.5, 1.0 / 3, 1e23, Math.PI, 1L << 53, (1L << 53) - 1, 4.35,
+        double.Epsilon, 3 * double.Epsilon, -double.Epsilon,
+        BitConverter.Int64BitsToDouble(0x000F_FFFF_FFFF_FFFF), BitConverter.Int64BitsToDouble(0x0010_0000_0000_0000),
+        BitConverter.Int64BitsToDouble(0x0010_0000_0000_0001), Math.BitDecrement(1), Math.BitIncrement(1),
+        double.MaxValue, double.MinValue, Math.BitDecrement(double.MaxValue),
+    ];
+
+    [Fact]
+    public void EveryDoubleComesBackUnchanged()
+    {
+        Assert.All(_doubles, value => Assert.Equal(value, ExactNumber.FromDouble(value).ToDouble()));
+
+        // Random bits cover every exponent.
+        var random = new Philox(122);
+        for (var i = 0; i < 2000; i++)
+        {
+            var value = BitConverter.UInt64BitsToDouble(random.NextUInt64());
+            if (double.IsFinite(value))
+            {
+                Assert.Equal(value, ExactNumber.FromDouble(value).ToDouble());
+            }
+        }
+    }
+
+    [Fact]
+    public void ToDoubleRoundsOnceWithTiesToEven()
+    {
+        // The parser of .NET rounds decimal text of any length correctly, so it is an independent check.
+        var random = new Philox(122);
+        for (var i = 0; i < 2000; i++)
+        {
+            var first = BitConverter.UInt64BitsToDouble(random.NextUInt64());
+            var second = BitConverter.UInt64BitsToDouble(random.NextUInt64());
+            if (!double.IsFinite(first) || !double.IsFinite(second))
+            {
+                continue;
+            }
+
+            var product = ExactNumber.FromDouble(first) * ExactNumber.FromDouble(second);
+            Assert.Equal(double.Parse(product.ToString(), CultureInfo.InvariantCulture), product.ToDouble());
+        }
+
+        // 2⁵³ + 1 is halfway between two doubles, and so is 2⁵³ + 3.
+        BigInteger limit = 1L << 53;
+        Assert.Equal((double)(1L << 53), ExactNumber.FromInteger(limit + 1).ToDouble());
+        Assert.Equal((1L << 53) + 4.0, ExactNumber.FromInteger(limit + 3).ToDouble());
+        Assert.Equal((1L << 53) + 2.0, (ExactNumber.FromInteger(limit + 1) + ExactNumber.FromDouble(double.Epsilon)).ToDouble());
+
+        // Half of the smallest subnormal is a tie with zero.
+        var epsilon = ExactNumber.FromDouble(double.Epsilon);
+        Assert.Equal(0.0, (epsilon * ExactNumber.FromDouble(0.5)).ToDouble());
+        Assert.Equal(double.Epsilon, (epsilon * ExactNumber.FromDouble(0.75)).ToDouble());
+
+        // A sum past the largest double.
+        var largest = ExactNumber.FromDouble(double.MaxValue);
+        Assert.Equal(double.PositiveInfinity, (largest + largest).ToDouble());
+        Assert.Equal(double.NegativeInfinity, (ExactNumber.FromInteger(0) - largest - largest).ToDouble());
+    }
+
+    [Fact]
+    public void ADecimalKeepsEveryDigit()
+    {
+        decimal[] values =
+        [
+            0, 1.50m, -0.1m, decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m, 1.0000000000000000000000000001m,
+            4294967296.5m, 18446744073709551616.25m,
+        ];
+
+        Assert.All(values, value =>
+            Assert.Equal(value.ToString("0.############################", CultureInfo.InvariantCulture), ExactNumber.FromDecimal(value).ToString()));
+    }
+
+    [Fact]
+    public void EqualNumbersFromDifferentTypesAreEqual()
+    {
+        Assert.Equal(ExactNumber.FromInteger(5), ExactNumber.FromDecimal(5.00m));
+        Assert.Equal(ExactNumber.FromDouble(0.5), ExactNumber.FromDecimal(0.5m));
+        Assert.Equal(ExactNumber.FromInteger(0), ExactNumber.FromDouble(-0.0));
+
+        // A double cannot hold a tenth. The nearest one is a little larger.
+        Assert.Equal(1, ExactNumber.FromDouble(0.1).CompareTo(ExactNumber.FromDecimal(0.1m)));
+        Assert.Equal("0.1000000000000000055511151231257827021181583404541015625", ExactNumber.FromDouble(0.1).ToString());
+        Assert.Equal(-1, ExactNumber.FromDouble(1L << 53).CompareTo(ExactNumber.FromInteger((1L << 53) + 1)));
+        Assert.Equal(-1, ExactNumber.FromInteger(-3).CompareTo(ExactNumber.FromInteger(-2)));
+    }
+
+    [Fact]
+    public void AnInfiniteNumberIsRejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => ExactNumber.FromDouble(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => ExactNumber.FromDouble(double.NaN));
+    }
+
+    [Fact]
+    public void EveryNumberTypeIsReadExactly()
+    {
+        AssertReads("-128", sbyte.MinValue);
+        AssertReads("255", byte.MaxValue);
+        AssertReads("-32768", short.MinValue);
+        AssertReads("65535", ushort.MaxValue);
+        AssertReads("-2147483648", int.MinValue);
+        AssertReads("4294967295", uint.MaxValue);
+        AssertReads("9223372036854775807", long.MaxValue);
+        AssertReads("18446744073709551615", ulong.MaxValue);
+        AssertReads("-5", (nint)(-5));
+        AssertReads("5", (nuint)5);
+        AssertReads("170141183460469231731687303715884105727", Int128.MaxValue);
+        AssertReads("340282366920938463463374607431768211455", UInt128.MaxValue);
+        AssertReads("100000000000000000000000000000000000000000", BigInteger.Pow(10, 41));
+        AssertReads("65504", Half.MaxValue);
+        AssertReads("0.5", BFloat16.One / (BFloat16)2);
+        AssertReads("0.100000001490116119384765625", 0.1f);
+        AssertReads("0.25", 0.25);
+        AssertReads("0.25", (System.Runtime.InteropServices.NFloat)0.25);
+        AssertReads("0.1", 0.1m);
+        AssertReads("9223372036854775806", NaInt<long>.MaxValue);
+        AssertReads("0.25", new NaFloat<double>(0.25));
+
+        // These support arithmetic but do not hold an amount.
+        Assert.Null(NumberReader.Find<char>());
+        Assert.Null(NumberReader.Find<DateTime64>());
+        Assert.Null(NumberReader.Find<Complex>());
+
+        static void AssertReads<T>(string expected, T value)
+            where T : notnull
+        {
+            var reader = Assert.IsAssignableFrom<NumberReader<T>>(NumberReader.Find<T>());
+            Assert.Equal(expected, reader.ToExact(value).ToString());
+            Assert.True(reader.IsFinite(value));
+        }
+    }
+}
