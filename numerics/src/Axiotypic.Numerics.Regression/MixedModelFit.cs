@@ -157,6 +157,7 @@ public sealed partial class MixedModelFit
 
     internal FitSummary Summary { get; }
     internal ModelSchema ModelSchema => _modelSchema ?? ModelSchema.From(Specification);
+    internal bool IsLoaded => _specification is null;
     internal ReadOnlySpan<double> Factors => _factors ?? throw FitSummary.TrainingDataRequired();
     internal ReadOnlyMemory<double> CovarianceMemory => Estimates.Covariance;
     private MixedEstimates Estimates { get; }
@@ -212,12 +213,12 @@ public sealed partial class MixedModelFit
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <param name="includeKenwardRoger">
     /// Whether <see cref="KenwardRoger"/> works after a reload. Its preparation needs memory that grows with the square
-    /// of the number of group effects, so it is left out by default.
+    /// of the number of group effects, so it is left out by default. It cannot work for more than 46,340 of them.
     /// </param>
     /// <exception cref="ArgumentException">The adjustment is requested for a fit that is not Gaussian REML.</exception>
-    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, or the file exceeds a limit. The
-    /// message starts with <c>InvalidValue</c> if a number in the file would not be finite, as when the squares of a
-    /// predictor overflow.</exception>
+    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, the file exceeds a limit, or
+    /// there are too many group effects for the adjustment. The message starts with <c>InvalidValue</c> if a number in the
+    /// file would not be finite, as when the squares of a predictor overflow.</exception>
     /// <exception cref="InvalidOperationException">The fit was loaded from a file without the requested adjustment.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null, bool includeKenwardRoger = false) =>
         MixedFitFormat.Save(destination, this, includeKenwardRoger, limits ?? SavedFileLimits.Default);

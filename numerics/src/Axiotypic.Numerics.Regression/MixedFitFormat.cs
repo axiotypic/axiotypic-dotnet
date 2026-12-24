@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.ObjectModel;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -45,6 +47,12 @@ internal static class MixedFitFormat
 
         var schema = fit.ModelSchema;
         SchemaFormat.Check(schema, limits);
+        if (includeKenwardRoger && !fit.IsLoaded && KenwardRogerInference.IsTooLarge(fit))
+        {
+            throw SavedFileError.Save(SavedFileError.LimitExceeded,
+                "The Kenward-Roger adjustment needs a matrix with more elements than an array can have. Save the fit without it.");
+        }
+
         FitFormat.Write(destination, fit.TrainingData, limits, writer =>
         {
             var json = writer.Json;
@@ -136,6 +144,17 @@ internal static class MixedFitFormat
             throw SavedFileError.Load(SavedFileError.DimensionMismatch, "The fit has more columns than its observations allow.");
         }
 
+        // The solver needs two groups with rows in each block, and as many rows as the block has columns. To tell a Gaussian
+        // group intercept from the residuals, one group also needs a second row.
+        foreach (var block in schema.Varying)
+        {
+            var fewest = gaussian && block.Design.Terms[0].Kind == TermKind.Intercept ? 3 : 2;
+            if (block.Groups.Count < 2 || summary.Observations < Math.Max(fewest, block.Design.ColumnCount))
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, "A varying block has too few groups or observations.");
+            }
+        }
+
         if (summary.Iterations < 0)
         {
             throw content.Required("iterations").Invalid("a number that is not negative");
@@ -217,7 +236,7 @@ internal static class MixedFitFormat
         return new SmallSampleOutcome<T>(FitFormat.ReadWord(word, s_problems, item => item.Name).Problem);
     }
 
-    private static FittedGroupEffects[] ReadVarying(SavedFile file, SavedField field, ModelSchema schema)
+    private static ReadOnlyCollection<FittedGroupEffects> ReadVarying(SavedFile file, SavedField field, ModelSchema schema)
     {
         if (field.Count() != schema.Varying.Count)
         {
@@ -226,7 +245,7 @@ internal static class MixedFitFormat
         }
 
         var position = 0;
-        return field.Items(item =>
+        return Array.AsReadOnly(field.Items(item =>
         {
             item.CheckObject("singular", "covariance", "modes");
             var block = schema.Varying[position++];
@@ -240,7 +259,7 @@ internal static class MixedFitFormat
 
             return new FittedGroupEffects(block, covariance,
                 FitFormat.Finite(file, item.Required("modes"), block.Groups.Count, q), item.Required("singular").Boolean());
-        });
+        }));
     }
 
     private static bool IsDiagonal(ReadOnlySpan<double> matrix, int n)
@@ -317,6 +336,11 @@ internal static class MixedFitFormat
         var weightsField = field.Required("weights");
         var weights = FitFormat.Finite(file, weightsField, s + 1, s + 1);
         FitFormat.CheckSymmetric(weightsField, weights.Span, s + 1);
+        if (!HasPositiveCorrelations(weights.Span, s + 1, smallest: 0, allowance: 0))
+        {
+            throw weightsField.Invalid("a positive definite matrix");
+        }
+
         var adjusted = ReadCovariance(file, field.Required("covariance"), p, dispersion);
         return new KenwardRogerSummary(p, s, adjusted, FitFormat.Finite(file, field.Required("derivatives"), s, p, p),
             covariance, weights);
@@ -324,8 +348,8 @@ internal static class MixedFitFormat
 
     /// <summary>Reads a finite covariance, given the factor that the solver applied to it last.</summary>
     /// <remarks>
-    /// A pair can exceed the product of its two standard errors only by rounding. Very small variances have lost digits,
-    /// so they do not limit a pair.
+    /// A pair can exceed the product of its two standard errors only by rounding, and no combination of columns can have a
+    /// negative variance except by rounding. Very small variances have lost digits, so they limit nothing.
     /// </remarks>
     private static ReadOnlyMemory<double> ReadCovariance(SavedFile file, SavedField field, int n, double factor = 1)
     {
@@ -352,6 +376,53 @@ internal static class MixedFitFormat
             }
         }
 
-        return matrix;
+        // The pairs of one or two columns say everything.
+        return n < 3 || HasPositiveCorrelations(values, n, smallest, allowance: 1e-9 * n) ? matrix
+            : throw field.Invalid("no combination of columns with a negative variance");
+    }
+
+    /// <summary>Checks that the correlations of a symmetric matrix, plus an allowance on the diagonal, are positive definite.</summary>
+    /// <remarks>Correlations do not depend on units. A variance below the smallest one leaves out its row and column.</remarks>
+    private static bool HasPositiveCorrelations(ReadOnlySpan<double> matrix, int n, double smallest, double allowance)
+    {
+        var errors = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            var variance = matrix[i * n + i];
+            if (variance >= 0 && variance < smallest)
+            {
+                continue;
+            }
+
+            if (!(variance > 0))
+            {
+                return false;
+            }
+
+            errors[i] = Math.Sqrt(variance);
+        }
+
+        var correlations = new double[matrix.Length];
+        for (var i = 0; i < n; i++)
+        {
+            correlations[i * n + i] = 1 + allowance;
+            for (var j = 0; j < i; j++)
+            {
+                if (errors[i] != 0 && errors[j] != 0)
+                {
+                    correlations[i * n + j] = correlations[j * n + i] = matrix[i * n + j] / errors[i] / errors[j];
+                }
+            }
+        }
+
+        try
+        {
+            CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(correlations, [n, n]));
+            return true;
+        }
+        catch (NumericsArgumentException)
+        {
+            return false;
+        }
     }
 }

@@ -19,6 +19,18 @@ public sealed partial class KenwardRogerInference
         ? "Kenward-Roger inference requires an interior covariance estimate."
         : "The REML variance components are not identifiable.";
 
+    /// <summary>Whether the calculation needs a matrix with more elements than an array can have.</summary>
+    internal static bool IsTooLarge(MixedModelFit fit)
+    {
+        if (fit.IsSingular)
+        {
+            return false;
+        }
+
+        long effects = new MixedDesign(fit.Specification, fit.Factorization).Dimension;
+        return effects * Math.Max(effects, fit.Rank) > Array.MaxLength;
+    }
+
     internal static SmallSampleOutcome<KenwardRogerSummary> Evaluate(MixedModelFit fit)
     {
         if (fit.IsSingular)

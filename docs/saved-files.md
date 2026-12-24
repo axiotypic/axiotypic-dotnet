@@ -484,12 +484,22 @@ with one group for each row, the file and the other inputs (predictors, offsets 
 back, although the file says `none`. Do not share such a file if no single response may be known.
 
 **Checks.** Every number must be finite, and each covariance symmetric with no negative variance. A pair can exceed
-the product of its two standard errors only by a relative 1e-9. The reader does not check this for a variance below
-1e-290, because such a number has lost digits. For the two covariances of the coefficients, this limit is multiplied by
-the dispersion if that is above 1. A diagonal block must have no covariance between its columns. `root` needs a positive
-diagonal and `information` must be positive definite. The reader does not check that the matrices agree with the
-estimates. `Save` fails with `InvalidValue` if a number in an array is not finite. This happens if the squares of a
-predictor overflow.
+the product of its two standard errors only by a relative 1e-9. No combination of the n columns of a covariance can
+have a negative variance, except for an allowance of 1e-9 n on the diagonal of the correlations. The reader checks
+neither rule for a variance below 1e-290, because such a number has lost digits. For the two covariances of the
+coefficients, this limit is multiplied by the dispersion if that is above 1. A diagonal block must have no covariance
+between its columns. `root` needs a positive diagonal. `information` and `weights` must be positive definite.
+
+Each block needs at least two group keys and as many observations as columns, with a minimum of 2. The minimum is 3
+for a Gaussian block with an intercept. Keys without observations are valid. If a group and a predictor have the same
+name, they need the same type of key, and a factor needs a level in common with the group.
+
+The reader does not check that the matrices agree with the estimates. These checks take time in proportion to the cube
+of the number of coefficients and of the number of variance parameters.
+
+`Save` fails with `InvalidValue` if a number in an array is not finite. This happens if the squares of a predictor
+overflow. It fails with `LimitExceeded` if the fit has more than 46,340 group effects in groups with observations and
+the file must have the Kenward-Roger adjustment, because no .NET array can hold the matrix for its calculation.
 
 **Loading.** `GeneralizedLinearMixedModel.Load` fails with `UnsupportedContent` for a fixed-effect fit, and
 `GeneralizedLinearModel.Load` does so for a mixed one.

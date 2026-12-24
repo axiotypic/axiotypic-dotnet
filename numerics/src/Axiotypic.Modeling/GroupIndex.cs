@@ -64,6 +64,9 @@ public abstract class GroupIndex
     /// <summary>Gets the object that is the same for two groupings exactly when <see cref="SharesLevels"/> is true.</summary>
     internal abstract object LevelsIdentity { get; }
 
+    /// <summary>Whether a row can have a key of this group and the same value of a predictor.</summary>
+    internal abstract bool CanMatch(DesignInput input);
+
     /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>
     internal void ValidateRows(DesignMatrix design)
     {
@@ -135,6 +138,9 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     public override bool SharesLevels(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
 
     internal override object LevelsIdentity => Levels;
+
+    internal override bool CanMatch(DesignInput input) => input.ItemType == typeof(T) &&
+        (input is not CategoricalInput<T> factor || Keys.Any(key => factor.Levels.IndexOf(key) >= 0));
 
     // The usual text of a date leaves out part of a second, so two keys could look the same. The types that allow a
     // missing date also use the current culture.

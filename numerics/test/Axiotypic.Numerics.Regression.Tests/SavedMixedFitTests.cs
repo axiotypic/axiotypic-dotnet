@@ -314,6 +314,9 @@ public sealed class SavedMixedFitTests
         Gaussian("InvalidValue", "satterthwaite.information", [1, 2, 2, 1], 2, 2); // Not positive definite.
         Gaussian("InvalidValue", "kenwardRoger.covariance", [-1], 1, 1);
         Gaussian("InvalidValue", "kenwardRoger.weights", [1, 0.5, 0.25, 1], 2, 2);
+        Gaussian("InvalidValue", "kenwardRoger.weights", [-0.125, 0, 0, 0.25], 2, 2);
+        Gaussian("InvalidValue", "kenwardRoger.weights", [0, 0, 0, 0.25], 2, 2);
+        Gaussian("InvalidValue", "kenwardRoger.weights", [1e-200, 2, 2, 1e200], 2, 2); // Not positive definite in any units.
         Count("InvalidValue", "covariance", [1, 0.5, 0.5000000000000001, 1], 2, 2);
         Count("InvalidValue", "covariance", [1, 1.00001, 1.00001, 1], 2, 2); // A correlation above one.
         Count("InvalidValue", "covariance", [1e300, 1.1e300, 1.1e300, 1e300], 2, 2);
@@ -331,6 +334,199 @@ public sealed class SavedMixedFitTests
         {
             arrays[name] = (values, shape);
             return arrays;
+        }
+    }
+
+    [Fact]
+    public void WeightsInVeryDifferentUnitsLoad()
+    {
+        var arrays = Arrays();
+        arrays["kenwardRoger.weights"] = (new[] { 1e-200, 0.5, 0.5, 1e200 }, [2, 2]);
+        Assert.NotNull(Load(Wrap(VersionTwo, arrays, "derived")).KenwardRoger);
+    }
+
+    [Theory]
+    [InlineData("covariance")]
+    [InlineData("varying.0.covariance")]
+    public void ThreeCorrelationsMustBePossibleTogether(string name)
+    {
+        // Each pair alone is possible. All three are not, and the variance of a sum of the three would be negative.
+        double[] independent = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        double[] singular = [1, 1, 1, 1, 1, 1, 1, 1, 1];
+        double[] coefficients = [0.5, 2, 1];
+        double[] impossible = [1, -0.9, -0.9, -0.9, 1, -0.9, -0.9, -0.9, 1];
+        var content = Replace(Counts, "\"divisor\":1}]", "\"divisor\":1},{\"name\":\"z\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}]");
+        content = Replace(content, "\"terms\":[[0]],\"columns\":[\"Intercept\",\"x\"]", "\"terms\":[[0],[1]],\"columns\":[\"Intercept\",\"x\",\"z\"]");
+        content = Replace(content, "\"diagonal\"", "\"unstructured\"");
+        var arrays = new Dictionary<string, (Array Values, int[] Shape)>
+        {
+            ["coefficients"] = (coefficients, [3]),
+            ["covariance"] = (independent, [3, 3]),
+            ["varying.0.covariance"] = (singular, [3, 3]),
+            ["varying.0.modes"] = (new double[9], [3, 3]),
+        };
+        Assert.Equal(3, Load(Wrap(content, arrays)).Rank);
+        arrays[name] = (impossible, [3, 3]);
+        AssertWord("InvalidValue", Wrap(content, arrays));
+    }
+
+    [Theory]
+    [InlineData("[3]", 1, 12)]
+    [InlineData("[3,1,2,4]", 4, 1)]
+    public void ABlockNeedsTwoGroupsAndTwoRows(string keys, int groups, int observations)
+    {
+        var content = Replace(Counts, "\"keys\":[3,1,2]", $"\"keys\":{keys}");
+        content = Replace(Replace(content, "\"observations\":12,\"iterations\":7", $"\"observations\":{observations},\"iterations\":8"),
+            "\"inputs\":[{\"name\":\"x\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}],\"terms\":[[0]],\"columns\":[\"Intercept\",\"x\"]",
+            "\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]");
+        double[] one = [1];
+        AssertWord("DimensionMismatch", Wrap(content, new()
+        {
+            ["coefficients"] = (one, [1]),
+            ["covariance"] = (one, [1, 1]),
+            ["varying.0.covariance"] = (one, [1, 1]),
+            ["varying.0.modes"] = (new double[groups], [groups, 1]),
+        }));
+    }
+
+    [Fact]
+    public void MoreLevelsThanRowsLoad()
+    {
+        // Two of the four schools can have no rows, but one of the others needs a second row.
+        var fit = Load(Wrap(Replace(VersionTwo, "\"observations\":12", "\"observations\":3"), Arrays(), "derived"));
+        AssertWord("DimensionMismatch", Wrap(Replace(VersionTwo, "\"observations\":12", "\"observations\":2"), Arrays(), "derived"));
+        Assert.Equal(4, fit.Varying[0].Groups.Count);
+    }
+
+    [Fact]
+    public void AGroupThatIsAlsoAPredictorNeedsTheSameType()
+    {
+        var shared = Replace(Counts, "\"name\":\"school\"", "\"name\":\"x\"");
+        AssertWord("InvalidValue", Wrap(shared, CountArrays()));
+
+        // With one type, every key that the fit knows can give a prediction.
+        var fit = Load(Wrap(Replace(shared, "\"type\":\"float64\"", "\"type\":\"int32\""), CountArrays()));
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([1, 2, 3], name: "x")];
+        var rows = fit.Schema.Transform(frame);
+        var effects = fit.Varying[0];
+        Assert.Equal(3, fit.PredictMean(rows, [effects.ForRows(rows, ((GroupIndex<int>)effects.Groups).Map([1, 2, 3]))],
+            Offset.LogExposure([1d, 1, 1])).Length);
+    }
+
+    [Fact]
+    public void ACategoricalPredictorCanAlsoBeTheGroup()
+    {
+        // The factor lists the schools in another order and has a coding of its own.
+        int[] schools = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4];
+        double[] x = [.. Enumerable.Range(0, 16).Select(i => i % 4 - 1.5)];
+        double[] y = [.. Enumerable.Range(0, 16).Select(i => schools[i] + (x[i] * Math.Sin(schools[i] * 2.1)) + (0.2 * Math.Sin(7.7 * i)))];
+        var series = Series.Create(schools, name: "school");
+        var spec = new RegressionSpec(new DesignMatrixBuilder().Intercept().Categorical(series, Coding.Sum(), [4, 2, 1, 3]).Build(),
+            Response.Gaussian(y), Link.Identity).WithVarying(GroupIndex.Create(series, [3, 1, 2, 4]), new DesignMatrixBuilder().Continuous("x", x).Build());
+        var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+        var bytes = Save(fit);
+        var loaded = Load(bytes);
+        Assert.Equal(Predict(fit), Predict(loaded));
+
+        // No key of the group is a level of the factor, so no row could have both.
+        var position = bytes.AsSpan().IndexOf("\"keys\":[3,1,2,4]"u8);
+        "\"keys\":[7,5,6,8]"u8.CopyTo(bytes.AsSpan(position));
+        SHA256.HashData(bytes.AsSpan(..^32)).CopyTo(bytes, bytes.Length - 32);
+        AssertWord("InvalidValue", bytes);
+
+        static double[] Predict(MixedModelFit fit)
+        {
+            ReadOnlyDataFrame frame = [ReadOnlySeries.Create([1, 4], name: "school"), ReadOnlySeries.Create([0.5, -1], name: "x")];
+            var effects = fit.Varying[0];
+            return fit.PredictMean(fit.Schema.Transform(frame), [effects.ForRows(effects.Schema.Transform(frame), ((GroupIndex<int>)effects.Groups).Map([1, 4]))]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void NoListOfAFitCanBeChanged(string example)
+    {
+        // A caller could otherwise swap two blocks, and a save would write them against the wrong schemas.
+        var fit = MixedFitExamples.All[example]();
+        Check(fit, []);
+        Check(Load(Save(fit)), []);
+
+        static void Check(object item, HashSet<object> seen)
+        {
+            if (!seen.Add(item))
+            {
+                return;
+            }
+
+            foreach (var property in item.GetType().GetProperties().Where(property => property.GetIndexParameters().Length == 0 &&
+                !property.PropertyType.IsByRefLike && property.PropertyType.Namespace != nameof(System)))
+            {
+                object? value;
+                try
+                {
+                    value = property.GetValue(item);
+                }
+                catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidOperationException)
+                {
+                    continue; // A loaded fit has no training rows, and some fits have no small-sample tests.
+                }
+
+                if (value is System.Collections.IEnumerable list)
+                {
+                    Assert.False(list is Array { Length: > 0 } || list is System.Collections.IList { IsReadOnly: false } and not Array, $"{item.GetType().Name}.{property.Name} can be changed.");
+                    foreach (var element in list.Cast<object>().Where(element => element.GetType().Namespace == typeof(MixedModelFit).Namespace))
+                    {
+                        Check(element, seen);
+                    }
+                }
+                else if (value?.GetType().Namespace is "Axiotypic.Modeling" or "Axiotypic.Numerics.Regression")
+                {
+                    Check(value, seen);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AnAdjustmentThatNeedsTooLargeAMatrixFailsBeforeTheFirstByte()
+    {
+        // The square of this number is the first one that does not fit in an int.
+        const int Groups = 46_341;
+        int[] keys = [.. Enumerable.Range(0, 2 * Groups).Select(i => i / 2)];
+        double[] y = [.. keys.Select((key, i) => (2d * (key % 3)) + (i % 2))];
+        var design = new DesignMatrixBuilder(y.Length).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
+            .WithVarying(GroupIndex.Create(Series.Create(keys, name: "group"), [.. Enumerable.Range(0, Groups)]), design);
+        var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+        using var stream = new MemoryStream();
+        var error = Assert.Throws<NotSupportedException>(() => fit.Save(stream, includeKenwardRoger: true));
+        Assert.StartsWith("LimitExceeded. ", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, stream.Length);
+        fit.Save(stream);
+        Assert.NotEqual(0, stream.Length);
+    }
+
+    [Fact]
+    public void AnAliasedDesignHasNoMixedFitToSave()
+    {
+        // The rules for contrasts of an aliased design therefore need nothing in the file.
+        double[] x = [.. Enumerable.Range(0, 12).Select(i => i % 5 + 0.5)];
+        var aliased = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("twice", [.. x.Select(v => 2 * v)]).Build();
+        var groups = GroupIndex.Create(Series.Create([.. Enumerable.Range(0, 12).Select(i => i / 3)], name: "group"), [0, 1, 2, 3]);
+        var spec = new RegressionSpec(aliased, Response.Gaussian([.. x.Select((v, i) => v + Math.Sin(3 * i))]), Link.Identity)
+            .WithVarying(groups, new DesignMatrixBuilder(12).Intercept().Build());
+        Assert.True(GeneralizedLinearMixedModel.Fit(spec).Value is RankDeficient);
+        Assert.ThrowsAny<Exception>(() => GeneralizedLinearModel.FitEstimable(spec));
+
+        // A contrast of a loaded fit is accepted or refused by the rank of new rows, as for the original.
+        foreach (var fit in new[] { MixedFitExamples.All["reml"](), Load(Save(MixedFitExamples.All["reml"]())) })
+        {
+            ReadOnlyDataFrame frame = [ReadOnlySeries.Create([3d, 3, 3], name: "x")];
+            var rows = fit.Schema.Transform(frame);
+            var rank = DesignRank.Find(rows);
+            Assert.Equal(1, rank.Rank);
+            Assert.False(rank.IsEstimable(Contrast.ForColumn(fit.Schema.Columns[1])));
+            Assert.True(rank.IsEstimable(Contrast.Linear(fit.Schema, rows.RowSpan(0))));
         }
     }
 

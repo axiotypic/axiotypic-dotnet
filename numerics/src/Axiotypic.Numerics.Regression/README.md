@@ -769,7 +769,8 @@ the same error.
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
 - **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
   with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
-  It writes nothing. Divide the predictor by a constant and fit again.
+  It writes nothing. Divide the predictor by a constant and fit again. With `includeKenwardRoger`, the message starts
+  with `LimitExceeded` if the fit has more than 46,340 group effects, such as an intercept for each of that many groups.
 
 ### Estimation and limits
 
