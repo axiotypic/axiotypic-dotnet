@@ -20,40 +20,36 @@ public sealed class PoissonFitTests
     [Fact]
     public void CountsWithUnequalExposuresMatchRGlm()
     {
-        // R 4.6.2, glm(y ~ x + g + offset(log(time)), family=poisson(),
-        //             control=glm.control(epsilon=1e-13)). See the regression guide.
+        var reference = ModelReference.Linear("poisson");
         var spec = Example();
         var fit = Assert.IsType<PoissonFit>(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
         Assert.Equal(3, fit.Rank);
         Assert.Equal(5, fit.DegreesOfFreedom);
         Assert.InRange(fit.Iterations, 1, 12);
-        Assert.Equal(0.02378568214754, fit.Coefficients[0], 11);
-        Assert.Equal(0.722648118475273, fit.Coefficients[1], 11);
-        Assert.Equal(0.727696874625671, fit.Coefficients[2], 11);
-        Assert.Equal(0.497150522618435, fit.FittedValues[0], 11);
-        Assert.Equal(8.995988841608597, fit.FittedValues[7], 11);
+        reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), 5e-12);
+        reference.CheckVector("fittedValues", fit.FittedValues, 5e-12);
         Assert.Equal(10 - fit.FittedValues[7], fit.Residuals[7]);
-        Assert.Equal(0.163051082070079, fit.Covariance[0, 0], 9);
-        Assert.Equal(-0.11235821760560, fit.Covariance[0, 2], 9);
-        Assert.Equal(0.154619315632577, fit.Covariance[2, 2], 9);
-        Assert.Equal(3.408314938082332, fit.Deviance, 11);
-        Assert.Equal(-12.862463418998153, fit.LogLikelihood, 11);
-        Assert.Equal(-0.7050890175137, fit.PearsonResiduals[0], 10);
-        Assert.Equal(1.15663828420138, fit.DevianceResiduals[2], 10);
-        Assert.Equal(-0.997146451248195, fit.DevianceResiduals[0], 10);
-        Assert.Equal(0.6689612914198, fit.Leverage[7], 9);
+        reference.CheckMatrix("covariance", fit.Covariance, 5e-10);
+        reference.Check("deviance", fit.Deviance, 5e-12);
+        reference.Check("logLikelihood", fit.LogLikelihood, 5e-12);
+        reference.CheckVector("pearsonResiduals", fit.PearsonResiduals, 5e-11);
+        reference.CheckVector("devianceResiduals", fit.DevianceResiduals, 5e-11);
+        reference.CheckVector("leverage", fit.Leverage, 5e-10);
         Assert.Equal(fit.Deviance, fit.DevianceResiduals.ToArray().Sum(x => x * x), 11);
         Assert.Equal(3, fit.Leverage.ToArray().Sum(), 12);
         var term = fit.Schema.Term("g");
         var reduced = GeneralizedLinearModel.Fit(spec.Without(term)).GetFitOrThrow();
-        Assert.Equal(7.15065040879541, reduced.Deviance, 11);
+        reference.Check("reducedDeviance", reduced.Deviance, 5e-12);
         var score = ScoreTest.Compare(reduced, spec);
         var lr = LikelihoodRatioTest.Compare(reduced, fit);
         var wald = fit.WaldTest(Contrast.ForTerm(term).EqualTo());
         Assert.Equal(1, score.DegreesOfFreedom);
-        Assert.Equal(3.5785456422053, score.Statistic, 9);
-        Assert.Equal(3.7423354707131, lr.Statistic, 10);
-        Assert.Equal(0.064223390752608, wald.PValue, 8);
+        reference.Check("score.statistic", score.Statistic, 5e-10);
+        reference.Check("score.pValue", score.PValue, 5e-11);
+        reference.Check("likelihoodRatio.statistic", lr.Statistic, 5e-11);
+        reference.Check("likelihoodRatio.pValue", lr.PValue, 5e-12);
+        reference.Check("wald.statistic", wald.Statistic, 5e-10);
+        reference.Check("wald.pValue", wald.PValue, 5e-9);
         Assert.Equal(fit.GetCoefficientTest(2).PValue, wald.PValue, 11);
         Assert.True(lr.PValue < score.PValue && score.PValue < wald.PValue);
         Assert.Throws<ArgumentException>(() => ScoreTest.Compare(reduced, Example()));

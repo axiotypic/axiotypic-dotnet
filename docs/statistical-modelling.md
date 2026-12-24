@@ -1,7 +1,7 @@
 # A common API for statistical models
 
-**Implementation status.** Four projects are available from source. Releases after 0.20.0 include
-Modeling and Regression as packages. Bayesian and its F# companion have no package yet.
+**Implementation status.** Four projects are available from source. Modeling and
+Regression are packages from version 0.21.0. Bayesian and its F# companion have no package yet.
 
 - [Modeling](../numerics/src/Axiotypic.Modeling/README.md) provides the design builder, formulas over series
   and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.
@@ -373,7 +373,7 @@ extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
-Follow the [family layout](../README.md#layout-of-a-family) for tests, benchmarks and solution filters. All
+Follow the [family layout](development.md#layout-of-a-family) for tests, benchmarks and solution filters. All
 packages take [one version](versioning.md#one-version) and ship together. Keep shared types in one assembly
 initially. A separate package for each kind of term, response or contrast would force consumers to
 coordinate versions for one design.

@@ -99,25 +99,28 @@ public class ApiReferenceTests
               seealso:
               - linkId: Axiotypic.MissingFromList
                 commentId: T:Axiotypic.MissingFromList
+              exceptions:
+              - type: Axiotypic.MissingException
+                commentId: T:Axiotypic.MissingException
             references:
             - uid: Axiotypic.MissingType
               commentId: T:Axiotypic.MissingType
             """;
 
         Assert.Equal(
-            ["Axiotypic.MissingType", "Axiotypic.MissingInQuotes", "Axiotypic.MissingFromList"],
+            ["Axiotypic.MissingType", "Axiotypic.MissingInQuotes", "Axiotypic.MissingFromList", "Axiotypic.MissingException"],
             ApiReference.FindUnknownReferences([Page], [other], ["Axiotypic.Hidden"]));
     }
 
     [Fact]
-    public void ListsWarningsAndErrorsButAllowsEachInheritedParameterOnce()
+    public void ListsWarningsAndErrorsButNotThoseThatAreAllowed()
     {
         const string Output = """
             Processing Axiotypic.Numerics
             warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
-            warning: Duplicate parameter 'function' found in comments, the latter one is ignored.
-            warning: Duplicate parameter 'options' found in comments, the latter one is ignored.
-            warning: Duplicate parameter 'values' found in comments, the latter one is ignored.
+            methods.md(6,1): warning InvalidFileLink: Invalid file link:(~/../methods/area/one.html).
+            index.md(4,1): warning InvalidFileLink: Invalid file link:(~/missing.md).
+            warning: Duplicate type parameter 'T' found in comments, the latter one is ignored.
             warning: InvalidAssemblyReference: Unable to resolve assembly reference A
             index.md(3,1): warning UidNotFound: Invalid cross reference "xref:A.C".
             error: No files are found.
@@ -126,13 +129,56 @@ public class ApiReferenceTests
 
         Assert.Equal(
             [
-                "warning: Duplicate parameter 'options' found in comments, the latter one is ignored.",
-                "warning: Duplicate parameter 'values' found in comments, the latter one is ignored.",
+                "index.md(4,1): warning InvalidFileLink: Invalid file link:(~/missing.md).",
                 "warning: InvalidAssemblyReference: Unable to resolve assembly reference A",
                 "index.md(3,1): warning UidNotFound: Invalid cross reference \"xref:A.C\".",
                 "error: No files are found.",
             ],
             ApiReference.FindProblems(Output));
+    }
+
+    [Fact]
+    public void ListsParametersThatAMemberDescribesTwice()
+    {
+        using var directory = new TemporaryDirectory();
+        var documentation = directory.Write("Library.xml", """
+            <doc><members>
+              <member name="M:A.B"><param name="x">1</param><param name="y">2</param><param name="x">3</param></member>
+              <member name="M:A.C"><param name="T">1</param><typeparam name="T">2</typeparam></member>
+              <member name="M:A.D"><typeparam name="T">1</typeparam><typeparam name="T">2</typeparam></member>
+            </members></doc>
+            """);
+
+        Assert.Equal(
+            ["M:A.B describes 'x' more than once.", "M:A.D describes 'T' more than once."],
+            ApiReference.FindRepeatedParameters(documentation));
+    }
+
+    [Fact]
+    public void ListsMembersThatInheritTextBeforeTheirOwn()
+    {
+        using var directory = new TemporaryDirectory();
+        var documentation = directory.Write("Library.xml", """
+            <doc><members>
+              <member name="M:A.B"><inheritdoc cref="M:A.C" /><param name="x">1</param></member>
+              <member name="M:A.C"><summary>1</summary><param name="x">1</param><inheritdoc cref="M:A.B" /></member>
+              <member name="M:A.D"><inheritdoc cref="M:A.C" /><exception cref="T:E">1</exception></member>
+              <member name="M:A.E"><summary>1</summary><inheritdoc cref="M:A.C" /><inheritdoc cref="M:A.B" /></member>
+            </members></doc>
+            """);
+
+        Assert.Equal(["M:A.B has text of its own after <inheritdoc>."], ApiReference.FindInheritedFirst(documentation));
+    }
+
+    [Fact]
+    public void RemovesOnlyTheSourceLinksOfGeneratedFiles()
+    {
+        const string Page = "- uid: A\n  source:\n    href: https://example.com/src/obj/Release/A.g.cs\n  assemblies:\n"
+            + "- uid: B\n  source:\n    href: https://example.com/src/B.cs\n  assemblies:\n";
+
+        Assert.Equal(
+            "- uid: A\n  assemblies:\n- uid: B\n  source:\n    href: https://example.com/src/B.cs\n  assemblies:\n",
+            ApiReference.RemoveGeneratedSources(Page));
     }
 
     private static string WriteDocumentation(TemporaryDirectory directory, params string[] ids)

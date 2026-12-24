@@ -49,15 +49,16 @@ internal sealed class FamilyValidation
     }
 
     /// <summary>
-    /// Publishes the family's trimmedConsumers in every form and compares what they print. It builds the packages, but
-    /// leaves their contents and API to <see cref="Run"/>.
+    /// Publishes the consumers that the family lists for a check in every form, and compares what they print. It builds the
+    /// packages, but leaves their contents and API to <see cref="Run"/>.
     /// </summary>
-    public static IReadOnlyList<PublishedConsumer> RunTrimmed(Checkout checkout, string family, bool isOffline)
+    public static IReadOnlyList<PublishedConsumer> RunForms(
+        Checkout checkout, string family, FormCheck check, bool isOffline)
     {
-        if (!PackageFamilies.SelectTrimmed(checkout, PackageFamilies.List(checkout)).Contains(family))
+        if (!PackageFamilies.SelectListed(checkout, PackageFamilies.List(checkout), check).Contains(family))
         {
             throw new CheckFailedException(
-                $"{family} is not a family with trimmedConsumers in eng/{PackageContract.FileName}.");
+                $"{family} is not a family with {check.Setting} in eng/{PackageContract.FileName}.");
         }
 
         var contract = PackageContract.Read(checkout, family);
@@ -78,7 +79,7 @@ internal sealed class FamilyValidation
         validation.PackSupporting();
         var fixtures = contract.Settings.Fixtures is { } path ? Path.Combine(validation._source, path) : null;
         var run = validation.PrepareRun("forms");
-        return new PublishedForms(checkout, contract, run, fixtures).Run();
+        return new PublishedForms(checkout, contract, check, run, fixtures).Run();
     }
 
     private void CheckPackages(string commit)

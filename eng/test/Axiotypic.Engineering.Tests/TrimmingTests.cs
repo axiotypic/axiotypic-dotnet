@@ -52,7 +52,8 @@ public sealed class TrimmingTests : IDisposable
         var run = Assert.Single(_checkout.Match("artifacts", "widgets", "*", "forms"));
         Assert.Equal(
             [true, true, false],
-            PublishedForms.Names.Select(form => File.Exists(Path.Combine(run, form, "Labels.Tests", "Labels.Tests.dll"))));
+            FormCheck.Trimming.Forms.Select(
+                form => File.Exists(Path.Combine(run, form.Name, "Labels.Tests", "Labels.Tests.dll"))));
     }
 
     /// <summary>The trimmer cannot tell which type the name stands for, so it warns.</summary>
@@ -62,7 +63,7 @@ public sealed class TrimmingTests : IDisposable
         SkipUnless = nameof(PackageValidationTests.IsEnabled))]
     public async Task StopsAtATrimWarning()
     {
-        AddToLabels("""Console.WriteLine(Type.GetType(rows[0].Split('|')[0]) is null);""");
+        SampleRepository.AddToLabels(_checkout, """Console.WriteLine(Type.GetType(rows[0].Split('|')[0]) is null);""");
 
         await PackageValidationTests.CheckAsync(
             _checkout, Command, "widgets", exitCode: 1, "Passed Labels.Tests (Ordinary, ", "error IL2057");
@@ -75,7 +76,7 @@ public sealed class TrimmingTests : IDisposable
         SkipUnless = nameof(PackageValidationTests.IsEnabled))]
     public async Task StopsWhenTrimmingChangesTheOutput()
     {
-        AddToLabels("""
+        SampleRepository.AddToLabels(_checkout, """
             Hidden.Show("Unused");
 
             internal static class Hidden
@@ -222,13 +223,5 @@ public sealed class TrimmingTests : IDisposable
             _checkout.PathTo("starter", "eng", PackageContract.FileName),
             """{ "Greeting.Tests": ["Axiotypic.Starter"] }""",
             """{ "Greeting.Tests": ["Axiotypic.Starter", "FSharp.Core"] }, "trimmedConsumers": ["Greeting.Tests"]""");
-    }
-
-    private void AddToLabels(string code)
-    {
-        SampleRepository.Replace(
-            _checkout.PathTo("widgets", "test", "PackageConsumers", "Labels.Tests", "Program.cs"),
-            "#if CHECK_COUNT_TYPE",
-            $"{code}\n\n#if CHECK_COUNT_TYPE");
     }
 }
