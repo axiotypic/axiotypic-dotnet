@@ -161,7 +161,10 @@ internal sealed class LineBuilder(string text, TextStyle style)
         {
             var cluster = ClusterAt(mapped, first, out var last);
             var problem = FindProblem(source, mapped.Characters.AsSpan()[first..last], cluster);
-            var face = problem is null ? ChooseFace(cluster, EndWithMarks(mapped, first, last), current) : null;
+            var needsNoChoice = problem is null && IsPlain(mapped.Characters, first, last);
+            var face = problem is not null ? null
+                : needsNoChoice ? _faces[0]
+                : ChooseFace(cluster, EndWithMarks(mapped, first, last), current);
             if (face is null)
             {
                 // Shaping can find a problem too, so do it first to keep the problems in the order of the text.
@@ -176,8 +179,8 @@ internal sealed class LineBuilder(string text, TextStyle style)
                     current = face;
                 }
 
-                var characters = face.ClusterFrom(cluster.Start);
-                if (face.FindUnmetSelector(face.Mapped.Characters.AsSpan()[characters]) is { } unmet)
+                var characters = needsNoChoice ? first..last : face.ClusterFrom(cluster.Start);
+                if (!needsNoChoice && face.FindUnmetSelector(face.Mapped.Characters.AsSpan()[characters]) is { } unmet)
                 {
                     if (!_replaces)
                     {
@@ -210,6 +213,16 @@ internal sealed class LineBuilder(string text, TextStyle style)
                 waiting = 0..0;
             }
         }
+    }
+
+    // Gets whether a cluster is one character that the first font has, with no invisible character after it. The first font
+    // then sets it, and nothing else needs to be known. Most text is like this.
+    private bool IsPlain(ImmutableArray<MappedCharacter> characters, int first, int last)
+    {
+        return last == first + 1
+            && !UnicodeLookup.IsDefaultIgnorable(characters[first].Scalar)
+            && _faces[0].Face.GetGlyphId((int)characters[first].Scalar) != 0
+            && (last == characters.Length || !UnicodeLookup.IsDefaultIgnorable(characters[last].Scalar));
     }
 
     // Gets the font for the invisible characters that a run starts with. They have no text before them, so they go with the
