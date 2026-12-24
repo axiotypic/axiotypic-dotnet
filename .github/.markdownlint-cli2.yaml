@@ -1,0 +1,4 @@
+# The root configuration also applies here.
+config:
+  # The pull request template becomes the text of a pull request, which has its own title.
+  first-line-heading: false

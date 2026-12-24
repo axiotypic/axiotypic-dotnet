@@ -99,13 +99,16 @@ public class ApiReferenceTests
               seealso:
               - linkId: Axiotypic.MissingFromList
                 commentId: T:Axiotypic.MissingFromList
+              exceptions:
+              - type: Axiotypic.MissingException
+                commentId: T:Axiotypic.MissingException
             references:
             - uid: Axiotypic.MissingType
               commentId: T:Axiotypic.MissingType
             """;
 
         Assert.Equal(
-            ["Axiotypic.MissingType", "Axiotypic.MissingInQuotes", "Axiotypic.MissingFromList"],
+            ["Axiotypic.MissingType", "Axiotypic.MissingInQuotes", "Axiotypic.MissingFromList", "Axiotypic.MissingException"],
             ApiReference.FindUnknownReferences([Page], [other], ["Axiotypic.Hidden"]));
     }
 
@@ -149,6 +152,33 @@ public class ApiReferenceTests
         Assert.Equal(
             ["M:A.B describes 'x' more than once.", "M:A.D describes 'T' more than once."],
             ApiReference.FindRepeatedParameters(documentation));
+    }
+
+    [Fact]
+    public void ListsMembersThatInheritTextBeforeTheirOwn()
+    {
+        using var directory = new TemporaryDirectory();
+        var documentation = directory.Write("Library.xml", """
+            <doc><members>
+              <member name="M:A.B"><inheritdoc cref="M:A.C" /><param name="x">1</param></member>
+              <member name="M:A.C"><summary>1</summary><param name="x">1</param><inheritdoc cref="M:A.B" /></member>
+              <member name="M:A.D"><inheritdoc cref="M:A.C" /><exception cref="T:E">1</exception></member>
+              <member name="M:A.E"><summary>1</summary><inheritdoc cref="M:A.C" /><inheritdoc cref="M:A.B" /></member>
+            </members></doc>
+            """);
+
+        Assert.Equal(["M:A.B has text of its own after <inheritdoc>."], ApiReference.FindInheritedFirst(documentation));
+    }
+
+    [Fact]
+    public void RemovesOnlyTheSourceLinksOfGeneratedFiles()
+    {
+        const string Page = "- uid: A\n  source:\n    href: https://example.com/src/obj/Release/A.g.cs\n  assemblies:\n"
+            + "- uid: B\n  source:\n    href: https://example.com/src/B.cs\n  assemblies:\n";
+
+        Assert.Equal(
+            "- uid: A\n  assemblies:\n- uid: B\n  source:\n    href: https://example.com/src/B.cs\n  assemblies:\n",
+            ApiReference.RemoveGeneratedSources(Page));
     }
 
     private static string WriteDocumentation(TemporaryDirectory directory, params string[] ids)

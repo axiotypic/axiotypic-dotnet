@@ -105,4 +105,78 @@ public class MethodPagesTests
             ],
             MethodPages.FindBrokenLinks(site.Path));
     }
+
+    [Theory]
+    [InlineData("""{ "apis": ["A.B"] }""", "no title")]
+    [InlineData("""{ "title": "One", "apis": "A.B" }""", "needs a list")]
+    [InlineData("""{ "title": "One", "apis": [] }""", "needs a list")]
+    public void NamesThePageWhoseFrontMatterIsWrong(string metadata, string expected)
+    {
+        var inspection = $$"""{ "fileInformation": { "one.qmd": { "metadata": {{metadata}} } } }""";
+
+        var exception = Assert.Throws<InvalidDataException>(() => MethodPages.Read(inspection));
+
+        Assert.StartsWith("one.qmd ", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReportsWhatQuartoDoesNotReportInTheSources()
+    {
+        const string Inspection = """{ "fileInformation": { "one.qmd": {}, "two.qmd": {} } }""";
+
+        Assert.Equal(
+            [
+                "three.qmd is not a chapter in _quarto.yml.",
+                "one.qmd and two.qmd give the label eq-same more than once.",
+                "two.qmd does not close {{< include x.qmd >.",
+            ],
+            MethodPages.FindSourceProblems(Inspection,
+            [
+                new("one.qmd", "$$ x $$ {#eq-same}\n## Part {#part}\n{{< include _part.qmd >}}\n"),
+                new("two.qmd", "$$ y $$ {#eq-same}\n## Part {#part}\n{{< include x.qmd >\n"),
+                new("three.qmd", ""),
+                new("_part.qmd", "$$ z $$ {#eq-other}"),
+            ]));
+    }
+
+    [Fact]
+    public void KeepsTheBackticksInTheNameOfAGenericMethod()
+    {
+        const string Api = "A.B.C``1(System.ReadOnlySpan{``0})";
+        var links = new JsonObject { [Api] = new JsonObject { ["name"] = "B.C<T>", ["href"] = "api/reference/A.B.html#C" } };
+
+        var selected = MethodPages.SelectLinks([new("one.qmd", "One", [Api])], links);
+
+        Assert.Equal("B.C<T>", (string?)selected["one.qmd"]![0]!["name"]);
+    }
+
+    [Fact]
+    public void ReportsAnApiThatDoesNotLinkBack()
+    {
+        using var site = new TemporaryDirectory();
+        site.Write("api/reference/A.B.html", """<a href="../../methods/area/one.html">One</a>""");
+        var links = new JsonObject
+        {
+            ["A.B"] = new JsonObject { ["href"] = "api/reference/A.B.html" },
+            ["A.B.C(System.Int32)"] = new JsonObject { ["href"] = "api/reference/A.B.html#C" },
+        };
+
+        Assert.Empty(MethodPages.FindMissingLinksBack([Page with { Apis = ["A.B"] }], links, site.Path));
+        Assert.Equal(
+            ["api/reference/A.B.html does not link back to methods/area/one.qmd from each of A.B, A.B.C(System.Int32)."],
+            MethodPages.FindMissingLinksBack([Page], links, site.Path));
+    }
+
+    [Fact]
+    public void ReportsALinkToAFileOutsideTheSite()
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Write("code.cs", "");
+        directory.Write("site/page.html", """<a href="../code.cs">Code</a>""");
+
+        Assert.Equal(
+            ["page.html links to ../code.cs, which does not exist."],
+            MethodPages.FindBrokenLinks(Path.Combine(directory.Path, "site")));
+    }
 }

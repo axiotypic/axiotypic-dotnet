@@ -11,7 +11,7 @@ apis:
 
 Two models are fitted to the same units $y_1, \dots, y_n$. Each has a score for each unit, from
 [leave-one-out cross-validation](psis-loo.qmd) or from the [information criterion](waic.qmd). The comparison is the
-candidate minus the reference:
+candidate minus the reference [@vehtari2017, section 5.2]:
 
 $$ \delta_i = \mathrm{elpd}_i^{\text{candidate}} - \mathrm{elpd}_i^{\text{reference}} , $$ {#eq-comparison-unit}
 

@@ -1,3 +1,4 @@
+<!-- Other pages include this file, so it starts with a note and not a heading. -->
 <!-- markdownlint-disable-file first-line-heading -->
 
 ::: {.callout-warning}

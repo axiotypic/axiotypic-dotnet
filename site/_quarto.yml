@@ -28,12 +28,15 @@ bibliography: references.bib
 
 filters:
   - filters/apis.lua
+  # After Quarto's own filters, which number the equations.
+  - at: post-quarto
+    path: filters/mathml.lua
 
 format:
   html:
     theme:
-      light: cosmo
-      dark: darkly
+      light: [cosmo, theme/fonts.scss]
+      dark: [darkly, theme/fonts.scss]
     css: styles.css
     toc: true
     # Browsers draw MathML themselves, so a page loads no script from another server.

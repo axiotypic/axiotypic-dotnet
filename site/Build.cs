@@ -11,6 +11,7 @@
 // the other pages with Quarto, and fails on any warning. It needs git and the SDK that global.json names. It downloads
 // Quarto the first time.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Axiotypic.Engineering;
@@ -56,13 +57,22 @@ try
 
     var quarto = QuartoRelease.Install(Path.Combine(repository, "artifacts", "tools"));
     string[] cited = ["*.cs", "*.fs", "*.fsi", "*.fsx", "*.md", "*.qmd", "*.py", "*.R"];
-    var sources = Run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", .. cited, ":!eng"], show: false)
+    var sources = Run(
+        "git",
+        ["-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard", "--", .. cited, ":!eng"],
+        show: false)
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Where(path => File.Exists(Path.Combine(repository, path)))
-        .Select(path => KeyValuePair.Create(path, File.ReadAllText(Path.Combine(repository, path))));
+        .Select(path => KeyValuePair.Create(path, File.ReadAllText(Path.Combine(repository, path))))
+        .ToList();
     var entries = Run(quarto, ["pandoc", Path.Combine(site, "references.bib"), "--to", "csljson"], show: false);
     Check("bibliography", Bibliography.FindProblems(entries, sources));
-    var methods = MethodPages.Read(Run(quarto, ["inspect", site], show: false));
+    var inspection = Run(quarto, ["inspect", site], show: false);
+    var methods = MethodPages.Read(inspection);
+    Check("sources of the pages", MethodPages.FindSourceProblems(inspection, [.. sources
+        .Where(static source => source.Key.StartsWith("site/", StringComparison.Ordinal)
+            && source.Key.EndsWith(".qmd", StringComparison.Ordinal))
+        .Select(static source => KeyValuePair.Create(source.Key["site/".Length..], source.Value))]));
 
     Run("dotnet", ["tool", "restore"]);
     foreach (var project in projects)
@@ -82,8 +92,18 @@ try
         Check($"comments in {library}", ApiReference.FindRepeatedParameters($"{path}.xml"));
     }
 
+    foreach (var library in projects.Select(static project => Path.GetFileName(project)))
+    {
+        Check($"comments in {library}", ApiReference.FindInheritedFirst(Path.Combine(assemblies, $"{library}.xml")));
+    }
+
     var configuration = Path.Combine(site, "api", "docfx.json");
     Check("docfx metadata", ApiReference.FindProblems(Run("dotnet", ["docfx", "metadata", configuration])));
+    foreach (var page in Directory.GetFiles(pages, "*.yml"))
+    {
+        File.WriteAllText(page, ApiReference.RemoveGeneratedSources(File.ReadAllText(page)));
+    }
+
     var written = Directory.GetFiles(pages, "*.yml").Select(File.ReadAllText).ToList();
     foreach (var library in fsharpLibraries)
     {
@@ -104,7 +124,8 @@ try
 
     var apis = MethodPages.ReadLinks(File.ReadAllText(Path.Combine(output, "api", "xrefmap.yml")));
     Check("method pages", MethodPages.FindUnknownApis(methods, apis));
-    File.WriteAllText(Path.Combine(site, "obj", "apis.json"), apis.ToJsonString());
+    Check("links back to method pages", MethodPages.FindMissingLinksBack(methods, apis, output));
+    File.WriteAllText(Path.Combine(site, "obj", "apis.json"), MethodPages.SelectLinks(methods, apis).ToJsonString());
     Check("quarto render", MethodPages.FindProblems(Run(quarto, ["render", site])));
     foreach (var file in Directory.EnumerateFiles(book, "*", SearchOption.AllDirectories))
     {
@@ -115,8 +136,11 @@ try
 
     Check("links", MethodPages.FindBrokenLinks(output));
 }
-catch (InvalidDataException exception)
+catch (Exception exception) when (exception
+    is InvalidDataException or IOException or UnauthorizedAccessException or HttpRequestException
+        or TaskCanceledException or Win32Exception)
 {
+    // These include a file in use, a failed or slow download, and a program that is not installed.
     Console.Error.WriteLine($"error: {exception.Message}");
     return 1;
 }
@@ -144,9 +168,22 @@ string Run(string program, string[] arguments, bool show = true)
             WorkingDirectory = repository,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             Environment = { ["NO_COLOR"] = "1" },
         },
     };
+
+    // Settings of the caller could hide the warnings of Quarto, replace its parts, or move the output of the libraries.
+    var environment = process.StartInfo.Environment;
+    foreach (var name in environment.Keys
+        .Where(static name => name.StartsWith("QUARTO_", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("Platform", StringComparison.OrdinalIgnoreCase))
+        .ToList())
+    {
+        environment.Remove(name);
+    }
+
     process.OutputDataReceived += Receive;
     process.ErrorDataReceived += ReceiveError;
     process.Start();

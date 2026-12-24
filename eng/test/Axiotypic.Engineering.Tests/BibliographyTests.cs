@@ -50,4 +50,27 @@ public class BibliographyTests
     {
         Assert.Equal(expected, Bibliography.FindDois(text).SingleOrDefault());
     }
+
+    [Fact]
+    public void ReportsTheSameKeyTwice()
+    {
+        const string Duplicates = """[{ "id": "a", "DOI": "10.1000/abc" }, { "id": "a", "DOI": "10.1000/xyz" }]""";
+
+        Assert.Equal(
+            ["a is the key of more than one work. Quarto would cite only the last."],
+            Bibliography.FindProblems(Duplicates, []));
+    }
+
+    [Fact]
+    public void ReportsAnEmptyDoiAndOneWrittenAsAnAddress()
+    {
+        const string Wrong = """[{ "id": "a", "DOI": "" }, { "id": "b", "DOI": "https://doi.org/10.1000/abc" }]""";
+
+        Assert.Equal(
+            [
+                "a has no DOI and no URL.",
+                "b has the DOI https://doi.org/10.1000/abc, which does not start with 10. Leave out the address.",
+            ],
+            Bibliography.FindProblems(Wrong, []));
+    }
 }

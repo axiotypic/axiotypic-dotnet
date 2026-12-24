@@ -41,8 +41,9 @@ relative efficiency, which is the effective number of draws divided by $S$ [@veh
 
 **Fit.** It fits a generalized Pareto distribution to the amounts by which those ratios exceed the next largest one.
 The fit is the quadrature method of Zhang and Stephens [-@zhang2009], which @vehtari2024 [Appendix F] summarizes. It
-gives a shape $\hat{k}$ and a scale. The code then moves the shape toward 0.5, with the weight of ten draws
-[@vehtari2024, Appendix G]:
+gives a shape $\hat{k}$ and a scale. It uses $30 + \lfloor \sqrt{M} \rfloor$ quadrature points, as ArviZ and the
+[loo package](https://mc-stan.org/loo/reference/gpdfit.html) do. @vehtari2024 gives no number. The code then moves the
+shape toward 0.5, with the weight of ten draws [@vehtari2024, Appendix G]:
 
 $$ k = \frac{M \hat{k} + 10 \times 0.5}{M + 10} . $$ {#eq-loo-shape}
 
@@ -54,7 +55,8 @@ $(z - 1/2) / M$ for $z = 1, \dots, M$. No weight can exceed the largest raw rati
 $$ \mathrm{elpd}_i = \log \frac{\sum_s w_s\, p(y_i \mid \theta_s)}{\sum_s w_s} . $$ {#eq-loo-unit}
 
 **Effective parameters.** The number for a unit is
-$\log \bigl( \frac{1}{S} \sum_s p(y_i \mid \theta_s) \bigr) - \mathrm{elpd}_i$. This is how much
+$\log \bigl( \frac{1}{S} \sum_s p(y_i \mid \theta_s) \bigr) - \mathrm{elpd}_i$. The first term is that of
+@vehtari2017 [equation 3], and the difference is the one that section 2.2 of the paper describes. It shows how much
 better the model fits the unit after seeing it.
 
 **Standard error.** For the total, it is $\sqrt{n}$ times the sample standard deviation of the $\mathrm{elpd}_i$
@@ -75,7 +77,7 @@ section 4. The [tests](#validation) compare the fitted shape with other software
 | $M$ is rounded up. The paper rounds it down. | ArviZ rounds up, and the tests compare the results with ArviZ. |
 | $R$ is the relative efficiency of the likelihood $p(y_i \mid \theta_s)$. Appendix H of the paper uses that of the ratio $r_s$. | The [loo package](https://mc-stan.org/loo/reference/relative_eff.html) for R also uses the likelihood. |
 | Ratios that equal the cutoff are not in the tail. | Not recorded in the source code. |
-| If the tail has fewer than five draws, or all its ratios are equal, the code uses the raw ratios and gives $k = +\infty$. | There is too little information to fit a distribution. The infinite value makes the unit count as a warning. |
+| If the tail has fewer than five draws, if all its ratios are equal, or if the fit fails, the code uses the raw ratios and gives $k = +\infty$. The fit fails when the shape, the scale or a new weight is not a usable number. | There is too little information to fit a distribution, or the ratios span too wide a range. The infinite value makes the unit count as a warning. |
 | If every draw gives the unit the same likelihood, there is no fit and $k = -\infty$. | The weights are already equal. |
 
 : Differences from Vehtari and others (2024) {tbl-colwidths="[60,40]"}
@@ -89,6 +91,8 @@ section 4. The [tests](#validation) compare the fitted shape with other software
   flagged.
 - **Dependent units.** If rows belong together, such as the visits of one person, score them as a group with `ByGroup`.
   A Gaussian process response counts as one unit.
+- **Several responses.** The score covers one named response. The data of the others stay in the fit when a unit is left
+  out, so check that they do not reveal its value.
 - **Standard error.** It treats the units as independent, but the same draws give all of their scores. It can also
   mislead when a few units have extreme scores. Both problems shrink as $n$ grows [@vehtari2017, section 5.1].
 - **Sampling.** The estimate is only as good as the draws, so check the diagnostics of the sampler too.

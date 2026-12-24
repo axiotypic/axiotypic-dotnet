@@ -6,11 +6,14 @@ using System.Text.RegularExpressions;
 
 namespace Axiotypic.Engineering;
 
-/// <summary>Checks that the bibliography identifies each work, and holds every work that the repository cites.</summary>
+/// <summary>Checks that the bibliography identifies each work, and holds every DOI that the repository cites.</summary>
 internal static partial class Bibliography
 {
     [GeneratedRegex(@"\b10\.\d{4,9}/[^\s""<>\]`]+")]
     private static partial Regex Doi { get; }
+
+    [GeneratedRegex(@"^10\.\d{4,9}/\S+$")]
+    private static partial Regex PlainDoi { get; }
 
     /// <summary>Lists what is wrong with the bibliography.</summary>
     /// <param name="cslJson">The bibliography, as pandoc converts it to CSL JSON.</param>
@@ -19,18 +22,29 @@ internal static partial class Bibliography
     {
         var problems = new List<string>();
         var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
         using var document = JsonDocument.Parse(cslJson);
         foreach (var entry in document.RootElement.EnumerateArray())
         {
             var key = entry.GetProperty("id").GetString()!;
-            if (entry.TryGetProperty("DOI", out var doi))
+            if (!keys.Add(key))
             {
-                if (!entries.TryAdd(doi.GetString()!, key))
+                problems.Add($"{key} is the key of more than one work. Quarto would cite only the last.");
+            }
+
+            var doi = Read(entry, "DOI");
+            if (doi.Length > 0)
+            {
+                if (!PlainDoi.IsMatch(doi))
                 {
-                    problems.Add($"{key} has the same DOI as {entries[doi.GetString()!]}.");
+                    problems.Add($"{key} has the DOI {doi}, which does not start with 10. Leave out the address.");
+                }
+                else if (!entries.TryAdd(doi, key))
+                {
+                    problems.Add($"{key} has the same DOI as {entries[doi]}.");
                 }
             }
-            else if (!entry.TryGetProperty("URL", out _))
+            else if (Read(entry, "URL").Length == 0)
             {
                 problems.Add($"{key} has no DOI and no URL.");
             }
@@ -45,6 +59,11 @@ internal static partial class Bibliography
         }
 
         return problems;
+    }
+
+    private static string Read(JsonElement entry, string name)
+    {
+        return entry.TryGetProperty(name, out var value) ? value.GetString()!.Trim() : "";
     }
 
     /// <summary>Finds each DOI in a text once.</summary>
