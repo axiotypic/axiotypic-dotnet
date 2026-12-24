@@ -198,6 +198,35 @@ public sealed class ElementOrderTests
     }
 
     [Fact]
+    public void ALogOfASumKeepsNamesOnlyWhereItPairsElements()
+    {
+        var reversed = new Dimension("site", s_reversed);
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1), new Dimension("site", s_names));
+        var plain = model.Parameter("plain", new Normal(0, 1), new Dimension("site", 3));
+        foreach (var input in new[]
+        {
+            // LogAddExp gives one value for each pair, and a single value pairs with every element.
+            Functions.LogAddExp(x, plain), Functions.LogAddExp(plain, x), Functions.LogAddExp(x, 0),
+            Functions.LogAddExp(Functions.LogSumExp(plain), x),
+            model.Deterministic("named", Functions.LogAddExp(plain, 0), new Dimension("site", s_names)),
+        })
+        {
+            Assert.Throws<ArgumentException>("prior", () => model.Parameter("y", new Normal(input, 1), reversed));
+            Assert.Throws<ArgumentException>("dimension", () => model.Deterministic("y", input, reversed));
+        }
+
+        // LogSumExp gives one value for all elements, so their order does not matter.
+        model.Parameter("total", new Normal(Functions.LogSumExp(x), 1), reversed);
+        model.Parameter("shifted", new Normal(Functions.LogAddExp(plain, Functions.LogSumExp(x)), 1), reversed);
+
+        var second = model.Parameter("second", new Normal(0, 1), reversed);
+        model.Observe("both", new Normal(Functions.LogAddExp(x, second), Functions.Exp(second)), [1d, 2, 3]);
+        Assert.Throws<ArgumentException>("likelihood",
+            () => model.Observe("z", new Normal(Functions.LogAddExp(x, plain), Functions.Exp(second)), [1d, 2, 3]));
+    }
+
+    [Fact]
     public void NamesOnACalculationDoNotChangeTheDensityOrTheDraws()
     {
         var site = new Dimension("site", s_names);

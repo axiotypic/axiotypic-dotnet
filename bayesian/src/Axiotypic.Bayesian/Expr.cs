@@ -10,7 +10,7 @@ internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
-    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog, SpectralWeights,
+    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog, SpectralWeights, LogSumExp, LogAddExp,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -76,7 +76,7 @@ public sealed class Expr
     /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
     internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
-        Operation.LogLogistic or Operation.LogGamma ? new Expr?[] { _left, _right } : default;
+        Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp ? new Expr?[] { _left, _right } : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
     internal Expr WithNames(Dimension names) => new(this, this, names);
@@ -159,11 +159,11 @@ public sealed class Expr
     internal static Expr Unary(Operation op, Expr value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new Expr(op, op == Operation.Sum ? 1 : value.Length, value,
-            dimension: op == Operation.Sum ? null : value.GroupDimension);
+        var isTotal = op is Operation.Sum or Operation.LogSumExp;
+        return new Expr(op, isTotal ? 1 : value.Length, value, dimension: isTotal ? null : value.GroupDimension);
     }
 
-    private static Expr Binary(Operation op, Expr left, Expr right)
+    internal static Expr Binary(Operation op, Expr left, Expr right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);

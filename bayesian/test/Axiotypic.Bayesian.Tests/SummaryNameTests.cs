@@ -179,6 +179,49 @@ public sealed class SummaryNameTests
         }
     }
 
+    [Fact]
+    public void ManyElementsShareALongName()
+    {
+        // One copy of the name for each element would take 4 GB.
+        const int Elements = 2_000;
+        var name = new string('n', 1_000_000);
+        var model = new Model();
+        model.Parameter(name, new Normal(0, 1), new Dimension("site", Elements));
+        var variable = model.SamplePrior(2, 1, Token)[name];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var summaries = variable.Summaries();
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+        Assert.Equal(Elements, summaries.Count);
+        Assert.Equal(name + "[7]", summaries[7].Name);
+    }
+
+    [Fact]
+    public void ASummaryComparesAndPrintsItsWholeName()
+    {
+        var model = new Model();
+        model.Parameter("rate", new Normal(0, 1), new Dimension("site", ["Leeds", "York"]));
+        var summary = model.SamplePrior(2, 1, Token)["rate"].Summary(1);
+        var copy = new ElementSummary("rate[York]", summary.Mean, summary.StandardDeviation, summary.Lower, summary.Upper,
+            summary.EffectiveSampleSize, summary.RHat)
+        {
+            RankNormalizedRHat = summary.RankNormalizedRHat,
+            BulkEffectiveSampleSize = summary.BulkEffectiveSampleSize,
+            TailEffectiveSampleSize = summary.TailEffectiveSampleSize,
+        };
+        Assert.Equal(copy, summary);
+        Assert.Equal(copy.GetHashCode(), summary.GetHashCode());
+        Assert.NotEqual(copy with { Name = "rate[Leeds]" }, summary);
+
+        // The name comes first, and no value is left out.
+        var values = typeof(ElementSummary).GetProperties()
+            .Select(property => $"{property.Name} = {property.GetValue(summary)}").ToHashSet();
+        var text = summary.ToString();
+        Assert.StartsWith("ElementSummary { Name = rate[York], Mean = ", text, StringComparison.Ordinal);
+        Assert.Equal(values, text["ElementSummary { ".Length..^" }".Length].Split(", ").ToHashSet());
+        Assert.Equal("York", (summary with { Name = "York" }).Name);
+        Assert.Equal(summary, summary with { });
+    }
+
     private static string[] NamesOf<T>(T[] keys) where T : notnull, IEquatable<T> =>
         NamesOf(Dimension.ForGroups(GroupIndex.Create(Series.Create(keys, name: "group"), keys)));
 

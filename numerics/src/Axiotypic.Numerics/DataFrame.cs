@@ -248,13 +248,20 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     private string GetUniqueAutoColumnName(int preferredIndex)
     {
-        string candidate;
+        var candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
+        if (FindColumnIndex(candidate) < 0)
+        {
+            return candidate;
+        }
+
+        // Many of the next numbers can be names too, so collect the names once rather than search for each number.
+        var names = _columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
         do
         {
-            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
             preferredIndex++;
+            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
         }
-        while (FindColumnIndex(candidate) >= 0);
+        while (names.Contains(candidate));
 
         return candidate;
     }
