@@ -98,10 +98,14 @@ new shared APIs in Axiotypic. Avoid maintaining two evolving implementations of 
 ### Establish provenance before importing code
 
 NetMC carries the [GNU AGPL v3](https://github.com/frankbuckley/netmc/blob/main/LICENSE).
-Axiotypic packages declare [MIT](../LICENSE). Inventory the source, contributions, tests, examples, fixtures
-and notices separately. Document permission for material intended for reuse under the target license before
-copying it. If that permission is unavailable, leave the material in NetMC. Implement from published methods
-and independently derived tests where appropriate. Keep the reference executable outside the package graph.
+Axiotypic packages declare [MIT](../LICENSE). The copyright holder of NetMC
+[permits](https://github.com/axiotypic/axiotypic-dotnet/issues/52) reuse of its source, tests, samples, saved files
+and documentation here under MIT, as decided on 24 December 2026. NetMC itself keeps its license.
+
+The permission cannot cover work that belongs to others. Before copying a file, check whether any of it was adapted
+from another project, and follow that project's license. For example, `ParetoSmoothing.cs` says that its steps follow
+ArviZ. In the pull request, list the files copied and the NetMC commit they came from. Keep the reference executable
+outside the package graph.
 
 The NetMC reference library is pinned at `5859ac41f027f04081db76aabda1aac4aa32887555ee343d5b816071c159c9ca`.
 The NetMC baseline commit `c73a1b9884f2` adds the checks and records SDK 11.0.101, sample settings,
