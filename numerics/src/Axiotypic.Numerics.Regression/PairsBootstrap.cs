@@ -53,7 +53,8 @@ public sealed class PairsBootstrap
 
     /// <summary>Refits the sampled rows once for all coefficients or for the supplied contrast rows.</summary>
     /// <remarks>
-    /// Keeps training transformations and levels fixed. Use only with independent sampling units.
+    /// Keeps training transformations and levels fixed. Use only with independent sampling units, and
+    /// <see cref="BlockBootstrap"/> if nearby rows depend on each other.
     /// A failed bootstrap replicate gives NaN limits and standard errors. A failed delete-one refit
     /// invalidates the BCa limits. See Efron and Tibshirani (1993), An Introduction to the Bootstrap,
     /// chapters 9 and 14.
@@ -144,7 +145,7 @@ public sealed class PairsBootstrap
         return new PairsBootstrap(seed, labels, intervals, samples, jackknife);
     }
 
-    private static void CopyColumn(PairsBootstrapReplicate[] samples, int j, Span<double> destination)
+    internal static void CopyColumn(PairsBootstrapReplicate[] samples, int j, Span<double> destination)
     {
         for (var i = 0; i < samples.Length; i++)
         {
@@ -152,10 +153,10 @@ public sealed class PairsBootstrap
         }
     }
 
-    private static double[] Evaluate(RegressionFit fit, Contrast? contrast) =>
+    internal static double[] Evaluate(RegressionFit fit, Contrast? contrast) =>
         contrast is null ? fit.Coefficients.AsReadOnlySpan().ToArray() : contrast.Evaluate(fit.Coefficients);
 
-    private static PairsBootstrapReplicate Refit(RegressionSpec spec, ReadOnlySpan<int> indices, Contrast? contrast)
+    internal static PairsBootstrapReplicate Refit(RegressionSpec spec, ReadOnlySpan<int> indices, Contrast? contrast)
     {
         FitStatus? status = null;
         try

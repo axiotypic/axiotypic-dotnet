@@ -32,4 +32,7 @@ public readonly record struct BootstrapResult
 
     /// <summary>Gets the number of bootstrap replicates.</summary>
     public required int Iterations { get; init; }
+
+    /// <summary>Gets the number of neighboring values in a block, or null if the samples were of single values.</summary>
+    public int? BlockLength { get; init; }
 }

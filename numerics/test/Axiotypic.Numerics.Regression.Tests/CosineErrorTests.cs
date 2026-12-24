@@ -120,6 +120,7 @@ public sealed class CosineErrorTests
     public void AMonthDroppedForAMissingValueIsNamed()
     {
         // The library never drops a row. A missing value gives no fit, so the caller has to drop March.
+        var token = TestContext.Current.CancellationToken;
         double[] y = [1, 5, double.NaN, 3, 7, 4, 6, 2];
         DateTime[] dates = [.. Enumerable.Range(1, 8).Select(month => new DateTime(2024, month, 1))];
         var full = new RegressionSpec(new DesignMatrixBuilder(8).Intercept().Build(), Response.Gaussian(y), Link.Identity);
@@ -137,6 +138,8 @@ public sealed class CosineErrorTests
         Assert.Throws<ArgumentException>("method", () => fit.WithErrors(ErrorMethod.NearbyPeriods(all)));
         Assert.Throws<ArgumentException>("method",
             () => fit.WithErrors(ErrorMethod.Groups(Series.Create([1, 1, 1, 1, 2, 2, 2, 2]))));
+        Assert.Throws<ArgumentException>("periods",
+            () => BlockBootstrap.ConfidenceIntervals(fit, all, 2, 9, 1, cancellationToken: token));
     }
 
     [Fact]

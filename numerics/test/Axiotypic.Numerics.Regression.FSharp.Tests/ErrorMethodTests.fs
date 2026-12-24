@@ -46,3 +46,35 @@ let ``Nearby periods need one row for each month`` () =
     Assert.Throws<ArgumentException>(fun () ->
         PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly) |> ignore)
     |> ignore
+
+[<Fact>]
+let ``Blocks of months give intervals for a coefficient and for a mean`` () =
+    let dates = Array.init 10 (fun month -> DateTime(2024, 1, 1).AddMonths month)
+    let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+
+    let blocks =
+        BlockBootstrap.ConfidenceIntervals(
+            line,
+            months,
+            blockLength = 3,
+            replicates = 99,
+            seed = 236UL,
+            cancellationToken = TestContext.Current.CancellationToken
+        )
+
+    Assert.Equal(Nullable 3, blocks.Intervals[1].BlockLength)
+    Assert.Equal(line.Coefficients[1], blocks.Intervals[1].Estimate)
+
+    let monthly = Array.init 10 float
+
+    let interval =
+        Bootstrap.BlockConfidenceInterval(
+            ReadOnlySpan monthly,
+            (fun values -> SpanPrimitives.Mean<float> values),
+            months,
+            3,
+            99,
+            Philox 236UL
+        )
+
+    Assert.Equal(4.5, interval.Estimate)

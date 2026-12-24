@@ -42,4 +42,16 @@ public sealed class ErrorMethodExampleTests
         var months = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
         Assert.Equal("Equal-weighted cosine", Line().WithErrors(ErrorMethod.NearbyPeriods(months)).GetCoefficientTest(1).Method);
     }
+
+    [Fact]
+    public void BlocksOfMonthsGiveIntervals()
+    {
+        var months = CosineErrorTests.Months(10);
+        var line = Line();
+        var blocks = BlockBootstrap.ConfidenceIntervals(line, months, blockLength: 3, replicates: 1999, seed: 236,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(line.Coefficients[1], blocks.Intervals[1].Estimate);
+        Assert.True(blocks.Intervals[1].Lower < blocks.Intervals[1].Upper);
+        Assert.Equal(0, blocks.Failed);
+    }
 }

@@ -719,6 +719,30 @@ It keeps the input order intact and applies the same interval rules. For BCa als
 `jackknife` with one estimate per omitted observation. A nonfinite estimate or replicate makes
 the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
 
+If nearby values depend on each other, as months often do, single draws give an interval that is too short. Draw blocks
+of neighboring values instead:
+
+```csharp
+double[] monthly = [3, 5, 4, 8, 9, 7, 2, 1, 4, 6, 8, 5];
+DateTime[] dates = [.. Enumerable.Range(0, 12).Select(i => new DateTime(2024, 1, 1).AddMonths(i))];
+var months = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+var inBlocks = Bootstrap.BlockConfidenceInterval<double>(monthly, SpanPrimitives.Mean, months,
+    blockLength: 3, iterations: 1_999, rng: new Philox(236));
+```
+
+```fsharp
+let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+let inBlocks =
+    Bootstrap.BlockConfidenceInterval(
+        ReadOnlySpan monthly, (fun values -> SpanPrimitives.Mean<float> values), months, 3, 1_999, Philox 236UL)
+```
+
+A block that reaches the last value continues with the first, so every value is equally likely. You choose the length, and
+`BlockLength` on the result repeats it. At least two blocks must fit, and BCa is refused. In a committed
+[simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/BlockBootstrapTests.cs)
+with 120 values and a correlation of 0.8 between neighbors, single values held the true mean in 47% of cases and blocks
+of ten in 81%. Blocks help, and the intervals are still too short.
+
 ```csharp
 double[] before = [4, 9, 1, 5];
 double[] after = [2, 2, 1, 3];
