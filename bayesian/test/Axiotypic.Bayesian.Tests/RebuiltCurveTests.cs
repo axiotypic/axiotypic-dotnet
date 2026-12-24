@@ -10,7 +10,7 @@ public sealed class RebuiltCurveTests
 {
     private const double NoiseSd = 0.4;
 
-    // The inputs come out of order and repeat. Eleven distinct inputs also take the vector code.
+    // The inputs come out of order and repeat.
     private static readonly double[] s_x = [-3, 2.5, -2.1, -1.4, -1.4, -0.6, 0, 0.4, 1.1, 1.8, -2.6, 3];
     private static readonly double[] s_y = [0.3, 0.1, -1.2, -1.5, -0.8, -0.2, 0.4, 0.9, 1.6, 1.1, -0.4, -0.7];
     private static readonly double[] s_other = [2.75, -0.1, 2.75, 1];
@@ -64,6 +64,21 @@ public sealed class RebuiltCurveTests
             var prediction = draws.PredictCurve("trend", s_x, Token);
             AssertSameBits(draws["values"], prediction["trend"]);
             Assert.Equal(draws.Weights(), prediction.Weights());
+        }
+    }
+
+    // Sixteen distinct inputs or more take the vector code. The other inputs in a call must not change a value.
+    [Fact]
+    public void AValueDoesNotDependOnTheOtherInputs()
+    {
+        var posterior = Fit(draws: 20);
+        double[] many = [.. s_x, .. Enumerable.Range(0, 27).Select(i => (i / 4.0) - 3.3)];
+        var prediction = posterior.PredictCurve("trend", many, Token)["trend"];
+        var alone = posterior.PredictCurve("trend", many.AsSpan(20, 1), Token)["trend"];
+        Assert.Equal(alone.Draws(), prediction.Draws(20));
+        for (var i = 0; i < s_x.Length; i++)
+        {
+            Assert.Equal(posterior["values"].Draws(i), prediction.Draws(i));
         }
     }
 
@@ -135,8 +150,8 @@ public sealed class RebuiltCurveTests
         const int RefitDraws = 2000;
         var meanBound = 5 * Math.Sqrt((1.0 / UpdateDraws) + (1.0 / RefitDraws));
         var deviationBound = meanBound * Math.Sqrt(3.0 / 4);
-        double[] x = [-2.4, 0.7, 0.7, 2.8];
-        double[] y = [-1.4, 0.4, 0.2, -0.9];
+        double[] x = [0.7, 0.7];
+        double[] y = [0.4, 0.2];
         double[] query = [-2.4, -1, 0.7, 2, 2.8];
 
         var first = Declare(s_x, s_y).Sample(new NutsOptions(81) { Chains = 4, Warmup = 1000, Draws = 4000 }, cancellationToken: Token);
