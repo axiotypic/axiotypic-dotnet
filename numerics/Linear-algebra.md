@@ -205,6 +205,9 @@ reported by `HasZeroPivot`. Its solve requires a square matrix with no zero pivo
 rejects a nonpositive pivot. Standalone triangular solves ignore the unselected triangle and
 any implicit unit diagonal.
 
+The last digits of a Cholesky factor can differ slightly between processors. If rounding
+error alone decides the sign of a pivot, so can whether `Create` accepts the matrix.
+
 LU does not scale the rows. If the entries of a column differ by a factor near 2¹⁰²² or more, a
 multiplier can underflow. L then loses precision, and a nonsingular matrix can have a zero pivot.
 
