@@ -62,6 +62,7 @@ public sealed class RowBlockTests
     [InlineData("arithmetic")]
     [InlineData("exponentials")]
     [InlineData("gamma")]
+    [InlineData("log sums")]
     [InlineData("correlation")]
     [InlineData("counts, first shape by row")]
     [InlineData("counts, second shape by row")]
@@ -92,6 +93,7 @@ public sealed class RowBlockTests
                 "arithmetic" => Log(positive + 1) - (data / positive) + (a / positive) - (positive / Exp(a)) + (positive / positive),
                 "exponentials" => (Logistic(row) * LogLogistic(a - row)) - Log1mLogistic(row) + (row * row) + (a * a),
                 "gamma" => LogGamma(positive) + LogGamma(Exp(a)),
+                "log sums" => LogAddExp(row, a) + LogAddExp(data, LogAddExp(3 * row, row)) - LogAddExp(1, row * a),
                 "correlation" => new Expr(Operation.PartialCorrelation, Rows, row)
                     + new Expr(Operation.LogSechSquaredHalf, Rows, row),
                 "counts, first shape by row" => new BetaBinomial(positive, Exp(a)).LogTerms(counts),
@@ -163,7 +165,7 @@ public sealed class RowBlockTests
                 {
                     var x = Pick(vectors);
                     var y = choices.NextDouble() < 0.3 ? Pick(scalars) : Pick(vectors);
-                    vectors.Add(choices.NextInt32(0, 9) switch
+                    vectors.Add(choices.NextInt32(0, 10) switch
                     {
                         0 => 0.5 * (x + y),
                         1 => 0.5 * (y - x),
@@ -173,6 +175,7 @@ public sealed class RowBlockTests
                         5 => -LogLogistic(x) / 2,
                         6 => Logistic(Dot(new ReadOnlyTensorSpan<double>(matrix, [Rows, 2]), pair)),
                         7 => Gather(x, Indices(choices, Rows, Rows)),
+                        8 => 0.5 * LogAddExp(x, y),
                         _ => Gather(pair, Indices(choices, Rows, 2)),
                     });
                     scalars.Add(Sum(Pick(vectors)) / Rows);
