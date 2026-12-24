@@ -1171,12 +1171,19 @@ var variance = income.RollingVariance(2);   // NaN, 0.5, 60.5, 0
 
 var exact = Series.Create([10m, 11m]);
 var converted = exact.Difference<decimal, double>(1);   // NaN, 1
+
+double[] values = [10, 11, 22, 22];
+var results = new double[4];                            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
 ```
 
 ```fsharp
 let income = Series.Create([| 10.0; 11.0; 22.0; 22.0 |], "income")
 let growth = income.RelativeChange<float> 1        // nan, 0.1, 1, 0
 let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
+
+let results = Array.zeroCreate<float> 4            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
 ```
 
 - **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
@@ -1198,6 +1205,8 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
   holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
+- **Rolling windows of a span.** `SpanPrimitives.RollingVariance` and `RollingCorrelation` write to a span of yours,
+  whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
 ## Missing values
 

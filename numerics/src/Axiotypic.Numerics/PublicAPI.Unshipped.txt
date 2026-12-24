@@ -81,5 +81,7 @@ static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.Numeri
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.RollingCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, int window, System.Span<TResult> destination) -> void
+static Axiotypic.Numerics.SpanPrimitives.RollingVariance<T, TResult>(System.ReadOnlySpan<T> values, int window, System.Span<TResult> destination) -> void
 ~override Axiotypic.Numerics.IntraclassCorrelationResult.Equals(object obj) -> bool
 ~override Axiotypic.Numerics.IntraclassCorrelationResult.ToString() -> string

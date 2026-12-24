@@ -31,3 +31,14 @@ let ``Gram and transposed multiplication agree for single precision`` () =
     Matrix.Multiply(&x, &x, &product, 1.f, 0.f, true, false)
     Assert.Equal<single>([| 10.f; 14.f; 14.f; 20.f |], a)
     Assert.Equal<single>(a, b)
+
+[<Fact>]
+let ``rolling statistics take their result type from the destination`` () =
+    let income = [| 10.0; 11.0; 22.0; 22.0 |]
+    let hours = [| 3; 2; 1; 5 |]
+    let variance = Array.zeroCreate<float> 4
+    let correlation = Array.zeroCreate<single> 4
+    SpanPrimitives.RollingVariance(ReadOnlySpan income, 2, Span variance)
+    SpanPrimitives.RollingCorrelation(ReadOnlySpan income, ReadOnlySpan hours, 2, Span correlation)
+    Assert.Equal<float>([| nan; 0.5; 60.5; 0.0 |], variance)
+    Assert.Equal<single>([| nanf; -1.f; -1.f; nanf |], correlation)
