@@ -66,14 +66,14 @@ public sealed class DistributionReferenceTests
     [Theory]
     [MemberData(nameof(BinomialProbability))]
     public void TheBinomialLikelihoodOfAProbabilityMatches(string name) =>
-        CheckBinomial(Find("binomialProbability", name), Binomial.FromProbability);
+        CheckBinomial(Find("binomialProbability", name), BinomialLikelihood.FromProbability);
 
     [Theory]
     [MemberData(nameof(BinomialLogit))]
     public void TheBinomialLikelihoodOfALogitMatches(string name) =>
-        CheckBinomial(Find("binomialLogit", name), Binomial.FromLogit);
+        CheckBinomial(Find("binomialLogit", name), BinomialLikelihood.FromLogit);
 
-    private static void CheckBinomial(JsonElement test, Func<Expr, Binomial> create)
+    private static void CheckBinomial(JsonElement test, Func<Expr, BinomialLikelihood> create)
     {
         var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
         var model = new Model();

@@ -47,6 +47,12 @@ public class LeastSquaresResult
     /// <summary>Residual degrees of freedom, observation count minus rank.</summary>
     public int DegreesOfFreedom => ObservationCount - Rank;
 
+    // The state behind the residual properties, for saving. ResidualNorm can round or leave the range of a double.
+    internal Scaled ScaledResidualNorm => _norm;
+
+    // A view of the array, which nothing changes after the solve. A fit in Regression reads it without a copy.
+    internal ReadOnlyMemory<double> CoefficientMemory => _coefficients;
+
     /// <summary>Euclidean residual norm, computed before squaring.</summary>
     public double ResidualNorm { get; }
 
