@@ -39,14 +39,14 @@ public abstract class Forecaster
     public ForecastModel Fit<T>(IReadOnlySeries<T> history)
         where T : struct, INumberBase<T>
     {
-        return FitCore(History.Read(history));
+        return FitCore(History.Read(history, nameof(history)));
     }
 
     /// <summary>Fits the method to past values, where NaN marks a missing one.</summary>
     /// <inheritdoc cref="Fit{T}(IReadOnlySeries{T})"/>
     public ForecastModel Fit(ReadOnlySpan<double> history)
     {
-        History.ThrowIfInfinite(history);
+        History.ThrowIfInfinite(history, nameof(history));
 
         return FitCore(history);
     }

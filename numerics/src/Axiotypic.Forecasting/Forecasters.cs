@@ -24,6 +24,7 @@ public static class Forecasters
     /// The range assumes that the change from each period to the same one a season later is independent of the others
     /// and normal, with a mean of zero and the same spread throughout. A series that grows breaks this. The history
     /// needs a known value in each part of the season, and at least one change over a season.
+    /// <para>The name of the method holds the season, as in "Last season (12)".</para>
     /// <para>If the value a season ago is missing, the forecast takes the one before it, and its range is wider.</para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="season"/> is less than one.</exception>
@@ -31,6 +32,6 @@ public static class Forecasters
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(season, 1);
 
-        return new LastSeasonForecaster("Last season", season);
+        return new LastSeasonForecaster($"Last season ({season})", season);
     }
 }

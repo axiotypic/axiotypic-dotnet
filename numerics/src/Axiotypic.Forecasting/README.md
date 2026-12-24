@@ -56,6 +56,8 @@ is no fault.
 - **The range of the year is not the sum of the monthly ranges.** Adding up the 12 low ends and the 12 high ends gives
   4718 to 5340 here, which is more than three times too wide for this method. Some months come in high and others low,
   and part of that cancels. Ask for `Total()` instead.
+- **Steady growth makes the ranges miss.** Both methods assume that the changes average zero, so neither expects growth.
+  If a series climbs by about the same amount each month, the outcomes come in high, and more so further ahead.
 - **A range rests on an assumption.** `LastValue` assumes that each month's change is a fresh surprise: it does not
   depend on earlier changes, is as likely to be up as down, and is of the usual size. `LastSeason` assumes the same of
   each month's change from a year before.
@@ -81,7 +83,8 @@ cancels in the total than `LastSeason` assumes. Treat its range for a year as to
   becomes last July. [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md)
   leaves empty months out by default. Set `EmptyPeriods` in its options to `Missing` or `Zero`.
 - **Mark a missing month** with NaN, or NA in a type such as `NaInt<int>`. `LastValue` then uses the month before, and
-  `LastSeason` the same month a year earlier. The range is wider.
+  `LastSeason` the same month a year earlier: if last June is missing, next June gets the June before it. The range is
+  wider.
 - **Leave out a half-finished month.** It looks like a fall.
 - **Other periods work too.** Use a season of 4 for quarters and 7 for days with a weekly pattern. For yearly data, use
   1, which is the same as `LastValue`.

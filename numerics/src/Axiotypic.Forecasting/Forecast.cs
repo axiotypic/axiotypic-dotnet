@@ -36,7 +36,8 @@ public class Forecast
     /// <summary>Gets the forecast of the sum of all the periods.</summary>
     /// <remarks>
     /// Its range is not the sum of the ranges in <see cref="Periods"/>, which would be too wide unless the errors of the
-    /// periods always moved together. It is also wider than for errors that have nothing to do with each other.
+    /// periods always moved together. If errors in one period tend to carry over to the next, as they do for
+    /// <see cref="Forecasters.LastValue"/>, it is also wider than for errors that have nothing to do with each other.
     /// </remarks>
     public ForecastValue Total() => _total;
 }
