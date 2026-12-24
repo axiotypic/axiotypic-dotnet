@@ -653,6 +653,68 @@ row the two models are the same, so the data cannot tell you α + β.
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
+## Add up probabilities stored as logarithms
+
+A model works with the logarithms of probabilities. Sometimes you need the logarithm of a sum of probabilities, for
+example when a value can come from one of two sources. `Functions.Log(Functions.Sum(Functions.Exp(x)))` fails for small
+probabilities, because exp(−800) rounds to zero in a `double`. A few hundred observations can give a log probability of
+that size. Use these functions instead:
+
+| Function | Result |
+| --- | --- |
+| `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
+| `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
+
+Here a measurement comes from a precise instrument with a probability whose log odds are `logit`, and otherwise from a
+coarse one:
+
+```csharp
+Expr readings = Expr.Constant([0.1, -0.2, 4.0]);
+var instruments = new Model();
+var logit = instruments.Parameter("logit", new Normal(0, 1.5));
+var constant = 0.5 * Math.Log(2 * Math.PI);
+var precise = Functions.LogLogistic(logit) - 0.5 * readings * readings - constant;
+var coarse = Functions.Log1mLogistic(logit) - readings * readings / 50 - Math.Log(5) - constant;
+instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
+```
+
+```fsharp
+let number = Expr.FromDouble
+let readings = Expr.Constant [| 0.1; -0.2; 4.0 |]
+let instruments = Model()
+let logit = instruments.Parameter("logit", Normal(0., 1.5))
+let constant = number (0.5 * log (2. * Math.PI))
+let precise = Functions.LogLogistic logit - number 0.5 * readings * readings - constant
+let coarse =
+    Functions.Log1mLogistic logit - readings * readings / number 50. - number (log 5.) - constant
+instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
+```
+
+- **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
+- **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms
+  have equal shares.
+- **Impossible terms.** Minus infinity is the logarithm of zero. A fit normally rejects a position with an infinite
+  value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
+  term must come from `Functions.Log` of zero or from a binomial likelihood. It can pass through `Functions.Sum`,
+  `Functions.Gather`, an addition, or a subtraction of a finite value. If every term is impossible, the fit rejects the
+  position. `Predict` and `Simulate` follow the same rules, and throw an `ArithmeticException` where a fit would reject.
+- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
+  so the fit rejects the position.
+- **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
+  changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
+  a derivative of 1 at x = 0, but the gradient there is 0.
+- **Outputs.** `Deterministic` cannot store minus infinity. If a term is impossible at a draw, `Sample` throws an
+  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm.
+- Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
+
+A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The total then
+leaves it out without a warning. Never leave the logarithms on the way to a term:
+
+| | Code | Result for x = −800 and y = −900 |
+| --- | --- | --- |
+| Wrong | `LogAddExp(Log(0.5 * Exp(x)), y)` | −900, because `0.5 * Exp(x)` rounds to zero |
+| Right | `LogAddExp(Math.Log(0.5) + x, y)` | −800.69 |
+
 ## Take a leapfrog step
 
 [LeapfrogIntegrator](LeapfrogIntegrator.cs) advances a position and momentum for any
@@ -973,8 +1035,8 @@ energies.
 ## Execution and validation
 
 [Expressions](Expr.cs) support arithmetic, negation, scalar broadcasting, constants and the
-[functions](Functions.cs) for logarithms, exponentials, logistic probabilities, sums, gathers, design
-columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
+[functions](Functions.cs) for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers,
+design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
 parameters in the same model and connect each to the target.
 
 Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. The graph also
@@ -1000,9 +1062,9 @@ blocks with whole vectors. These always run as a whole:
 
 The two-span call rents private workspace. It and the call below run on the calling thread.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
-Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
-gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
-using the derivative.
+Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final gradient
+rejects the position with negative infinity and a NaN gradient. The one exception is
+[the logarithm of zero](#add-up-probabilities-stored-as-logarithms). Check for rejection before using the derivative.
 
 ## Predict means and simulate outcomes
 

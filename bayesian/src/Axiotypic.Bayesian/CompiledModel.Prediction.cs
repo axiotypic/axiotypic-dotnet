@@ -390,7 +390,7 @@ public sealed partial class CompiledModel
                     step.Forward(position, workspace, output);
                 }
 
-                if (!VectorKernels.AllFinite(output))
+                if (!IsAccepted(output, step.AllowsLogOfZero))
                 {
                     throw new ArithmeticException(step.Node.Process is { } processNode
                         ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
