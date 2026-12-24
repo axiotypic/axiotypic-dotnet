@@ -12,6 +12,10 @@ public static partial class SeriesPrimitives
     /// Computes the sigmoid activation function element-wise: <c>1 / (1 + exp(-x))</c>.
     /// An empty series gives an empty series.
     /// </summary>
+    /// <remarks>
+    /// The result has the same bits at any memory address, on the same processor and runtime. The last bits may differ
+    /// between machines.
+    /// </remarks>
     public static Series<T> Sigmoid<T>(this IReadOnlySeries<T> x)
         where T : struct, IExponentialFunctions<T>
     {
@@ -30,7 +34,7 @@ public static partial class SeriesPrimitives
         // TensorPrimitives rejects an empty input here, unlike its other element-wise methods.
         else if (result.Length > 0)
         {
-            TensorPrimitives.Sigmoid(x.AsReadOnlySpan(), result);
+            ExponentialKernels.Sigmoid(x.AsReadOnlySpan(), result);
         }
 
         return new Series<T>(result, x.Name);
@@ -40,13 +44,17 @@ public static partial class SeriesPrimitives
     /// Computes the softmax of a series: <c>exp(xᵢ) / Σ exp(xⱼ)</c>.
     /// An empty series gives an empty series.
     /// </summary>
+    /// <remarks>
+    /// The result has the same bits at any memory address, on the same processor and runtime. The last bits may differ
+    /// between machines.
+    /// </remarks>
     public static Series<T> SoftMax<T>(this IReadOnlySeries<T> x)
         where T : struct, IExponentialFunctions<T>
     {
         ArgumentNullException.ThrowIfNull(x);
         var result = new T[x.Length];
 
-        // TensorPrimitives rejects an empty input here, unlike its other element-wise methods.
+        // The largest of no values does not exist.
         if (result.Length == 0)
         {
             return new Series<T>(result, x.Name);
@@ -89,6 +97,9 @@ public static partial class SeriesPrimitives
             values = result;
         }
 
-        TensorPrimitives.SoftMax(values, result);
+        // These are the steps of TensorPrimitives.SoftMax, whose exponentials can depend on the address. Its sum of
+        // doubles does not.
+        ExponentialKernels.Exp(values, result);
+        TensorPrimitives.Divide(result, TensorPrimitives.Sum<T>(result), result);
     }
 }
