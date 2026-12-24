@@ -11,10 +11,11 @@ namespace Axiotypic.Engineering;
 /// <summary>Prepares assemblies for docfx, and finds what docfx reports or leaves out.</summary>
 internal static partial class ApiReference
 {
-    /// <summary>Matches a documentation ID with a count of type parameters, such as <c>M:A.B.mean``1(System.Double[])</c>.</summary>
+    /// <summary>Matches the source link of a member whose file is under <c>obj</c>.</summary>
     [GeneratedRegex(@"\r?\n  source:\r?\n    href: [^\r\n]*/obj/[^\r\n]*")]
     private static partial Regex GeneratedSource { get; }
 
+    /// <summary>Matches a documentation ID with a count of type parameters, such as <c>M:A.B.mean``1(System.Double[])</c>.</summary>
     [GeneratedRegex(@"^M:(?<type>[^(]+)\.(?<name>[^.(]+)``\d+(?=\(|$)")]
     private static partial Regex GenericMethodId { get; }
 

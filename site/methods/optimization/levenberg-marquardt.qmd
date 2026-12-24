@@ -92,11 +92,15 @@ $\rho > 3/4$.
   are continuously differentiable. The result covers the algorithm in the paper and not the departures above.
 - **Parameters that the data cannot separate.** If the columns of $J$ are linearly dependent, several parameter vectors
   can fit equally well, and the method returns one of them.
-- **Stopping.** The fit stops when one of three tests passes, or when every residual is zero. `GradientTolerance` limits
+- **Stopping.** The fit converges when one of three tests passes, or when every residual is zero. `GradientTolerance` limits
   the cosine of the angle between the residuals and each column of $J$. `FunctionTolerance` limits both the predicted
   and the actual relative change in the sum of squares. `StepTolerance` limits $\lVert D p \rVert$ relative to
   $\lVert D x \rVert$.
+- **Other stops.** The fit also stops at `MaxIterations` or `MaxEvaluations`, when it cannot continue because of a value
+  that is not finite, or when it can make no more progress at the working precision. It has then not converged.
 - **Storage.** The method is dense. It needs storage in proportion to $mn + n^2$.
+
+Always check `Converged` or `Status` before using the result.
 
 ## Validation
 
