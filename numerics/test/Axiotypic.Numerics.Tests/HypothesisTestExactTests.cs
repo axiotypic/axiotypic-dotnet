@@ -919,6 +919,55 @@ public sealed class HypothesisTestExactTests
         Assert.Equal(-Math.BitIncrement(1.0), ExactUnits.Subtract(0.0, above, 1.0));
         Assert.Equal(1.0, ExactUnits.Subtract(below, 0.0, 1.0));
         Assert.Equal(-0.5, ExactUnits.Subtract(0.0, below, 0.5));
+
+        // The smallest double is 2⁻¹⁰⁷⁴. These lie just above and just below half of it.
+        above = ParseDecimal<Decimal128>(24_703_282_292_062_328, -340);
+        below = ParseDecimal<Decimal128>(24_703_282_292_062_327, -340);
+
+        Assert.Equal(double.Epsilon, ExactUnits.Subtract(above, 0.0, 1.0));
+        Assert.Equal(-double.Epsilon, ExactUnits.Subtract(0.0, above, 1.0));
+        Assert.Equal(0.0, ExactUnits.Subtract(below, 0.0, 1.0));
+        Assert.Equal(double.Epsilon, ExactUnits.Subtract(below, 0.0, 2.0));
+        Assert.Equal(0.0, ExactUnits.Subtract(above, 0.0, 0.5));
+    }
+
+    [Fact]
+    public void Paired_OfTwoTypes_KeepsTheSmallestDifference()
+    {
+        // The first difference is just over half of the smallest double, so it rounds up to it. The other is zero.
+        Decimal128[] x = [ParseDecimal<Decimal128>(24_703_282_292_062_328, -340), 1];
+        double[] y = [0.0, 1.0];
+
+        Assert.Equal(1.0, TTest.Paired(x, y).Statistic, 1e-15);
+        Assert.Equal(-1.0, TTest.Paired(y, x).Statistic, 1e-15);
+
+        // This one rounds down, which leaves no spread.
+        x[0] = ParseDecimal<Decimal128>(24_703_282_292_062_327, -340);
+        Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
+        Assert.Equal(double.NaN, TTest.Paired(y, x).Statistic);
+    }
+
+    [Fact]
+    public void TwoSample_OfTwoTypes_KeepsATinyMeanWhenAConstantCancelsTheDifference()
+    {
+        Check<decimal>();
+        Check<Decimal128>();
+        Check<Decimal64>();
+        Check<Decimal32>();
+
+        static void Check<T>()
+            where T : struct, INumber<T>
+        {
+            // The distance is minus half of the smallest double, and the standard error is half of it.
+            T[] x = [T.One, T.One];
+            double[] y = [0.0, double.Epsilon];
+
+            foreach (var equal in new[] { false, true })
+            {
+                Assert.Equal(-1.0, TTest.TwoSample(x, y, 1.0, equalVariances: equal).Statistic, 1e-15);
+                Assert.Equal(1.0, TTest.TwoSample(y, x, -1.0, equalVariances: equal).Statistic, 1e-15);
+            }
+        }
     }
 
     [Fact]

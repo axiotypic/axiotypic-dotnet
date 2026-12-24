@@ -518,7 +518,10 @@ public static class TTest
         var restX = GetRemainder(x, centerX);
         var restY = GetRemainder(y, centerY);
 
-        var offsetExponent = Math.Max(centerX.Exponent, centerY.Exponent);
+        // A sample whose offsets are zero has no scale. Its exponent could scale the offsets of the other down to zero.
+        var offsetExponent = centerX.MeanOffset == 0.0 && restX == 0.0 ? centerY.Exponent
+            : centerY.MeanOffset == 0.0 && restY == 0.0 ? centerX.Exponent
+            : Math.Max(centerX.Exponent, centerY.Exponent);
         var (estimate, estimateExponent) = AddOffsets(gap);
         var (distance, exponent) = double.IsFinite(difference) ? AddOffsets(fromTested) : (-difference, 0);
         result = (double.ScaleB(estimate, estimateExponent), distance, exponent);
@@ -771,12 +774,15 @@ public static class TTest
         }
 
         // Decimal128 has 34 digits, so it holds every integer below this limit. A longer integer converts to it by way
-        // of Int128, which takes less time than counting its units.
+        // of Int128, which takes less time than counting its units. Two types that both fit need no Int128, and the
+        // other type might not convert at all.
         const double DecimalLimit = 1e33;
+        var fitsX = NumericsNumberHelper.FitsDecimal128<TX>();
+        var fitsY = NumericsNumberHelper.FitsDecimal128<TY>();
 
-        return !NumericsNumberHelper.FitsDecimal128<TX>() && TryGetInt128(x, DecimalLimit, out var wholeX)
+        return !fitsX && fitsY && TryGetInt128(x, DecimalLimit, out var wholeX)
                 ? NumericsNumberHelper.SubtractInDecimal128(wholeX, y) * scale
-            : !NumericsNumberHelper.FitsDecimal128<TY>() && TryGetInt128(y, DecimalLimit, out var wholeY)
+            : fitsX && !fitsY && TryGetInt128(y, DecimalLimit, out var wholeY)
                 ? NumericsNumberHelper.SubtractInDecimal128(x, wholeY) * scale
             : double.NaN;
 
