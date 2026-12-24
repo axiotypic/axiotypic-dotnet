@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Forecasting;
 
 /// <summary>A forecast of one or more periods and of their total.</summary>
@@ -23,7 +25,7 @@ public class Forecast
             throw new ArgumentException("A forecast needs at least one period, and none can be null.", nameof(periods));
         }
 
-        Periods = Array.AsReadOnly(copy);
+        Periods = ImmutableCollectionsMarshal.AsImmutableArray(copy);
         _total = total;
     }
 

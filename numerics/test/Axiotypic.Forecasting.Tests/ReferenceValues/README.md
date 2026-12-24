@@ -1,6 +1,6 @@
 # Reference values
 
-The Forecasting tests compare their results with two JSON files, which Python scripts write. The .NET build and tests
+The Forecasting tests compare their results with three JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
 To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory. With nothing
@@ -9,6 +9,7 @@ changed, each script should leave its file as it was.
 ```shell
 uv run --locked simple_forecasts.py
 uv run --locked simulations.py
+uv run --locked extreme_ranges.py
 ```
 
 ## Forecasts and ranges
@@ -34,3 +35,11 @@ license.
 | --- | --- |
 | Errors of the [random walk trial](../../../../docs/forecasting-plan.md#results-of-a-trial) | NumPy, from the exact variance of each error |
 | How often a range holds the outcome when its assumption is false | 400,000 series for each case, drawn and forecast with NumPy |
+
+## Extreme values
+
+`extreme_ranges.json` holds forecasts of values that differ in size by up to 600 powers of ten, that cancel, or that are
+close to the smallest or largest `double`. Some levels are close to 0 or 1. mpmath works out each total and range to 700
+digits from the exact value of each `double`, and inverts Student's t distribution by Newton's method. The .NET tests
+allow four units in the last place of an end, plus a relative 1e-12 of its distance from the forecast. That limit was
+set before the comparison.

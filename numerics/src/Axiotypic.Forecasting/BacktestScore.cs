@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Forecasting;
 
 /// <summary>How close a group of past forecasts came to the outcomes.</summary>
@@ -12,7 +14,7 @@ public sealed class BacktestScore
 {
     internal BacktestScore(BacktestPrediction[] predictions)
     {
-        Predictions = Array.AsReadOnly(predictions);
+        Predictions = ImmutableCollectionsMarshal.AsImmutableArray(predictions);
         double[] errors = [.. predictions.Select(p => Math.Abs(p.Error)).Where(e => !double.IsNaN(e))];
         double[] scaled = [.. predictions.Select(p => p.ScaledError).Where(e => !double.IsNaN(e))];
         bool[] held = [.. predictions.Select(p => p.IsHeld).OfType<bool>()];

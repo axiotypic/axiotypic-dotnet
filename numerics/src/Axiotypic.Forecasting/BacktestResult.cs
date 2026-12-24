@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Forecasting;
 
 /// <summary>The scores of one method in a test on past data.</summary>
@@ -10,7 +12,7 @@ public sealed class BacktestResult
     {
         Name = name;
         Overall = new BacktestScore([.. periods.SelectMany(p => p)]);
-        Periods = Array.AsReadOnly(Array.ConvertAll(periods, p => new BacktestScore(p)));
+        Periods = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(periods, p => new BacktestScore(p)));
         Total = new BacktestScore(totals);
     }
 

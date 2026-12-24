@@ -109,6 +109,16 @@ public sealed class SimpleForecastTests
     }
 
     [Fact]
+    public void ChangesOfOneSizeAreAlwaysInsideTheRange()
+    {
+        // The README gives this example of changes that are not normal. Each change is up or down by one, so the
+        // estimate of a step is one, and the t value for 90% is never less than the normal 1.645.
+        var (lower, upper) = Forecasters.LastValue().Fit([0, 1, 0, -1, 0, 1, 2, 1]).Forecast(1).Total().GetInterval(0.9);
+
+        Assert.True(lower < 0 && 2 < upper);
+    }
+
+    [Fact]
     public void ATotalCanBeZero()
     {
         var total = Forecasters.LastSeason(2).Fit([4, -6, 5, -5]).Forecast(2).Total();
@@ -144,7 +154,14 @@ public sealed class SimpleForecastTests
 
         Assert.Equal(1e308, model.Forecast(1).Total().Point);
         Assert.Throws<OverflowException>(() => model.Forecast(2));
-        Assert.Throws<OverflowException>(() => Forecasters.LastValue().Fit([-1.5e308, 1.5e308]).Forecast(1));
+    }
+
+    [Fact]
+    public void ARangeTooLargeForADoubleHasInfiniteEnds()
+    {
+        Assert.Equal(
+            (double.NegativeInfinity, double.PositiveInfinity),
+            Forecasters.LastValue().Fit([-1.5e308, 1.5e308]).Forecast(1).Total().GetInterval(0.9));
     }
 
     [Theory]

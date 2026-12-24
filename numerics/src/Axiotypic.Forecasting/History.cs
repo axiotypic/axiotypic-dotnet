@@ -44,28 +44,8 @@ internal static class History
     }
 
     /// <summary>
-    /// Gets the exponent of the power of two that brings the largest magnitude to between 1 and 2. Sums and squares of
-    /// the scaled values then neither overflow nor lose small values to underflow.
-    /// </summary>
-    /// <remarks>Scaling by a power of two is exact, except for a result so small that it cannot matter.</remarks>
-    public static int GetScale(ReadOnlySpan<double> values)
-    {
-        var largest = 0.0;
-        foreach (var value in values)
-        {
-            // This skips NaN.
-            if (Math.Abs(value) > largest)
-            {
-                largest = Math.Abs(value);
-            }
-        }
-
-        return largest == 0.0 ? 0 : -Math.ILogB(largest);
-    }
-
-    /// <summary>
-    /// Adds up values from the first to the last. The result is infinite only if the total is too large, and NaN if a
-    /// value is.
+    /// Adds up values and rounds once, so that small values survive when large ones cancel. The result is infinite only
+    /// if the total is too large, and NaN if a value is.
     /// </summary>
     /// <remarks>
     /// Use this for the total of a forecast and for the total of what happened, so that they round alike. A range of no
@@ -73,18 +53,18 @@ internal static class History
     /// </remarks>
     public static double Sum(ReadOnlySpan<double> values)
     {
-        // Enough for the largest number of values that a span can hold.
-        const int headroom = 32;
-        var sum = 0.0;
-        var scaled = 0.0;
+        var sum = new ExactProductSum();
         foreach (var value in values)
         {
-            sum += value;
-            scaled += Math.ScaleB(value, -headroom);
+            if (double.IsNaN(value))
+            {
+                return double.NaN;
+            }
+
+            sum.AddProduct(value, 1.0);
         }
 
-        // A sum can overflow part way and still have a total that fits.
-        return double.IsInfinity(sum) ? Math.ScaleB(scaled, headroom) : sum;
+        return sum.GetSum();
     }
 
     /// <summary>Gets the mean of numbers that are zero or more, or NaN if there are none.</summary>
@@ -95,19 +75,18 @@ internal static class History
             return double.NaN;
         }
 
-        if (values.Contains(double.PositiveInfinity))
-        {
-            return double.PositiveInfinity;
-        }
-
-        var scale = GetScale(values);
-        var sum = 0.0;
+        var sum = new ExactProductSum();
         foreach (var value in values)
         {
-            sum += Math.ScaleB(value, scale);
+            if (double.IsPositiveInfinity(value))
+            {
+                return value;
+            }
+
+            sum.AddProduct(value, 1.0);
         }
 
-        return Math.ScaleB(sum / values.Length, -scale);
+        return sum.GetSum(values.Length);
     }
 
     /// <summary>
@@ -115,19 +94,20 @@ internal static class History
     /// </summary>
     public static double MeanAbsoluteChange(ReadOnlySpan<double> history)
     {
-        var scale = GetScale(history);
-        var sum = 0.0;
+        var sum = new ExactProductSum();
         var count = 0;
         for (var i = 1; i < history.Length; i++)
         {
-            var change = Math.ScaleB(history[i], scale) - Math.ScaleB(history[i - 1], scale);
-            if (!double.IsNaN(change))
+            if (!double.IsNaN(history[i]) && !double.IsNaN(history[i - 1]))
             {
-                sum += Math.Abs(change);
+                var change = new ExactProductSum();
+                change.AddProduct(history[i], 1.0);
+                change.AddProduct(history[i - 1], -1.0);
+                sum.AddMagnitude(change);
                 count++;
             }
         }
 
-        return Math.ScaleB(sum / count, -scale);
+        return count == 0 ? double.NaN : sum.GetSum(count);
     }
 }

@@ -248,6 +248,57 @@ public sealed class BacktestTests
     }
 
     [Fact]
+    public void ASmallOutcomeSurvivesInATotalWhereLargeOnesCancel()
+    {
+        double[] values = [.. Enumerable.Repeat<double[]>([1e16, 1, -1e16], 3).SelectMany(v => v)];
+
+        var report = Backtest.Run(Forecasters.LastSeason(3), Series.Create(values), 3, 1, season: 3);
+
+        Assert.Equal(1.0, report.Method.Total.Predictions[0].Outcome);
+        Assert.Equal(1.0, report.Method.Total.Predictions[0].Point);
+        Assert.Equal(1.0, report.Method.Total.Coverage);
+    }
+
+    [Fact]
+    public void ASmallChangeBesideALargeValueCounts()
+    {
+        // The neighbors that are both known are 1e300 twice, which adds a change of zero, and then 0 and 1e-20.
+        double[] values = [1e300, 1e300, Missing, 0, 1e-20, 3e-20];
+
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), 1, 1, season: 1);
+
+        Assert.Equal(5e-21, report.LastValue.Total.Predictions[0].PastChange);
+    }
+
+    [Fact]
+    public void AnErrorTooLargeForADoubleCanStillBeScaled()
+    {
+        // The changes are 1e308 and 0, so the past change is 5e307. The error is -2e308, which is 4 times that.
+        double[] values = [0, 1e308, 1e308, -1e308];
+
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), 1, 1, season: 1);
+
+        Assert.Equal(double.PositiveInfinity, report.Method.Overall.MeanAbsoluteError);
+        Assert.Equal(4.0, report.Method.Overall.MeanAbsoluteScaledError, 1e-15);
+    }
+
+    [Fact]
+    public void AReportCannotBeChangedThroughItsLists()
+    {
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create([1.0, 2, 4, 5.5]), 1, 1, season: 1);
+
+        Check(report.Method.Periods);
+        Check(report.Method.Overall.Predictions);
+
+        static void Check<T>(IReadOnlyList<T> list)
+        {
+            // A read-only wrapper can still give out the array that it wraps, as its SyncRoot.
+            Assert.IsNotType<T[]>(list);
+            Assert.Throws<NotSupportedException>(() => Assert.IsType<System.Collections.ICollection>(list, exactMatch: false).SyncRoot);
+        }
+    }
+
+    [Fact]
     public void TooFewKnownValuesBeforeTheFirstStartingPointAreRefused()
     {
         var error = Assert.Throws<ArgumentException>(
