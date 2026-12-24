@@ -351,6 +351,11 @@ public sealed class LogSumExpTests
         Assert.True(Rejects(x => Sum(BinomialLikelihood.FromProbability(x).LogTerms(counts)), [1e-320]));
     }
 
+    // The outer logarithm has a slope of 1e320, which overflows. Infinity times a share of zero is NaN, not zero.
+    [Fact]
+    public void AnInfiniteSlopeAboveAnImpossibleTermRejectsThePosition() =>
+        Assert.True(Rejects(x => Log(1e-320 + LogAddExp(Log(x), 0)), [0]));
+
     [Fact]
     public void AModelWithoutLogSumsStillRejectsTheLogOfZero() =>
         Assert.True(Rejects(x => Sum(LogOf(x)), [-800, 1]));

@@ -695,8 +695,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.Log:
                     for (var i = 0; i < dx.Length; i++)
                     {
-                        // The log of zero reaches this pass only where a log-sum gave it no weight.
-                        dx[i] += x[i] == 0 ? 0 : upstream[i] / x[i];
+                        // The log of zero reaches this pass only where a log-sum gave it no weight. A slope that
+                        // overflowed further up makes the upstream value NaN, which must still reject the position.
+                        dx[i] += x[i] == 0 && upstream[i] == 0 ? 0 : upstream[i] / x[i];
                     }
 
                     return;
