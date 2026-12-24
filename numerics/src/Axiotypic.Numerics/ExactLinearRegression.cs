@@ -6,7 +6,7 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Fits a line to finite samples when rounding or scaling can hide their residuals or coefficients, or when an origin is
+/// Fits a line to finite samples when rounding or scaling can hide their residuals or coefficients, or when a value is
 /// too large for a <see cref="double"/>. The predictor must vary or, for a line through zero, have a nonzero value.
 /// Each column has its own unit small enough to represent every observation as a whole number.
 /// </summary>

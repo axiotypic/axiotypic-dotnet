@@ -622,10 +622,15 @@ The sums read integers, decimals and binary floating-point values exactly. They 
 your own to `double` first, which can merge close values.
 
 Values such as those of a `BigInteger` or a `Decimal128` can be too large for a `double`. A fit with an intercept
-still works if the distances between them fit in one, and also uses exact sums. The exception is a fit with a
-fractional number type of your own. It has no exact sums, so its intercept is NaN and a straight line can show a
-little scatter.
-A line through zero needs the values themselves, so its slope and statistics are NaN.
+still works if the distances between them fit in one, and also uses exact sums. A line through zero needs the values
+themselves, so its slope and statistics are NaN.
+
+The exact sums of such values cannot read a number type of your own that holds fractions or does not convert to
+`BigInteger`. A straight line can then show a little scatter. The intercept is NaN if every value of a sample is too
+large for a `double`.
+
+If an estimate is itself too large for a `double`, it is infinite. The end of its confidence interval nearer zero is
+then NaN, because it may still fit, unless the standard error is too small to matter.
 
 ## Least squares and multiple linear regression
 

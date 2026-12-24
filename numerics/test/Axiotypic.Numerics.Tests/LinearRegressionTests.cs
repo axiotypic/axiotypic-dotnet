@@ -58,6 +58,7 @@ public sealed class LinearRegressionTests
     public void Fits_OfIntegersBeyondTheRangeOfADouble_MatchExactSumsAndProducts()
     {
         var h = BigInteger.One << 1100;
+        var limit = (BigInteger.One << 1024) - (BigInteger.One << 970);
 
         for (var seed = 0; seed < 100; seed++)
         {
@@ -72,6 +73,9 @@ public sealed class LinearRegressionTests
 
             // The larger unit brings the intercept back into the range of a double.
             Check(Array.ConvertAll(x, v => (v << 900) + h), y);
+
+            // Some of these values fit in a double and some do not. Rounding must not reach the intercept.
+            Check(Array.ConvertAll(x, v => v + limit), Array.ConvertAll(y, v => v + limit));
         }
 
         static void Check(BigInteger[] x, BigInteger[] y)
@@ -136,6 +140,29 @@ public sealed class LinearRegressionTests
 
         // A line fixed at zero cannot be measured from an origin.
         Assert.Equal(double.NaN, LinearRegression.Fit(x, near, includeIntercept: false).Slope);
+    }
+
+    [Fact]
+    public void ColumnsThatPassTheLargestDouble_KeepTheirIntercept()
+    {
+        // The first value of each rounds to the largest double, and the last to infinity.
+        var start = (BigInteger.One << 1024) - (BigInteger.One << 970) - 1;
+        BigInteger[] x = [start, start + 1, start + 2, start + 3];
+        BigInteger[] y = [start, start - 1, start, start + 3];
+        Assert.Equal((double.MaxValue, double.PositiveInfinity), ((double)x[0], (double)x[^1]));
+
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal((1.0, -1.0), (fit.Slope, fit.Intercept));
+    }
+
+    [Fact]
+    public void IntervalOfAnInterceptTooLargeForADouble_LeavesItsInnerEndUndefined()
+    {
+        // In this unit the intercept is 4.2, just too large for a double. Its interval starts at 1.9, which would fit.
+        var unit = BigInteger.One << 1022;
+        var fit = LinearRegression.Fit(new[] { 0, 1, 2, 3 }, new[] { 4 * unit, 5 * unit, 4 * unit, 5 * unit });
+        Assert.Equal(double.PositiveInfinity, fit.Intercept);
+        Assert.Equal((double.NaN, double.PositiveInfinity), fit.GetInterceptConfidenceInterval());
     }
 
     [Theory]
