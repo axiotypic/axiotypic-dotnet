@@ -861,11 +861,12 @@ public class TextLayoutTests
                     continue;
                 }
 
-                // The boxes are exactly the ranges that the line lists.
+                // The boxes are exactly the ranges that the line lists, apart from those that show another form.
                 AssertCovers(replaced);
                 var boxes = replaced.Runs.SelectMany(run => run.Glyphs.Zip(run.TextRanges)).Where(pair => pair.First.GlyphId == 0);
                 Assert.Equal(
-                    replaced.Diagnostics.SelectMany(problem => Enumerable.Range(problem.Start, problem.Length)),
+                    replaced.Diagnostics.Where(problem => problem.Code != TextDiagnosticCode.UnsupportedPresentation)
+                        .SelectMany(problem => Enumerable.Range(problem.Start, problem.Length)),
                     boxes.SelectMany(pair => Enumerable.Range(pair.Second.Start, pair.Second.Length)));
                 Assert.Equal(isLine, replaced.Diagnostics.IsEmpty);
                 if (line is not null)

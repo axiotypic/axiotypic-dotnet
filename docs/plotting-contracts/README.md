@@ -80,6 +80,13 @@ three members that they lacked:
 | `TextDiagnostic.Faces` | The error for a script or a character must give the faces tried, and a `FontFace` has no name to put in the message. |
 | The code `LineBreak` | No code fitted a line break. `InvalidText` means text that is not valid UTF-16. |
 
+T11 added two members, and changed no signature:
+
+| Addition | Reason |
+| --- | --- |
+| `TextStyle.FallbackFaces` | One face seldom has every character of a label. It is an immutable array, as `Features` is, so F# and C# set it in the same way. A line can now have several runs in one script, and `GlyphRun.Face` says which face each has. |
+| The code `UnsupportedPresentation` | A selector can ask for an emoji or another special form that no face has. `MissingGlyph` would be wrong, because the character has a glyph. |
+
 `Layer`, `Mark`, `Axis`, `Panel`, `Figure` and `Plot` came with P2, with their F# modules. The members that later changes
 add stay here as extensions of the real types. P2 also added to the approved signatures:
 
@@ -117,7 +124,6 @@ These are the nine choices that the owner accepted with the first signatures.
 
 * **Transforms in `PlotLayout`.** P4 adds them with the first scale. No other family reads them.
 * **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
-* **Several faces in one style.** T11 adds the ordered set of fallback faces.
 * **The original text in a picture.** B2 records it beside the outlines, using types inside the Drawing family.
 * **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
 

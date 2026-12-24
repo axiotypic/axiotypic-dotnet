@@ -6,9 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace Axiotypic.Typography;
 
-/// <summary>How to set a text: the font, its size, the language and the font features. It is immutable.</summary>
+/// <summary>How to set a text: the fonts, the size, the language and the font features. It is immutable.</summary>
 public sealed partial class TextStyle
 {
+    // Layout tries every font for a character that none of them has.
+    private const int MaxFallbackFaces = 32;
+
     // Each pair chooses between two forms of the same characters.
     private static readonly ImmutableArray<(string First, string Second)> s_alternatives =
         [("pnum", "tnum"), ("lnum", "onum"), ("sups", "subs")];
@@ -28,15 +31,53 @@ public sealed partial class TextStyle
 
         Face = face;
         Size = size;
+        Faces = [face];
     }
 
-    /// <summary>The font.</summary>
+    /// <summary>The font. Layout uses it for every character that it has.</summary>
     public FontFace Face { get; }
+
+    /// <summary>
+    /// The fonts to try, in order, for text that <see cref="Face"/> lacks. Empty unless set. A line uses no other font.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A letter, its marks and the variation selector after it all come from one font, so that they fit together. If no
+    /// font has them all, <see cref="Face"/> supplies the box for <see cref="UnsupportedText.Replace"/>.
+    /// </para>
+    /// <para>
+    /// <see cref="Face"/> must have each feature in <see cref="Features"/> that is on. A feature that only another font
+    /// lacks has no effect on the text in that font. A font that comes again later in the list changes nothing.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">A font is <see langword="null"/>, or there are more than 32.</exception>
+    public ImmutableArray<FontFace> FallbackFaces
+    {
+        get;
+        init
+        {
+            field = value.IsDefault ? [] : value;
+            if (field.Contains(null!))
+            {
+                throw new ArgumentException("A font is null.", nameof(value));
+            }
+
+            if (field.Length > MaxFallbackFaces)
+            {
+                throw new ArgumentException($"A style can have {MaxFallbackFaces} fallback fonts, not {field.Length}.", nameof(value));
+            }
+
+            Faces = [.. field.Prepend(Face).Distinct()];
+        }
+    } = [];
+
+    /// <summary>Every font once, in the order to try them.</summary>
+    internal ImmutableArray<FontFace> Faces { get; private init; }
 
     /// <summary>The em size, in the units of the page.</summary>
     public double Size { get; }
 
-    /// <summary>What to do with text that the library cannot set or the font lacks.</summary>
+    /// <summary>What to do with text that the library cannot set or the fonts lack.</summary>
     public UnsupportedText UnsupportedText { get; init; }
 
     /// <summary>
@@ -64,7 +105,7 @@ public sealed partial class TextStyle
     }
 
     /// <summary>The font features that differ from the usual ones. Empty unless set.</summary>
-    /// <remarks>Layout reports a feature that the library does not support, or that the font lacks for the text.</remarks>
+    /// <remarks>Layout reports a feature that the library does not support, or that <see cref="Face"/> lacks for the text.</remarks>
     /// <exception cref="ArgumentException">
     /// Two features contradict each other, such as <c>tnum</c> with <c>pnum</c>, or one feature with two values.
     /// </exception>

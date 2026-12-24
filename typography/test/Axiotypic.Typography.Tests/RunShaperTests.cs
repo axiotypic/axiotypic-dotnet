@@ -116,7 +116,7 @@ public class RunShaperTests
         var style = new TextStyle(LayoutFont.Create([500]).Load(), 10.0 / 3);
         var run = Enumerable.Repeat(new ShapedGlyph(0, 0, 333, -7, 9), 1000).ToArray();
 
-        var glyphs = RunShaper.Scale(style, [.. run]);
+        var glyphs = RunShaper.Scale(style.Size / style.Face.UnitsPerEm, [.. run]);
 
         var scale = 10.0 / 3 / 1000;
         Assert.Equal(new PositionedGlyph(0, 0, 0, -7 * scale, -9 * scale, 333 * scale), glyphs[0]);
@@ -133,7 +133,7 @@ public class RunShaperTests
         var buffer = new ShapeBuffer();
         run.AddTo(buffer);
 
-        var glyphs = RunShaper.Scale(style, RunShaper.Shape(style, run.Run, buffer));
+        var glyphs = RunShaper.Scale(0.02, RunShaper.Shape(style, run.Run, buffer));
 
         // The ligature covers the three letters from position 4.
         Assert.Equal([36, 57, 3, 82, 1654, 70, 72], glyphs.Select(glyph => glyph.GlyphId));

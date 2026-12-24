@@ -28,7 +28,7 @@ public static class TextLayout
 
     /// <summary>Sets a text on one line, or says why it cannot.</summary>
     /// <remarks>
-    /// With <see cref="UnsupportedText.Replace"/>, text that the library cannot set or the font lacks does not stop the
+    /// With <see cref="UnsupportedText.Replace"/>, text that the library cannot set or the fonts lack does not stop the
     /// line. These still do: a line break, a size that is too large or too small, a language or a feature that is not
     /// supported, a damaged font, a layout rule of a kind that the library lacks, and a limit on the work.
     /// </remarks>

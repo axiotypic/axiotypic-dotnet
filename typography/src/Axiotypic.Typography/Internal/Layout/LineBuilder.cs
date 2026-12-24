@@ -13,8 +13,8 @@ namespace Axiotypic.Typography.Internal.Layout;
 
 /// <summary>Sets one text on one line. Use an instance once.</summary>
 /// <remarks>
-/// It splits the text into runs of one script, and shapes the parts of each run that the font can show. Positions stay
-/// in whole font units until the end, so that no rounding error grows along the line.
+/// It splits the text into runs of one script, finds a font for each cluster, and shapes together the clusters that are
+/// side by side in one font. Advances stay in whole font units, so that no rounding error grows along the line.
 /// </remarks>
 internal sealed class LineBuilder(string text, TextStyle style)
 {
@@ -25,20 +25,21 @@ internal sealed class LineBuilder(string text, TextStyle style)
     private static readonly string[] s_scripts = ["Zyyy", "Latn", "Grek", "Cyrl"];
 
     private readonly bool _replaces = style.UnsupportedText == UnsupportedText.Replace;
-    private readonly double _scale = style.Size / style.Face.UnitsPerEm;
+
+    // The fonts in the order to try them. The first one also supplies the box for a character that none has.
+    private readonly LineFace[] _faces = [.. style.Faces.Select((face, index) => new LineFace(face, style.Size, index))];
     private readonly ImmutableArray<TextDiagnostic>.Builder _problems = ImmutableArray.CreateBuilder<TextDiagnostic>();
     private readonly ImmutableArray<GlyphRun>.Builder _runs = ImmutableArray.CreateBuilder<GlyphRun>();
 
-    // The glyphs of the current run.
+    // The glyphs of the current run, and their font.
     private readonly List<ShapedGlyph> _glyphs = [];
     private readonly List<TextRange> _ranges = [];
+    private LineFace? _face;
 
-    // A text can change script at every letter, and a glyph can come back many times, so find each plan and shape once.
-    private readonly Dictionary<string, ShapePlan> _plans = [];
-    private readonly Dictionary<int, Ink?> _glyphInk = [];
     private readonly ShapeBuffer _buffer = new();
-    private long _pen;
-    private Ink? _ink;
+    private double _ascent;
+    private double _descent;
+    private Ink? _ink; // On the page
 
     /// <summary>Makes the line.</summary>
     /// <exception cref="TypographyException">The library cannot set the text in this style.</exception>
@@ -46,6 +47,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
     {
         CheckStyle();
         CheckLineBreaks();
+        IncludeHeights(_faces[0]);
         _buffer.ShareLimits(text.Length);
         var source = Read();
         foreach (var run in source.SplitRuns())
@@ -56,13 +58,13 @@ internal sealed class LineBuilder(string text, TextStyle style)
         ThrowIfRejected();
         return new(
             text,
-            Scale(_pen),
-            // Some fonts store a distance below the baseline as a positive number. HarfBuzz ignores both signs too.
-            Scale(Math.Abs(style.Face.Ascender)),
-            Scale(Math.Abs(style.Face.Descender)),
-            _ink is { } ink ? new(Scale(ink.Left), Scale(0 - ink.Top), Scale(ink.Right), Scale(0 - ink.Bottom)) : null,
+            CheckRange(PenBeside(null)),
+            _ascent,
+            _descent,
+            _ink is { } ink ? new(CheckRange(ink.Left), CheckRange(0 - ink.Top), CheckRange(ink.Right), CheckRange(0 - ink.Bottom)) : null,
             _runs.ToImmutable(),
-            _problems.ToImmutable());
+            // A form that no font has is found before the text around it is shaped.
+            [.. _problems.OrderBy(problem => problem.Start)]);
     }
 
     // Finds what is wrong with the style whatever the text, even if there is nothing to shape.
@@ -74,7 +76,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
         }
 
         // Below this size, one font unit has fewer correct digits than a double normally holds, or is zero.
-        if (!double.IsNormal(_scale))
+        if (!_faces.All(face => double.IsNormal(face.Scale)))
         {
             throw new TypographyException(new TextDiagnostic(
                 TextDiagnosticCode.LimitExceeded, $"The size {style.Size:R} is too small to place glyphs.", new SourceRange(0, text.Length)));
@@ -130,6 +132,11 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
     private void Add(SourceText source, ScriptRun run)
     {
+        foreach (var face in _faces)
+        {
+            face.Start(source, run);
+        }
+
         if (!s_scripts.Contains(run.Script))
         {
             AddUnsupported(source, run);
@@ -139,29 +146,104 @@ internal sealed class LineBuilder(string text, TextStyle style)
         // Check the features first, because the text can have no part to shape.
         if (_replaces)
         {
-            _ = PlanFor(run);
+            _ = _faces[0].PlanFor(style, run);
         }
 
-        // Shape the clusters between two problems together, because the glyph of a character can depend on the others.
-        var mapped = MappedRun.Create(source, run, style.Face.ShapingFont);
-        var characters = mapped.Characters;
-        var shapedTo = 0;
-        for (var first = 0; first < characters.Length;)
+        // Shape the clusters between two problems together if they have one font, because the glyph of a character can
+        // depend on the others. These are the clusters that wait, as places in the form of the text for their font.
+        var current = _faces[0];
+        var waiting = 0..0;
+        var mapped = _faces[0].Mapped;
+        for (var first = 0; first < mapped.Characters.Length;)
         {
             var cluster = ClusterAt(mapped, first, out var last);
-            if (FindProblem(source, characters.AsSpan()[first..last], cluster) is { } problem)
+            var problem = FindProblem(source, mapped.Characters.AsSpan()[first..last], cluster);
+            var face = problem is null ? ChooseFace(cluster, current) : null;
+            if (face is null)
             {
                 // Shaping can find a problem too, so do it first to keep the problems in the order of the text.
-                Shape(mapped, shapedTo, first);
-                shapedTo = last;
-                Replace(cluster, problem);
+                Flush();
+                Replace(cluster, problem ?? Missing(cluster));
+            }
+            else
+            {
+                if (face != current)
+                {
+                    Flush();
+                    current = face;
+                }
+
+                var characters = face.ClusterFrom(cluster.Start);
+                if (face.FindUnmetSelector(face.Mapped.Characters.AsSpan()[characters]) is { } unmet)
+                {
+                    if (!_replaces)
+                    {
+                        Flush();
+                    }
+
+                    _problems.Add(new(
+                        TextDiagnosticCode.UnsupportedPresentation,
+                        $"No font of the style has the form of U+{unmet.Scalar:X4} that U+{unmet.Selector:X4} asks for.",
+                        cluster)
+                    {
+                        Faces = style.Faces,
+                    });
+                }
+
+                waiting = (waiting.Equals(0..0) ? characters.Start : waiting.Start)..characters.End;
             }
 
             first = last;
         }
 
-        Shape(mapped, shapedTo, characters.Length);
+        Flush();
         Finish();
+
+        void Flush()
+        {
+            if (!waiting.Equals(0..0))
+            {
+                Shape(current, run, waiting.Start.Value, waiting.End.Value);
+                waiting = 0..0;
+            }
+        }
+    }
+
+    // Finds the first font that has a whole cluster, and prefers one with the form that a variation selector asks for. It
+    // tries each font at most once. Gives no font if none has the cluster.
+    private LineFace? ChooseFace(SourceRange cluster, LineFace current)
+    {
+        // Text that starts with an invisible character, such as a joiner, goes with the text before it if it can.
+        var start = _faces[0].Mapped.Characters[_faces[0].ClusterFrom(cluster.Start).Start].Scalar;
+        LineFace? withOtherForm = null;
+        foreach (var face in UnicodeLookup.IsDefaultIgnorable(start) ? _faces.Prepend(current).Distinct() : _faces)
+        {
+            var characters = face.Mapped.Characters.AsSpan()[face.ClusterFrom(cluster.Start)];
+            if (face.FindMissing(characters) is null)
+            {
+                if (face.FindUnmetSelector(characters) is null)
+                {
+                    return face;
+                }
+
+                withOtherForm ??= face;
+            }
+        }
+
+        return withOtherForm;
+    }
+
+    // Describes a cluster that no font has.
+    private TextDiagnostic Missing(SourceRange cluster)
+    {
+        var characters = _faces[0].Mapped.Characters.AsSpan()[_faces[0].ClusterFrom(cluster.Start)];
+        var scalar = _faces[0].FindMissing(characters);
+        return NoGlyph(
+            _faces.Length == 1 ? $"The font has no glyph for U+{scalar:X4}."
+                : characters.Length == 1 ? $"None of the {_faces.Length} fonts has a glyph for U+{scalar:X4}."
+                : $"None of the {_faces.Length} fonts has a glyph for U+{scalar:X4} and for the characters that belong with it.",
+            cluster,
+            _faces[^1]);
     }
 
     // Lists a run in a script that the library lacks. With replacement, each cluster gets a box.
@@ -174,7 +256,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
         }
 
         // Half of a pair can join the run. It has a problem of its own, which splits the one of the script.
-        var mapped = MappedRun.Create(source, run, style.Face.ShapingFont);
+        var mapped = _faces[0].Mapped;
         var start = run.Source.Start;
         for (var first = 0; first < mapped.Characters.Length;)
         {
@@ -228,7 +310,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
     private void AddBox(SourceRange cluster)
     {
-        Add(new ShapedGlyph(MissingGlyph, cluster.Start, style.Face.GetAdvance(MissingGlyph), 0, 0), cluster);
+        Add(_faces[0], new ShapedGlyph(MissingGlyph, cluster.Start, style.Face.GetAdvance(MissingGlyph), 0, 0), cluster);
     }
 
     private bool IsRepaired(SourceText source, SourceRange range)
@@ -236,6 +318,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
         return !text.AsSpan(range.Start, range.Length).SequenceEqual(source.Text.AsSpan(range.Start, range.Length));
     }
 
+    // Finds a problem that a cluster has in every font.
     private TextDiagnostic? FindProblem(SourceText source, ReadOnlySpan<MappedCharacter> cluster, SourceRange range)
     {
         if (IsRepaired(source, range))
@@ -259,21 +342,9 @@ internal sealed class LineBuilder(string text, TextStyle style)
                 return UnsupportedScript($"The library does not lay out the script of U+{scalar:X4}.", range, script);
             }
 
-            // The shaper hides these, whatever the font has for them. A selector asks for a form that the font may lack.
-            if (UnicodeLookup.IsDefaultIgnorable(scalar) && !UnicodeLookup.IsVariationSelector(scalar))
+            if (Rune.IsControl(new(scalar)))
             {
-                continue;
-            }
-
-            var glyph = style.Face.GetGlyphId((int)scalar);
-            var problem = Rune.IsControl(new(scalar)) ? $"The control character U+{scalar:X4} has no glyph."
-                : glyph == MissingGlyph ? $"The font has no glyph for U+{scalar:X4}."
-                : UnicodeLookup.IsDefaultIgnorable(scalar) && IsVisible(glyph)
-                    ? $"The font has a visible glyph for U+{scalar:X4}, which is invisible in a line."
-                : null;
-            if (problem is not null)
-            {
-                return NoGlyph(problem, range);
+                return NoGlyph($"The control character U+{scalar:X4} has no glyph.", range, _faces[^1]);
             }
         }
 
@@ -281,19 +352,20 @@ internal sealed class LineBuilder(string text, TextStyle style)
     }
 
     // Shapes a part of a run and adds its glyphs. Once the text is rejected, only the other problems in it matter.
-    private void Shape(MappedRun run, int first, int last)
+    private void Shape(LineFace face, ScriptRun run, int first, int last)
     {
-        if (first == last || IsRejected)
+        if (IsRejected)
         {
             return;
         }
 
-        var part = run.Slice(first, last);
-        var font = style.Face.ShapingFont;
-        var plan = PlanFor(run.Run);
+        // The features must be in the first font, also for text that it lacks.
+        _ = _faces[0].PlanFor(style, run);
+        var plan = face.PlanFor(style, run);
+        var part = face.Mapped.Slice(first, last);
         _buffer.Clear();
         part.AddTo(_buffer);
-        var glyphs = RunShaper.Shape(font, plan, _buffer);
+        var glyphs = RunShaper.Shape(face.Face.ShapingFont, plan, _buffer);
         var sources = part.GetGlyphSources(_buffer);
         var character = 0;
         for (var i = 0; i < glyphs.Length;)
@@ -309,18 +381,18 @@ internal sealed class LineBuilder(string text, TextStyle style)
             var isInvisible = IsInvisible(part.Characters, ref character, sources[i].End);
             if (cluster.Any(glyph => glyph.GlyphId == MissingGlyph))
             {
-                Replace(sources[i], NoGlyph("The font has no glyph for these characters together.", sources[i]));
+                Replace(sources[i], NoGlyph("The font has no glyph for these characters together.", sources[i], face));
             }
-            else if (isInvisible && cluster.Any(glyph => glyph.Advance != 0 || InkOf(glyph.GlyphId) is not null))
+            else if (isInvisible && cluster.Any(glyph => glyph.Advance != 0 || face.InkOf(glyph.GlyphId) is not null))
             {
                 // The shaper hides the glyph of the character, unless a rule of the font replaced it with another one.
-                Replace(sources[i], NoGlyph("The font shows characters that are invisible in a line.", sources[i]));
+                Replace(sources[i], NoGlyph("The font shows characters that are invisible in a line.", sources[i], face));
             }
             else
             {
                 foreach (var glyph in cluster)
                 {
-                    Add(glyph, sources[i]);
+                    Add(face, glyph, sources[i]);
                 }
             }
 
@@ -334,24 +406,16 @@ internal sealed class LineBuilder(string text, TextStyle style)
             var cluster = ClusterAt(part, start, out i);
             var characters = part.Characters[start..i];
             if (characters.All(character => UnicodeLookup.IsDefaultIgnorable(character.Scalar))
-                && FindBlank(characters[0].Scalar) is { } blank)
+                && face.FindBlank(characters[0].Scalar) is { } blank)
             {
                 // Nothing visible is lost. Keep a glyph for the range.
-                Add(new ShapedGlyph(blank, cluster.Start, 0, 0, 0), cluster);
+                Add(face, new ShapedGlyph(blank, cluster.Start, 0, 0, 0), cluster);
             }
             else
             {
-                Replace(cluster, NoGlyph("The font removes every glyph for these characters.", cluster));
+                Replace(cluster, NoGlyph("The font removes every glyph for these characters.", cluster, face));
             }
         }
-    }
-
-    // Finds a glyph that draws nothing: the space, or in a font without one the glyph of an invisible character itself.
-    private int? FindBlank(uint invisible)
-    {
-        var blank = (int)style.Face.ShapingFont.BlankGlyph;
-        blank = blank == MissingGlyph ? style.Face.GetGlyphId((int)invisible) : blank;
-        return blank != MissingGlyph && InkOf(blank) is null ? blank : null;
     }
 
     // Gets whether a line shows nothing for the characters up to a position, and moves on to the ones after it.
@@ -366,19 +430,15 @@ internal sealed class LineBuilder(string text, TextStyle style)
         return isInvisible;
     }
 
-    private ShapePlan PlanFor(ScriptRun run)
+    // Adds a glyph after the others. A glyph of another font starts a new run.
+    private void Add(LineFace face, ShapedGlyph glyph, SourceRange source)
     {
-        if (!_plans.TryGetValue(run.Script, out var plan))
+        if (_face != face)
         {
-            plan = ShapePlanner.Create(style.Face.ShapingFont, style, run);
-            _plans.Add(run.Script, plan);
+            Finish();
+            _face = face;
         }
 
-        return plan;
-    }
-
-    private void Add(ShapedGlyph glyph, SourceRange source)
-    {
         _glyphs.Add(glyph);
         _ranges.Add(new(source.Start, source.Length));
     }
@@ -386,20 +446,26 @@ internal sealed class LineBuilder(string text, TextStyle style)
     // Places the glyphs of a run after the ones before it.
     private void Finish()
     {
+        if (_face is not { } face || _glyphs.Count == 0)
+        {
+            return;
+        }
+
         if (!IsRejected)
         {
-            var start = _pen;
+            var offset = PenBeside(face);
+            var start = face.Pen;
             foreach (var glyph in _glyphs)
             {
-                if (InkOf(glyph.GlyphId) is { } ink)
+                if (face.InkOf(glyph.GlyphId) is { } ink)
                 {
-                    _ink = ink.Move(_pen + glyph.OffsetX, glyph.OffsetY).Union(_ink);
+                    _ink = ink.Place(face.Scale, face.Pen + glyph.OffsetX, glyph.OffsetY, offset).Union(_ink);
                 }
 
-                _pen += glyph.Advance;
+                face.Pen += glyph.Advance;
             }
 
-            var placed = RunShaper.Scale(style, [.. _glyphs], start);
+            var placed = RunShaper.Scale(face.Scale, [.. _glyphs], start, offset);
             foreach (var glyph in placed)
             {
                 // The pen after the glyph is the next origin, or the advance of the line.
@@ -410,27 +476,31 @@ internal sealed class LineBuilder(string text, TextStyle style)
                 _ = CheckRange(glyph.Advance);
             }
 
-            _runs.Add(new(style.Face, style.Size, placed, [.. _ranges]));
+            IncludeHeights(face);
+            _runs.Add(new(face.Face, style.Size, placed, [.. _ranges]));
         }
 
         _glyphs.Clear();
         _ranges.Clear();
     }
 
-    private Ink? InkOf(int glyph)
+    // Gets the advance of the glyphs so far that have another font, on the page.
+    private double PenBeside(LineFace? face)
     {
-        if (!_glyphInk.TryGetValue(glyph, out var ink))
+        double pen = 0;
+        foreach (var other in _faces)
         {
-            ink = Ink.Of(style.Face.GetOutline(glyph));
-            _glyphInk.Add(glyph, ink);
+            pen += other == face ? 0 : other.Scale * other.Pen;
         }
 
-        return ink;
+        return pen;
     }
 
-    private bool IsVisible(int glyph)
+    // Some fonts store a distance below the baseline as a positive number. HarfBuzz ignores both signs too.
+    private void IncludeHeights(LineFace face)
     {
-        return style.Face.GetAdvance(glyph) != 0 || InkOf(glyph) is not null;
+        _ascent = Math.Max(_ascent, CheckRange(face.Scale * Math.Abs(face.Face.Ascender)));
+        _descent = Math.Max(_descent, CheckRange(face.Scale * Math.Abs(face.Face.Descender)));
     }
 
     private bool IsRejected => !_replaces && _problems.Count > 0;
@@ -441,11 +511,6 @@ internal sealed class LineBuilder(string text, TextStyle style)
         {
             throw new TypographyException(_problems.ToImmutable());
         }
-    }
-
-    private double Scale(double units)
-    {
-        return CheckRange(_scale * units);
     }
 
     private double CheckRange(double length)
@@ -463,11 +528,12 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
     private TextDiagnostic UnsupportedScript(string message, SourceRange range, string? script)
     {
-        return new(TextDiagnosticCode.UnsupportedScript, message, range) { Script = script, Faces = [style.Face] };
+        return new(TextDiagnosticCode.UnsupportedScript, message, range) { Script = script, Faces = style.Faces };
     }
 
-    private TextDiagnostic NoGlyph(string message, SourceRange range)
+    // Lists the fonts up to the last one that layout tried.
+    private TextDiagnostic NoGlyph(string message, SourceRange range, LineFace last)
     {
-        return new(TextDiagnosticCode.MissingGlyph, message, range) { Faces = [style.Face] };
+        return new(TextDiagnosticCode.MissingGlyph, message, range) { Faces = style.Faces[..(last.Index + 1)] };
     }
 }

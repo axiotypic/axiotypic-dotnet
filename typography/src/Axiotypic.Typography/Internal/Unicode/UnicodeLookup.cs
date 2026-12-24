@@ -147,6 +147,26 @@ internal static class UnicodeLookup
     }
 
     /// <summary>
+    /// Gets whether a variation selector asks for another form than the ordinary one of the character before it.
+    /// </summary>
+    /// <remarks>
+    /// The glyphs that the library reads are plain outlines, which is what the text selector U+FE0E asks for. The emoji
+    /// selector U+FE0F means something only after a character that can be an emoji, as Unicode Technical Standard 51 says.
+    /// The others ask for a special form, such as a zero with a stroke. The Unicode Standard, section 23.4, gives none to
+    /// a mark or to a character that has parts, such as 'á'.
+    /// </remarks>
+    public static bool AsksForAnotherForm(uint scalar, uint selector)
+    {
+        Span<uint> parts = stackalloc uint[MaxParts];
+        return selector switch
+        {
+            0xFE0E => false,
+            0xFE0F => UnicodeEmoji.IsEmoji(checked((int)scalar)),
+            _ => !IsMark(scalar) && !IsDefaultIgnorable(scalar) && Decompose(scalar, parts) == 1 && parts[0] == scalar,
+        };
+    }
+
+    /// <summary>
     /// Writes the characters that a composed character stands for, such as a letter and its accent, and returns their
     /// number. Any other character is written unchanged, also one that only looks similar to another, such as '²'.
     /// </summary>

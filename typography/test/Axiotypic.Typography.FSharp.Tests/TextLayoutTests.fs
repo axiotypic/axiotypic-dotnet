@@ -4,6 +4,7 @@
 module Axiotypic.Typography.FSharp.Tests.TextLayoutTests
 
 open System
+open System.Collections.Immutable
 open System.IO
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
@@ -21,6 +22,17 @@ let private glyphs (line: TextLine) =
             for glyph, range in Seq.zip run.Glyphs run.TextRanges do
                 glyph.GlyphId, (range.Start, range.Length), glyph.Advance
     ]
+
+[<Fact>]
+let ``A minus sign comes from the second font`` () =
+    // FallbackFaceTests.cs has the same values, and names their source.
+    let style = TextStyle(noto, size = 1024., FallbackFaces = ImmutableArray.Create DejaVuSans.Regular)
+
+    let line = TextLayout.SingleLine("\u221212.5 \u00B0C", style)
+
+    Assert.Equal<FontFace>([ DejaVuSans.Regular; noto ], [ for run in line.Runs -> run.Face ])
+    Assert.Equal<int>([ 3228; 20; 21; 17; 24; 3; 114; 38 ], [ for glyph, _, _ in glyphs line -> glyph ])
+    Assert.Equal(0.5 * 1716. + 1.024 * 3304., line.Advance, 9)
 
 [<Fact>]
 let ``AV office has the glyphs, ranges and advances that C# gets`` () =

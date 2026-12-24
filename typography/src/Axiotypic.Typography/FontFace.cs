@@ -127,6 +127,12 @@ public sealed class FontFace
         return _characters.GetGlyphId(scalar);
     }
 
+    /// <summary>Gets the glyph for a character with a variation selector, or zero if the font has no entry for the pair.</summary>
+    internal int GetPairGlyphId(int scalar, int selector)
+    {
+        return _characters.GetPairGlyphId(scalar, selector);
+    }
+
     /// <summary>Gets the bytes of a table, such as GSUB, or no value if the font does not have it.</summary>
     internal ReadOnlyMemory<byte>? GetTable(string tag)
     {

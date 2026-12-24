@@ -82,8 +82,7 @@ Bold and oblique faces can follow as further resources in the same package when 
 | Type | Owns or describes |
 | --- | --- |
 | `FontFace` | An immutable snapshot of supplied font data, face index, supported formats, design metrics, character coverage and outline lookup |
-| `FontSet` | Explicit ordered faces and fallback rules. A single face is sufficient. No process-wide mutable catalog. |
-| `TextStyle` | Face or set, positive finite em size, direction, [language and features](#languages-and-features), and whether unsupported text is rejected or replaced |
+| `TextStyle` | Face, ordered [fallback faces](#fallback-faces), positive finite em size, direction, [language and features](#languages-and-features), and whether unsupported text is rejected or replaced |
 | `FontFeature` | An OpenType feature tag and its value, 1 for on or 0 for off |
 | `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs and diagnostics |
 | `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
@@ -123,6 +122,39 @@ match TextLayout.TrySingleLine(label, style) with
     for diagnostic in diagnostics do
         printfn "%A at %d, length %d" diagnostic.Code diagnostic.Start diagnostic.Length
 ```
+
+### Fallback faces
+
+`TextStyle.FallbackFaces` holds the faces to try, in order, for text that the first face lacks.
+
+```csharp
+using Axiotypic.Typography.Fonts;
+
+var style = new TextStyle(face, size: 16) { FallbackFaces = [DejaVuSans.Regular] };
+```
+
+```fsharp
+open System.Collections.Immutable
+open Axiotypic.Typography.Fonts
+
+let style = TextStyle(face, size = 16., FallbackFaces = ImmutableArray.Create DejaVuSans.Regular)
+```
+
+* **A property and no type.** An earlier plan had a type `FontSet` for the faces and their rules. The only rule is the
+  order, so a list says it all, as `Features` does. A type can come later if a rule needs more, such as one face for each
+  script.
+* **The whole cluster.** Layout chooses a face for a letter together with its marks and its variation selector. It tries
+  each face at most once for each cluster, and a style takes up to 32 fallback faces. A face that comes again changes
+  nothing. If a layout rule of the chosen face then loses a glyph, layout reports it and tries no other face.
+* **Runs.** A run ends where the face changes. `GlyphRun.Face` gives the face of its glyphs. An invisible character stays
+  in the face of the text before it.
+* **Height.** `TextLine.Ascent` and `Descent` are the largest over the faces that the line uses, with the first face
+  always included. The height of a line can then depend on its text. The alternative is the largest over all the faces of
+  the style. That would keep a column of labels even, but a tall fallback face would spread every line, also where no text
+  needs it. A caller that wants even rows takes the largest values of its lines.
+* **Features.** The first face must have each feature that the style turns on, whatever the text. Another face that lacks
+  one uses its ordinary forms. A label with `tnum` therefore gets a minus sign from a second face at its own width.
+* **The box.** With `Replace`, the first face supplies the box for a cluster that no face has.
 
 ### Languages and features
 
@@ -295,8 +327,8 @@ one must close.
 | Decomposed accents and stacked combining marks | Qualify | The 12 recorded differences match in a complete line, in glyphs, positions and ink. Text from a clipboard or a file name often arrives decomposed |
 | Run-wide features, with tabular and old-style figures, and named language systems | Qualify | 50 of 50, with nine rejections tested |
 | Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | The 8 recorded differences match in a complete line. These characters add no ink, width or replacement glyph, and font rules still see them |
-| Variation selectors | Qualify | 2 differences open |
-| Explicit fallback across supplied faces, including supplementary characters | Qualify | A double-struck letter is in the recorded labels. The minus sign from a second face is the planned consumer test |
+| Variation selectors | Qualify | The 2 recorded differences match in a complete line. A request for a form that no face has gives `UnsupportedPresentation` |
+| Explicit fallback across supplied faces, including supplementary characters | Qualify | A test takes the minus sign of `−12.5 °C` from a second face, and another a double-struck letter |
 | Cyrillic in the tested language systems | Qualify | Serbian and Macedonian forms are in the selection cases |
 | Hebrew, Arabic and any right-to-left or mixed-direction line | Decline | 1 difference open in vocalized Arabic. The tests run from the first change and expect the diagnostic |
 | Indic and other scripts that reorder or need a syllable model | Decline | No model yet. A fluent reader must review before any claim |
@@ -328,8 +360,13 @@ then shows the font's space in its place, with no width, so that the character k
 makes a visible glyph from the character alone, the line reports it as a missing glyph. In a font with no
 empty space glyph, the character joins the range of the glyph beside it.
 
-Until [T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) is done, a variation
-selector counts as unsupported if the font lacks it, or gives it ink or a width.
+A variation selector is invisible too. Layout looks for it together with the character before it, in the
+table that a face can have for such pairs, and prefers a face with the pair to an earlier one without it.
+If no face has it, the selector can still ask for nothing new. Outlines are plain, which is what the text
+selector U+FE0E asks for. The emoji selector U+FE0F means something only after a character that Unicode
+lists as an emoji. Any other selector asks for a special form. A request that no face can meet gives
+`UnsupportedPresentation`. `Reject` stops the line, and `Replace` shows the ordinary form. HarfBuzz draws
+the ordinary form and says nothing.
 
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 

@@ -217,15 +217,33 @@ internal abstract class ShaperBase
         var glyphs = buffer.GlyphsMutable;
         var classes = buffer.ClassesMutable;
         var synthesize = !font.Gdef.HasGlyphClasses;
+        bool[]? paired = null;
         for (var i = 0; i < glyphs.Length; i++)
         {
             var codepoint = glyphs[i];
-            var gid = font.GetGlyphId(codepoint);
+            var gid = 0u;
+            if (buffer.HasInvisible && i + 1 < glyphs.Length && UnicodeLookup.IsVariationSelector(glyphs[i + 1]))
+            {
+                // One glyph stands for both characters if the font has an entry for them, as in HarfBuzz.
+                gid = font.GetPairGlyphId(codepoint, glyphs[i + 1]);
+                if (gid != 0)
+                {
+                    paired ??= new bool[glyphs.Length];
+                    paired[i + 1] = true;
+                }
+            }
+
+            gid = gid != 0 ? gid : font.GetGlyphId(codepoint);
             glyphs[i] = gid;
             var cls = synthesize
                 ? (UnicodeLookup.IsMark(codepoint) && !buffer.IsInvisible(i) ? GlyphClass.Mark : GlyphClass.Base)
                 : font.Gdef.GetGlyphClass(gid);
             classes[i] = (byte)cls;
+        }
+
+        if (paired is not null)
+        {
+            buffer.RemoveSlots(paired);
         }
     }
 

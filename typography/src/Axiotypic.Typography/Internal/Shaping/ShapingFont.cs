@@ -57,4 +57,12 @@ internal abstract class ShapingFont
     /// Gets the glyph for a Unicode scalar value, or 0 if the face has none.
     /// </summary>
     public abstract uint GetGlyphId(uint scalar);
+
+    /// <summary>
+    /// Gets the glyph for a character with the variation selector after it, or 0 if the face has no entry for the pair.
+    /// </summary>
+    public virtual uint GetPairGlyphId(uint scalar, uint selector)
+    {
+        return 0;
+    }
 }

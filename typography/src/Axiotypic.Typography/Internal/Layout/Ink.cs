@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Typography.Internal.Layout;
 
-/// <summary>The edges of painted shapes, in font units with y pointing up.</summary>
+/// <summary>The edges of painted shapes, with y pointing up. They are in font units until <see cref="Place"/>.</summary>
 internal readonly record struct Ink(double Left, double Bottom, double Right, double Top)
 {
     /// <summary>Gets the edges of a glyph, or no value if it paints nothing.</summary>
@@ -56,10 +56,14 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
         return other is { } ink ? With(ink.Left, ink.Bottom).With(ink.Right, ink.Top) : this;
     }
 
-    /// <summary>Gets the edges after a move.</summary>
-    public Ink Move(double x, double y)
+    /// <summary>Gets the edges on the page, still with y pointing up.</summary>
+    /// <param name="scale">The length of a font unit on the page.</param>
+    /// <param name="x">How far to move the glyph to the right first, in font units.</param>
+    /// <param name="y">How far to move it up, in font units.</param>
+    /// <param name="offset">How far to move it to the right afterwards, on the page.</param>
+    public Ink Place(double scale, double x, double y, double offset)
     {
-        return new(Left + x, Bottom + y, Right + x, Top + y);
+        return new(offset + (scale * (Left + x)), scale * (Bottom + y), offset + (scale * (Right + x)), scale * (Top + y));
     }
 
     private Ink With(double x, double y)

@@ -43,4 +43,9 @@ internal sealed class FaceShapingFont : ShapingFont
     {
         return (uint)_face.GetGlyphId((int)scalar);
     }
+
+    public override uint GetPairGlyphId(uint scalar, uint selector)
+    {
+        return (uint)_face.GetPairGlyphId((int)scalar, (int)selector);
+    }
 }

@@ -53,22 +53,23 @@ internal static class RunShaper
         return glyphs.MoveToImmutable();
     }
 
-    /// <summary>Puts the glyphs of a run at the size of a style.</summary>
+    /// <summary>Puts the glyphs of a run in the units of the page.</summary>
     /// <remarks>
     /// The pen position is a sum of whole font units, and each number is scaled once. Adding scaled advances instead would
     /// also add their rounding errors.
     /// </remarks>
-    /// <param name="style">The style.</param>
+    /// <param name="scale">The length of a font unit on the page.</param>
     /// <param name="glyphs">The glyphs, from left to right.</param>
-    /// <param name="pen">The advance of the glyphs before the run, in font units.</param>
-    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ImmutableArray<ShapedGlyph> glyphs, long pen = 0)
+    /// <param name="pen">The advance of the glyphs before the run that have the same font, in font units.</param>
+    /// <param name="offset">The advance of the other glyphs before the run, on the page.</param>
+    public static ImmutableArray<PositionedGlyph> Scale(
+        double scale, ImmutableArray<ShapedGlyph> glyphs, long pen = 0, double offset = 0)
     {
-        var scale = style.Size / style.Face.UnitsPerEm;
         var positioned = ImmutableArray.CreateBuilder<PositionedGlyph>(glyphs.Length);
         foreach (var glyph in glyphs)
         {
             positioned.Add(new(
-                glyph.GlyphId, scale * pen, 0, scale * glyph.OffsetX, scale * -glyph.OffsetY, scale * glyph.Advance));
+                glyph.GlyphId, offset + (scale * pen), 0, scale * glyph.OffsetX, scale * -glyph.OffsetY, scale * glyph.Advance));
             pen += glyph.Advance;
         }
 

@@ -12,6 +12,9 @@ internal sealed class CharacterMap
     private readonly uint _length;
     private readonly bool _isFull;
 
+    // The start of the map for pairs of a character and a variation selector, or zero if the font has none.
+    private readonly uint _pairs;
+
     public CharacterMap(FontTables tables, int glyphCount)
     {
         _tables = tables;
@@ -25,8 +28,20 @@ internal sealed class CharacterMap
             // Platform 3 is Windows and platform 0 is Unicode, where encoding 5 lists only variants of characters. Skip
             // the other maps unread, so that damage to them does not matter.
             var row = 4 + (8 * i);
+            if (table.UInt16(row) == 0 && table.UInt16(row + 2) == 5)
+            {
+                var pairs = table.UInt32(row + 4);
+                if (table.From(pairs).UInt16(0) == 14)
+                {
+                    CheckPairs(table.From(pairs));
+                    _pairs = pairs;
+                }
+
+                continue;
+            }
+
             var isWindows = table.UInt16(row) == 3 && table.UInt16(row + 2) is 1 or 10;
-            if (!isWindows && !(table.UInt16(row) == 0 && table.UInt16(row + 2) != 5))
+            if (!isWindows && table.UInt16(row) != 0)
             {
                 continue;
             }
@@ -67,6 +82,98 @@ internal sealed class CharacterMap
         var map = _tables.Read("cmap").From(_start).Take(_length);
         var glyph = _isFull ? FindInGroups(map, (uint)scalar) : FindInSegments(map, (uint)scalar);
         return glyph < _glyphCount ? (int)glyph : 0;
+    }
+
+    /// <summary>
+    /// Gets the glyph for a character with a variation selector, or zero if the font has no entry for the pair. An entry
+    /// can say that the ordinary glyph of the character is the right one.
+    /// </summary>
+    public int GetPairGlyphId(int scalar, int selector)
+    {
+        if (_pairs == 0)
+        {
+            return 0;
+        }
+
+        // Format 14: rows of 11 bytes in order, each with a selector and the places of two lists.
+        var map = _tables.Read("cmap").From(_pairs);
+        var row = Find(map, 10, 11, map.UInt32(6), (uint)selector);
+        if (row < 0 || UInt24(map, row) != selector)
+        {
+            return 0;
+        }
+
+        // The first list has ranges of 4 bytes that keep their ordinary glyph: a first character and how many follow it.
+        var ordinary = map.UInt32(row + 3);
+        if (ordinary != 0)
+        {
+            var list = map.From(ordinary);
+            var range = Find(list, 4, 4, list.UInt32(0), (uint)scalar);
+            if (range >= 0 && scalar <= UInt24(list, range) + list.Byte(range + 3))
+            {
+                return GetGlyphId(scalar);
+            }
+        }
+
+        // The second has a character and its glyph, in 5 bytes.
+        var special = map.UInt32(row + 7);
+        if (special != 0)
+        {
+            var list = map.From(special);
+            var entry = Find(list, 4, 5, list.UInt32(0), (uint)scalar);
+            if (entry >= 0 && UInt24(list, entry) == scalar)
+            {
+                var glyph = list.UInt16(entry + 3);
+                return glyph < _glyphCount ? glyph : 0;
+            }
+        }
+
+        return 0;
+    }
+
+    // Checks the sizes of all lists, so that no later lookup can fail.
+    private static void CheckPairs(FontSpan map)
+    {
+        var count = map.UInt32(6);
+        map.Require(10 + (11L * count));
+        for (var i = 0; i < count; i++)
+        {
+            var row = 10 + (11 * i);
+            foreach (var (place, size) in ((int, long)[])[(row + 3, 4), (row + 7, 5)])
+            {
+                if (map.UInt32(place) is not 0 and var start)
+                {
+                    var list = map.From(start);
+                    list.Require(4 + (size * list.UInt32(0)));
+                }
+            }
+        }
+    }
+
+    // Finds the last row whose first three bytes are at most a value, or -1. Checking the sizes made sure that they fit.
+    private static int Find(FontSpan rows, int start, int size, uint count, uint value)
+    {
+        var low = 0;
+        var high = (int)count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (UInt24(rows, start + (size * middle)) <= value)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low == 0 ? -1 : start + (size * (low - 1));
+    }
+
+    private static int UInt24(FontSpan span, int at)
+    {
+        return (span.UInt16(at) << 8) | span.Byte(at + 2);
     }
 
     // Format 12: groups of 12 bytes in order, each with a first character, a last character and a first glyph.

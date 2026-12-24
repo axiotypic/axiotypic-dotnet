@@ -145,6 +145,39 @@ internal sealed class TrueTypeFile
         ]);
     }
 
+    /// <summary>Writes a map in format 14, for platform 0 and encoding 5.</summary>
+    /// <param name="selectors">
+    /// Each variation selector, with the ranges of characters that keep their ordinary glyph and the characters that have
+    /// another one.
+    /// </param>
+    public static byte[] Pairs(params (int Selector, (int First, int Last)[] Ordinary, (int Scalar, int Glyph)[] Special)[] selectors)
+    {
+        var rows = new List<byte>();
+        var lists = new List<byte>();
+        foreach (var (selector, ordinary, special) in selectors)
+        {
+            rows.AddRange([(byte)(selector >> 16), .. Words(selector)]);
+            rows.AddRange(Place(ordinary.Length > 0));
+            lists.AddRange(List(ordinary.Length, ordinary.SelectMany(range =>
+                (byte[])[(byte)(range.First >> 16), .. Words(range.First), (byte)(range.Last - range.First)])));
+            rows.AddRange(Place(special.Length > 0));
+            lists.AddRange(List(special.Length, special.SelectMany(pair =>
+                (byte[])[(byte)(pair.Scalar >> 16), .. Words(pair.Scalar), .. Words(pair.Glyph)])));
+        }
+
+        return [.. Words(14, 0, 10 + rows.Count + lists.Count, 0, selectors.Length), .. rows, .. lists];
+
+        byte[] Place(bool exists)
+        {
+            return Words(0, exists ? 10 + (11 * selectors.Length) + lists.Count : 0);
+        }
+
+        static byte[] List(int count, IEnumerable<byte> items)
+        {
+            return count == 0 ? [] : [.. Words(0, count), .. items];
+        }
+    }
+
     private static int XMin(byte[] glyph)
     {
         return glyph.Length == 0 ? 0 : BinaryPrimitives.ReadInt16BigEndian(glyph.AsSpan(2));

@@ -292,6 +292,30 @@ public class FontFaceTests
     }
 
     [Fact]
+    public void ACharacterWithASelectorHasAGlyphOfItsOwn()
+    {
+        var file = LayoutFont.Create(500, 400, 400, 400, 400, 400);
+        file.Tables["cmap"] = CharacterMap(
+            (0, 5, Pairs(
+                (0xFE00, [('A', 'B'), ('D', 'E')], [('C', 5), (0x1F600, 4), (0x1F601, 9)]),
+                (0xFE02, [], [('A', 3)]),
+                (0xE0101, [('A', 'A')], []))),
+            (3, 1, Segments(('A', 'D', 1))));
+        var face = file.Load();
+
+        // The ordinary glyphs, then the special ones. The font has no glyph 9, and no ordinary glyph for E.
+        Assert.Equal([1, 2, 5, 4, 0], "ABCDE".Select(letter => face.GetPairGlyphId(letter, 0xFE00)));
+        Assert.Equal((4, 0), (face.GetPairGlyphId(0x1F600, 0xFE00), face.GetPairGlyphId(0x1F601, 0xFE00)));
+        Assert.Equal([3, 0], "AB".Select(letter => face.GetPairGlyphId(letter, 0xFE02)));
+        Assert.Equal([1, 0], "AB".Select(letter => face.GetPairGlyphId(letter, 0xE0101)));
+
+        // Selectors and characters before, between and after the ones in the table.
+        Assert.All([0x180B, 0xFE01, 0xFE03, 0xE0100, 0xE01EF], selector => Assert.Equal(0, face.GetPairGlyphId('A', selector)));
+        Assert.All([' ', 0x1F5FF, 0x1F602], scalar => Assert.Equal(0, face.GetPairGlyphId(scalar, 0xFE00)));
+        Assert.Equal(0, LayoutFont.Create(500, 400).Load().GetPairGlyphId('A', 0xFE00));
+    }
+
+    [Fact]
     public void ACharacterMapInEitherFormatIsRead()
     {
         var file = new TrueTypeFile([.. Enumerable.Repeat(s_triangle, 5)]);
@@ -426,6 +450,17 @@ public class FontFaceTests
         AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 1, Segments((0x41, 0x41, 1))[..^2])));
         AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 10, Groups((0x41, 0x41, 1))[..^2])));
         AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 10, Words(12, 0, 0, 0, 0, 0, 0xFFFF, 0xFFFF))));
+
+        // A list of pairs has rows of 11 bytes, and lists of ranges and of glyphs. Each one here lacks its last byte.
+        foreach (var pairs in new[]
+        {
+            Pairs((0xFE00, [], [])), Pairs((0xFE00, [(0x41, 0x41)], [])), Pairs((0xFE00, [], [(0x41, 1)])),
+        })
+        {
+            AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 1, Segments((0x41, 0x41, 1))), (0, 5, pairs[..^1])));
+        }
+
+        AssertDamagedBy("Table 'cmap'", "cmap", CharacterMap((3, 1, Segments((0x41, 0x41, 1))), (0, 5, Words(14, 0, 10, 0xFFFF, 0xFFFF))));
 
         // The length that a map gives counts, and not what follows the map. Each map has one byte or one group too many.
         AssertDamagedBy("Table 'cmap' has 32 bytes and needs 33", "cmap", CharacterMap((3, 1, WithLength(Segments((0x41, 0x41, 1)), 3, 33))));

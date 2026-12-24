@@ -30,11 +30,15 @@ internal static class ShapePlanner
     ];
 
     /// <summary>Makes the plan for one run.</summary>
+    /// <param name="font">The font that the run uses.</param>
+    /// <param name="style">The style.</param>
+    /// <param name="run">The run.</param>
+    /// <param name="needsFeatures">Whether a feature that the style turns on and the font lacks is an error.</param>
     /// <exception cref="TypographyException">
     /// The library does not support the script, the language or a feature, the font lacks a feature that the style turns
     /// on, or a layout table is damaged.
     /// </exception>
-    public static ShapePlan Create(ShapingFont font, TextStyle style, ScriptRun run)
+    public static ShapePlan Create(ShapingFont font, TextStyle style, ScriptRun run, bool needsFeatures = true)
     {
         if (!OpenTypeTags.TryGetScript(run.Script, out var script))
         {
@@ -62,7 +66,7 @@ internal static class ShapePlanner
         var positions = PlanStage(font.GposRunner?.Table, policy.GposFeatures, []);
 
         var missing = choices.Where(choice => choice.Value && !present.Contains(choice.Key)).ToArray();
-        if (missing.Length > 0)
+        if (needsFeatures && missing.Length > 0)
         {
             throw new TypographyException(
                 [.. missing.Select(choice => new TextDiagnostic(

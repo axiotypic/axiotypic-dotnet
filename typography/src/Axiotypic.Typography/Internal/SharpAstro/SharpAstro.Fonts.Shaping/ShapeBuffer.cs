@@ -464,6 +464,28 @@ internal sealed class ShapeBuffer
         _length += delta;
     }
 
+    /// <summary>Remove the slots for which a test holds, and keep the order of the rest. Run it before the first lookup.</summary>
+    internal void RemoveSlots(ReadOnlySpan<bool> removed)
+    {
+        var write = 0;
+        for (var read = 0; read < _length; read++)
+        {
+            if (removed[read])
+            {
+                continue;
+            }
+
+            if (write != read)
+            {
+                CopySlot(read, write);
+            }
+
+            write++;
+        }
+
+        _length = write;
+    }
+
     /// <summary>Swap two slots and all their parallel data (canonical mark reordering).</summary>
     internal void SwapSlots(int a, int b)
     {
