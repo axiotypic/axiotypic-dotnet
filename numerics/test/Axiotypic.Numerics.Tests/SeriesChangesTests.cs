@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics;
 
@@ -243,6 +244,123 @@ public sealed class SeriesChangesTests
         Assert.Equal(-float.BitIncrement(1), series.RelativeChange<double, float>(1)[1]);
     }
 
+    [Theory]
+    // Half counts in ones from 1024 to 2048. A change that ends in .5 rounds to the even neighbor.
+    [InlineData("0", "1025.5", 1026.0, double.PositiveInfinity)]
+    [InlineData("1", "1025.5", 1024.0, 1024.0)]
+    [InlineData("-1", "1025.5", 1026.0, -1026.0)]
+    // A double holds none of these fractions.
+    [InlineData("0.1", "1025.6", 1026.0, 10256.0)]
+    [InlineData("-0.1", "1025.4", 1026.0, -10256.0)]
+    [InlineData("0.4", "410.6", 410.25, 1026.0)]
+    // Just below 1025.5 and just above 1024.5, by less than a double can show.
+    [InlineData("1e-90", "1025.5", 1025.0, double.PositiveInfinity)]
+    [InlineData("-1e-90", "1024.5", 1025.0, double.NegativeInfinity)]
+    // The values are close, so rounding them to double moves these changes, -906.25 and 2051 / 2²², away from halfway.
+    [InlineData("-64984.60", "-65890.85", -906.0, 0.013946533203125)]
+    [InlineData("41.94304", "41.96355", 0.0205078125, 2052.0 / (1 << 22))]
+    public void Changes_OfDecimalFloatingPointValuesNextToAHalfwayPoint_RoundOnce(
+        string earlier, string later, double difference, double relativeChange)
+    {
+        Check<Decimal32>();
+        Check<Decimal64>();
+        Check<Decimal128>();
+        Check<NaFloat<Decimal32>>();
+        Check<NaFloat<Decimal64>>();
+        Check<NaFloat<Decimal128>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var series = CustomSeries(ParseNumber<T>(earlier), ParseNumber<T>(later));
+
+            Assert.Equal([Half.NaN, (Half)difference], series.Difference<T, Half>(1).ToArray());
+            Assert.Equal((Half)difference, (Half)series.Difference<T, NaFloat<Half>>(1)[1]);
+            Assert.Equal([Half.NaN, (Half)relativeChange], series.RelativeChange<T, Half>(1).ToArray());
+        }
+    }
+
+    [Fact]
+    public void Changes_OfDecimalFloatingPointValues_RoundOnceToFloat()
+    {
+        // Floats near 2²⁶ are 8 apart, and 67108900 is halfway between two of them. The lower one is even.
+        const float Below = 67_108_896;
+        const float Above = 67_108_904;
+
+        CheckDifference<Decimal32>("0", "67108900", Below);
+        CheckDifference<NaFloat<Decimal32>>("0", "67108900", Below);
+        CheckDifference<Decimal32>("-1e-90", "67108900", Above);
+        CheckDifference<NaFloat<Decimal32>>("-1e-90", "67108900", Above);
+
+        CheckBoth<Decimal64>("67108901", Below);
+        CheckBoth<NaFloat<Decimal64>>("67108901", Below);
+        CheckBoth<Decimal64>("67108901.00000001", Above);
+        CheckBoth<NaFloat<Decimal64>>("67108901.00000001", Above);
+        CheckBoth<Decimal128>("67108901.00000000000000000000000001", Above);
+        CheckBoth<NaFloat<Decimal128>>("67108901.00000000000000000000000001", Above);
+        CheckBoth<Decimal128>("67108900.99999999999999999999999999", Below);
+
+        static void CheckDifference<T>(string earlier, string later, float expected)
+            where T : struct, INumberBase<T>
+        {
+            var series = CustomSeries(ParseNumber<T>(earlier), ParseNumber<T>(later));
+            Assert.Equal(expected, series.Difference<T, float>(1)[1]);
+            Assert.Equal(expected, (float)series.Difference<T, NaFloat<float>>(1)[1]);
+        }
+
+        // From one, the relative change is the difference.
+        static void CheckBoth<T>(string later, float expected)
+            where T : struct, INumberBase<T>
+        {
+            CheckDifference<T>("1", later, expected);
+            Assert.Equal(expected, CustomSeries(T.One, ParseNumber<T>(later)).RelativeChange<T, float>(1)[1]);
+        }
+    }
+
+    [Fact]
+    public void Changes_OfAFractionThatCannotBeReadExactly_RoundToDoubleFirst()
+    {
+        // The first type does not convert to BigInteger. The conversions of the second and of Complex drop the fraction.
+        Check(v => new OneWayNumber<decimal, double>(v));
+        Check(v => new OneWayNumber<decimal, BigInteger>(v));
+        Check(v => (NFloat)(double)v);
+        Check(v => (NaFloat<NFloat>)(NFloat)(double)v);
+        Check(v => new Complex((double)v, 0));
+
+        // The exact change is just above 1024.5 and rounds to 1025, but the nearest double is 1024.5.
+        var series = CustomSeries<OneWayNumber<decimal, double>>(new(0m), new(1024.5000000000000000001m));
+        Assert.Equal((Half)1024, series.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
+
+        static void Check<T>(Func<decimal, T> create)
+            where T : struct, INumberBase<T>
+        {
+            Assert.Equal((Half)1026, CustomSeries(create(0m), create(1025.5m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)1026, CustomSeries(create(0.1m), create(1025.6m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)1026, CustomSeries(create(-1m), create(1025.5m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)(-1026), CustomSeries(create(-1m), create(1025.5m)).RelativeChange<T, Half>(1)[1]);
+        }
+    }
+
+    [Fact]
+    public void Changes_OfWholeNumbersInTheCallersOwnType_RoundOnceIfTheyConvertToBigInteger()
+    {
+        // One more than halfway between two floats, as for large integers above.
+        const long Halfway = (1L << 61) + (1L << 37);
+        const float Above = (1L << 61) + (1L << 38);
+
+        var integers = CustomSeries<OneWayNumber<BigInteger, BigInteger>>(new(-1), new(Halfway));
+        var decimals = CustomSeries<OneWayNumber<decimal, BigInteger>>(new(-1), new(Halfway));
+        var unreadable = CustomSeries<OneWayNumber<BigInteger, double>>(new(-1), new(Halfway));
+
+        Assert.Equal(Above, integers.Difference<OneWayNumber<BigInteger, BigInteger>, float>(1)[1]);
+        Assert.Equal(-Above, integers.RelativeChange<OneWayNumber<BigInteger, BigInteger>, float>(1)[1]);
+        Assert.Equal(Above, decimals.Difference<OneWayNumber<decimal, BigInteger>, float>(1)[1]);
+        Assert.Equal(-Above, decimals.RelativeChange<OneWayNumber<decimal, BigInteger>, float>(1)[1]);
+
+        // Rounding to double first gives the halfway point, and then the even float below it.
+        Assert.Equal(1L << 61, unreadable.Difference<OneWayNumber<BigInteger, double>, float>(1)[1]);
+    }
+
     [Fact]
     public void Changes_ToATypeWithoutAMissingValue_ThrowBeforeAllocatingTheResult()
     {
@@ -399,5 +517,18 @@ public sealed class SeriesChangesTests
         _ = Assert.Throws<ArgumentNullException>("series", () => ((Series<double>)null!).Lag(1));
         _ = Assert.Throws<ArgumentNullException>("series", () => ((Series<double>)null!).RollingVariance(2));
         _ = Assert.Throws<ArgumentNullException>("y", () => x.RollingCorrelation(null!, 2));
+    }
+
+    // A Series<T> holds only the types that have a tag, so another type needs the caller's own series.
+    private static CoverageJsonCustomSeries<T> CustomSeries<T>(params T[] values)
+        where T : struct, INumberBase<T>
+    {
+        return new(SeriesDataType.Float64, isNumeric: true, isNullable: true, values);
+    }
+
+    private static T ParseNumber<T>(string text)
+        where T : struct, INumberBase<T>
+    {
+        return T.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 }

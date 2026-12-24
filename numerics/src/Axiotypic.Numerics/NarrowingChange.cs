@@ -9,10 +9,18 @@ namespace Axiotypic.Numerics;
 /// Rounds a change computed in <see cref="double"/> to a narrower type, with the result that rounding the exact change
 /// once would give.
 /// </summary>
+/// <remarks>
+/// The exception is a value that cannot be read exactly, such as a fraction in a caller's own type. The result is then
+/// the approximate change rounded again, so it can be one unit in the last place away.
+/// </remarks>
 internal static class NarrowingChange
 {
     // The approximation is within a few units in the last place, which is well inside this relative distance.
     private const double Margin = 1.0 / (1L << 48);
+
+    // Decimal32 values round when they become doubles, and the change between two of them can be 10⁷ times as small as
+    // they are. The rounding is then up to 10⁷ / 2⁵², or 2.2e-9, of the change.
+    private const double Decimal32Margin = 1.0 / (1L << 28);
 
     /// <summary>Converts the approximate change from one value to another.</summary>
     /// <param name="approximate">The change in double precision.</param>
@@ -24,20 +32,36 @@ internal static class NarrowingChange
         where TResult : struct, INumberBase<TResult>
     {
         var result = TResult.CreateChecked(approximate);
+        var margin = typeof(T) == typeof(Decimal32) || typeof(T) == typeof(NaFloat<Decimal32>) ? Decimal32Margin : Margin;
 
         if (typeof(TResult) == typeof(double)
             || typeof(TResult) == typeof(NaFloat<double>)
             || !double.IsFinite(approximate)
-            || TResult.CreateChecked(approximate * (1 - Margin)) == TResult.CreateChecked(approximate * (1 + Margin)))
+            || TResult.CreateChecked(approximate * (1 - margin)) == TResult.CreateChecked(approximate * (1 + margin)))
         {
             return result;
         }
 
         // The change lies next to the point where the result type rounds the other way, and the first rounding may have
         // moved it onto or across that point.
-        var from = Count(earlier);
-        var difference = Count(value) - from;
-        return TResult.CreateChecked(DivideToOdd(difference, isRatio ? from : UnitsPerOne<T>()));
+        if (ExactUnits<T>.IsExact)
+        {
+            var units = new ExactUnits<T>([value, earlier]);
+            return Divide(units.Count(value), units.Count(earlier), units.PerOne);
+        }
+
+        // The conversion of a caller's own type to BigInteger may drop a fraction, so use it only for whole numbers.
+        return T.IsInteger(value)
+            && T.IsInteger(earlier)
+            && INumberConversion<T>.ToChecked(value, out BigInteger wholeValue)
+            && INumberConversion<T>.ToChecked(earlier, out BigInteger wholeEarlier)
+                ? Divide(wholeValue, wholeEarlier, BigInteger.One)
+                : result;
+
+        TResult Divide(BigInteger to, BigInteger from, BigInteger perOne)
+        {
+            return TResult.CreateChecked(DivideToOdd(to - from, isRatio ? from : perOne));
+        }
     }
 
     /// <summary>
@@ -68,28 +92,5 @@ internal static class NarrowingChange
 
         var magnitude = Math.ScaleB(isExact ? digits : digits | 1, -shift);
         return negative ? -magnitude : magnitude;
-    }
-
-    // Every type counts in a unit small enough to make each of its values a whole number.
-    private static BigInteger Count<T>(T item)
-        where T : struct, INumberBase<T>
-    {
-        if (typeof(T) == typeof(decimal))
-        {
-            var number = decimal.CreateChecked(item);
-            var whole = decimal.Truncate(number);
-            return ((BigInteger)whole * UnitsPerOne<T>()) + (BigInteger)((number - whole) * 1e28m);
-        }
-
-        return NumericsNumberHelper.IsComputedInDouble<T>()
-            ? ExactDouble.InSubnormalUnits(double.CreateChecked(item))
-            : BigInteger.CreateChecked(item);
-    }
-
-    private static BigInteger UnitsPerOne<T>()
-    {
-        return typeof(T) == typeof(decimal) ? BigInteger.Pow(10, 28)
-            : NumericsNumberHelper.IsComputedInDouble<T>() ? BigInteger.One << -ExactDouble.SubnormalExponent
-            : BigInteger.One;
     }
 }
