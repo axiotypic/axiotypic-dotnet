@@ -413,9 +413,53 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
-            var width = Node.Left?.Length ?? 0;
-            var x = values.Slice(Left, width);
+            var x = values.Slice(Left, Node.Left?.Length ?? 0);
             var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
+            Forward(position, values, x, y, output);
+            if (AllowsLogOfZero)
+            {
+                RefuseOverflow(Node, x, y, output);
+            }
+        }
+
+        // Replaces each minus infinity that no log of zero caused with NaN. A finite calculation that overflows has a
+        // logarithm too small for a double, and a log-sum must not take it for a probability of zero. An operand with one
+        // value per row holds the same rows as the output.
+        internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output)
+        {
+            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Sum or Operation.BinomialOfLog)
+                || VectorKernels.AllFinite(output))
+            {
+                return;
+            }
+
+            for (var i = 0; i < output.Length; i++)
+            {
+                if (output[i] != double.NegativeInfinity)
+                {
+                    continue;
+                }
+
+                var left = x[x.Length == 1 ? 0 : i];
+                var isLogOfZero = node.Operation switch
+                {
+                    Operation.Add => double.IsNegativeInfinity(left) || double.IsNegativeInfinity(y[y.Length == 1 ? 0 : i]),
+                    Operation.Subtract => double.IsNegativeInfinity(left),
+                    Operation.Sum => x.Contains(double.NegativeInfinity),
+                    // The operand is the log of a probability. Below 0 the log probability of every count is finite.
+                    Operation.BinomialOfLog => !(double.IsFinite(left) && left < 0),
+                    _ => true,
+                };
+                if (!isLogOfZero)
+                {
+                    output[i] = double.NaN;
+                }
+            }
+        }
+
+        private void Forward(ReadOnlySpan<double> position, Span<double> values, ReadOnlySpan<double> x,
+            ReadOnlySpan<double> y, Span<double> output)
+        {
             switch (Node.Operation)
             {
                 case Operation.Parameter:
@@ -428,7 +472,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Concat:
                     x.CopyTo(output);
-                    y.CopyTo(output[width..]);
+                    y.CopyTo(output[x.Length..]);
                     return;
                 case Operation.Sum:
                     var sum = 0.0;

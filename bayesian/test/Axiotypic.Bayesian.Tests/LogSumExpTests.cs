@@ -20,6 +20,8 @@ public sealed class LogSumExpTests
 
     public static TheoryData<string> Vectors => ReferenceFile.Names(s_data.GetProperty("vectors"));
     public static TheoryData<string> Pairs => ReferenceFile.Names(s_data.GetProperty("pairs"));
+    public static TheoryData<string> Ties => ReferenceFile.Names(s_data.GetProperty("ties"));
+    public static TheoryData<string> Scales => ReferenceFile.Names(s_data.GetProperty("scales"));
     public static TheoryData<string> Spreads => ReferenceFile.Names(s_data.GetProperty("spreads"));
 
     [Theory]
@@ -197,6 +199,141 @@ public sealed class LogSumExpTests
         Assert.Throws<ArgumentException>(() => LogSumExp(Expr.Constant(ReadOnlySpan<double>.Empty)));
         Assert.Throws<ArgumentNullException>(() => LogSumExp(null!));
         Assert.Throws<ArgumentNullException>(() => LogAddExp(null!, 1));
+    }
+
+    // Each small term alone rounds away beside a tie. Together they do not, whichever comes first.
+    [Theory]
+    [MemberData(nameof(Ties))]
+    public void SmallTermsBesideATieCountInAnyOrder(string name)
+    {
+        var test = ReferenceFile.Find(s_data.GetProperty("ties"), name);
+        var terms = new double[2 + test.GetProperty("count").GetInt32()];
+        Array.Fill(terms, test.GetProperty("small").GetDouble());
+        terms.AsSpan(0, 2).Clear();
+        var (value, gradient) = Evaluate(LogSumExp, terms);
+        Check(test, value, [gradient[0], gradient[^1]]);
+        Array.Reverse(terms);
+        (value, gradient) = Evaluate(LogSumExp, terms);
+        Check(test, value, [gradient[^1], gradient[0]]);
+    }
+
+    // A share can be too small for a double while the derivative, after a division by a tiny probability, is not.
+    [Theory]
+    [MemberData(nameof(Scales))]
+    public void AShareThatRoundsToZeroKeepsTheScaleThatFollows(string name)
+    {
+        var test = ReferenceFile.Find(s_data.GetProperty("scales"), name);
+        var x = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var scale = test.GetProperty("scale").GetDouble();
+        var (value, gradient) = Evaluate(v => scale * LogSumExp(Log(v)), x);
+        Check(test, value, gradient);
+        (value, gradient) = Evaluate(v => scale * LogAddExp(Log(Gather(v, [0])), Log(Gather(v, [1]))), x);
+        Check(test, value, gradient);
+        // A single value for several rows adds up its derivatives in another way.
+        (value, gradient) = Evaluate(v => scale / 2 * Sum(LogAddExp(Log(Gather(v, [0])), Log(Gather(v, [1, 1])))), x);
+        Check(test, value, gradient);
+    }
+
+    // The rows are finite, so the sum is a logarithm that is too small for a double and not a probability of zero.
+    [Fact]
+    public void AFiniteCalculationThatOverflowsRejectsThePosition()
+    {
+        Assert.True(Rejects(x => LogAddExp(Sum(x), 0), [-1e308, -1e308, 1e308, 1e308]));
+        Assert.True(Rejects(x => LogAddExp(x + x, 0), [-1e308]));
+        Assert.True(Rejects(x => LogAddExp(x - Expr.Constant(1e308), 0), [-1e308]));
+        Assert.True(Rejects(x => LogSumExp(Gather(x + x, [1, 0, 1])), [-1e308, 0]));
+        var ten = Response.Binomial([10], 10);
+        Assert.True(Rejects(x => LogAddExp(BinomialLikelihood.FromProbability(Exp(x)).LogTerms(ten), 0), [-1e308]));
+
+        var (value, gradient) = Evaluate(x => LogAddExp(Sum(x), 0), [-1e308, 1e308, -1e308, 1e308]);
+        Assert.Equal(Math.Log(2), value);
+        Assert.Equal([0.5, 0.5, 0.5, 0.5], gradient);
+        // Here a log of zero is among the terms, so the total is a probability of zero.
+        (value, gradient) = Evaluate(x => LogAddExp(Sum(LogOf(x)) + Gather(x, [1]), 0), [-800, -1e300]);
+        Assert.Equal(0, value);
+        Assert.Equal([0, 0], gradient);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void ARowInBlocksThatOverflowsRejectsThePosition(int workers)
+    {
+        const int Rows = 20_000;
+        var last = new double[Rows];
+        last[^1] = 1;
+        var model = new Model();
+        var x = model.Parameter("x");
+        var terms = x * Expr.Constant(last);
+        model.AddLogDensity(Sum(LogAddExp(terms + terms, 0)));
+        var target = model.Compile();
+        Assert.True(target.RepaysWorkers);
+        var gradient = new double[1];
+        Assert.Equal((Rows - 1) * Math.Log(2), target.Evaluate([-1e307], gradient, workers, out _), 1e-8);
+        Assert.Equal(double.NegativeInfinity, target.Evaluate([-1e308], gradient, workers, out var rejection));
+        Assert.False(rejection.FiniteDensity);
+    }
+
+    // The lookup has more rows than the terms that it reads.
+    [Fact]
+    public void ALookupCanRepeatAnImpossibleTerm()
+    {
+        var (value, gradient) = Evaluate(x => LogSumExp(Gather(LogOf(x), [0, 1, 0, 0, 0])), [-800, 2]);
+        Assert.Equal(2 - Math.Log(2), value, 14);
+        Assert.Equal([0, 1], gradient);
+    }
+
+    // The mean leaves out the impossible term, as the density does.
+    [Fact]
+    public void PredictionsSimulationsAndPriorsAcceptAnImpossibleTerm()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        var mean = LogAddExp(Log(0), x);
+        model.Parameter("next", new Normal(mean, 1e-9));
+        model.Observe("y", new Normal(mean, 1e-9), [0.0]);
+        var draws = model.SamplePrior(20, 1);
+        var expected = draws["x"].Draws();
+        Assert.Equal(expected, model.Predict(draws)["y"].Draws());
+        var simulated = model.Simulate(draws, 2)["y"].Draws();
+        var next = draws["next"].Draws();
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], simulated[i], 1e-7);
+            Assert.Equal(expected[i], next[i], 1e-7);
+        }
+
+        // A mean of minus infinity is still an error.
+        var impossible = new Model();
+        var z = impossible.Parameter("z", new Normal(0, 1));
+        impossible.Outcome("y", new Normal(LogAddExp(Log(0), LogOf(z - 1000)), 1), 1);
+        var positions = impossible.SamplePrior(2, 1);
+        Assert.Throws<ArithmeticException>(() => impossible.Predict(positions));
+        Assert.Throws<ArithmeticException>(() => impossible.Simulate(positions, 1));
+    }
+
+    [Fact]
+    public void AnOverflowStopsOutputsPredictionsAndUpdates()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(-1, 0.01));
+        model.Observe("y", new Normal(x, 1), [0.0]);
+        var fit = model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 50, Draws = 20 });
+
+        var output = new Model();
+        output.Deterministic("total", Overflow(output.Parameter("x", new Normal(-1, 0.01))));
+        Assert.Throws<ArithmeticException>(() => output.SamplePrior(2, 1));
+
+        var outcome = new Model();
+        outcome.Outcome("next", new Normal(Overflow(outcome.Parameter("x", new Normal(-1, 0.01))), 1), 1);
+        var draws = outcome.SamplePrior(2, 1);
+        Assert.Throws<ArithmeticException>(() => outcome.Predict(draws));
+
+        var update = fit.BeginUpdate();
+        update.AddLogLikelihood(Overflow(update.Retain("x")));
+        Assert.Throws<ArithmeticException>(() => update.Update());
+
+        static Expr Overflow(Expr value) => LogAddExp((1e308 * value) + (1e308 * value), 0);
     }
 
     // At −800 the exponential rounds to zero, so its logarithm is minus infinity.

@@ -73,7 +73,8 @@ public static class Functions
     /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
     /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from a binomial likelihood.
     /// It can pass through <see cref="Sum"/>, <see cref="Gather"/>, an addition, or a subtraction of a finite value on
-    /// the way. Any other use of the same expression in the density rejects the position, and so do plus infinity and
+    /// the way. A sum of finite values that overflows is not a probability of zero, and rejects the position.
+    /// Any other use of the same expression in the density rejects the position, and so do plus infinity and
     /// NaN. An output from <see cref="Model.Deterministic"/> does not reject a position, but it cannot store minus
     /// infinity. Sampling then throws <see cref="ArithmeticException"/>. Record the <see cref="Exp"/> of the expression
     /// instead.

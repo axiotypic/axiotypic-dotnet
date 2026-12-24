@@ -272,8 +272,14 @@ public sealed partial class CompiledModel
                 foreach (var step in _steps)
                 {
                     var output = blockValues.Slice(step.Offset, count);
-                    Step.ForwardRows(step.Node, first, step.Left.Values(step.Node.Left, first, count, values, blockValues),
-                        step.Right.Values(step.Node.Right, first, count, values, blockValues), output);
+                    var left = step.Left.Values(step.Node.Left, first, count, values, blockValues);
+                    var right = step.Right.Values(step.Node.Right, first, count, values, blockValues);
+                    Step.ForwardRows(step.Node, first, left, right, output);
+                    if (step.AllowsLogOfZero)
+                    {
+                        Step.RefuseOverflow(step.Node, left, right, output);
+                    }
+
                     if (!IsAccepted(output, step.AllowsLogOfZero))
                     {
                         return double.NaN;

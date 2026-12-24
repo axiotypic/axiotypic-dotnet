@@ -576,7 +576,9 @@ instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
   value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
   term must come from `Functions.Log` of zero or from a binomial likelihood. It can pass through `Functions.Sum`,
   `Functions.Gather`, an addition, or a subtraction of a finite value. If every term is impossible, the fit rejects the
-  position.
+  position. `Predict` and `Simulate` follow the same rules, and throw an `ArithmeticException` where a fit would reject.
+- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
+  so the fit rejects the position.
 - **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
   changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
   a derivative of 1 at x = 0, but the gradient there is 0.

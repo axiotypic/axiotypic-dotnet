@@ -380,17 +380,14 @@ public sealed partial class CompiledModel
                     step.Forward(position, workspace, output);
                 }
 
-                foreach (var value in output)
+                if (!IsAccepted(output, step.AllowsLogOfZero))
                 {
-                    if (!double.IsFinite(value))
+                    if (step.Node.Process is { } processNode)
                     {
-                        if (step.Node.Process is { } processNode)
-                        {
-                            throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
-                        }
-
-                        throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                        throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
                     }
+
+                    throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
                 }
             }
 

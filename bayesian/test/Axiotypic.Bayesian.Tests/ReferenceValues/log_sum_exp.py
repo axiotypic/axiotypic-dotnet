@@ -34,6 +34,19 @@ PAIRS = [
     (-1e-17, -40.0), (0.3, -0.2), (1.0, 0.9999999999999999),
 ]  # fmt: skip
 
+# Two terms of 0, and then a number of equal smaller terms. The test also takes them in the opposite order.
+TIES = [(254, -37.0), (254, -36.5), (20_000, -43.0), (200_000, -43.0)]
+
+# A factor and two probabilities. The result is the factor times the logarithm of their total. The first share is below
+# the range of a double, and the derivative for the first probability is not.
+SCALES = [
+    (1e30, 1e-300, 1e30),
+    (1e10, 1e-305, 1e8),
+    (-1e30, 1e-300, 1e30),
+    (1e200, 1e-300, 1e199),
+    (1e300, 1e-307, 1e305),
+]
+
 # The number of terms, their center and their width. The test repeats the arithmetic of `spread`.
 SPREADS = [(3000, -800.0, 3.0), (5000, 0.0, 1e6), (5000, 1e6, 0.5), (10_000, -1e6, 40.0), (4097, 250.0, 2000.0)]
 
@@ -94,12 +107,48 @@ def spread_case(count, center, width):
     )
 
 
+def tie_case(count, small):
+    terms = [0.0, 0.0] + [small] * count
+    value, slack, weights, scales = log_sum(terms)
+    return case(
+        f"count={count} small={small!r}",
+        terms,
+        value,
+        slack,
+        [weights[0], weights[-1]],
+        [scales[0], scales[-1]],
+        count=count,
+        small=small,
+    )
+
+
+def scale_case(scale, first, second):
+    x = [mpf(first), mpf(second)]
+    total = x[0] + x[1]
+    value = log(total)
+    logs = [fabs(log(t)) for t in x]
+    # A share carries the rounding of both logarithms, and of the distance between them.
+    slack = 1 + sum(logs)
+    size = fabs(mpf(scale))
+    return {
+        "name": f"scale={scale!r} first={first!r} second={second!r}",
+        "scale": scale,
+        "inputs": [first, second],
+        "value": float(scale * value),
+        "tolerance": float(ROUNDINGS * EPSILON * size * (1 + max(logs) + fabs(value))),
+        "gradient": [float(scale / total)] * 2,
+        "gradientTolerance": [float(ROUNDINGS * EPSILON * size / total * slack)] * 2,
+    }
+
+
 def main():
     mp.dps = 60
     result = {
         "versions": {name: version(name) for name in ("mpmath", "scipy")},
         "vectors": [vector_case(terms) for terms in VECTORS],
         "pairs": [vector_case(list(pair)) for pair in PAIRS],
+        "ties": [tie_case(*c) for c in TIES],
+        "scales": [scale_case(*c) for c in SCALES],
         "spreads": [spread_case(*c) for c in SPREADS],
     }
     path = Path(__file__).with_name("log_sum_exp.json")

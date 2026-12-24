@@ -15,6 +15,8 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 internal static class LogSumKernels
 {
+    private const double SmallestNormal = 2.2250738585072014e-308;
+
     // Scratch for exponentials, small enough for the stack.
     private const int Chunk = 256;
 
@@ -47,7 +49,8 @@ internal static class LogSumKernels
             var output = target.Slice(start, length);
             for (var i = 0; i < weights.Length; i++)
             {
-                output[i] += upstream * (weights[i] / total);
+                var share = weights[i] / total;
+                output[i] += share < SmallestNormal ? Scaled(upstream, x[start + i] - x[largest]) / total : upstream * share;
             }
         }
     }
@@ -98,8 +101,31 @@ internal static class LogSumKernels
             var weights = scratch[upstream.Length..];
             Difference(Rows(own, start, weights.Length), Rows(other, start, weights.Length), differences);
             VectorFunctions.Logistic(differences, weights);
-            VectorKernels.AccumulateProduct(target.Length == 1 ? target : target.Slice(start, weights.Length), upstream, weights);
+            var output = target.Length == 1 ? target : target.Slice(start, weights.Length);
+            if (TensorPrimitives.Min(weights) < SmallestNormal)
+            {
+                for (var i = 0; i < weights.Length; i++)
+                {
+                    // The other share is then 1.
+                    if (weights[i] < SmallestNormal)
+                    {
+                        output[output.Length == 1 ? 0 : i] += Scaled(upstream[i], differences[i]);
+                        weights[i] = 0;
+                    }
+                }
+            }
+
+            VectorKernels.AccumulateProduct(output, upstream, weights);
         }
+    }
+
+    // Returns upstream × exp(difference) where the exponential alone is too small for a normal number. The scale can bring
+    // the product back into range, and a later division by a tiny probability needs its digits. The difference is minus
+    // infinity for a log of zero, which stays zero.
+    private static double Scaled(double upstream, double difference)
+    {
+        var root = Math.Exp(difference / 4);
+        return upstream * root * root * root * root;
     }
 
     // Writes x − y, or 0 for equal values. The difference of two equal infinities is NaN.
@@ -116,11 +142,12 @@ internal static class LogSumKernels
     private static ReadOnlySpan<double> Rows(ReadOnlySpan<double> values, int start, int count) =>
         values.Length == 1 ? values : values.Slice(start, count);
 
-    // Adds exp(x − largest) over every other term. Adding up each chunk alone limits the rounding error.
+    // Adds exp(x − largest) over every other term. Terms that tie with the largest are 1, so many small terms could each
+    // round away beside them. Pairs within a chunk, and the correction between chunks, keep them.
     private static double SumOfOthers(ReadOnlySpan<double> x, int largest)
     {
         Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
-        var total = 0.0;
+        double total = 0, correction = 0;
         for (int start = 0, length; start < x.Length; start += length)
         {
             length = ChunkLength(x.Length - start);
@@ -131,16 +158,34 @@ internal static class LogSumKernels
                 ratios[largest - start] = 0;
             }
 
-            var sum = 0.0;
-            foreach (var ratio in ratios)
-            {
-                sum += ratio;
-            }
-
-            total += sum;
+            // The rounding error of an addition is itself a double (Knuth, The Art of Computer Programming, volume 2,
+            // section 4.2.2).
+            var sum = SumOfPairs(ratios);
+            var next = total + sum;
+            var part = next - total;
+            correction += (total - (next - part)) + (sum - part);
+            total = next;
         }
 
-        return total;
+        return total + correction;
+    }
+
+    // Adds the second half of the values to the first until one is left. The values are overwritten.
+    private static double SumOfPairs(Span<double> values)
+    {
+        while (values.Length > 1)
+        {
+            var half = values.Length / 2;
+            if (values.Length % 2 == 1)
+            {
+                values[0] += values[^1];
+            }
+
+            VectorKernels.Add(values[..half], values.Slice(half, half), values[..half]);
+            values = values[..half];
+        }
+
+        return values[0];
     }
 
     // An exponential taken alone can round differently from one in a vector, and equal elements must have equal shares.

@@ -92,6 +92,8 @@ rounds to zero or overflows, and 60 digits are enough. The script stops if SciPy
 | --- | --- | --- |
 | `vectors` | The logarithm of one total, and its derivatives | One term, equal terms, and terms from -1e6 to 1e6 |
 | `pairs` | The same for two operands, element by element | Both orders, ties, and terms from -1e6 to 1e6 |
+| `ties` | The same for two terms of 0 and up to 200,000 small ones | Each small term alone rounds away beside a 0 |
+| `scales` | A factor times the logarithm of a total of two probabilities | The first share rounds to zero, and its derivative does not |
 | `spreads` | The same for 3,000 to 10,000 terms | The test repeats the arithmetic that makes the terms. The JSON holds some of the derivatives |
 
 Each tolerance is `16 × ε` times a scale, as above. `M` is the largest term, `R` is the result and `w` is the
@@ -103,6 +105,8 @@ from.
 | --- | --- |
 | Logarithm of the total | `1 + \|M\| + \|R\| + D` |
 | Derivative for a term | `w (1 + d + D)` |
+| Factor `F` times the logarithm of the total `P` | `\|F\| (1 + \|R\|)` plus `\|F\|` times the larger `\|ln p\|` |
+| Its derivative for a probability `p` | `\|F\| / P` times `1` plus the sizes of both `ln p` |
 
 A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
 rounding error of about 1e-10.
