@@ -251,8 +251,8 @@ public sealed class RebuiltCurveTests
     private static Model Declare(double[] x, double[] y)
     {
         var model = new Model();
-        var length = model.LogNormal("length", 0, 0.25);
-        var sd = model.HalfNormal("sd", 1);
+        var length = model.Parameter("length", new LogNormal(0, 0.25));
+        var sd = model.Parameter("sd", new HalfNormal(1));
         var curve = model.ApproximateGaussianProcess("trend", x, new HilbertSpaceBasis(0.25, 7, 12), length, sd * sd);
         model.Observe("y", new Normal(curve.Values, NoiseSd), y);
         model.Deterministic("values", curve.Values);
@@ -264,8 +264,8 @@ public sealed class RebuiltCurveTests
     private static Posterior Fit(int draws)
     {
         var model = new Model();
-        var length = model.LogNormal("length", 0, 0.25);
-        var sd = model.HalfNormal("sd", 1);
+        var length = model.Parameter("length", new LogNormal(0, 0.25));
+        var sd = model.Parameter("sd", new HalfNormal(1));
         var curve = model.ApproximateGaussianProcess("trend", s_x, new HilbertSpaceBasis(0.25, 7, 12), length, sd * sd);
         model.Observe("y", BinomialLikelihood.FromLogit(curve.Values), Response.Binomial([4, 5, 2, 1, 3, 4, 6, 7, 8, 7, 4, 3], 9));
         model.Deterministic("values", curve.Values);
