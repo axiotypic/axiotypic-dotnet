@@ -13,8 +13,12 @@ namespace Axiotypic.Collections.Generic;
 /// Equality and hashing depend on the stored entries, independently of each dictionary's lookup or sort comparer.
 /// Iteration order is ignored, but the number of occurrences of each equal key/value pair matters.
 /// For example, string keys "a" and "A" are distinct even in case-insensitive dictionaries.
-/// Comparisons take expected linear time. Dictionaries that are sorted, have custom comparers or are of an unknown
-/// type can also need temporary storage for the entries that follow the first difference in their order.
+/// Comparisons take expected linear time, but the time grows with the square of the count if most keys share a hash
+/// code. Dictionaries that are sorted, have custom comparers or are of an unknown type can also need temporary storage
+/// for the entries that follow the first difference in their order. Two sorted dictionaries need neither storage nor
+/// hash codes if both use the default order of a primitive type, an enum, <see cref="decimal"/>,
+/// <see cref="Int128"/>, <see cref="UInt128"/>, <see cref="Guid"/> or a date or time type, or if both use
+/// <see cref="StringComparer.Ordinal"/> or both use <see cref="StringComparer.OrdinalIgnoreCase"/>.
 /// </remarks>
 /// <typeparam name="TKey">The dictionary key type.</typeparam>
 /// <typeparam name="TValue">The dictionary value type.</typeparam>
@@ -125,6 +129,12 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
             return hasLeft == hasRight;
         }
 
+        if (HaveSameFixedOrder(x, y))
+        {
+            // Equal entries would have matched throughout, so there is no need to look at the rest.
+            return false;
+        }
+
         // A source comparer may distinguish keys that default equality considers equal. Count whole entries
         // so neither repeated keys nor repeated key/value pairs can match the same occurrence twice.
         // Update each count by reference before the next insertion; keep zero counts to avoid removal lookups.
@@ -153,6 +163,35 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
 
         return remaining == 0;
     }
+
+    /// <summary>
+    /// Determines whether two dictionaries must list equal entries in the same order.
+    /// </summary>
+    private static bool HaveSameFixedOrder(IEnumerable<KeyValuePair<TKey, TValue>> x, IEnumerable<KeyValuePair<TKey, TValue>> y)
+    {
+        if (FindSortComparer(x) is not { } comparer || !ReferenceEquals(comparer, FindSortComparer(y)))
+        {
+            return false;
+        }
+
+        // Without a comparer, strings sort by the culture that was current when each entry was added. The order of
+        // another type can disagree with its equality, and so can any other comparer.
+        return typeof(TKey) == typeof(string)
+            ? ReferenceEquals(comparer, StringComparer.Ordinal) || ReferenceEquals(comparer, StringComparer.OrdinalIgnoreCase)
+            : ReferenceEquals(comparer, Comparer<TKey>.Default) && DefaultOrderAgreesWithEquality;
+    }
+
+    private static IComparer<TKey>? FindSortComparer(IEnumerable<KeyValuePair<TKey, TValue>> source)
+    {
+        return source is SortedList<TKey, TValue> list && list.GetType() == typeof(SortedList<TKey, TValue>)
+            ? list.Comparer
+            : BackingDictionary.FindSorted(source)?.Comparer;
+    }
+
+    private static bool DefaultOrderAgreesWithEquality => typeof(TKey).IsPrimitive || typeof(TKey).IsEnum
+        || typeof(TKey) == typeof(decimal) || typeof(TKey) == typeof(Int128) || typeof(TKey) == typeof(UInt128)
+        || typeof(TKey) == typeof(Guid) || typeof(TKey) == typeof(DateTime) || typeof(TKey) == typeof(DateTimeOffset)
+        || typeof(TKey) == typeof(DateOnly) || typeof(TKey) == typeof(TimeOnly) || typeof(TKey) == typeof(TimeSpan);
 
     private bool EqualsOrdinalStringDictionaries(Dictionary<string, TValue> x, Dictionary<string, TValue> y)
     {

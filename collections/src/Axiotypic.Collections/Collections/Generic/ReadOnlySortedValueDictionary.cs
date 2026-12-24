@@ -34,6 +34,8 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     private readonly SortedDictionary<TKey, TValue> _inner;
     private readonly bool _isReadOnly;
 
+    internal SortedDictionary<TKey, TValue> InnerDictionary => _inner;
+
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
     /// </summary>
@@ -63,27 +65,19 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         if (collection is ReadOnlySortedValueDictionary<TKey, TValue> other)
         {
             comparer ??= other._inner.Comparer;
-            // A subclass may expose different entries through its enumerator.
-            if (other.GetType() == typeof(ReadOnlySortedValueDictionary<TKey, TValue>))
-            {
-                collection = other._inner;
-            }
         }
 
-        // SortedDictionary's copy constructor can clone a subclass's tree without enumerating it.
-        if (collection.GetType() == typeof(SortedDictionary<TKey, TValue>))
+        if (BackingDictionary.FindSorted(collection) is { } sorted)
         {
-            _inner = new((SortedDictionary<TKey, TValue>)collection, comparer);
+            _inner = new(sorted, comparer);
             return;
         }
 
-        var dict = new SortedDictionary<TKey, TValue>(comparer);
+        _inner = new(comparer);
         foreach (var entry in collection)
         {
-            dict.Add(entry.Key, entry.Value);
+            _inner.Add(entry.Key, entry.Value);
         }
-
-        _inner = dict;
     }
 
     /// <summary>
