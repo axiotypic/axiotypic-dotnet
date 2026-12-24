@@ -58,7 +58,8 @@ public sealed class Figure
     /// </para>
     /// <para>
     /// A row with a missing value in either column is not drawn, does not count for the limits and breaks a line. No value or
-    /// limit is rounded, even when the layers have different number types.
+    /// limit is rounded, even when the layers have different number types. On a category axis, a missing value is a category of
+    /// its own if the declared categories of its column list it. Every mark then draws it.
     /// </para>
     /// </remarks>
     /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>

@@ -16,7 +16,8 @@ internal sealed record BarData<TX, TY>(Column<TX> Categories, Column<TY> Heights
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {
         var key = layer.Key!;
-        var runs = PanelPreparation.FindRuns(Categories.Values.Length, row => Categories.IsValid(row) && Heights.IsValid(row));
+        var hasCategory = panel.X.FindPresent(Categories);
+        var runs = PanelPreparation.FindRuns(Categories.Values.Length, row => hasCategory(row) && Heights.IsValid(row));
         var x = panel.X.AddCategories(key, Categories, needsBand: true);
         var y = panel.Y.AddNumbers(key, Heights, runs);
         if (!runs.IsEmpty)

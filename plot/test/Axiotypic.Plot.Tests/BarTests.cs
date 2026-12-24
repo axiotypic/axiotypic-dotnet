@@ -71,6 +71,76 @@ public class BarTests
     }
 
     [Fact]
+    public void AListedMissingCategoryIsAPlaceForEveryMark()
+    {
+        var series = new Series<string>(["b", null!, "a"]).WithCategories(CategorySet.Create<string>(["a", null!, "b"]));
+        var categories = Column.FromSeries(series);
+        var heights = Column.Copy([1, 2, 3]);
+        RowRun[] all = [new(0, 3)];
+
+        foreach (var mark in new[] { Mark.Bars(categories, heights), Mark.Points(categories, heights), Mark.Line(categories, heights) })
+        {
+            var layer = Prepare(Panel.Create(mark).WithX(Axis.Category())).Layers[0];
+            Assert.Equal(all, layer.Runs);
+            Assert.Equal([2, 1, 0], Assert.IsType<PreparedCategoryColumn<string>>(layer.Channels[0]).Positions);
+        }
+
+        Assert.Equal(all, Prepare(Panel.Create(Mark.Points(heights, categories)).WithY(Axis.Category())).Layers[0].Runs);
+
+        // A missing height still has no bar, and a missing value that the categories do not list still has no place.
+        Assert.Equal([new RowRun(0, 1), new RowRun(2, 1)], Prepare(Panel.Create(Mark.Bars(categories, Column.Copy([1, double.NaN, 3])))).Layers[0].Runs);
+        Assert.Equal([new RowRun(0, 1), new RowRun(2, 1)], Prepare(Plot.Bars(["b", null!, "a"], [1, 2, 3])).Layers[0].Runs);
+    }
+
+    [Fact]
+    public void ValuesThatCanBeMissingHaveTheSameTextInEveryCulture()
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+            AssertText("-1.5", (NaValue<decimal>)(-1.5m));
+            AssertText("12/24/2026", (NaValue<DateOnly>)new DateOnly(2026, 12, 24));
+            AssertText("-1.5", new NaFloat<double>(-1.5));
+            AssertText("-1", (NaInt<int>)(-1));
+            AssertText("a", (NaValue<string>)"a");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+
+        static void AssertText<T>(string text, T value)
+            where T : notnull
+        {
+            Assert.Equal([text], Prepare(Panel.Create(Mark.Counts(Column.Copy([value])))).X.Categories!.Texts);
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(long), true)]
+    [InlineData(typeof(NaInt<long>), true)]
+    [InlineData(typeof(NaValue<long>), true)]
+    [InlineData(typeof(NaValue<DateTime>), true)]
+    [InlineData(typeof(NaInt<DateTime64>), true)]
+    [InlineData(typeof(Guid), true)]
+    [InlineData(typeof(string), false)]
+    [InlineData(typeof(NaValue<string>), false)]
+    public void KeysWithAPublicHashAreSorted(Type type, bool isSorted)
+    {
+        Assert.Equal(isSorted, CategoryHash.IsPublic(type));
+    }
+
+    [Fact]
+    public void SortedKeysThatCanBeMissingAreFound()
+    {
+        var day = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
+        NaValue<DateTime>[] values = [day.AddDays(1), day, NaValue<DateTime>.Na, day.AddDays(1)];
+
+        Assert.Equal([2, 1], Prepare(Panel.Create(Mark.Counts(Column.Copy(values)))).Layers[0].Table!.Values<int>("count"));
+    }
+
+    [Fact]
     public void ValuesWithNoDeclaredCategoriesKeepTheOrderInWhichTheyAppear()
     {
         AssertOrder(["b", "a", "c"], [2, 1, 1], ["b", "a", "b", "c"]);

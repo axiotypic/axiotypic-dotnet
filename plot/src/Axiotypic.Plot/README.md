@@ -155,7 +155,7 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 
 | In the data | What `Prepare` does |
 | --- | --- |
-| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A missing value that is a [declared category](#compare-categories) is drawn. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
 | Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. An axis that is not set is linear, unless the panel has [bars or counts](#compare-categories). |
 | No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
@@ -229,8 +229,9 @@ let heights = Plot.bars [| "North"; "South" |] [| 2.5m; -1m |] |> Panel.add (Mar
 - **Other marks.** Points and lines can use categories too, on either axis. Give the panel an `Axis.Category()`.
 - **Zero.** Bars stand on zero, so the limits include it. A negative bar hangs down from it. If every bar is zero, the
   axis goes from 0 to 1. Fixed limits that leave out zero cut the bars.
-- **Missing values.** `Counts` leaves them out, as `CategoryCounts` in Numerics does, unless the declared categories list
-  one. A row of `Bars` with no height has no bar, but its category keeps its place.
+- **Missing values.** `Counts` leaves them out, as `CategoryCounts` in Numerics does. If the declared categories list a
+  missing value, it is a category like the others, and bars, points and lines draw it too. A row of `Bars` with no height
+  has no bar, but its category keeps its place.
 - **Repeats.** `Prepare` reports a category that has two bars in one layer. There are no grouped or stacked bars.
 - **Labels.** Every category shows its label. If the labels do not fit beside each other, `Layout` reports
   `NotEnoughSpace`. If two categories have the same text, the category itself or its place in the list is added.

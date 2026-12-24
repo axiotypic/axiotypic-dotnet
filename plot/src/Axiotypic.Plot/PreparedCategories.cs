@@ -78,7 +78,7 @@ internal sealed class PreparedCategories<T> : PreparedCategories
     {
         // The hash of a number or a date is public and drops all but 32 bits, so data can hold many values with the same one.
         // Every lookup would then search them all. A sorted tree has no such case. Text has a hash with a secret seed.
-        IDictionary<T, int> places = NumberReader.Find<T>() is not null || IsTimeOrId(typeof(T))
+        IDictionary<T, int> places = CategoryHash.IsPublic(typeof(T))
             ? new SortedDictionary<T, int>()
             : new Dictionary<T, int>();
         var found = ImmutableArray.CreateBuilder<T>();
@@ -92,12 +92,6 @@ internal sealed class PreparedCategories<T> : PreparedCategories
 
         var keys = found.DrainToImmutable();
         return new(Column.Share(keys), FindTexts(column, keys), value => places.TryGetValue(value, out var place) ? place : -1, -1);
-    }
-
-    private static bool IsTimeOrId(Type type)
-    {
-        return type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan) || type == typeof(TimeOnly)
-            || type == typeof(DateTime64) || type == typeof(Guid);
     }
 
     private static ImmutableArray<string> FindTexts(Column<T> column, ImmutableArray<T> keys)
@@ -122,8 +116,32 @@ internal sealed class PreparedCategories<T> : PreparedCategories
 
         static string Format(T key)
         {
-            return Column<T>.IsMissing(key) ? MissingText : Convert.ToString(key, CultureInfo.InvariantCulture) ?? "";
+            if (Column<T>.IsMissing(key))
+            {
+                return MissingText;
+            }
+
+            // Some types that can be missing write the value inside in the current culture. So take it out first.
+            return Convert.ToString(key is INaValue inner ? inner.Value : key, CultureInfo.InvariantCulture) ?? "";
         }
+    }
+}
+
+/// <summary>Knows which types have a hash that a caller can predict.</summary>
+internal static class CategoryHash
+{
+    /// <summary>Says whether data can hold many values of a type with the same hash. All these types can be sorted.</summary>
+    public static bool IsPublic(Type type)
+    {
+        // A type that can be missing has the hash of the value inside.
+        if (type.IsGenericType && type.IsAssignableTo(typeof(INaValue)))
+        {
+            return IsPublic(type.GenericTypeArguments[0]);
+        }
+
+        return NumberReader.Types.Contains(type)
+            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan) || type == typeof(TimeOnly)
+            || type == typeof(DateTime64) || type == typeof(Guid);
     }
 }
 

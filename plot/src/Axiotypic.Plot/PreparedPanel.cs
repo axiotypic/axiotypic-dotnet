@@ -45,7 +45,7 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
 /// <c>x</c> or <c>y</c>, and every other mark has both.
 /// </param>
 /// <param name="Runs">
-/// The rows to draw, in order. A row with a missing value in either channel is in none of them. A line joins the rows of one
+/// The rows to draw, in order. A row with a missing value in a channel is in none of them, unless that value is a category. A line joins the rows of one
 /// run and leaves a gap before the next.
 /// </param>
 /// <param name="Source">Where the rows of the channels come from.</param>

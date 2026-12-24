@@ -67,7 +67,8 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
         where TX : notnull
         where TY : notnull
     {
-        var runs = FindRuns(data.X.Values.Length, row => data.X.IsValid(row) && data.Y.IsValid(row));
+        var (hasX, hasY) = (_x.FindPresent(data.X), _y.FindPresent(data.Y));
+        var runs = FindRuns(data.X.Values.Length, row => hasX(row) && hasY(row));
         PreparedColumn[] channels = [_x.Add(layer.Key!, data.X, runs), _y.Add(layer.Key!, data.Y, runs)];
         return new(layer.Key!, data.Kind, layer.Title, [.. channels], runs, new RowSource(), null);
     }
@@ -191,6 +192,18 @@ internal sealed class ScalePreparation(
         {
             _limits = limits;
         }
+    }
+
+    /// <summary>
+    /// Returns a function that says whether a row has a place. On a category axis, a missing value has one if its own column lists it
+    /// as a category.
+    /// </summary>
+    public Func<int, bool> FindPresent<T>(Column<T> column)
+        where T : notnull
+    {
+        return _kind == ScaleKind.Category && column.Categories is IEnumerable<T> categories && categories.Any(Column<T>.IsMissing)
+            ? _ => true
+            : column.IsValid;
     }
 
     /// <summary>Adds a column to an axis of either kind.</summary>
