@@ -110,9 +110,14 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((Half)1.0f, Half.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(BFloat16.One, BFloat16.NaN));
         _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered((NFloat)1.0, NFloat.NaN));
+        _ = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(Decimal64.One, Decimal64.NaN));
         Assert.True(CategorySet.IsMissing(BFloat16.NaN));
         Assert.True(CategorySet.IsMissing(NFloat.NaN));
         Assert.False(CategorySet.IsMissing((NFloat)1.0));
+        Assert.True(CategorySet.IsMissing(Decimal32.NaN));
+        Assert.True(CategorySet.IsMissing(Decimal64.NaN));
+        Assert.True(CategorySet.IsMissing(Decimal128.NaN));
+        Assert.False(CategorySet.IsMissing(Decimal64.One));
         _ = Assert.Throws<ArgumentException>(() => new CategoryLookup<NFloat>([NFloat.NaN]));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered<NaInt<int>>(NaInt<int>.Na));
 

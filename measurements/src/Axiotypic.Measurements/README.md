@@ -8,6 +8,10 @@ Install it from the Axiotypic feed on feedz.io. It targets .NET 11 and uses `Axi
 same version, as every Axiotypic package shares one version. Version 1 JSON catalogs remain readable.
 Keep each definition's key and revision when its meaning and representation are unchanged.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** The package is not tested without it. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Author a survey
 
 ```csharp

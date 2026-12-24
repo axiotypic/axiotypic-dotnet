@@ -14,6 +14,11 @@ To fit a Gaussian process, use one of these libraries, which build on this one. 
 Reference every Axiotypic package at the [same
 version](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#one-version).
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Choose a kernel type
 
 There are two ways to describe a kernel. They are separate types, and neither converts to the other.

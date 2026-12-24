@@ -3,6 +3,14 @@ Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.Matern32 = 1 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.Matern52 = 2 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential = 0 -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Center.get -> double
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Count.get -> int
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Evaluate(System.ReadOnlySpan<double> inputs, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.HalfWidth.get -> double
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.HilbertSpaceBasis(double center, double halfWidth, int count) -> void
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Weights(double lengthScale, double variance, System.Span<double> weights) -> void
+Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Weights(double lengthScale, double variance, System.Span<double> weights, System.Span<double> lengthScaleDerivatives, System.Span<double> varianceDerivatives) -> void
 Axiotypic.Numerics.GaussianProcesses.Kernel
 Axiotypic.Numerics.GaussianProcesses.Kernel.Add(Axiotypic.Numerics.GaussianProcesses.Kernel! other) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
 Axiotypic.Numerics.GaussianProcesses.Kernel.Cross(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> x, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> y, System.Span<double> destination) -> void
@@ -18,6 +26,7 @@ Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Kernel.get -> Axiotypi
 Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.LengthScale.get -> double
 Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.StationaryCovariance(double lengthScale, double variance, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential) -> void
 Axiotypic.Numerics.GaussianProcesses.StationaryCovariance.Variance.get -> double
+static Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.SpectralDensity(double angularFrequency, double lengthScale, double variance) -> double
 static Axiotypic.Numerics.GaussianProcesses.Kernel.operator +(Axiotypic.Numerics.GaussianProcesses.Kernel! left, Axiotypic.Numerics.GaussianProcesses.Kernel! right) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
 static Axiotypic.Numerics.GaussianProcesses.Kernels.Constant(double variance) -> Axiotypic.Numerics.GaussianProcesses.Kernel!
 static Axiotypic.Numerics.GaussianProcesses.Kernels.Linear(double variance) -> Axiotypic.Numerics.GaussianProcesses.Kernel!

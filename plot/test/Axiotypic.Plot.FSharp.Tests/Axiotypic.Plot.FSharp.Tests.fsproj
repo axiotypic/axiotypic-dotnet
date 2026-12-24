@@ -7,6 +7,7 @@
     <Compile Include="AssemblyTests.fs" />
     <Compile Include="ColumnTests.fs" />
     <Compile Include="CompositionTests.fs" />
+    <Compile Include="PreparationTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

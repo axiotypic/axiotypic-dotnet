@@ -114,7 +114,7 @@ public sealed class VectorKernelsTests
                 var matrix = Values(random, rows * columns);
                 var vector = Values(random, columns);
                 var actual = new double[rows];
-                VectorKernels.MultiplyByColumns(matrix, vector, actual);
+                VectorKernels.MultiplyByColumns(matrix, rows, vector, actual);
                 for (var i = 0; i < rows; i++)
                 {
                     var expected = matrix[i] * vector[0];
