@@ -53,6 +53,15 @@ internal static class TensorViews
         return false;
     }
 
+    /// <summary>Views storage as a matrix with these steps from one row, and from one column, to the next.</summary>
+    public static ReadOnlyTensorSpan<double> AsMatrix(
+        ReadOnlySpan<double> values, int rows, int columns, int rowStep, int columnStep)
+    {
+        // The constructor rejects a step other than zero along a dimension of length one.
+        return new ReadOnlyTensorSpan<double>(
+            values, [rows, columns], [rows == 1 ? 0 : rowStep, columns == 1 ? 0 : columnStep]);
+    }
+
     // The physical range of a nonempty vector ends at (length - 1) * stride.
     // A sparse vector can cover more storage than a span can address, even if its logical length fits.
     public static bool TryGetStorageRange(ReadOnlySpan<nint> strides, int length, out int step, out int size)
