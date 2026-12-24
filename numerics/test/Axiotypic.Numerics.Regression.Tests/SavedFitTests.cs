@@ -405,6 +405,26 @@ public sealed class SavedFitTests
         Assert.InRange(fit - solver, -Limit, Limit);
     }
 
+    [Theory]
+    [InlineData(Link.Log, 4)]
+    [InlineData(Link.Identity, 5)] // The check of a Gaussian fit also needs a new vector for each row of the factor.
+    public void ALoadedFitDoesNotCopyTheMatricesOfItsFile(Link link, int matrices)
+    {
+        // One column for each key, so the text of the schema needs less memory than a matrix.
+        const int Columns = 160;
+        const int Matrix = Columns * Columns * sizeof(double);
+        int[] keys = [.. Enumerable.Range(0, Columns)];
+        var design = new DesignMatrixBuilder().Categorical<int>("k", [.. keys, 0], keys, Coding.Indicators()).Build();
+        int[] response = [.. Enumerable.Repeat(1, Columns), 2];
+        var spec = new RegressionSpec(design, link == Link.Log ? Response.Poisson(response)
+            : Response.Gaussian([.. response.Select(value => (double)value)]), link);
+        var bytes = Save(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
+
+        // The file holds the covariance and its factor, and the check of one against the other scales a copy of each.
+        var allocated = AllocationCounter.Allocated(() => Load<RegressionFit>(bytes));
+        Assert.InRange(allocated, matrices * Matrix, (matrices + 1) * Matrix);
+    }
+
     [Fact]
     public void ABadArrayFailsWithANamedError()
     {

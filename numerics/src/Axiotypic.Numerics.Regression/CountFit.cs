@@ -28,8 +28,8 @@ public sealed class PoissonFit : CountFit
 /// <param name="Covariance">The coefficient covariance.</param>
 /// <param name="Deviance">The residual deviance.</param>
 /// <param name="LogLikelihood">The maximized log likelihood.</param>
-internal sealed record CountState(double[] Coefficients, double[] Factor, double[] Covariance, double Deviance,
-    double LogLikelihood);
+internal sealed record CountState(ReadOnlyMemory<double> Coefficients, ReadOnlyMemory<double> Factor,
+    ReadOnlyMemory<double> Covariance, double Deviance, double LogLikelihood);
 
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
 public abstract class CountFit : RegressionFit
@@ -79,7 +79,7 @@ public abstract class CountFit : RegressionFit
     private protected CountFit(FitSummary summary, CountState state) : base(summary)
     {
         State = state;
-        Coefficients = Schema.BindCoefficients(state.Coefficients);
+        Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
     }
 
     internal CountState State { get; }
@@ -89,7 +89,7 @@ public abstract class CountFit : RegressionFit
     /// <inheritdoc/>
     public override int Rank => State.Coefficients.Length;
     /// <inheritdoc/>
-    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance, [Rank, Rank]);
+    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance.Span, [Rank, Rank]);
     /// <inheritdoc/>
     public override ReadOnlySpan<double> FittedValues => _means ?? throw TrainingDataRequired;
     /// <inheritdoc/>
@@ -127,7 +127,7 @@ public abstract class CountFit : RegressionFit
 
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
-        var root = State.Factor;
+        var root = State.Factor.Span;
         var p = Rank;
         factor.Clear();
         for (var i = 0; i < p; i++)
@@ -144,7 +144,7 @@ public abstract class CountFit : RegressionFit
 
     private protected override int CopyFactorRow(int index, Span<double> row)
     {
-        State.Factor.AsSpan(index * row.Length, row.Length).CopyTo(row);
+        State.Factor.Span.Slice(index * row.Length, row.Length).CopyTo(row);
         return 0;
     }
 }
