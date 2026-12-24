@@ -159,8 +159,11 @@ of times their spread, and remove the common part of offsets larger than about 1
 a full step whose largest change in fitted log odds is at most the tolerance. A direction that
 improves at least one pure row and worsens no observed outcome indicates
 [complete or quasi-complete separation](https://search.r-project.org/CRAN/refmans/detectseparation/html/detect_separation.html).
-This check uses the scoring directions. It can miss separating directions, in which case the
-iteration limit or loss of rank can yield `NotConverged`. Examine the design in either case.
+This check uses the scoring directions. Their rounding error grows when predictors have large origins, so the check
+allows for it, up to about 1e−10 of the size of the direction for each coefficient. An observation that opposes the
+direction by less than that counts as none, because rounding alone can produce one. The check can still miss separating
+directions, in which case the iteration limit or loss of rank can yield `NotConverged`. Examine the design in either
+case.
 
 The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion
 is fixed at one. Inference remains available for a full-rank saturated fit with a finite maximum.

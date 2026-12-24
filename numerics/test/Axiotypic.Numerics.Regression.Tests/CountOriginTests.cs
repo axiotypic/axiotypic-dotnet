@@ -113,6 +113,80 @@ public sealed class CountOriginTests
         Assert.IsType<Separated>(Fit(design, Response.Binomial(events, 4)).Value);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    [InlineData(1e5)]
+    public void TranslationPreservesSeparation(double origin)
+    {
+        // A value between 11 and 12 separates the outcomes of group 1. Those of group 0 overlap.
+        double[] offsets = [2, 4, 12, 18, 8, 7, 11, 9, 8, 1];
+        int[] groups = [0, 1, 1, 0, 0, 0, 1, 0, 0, 1];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", offsets.Select(x => origin + x).ToArray())
+            .Categorical("g", groups, [0, 1]).Interaction("x", "g").Build();
+        Assert.IsType<Separated>(Fit(design, Response.Bernoulli([0, 0, 1, 1, 0, 1, 0, 0, 0, 0])).Value);
+    }
+
+    [Fact]
+    public void ALargeOriginDoesNotHideOrInventSeparation()
+    {
+        var separated = 0;
+        for (ulong seed = 0; seed < 300; seed++)
+        {
+            var expected = FitYearByGroup(seed, 0) is Separated;
+            Assert.True(expected == FitYearByGroup(seed, 1e6) is Separated, $"Seed {seed}, separated: {expected}");
+            separated += expected ? 1 : 0;
+        }
+
+        Assert.InRange(separated, 50, 250);
+
+        static object? FitYearByGroup(ulong seed, double origin)
+        {
+            var random = new Pcg64Dxsm(seed);
+            var years = new double[10 + (int)(20 * random.NextDouble())];
+            var groups = new int[years.Length];
+            var outcomes = new int[years.Length];
+            for (var i = 0; i < years.Length; i++)
+            {
+                years[i] = origin + (int)(20 * random.NextDouble());
+                groups[i] = i % 2;
+                outcomes[i] = random.NextDouble() < 0.35 ? 1 : 0;
+            }
+
+            var design = new DesignMatrixBuilder().Intercept().Continuous("x", years)
+                .Categorical("g", groups, [0, 1]).Interaction("x", "g").Build();
+            return Fit(design, Response.Bernoulli(outcomes)).Value;
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e8)]
+    public void OneWeakOpposingRowKeepsTheMaximumFinite(double origin)
+    {
+        var fit = FitWithOpposingRow(origin, -1e-6).GetFitOrThrow();
+        Assert.Equal(0.503660761622904294, fit.Coefficients[1], 1e-7);
+        Assert.Equal(17.394713987674233, fit.Coefficients[2], 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e6)]
+    public void AVeryWeakOpposingRowIsNotSeparation(double origin)
+    {
+        // Rounding decides whether the steps become small enough to converge, so only the reason is certain.
+        Assert.IsNotType<Separated>(FitWithOpposingRow(origin, -1e-8).Value);
+    }
+
+    // Every outcome with a positive w is one, and only the last row keeps the coefficient of w finite.
+    private static FitResult<RegressionFit> FitWithOpposingRow(double origin, double opposing)
+    {
+        var x = Enumerable.Range(0, 12).Select(i => origin + i % 6).ToArray();
+        double[] w = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, opposing];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("w", w).Build();
+        return Fit(design, Response.Bernoulli([0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1]));
+    }
+
     private static double[] Shifted(double origin) =>
         Enumerable.Range(-3, s_counts.Length).Select(value => origin + value).ToArray();
 
