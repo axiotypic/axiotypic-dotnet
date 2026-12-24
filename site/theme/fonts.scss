@@ -1,0 +1,4 @@
+/*-- scss:defaults --*/
+// The Quarto themes load their fonts from Google, which would send it the address of every reader. Without this path,
+// a browser uses the next font in the list of the theme.
+$web-font-path: false;
