@@ -287,15 +287,16 @@ public sealed class LogSumExpTests
     [Fact]
     public void PredictionsSimulationsAndPriorsAcceptAnImpossibleTerm()
     {
+        var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1));
         var mean = LogAddExp(Log(0), x);
         model.Parameter("next", new Normal(mean, 1e-9));
         model.Observe("y", new Normal(mean, 1e-9), [0.0]);
-        var draws = model.SamplePrior(20, 1);
+        var draws = model.SamplePrior(20, 1, token);
         var expected = draws["x"].Draws();
-        Assert.Equal(expected, model.Predict(draws)["y"].Draws());
-        var simulated = model.Simulate(draws, 2)["y"].Draws();
+        Assert.Equal(expected, model.Predict(draws, token)["y"].Draws());
+        var simulated = model.Simulate(draws, 2, token)["y"].Draws();
         var next = draws["next"].Draws();
         for (var i = 0; i < expected.Length; i++)
         {
@@ -307,31 +308,32 @@ public sealed class LogSumExpTests
         var impossible = new Model();
         var z = impossible.Parameter("z", new Normal(0, 1));
         impossible.Outcome("y", new Normal(LogAddExp(Log(0), LogOf(z - 1000)), 1), 1);
-        var positions = impossible.SamplePrior(2, 1);
-        Assert.Throws<ArithmeticException>(() => impossible.Predict(positions));
-        Assert.Throws<ArithmeticException>(() => impossible.Simulate(positions, 1));
+        var positions = impossible.SamplePrior(2, 1, token);
+        Assert.Throws<ArithmeticException>(() => impossible.Predict(positions, token));
+        Assert.Throws<ArithmeticException>(() => impossible.Simulate(positions, 1, token));
     }
 
     [Fact]
     public void AnOverflowStopsOutputsPredictionsAndUpdates()
     {
+        var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var x = model.Parameter("x", new Normal(-1, 0.01));
         model.Observe("y", new Normal(x, 1), [0.0]);
-        var fit = model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 50, Draws = 20 });
+        var fit = model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 50, Draws = 20 }, cancellationToken: token);
 
         var output = new Model();
         output.Deterministic("total", Overflow(output.Parameter("x", new Normal(-1, 0.01))));
-        Assert.Throws<ArithmeticException>(() => output.SamplePrior(2, 1));
+        Assert.Throws<ArithmeticException>(() => output.SamplePrior(2, 1, token));
 
         var outcome = new Model();
         outcome.Outcome("next", new Normal(Overflow(outcome.Parameter("x", new Normal(-1, 0.01))), 1), 1);
-        var draws = outcome.SamplePrior(2, 1);
-        Assert.Throws<ArithmeticException>(() => outcome.Predict(draws));
+        var draws = outcome.SamplePrior(2, 1, token);
+        Assert.Throws<ArithmeticException>(() => outcome.Predict(draws, token));
 
         var update = fit.BeginUpdate();
         update.AddLogLikelihood(Overflow(update.Retain("x")));
-        Assert.Throws<ArithmeticException>(() => update.Update());
+        Assert.Throws<ArithmeticException>(() => update.Update(cancellationToken: token));
 
         static Expr Overflow(Expr value) => LogAddExp((1e308 * value) + (1e308 * value), 0);
     }
