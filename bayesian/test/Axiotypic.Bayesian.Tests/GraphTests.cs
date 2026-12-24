@@ -38,7 +38,7 @@ public sealed class GraphTests
     public void PositiveScaleIncludesTheJacobianExactlyOnce()
     {
         var model = new Model();
-        var sigma = model.HalfNormal("sigma", 2);
+        var sigma = model.Parameter("sigma", new HalfNormal(2));
         model.Observe("y", new Normal(0, sigma), [1, -2]);
         var target = model.Compile();
         Assert.Equal(ParameterTransform.Log, Assert.Single(target.Parameters).Transform);
@@ -77,7 +77,7 @@ public sealed class GraphTests
         var design = Design();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-        var sd = model.HalfNormal("sd", 1);
+        var sd = model.Parameter("sd", new HalfNormal(1));
         var z = model.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
         var offsets = Gather(sd * z, [1, 0, 1]);
         var x = DesignColumn(design, design.Schema.Columns[1]);
@@ -325,7 +325,7 @@ public sealed class GraphTests
         var model = new Model();
         foreach (var scale in new[] { 0, -1, double.PositiveInfinity, double.NaN })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.HalfNormal("sd", scale));
+            Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.Parameter("sd", new HalfNormal(scale)));
         }
 
         var design = Design();
@@ -334,7 +334,7 @@ public sealed class GraphTests
         Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => model.Observe("y", spec, beta, -1));
         Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () =>
             model.Observe("y", design, beta, GaussianExample.Y, 0));
-        model.Observe("y", spec, beta, model.HalfNormal("sd", 1));
+        model.Observe("y", spec, beta, model.Parameter("sd", new HalfNormal(1)));
     }
 
     private static DesignMatrix Design() =>
@@ -348,21 +348,25 @@ public sealed class GraphTests
         return model.Compile();
     }
 
-    internal static void CheckGradient(CompiledModel target, double[] point)
+    /// <summary>Compares each derivative with a central difference of the density.</summary>
+    internal static void CheckGradient(CompiledModel target, double[] point, double tolerance = 1e-7)
     {
         const double Step = 1e-5;
-        var expected = new double[point.Length];
+
+        // NaN shows any value that an evaluation reads before it writes one.
+        var workspace = Enumerable.Repeat(double.NaN, target.WorkspaceLength).ToArray();
+        var gradient = new double[point.Length];
         var scratch = new double[point.Length];
-        target.Evaluate(point, expected);
+        Assert.True(double.IsFinite(target.Evaluate(point, gradient, workspace)));
         for (var j = 0; j < point.Length; j++)
         {
             var x = point[j];
             point[j] = x + Step;
-            var above = target.Evaluate(point, scratch);
+            var above = target.Evaluate(point, scratch, workspace);
             point[j] = x - Step;
-            var below = target.Evaluate(point, scratch);
+            var below = target.Evaluate(point, scratch, workspace);
             point[j] = x;
-            Assert.InRange(Math.Abs(((above - below) / (2 * Step)) - expected[j]), 0, 1e-7);
+            Assert.InRange(Math.Abs(((above - below) / (2 * Step)) - gradient[j]), 0, tolerance);
         }
     }
 }

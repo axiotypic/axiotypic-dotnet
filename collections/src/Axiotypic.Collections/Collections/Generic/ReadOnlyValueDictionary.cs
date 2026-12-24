@@ -12,11 +12,14 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// <see cref="IDictionary{TKey,TValue}"/> is implemented explicitly to support deserialization. Its <c>Add</c>,
 /// <c>Clear</c> and indexer can change the dictionary, and so can the <c>TryAdd</c> extension method, which needs no
 /// cast. Its <c>Remove</c> throws <see cref="NotSupportedException"/>.
 /// </remarks>
-[SuppressMessage("Design", "CA1033:Interface methods should be callable by child types", Justification = "Required")]
+[SuppressMessage("Design", "CA1033:Interface methods should be callable by child types",
+    Justification = "A derived class can cast itself to the interface, as other callers do.")]
 public class ReadOnlyValueDictionary<TKey, TValue>
     : IReadOnlyDictionary<TKey, TValue>,
       IDictionary<TKey, TValue>,
@@ -36,9 +39,8 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ReadOnlyValueDictionary()
+    public ReadOnlyValueDictionary() : this(isReadOnly: false)
     {
-        _inner = [];
     }
 
     private ReadOnlyValueDictionary(bool isReadOnly)
@@ -54,6 +56,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// Without a <paramref name="comparer"/>, keeps the comparer of another <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
     /// For any other source, including a <see cref="Dictionary{TKey, TValue}"/>, lookups use the default comparer.
     /// </remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ReadOnlyValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IEqualityComparer<TKey>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -73,6 +76,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// Without a <paramref name="comparer"/>, keeps the comparer of another <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
     /// For any other source, including a <see cref="Dictionary{TKey, TValue}"/>, lookups use the default comparer.
     /// </remarks>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ReadOnlyValueDictionary(IDictionary<TKey, TValue> source, IEqualityComparer<TKey>? comparer = null)
         : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable(), comparer)
     {
@@ -109,8 +113,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly
-        => _isReadOnly || ((ICollection<KeyValuePair<TKey, TValue>>)_inner).IsReadOnly;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => _isReadOnly;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)
@@ -221,7 +224,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         return new(value);
     }
 
-#pragma warning disable CA2225 // Operator overloads have named alternates
+#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
 
     /// <summary>
     /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified array.
@@ -256,5 +259,5 @@ public class ReadOnlyValueDictionary<TKey, TValue>
         return Copy(value);
     }
 
-#pragma warning restore CA2225 // Operator overloads have named alternates
+#pragma warning restore CA2225
 }

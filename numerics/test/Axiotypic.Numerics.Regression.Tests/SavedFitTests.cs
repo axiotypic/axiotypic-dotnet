@@ -398,8 +398,9 @@ public sealed class SavedFitTests
             ((GaussianResponse)spec.Response).Values, includeIntercept: false));
         var fit = AllocationCounter.Allocated(() => GeneralizedLinearModel.FitGaussian(spec));
 
-        // One copied matrix would add 131,072 bytes. Garbage collections that parallel tests cause can move either count by
-        // about 11,000, so the difference can also be below zero.
+        // Either count can be too high, so the difference can be negative. If memory is short, a full collection empties
+        // the shared pool, and the solver allocates its scratch arrays again. A background collection can add the unused
+        // part of the thread's 8 KB block. Together they can add about 22 KB to a count. A copied matrix adds 128 KB.
         const int Limit = Columns * Columns * sizeof(double) / 4;
         Assert.InRange(fit - solver, -Limit, Limit);
     }

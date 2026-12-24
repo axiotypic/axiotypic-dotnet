@@ -30,7 +30,7 @@ public sealed partial class CompiledModel
             variables[i] = new PosteriorVariable(1, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
         }
 
-        AllocateOutputs(variables, Parameters.Count, 1, draws);
+        AllocateOutputs(Outputs, variables, Parameters.Count, 1, draws);
         var rng = InferenceStreams.Create(seed, InferenceOperation.Prior, 0, 0);
         var position = new double[CoordinateCount];
         var workspace = new double[Math.Max(OutputWorkspaceLength, laws.Max(law => law.Size))];
@@ -90,7 +90,7 @@ public sealed partial class CompiledModel
 
         if (!seed.HasValue)
         {
-            AllocateOutputs(variables, 0, source.Chains, source.Draws);
+            AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);
         }
 
         var laws = new Law[_outcomes.Length];
@@ -99,7 +99,7 @@ public sealed partial class CompiledModel
         for (var i = 0; i < laws.Length; i++)
         {
             var outcome = _outcomes[i];
-            laws[i] = new Law(outcome);
+            laws[i] = new Law(outcome, seed.HasValue);
             size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
             variables[outputCount + i] = new PosteriorVariable(source.Chains, source.Draws, outcome.Name,
@@ -275,11 +275,21 @@ public sealed partial class CompiledModel
         return inputs;
     }
 
-    internal void AllocateOutputs(PosteriorVariable[] variables, int start, int chains, int draws)
+    // Runs every step of a forward plan. It does not check that the values are finite.
+    private static void Run(Step[] plan, ReadOnlySpan<double> position, Span<double> workspace)
     {
-        for (var i = 0; i < Outputs.Count; i++)
+        foreach (var step in plan)
         {
-            var output = Outputs[i];
+            step.Forward(position, workspace, workspace.Slice(step.Start, step.Node.Length));
+        }
+    }
+
+    internal static void AllocateOutputs(IReadOnlyList<NamedOutput> outputs, PosteriorVariable[] variables, int start,
+        int chains, int draws)
+    {
+        for (var i = 0; i < outputs.Count; i++)
+        {
+            var output = outputs[i];
             variables[start + i] = new PosteriorVariable(chains, draws, output.Name, output.Expression.Length,
                 output.Dimension, null, true)
             {
@@ -288,28 +298,21 @@ public sealed partial class CompiledModel
         }
     }
 
-    private readonly record struct PriorSampler(Law? Law, double[]? Partials, bool Folded)
+    private readonly record struct PriorSampler(Law? Law, double[]? Partials)
     {
         internal int Size => Law?.Size ?? 0;
     }
 
-    private static PriorSampler PriorLaw(ParameterBlock block, ParameterPrior distribution)
+    private static PriorSampler PriorLaw(ParameterBlock block, ParameterPrior prior)
     {
-        if (distribution.PartialShapes is { } shapes)
+        if (prior.PartialShapes is { } shapes)
         {
-            return new PriorSampler(null, shapes, false);
+            return new PriorSampler(null, shapes);
         }
 
-        if (distribution.Shapes is { } beta)
-        {
-            // Without trials the law gives the log odds, which is the coordinate itself.
-            var mean = beta.Alpha / (beta.Alpha + beta.Beta);
-            return new PriorSampler(new Law(new(block.Name, block.Length, mean, null, null, Shapes: beta)), null, false);
-        }
-
-        var prior = distribution.Gaussian ?? throw new InvalidOperationException($"Missing prior for '{block.Name}'.");
-        var law = new Law(new(block.Name, block.Length, prior.Mean, prior.StandardDeviation, null));
-        return new PriorSampler(law, null, distribution.Folded);
+        var distribution = prior.Distribution ?? throw new InvalidOperationException($"Missing prior for '{block.Name}'.");
+        return new PriorSampler(new Law(
+            new(block.Name, block.Length, distribution.Mean, null, Distribution: distribution), draws: true), null);
     }
 
     private static void DrawPrior(ParameterBlock block, PriorSampler law, PosteriorVariable variable, double[] position,
@@ -330,32 +333,28 @@ public sealed partial class CompiledModel
             law.Law!.Generate(position, workspace, values, rng, chain, draw);
         }
 
-        // Other laws draw the unconstrained coordinate directly.
-        if (law.Folded)
-        {
-            for (var j = 0; j < values.Length; j++)
-            {
-                values[j] = Math.Log(Math.Abs(values[j]));
-            }
-        }
-
         variable.Store(chain, draw, values, block.Transform);
     }
 
     // A forward-only plan. It never evaluates the likelihood or allocates gradient storage.
+    // For a continuous distribution the random values are unconstrained coordinates.
     private sealed class Law
     {
         private readonly OutcomeSpec _spec;
         private readonly Step[] _plan;
         private readonly int[] _offsets;
+        private readonly double[] _inputs;
 
-        internal Law(OutcomeSpec spec)
+        internal Law(OutcomeSpec spec, bool draws)
         {
             _spec = spec;
+            _inputs = new double[spec.Distribution?.Inputs.Length ?? 0];
+            // A random value needs no mean, which can overflow on its own.
             // Only compile the process hyperparameters, never its observed residuals.
-            var parameters = spec.ProcessTerms?.Right ?? spec.StandardDeviation;
-            Expr[] inputs = spec.Shapes is { } shapes ? [spec.Mean, shapes.Alpha, shapes.Beta]
-                : parameters is null ? [spec.Mean] : [spec.Mean, parameters];
+            Expr[] inputs = spec.Distribution is { } distribution
+                    ? draws ? distribution.Inputs : [.. distribution.Inputs, spec.Mean]
+                : spec.Shapes is { } shapes ? [spec.Mean, shapes.Alpha, shapes.Beta]
+                : spec.ProcessTerms?.Right is { } parameters ? [spec.Mean, parameters] : [spec.Mean];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
             Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
             foreach (var step in _plan)
@@ -391,17 +390,11 @@ public sealed partial class CompiledModel
                     step.Forward(position, workspace, output);
                 }
 
-                foreach (var value in output)
+                if (!VectorKernels.AllFinite(output))
                 {
-                    if (!double.IsFinite(value))
-                    {
-                        if (step.Node.Process is { } processNode)
-                        {
-                            throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
-                        }
-
-                        throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
-                    }
+                    throw new ArithmeticException(step.Node.Process is { } processNode
+                        ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
+                        : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
                 }
             }
 
@@ -426,6 +419,12 @@ public sealed partial class CompiledModel
                 return;
             }
 
+            if (_spec.Distribution is { } distribution)
+            {
+                GenerateReal(distribution, workspace, values, rng, chain, draw);
+                return;
+            }
+
             for (var i = 0; i < values.Length; i++)
             {
                 var mean = workspace[_offsets[0] + (_spec.Mean.Length == 1 ? 0 : i)];
@@ -444,20 +443,8 @@ public sealed partial class CompiledModel
                         continue;
                     }
 
-                    // Prior draws need the logit. Counts need the probability that it stands for.
-                    var logit = rng.NextBetaLogit(alpha, beta);
-                    values[i] = _spec.Trials is { } counts
-                        ? rng.NextBinomial(counts[i], PosteriorVariable.Logistic(logit)) : logit;
-                }
-                else if (_spec.StandardDeviation is { } scale)
-                {
-                    var sd = workspace[_offsets[1] + (scale.Length == 1 ? 0 : i)];
-                    if (sd <= 0)
-                    {
-                        throw new ArithmeticException($"Invalid scale for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
-                    }
-
-                    values[i] = rng is null ? mean : Math.FusedMultiplyAdd(sd, NormalDistribution.Standard.Sample(rng), mean);
+                    var probability = PosteriorVariable.Logistic(rng.NextBetaLogit(alpha, beta));
+                    values[i] = rng.NextBinomial(_spec.Trials![i], probability);
                 }
                 else if (_spec.Trials is { } trials)
                 {
@@ -477,6 +464,27 @@ public sealed partial class CompiledModel
 
                     values[i] = rng is null ? mean : rng.NextPoisson(mean);
                 }
+            }
+        }
+
+        private void GenerateReal(RealDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,
+            IRandomSource? rng, int chain, int draw)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                for (var j = 0; j < _inputs.Length; j++)
+                {
+                    _inputs[j] = workspace[_offsets[j] + (distribution.Inputs[j].Length == 1 ? 0 : i)];
+                }
+
+                if (!distribution.Accepts(_inputs))
+                {
+                    throw new ArithmeticException(
+                        $"Invalid {distribution.InputName} for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
+                }
+
+                values[i] = rng is null ? workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : i)]
+                    : distribution.Draw(_inputs, rng);
             }
         }
     }

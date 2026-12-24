@@ -340,6 +340,34 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
         AssertDiagnosticsCount(0, result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken));
     }
 
+    // The compiler reports CS0261 for each pair. The generator must not add a failure of its own that hides it.
+    [Theory]
+    [InlineData("class Outer", "struct Outer")]
+    [InlineData("class Outer", "interface Outer")]
+    [InlineData("class Outer", "record Outer")]
+    [InlineData("struct Outer", "record struct Outer")]
+    [InlineData("struct Outer", "union Outer(int)")]
+    public void Containing_types_of_different_kinds_do_not_break_other_value_types(string first, string second)
+    {
+        var inputCompilation = CompilationHelper.CreateCompilation(
+            $$"""
+            using Axiotypic.Values;
+            public partial {{first}} { [EquatableValue] public readonly partial struct V : IEquatableValue<V, int>; }
+            public partial {{second}} { [EquatableValue] public readonly partial struct V : IEquatableValue<V, int>; }
+            [EquatableValue] public readonly partial struct W : IEquatableValue<W, int>;
+            """);
+
+        var driver = CompilationHelper.CreateValuesSourceGeneratorDriver()
+            .RunGenerators(inputCompilation, TestContext.Current.CancellationToken);
+
+        var result = Assert.Single(driver.GetRunResult().Results);
+        Assert.Null(result.Exception);
+        Assert.Equal(3, result.GeneratedSources.Length);
+        Assert.Equal(2, result.GeneratedSources.Count(static source => source.HintName.StartsWith("Outer+V_", StringComparison.Ordinal)));
+        var other = Assert.Single(result.GeneratedSources, static source => source.HintName.StartsWith("W_", StringComparison.Ordinal));
+        Assert.Contains("partial struct W", other.SourceText.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Generates_same_named_types_in_different_namespaces()
     {

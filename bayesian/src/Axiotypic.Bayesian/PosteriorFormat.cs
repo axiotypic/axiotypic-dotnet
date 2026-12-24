@@ -80,6 +80,14 @@ internal static partial class PosteriorFormat
         foreach (var variable in draws.Variables)
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
+            if (variable.Dimension?.Basis is not null)
+            {
+                // A curve from another interval can have the same coordinates, so no check after a load could find it.
+                throw SavedFileError.Save(SavedFileError.UnsupportedContent,
+                    $"The file has no place for the interval of the approximate curve that '{variable.Name}' belongs to. " +
+                    "Leave its z and coefficients out with Keep. Values of the curve that the model records can stay.");
+            }
+
             CheckSize(variable.Length);
         }
 
@@ -134,8 +142,7 @@ internal static partial class PosteriorFormat
 
         public int PositionOf(Dimension dimension) => _positions[dimension];
 
-        public int PositionOf(GroupIndex groups) =>
-            Schemas.FindIndex(schema => schema.Population is null && schema.Groups[0].SharesLevels(groups));
+        public int PositionOf(GroupIndex groups) => _positions[groups.LevelsIdentity];
 
         private void Add(DesignSchema? schema, Dimension? dimension)
         {
@@ -150,7 +157,7 @@ internal static partial class PosteriorFormat
             }
 
             Dimensions.Add(dimension);
-            if (dimension.Groups is { } groups && PositionOf(groups) < 0)
+            if (dimension.Groups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
             {
                 Schemas.Add(new ModelSchema(null, [groups]));
             }
@@ -467,6 +474,7 @@ internal static partial class PosteriorFormat
             json.WriteString("format", NetMC);
             json.WriteNumber("version", NetMCFormat.Version);
             json.WriteNumber("updates", import.UpdateCount);
+            json.WriteNumber("moves", import.MoveCount);
             json.WriteNumber("originalDraws", import.Draws);
             int[] shape = [import.Chains, import.Draws];
             WriteArray<double>("logDensity", "import.logDensity", [.. records.Select(record => record.LogDensity)], shape);

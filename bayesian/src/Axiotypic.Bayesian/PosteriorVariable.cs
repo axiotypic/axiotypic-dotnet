@@ -12,7 +12,7 @@ public sealed partial class PosteriorVariable
 {
     private readonly double[][] _values;
     private double[]? _weights;
-    private bool _particleRows;
+    private RowOrder _order;
 
     // Preserved by views and row selection. A later output with the same name cannot
     // silently replace a fitted input in a prediction.
@@ -20,11 +20,11 @@ public sealed partial class PosteriorVariable
 
     // Draw buffers are immutable after construction. A new view can safely change
     // the weights without rewriting the samples or altering the source summaries.
-    internal PosteriorVariable WithEstimation(double[]? weights, bool particleRows)
+    internal PosteriorVariable WithEstimation(double[]? weights, RowOrder order)
     {
         var view = (PosteriorVariable)MemberwiseClone();
         view._weights = weights;
-        view._particleRows = particleRows;
+        view._order = order;
         return view;
     }
 
@@ -284,7 +284,8 @@ public sealed partial class PosteriorVariable
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
-    /// position. <paramref name="element"/> is always the position.
+    /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
+    /// only for imported draws that moved in more than one chain, because those chains stayed apart.
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9)
     {
@@ -301,18 +302,26 @@ public sealed partial class PosteriorVariable
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {
-            var size = _particleRows ? double.NaN
+            var size = _order != RowOrder.Steps ? double.NaN
                 : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
             var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
             return new ElementSummary(label, mean, deviation, lower, upper, size, double.NaN);
         }
 
-        // Resampling creates dependent particles. Their storage order is not a Markov chain.
-        var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
-        var ranks = _particleRows ? RankDiagnostics.Undefined : ChainDiagnostics.EvaluateRanks(matrix);
-        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
-            values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
+        // Resampling creates dependent particles. Their storage order is not a Markov chain, so they have no effective
+        // sample size. R-hat compares whole chains, and needs only that they share no ancestor.
+        var (diagnostics, ranks) = _order switch
+        {
+            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix)),
+            RowOrder.SelectedWithinChains when Chains > 1 => (
+                (RHat: ChainDiagnostics.SplitRHat(matrix), EffectiveSampleSize: double.NaN),
+                RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
+            _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
+        };
+        var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
+        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        return new ElementSummary(label, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {

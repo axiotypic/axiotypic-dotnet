@@ -34,7 +34,8 @@ public sealed partial class ResampledPosterior : ParameterDraws
         UpdateDiagnostics = source.UpdateDiagnostics;
         Ancestors = Array.AsReadOnly(ancestors);
         var selected = Array.ConvertAll(ancestors, source.RowId);
-        ResamplingDiagnostics = new(seed, ancestors.Length, selected.Distinct().Count());
+        // The row numbers can come from a file.
+        ResamplingDiagnostics = new(seed, ancestors.Length, selected.Distinct(SeededEqualityComparer<int>.Instance).Count());
         RowIds = moves is null ? selected : null;
         Lineage = new ParticleLineage(finalSources ?? Array.ConvertAll(ancestors, source.SourceId));
         MoveDiagnostics = moves;

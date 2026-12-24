@@ -34,10 +34,6 @@ internal static class NetMCFormat
         var seed = file.Required("seed").Integer<ulong>();
         var updatesField = file.Required("updates");
         var updates = Whole(updatesField, 0);
-        var statistics = file.Required("statistics");
-        var chains = Count(statistics);
-        var run = new ImportedRun((uint)updates, ReadStatistics(statistics, chains));
-
         // NetMC wrote null here for draws that count equally, so an absent field is an error and not the same thing.
         var weightsField = file.Required("logWeights");
         var weighted = weightsField.Value.ValueKind != JsonValueKind.Null;
@@ -46,7 +42,10 @@ internal static class NetMCFormat
             throw weightsField.Invalid("null for draws without an update");
         }
 
-        CheckMoves(file, updates, weighted);
+        var moves = ReadMoves(file, updates, weighted);
+        var statistics = file.Required("statistics");
+        var chains = Count(statistics);
+        var run = new ImportedRun((uint)updates, moves, ReadStatistics(statistics, chains));
         var list = file.Required("variables");
         var variables = new PosteriorVariable[Count(list)];
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -73,33 +72,31 @@ internal static class NetMCFormat
             variables[position++] = ReadVariable(item, values, length, chains, draws, importance?.Raw, names);
         }
 
-        return new ImportedPosterior(new SavedDraws(seed, variables, [], 0, Importance: importance, Import: run));
+        return new ImportedPosterior(new SavedDraws(seed, variables, [], moves, Importance: importance, Import: run));
     }
 
     // Files from before NetMC could move draws have no count.
-    private static void CheckMoves(SavedField file, int updates, bool weighted)
+    private static int ReadMoves(SavedField file, int updates, bool weighted)
     {
-        if (file.Optional("moves") is not { } field || Whole(field, 0) == 0)
+        if (file.Optional("moves") is not { } field)
         {
-            return;
+            return 0;
         }
 
-        throw updates == 0 || weighted
-            ? field.Invalid("0 for draws with weights or without an update")
-            : SavedFileError.Load(SavedFileError.UnsupportedContent,
-                $"This library does not import draws that NetMC resampled and moved, at {field.Path}.");
+        // Only an update moves draws, and it selects them first, which leaves them with equal weights.
+        var moves = Whole(field, 0);
+        return moves == 0 || (updates > 0 && !weighted)
+            ? moves : throw field.Invalid("0 for draws with weights or without an update");
     }
 
     private static ImportedDrawDiagnostics[][] ReadStatistics(SavedField list, int chains)
     {
-        var result = new ImportedDrawDiagnostics[chains][];
         var draws = 0;
-        for (var chain = 0; chain < chains; chain++)
+        return Items(list, chains, item =>
         {
-            var item = list.At(chain);
             CheckObject(item, [], "logDensity", "acceptanceProbability", "stepSize", "treeDepth", "leapfrogSteps", "diverged");
             var logDensity = item.Required("logDensity");
-            draws = chain == 0 ? Count(logDensity) : draws;
+            draws = draws == 0 ? Count(logDensity) : draws;
             var densities = Numbers(logDensity, draws, double.IsFinite, "a finite number");
             var acceptance = Numbers(item.Required("acceptanceProbability"), draws, value => value is >= 0 and <= 1,
                 "a number from 0 to 1");
@@ -113,22 +110,17 @@ internal static class NetMCFormat
                 records[i] = new(densities[i], acceptance[i], steps[i], depth[i], leapfrog[i], diverged[i]);
             }
 
-            result[chain] = records;
-        }
-
-        return result;
+            return records;
+        });
     }
 
     private static ImportanceWeights ReadWeights(SavedField field, ImportedRun run, int draws)
     {
-        var rows = Rows(field, run.Chains);
-        var raw = new double[checked(run.Chains * draws)];
-        for (var chain = 0; chain < run.Chains; chain++)
-        {
-            Numbers(rows.At(chain), draws, value => value < double.PositiveInfinity, "a log weight below infinity")
-                .CopyTo(raw, chain * draws);
-        }
-
+        // The number of draws comes from another field. Read every row before the array for all of them, so that a short
+        // file cannot ask for a long array.
+        var rows = Items(Rows(field, run.Chains), run.Chains,
+            row => Numbers(row, draws, value => value < double.PositiveInfinity, "a log weight below infinity"));
+        var raw = PosteriorVariable.Pack(rows, draws);
         return Array.TrueForAll(raw, double.IsNegativeInfinity)
             ? throw field.Invalid("at least one finite log weight")
             : new ImportanceWeights(raw, run.Chains, run.Draws, independent: false, smooth: true);
@@ -149,11 +141,9 @@ internal static class NetMCFormat
             throw nameField.Invalid("a different name for each variable");
         }
 
-        var values = new List<double[]>(chains);
-        for (var chain = 0; chain < chains; chain++)
+        var offset = 0;
+        var values = Items(rows, chains, row =>
         {
-            var row = rows.At(chain);
-
             // A length from the file can make a product wrap round to the expected value in 32 bits.
             if (Count(row) != (long)draws * length)
             {
@@ -169,16 +159,17 @@ internal static class NetMCFormat
                 }
 
                 // A draw without weight counts for nothing, and this library marks its missing values with NaN.
-                numbers[i] = raw is not null && double.IsNegativeInfinity(raw[(chain * draws) + (i / length)])
+                numbers[i] = raw is not null && double.IsNegativeInfinity(raw[offset + (i / length)])
                     ? double.NaN
                     : throw row.At(i).Invalid("a finite number for a draw with weight");
             }
 
-            values.Add(numbers);
-        }
+            offset += draws;
+            return numbers;
+        });
 
-        return new PosteriorVariable(chains, draws, new ParameterBlock(name, 0, length, null, ParameterTransform.Identity, null),
-            false, values.SelectMany(row => row).ToArray(), default)
+        var block = new ParameterBlock(name, 0, length, null, ParameterTransform.Identity, null);
+        return new PosteriorVariable(draws, block, derived: false, values, coordinates: null)
         {
             IsImported = true,
             CurveBasis = ReadInterval(item, length),
@@ -210,15 +201,7 @@ internal static class NetMCFormat
             throw Mismatch(field, "The number of values does not match the draws");
         }
 
-        var values = new T[count];
-        var index = 0;
-        foreach (var element in field.Value.EnumerateArray())
-        {
-            values[index] = read(field.At(element, index));
-            index++;
-        }
-
-        return values;
+        return field.Items(read);
     }
 
     private static int Count(SavedField field) => field.Count() is > 0 and var count ? count : throw field.Invalid("at least one item");

@@ -233,7 +233,8 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
   table of letters. If a later .NET changes that table, two keys could become equal. The load then fails and does not
   merge them.
 - Integer keys from a file go into a lookup with a random seed, as the Numerics JSON readers do now. Otherwise a file
-  could list many keys that share one hash and make the load very slow.
+  could list many keys that share one hash and make the load very slow. The row numbers, ancestors and groups of a
+  posterior do the same.
 
 ## Limits
 
@@ -595,7 +596,7 @@ a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional, and never together: `schema`, the position of its groups; `elementNames`, a different name for each element, in order; or `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows neither of the others; `elementNames`, a different name for each element, in order; and `trainingRows`, which is `true` if there is one value for each training row. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -666,14 +667,16 @@ saved either, because it does not change the draws. After a reload, `MaxDegreeOf
 | --- | --- |
 | `format` and `version` | `netmc` and 1. [Import a fit from NetMC](../bayesian/src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc) describes this format. |
 | `updates` | The number of updates before the import. The next one has the number after it. |
-| `originalDraws` | The number of draws of the original run in each chain. `draws` can be a multiple of it, because an update can repeat each draw. |
+| `moves` | How often the last of those updates moved each draw, or 0. Above 0, each chain selected from its own draws, so R-hat can compare the chains. |
+| `originalDraws` | The number of draws of the original run in each chain. `draws` can be a multiple of it, because an update can make several draws from each one. |
 
 It also has six arrays with one item for each original draw. `logDensity`, `meanAcceptance`, `depth` and `leapfrogSteps`
 have the types and ranges in the table above, but `depth` goes up to 31. `stepSize` holds `float64` values above 0.
 `diverged` holds `uint8` values, 1 for a divergence and 0 for any other draw.
 
 A file of kind `imported` has only imported variables. It has `weights` and `weightCheck` if the original file had
-weights. The library calculates that check from the raw weights, because the original file has none.
+weights, and then `moves` is 0. The library calculates that check from the raw weights, because the original file has
+none.
 
 **Weights and sources.** These parts let a later update continue in the same way:
 
@@ -686,16 +689,17 @@ weights. The library calculates that check from the raw weights, because the ori
   new rows.
 
 **Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and a
-label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an earlier
-failed check, need `sources`. Updated draws with several chains need `sampler` or `import`, because draws from the prior
-have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or fail
-a check. The first update after an import can start from more rows, if NetMC had already updated the draws. Copies of
+label that nothing uses. It also rejects a history that contradicts itself. Draws that moved after any import, or that
+carry an earlier failed check, need `sources`. Updated draws with several chains need `sampler` or `import`, because
+draws from the prior have one chain. The first update starts from the original draws, so nothing before it can add rows,
+select them or fail a check. The first update after an import can start from more rows, if NetMC had already updated the
+draws. If it also moved them, each row counts as an original draw, because nothing says which rows are copies. Copies of
 one ancestor have the same row number, and copies of one row have the same source. `distinctAncestors` is the number of
 different row numbers. After a move, only its upper limit is checked. `threshold` must fit the number of sources. A
 transition ends with `divergence` exactly when its energy increase is above `maxEnergyIncrease`. `paretoK` is NaN
 exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later
 parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`.
+`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
 
 **What the file leaves out:**
 
@@ -715,7 +719,7 @@ training row, leave it out with `Keep` before saving. Draws from the prior have 
 of the model that makes them.
 
 **Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields, so it gets a new version.
+coefficients. That change adds fields. Until the first stable release, it can change version 1 in place.
 
 ## The rules in each format
 
