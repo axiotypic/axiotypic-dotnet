@@ -100,11 +100,11 @@ let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = logNormal "slope" 0. 0.5
-        do! observeBinomial "cured" (Binomial.FromLogit(slope * (doses - middle))) counts
+        do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
     }
 ```
 
-Use `Binomial.FromProbability` for a probability. The core README explains the
+Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
 ## Varying intercepts and slopes
