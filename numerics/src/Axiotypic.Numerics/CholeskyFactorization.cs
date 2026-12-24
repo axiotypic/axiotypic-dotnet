@@ -22,22 +22,30 @@ public sealed partial class CholeskyFactorization
         _factor = factor;
     }
 
-    // Factors the diagonal block of the given rows. The products of the columns before it are already subtracted.
-    private static void FactorRows(double[] matrix, int order, int start, int count, bool checkSymmetry)
+    // Factors the rows from the first up to the end, in the diagonal block that begins at the start. The products of the
+    // columns before the block are already subtracted. Stops at a diagonal entry below the limit, before it changes the
+    // row. Returns that row, or the end if there is none.
+    private static int FactorRows(double[] matrix, int order, int start, int first, int end, bool checkSymmetry,
+        double limit = double.NegativeInfinity)
     {
-        for (var i = start; i < start + count; i++)
+        for (var i = first; i < end; i++)
         {
-            for (var j = start; j <= i; j++)
+            var row = matrix.AsSpan(i * order, i + 1);
+            if (row[^1] < limit)
             {
-                var index = i * order + j;
-                var sum = matrix[index];
+                return i;
+            }
+
+            for (var j = start; j < row.Length; j++)
+            {
+                var sum = row[j];
                 if (checkSymmetry && sum != matrix[j * order + i])
                 {
                     throw new NumericsArgumentException("The matrix must be symmetric.", nameof(matrix));
                 }
 
                 // A vectorized product has a fixed cost that short rows do not repay.
-                var x = matrix.AsSpan(i * order + start, j - start);
+                var x = row[start..j];
                 var y = matrix.AsSpan(j * order + start, j - start);
                 if (x.Length < 32)
                 {
@@ -59,14 +67,16 @@ public sealed partial class CholeskyFactorization
                         ThrowNotPositiveDefinite();
                     }
 
-                    matrix[index] = Math.Sqrt(sum);
+                    row[j] = Math.Sqrt(sum);
                 }
                 else
                 {
-                    matrix[index] = matrix[j * order + i] = CheckEntry(sum / matrix[j * order + j]);
+                    row[j] = matrix[j * order + i] = CheckEntry(sum / matrix[j * order + j]);
                 }
             }
         }
+
+        return end;
     }
 
     // For a positive definite A, Lᵢⱼ² < Aᵢᵢ, so an entry that is not finite shows that A is not one.
@@ -96,15 +106,29 @@ public sealed partial class CholeskyFactorization
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
         var factor = DenseMatrix.Copy(matrix, order, order);
-        var scales = ChooseScales(factor, order, order + 1);
         var inBlocks = order >= MinBlockedOrder && Vector.IsHardwareAccelerated;
-        if ((!inBlocks && scales is null) || !IsSymmetric(factor, order))
+
+        // The rows before the first small diagonal entry need no scales, so their part of L stays the same.
+        var first = inBlocks ? 0 : FactorRows(factor, order, 0, 0, order, checkSymmetry: true, MinUnscaledDiagonal);
+        if (first < order)
         {
-            // This also reports the first fault of a matrix that is not symmetric.
-            FactorRows(factor, order, 0, order, checkSymmetry: true);
-            return new CholeskyFactorization(factor, order);
+            FactorRest(factor, order, first, inBlocks);
         }
 
+        return new CholeskyFactorization(factor, order);
+    }
+
+    // Factors the rows from the first given one, with scales if they need them. The rows before it are factored.
+    private static void FactorRest(double[] factor, int order, int first, bool inBlocks)
+    {
+        if (!IsSymmetric(factor, order))
+        {
+            // This reports the first fault of a matrix that is not symmetric.
+            FactorRows(factor, order, 0, first, order, checkSymmetry: true);
+            return;
+        }
+
+        var scales = ChooseScales(factor, order, order + 1);
         if (scales is not null)
         {
             ScaleMatrix(factor, order, scales);
@@ -116,15 +140,13 @@ public sealed partial class CholeskyFactorization
         }
         else
         {
-            FactorRows(factor, order, 0, order, checkSymmetry: false);
+            FactorRows(factor, order, 0, first, order, checkSymmetry: false);
         }
 
         if (scales is not null)
         {
             RestoreFactor(factor, order, scales);
         }
-
-        return new CholeskyFactorization(factor, order);
     }
 
     /// <summary>Factors a symmetric positive definite matrix with scaled diagonal pivoting.</summary>
