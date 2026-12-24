@@ -1,0 +1,134 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Forecasting;
+
+/// <summary>Tests a forecasting method on past data.</summary>
+public static class Backtest
+{
+    /// <summary>
+    /// Forecasts from several starting points in the past, and compares each forecast with what happened next. The report
+    /// puts two simple forecasts, <see cref="Forecasters.LastValue"/> and <see cref="Forecasters.LastSeason"/>, beside
+    /// the method.
+    /// </summary>
+    /// <typeparam name="T">The type of the values. Each is converted to <see cref="double"/>, which can round it.</typeparam>
+    /// <param name="method">The method to test.</param>
+    /// <param name="series">The values in order of time, with one row for each period. NaN or NA marks a missing
+    /// value.</param>
+    /// <param name="horizon">The number of periods to forecast from each starting point.</param>
+    /// <param name="origins">The number of starting points. The last one is <paramref name="horizon"/> periods before the
+    /// end of the series, and each of the others is one period before the next.</param>
+    /// <param name="season">The number of periods in a season: 12 for months, 4 for quarters. Use 1 for data with no
+    /// season, such as yearly values. The two simple forecasts are then the same.</param>
+    /// <param name="level">The probability that a range should hold the outcome.</param>
+    /// <remarks>
+    /// At each starting point the method is fitted again, and receives the values before that point and no others. The
+    /// starting points run from the earliest to the latest, so a method that remembers an earlier fit still learns
+    /// nothing about the future.
+    /// <para>
+    /// A missing outcome is not scored, and neither is a total that includes one. An exception from the method ends the
+    /// test.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="horizon"/>, <paramref name="origins"/> or
+    /// <paramref name="season"/> is less than one, or <paramref name="level"/> is not between 0 and 1.</exception>
+    /// <exception cref="ArgumentException">The series holds an infinite value, is shorter than the season, the horizon and
+    /// the number of starting points added together, has too few known values before the first starting point, or has no
+    /// known value after it.</exception>
+    /// <exception cref="OverflowException">A value or a forecast is too large for a <see cref="double"/>.</exception>
+    public static BacktestReport Run<T>(
+        Forecaster method, IReadOnlySeries<T> series, int horizon, int origins, int season, double level = 0.9)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentOutOfRangeException.ThrowIfLessThan(horizon, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(origins, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(season, 1);
+        ForecastValue.ThrowIfInvalidLevel(level);
+        var needed = (long)season + horizon + origins;
+        if (series.Length < needed)
+        {
+            // The first history needs one change over a season, so a season and one more period.
+            throw new ArgumentException(
+                $"The series has {series.Length} periods, and this test needs {needed}: a season of {season}, "
+                    + $"{horizon} to forecast and {origins} starting points.",
+                nameof(series));
+        }
+
+        var values = History.Read(series);
+        var firstLength = values.Length - horizon - origins + 1;
+        if (!values.AsSpan(firstLength).ContainsAnyExcept(double.NaN))
+        {
+            throw new ArgumentException("No value after the first starting point is known.", nameof(series));
+        }
+
+        Forecaster[] methods = [method, Forecasters.LastValue(), Forecasters.LastSeason(season)];
+        var periods = new BacktestPrediction[methods.Length][][];
+        var totals = new BacktestPrediction[methods.Length][];
+        for (var m = 0; m < methods.Length; m++)
+        {
+            periods[m] = new BacktestPrediction[horizon][];
+            for (var ahead = 0; ahead < horizon; ahead++)
+            {
+                periods[m][ahead] = new BacktestPrediction[origins];
+            }
+
+            totals[m] = new BacktestPrediction[origins];
+        }
+
+        for (var origin = 0; origin < origins; origin++)
+        {
+            var length = firstLength + origin;
+            var history = values.AsSpan(0, length);
+            var outcomes = values.AsSpan(length, horizon);
+            var change = History.MeanAbsoluteChange(history);
+
+            // NaN if any of them is missing.
+            var outcomeOfTotal = 0.0;
+            foreach (var outcome in outcomes)
+            {
+                outcomeOfTotal += outcome;
+            }
+
+            for (var m = 0; m < methods.Length; m++)
+            {
+                var forecast = methods[m].Fit(history).Forecast(horizon);
+                for (var ahead = 0; ahead < horizon; ahead++)
+                {
+                    periods[m][ahead][origin] =
+                        Predict(length, ahead + 1, forecast.Periods[ahead], outcomes[ahead], change);
+                }
+
+                totals[m][origin] = Predict(length, horizon, forecast.Total(), outcomeOfTotal, change);
+            }
+        }
+
+        var results = new BacktestResult[methods.Length];
+        for (var m = 0; m < methods.Length; m++)
+        {
+            results[m] = new BacktestResult(methods[m].Name, periods[m], totals[m]);
+        }
+
+        return new BacktestReport(horizon, origins, season, level, results[0], results[1], results[2]);
+
+        BacktestPrediction Predict(int length, int ahead, ForecastValue value, double outcome, double change)
+        {
+            var (lower, upper) = value.GetInterval(level);
+
+            return new BacktestPrediction
+            {
+                HistoryLength = length,
+                PeriodsAhead = ahead,
+                Point = value.Point,
+                Lower = lower,
+                Upper = upper,
+                Outcome = outcome,
+                PastChange = change,
+            };
+        }
+    }
+}

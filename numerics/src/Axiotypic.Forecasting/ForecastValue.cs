@@ -20,7 +20,7 @@ public abstract class ForecastValue
         Point = point;
     }
 
-    /// <summary>Gets the forecast as a single number.</summary>
+    /// <summary>Gets the forecast as a single number, which a test on past data compares with the outcome.</summary>
     public double Point { get; }
 
     /// <summary>Creates a forecast that is a single number with no range.</summary>

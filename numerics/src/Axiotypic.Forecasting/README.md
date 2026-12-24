@@ -1,8 +1,9 @@
 # Axiotypic.Forecasting
 
-Forecast the next months of a series, with a range for each month and for the year.
+Forecast the next months of a series, with a range for each month and for the year. Then test how well the method would
+have worked in the past.
 
-This library is in development and has no package yet. It holds two simple forecasts. The
+This library is in development and has no package yet. It holds two simple forecasts and the test. The
 [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md) describes what comes next.
 
 | Method | What it says about next June |
@@ -10,7 +11,7 @@ This library is in development and has no package yet. It holds two simple forec
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
 
-They need no skill to use and are often hard to beat. A better method has to earn its place.
+They need no skill to use and are often hard to beat. A better method has to earn its place, so every test reports both.
 
 ## Forecast a year
 
@@ -73,7 +74,98 @@ repeats every figure.
 | `LastSeason` | The whole series drifts up or down, so all months move together | 88% | 86% | 42% |
 
 The last row is common in real data. When one month is above last year, its neighbors tend to be above it too, so less
-cancels in the total than `LastSeason` assumes. Treat its range for a year as too narrow.
+cancels in the total than `LastSeason` assumes. Treat its range for a year as too narrow until a test shows otherwise.
+
+## Test a method on past data
+
+Go back to a starting point in the past. Give the method only what was known then, forecast the next 12 months, and
+compare with what happened. Then move the starting point forward one month and repeat.
+
+This differs from shuffled validation, also called K-fold, which hides months picked at random and fits on the rest. A
+hidden March then sits between a known February and a known April, so the method only fills a gap. A real forecast has
+nothing after it. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md#results-of-a-trial)
+with a straight line on series that wander at random, shuffled validation reported an error of 2.06, and the next 12
+months gave 3.96. Repeating the last value gave 2.59, so shuffled validation also made the worse method look better.
+
+The method below extends the straight line that fits the history best. To write a method, derive from `Forecaster` and
+`ForecastModel`. This one gives a single number for each month and no range.
+
+```csharp
+var report = Backtest.Run(new StraightLine(), income, horizon: 12, origins: 24, season: 12);
+Console.WriteLine(report);
+
+sealed class StraightLine() : Forecaster("Straight line")
+{
+    protected override ForecastModel FitCore(ReadOnlySpan<double> history)
+    {
+        double[] months = [.. Enumerable.Range(0, history.Length).Select(i => (double)i)];
+        var line = LinearRegression.Fit<double, double>(months, history);
+
+        return new Model(line.Intercept, line.Slope, history.Length);
+    }
+
+    private sealed class Model(double intercept, double slope, int length) : ForecastModel
+    {
+        protected override Forecast ForecastCore(int horizon)
+        {
+            double[] points = [.. Enumerable.Range(length, horizon).Select(i => intercept + (slope * i))];
+
+            return new Forecast(points.Select(ForecastValue.FromPoint), ForecastValue.FromPoint(points.Sum()));
+        }
+    }
+}
+```
+
+In F#, the call is the same, and an object expression can stand in for the model. This method extends the line from the
+first value to the last.
+
+```fsharp
+type Drift() =
+    inherit Forecaster("Drift")
+
+    override _.FitCore history =
+        let first, last, steps = history[0], history[history.Length - 1], history.Length - 1
+
+        { new ForecastModel() with
+            member _.ForecastCore horizon =
+                let points = [ for ahead in 1..horizon -> last + float ahead * (last - first) / float steps ]
+                Forecast(Seq.map ForecastValue.FromPoint points, ForecastValue.FromPoint(List.sum points))
+        }
+
+let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+```
+
+The C# program prints this, and then a table of the error for each number of months ahead:
+
+```text
+Test on past data: 24 starting points, 12 periods ahead, season of 12.
+
+Single periods  Error  Scaled error  Held by 90% range
+Straight line   46.34        0.9517                  -
+Last value      65.79         1.352                98%
+Last season     13.66        0.2789                77%
+
+Total of 12    Error  Scaled error  Held by 90% range
+Straight line  138.4         2.857                  -
+Last value     558.7         11.48               100%
+Last season    116.7         2.369                38%
+```
+
+It ends with a verdict in words. Here the straight line does not beat repeating last year, for single months or for the
+total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give the same answers to a program.
+
+- **Error** is how far the forecasts missed on average, in the unit of the series, counting misses up and down alike.
+- **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
+  unit, so you can compare a large department with a small one. Compare it between the rows, and not with 1, because
+  forecasts further ahead miss by more. Percentage errors are left out: they fail when a month is near zero.
+- **Held by 90% range** should be close to 90%. The ranges for the total of `Last season` held it only 38% of the time,
+  so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
+
+**Do not read too much into one test.** The 24 starting points share most of their months. Only two of them forecast
+separate years, and the report says so. A small difference between two methods can be chance.
+
+Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have `Overall`,
+`Periods` and `Total`, and each of those lists its `Predictions`.
 
 ## Prepare the data
 
@@ -81,14 +173,17 @@ cancels in the total than `LastSeason` assumes. Treat its range for a year as to
   becomes last July. [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md)
   leaves empty months out by default. Set `EmptyPeriods` in its options to `Missing` or `Zero`.
 - **Mark a missing month** with NaN, or NA in a type such as `NaInt<int>`. `LastValue` then uses the month before, and
-  `LastSeason` the same month a year earlier. The range is wider.
+  `LastSeason` the same month a year earlier. The range is wider. A test does not score a missing outcome, or a total
+  that includes one.
 - **Leave out a half-finished month.** It looks like a fall.
 - **Other periods work too.** Use a season of 4 for quarters and 7 for days with a weekly pattern. For yearly data, use
-  1, which is the same as `LastValue`.
+  1, and the two simple forecasts are then the same.
 - **Money in `decimal` is accepted.** Results are `double`, because a forecast is an estimate. Round it for display.
-- **Have enough history.** `LastValue` needs two known values. `LastSeason` needs a season and one more month.
+- **Have enough history.** `LastValue` needs two known values. `LastSeason` needs a season and one more month. A test
+  needs the season, the months ahead and the number of starting points added together: 48 months in the example.
 
-An infinite value is refused. If a series never changes, its range has no width.
+An infinite value is refused. If a series never changes, its range has no width. The scaled error would then divide by
+zero, so it leaves out those starting points, and the report says how many.
 
 ## Formulas
 
@@ -110,6 +205,9 @@ Let s² be the mean of the squared past changes: from month to month for `LastVa
   which gives ranges that are too narrow when the history is short.
 - **Missing months.** A change over a gap of g months counts as its square divided by g. If the last known value is g
   months old, every month ahead has g more changes in its error, and all of them are shared across the total.
+- **Scaled error.** This is the mean absolute scaled error of
+  [Hyndman and Koehler (2006)](https://doi.org/10.1016/j.ijforecast.2006.03.001). Each starting point has its own
+  divisor, from the months before it.
 
 The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Forecasting.Tests/ReferenceValues/README.md)
 compare the ranges with statsmodels and StatsForecast.

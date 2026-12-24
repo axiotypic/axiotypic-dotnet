@@ -6,7 +6,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Forecasting;
 
-/// <summary>Reads past values, and scales them.</summary>
+/// <summary>Reads past values, and averages numbers of any size.</summary>
 internal static class History
 {
     /// <summary>Copies the values of a series as doubles, with NaN for a missing one.</summary>
@@ -59,5 +59,49 @@ internal static class History
         }
 
         return largest == 0.0 ? 0 : -Math.ILogB(largest);
+    }
+
+    /// <summary>Gets the mean of numbers that are zero or more, or NaN if there are none.</summary>
+    public static double Mean(ReadOnlySpan<double> values)
+    {
+        if (values.IsEmpty)
+        {
+            return double.NaN;
+        }
+
+        if (values.Contains(double.PositiveInfinity))
+        {
+            return double.PositiveInfinity;
+        }
+
+        var scale = GetScale(values);
+        var sum = 0.0;
+        foreach (var value in values)
+        {
+            sum += Math.ScaleB(value, scale);
+        }
+
+        return Math.ScaleB(sum / values.Length, -scale);
+    }
+
+    /// <summary>
+    /// Gets the mean size of the change from one period to the next, or NaN if no two neighbors are both known.
+    /// </summary>
+    public static double MeanAbsoluteChange(ReadOnlySpan<double> history)
+    {
+        var scale = GetScale(history);
+        var sum = 0.0;
+        var count = 0;
+        for (var i = 1; i < history.Length; i++)
+        {
+            var change = Math.ScaleB(history[i], scale) - Math.ScaleB(history[i - 1], scale);
+            if (!double.IsNaN(change))
+            {
+                sum += Math.Abs(change);
+                count++;
+            }
+        }
+
+        return Math.ScaleB(sum / count, -scale);
     }
 }

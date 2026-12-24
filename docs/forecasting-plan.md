@@ -91,18 +91,19 @@ observe 10, 12, 11, 13.
 
 ### What a caller might write
 
-These calls show the intended shape. None of them exists.
+These calls show the intended shape. `Backtest.Run` asks for the season, because the comparison with last year needs it
+and a default of 12 would be wrong for quarters.
 
 ```csharp
 var method = Forecasters.Structural(Trend.Damped, season: 12);
-var report = Backtest.Run(method, income, horizon: 12, origins: 24);
+var report = Backtest.Run(method, income, horizon: 12, origins: 24, season: 12);
 var forecast = method.Fit(income).Forecast(horizon: 12, paths: 10_000, seed: 42);
 var (low, high) = forecast.Total().GetInterval(level: 0.90);
 ```
 
 ```fsharp
 let method = Forecasters.Structural(Trend.Damped, season = 12)
-let report = Backtest.Run(method, income, horizon = 12, origins = 24)
+let report = Backtest.Run(method, income, horizon = 12, origins = 24, season = 12)
 let forecast = method.Fit(income).Forecast(horizon = 12, paths = 10_000, seed = 42UL)
 let struct (low, high) = forecast.Total().GetInterval(level = 0.90)
 ```
