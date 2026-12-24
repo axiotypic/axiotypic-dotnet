@@ -44,10 +44,11 @@ public static partial class SpanPrimitives
     /// as a tie, and the p-value can be too large. An outlier can bring them that close, so do not keep fewer digits.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing, infinite or beyond the range of a <see cref="double"/>, or if every
-    /// value of either sequence is the same. Differences that are all too small for a <see cref="double"/>, as a
-    /// <see cref="System.Numerics.Decimal128"/> can have, count as none. The time grows with the square of the number of pairs, and the memory with
-    /// the number of pairs. The buffers are rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// The result is NaN if a value is missing or infinite, if two values of a sequence are further apart than a
+    /// <see cref="double"/> can hold, or if every value of either sequence is the same. Differences that are all too
+    /// small for a <see cref="double"/>, as a <see cref="System.Numerics.Decimal128"/> can have, count as none. The
+    /// time grows with the square of the number of pairs, and the memory with the number of pairs. The buffers are
+    /// rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
@@ -89,11 +90,11 @@ public static partial class SpanPrimitives
     /// root. For a p-value do as for the distance correlation, but round the result itself and not its square.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing or infinite, or if one other than the smallest and the largest is beyond
-    /// the range of a <see cref="double"/>. It is also NaN if all the values of a sequence are the same, or all but its
-    /// smallest and its largest, because the correction then leaves no spread. Differences too small for a
-    /// <see cref="double"/> count as none, as in the distance correlation. The time and memory are those of the
-    /// distance correlation.
+    /// The result is NaN if a value is missing or infinite, or if two values other than the smallest and the largest
+    /// are further apart than a <see cref="double"/> can hold. It is also NaN if all the values of a sequence are the
+    /// same, or all but its smallest and its largest, because the correction then leaves no spread. Differences too
+    /// small for a <see cref="double"/> count as none, as in the distance correlation. The time and memory are those of
+    /// the distance correlation.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than four

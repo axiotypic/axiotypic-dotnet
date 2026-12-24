@@ -37,9 +37,10 @@ public static partial class SpanPrimitives
     /// number. If every observation has a group of its own, it is 1.
     /// </para>
     /// <para>
-    /// The result is NaN if a label is null, NA or a floating-point NaN, if a number is missing, infinite or beyond the
-    /// range of a <see cref="double"/>, or if every number is the same. Differences that are all too small for a
-    /// <see cref="double"/>, as a <see cref="System.Numerics.Decimal128"/> can have, count as none.
+    /// The result is NaN if a label is null, NA or a floating-point NaN, if a number is missing or infinite, if two
+    /// numbers are further apart than a <see cref="double"/> can hold, or if every number is the same. Differences that
+    /// are all too small for a <see cref="double"/>, as a <see cref="System.Numerics.Decimal128"/> can have, count as
+    /// none.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two

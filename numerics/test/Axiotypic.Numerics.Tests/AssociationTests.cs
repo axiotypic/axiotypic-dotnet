@@ -224,6 +224,22 @@ public sealed class AssociationTests
     }
 
     [Fact]
+    public void CorrelationRatio_AsksASetThatHidesItsRules_AboutLabelsThatAreEqualByDefault()
+    {
+        // Both labels are the same instant, but the set compares by the hour, which is 12 for one and 13 for the other.
+        var noon = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var later = noon.ToOffset(TimeSpan.FromHours(1));
+        var byHour = EqualityComparer<DateTimeOffset>.Create((x, y) => x.Hour == y.Hour, time => time.Hour);
+        var source = new ReadOnlySet<DateTimeOffset>(
+            new HashSet<DateTimeOffset>([noon, noon.AddHours(1)], byHour));
+        var groups = new ReadOnlySeries<DateTimeOffset>(
+            [noon, later, noon, later], categories: ReadOnlyCategorySet.Create(source));
+
+        Assert.Equal(noon, later);
+        Assert.Equal(1.0, groups.CorrelationRatio(Series.Create([1.0, 2.0, 1.0, 2.0])));
+    }
+
+    [Fact]
     public void CorrelationRatio_OfACategoricalSeries_AcceptsAnOrderAndUnusedCategories()
     {
         var values = Series.Create([1.0, 2.0, 3.0, 4.0]);
@@ -400,7 +416,7 @@ public sealed class AssociationTests
     }
 
     [Fact]
-    public void IntegersBeyondTheRangeOfADouble_GiveNaNWhereDistanceMatters()
+    public void IntegersBeyondTheRangeOfADouble_DependOnTheirDistances()
     {
         int[] y = [0, 1, 2, 3];
         var inside = CreateFrom(BigInteger.One << 1000);
@@ -412,12 +428,25 @@ public sealed class AssociationTests
         Assert.Equal(1.0, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, inside));
 
         Assert.Equal(1.0, SpanPrimitives.KendallCorrelation<BigInteger, int, double>(outside, y));
-        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(outside, y));
+        Assert.Equal(1.0, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(outside, y), Tolerance);
         Assert.Equal(
-            double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(outside, y));
-        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, outside));
+            1.0,
+            SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<BigInteger, int, double>(outside, y),
+            Tolerance);
+        Assert.Equal(1.0, SpanPrimitives.CorrelationRatio<int, BigInteger, double>(y, outside));
 
-        // The bias-corrected form does not use how far away the ends are.
+        // This is not only for a perfect result.
+        int[] mixed = [0, 1, 0, 1];
+        Assert.Equal(
+            SpanPrimitives.DistanceCorrelation<int, int, double>(y, mixed),
+            SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(outside, mixed),
+            Tolerance);
+        Assert.Equal(
+            SpanPrimitives.CorrelationRatio<int, int, double>(mixed, y),
+            SpanPrimitives.CorrelationRatio<int, BigInteger, double>(mixed, outside),
+            Tolerance);
+
+        // One value is now too far from the rest. The bias-corrected form does not use how far away the ends are.
         inside[3] = outside[3];
         Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<BigInteger, int, double>(inside, y));
         Assert.Equal(

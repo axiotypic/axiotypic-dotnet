@@ -6,11 +6,43 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Fits a line to finite samples with nonzero sums of squares when rounding can hide their residuals.
+/// Fits a line to finite samples when rounding or scaling can hide their residuals or coefficients, or when a value is
+/// too large for a <see cref="double"/>. The predictor must vary or, for a line through zero, have a nonzero value.
 /// Each column has its own unit small enough to represent every observation as a whole number.
 /// </summary>
 internal static class ExactLinearRegression
 {
+    /// <summary>
+    /// Gets whether two finite samples can be fitted here. A type that this cannot read exactly is rounded to
+    /// <see cref="double"/>, which can merge its values. Accept that only in the range of a <see cref="double"/>, where
+    /// just the nearly perfect fits come here. Beyond it, every fit comes here for its intercept.
+    /// </summary>
+    internal static bool CanFit<TX, TY>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        return (Units<TX>.IsExact && Units<TY>.IsExact) || (CanRound(x) && CanRound(y));
+    }
+
+    private static bool CanRound<T>(ReadOnlySpan<T> values)
+        where T : struct, INumberBase<T>
+    {
+        if (Units<T>.IsIntegerType && !Units<T>.IsExact)
+        {
+            return false;
+        }
+
+        foreach (var item in values)
+        {
+            if (!double.IsFinite(NumericsNumberHelper.ConvertInputChecked<T, double>(item)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     internal static LinearRegressionResult Fit<TX, TY>(
         ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, AlternativeHypothesis alternative, bool includeIntercept)
         where TX : struct, INumberBase<TX>
@@ -19,10 +51,24 @@ internal static class ExactLinearRegression
         var unitX = new Units<TX>(x);
         var unitY = new Units<TY>(y);
         BigInteger sumX = 0, sumY = 0, sumXX = 0, sumYY = 0, sumXY = 0;
+
+        // The centered sums do not depend on an origin, and the offsets of close values can have far fewer digits.
+        var originX = includeIntercept ? GetOrigin(unitX.Count(x[0])) : 0;
+        var originY = includeIntercept ? GetOrigin(unitY.Count(y[0])) : 0;
         for (var i = 0; i < x.Length; i++)
         {
             var a = unitX.Count(x[i]);
             var b = unitY.Count(y[i]);
+            if (!originX.IsZero)
+            {
+                a -= originX;
+            }
+
+            if (!originY.IsZero)
+            {
+                b -= originY;
+            }
+
             if (includeIntercept)
             {
                 sumX += a;
@@ -41,6 +87,11 @@ internal static class ExactLinearRegression
         var yy = (n * sumYY) - (sumY * sumY);
         var xy = (n * sumXY) - (sumX * sumY);
         var determinant = (xx * yy) - (xy * xy);
+
+        // The intercept needs the sums of the values themselves.
+        sumXX += originX * ((2 * sumX) + (n * originX));
+        sumX += n * originX;
+        sumY += n * originY;
         var degrees = x.Length - (includeIntercept ? 2 : 1);
         var scaleX = unitX.PerOne;
         var scaleY = unitY.PerOne;
@@ -58,7 +109,9 @@ internal static class ExactLinearRegression
             Slope = slope,
             Intercept = intercept,
             HasIntercept = includeIntercept,
-            Correlation = determinant.IsZero ? xy.Sign : xy.Sign * Divide(xy * xy, xx * yy, squareRoot: true),
+            // A constant response has no correlation. One that only rounds to a constant keeps zero.
+            Correlation = yy.IsZero && Units<TY>.IsExact ? double.NaN
+                : determinant.IsZero ? xy.Sign : xy.Sign * Divide(xy * xy, xx * yy, squareRoot: true),
             ResidualStandardDeviation = degrees == 0 ? double.NaN
                 : Divide(determinant, n * denominator, squareRoot: true),
             SlopeStandardError = degrees == 0 ? double.NaN
@@ -70,6 +123,12 @@ internal static class ExactLinearRegression
             Statistic = statistic,
             PValue = StudentTInference.GetPValue(statistic, degrees, alternative),
         };
+    }
+
+    // Subtracting an origin costs more than it saves unless the numbers are long.
+    private static BigInteger GetOrigin(BigInteger first)
+    {
+        return first.GetBitLength() > 1024 ? first : 0;
     }
 
     // Form a quotient with 60 to 62 significant bits, then let the conversion from long round it to
@@ -129,7 +188,12 @@ internal static class ExactLinearRegression
 
         // An integer can have more digits than a double, so read it directly. An integer type cannot hold a half. This
         // needs no list of types, and the caller can bring its own.
-        private static bool IsIntegerType { get; } = T.IsInteger(T.One / (T.One + T.One));
+        public static bool IsIntegerType { get; } = T.IsInteger(T.One / (T.One + T.One));
+
+        // Whether Count reads every value without rounding. The caller's own integer may not convert to BigInteger.
+        public static bool IsExact { get; } = IsIntegerType
+            ? INumberConversion<T>.ToChecked(T.Zero, out BigInteger _)
+            : typeof(T) == typeof(decimal) || IsDecimalFloatingPoint || NumericsNumberHelper.IsComputedInDouble<T>();
 
         // Reading one of these through a double would round its fraction, and merge values that differ only in the last
         // of their digits.

@@ -24,7 +24,10 @@ internal static partial class ApiReference
     private static partial Regex ItemLine { get; }
 
     /// <summary>Matches a link in the text of a comment, or in its list of <c>seealso</c> links or exceptions.</summary>
-    [GeneratedRegex(@"<xref href=\\?""(?<name>[^""\\]+)|^\s+(- )?linkId: (?<name>.+)$|^\s+- type: (?<name>.+)$", RegexOptions.Multiline)]
+    /// <remarks>
+    /// docfx writes the text of a link after its name, as in <c>A.B?text=a+link</c>. It rejects a name with a question mark.
+    /// </remarks>
+    [GeneratedRegex(@"<xref href=\\?""(?<name>[^""\\?]+)|^\s+(- )?linkId: (?<name>.+)$|^\s+- type: (?<name>.+)$", RegexOptions.Multiline)]
     private static partial Regex Reference { get; }
 
     [GeneratedRegex(@"\b(warning|error)( \w+)?:", RegexOptions.IgnoreCase)]

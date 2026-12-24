@@ -74,7 +74,7 @@ variance use checked arithmetic, so choose an integer type wide enough for inter
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
 A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
-is computed in `double`. The arithmetic mean of finite values stays finite in `double` even when their sum overflows.
+is computed in `double`. If every value is finite in `double`, so is the arithmetic mean, even when the sum overflows.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.
@@ -701,6 +701,19 @@ no standard error or interval. Both fits require at least two pairs.
 For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
 with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
 use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
+The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
+your own to `double` first, which can merge close values.
+
+Values such as those of a `BigInteger` or a `Decimal128` can be too large for a `double`. A fit with an intercept
+still works if the distances between them fit in one, and also uses exact sums. A line through zero needs the values
+themselves, so its slope and statistics are NaN.
+
+The exact sums of such values cannot read a number type of your own that holds fractions or does not convert to
+`BigInteger`. A straight line can then show a little scatter. The intercept is NaN if every value of a sample is too
+large for a `double`.
+
+If an estimate is itself too large for a `double`, it is infinite. The end of its confidence interval nearer zero is
+then NaN, because it may still fit, unless the standard error is too small to matter.
 
 ## Least squares and multiple linear regression
 

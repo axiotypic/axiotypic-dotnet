@@ -21,6 +21,107 @@ public sealed class CategorySetComparerTests
     }
 
     [Fact]
+    public void HiddenComparer_CountsEqualInstantsByTheirLocalDates()
+    {
+        var localDate = EqualityComparer<DateTimeOffset>.Create((x, y) => x.Date == y.Date, x => x.Date.GetHashCode());
+        var evening = new DateTimeOffset(2024, 1, 1, 23, 0, 0, TimeSpan.Zero);
+        var sameInstantNextDay = new DateTimeOffset(2024, 1, 2, 1, 0, 0, TimeSpan.FromHours(2));
+        DateTimeOffset[] days =
+        [
+            new(2024, 1, 1, 12, 0, 0, TimeSpan.Zero),
+            new(2024, 1, 2, 12, 0, 0, TimeSpan.Zero),
+        ];
+
+        Assert.Equal(evening, sameInstantNextDay);
+        AssertCounts([2, 2], [evening, evening, sameInstantNextDay, sameInstantNextDay], days, localDate);
+    }
+
+    [Fact]
+    public void HiddenComparer_CanUseAnyDetailThatDefaultEqualityIgnores()
+    {
+        var date = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var local = DateTime.SpecifyKind(date, DateTimeKind.Local);
+        var instant = new DateTimeOffset(date);
+        var moved = instant.ToOffset(TimeSpan.FromHours(2));
+
+        Check(0.0, -1.0, -0.0, double.IsNegative);
+        Check(0f, -1f, -0f, float.IsNegative);
+        Check(Half.Zero, Half.NegativeOne, Half.NegativeZero, Half.IsNegative);
+        Check<NaFloat<double>, bool>(0.0, -1.0, -0.0, x => double.IsNegative(x));
+        Check<NaFloat<float>, bool>(0f, -1f, -0f, x => float.IsNegative(x));
+        Check<NaFloat<Half>, bool>(Half.Zero, Half.NegativeOne, Half.NegativeZero, x => Half.IsNegative(x));
+        Check(0m, -1m, decimal.Negate(0m), decimal.IsNegative);
+        Check(1.0m, 2.00m, 1.00m, x => x.Scale);
+        Check(date, local.AddDays(1), local, x => x.Kind);
+        Check<NaValue<DateTime>, DateTimeKind>(date, local.AddDays(1), local, x => x.Value.Kind);
+        Check(instant, moved.AddDays(1), moved, x => x.Offset);
+        Check<NaValue<DateTimeOffset>, TimeSpan>(instant, moved.AddDays(1), moved, x => x.Value.Offset);
+
+        // The value equals the first category by default, but has the detail of the second.
+        static void Check<T, TDetail>(T first, T second, T value, Func<T, TDetail> getDetail)
+            where T : IEquatable<T>
+            where TDetail : notnull
+        {
+            var comparer = EqualityComparer<T>.Create(
+                (x, y) => getDetail(x!).Equals(getDetail(y!)), x => getDetail(x).GetHashCode());
+
+            Assert.Equal(first, value);
+            AssertCounts([1, 2], [first, value, second], [first, second], comparer);
+        }
+    }
+
+    [Fact]
+    public void HiddenComparer_CountsAMissingValueOnlyInItsOwnCategory()
+    {
+        // The set lists the positive NaN, and puts the negative one with the negative numbers.
+        var bySign = EqualityComparer<double>.Create(
+            (x, y) => double.IsNegative(x) == double.IsNegative(y), x => double.IsNegative(x).GetHashCode());
+        var positiveNaN = double.CopySign(double.NaN, 1.0);
+        var negativeNaN = double.CopySign(double.NaN, -1.0);
+
+        AssertCounts([1, 1], [positiveNaN, negativeNaN, -1.0], [positiveNaN, -1.0], bySign);
+    }
+
+    [Fact]
+    public void HiddenComparer_CanTellApartTheTwoPassesOfARepeatedHour()
+    {
+        var first = Enumerable.Range(0, 366 * 24)
+            .Select(hour => new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(hour))
+            .FirstOrDefault(hour => hour.ToLocalTime() == hour.AddHours(1).ToLocalTime());
+        Assert.SkipUnless(first != default, "The local clock did not repeat a whole hour in 2024.");
+
+        var instant = EqualityComparer<DateTime>.Create(
+            (x, y) => x.ToUniversalTime() == y.ToUniversalTime(), x => x.ToUniversalTime().GetHashCode());
+        var firstPass = first.ToLocalTime();
+        var secondPass = first.AddHours(1).ToLocalTime();
+
+        Assert.Equal(firstPass.Kind, secondPass.Kind);
+        AssertCounts([1, 2], [secondPass, firstPass, firstPass], [secondPass, first], instant);
+    }
+
+    [Fact]
+    public void HiddenComparer_CanCompareTextByReference()
+    {
+        var first = new string('a', 3);
+        var second = new string('a', 3);
+
+        AssertCounts<string>([1, 2], [first, second, second], [first, second], ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>Checks that the counts are the same whether or not the set hides its comparer.</summary>
+    private static void AssertCounts<T>(int[] expected, T[] values, T[] categories, IEqualityComparer<T> comparer)
+        where T : IEquatable<T>
+    {
+        var source = new HashSet<T>(categories, comparer);
+        var view = new System.Collections.ObjectModel.ReadOnlySet<T>(source);
+
+        Assert.Equal(expected, new ReadOnlySeries<T>(values, categories: ReadOnlyCategorySet.Create(view)).CategoryCounts());
+        Assert.Equal(
+            expected,
+            new ReadOnlySeries<T>(values, categories: ReadOnlyCategorySet.Create(view, comparer)).CategoryCounts());
+    }
+
+    [Fact]
     public void OrderedStatistics_NeverRankMissingElementsEvenIfTheyCompareEqualToACategory()
     {
         var categories = CategorySet.Create(new NumericStages(ZeroForMissing) { 0.0, 1.0 }, ZeroForMissing);
@@ -270,7 +371,8 @@ public sealed class CategorySetComparerTests
     [Fact]
     public void AnOpaqueSet_IsComparedFirstWithTheCategoriesThatDefaultEqualityMatches()
     {
-        // Default equality merges the zeros, so the zero that the set does not list is looked up in the set, once.
+        // The set does not list -0, so it must be asked, and each question makes it read all its categories. The one that
+        // default equality matches is the last, and the answer is kept for the second -0.
         double[] categories = [.. Enumerable.Range(1, 50), 0.0];
         var source = new OpaqueSet<double>(categories, EqualityComparer<double>.Default);
         var series = new ReadOnlySeries<double>([0.0, -0.0, -0.0, 7.0], categories: ReadOnlyCategorySet.Create(source));
@@ -280,45 +382,6 @@ public sealed class CategorySetComparerTests
         Assert.Equal(3, counts[^1]);
         Assert.Equal(1, counts[6]);
         Assert.Equal(1, source.Comparisons);
-    }
-
-    [Fact]
-    public void HiddenComparer_DecidesAboutLabelsThatDefaultEqualityMerges()
-    {
-        var noon = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-        AssertTwoGroups(noon, noon.ToOffset(TimeSpan.FromHours(1)), noon.AddHours(1), time => time.Hour);
-        AssertTwoGroups<NaValue<DateTimeOffset>>(
-            noon, noon.ToOffset(TimeSpan.FromHours(1)), noon.AddHours(1), time => time.Value.Hour);
-
-        var local = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Local);
-        var utc = DateTime.SpecifyKind(local, DateTimeKind.Utc);
-        AssertTwoGroups(local, utc, utc.AddDays(1), time => (int)time.Kind);
-        AssertTwoGroups<NaValue<DateTime>>(local, utc, utc.AddDays(1), time => (int)time.Value.Kind);
-
-        AssertTwoGroups(1m, 1.0m, 2.0m, number => number.Scale);
-
-        AssertTwoGroups(0.0, -0.0, -1.0, number => double.IsNegative(number) ? 1 : 0);
-        AssertTwoGroups(0f, -0f, -1f, number => float.IsNegative(number) ? 1 : 0);
-        AssertTwoGroups(Half.Zero, Half.NegativeZero, Half.NegativeOne, number => Half.IsNegative(number) ? 1 : 0);
-        AssertTwoGroups<NaFloat<double>>(0.0, -0.0, -1.0, number => double.IsNegative((double)number) ? 1 : 0);
-        AssertTwoGroups<NaFloat<float>>(0f, -0f, -1f, number => float.IsNegative((float)number) ? 1 : 0);
-        AssertTwoGroups<NaFloat<Half>>(
-            Half.Zero, Half.NegativeZero, Half.NegativeOne, number => Half.IsNegative((Half)number) ? 1 : 0);
-
-        // The set lists the first label. It puts the second, which default equality merges with the first, in the
-        // category of the third.
-        static void AssertTwoGroups<T>(T first, T second, T third, Func<T, int> getGroup)
-            where T : IEquatable<T>
-        {
-            Assert.Equal(first, second);
-            var comparer = EqualityComparer<T>.Create((x, y) => getGroup(x!) == getGroup(y!), getGroup);
-            var source = new OpaqueSet<T>([first, third], comparer);
-            var groups = new ReadOnlySeries<T>(
-                [first, second, first, second], categories: ReadOnlyCategorySet.Create(source));
-
-            Assert.Equal([2, 2], groups.CategoryCounts());
-            Assert.Equal(1.0, groups.CorrelationRatio(Series.Create([1.0, 2.0, 1.0, 2.0])));
-        }
     }
 
     [Fact]

@@ -119,12 +119,13 @@ public static partial class SeriesPrimitives
         var comparers = CategorySet.GetComparers(categories);
         var sort = comparers.Sort;
         hiddenComparer = comparers.Equality is null && sort is null;
-        var equality = comparers.GetTableEquality(categories.Count);
+
+        // Default equality may merge values that a set with a hidden comparer tells apart, so only an exact match is
+        // trusted without asking the set.
+        var equality = hiddenComparer ? ExactEqualityComparer<T>.Instance : comparers.GetTableEquality(categories.Count);
         IDictionary<CategoryKey<T>, int> positions = sort is null
             ? new Dictionary<CategoryKey<T>, int>(categories.Count,
-                hiddenComparer ? new ExactKeyComparer<T>()
-                : equality is null || equality == EqualityComparer<T>.Default ? null
-                : new CategoryKeyComparer<T>(equality))
+                equality is null || equality == EqualityComparer<T>.Default ? null : new CategoryKeyComparer<T>(equality))
             : new SortedDictionary<CategoryKey<T>, int>(new CategoryKeyOrder<T>(sort));
 
         // An equality comparer may group a missing value with a real observation.
@@ -141,8 +142,8 @@ public static partial class SeriesPrimitives
             var key = new CategoryKey<T>(category);
             if (hiddenComparer && positions is Dictionary<CategoryKey<T>, int> dictionary)
             {
-                // The set may distinguish values that even this comparer merges, such as two copies of
-                // one text. No single position can be cached for such a key.
+                // The set may distinguish values that its table merges, such as two strings with the
+                // same text. No single position can be cached for such a key.
                 if (!dictionary.TryAdd(key, position))
                 {
                     dictionary[key] = -1;
@@ -424,42 +425,5 @@ public static partial class SeriesPrimitives
         public bool Equals(CategoryKey<T> x, CategoryKey<T> y) => comparer.Equals(x.Value, y.Value);
 
         public int GetHashCode(CategoryKey<T> key) => key.Value is null ? 0 : comparer.GetHashCode(key.Value);
-    }
-
-    /// <summary>
-    /// Tells apart the values that default equality merges, so that a set that hides its comparer is asked about each.
-    /// </summary>
-    private sealed class ExactKeyComparer<T> : IEqualityComparer<CategoryKey<T>>
-    {
-        public bool Equals(CategoryKey<T> x, CategoryKey<T> y) =>
-            EqualityComparer<T>.Default.Equals(x.Value, y.Value) && GetDetail(x.Value) == GetDetail(y.Value);
-
-        public int GetHashCode(CategoryKey<T> key) => HashCode.Combine(key.Value, GetDetail(key.Value));
-
-        // What default equality ignores in the types that a series can hold: the sign of zero, the bits of a NaN, the
-        // trailing zeros of a decimal, the kind of a DateTime and the offset of a DateTimeOffset.
-        private static long GetDetail(T value)
-        {
-            return value switch
-            {
-                double number => BitConverter.DoubleToInt64Bits(number),
-                float number => BitConverter.SingleToInt32Bits(number),
-                Half number => BitConverter.HalfToInt16Bits(number),
-                decimal number => GetDetail(number),
-                DateTime time => (long)time.Kind,
-                DateTimeOffset time => time.Offset.Ticks,
-                NaFloat<double> number => BitConverter.DoubleToInt64Bits((double)number),
-                NaFloat<float> number => BitConverter.SingleToInt32Bits((float)number),
-                NaFloat<Half> number => BitConverter.HalfToInt16Bits((Half)number),
-                NaValue<DateTime> { IsNa: false } time => (long)time.Value.Kind,
-                NaValue<DateTimeOffset> { IsNa: false } time => time.Value.Offset.Ticks,
-                _ => 0,
-            };
-        }
-
-        private static long GetDetail(decimal number)
-        {
-            return decimal.IsNegative(number) ? ~(long)number.Scale : number.Scale;
-        }
     }
 }
