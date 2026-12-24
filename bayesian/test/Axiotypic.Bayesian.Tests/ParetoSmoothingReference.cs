@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -11,8 +12,7 @@ namespace Axiotypic.Bayesian;
 /// </summary>
 internal sealed class ParetoSmoothingReference
 {
-    private static readonly JsonElement s_cases = JsonElement.Parse(File.ReadAllText(
-        Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "pareto_smoothing.json"))).GetProperty("cases");
+    private static readonly JsonElement s_cases = ReferenceFile.Load("pareto_smoothing.json").GetProperty("cases");
 
     private readonly JsonElement _case;
 
@@ -31,7 +31,7 @@ internal sealed class ParetoSmoothingReference
 
     internal double Number(string name) => _case.GetProperty(name).GetDouble();
 
-    internal double[] Numbers(string name) => [.. _case.GetProperty(name).EnumerateArray().Select(v => v.GetDouble())];
+    internal double[] Numbers(string name) => ReferenceFile.Doubles(_case.GetProperty(name));
 
     private static (int Draws, double Power, double Efficiency) Key(JsonElement reference)
     {
