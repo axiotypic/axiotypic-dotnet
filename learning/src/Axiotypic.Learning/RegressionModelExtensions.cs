@@ -99,6 +99,16 @@ public static class RegressionModelExtensions
         {
             // SAFETY: T and double hold no references. The bytes are compared by address and never read.
             var output = MemoryMarshal.AsBytes(destination);
+            if (DenseData.TryGetValues(features, out var values))
+            {
+                if (MemoryMarshal.AsBytes(values).Overlaps(output))
+                {
+                    throw new ArgumentException("The destination overlaps the input features.", nameof(destination));
+                }
+
+                return;
+            }
+
             for (var row = 0; row < rows; row++)
             {
                 for (var column = 0; column < columns; column++)
@@ -117,6 +127,11 @@ public static class RegressionModelExtensions
         where T : struct, INumberBase<T>
     {
         var result = new double[checked(rows * columns)];
+        if (DenseData.TryConvert(features, result))
+        {
+            return result;
+        }
+
         for (var row = 0; row < rows; row++)
         {
             for (var column = 0; column < columns; column++)

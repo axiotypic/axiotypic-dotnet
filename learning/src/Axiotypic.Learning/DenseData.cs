@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
@@ -41,11 +42,42 @@ internal static class DenseData
     }
 
     // Every value of a nonempty matrix in row order, if no padding or stride separates them.
-    private static bool TryGetValues<T>(in ReadOnlyTensorSpan<T> features, out ReadOnlySpan<T> values)
+    internal static bool TryGetValues<T>(in ReadOnlyTensorSpan<T> features, out ReadOnlySpan<T> values)
     {
         values = default;
         return features.FlattenedLength is > 0 and <= int.MaxValue
             && features.TryGetSpan([0, 0], (int)features.FlattenedLength, out values);
+    }
+
+    // Converts a dense matrix of floats or integers in bulk. Returns false if the caller has to convert each value
+    // itself, either to support another type or layout or to name a value that is not finite.
+    internal static bool TryConvert<T>(in ReadOnlyTensorSpan<T> features, Span<double> destination,
+        CancellationToken cancellationToken = default) where T : struct, INumberBase<T>
+    {
+        // Every finite value of these types converts to a finite double, and none stands for a missing value.
+        var isSupported = typeof(T) == typeof(float) || typeof(T) == typeof(Half)
+            || typeof(T) == typeof(int) || typeof(T) == typeof(uint) || typeof(T) == typeof(long) || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(short) || typeof(T) == typeof(ushort) || typeof(T) == typeof(byte) || typeof(T) == typeof(sbyte);
+        if (!isSupported || !TryGetValues(features, out var values))
+        {
+            return false;
+        }
+
+        // A block of this length stays in the cache until its values are checked.
+        const int BlockLength = 4096;
+        for (var start = 0; start < values.Length; start += BlockLength)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var length = Math.Min(BlockLength, values.Length - start);
+            var block = destination.Slice(start, length);
+            TensorPrimitives.ConvertChecked(values.Slice(start, length), block);
+            if (!TensorPrimitives.IsFiniteAll<double>(block))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Checks a matrix to transform or predict from, and returns its row count. It can have no rows.
