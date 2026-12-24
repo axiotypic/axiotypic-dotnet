@@ -586,6 +586,10 @@ and says which of the two was not finite. To choose the starting points yourself
 unconstrained scale. A compiled model supports concurrent evaluation. Use a worker limit of one
 for a custom target that requires serial evaluation. The seed and chain index determine each
 Philox stream. One stream per chain supplies its random start, its warm-up and its draws, in that order.
+Each chain takes one worker. If the limit is higher than the number of running chains, a compiled model with many rows
+shares the other workers between the chains and uses them inside each evaluation. By default the scheduler decides how
+many chains run at once, which can be more than the number of processors. The number of processors then sets how many
+workers the rows can use. Set a positive limit to cap both.
 Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and hardware.
 Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample.
 An exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
@@ -763,7 +767,15 @@ storage. It evaluates nodes in dependency order and propagates derivatives in re
 by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs over its whole slice
 with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
 units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
-The two-span call rents private workspace.
+
+A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
+in [blocks](CompiledModel.RowBlocks.cs) of 1,024 rows instead. Each block runs forward and then backward while its values
+are still in the processor's cache. The model alone decides the blocks and the order in which their results are added, so
+the number of threads does not change the result. A Gaussian process always runs as a whole. So does a vector of rows
+that two sums use, before the blocks of each sum read it. The
+[measurements](../../benchmarks/Row-blocks-performance.md) compare blocks with whole vectors.
+
+The two-span call rents private workspace. It and the call below run on the calling thread.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
 Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
 gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
@@ -771,6 +783,7 @@ using the derivative.
 
 The [graph tests](../../test/Axiotypic.Bayesian.Tests/GraphTests.cs) compare the compiled density and
 gradient to the independent target below and check a non-centered hierarchy by central differences.
+The [row block tests](../../test/Axiotypic.Bayesian.Tests/RowBlockTests.cs) compare blocks with whole vectors.
 The [F# consumer](../../../docs/design-graph.fsx) builds the same Gaussian model and a custom target.
 
 ## Independent Gaussian check

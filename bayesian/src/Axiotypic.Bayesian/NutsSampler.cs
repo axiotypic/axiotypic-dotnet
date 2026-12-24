@@ -26,6 +26,12 @@ public sealed record NutsOptions(ulong Seed)
     /// <remarks>This limit detects numerical failure. A value near one biases the draws, so keep the default.</remarks>
     public double MaxEnergyIncrease { get; init; } = 1000;
     /// <summary>Gets the worker limit. Use one for serial execution or −1 for the scheduler default.</summary>
+    /// <remarks>
+    /// Each chain takes one worker first. If there are more workers than running chains, a <see cref="CompiledModel"/>
+    /// with many rows shares the rest between the chains. The limit does not change the draws.
+    /// With −1, the scheduler decides how many chains run at once, which can be more than the number of processors. The
+    /// chains then share as many workers as there are processors. Set a positive limit to cap both.
+    /// </remarks>
     public int MaxDegreeOfParallelism { get; init; } = -1;
 }
 
@@ -71,7 +77,10 @@ public static class NutsSampler
             CancellationToken = cancellationToken,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        var integrator = new LeapfrogIntegrator(target);
+        var limit = options.MaxDegreeOfParallelism == -1 ? Environment.ProcessorCount : options.MaxDegreeOfParallelism;
+        var spare = limit > 1 && target is CompiledModel { RepaysWorkers: true } model
+            ? new SpareWorkerTarget(model, limit) : null;
+        var integrator = new LeapfrogIntegrator(spare ?? target);
         _ = new NutsTrajectory(integrator, options.InitialStepSize ?? 1, options.MaxDepth, options.MaxEnergyIncrease);
         var length = checked(options.Draws * integrator.CoordinateCount);
         var starts = new LeapfrogState[options.Chains];
@@ -86,6 +95,7 @@ public static class NutsSampler
                 : integrator.CreateState(initialPositions[i], zero);
         }
 
+        spare?.Start(options.Chains);
         var chains = new NutsChain[options.Chains];
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Parallel.For(0, chains.Length, parallel, i =>
@@ -103,6 +113,10 @@ public static class NutsSampler
             {
                 stop.Cancel();
                 throw;
+            }
+            finally
+            {
+                spare?.Finish();
             }
         });
 
