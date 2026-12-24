@@ -19,6 +19,8 @@
     <Compile Include="Panel.fs" />
     <Compile Include="Plot.fsi" />
     <Compile Include="Plot.fs" />
+    <Compile Include="MeasuredPlot.fsi" />
+    <Compile Include="MeasuredPlot.fs" />
     <Compile Include="Figure.fsi" />
     <Compile Include="Figure.fs" />
     <None Include="README.md" />
