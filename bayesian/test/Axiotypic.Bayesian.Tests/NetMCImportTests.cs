@@ -417,7 +417,7 @@ public sealed class NetMCImportTests
     public void AModelCannotPredictFromDrawsWithoutKnownParameters()
     {
         var model = new Model();
-        var p = model.Beta("p", 2, 2);
+        var p = model.Parameter("p", new Beta(2, 2));
         model.Deterministic("twice", 2 * p);
         var draws = Import("original");
         var error = Assert.Throws<ArgumentException>(() => model.Predict(draws, Token));
