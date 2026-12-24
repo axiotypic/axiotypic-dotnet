@@ -57,12 +57,14 @@ public sealed class PackageFamiliesTests : IDisposable
     }
 
     [Fact]
-    public void SelectsTheFamiliesWithConsumersToTrim()
+    public void SelectsTheFamiliesThatListConsumersForACheck()
     {
+        AddContract("first", """, "browserConsumers": ["Sample.Tests"]""");
         AddContract("fourth", """, "trimmedConsumers": ["Sample.Tests"]""");
 
-        Assert.Equal(["fourth"], PackageFamilies.SelectTrimmed(_checkout, ["first", "fourth"]));
-        Assert.Empty(PackageFamilies.SelectTrimmed(_checkout, ["first"]));
+        Assert.Equal(["fourth"], PackageFamilies.SelectListed(_checkout, ["first", "fourth"], FormCheck.Trimming));
+        Assert.Equal(["first"], PackageFamilies.SelectListed(_checkout, ["first", "fourth"], FormCheck.Browser));
+        Assert.Empty(PackageFamilies.SelectListed(_checkout, ["first"], FormCheck.Trimming));
     }
 
     /// <summary>The first family has a contract in both formats, and the third only in the earlier one.</summary>

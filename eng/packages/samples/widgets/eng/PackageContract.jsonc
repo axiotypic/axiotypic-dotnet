@@ -15,6 +15,7 @@
   },
   "fixtures": "test/Fixtures",
   "trimmedConsumers": ["Labels.Tests"],
+  "browserConsumers": ["Labels.Tests"],
 
   // A count in words must not compile.
   "failingBuilds": [
