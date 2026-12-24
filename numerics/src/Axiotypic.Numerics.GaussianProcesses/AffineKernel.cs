@@ -42,7 +42,7 @@ internal sealed class AffineKernel : Kernel
         return new AffineKernel(linear, constant);
     }
 
-    public override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
+    internal override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
     {
         var representable = double.IsFinite(_linear) && double.IsFinite(_constant);
         (linearVariance, constantVariance) = representable ? (_linear, _constant) : default;

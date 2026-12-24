@@ -61,7 +61,7 @@ read from the public repositories and NuGet on 21 December 2026.
 
 ## Repository shape
 
-Follow the [family layout](../README.md#layout-of-a-family). Keep the forked implementation
+Follow the [family layout](development.md#layout-of-a-family). Keep the forked implementation
 inside the one text assembly. The [publisher](../.github/workflows/publish.yml)
 packs every packable project in the solution, so the default face is a second project under `src`
 and the reference generator sits with the tests.
@@ -87,7 +87,7 @@ typography/
 
 * Take the root properties and the [shared version](versioning.md#one-version). Never set a version in the
   family. Add a `Directory.Build.props` only if it needs other settings. Set `IsPackable` to `false` until
-  the preview gates pass, then record the [public API](../README.md#public-api-baselines). Add projects to
+  the preview gates pass, then record the [public API](../CONTRIBUTING.md#public-api-baselines). Add projects to
   [Axiotypic.slnx](../Axiotypic.slnx) and the family filter. Inherit `$(LibraryTargetFrameworks)`,
   XML documentation, analyzers and warnings as errors. Follow the repository's test setup for
   both `*.Tests` projects.
@@ -101,7 +101,7 @@ typography/
   Separate the optional experiment from the ordinary build.
 * Move the [reference generator](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py)
   into `ReferenceValues` with its `pyproject.toml` and `uv.lock`. It follows the repository's
-  [recorded reference workflow](../README.md#update-the-python-reference-values). It checks or
+  [recorded reference workflow](development.md#update-the-python-reference-values). It checks or
   rewrites the HarfBuzz glyph runs and runs only when a maintainer asks.
 
 ## Contracts to freeze first
@@ -199,7 +199,7 @@ the date of the first plotting release.
   and retained bytes on fixed corpora. Establish a baseline before pooling or SIMD work.
   Review significant changes against the same hardware and inputs. No throughput target
   has been measured yet.
-* **Packaging.** Test the family and full solution using the [standard commands](../README.md#build-and-test).
+* **Packaging.** Test the family and full solution using the [standard commands](../CONTRIBUTING.md#build-and-test).
   Exercise the [Windows and Ubuntu x64 and Arm64 matrix](../.github/workflows/ci.yml).
   Inspect the NuGet dependency graph, public API, source and data notices, native assets,
   imports and reachable compression paths. Publish small ordinary, [trimmed](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming)

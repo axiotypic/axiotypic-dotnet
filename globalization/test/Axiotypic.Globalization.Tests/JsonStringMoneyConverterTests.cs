@@ -86,6 +86,18 @@ public class JsonStringMoneyConverterTests
     }
 
     [Theory]
+    [InlineData("12.50")]
+    [InlineData("0")]
+    [InlineData("$12.50")]
+    public void Deserialize_WithNoCurrency_Throws(string text)
+    {
+        var json = JsonSerializer.Serialize(text);
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json, s_options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json));
+    }
+
+    [Theory]
     [InlineData("12")]
     [InlineData("[]")]
     [InlineData("null")]

@@ -433,4 +433,4 @@ aggregation as an explicit change of representation.
 Run `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx` for the portable work.
 Keep the build and tests independent of Python, browsers and installed Windows UI workloads. If more
 reference data are needed, follow the repository's
-[recorded reference workflow](../README.md#update-the-python-reference-values).
+[recorded reference workflow](development.md#update-the-python-reference-values).
