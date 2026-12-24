@@ -249,10 +249,13 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   line is the height that the font asks for. In very large text, stacked accents such as those of `Ấ` can reach past it.
 - **Titles.** Each one is centered on the plot area, or as near to that as the page allows. The title of the y axis
   reads upward. A blank title takes no room. A title is one line, so a line break in it is an `UnsupportedLabel`.
-- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. If two labels still
-  do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
-- **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it
-  leaves the plot area.
+- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
+  when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
+  reports `NotEnoughSpace` for each title and axis that does not fit. A larger page never lacks room when a smaller one
+  does not. It can have other tick labels, such as 0.5 beside 0 and 1, and in a few cultures those
+  [cannot be drawn](#handle-text-that-cannot-be-drawn).
+- **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
+  the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
 - **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is
   without rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can

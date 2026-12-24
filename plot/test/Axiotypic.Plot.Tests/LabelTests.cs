@@ -33,12 +33,12 @@ public class LabelTests
     [Fact]
     public void EachTextStandsWhereTheFontSays()
     {
-        // A line is 19.01 + 4.83 = 23.84 high. Above the plot area are 8, a title of 23.84 + 4 and half a line: 47.76. Below it
-        // are half a line, a line of labels, a title of 4 + 23.84 and 8: 71.6. On the left are 8, a title of 23.84 + 4, "20" with
-        // 26.06 and 4 + 5: 70.9. On the right are half of "10" and 8: 21.03.
+        // A line is 19.01 + 4.83 = 23.84 high. Above the plot area are 8 and a title of 23.84 + 4: 35.84. "20" is too low to need
+        // more. Below it are 5 + 4, a line of labels, a title of 4 + 23.84 and 8: 68.68. On the left are 8, a title of 23.84 + 4,
+        // "20" with 26.06 and 4 + 5: 70.9. On the right are half of "10" and 8: 21.03.
         var layout = Dose().Prepare().Layout(_page, _style);
         var area = layout.Panels[0].PlotArea;
-        Assert.Equal((70.9, 47.76, 778.97, 528.4), (Round(area.X), Round(area.Y), Round(area.Right), Round(area.Bottom)));
+        Assert.Equal((70.9, 35.84, 778.97, 531.32), (Round(area.X), Round(area.Y), Round(area.Right), Round(area.Bottom)));
 
         var texts = SvgFile.ReadTexts(layout.Picture);
 
@@ -46,21 +46,21 @@ public class LabelTests
             ["Response by dose", "Dose", "Response", "0", "2", "4", "6", "8", "10", "0", "10", "20"], texts.Select(text => text.Text));
         Assert.Equal(["Response"], texts.Where(text => text.ReadsUpward).Select(text => text.Text));
 
-        // The titles are 185.3, 51.57 and 98.36 long. The center of the plot area is (424.935, 288.08).
+        // The titles are 185.3, 51.57 and 98.36 long. The center of the plot area is (424.935, 283.58).
         AssertAt(424.935 - 92.65, 8 + 19.01, texts[0]);
         AssertAt(424.935 - 25.785, 600 - 8 - 4.83, texts[1]);
-        AssertAt(8 + 19.01, 288.08 + 49.18, texts[2]);
+        AssertAt(8 + 19.01, 283.58 + 49.18, texts[2]);
 
         // The labels of the x axis are centered under their ticks, which are 141.614 apart.
         for (var i = 0; i < 6; i++)
         {
-            AssertAt(70.9 + (141.614 * i) - (i == 5 ? 13.03 : 6.515), 528.4 + 11.92 + 19.01, texts[3 + i]);
+            AssertAt(70.9 + (141.614 * i) - (i == 5 ? 13.03 : 6.515), 531.32 + 9 + 19.01, texts[3 + i]);
         }
 
         // Those of the y axis end 9 from it. The middle of a line is 19.01 − 11.92 = 7.09 above the baseline.
-        AssertAt(61.9 - 13.03, 528.4 - (480.64 * 7 / 29) + 7.09, texts[9]);
-        AssertAt(61.9 - 26.06, 528.4 - (480.64 * 17 / 29) + 7.09, texts[10]);
-        AssertAt(61.9 - 26.06, 528.4 - (480.64 * 27 / 29) + 7.09, texts[11]);
+        AssertAt(61.9 - 13.03, 531.32 - (495.48 * 7 / 29) + 7.09, texts[9]);
+        AssertAt(61.9 - 26.06, 531.32 - (495.48 * 17 / 29) + 7.09, texts[10]);
+        AssertAt(61.9 - 26.06, 531.32 - (495.48 * 27 / 29) + 7.09, texts[11]);
 
         static double Round(double value)
         {

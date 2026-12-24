@@ -42,13 +42,13 @@ Response
     <path id="symbol22" d="M100 -643L639 -643L639 -479L100 -479Z" />
   </defs>
   <path d="M0 0L640 0L640 480L0 480Z" fill="#ffffff" />
-  <path d="M50.238 32.953L50.238 431.062L624.365 431.062M50.238 431.062L50.238 436.062M107.651 431.062L107.651 436.062M165.064 431.062L165.064 436.062M222.476 431.062L222.476 436.062M279.889 431.062L279.889 436.062M337.302 431.062L337.302 436.062M394.714 431.062L394.714 436.062M452.127 431.062L452.127 436.062M509.54 431.062L509.54 436.062M566.953 431.062L566.953 436.062M624.365 431.062L624.365 436.062M50.238 403.607L45.238 403.607M50.238 334.967L45.238 334.967M50.238 266.328L45.238 266.328M50.238 197.688L45.238 197.688M50.238 129.048L45.238 129.048M50.238 60.409L45.238 60.409" fill="none" stroke="#000000" stroke-width="1" />
+  <path d="M50.238 25.969L50.238 431.062L624.365 431.062M50.238 431.062L50.238 436.062M107.651 431.062L107.651 436.062M165.064 431.062L165.064 436.062M222.476 431.062L222.476 436.062M279.889 431.062L279.889 436.062M337.302 431.062L337.302 436.062M394.714 431.062L394.714 436.062M452.127 431.062L452.127 436.062M509.54 431.062L509.54 436.062M566.953 431.062L566.953 436.062M624.365 431.062L624.365 436.062M50.238 403.125L45.238 403.125M50.238 333.281L45.238 333.281M50.238 263.438L45.238 263.438M50.238 193.594L45.238 193.594M50.238 123.75L45.238 123.75M50.238 53.906L45.238 53.906" fill="none" stroke="#000000" stroke-width="1" />
   <g fill="#0072b2">
-    <use xlink:href="#symbol1" x="50.238" y="197.688" />
+    <use xlink:href="#symbol1" x="50.238" y="193.594" />
     <use xlink:href="#symbol1" x="107.651" y="431.062" />
-    <use xlink:href="#symbol1" x="624.365" y="32.953" />
+    <use xlink:href="#symbol1" x="624.365" y="25.969" />
   </g>
-  <path d="M50.238 321.239L624.365 46.681" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M50.238 319.312L624.365 39.937" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   <g transform="translate(283.014648438 19.138671875)">
     <title>Response by dose</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
@@ -103,7 +103,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="matrix(0 -1 1 0 19.138671875 260.82421875)">
+  <g transform="matrix(0 -1 1 0 19.138671875 257.33203125)">
     <g>
       <title>Response</title>
       <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
@@ -221,7 +221,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="translate(29.2734375 407.760977909)">
+  <g transform="translate(29.2734375 407.279296875)">
     <title>-5</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -232,7 +232,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="translate(33.603515625 339.121430496)">
+  <g transform="translate(33.603515625 337.435546875)">
     <title>0</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -240,7 +240,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="translate(33.603515625 270.481883082)">
+  <g transform="translate(33.603515625 267.591796875)">
     <title>5</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -248,7 +248,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 201.842335668)">
+  <g transform="translate(25.96875 197.748046875)">
     <title>10</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -259,7 +259,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 133.202788254)">
+  <g transform="translate(25.96875 127.904296875)">
     <title>15</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -270,7 +270,7 @@ Response
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 64.563240841)">
+  <g transform="translate(25.96875 58.060546875)">
     <title>20</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">

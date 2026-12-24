@@ -127,7 +127,7 @@ public sealed class TrainingCovariancesTests
     {
         var x = Enumerable.Range(0, Rows).Select(i => i / (Rows - 1.0)).ToArray();
         var y = Array.ConvertAll(x, value => Math.Sin(6 * value));
-        return GaussianProcess.Exact(kernel, noiseVariance: 1e-10).Fit(Column(x), y, cancellationToken: Token);
+        return GaussianProcessRegressors.Exact(kernel, noiseVariance: 1e-10).Fit(Column(x), y, cancellationToken: Token);
     }
 
     private static Tensor<double> Column(params double[] values) => Tensor.Create(values, [values.Length, 1]);

@@ -5,8 +5,9 @@ Fit Gaussian identity-link, binomial logit-link and Poisson log-link models usin
 [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
 and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-A fit cannot be saved yet. To use one in a later run, keep the training data and fit the model again. Then encode new
-rows with `fit.Schema.Transform(frame)`. You can
+You can [save a Gaussian, logistic or Poisson fit](#save-and-load-a-fit) and load it in a later run. A mixed-effects
+fit cannot be saved yet, so keep the training data and fit the model again. In both cases, encode new rows with
+`fit.Schema.Transform(frame)`. You can also
 [save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
 on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
 schema.
@@ -403,6 +404,63 @@ Requesting Gaussian variance-based inference without residual degrees of freedom
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
 for executable checks.
+
+## Save and load a fit
+
+Save a Gaussian, logistic or Poisson fit to predict and to test coefficients in another program or on another day.
+This uses the `fit` from [Fit a Gaussian model](#fit-a-gaussian-model).
+
+```csharp
+using (var file = File.Create("model.fit"))
+{
+    fit.Save(file);
+}
+
+using var saved = File.OpenRead("model.fit");
+var loaded = GeneralizedLinearModel.Load<GaussianFit>(saved);
+ReadOnlyDataFrame later = [ReadOnlySeries.Create([2d], name: "x")];
+var newRows = loaded.Schema.Transform(later);
+double again = loaded.PredictMean(newRows, Offset.Fixed([0d]))[0];  // 6
+var slopeTest = loaded.GetCoefficientTest(1);
+```
+
+F# uses the same methods.
+
+```fsharp
+let save (fit: RegressionFit) path =
+    use file = File.Create path
+    fit.Save file
+
+let predict path (frame: IReadOnlyDataFrame) =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearModel.Load<PoissonFit> file
+    fit.PredictMean(fit.Schema.Transform frame, Offset.LogExposure(ReadOnlySpan [| 1.0 |]))
+```
+
+`Load<RegressionFit>` accepts any of the three types. The loaded fit has a new schema, so build its rows and contrasts
+from `loaded.Schema`. On the same kind of processor, its results have the same bits as those of the original.
+
+The file holds no training rows. An operation that needs them throws `InvalidOperationException` with a message that
+starts with `TrainingDataRequired`. Fit the model again to use one.
+
+| After a reload | Members |
+| --- | --- |
+| Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
+
+`CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
+
+- **Mixed-effects fits** cannot be saved yet.
+- **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
+  file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
+  [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
+- **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
+  `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types,
+  comparers and limits are those of a [saved schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema).
+
+The
+[saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/SavedFitTests.cs)
+show the exact text of version 1.
 
 ## Fit a mixed-effects model
 

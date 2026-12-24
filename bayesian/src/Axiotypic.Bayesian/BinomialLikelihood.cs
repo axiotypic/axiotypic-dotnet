@@ -10,20 +10,20 @@ namespace Axiotypic.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
 /// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class Binomial
+public sealed class BinomialLikelihood
 {
     private readonly Expr? _logit;
     private readonly Expr? _logProbability;
 
-    private Binomial(Expr probability, Expr? logit = null, Expr? logProbability = null) =>
+    private BinomialLikelihood(Expr probability, Expr? logit = null, Expr? logProbability = null) =>
         (Probability, _logit, _logProbability) = (probability, logit, logProbability);
 
     /// <summary>Specifies the log odds ln(p / (1 − p)), common to all rows or with one value per row.</summary>
     /// <param name="logit">Any finite value.</param>
-    public static Binomial FromLogit(Expr logit)
+    public static BinomialLikelihood FromLogit(Expr logit)
     {
         ArgumentNullException.ThrowIfNull(logit);
-        return new Binomial(Functions.Logistic(logit), logit);
+        return new BinomialLikelihood(Functions.Logistic(logit), logit);
     }
 
     /// <summary>Specifies the probability of success, common to all rows or with one value per row.</summary>
@@ -35,7 +35,7 @@ public sealed class Binomial
     /// <see cref="Functions.Exp"/>, this uses its argument, so a probability too small for a double keeps its logarithm.
     /// </remarks>
     /// <param name="probability">A probability from 0 to 1. A constant outside that range is an error here.</param>
-    public static Binomial FromProbability(Expr probability)
+    public static BinomialLikelihood FromProbability(Expr probability)
     {
         ArgumentNullException.ThrowIfNull(probability);
         if (probability.Operation == Operation.Constant && Array.Exists(probability.Data!, p => p is not (>= 0 and <= 1)))
@@ -45,7 +45,7 @@ public sealed class Binomial
 
         return LogOdds(probability) is { } logit
             ? FromLogit(logit)
-            : new Binomial(probability, logProbability: Logarithm(probability));
+            : new BinomialLikelihood(probability, logProbability: Logarithm(probability));
     }
 
     internal Expr Probability { get; }

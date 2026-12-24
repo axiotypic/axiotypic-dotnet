@@ -1,0 +1,199 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+/// The F# half of a check that a fit saved in one language gives the same results in the other.
+/// FitExchangeTests.cs in the C# test project is the other half and describes the files.
+module Axiotypic.Numerics.Regression.FSharp.Tests.FitExchangeTests
+
+open System
+open System.Collections.Generic
+open System.Diagnostics
+open System.IO
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Regression
+open Xunit
+
+[<Literal>]
+let private FolderVariable = "AXIOTYPIC_FIT_EXCHANGE"
+
+let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
+
+let private inTemporaryFolder test =
+    let folder = Directory.CreateTempSubdirectory "axiotypic-fit-"
+
+    try
+        test folder.FullName
+    finally
+        folder.Delete true
+
+let private inFolder test =
+    match sharedFolder () with
+    | Some folder -> test folder
+    | None -> inTemporaryFolder test
+
+let private newRows (fit: RegressionFit) =
+    let series: ReadOnlySeries array =
+        [|
+            ReadOnlySeries.Create([| 1.0 / 3.0; -0.0; nan; 40.0 |], name = "x")
+            ReadOnlySeries.Create([| "C"; "b"; "a"; "A" |], name = "k")
+        |]
+
+    fit.Schema.Transform(ReadOnlyDataFrame.Create(ReadOnlySpan series))
+
+let private toBytes (values: float seq) = values |> Seq.collect BitConverter.GetBytes |> Array.ofSeq
+
+let private joint (fit: RegressionFit) =
+    let test = fit.WaldTest(Contrast.ForTerm(fit.Schema.Term "k").EqualTo())
+    [ test.Statistic; test.PValue; float fit.DegreesOfFreedom; fit.Deviance; fit.LogLikelihood ]
+
+let private gaussianBits (fit: GaussianFit) =
+    let rows = newRows fit
+
+    toBytes
+        [
+            yield! fit.PredictMean rows
+            for item in fit.GetConfidenceIntervals rows do
+                yield! [ item.Mean; item.Lower; item.Upper ]
+            for item in fit.GetPredictionIntervals(rows, level = 0.8) do
+                yield! [ item.Mean; item.Lower; item.Upper ]
+            for index in 0 .. fit.Rank - 1 do
+                let test = fit.GetCoefficientTest index
+                yield! [ test.Estimate; test.StandardError; test.Statistic; test.PValue ]
+            yield! joint fit
+        ]
+
+let private countBits (fit: CountFit) =
+    let offset: Offset | null =
+        match fit with
+        | :? PoissonFit -> Offset.LogExposure(ReadOnlySpan [| 1.0; 2.0; 3.0; 0.5 |])
+        | _ -> null
+
+    toBytes
+        [
+            yield! fit.PredictMean(newRows fit, offset)
+            for index in 0 .. fit.Rank - 1 do
+                let test = fit.GetCoefficientTest index
+                let struct (lower, upper) = test.GetConfidenceInterval()
+                yield! [ test.Estimate; test.StandardError; test.Statistic; test.PValue; lower; upper ]
+            yield! joint fit
+        ]
+
+let private save<'Fit when 'Fit :> RegressionFit and 'Fit: not null and 'Fit: not struct>
+    folder
+    (name: string)
+    (bits: 'Fit -> byte array)
+    (result: FitResult<'Fit>)
+    =
+    let fit = result.GetFitOrThrow()
+    File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits fit)
+    use file = File.Create(Path.Combine(folder, name + ".fit"))
+    fit.Save file
+
+let private saveAll folder =
+    let levels = [| "c"; "b"; "a" |]
+
+    let k =
+        Series.Create(
+            [| "a"; "b"; "A"; "c"; "B"; "a"; "C"; "b"; "c" |],
+            name = "k",
+            categories = CategorySet.Create(HashSet<string>(levels, StringComparer.OrdinalIgnoreCase))
+        )
+
+    let x = [| 0.1; 0.2; 0.7; 1.3; 1.9; 2.2; 2.9; 3.1; 3.3 |]
+
+    let design =
+        DesignMatrixBuilder()
+            .Intercept()
+            .Continuous("x", ReadOnlySpan x, Center.Mean, Scale.SampleStandardDeviation)
+            .Categorical(k, Coding.Treatment "b", levels)
+            .Build()
+
+    let y = Response.Gaussian(ReadOnlySpan [| 2.1; 2.8; 3.0; 2.3; 3.1; 3.9; 2.4; 3.6; 4.1 |])
+    let hits = Response.Binomial(ReadOnlySpan [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |], 10)
+    let events = Response.Poisson(ReadOnlySpan [| 0; 2; 4; 3; 1; 5; 7; 10; 6 |])
+    let time = Offset.LogExposure(ReadOnlySpan [| 1.0; 2.0; 1.0; 1.0; 1.0; 2.0; 2.0; 1.0; 3.0 |])
+
+    RegressionSpec(design, y, Link.Identity)
+    |> GeneralizedLinearModel.FitGaussian
+    |> save folder "gaussian" gaussianBits
+    RegressionSpec(design, hits, Link.Logit) |> GeneralizedLinearModel.FitBinomial |> save folder "binomial" countBits
+    RegressionSpec(design, events, Link.Log, time)
+    |> GeneralizedLinearModel.FitPoisson
+    |> save folder "poisson" countBits
+
+let private check<'Fit when 'Fit :> RegressionFit and 'Fit: not null> folder name (bits: 'Fit -> byte array) =
+    use file = File.OpenRead(Path.Combine(folder, name + ".fit"))
+    let fit = GeneralizedLinearModel.Load<'Fit> file
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits fit)
+
+    let error =
+        Assert.Throws<InvalidOperationException>(fun () ->
+            PairsBootstrap.ConfidenceIntervals(fit, 10, seed = 1UL) |> ignore)
+
+    Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal)
+
+[<Fact>]
+let Save () =
+    inFolder (fun folder ->
+        saveAll folder
+        Assert.Equal(6, Directory.GetFiles(folder).Length))
+
+[<Fact>]
+let Load () =
+    inFolder (fun folder ->
+        if (sharedFolder ()).IsNone then saveAll folder
+
+        check<GaussianFit> folder "gaussian" gaussianBits
+        check<BinomialFit> folder "binomial" countBits
+        check<PoissonFit> folder "poisson" countBits)
+
+/// Runs one test above, or its C# twin, in a new process.
+let private run (project: string) (test: string) (folder: string) =
+    task {
+        // Both projects have the same layout below their own folders.
+        let assembly =
+            Path.Combine(
+                AppContext.BaseDirectory.Replace(
+                    "Axiotypic.Numerics.Regression.FSharp.Tests",
+                    project,
+                    StringComparison.Ordinal
+                ),
+                project + ".dll"
+            )
+
+        let start =
+            ProcessStartInfo(
+                "dotnet",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        start.Environment[FolderVariable] <- folder
+        start.ArgumentList.Add assembly
+        start.ArgumentList.Add "--filter-method"
+        start.ArgumentList.Add $"*.FitExchangeTests.{test}"
+        use child = nonNull (Process.Start start)
+        let errors = child.StandardError.ReadToEndAsync()
+        let! output = child.StandardOutput.ReadToEndAsync()
+        let! errors = errors
+        do! child.WaitForExitAsync()
+        // The code is not 0 if the filter finds no test.
+        Assert.True((child.ExitCode = 0), $"{project} {test}:\n{output}\n{errors}")
+    }
+
+[<Theory>]
+[<Trait("Tier", "Functional")>]
+[<InlineData("Axiotypic.Numerics.Regression.Tests", "Axiotypic.Numerics.Regression.FSharp.Tests")>]
+[<InlineData("Axiotypic.Numerics.Regression.FSharp.Tests", "Axiotypic.Numerics.Regression.Tests")>]
+let ``a fit saved in one language loads in a new process of the other`` (writer: string) (reader: string) =
+    task {
+        let folder = Directory.CreateTempSubdirectory "axiotypic-fit-"
+
+        try
+            do! run writer "Save" folder.FullName
+            do! run reader "Load" folder.FullName
+        finally
+            folder.Delete true
+    }
