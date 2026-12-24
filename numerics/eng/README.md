@@ -5,6 +5,7 @@ runs. From the root of a Git checkout with the release tags, run:
 
 ```shell
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages numerics
+dotnet run --project eng/src/Axiotypic.Engineering -- check-browser numerics
 ```
 
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
@@ -25,6 +26,10 @@ not each other, and that Regression brings in Modeling and Numerics.
 
 The columns, matrix and counts must match exactly. Covariances, predictions and fitted values may differ from
 the expected value by at most 1e-12.
+
+The second command publishes every consumer as an ordinary program and for the browser, and runs the second one in
+Node.js. Both must print the same values to six decimals. They print no more digits, because the last bits can differ in
+the browser.
 
 The contract leaves out Numerics.AutomaticDifferentiation. It is not published, so the checks print a warning and skip
 it.

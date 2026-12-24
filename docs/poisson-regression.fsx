@@ -5,6 +5,8 @@
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Numerics.Regression.dll"
+open System.IO
+open System.Text.Json
 open Axiotypic.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
@@ -12,6 +14,19 @@ open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let check name expected actual =
     if not (abs (actual - expected) < 1e-9) then failwithf "%s expected %.15g, got %.15g" name expected actual
+
+// The expected values come from R. ReferenceValues/linear_models.R writes the file.
+let reference =
+    let file = "../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
+    let cases =
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(__SOURCE_DIRECTORY__, file))).RootElement.GetProperty("cases")
+    cases.EnumerateArray() |> Seq.find (fun case -> case.GetProperty("name").GetString() = "poisson")
+
+let field (path: string) =
+    path.Split '.' |> Array.fold (fun (element: JsonElement) name -> element.GetProperty name) reference
+
+let expected path = (field path).GetDouble()
+let last path = (Seq.last ((field path).EnumerateArray())).GetDouble()
 
 let events = Series.Create([| 0; 2; 4; 3; 1; 5; 7; 10 |], name = "events")
 let x = Series.Create([| -1.; 0.; 1.; 2.; -1.; 0.; 1.; 2. |], name = "x")
@@ -32,13 +47,16 @@ for spec in [ built; direct; named ] do
     let full = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow()
     let group = full.Schema.Term("g")
     let reduced = GeneralizedLinearModel.Fit(spec.Without(group)).GetFitOrThrow()
-    check "deviance" 3.408314938082332 full.Deviance
-    check "score" 3.5785456422053 (ScoreTest.Compare(reduced, spec).Statistic)
-    check "likelihood ratio" 3.7423354707131 (LikelihoodRatioTest.Compare(reduced, full).Statistic)
-    check "count" 8.995988841608597 full.FittedValues[7]
-    check "leverage" 0.6689612914198 full.Leverage[7]
+    check "deviance" (expected "deviance") full.Deviance
+    check "score" (expected "score.statistic") (ScoreTest.Compare(reduced, spec).Statistic)
+    check
+        "likelihood ratio"
+        (expected "likelihoodRatio.statistic")
+        (LikelihoodRatioTest.Compare(reduced, full).Statistic)
+    check "count" (last "fittedValues") full.FittedValues[7]
+    check "leverage" (last "leverage") full.Leverage[7]
     let bootstrap = ParametricBootstrapTest.Compare(reduced, full, replicates = 32, seed = 173UL)
-    check "bootstrap statistic" 3.7423354707131 bootstrap.Statistic
+    check "bootstrap statistic" (expected "likelihoodRatio.statistic") bootstrap.Statistic
     if bootstrap.Replicates.Count <> 32 then failwith "A replicate was lost"
     if bootstrap.Failed = 0 then check "bootstrap tail" ((float bootstrap.Extreme + 1.) / 33.) bootstrap.PValue
     elif not (System.Double.IsNaN bootstrap.PValue) then failwith "Incomplete bootstrap"
