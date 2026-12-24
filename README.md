@@ -50,7 +50,7 @@ package yet, but you can build it from source.
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
-| `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) |
+| `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) and [session tokens carried between processes](cosmos/src/Axiotypic.Cosmos.SessionTokens/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md) (in development, no package yet) |
 | `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md) |
 | `globalization-efcore/` | [EF Core value converters for language tags and ISO codes](globalization-efcore/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) |
