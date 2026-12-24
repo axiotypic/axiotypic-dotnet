@@ -181,18 +181,6 @@
       ],
       "Hash": "b91eb25282a25d746f84dbd340ace9db"
     },
-    "carrier": {
-      "Package": "carrier",
-      "Version": "0.4.0",
-      "Source": "Repository",
-      "Repository": "CRAN",
-      "Requirements": [
-        "R",
-        "lobstr",
-        "rlang"
-      ],
-      "Hash": "c5f599740ee94161a3f07306b0bab42b"
-    },
     "cli": {
       "Package": "cli",
       "Version": "3.6.6",
@@ -206,7 +194,7 @@
     },
     "colorspace": {
       "Package": "colorspace",
-      "Version": "2.1-4",
+      "Version": "2.1-3",
       "Source": "Repository",
       "Repository": "CRAN",
       "Requirements": [
@@ -216,7 +204,7 @@
         "methods",
         "stats"
       ],
-      "Hash": "1a730df6bf7c1a37dcf3ce43ab89286f"
+      "Hash": "acb51c45a64447d9deb5e4d5c9e0de9e"
     },
     "cowplot": {
       "Package": "cowplot",
@@ -244,18 +232,6 @@
         "R"
       ],
       "Hash": "02eef1631f7be1a2405ccbcaaa910efa"
-    },
-    "crayon": {
-      "Package": "crayon",
-      "Version": "1.5.3",
-      "Source": "Repository",
-      "Repository": "CRAN",
-      "Requirements": [
-        "grDevices",
-        "methods",
-        "utils"
-      ],
-      "Hash": "81cc5f57e725c4bb6a9d80dacecdf2ec"
     },
     "doBy": {
       "Package": "doBy",
@@ -528,21 +504,6 @@
       ],
       "Hash": "c6fafa6cccb1e1dfe7f7d122efd6e6a7"
     },
-    "lobstr": {
-      "Package": "lobstr",
-      "Version": "1.2.2",
-      "Source": "Repository",
-      "Repository": "CRAN",
-      "Requirements": [
-        "R",
-        "cpp11",
-        "crayon",
-        "methods",
-        "prettyunits",
-        "rlang"
-      ],
-      "Hash": "85a711d9512b3d6d8286523702573846"
-    },
     "magrittr": {
       "Package": "magrittr",
       "Version": "2.0.5",
@@ -563,17 +524,6 @@
       ],
       "Hash": "785ef8e22389d4a7634c6c944f2dc07d"
     },
-    "mirai": {
-      "Package": "mirai",
-      "Version": "2.7.4",
-      "Source": "Repository",
-      "Repository": "CRAN",
-      "Requirements": [
-        "R",
-        "nanonext"
-      ],
-      "Hash": "45e4b42c218bf0ab6c0614ea4f4dc9da"
-    },
     "modelr": {
       "Package": "modelr",
       "Version": "0.1.11",
@@ -592,19 +542,9 @@
       ],
       "Hash": "4f50122dc256b1b6996a4703fecea821"
     },
-    "nanonext": {
-      "Package": "nanonext",
-      "Version": "1.10.4",
-      "Source": "Repository",
-      "Repository": "CRAN",
-      "Requirements": [
-        "R"
-      ],
-      "Hash": "5f4c9dcb013b6a303880754cb189ef14"
-    },
     "nlme": {
       "Package": "nlme",
-      "Version": "3.1-171",
+      "Version": "3.1-170",
       "Source": "Repository",
       "Repository": "CRAN",
       "Requirements": [
@@ -614,7 +554,7 @@
         "stats",
         "utils"
       ],
-      "Hash": "6d57175df7c75ef6f8d22ff738498ed2"
+      "Hash": "a7e6c2b7aa5c0b37bca638ea646cda54"
     },
     "nloptr": {
       "Package": "nloptr",
@@ -689,32 +629,20 @@
       ],
       "Hash": "d08b38afbd25c46077ed67602381291a"
     },
-    "prettyunits": {
-      "Package": "prettyunits",
-      "Version": "1.2.0",
-      "Source": "Repository",
-      "Repository": "CRAN",
-      "Requirements": [
-        "R"
-      ],
-      "Hash": "6b01fc98b1e86c4f705ce9dcfd2f57c7"
-    },
     "purrr": {
       "Package": "purrr",
-      "Version": "1.3.0",
+      "Version": "1.2.2",
       "Source": "Repository",
       "Repository": "CRAN",
       "Requirements": [
         "R",
-        "carrier",
         "cli",
         "lifecycle",
         "magrittr",
-        "mirai",
         "rlang",
         "vctrs"
       ],
-      "Hash": "1a189bbb1d34eefd5af82ff3827c3ae8"
+      "Hash": "0a35605539b085a4828ec55ad973fe60"
     },
     "rbibutils": {
       "Package": "rbibutils",
@@ -958,7 +886,7 @@
     },
     "zoo": {
       "Package": "zoo",
-      "Version": "1.9-1",
+      "Version": "1.9-0",
       "Source": "Repository",
       "Repository": "CRAN",
       "Requirements": [
@@ -969,7 +897,7 @@
         "stats",
         "utils"
       ],
-      "Hash": "5e4a6da86ef58ff2432222dcb79be5c7"
+      "Hash": "246123b6990acc8dfc4969d3e7225e2d"
     }
   }
 }

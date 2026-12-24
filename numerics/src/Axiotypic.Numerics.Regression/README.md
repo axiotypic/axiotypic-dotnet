@@ -175,8 +175,8 @@ for months:
   leverage of the row, `h`. `HC0` does not correct for it. `HC1` multiplies each square by n / (n − p), for p
   coefficients. `HC2` divides each square by 1 − h, and `HC3` by (1 − h)².
 - **Default.** `HC3` usually gives the widest intervals of the four, the safer mistake with few rows. It is also the
-  default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). Stata's `vce(robust)` is `HC1`. With
-  many rows and no large leverage, all four agree.
+  default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). With many rows and no large
+  leverage, all four agree.
 - **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
   zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
   hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a number, but the row adds
@@ -187,11 +187,11 @@ for months:
 ### Groups of rows
 
 - **Correction.** For G groups and n rows, the variance is multiplied by G / (G − 1), and for a Gaussian fit by
-  (n − 1) / (n − p) as well. Both are the defaults of `vcovCL` in sandwich, and Stata uses the same factors.
+  (n − 1) / (n − p) as well. Both are the defaults of `vcovCL` in sandwich.
 - **Degrees of freedom.** Tests use a t distribution with G − 1 degrees of freedom, or n − p if that is fewer. A joint
-  test uses an F distribution with the same number. Stata also uses G − 1 for `regress`, but a normal distribution for
-  `logit` and `poisson`. In R, `coeftest` uses n − p or a normal distribution unless you pass `df`. Both give shorter
-  intervals than ours with few groups.
+  test uses an F distribution with the same number. In R, `coeftest` of the lmtest package uses n − p for `lm` and a normal
+  distribution for `glm`, unless you pass `df`. Its intervals are then shorter. For a logistic or Poisson fit, a 95%
+  interval here is 15% wider with 10 groups and 4% wider with 30.
 - **Few groups.** The intervals are still too short, as the table shows for six and for ten groups. Groups of very
   different sizes make it worse. Read `DegreesOfFreedom` to see how many groups there were.
 - **A predictor that changes only between groups,** such as the size of a school. More rows in each group add little,

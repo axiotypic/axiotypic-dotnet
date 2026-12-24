@@ -231,6 +231,7 @@ words:
   - linq
   - linregress
   - lmer
+  - lmtest
   - loadtxt
   - logaddexp
   - logdet
@@ -396,7 +397,6 @@ words:
   - sqlpackage
   - squareform
   - standardizer
-  - Stata
   - strang
   - subinterval
   - subintervals
