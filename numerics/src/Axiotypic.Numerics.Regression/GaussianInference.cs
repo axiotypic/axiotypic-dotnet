@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -54,21 +55,22 @@ public sealed partial class GaussianFit
         var model = slopes.Predictor;
         var factor = slopes.Factor.Span;
         var (sigma, exponent) = Sigma;
-        var column = new double[p];
-        for (var j = 0; j < p; j++)
+        if (index > 0 || !model.HasIntercept)
         {
-            var value = factor[index * p + j];
-            if (index == 0 && model.HasIntercept)
+            TensorPrimitives.Multiply(factor.Slice(index * p, p), sigma, row);
+        }
+        else
+        {
+            var column = new double[p];
+            for (var j = 0; j < p; j++)
             {
                 for (var k = 0; k < p; k++)
                 {
                     column[k] = factor[k * p + j];
                 }
 
-                value = LeastSquares.Difference(value, model.Origins, column);
+                row[j] = LeastSquares.Difference(factor[j], model.Origins, column) * sigma;
             }
-
-            row[j] = value * sigma;
         }
 
         return exponent - model.Exponents[index];

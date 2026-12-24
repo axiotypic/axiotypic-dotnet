@@ -444,9 +444,9 @@ public sealed class SavedFitTests
     }
 
     [Theory]
-    [InlineData(Link.Log, 4)]
-    [InlineData(Link.Identity, 5)] // The check of a Gaussian fit also needs a new vector for each row of the factor.
-    public void ALoadedFitDoesNotCopyTheMatricesOfItsFile(Link link, int matrices)
+    [InlineData(Link.Log)]
+    [InlineData(Link.Identity)]
+    public void ALoadedFitDoesNotCopyTheMatricesOfItsFile(Link link)
     {
         // One column for each key, so the text of the schema needs less memory than a matrix.
         const int Columns = 160;
@@ -460,7 +460,7 @@ public sealed class SavedFitTests
 
         // The file holds the covariance and its factor, and the check of one against the other scales a copy of each.
         var allocated = AllocationCounter.Allocated(() => Load<RegressionFit>(bytes));
-        Assert.InRange(allocated, matrices * Matrix, (matrices + 1) * Matrix);
+        Assert.InRange(allocated, 4 * Matrix, 5 * Matrix);
     }
 
     [Fact]
