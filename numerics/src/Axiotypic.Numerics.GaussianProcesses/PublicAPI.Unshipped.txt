@@ -1,10 +1,1 @@
 #nullable enable
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Center.get -> double
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Count.get -> int
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Evaluate(System.ReadOnlySpan<double> inputs, System.Numerics.Tensors.TensorSpan<double> destination) -> void
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.HalfWidth.get -> double
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.HilbertSpaceBasis(double center, double halfWidth, int count) -> void
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Weights(double lengthScale, double variance, System.Span<double> weights) -> void
-Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.Weights(double lengthScale, double variance, System.Span<double> weights, System.Span<double> lengthScaleDerivatives, System.Span<double> varianceDerivatives) -> void
-static Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis.SpectralDensity(double angularFrequency, double lengthScale, double variance) -> double
