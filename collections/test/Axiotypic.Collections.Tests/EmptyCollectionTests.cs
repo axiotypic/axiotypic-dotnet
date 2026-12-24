@@ -67,6 +67,32 @@ public sealed class EmptyCollectionTests
     }
 
     [Fact]
+    public void EmptyCollectionExpressions_ReturnTheSharedInstanceOnlyForReadOnlyListsAndSets()
+    {
+        ReadOnlyListCollection<int> list = [];
+        ReadOnlyValueCollection<int> valueList = [];
+        ReadOnlyWrappedSet<int> set = [];
+        ReadOnlyValueSet<int> valueSet = [];
+        Assert.Same(ReadOnlyListCollection<int>.Empty, list);
+        Assert.Same(ReadOnlyValueCollection<int>.Empty, valueList);
+        Assert.Same(ReadOnlyWrappedSet<int>.Empty, set);
+        Assert.Same(ReadOnlyValueSet<int>.Empty, valueSet);
+
+        ReadOnlyValueDictionary<int, int> dictionary = [];
+        ReadOnlySortedValueDictionary<int, int> sortedDictionary = [];
+        ListCollection<int> mutableList = [];
+        ValueCollection<int> mutableValueList = [];
+        ValueSet<int> mutableValueSet = [];
+        ValueDictionary<int, int> mutableDictionary = [];
+        Assert.NotSame(ReadOnlyValueDictionary<int, int>.Empty, dictionary);
+        Assert.NotSame(ReadOnlySortedValueDictionary<int, int>.Empty, sortedDictionary);
+        Assert.NotSame(ListCollection<int>.Empty, mutableList);
+        Assert.NotSame(ValueCollection<int>.Empty, mutableValueList);
+        Assert.NotSame(ValueSet<int>.Empty, mutableValueSet);
+        Assert.NotSame(ValueDictionary<int, int>.Empty, mutableDictionary);
+    }
+
+    [Fact]
     public void EmptyCollections_AreImmutableAndThrowNotSupportedException()
     {
         Assert.True(ListCollection<int>.Empty.IsReadOnly);

@@ -209,7 +209,7 @@ public class SetTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LazyEmpty_IsSupersetOf_EnumeratesOtherOnce(bool hasItem)
+    public void Empty_IsSupersetOf_EnumeratesOtherOnce(bool hasItem)
     {
         var enumerations = 0;
         var set = new Set<int>();
@@ -228,7 +228,7 @@ public class SetTests
     }
 
     [Fact]
-    public void LazyEmpty_IsProperSubsetOf_EnumeratesEmptyOtherOnce()
+    public void Empty_IsProperSubsetOf_EnumeratesEmptyOtherOnce()
     {
         var enumerations = 0;
         var set = new Set<int>();
@@ -244,7 +244,7 @@ public class SetTests
     }
 
     [Fact]
-    public void LazyEmpty_SetQueries_RejectNullOther()
+    public void Empty_SetQueries_RejectNullOther()
     {
         var set = new Set<int>();
 
@@ -254,5 +254,37 @@ public class SetTests
         _ = Assert.Throws<ArgumentNullException>(() => set.IsSupersetOf(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.Overlaps(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.SetEquals(null!));
+    }
+
+    [Fact]
+    public async Task AsReadOnly_GivesLiveViewsToThreadsThatCallItAtTheSameTime()
+    {
+        // The threads meet before each batch, so that they stay close together without waiting for every set.
+        const int BatchSize = 100;
+        Set<int>[] sets = [.. Enumerable.Range(0, 50 * BatchSize).Select(_ => new Set<int>())];
+        using var barrier = new Barrier(2);
+
+        var views = await Task.WhenAll(TakeViews(), TakeViews());
+
+        Assert.All(sets, set => Assert.True(set.Add(1)));
+        Assert.All(views, threadViews => Assert.DoesNotContain(threadViews, view => view.IsEmpty));
+
+        Task<ReadOnlyWrappedSet<int>[]> TakeViews() => Task.Factory.StartNew(
+            () =>
+            {
+                var taken = new ReadOnlyWrappedSet<int>[sets.Length];
+                for (var i = 0; i < sets.Length; i++)
+                {
+                    // The limit ends the test if the other thread fails.
+                    if (i % BatchSize == 0)
+                    {
+                        Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+                    }
+
+                    taken[i] = sets[i].AsReadOnly();
+                }
+
+                return taken;
+            }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 }

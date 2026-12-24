@@ -76,7 +76,7 @@ internal static class ParetoLeaveOneOut
         for (var i = 0; i < count; i++)
         {
             var x = negativeLogRatios[count - 1 - i];
-            excess[i] = Math.Exp(minimum - x) * -ExpMinusOne(x - boundary);
+            excess[i] = Math.Exp(minimum - x) * -BinomialKernels.ExpMinusOne(x - boundary);
         }
 
         var (shape, scale) = Fit(excess);
@@ -89,7 +89,7 @@ internal static class ParetoLeaveOneOut
         for (var i = 0; i < count; i++)
         {
             var t = Math.Log(count / (i + 0.5));
-            var quantile = shape == 0 ? t : ExpMinusOne(shape * t) / shape;
+            var quantile = shape == 0 ? t : BinomialKernels.ExpMinusOne(shape * t) / shape;
             var weight = Math.Min(1, cutoff + scale * quantile);
             if (!(weight > 0))
             {
@@ -170,7 +170,4 @@ internal static class ParetoLeaveOneOut
         var shape = sum / excess.Length;
         return (shape, -shape / theta);
     }
-
-    private static double ExpMinusOne(double x) =>
-        Math.Abs(x) < 1e-5 ? x * (1 + x * (0.5 + x / 6)) : Math.Exp(x) - 1;
 }

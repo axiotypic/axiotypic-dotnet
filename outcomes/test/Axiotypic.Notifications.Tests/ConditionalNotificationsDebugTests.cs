@@ -17,6 +17,19 @@ public sealed class ConditionalNotificationsDebugTests
         notifications.AddTrace("TEST123002", "trace");
 
         Assert.Equal(
-            [Notification.Debug("TEST123001", "debug"), Notification.Trace("TEST123002", "trace")], notifications);
+            [
+                new("TEST123001", NotificationLevel.Debug, "debug"),
+                new("TEST123002", NotificationLevel.Trace, "trace"),
+            ],
+            notifications);
+    }
+
+    [Fact]
+    public void Null_collections_are_refused()
+    {
+        List<Notification> notifications = null!;
+
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AddDebug("TEST123001", "debug"));
+        Assert.Throws<ArgumentNullException>("notifications", () => notifications.AddTrace("TEST123002", "trace"));
     }
 }

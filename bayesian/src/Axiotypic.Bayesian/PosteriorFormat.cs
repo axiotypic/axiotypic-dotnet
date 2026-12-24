@@ -142,8 +142,7 @@ internal static partial class PosteriorFormat
 
         public int PositionOf(Dimension dimension) => _positions[dimension];
 
-        public int PositionOf(GroupIndex groups) =>
-            Schemas.FindIndex(schema => schema.Population is null && schema.Groups[0].SharesLevels(groups));
+        public int PositionOf(GroupIndex groups) => _positions[groups.LevelsIdentity];
 
         private void Add(DesignSchema? schema, Dimension? dimension)
         {
@@ -158,7 +157,7 @@ internal static partial class PosteriorFormat
             }
 
             Dimensions.Add(dimension);
-            if (dimension.Groups is { } groups && PositionOf(groups) < 0)
+            if (dimension.Groups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
             {
                 Schemas.Add(new ModelSchema(null, [groups]));
             }

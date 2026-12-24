@@ -7,6 +7,7 @@ namespace Axiotypic.Measurements;
 public static class DefinitionCompatibility
 {
     /// <summary>Compares semantics, storage and domains. Translations and nominal display order may differ.</summary>
+    /// <remarks>The path of a category that differs gives its position in <paramref name="left"/>.</remarks>
     public static CompatibilityReport Compare(IVariableDefinition left, IVariableDefinition right)
     {
         ArgumentNullException.ThrowIfNull(left);
@@ -50,19 +51,27 @@ public static class DefinitionCompatibility
             else
             {
                 Check(a.Categories.Count == b.Categories.Count, "domain.categories");
-                var byKey = left.Scale == MeasurementScale.Nominal && right.Scale == MeasurementScale.Nominal
-                    ? b.Categories.ToDictionary(c => c.Key, StringComparer.Ordinal)
-                    : null;
-
+                bool anyOrder = left.Scale == MeasurementScale.Nominal && right.Scale == MeasurementScale.Nominal;
+                Dictionary<string, CategoryDescription>? byKey = null;
                 for (int i = 0; i < a.Categories.Count; i++)
                 {
                     var category = a.Categories[i];
-                    var other = byKey is null ? b.Categories.ElementAtOrDefault(i) : byKey.GetValueOrDefault(category.Key);
-                    string path = FormattableString.Invariant($"domain.categories[{i}]");
-                    Check(category.Key == other?.Key, path + ".key");
-                    if (other is not null)
+                    var other = i < b.Categories.Count ? b.Categories[i] : null;
+                    if (anyOrder && category.Key != other?.Key)
                     {
-                        Check(entry.CodesEqual(category.Code, other.Code), path + ".code");
+                        byKey ??= b.Categories.ToDictionary(c => c.Key, StringComparer.Ordinal);
+                        other = byKey.GetValueOrDefault(category.Key);
+                    }
+
+                    // Most comparisons find no difference, so format a path only for one that does.
+                    if (category.Key != other?.Key)
+                    {
+                        Differ(FormattableString.Invariant($"domain.categories[{i}].key"));
+                    }
+
+                    if (other is not null && !entry.CodesEqual(category.Code, other.Code))
+                    {
+                        Differ(FormattableString.Invariant($"domain.categories[{i}].code"));
                     }
                 }
             }
@@ -72,10 +81,10 @@ public static class DefinitionCompatibility
 
         void Check(bool matches, string path)
         {
-            if (!matches)
-            {
-                differences.Add(new ValidationIssue("DefinitionConflict", path, "Variable representations differ.", left.Id));
-            }
+            if (!matches) Differ(path);
         }
+
+        void Differ(string path) =>
+            differences.Add(new ValidationIssue("DefinitionConflict", path, "Variable representations differ.", left.Id));
     }
 }

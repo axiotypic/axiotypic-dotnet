@@ -1,6 +1,7 @@
 # Axiotypic.Bayesian
 
-Build a scalar log density from expressions and compile it to evaluate values and reverse-mode gradients.
+Build a Bayesian model from expressions and sample it with NUTS. Then check the fit, predict, compare models, update
+with new data and save the draws.
 The project has packaging disabled. See the [design builder](../../../numerics/src/Axiotypic.Modeling/README.md)
 for the shared schema, observations and contrasts.
 
@@ -36,7 +37,7 @@ operations. A prediction matrix requires its own offsets when training used them
 
 The model checks the schema identity, row count and finite inputs at construction. The gradient is in
 declaration order. Inspect `target.Parameters` for each block's offset, length, optional dimension
-and whether the position is on the log scale. A compiled model captures the graph as it stands.
+and transform (`Identity`, `Log` or `Logit`). A compiled model captures the graph as it stands.
 Adding another factor later leaves earlier compilations unchanged.
 
 ## Pass other number types
@@ -185,8 +186,7 @@ the full query covariance. Sampling a joint prediction uses pivoted Cholesky to
 handle repeated inputs and noiseless interpolation.
 
 Exact conditioning requires quadratic training storage and cubic factorization time.
-The graph uses caller-owned scratch during density evaluation. No approximation or
-jitter is selected automatically. Repeated training inputs in a marginal model require
+No approximation or jitter is selected automatically. Repeated training inputs in a marginal model require
 positive observation noise or explicit jitter. Jitter adjusts the training diagonal
 only. A latent curve applies jitter once per distinct support point. Smooth kernels
 on dense grids often need explicit jitter, especially with a prior on the length scale.
@@ -724,9 +724,6 @@ times this gradient. Position advances by the full step times W p using the inte
   Keep each mutable state on one trajectory. Independent states can share the integrator if the target
   supports concurrent evaluation.
 
-Each leapfrog step is deterministic. The [integrator tests](../../test/Axiotypic.Bayesian.Tests/LeapfrogTests.cs)
-check exact steps, second-order convergence, reversal and recovery after a failed proposal.
-
 ## Build a No-U-Turn trajectory
 
 Use the same integrator for successive [NUTS transitions](NutsTrajectory.cs). The starting state
@@ -766,12 +763,6 @@ A limit near one biases the draws, even for a standard normal target.
 subtrees. A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`.
 Warm-up uses this mean to adjust the next step size. There is no additional accept/reject draw.
 
-The [trajectory tests](../../test/Axiotypic.Bayesian.Tests/NutsTrajectoryTests.cs) check weighted
-selection, forward and backward expansion, turns, divergence, cached evaluations and seeded replay.
-They also advance independent exact draws from the Gaussian posterior, a logit-transformed
-Beta(2, 3) distribution and a standard normal in 100 dimensions, then check the resulting moments.
-The last case bounds every trajectory at 15 steps, where the end-to-end check alone can miss the turn.
-
 ## Adapt the step size during warm-up
 
 For a new chain, start from a finite state and use a fresh generator. Continue that same stream
@@ -803,11 +794,6 @@ from posterior summaries. To skip adaptation entirely, construct a fixed-step tr
   Inspect these diagnostics and monitor sampling transitions separately. A completed warm-up
   alone cannot establish convergence. Check scaling and the starting point when divergences persist.
   Cancellation takes effect before the next leapfrog step.
-
-The [warm-up tests](../../test/Axiotypic.Bayesian.Tests/NutsWarmupTests.cs) check both search
-directions, failed trials, exact log-step updates, seeded replay and the first fixed transition.
-Independent chains check moments of the shared Gaussian posterior, its prediction at x = 2 and a
-logit-transformed beta variable. The [F# consumer](../../../docs/design-graph.fsx) also exercises warm-up.
 
 ## Adapt the diagonal mass and run independent chains
 
@@ -866,10 +852,6 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
   Reset the moments, bracket a new step size and restart dual averaging at the same position.
   The terminal buffer adapts the step size to the final mass. Both stay fixed during sampling.
 
-The [sampler tests](../../test/Axiotypic.Bayesian.Tests/NutsSamplerTests.cs) check window boundaries,
-random and given starting points, independent streams, serial replay, covariance recovery, cancellation
-and strided tensor output.
-
 ## Inspect named posterior draws
 
 ```csharp
@@ -889,7 +871,7 @@ call `Sample` on a compiled graph. If you already have the raw result from
 draws without running the sampler again. Custom log densities lack the names and transforms
 needed for this projection. Use their raw positions.
 
-[Posterior](Posterior.cs) restores log-scale parameters to the declared positive scale.
+[Posterior](Posterior.cs) restores each parameter to its declared scale.
 `Deterministic` records an expression for evaluation once per retained draw. Its nodes
 are outside the density and gradient unless separately used in a likelihood or prior.
 An invalid output stops projection with the variable, chain, draw and element indices.
@@ -954,9 +936,9 @@ strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize` also accept
 equal-length arrays. Summaries use sample standard deviation, linearly interpolated
 equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
-These are the original-scale split diagnostics used for migration. The algorithm splits
-each chain in two, omitting the central draw for odd lengths. Split R-hat compares pooled
-and within-chain variation. The [ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html)
+`Evaluate` works on the original scale of the draws. It splits each chain in two, omitting
+the central draw for odd lengths. Split R-hat compares pooled and within-chain variation.
+The [ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html)
 uses paired autocorrelations with Geyer's initial monotone sequence. Anticorrelation can
 give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting.
 The weighted overload estimates precision for a self-normalized weighted mean using
@@ -988,11 +970,6 @@ This differs from R's `posterior` 1.8.1, which returns `NA` in this case. It pre
 evidence of disagreement for balanced binary outcomes, including infinite R-hat for
 chains stuck at different constants. If all retained draws are identical, R-hat is
 `NaN`. Check that R-hat is finite before using any convergence threshold.
-
-The [diagnostic tests](../../test/Axiotypic.Bayesian.Tests/ChainDiagnosticsTests.cs)
-use independent autocovariances from R. The [rank tests](../../test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs)
-compare ties, odd chains and scale differences with R's posterior package. The [posterior tests](../../test/Axiotypic.Bayesian.Tests/PosteriorTests.cs)
-exercise transformed parameters, strided exports and paired predictions.
 
 ### Check that the chains reach the edges
 
@@ -1050,39 +1027,19 @@ units in the last place of `Math.Exp` and `Math.Log` and can vary with the proce
 A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
 in [blocks](CompiledModel.RowBlocks.cs) of 1,024 rows instead. Each block runs forward and then backward while its values
 are still in the processor's cache. The model alone decides the blocks and the order in which their results are added, so
-the number of threads does not change the result. A Gaussian process always runs as a whole. So does a vector of rows
-that two sums use, before the blocks of each sum read it. The
-[measurements](../../benchmarks/Row-blocks-performance.md) compare blocks with whole vectors.
+the number of threads does not change the result. The [measurements](../../benchmarks/Row-blocks-performance.md) compare
+blocks with whole vectors. These always run as a whole:
+
+- a Gaussian process
+- a binomial likelihood of a probability that is not [converted to log odds](#fit-counts-with-any-probability)
+- a beta prior with one shape per element
+- a vector of rows that two sums use, before the blocks of each sum read it
 
 The two-span call rents private workspace. It and the call below run on the calling thread.
 For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
 Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final
 gradient rejects the position with negative infinity and a NaN gradient. Check for rejection before
 using the derivative.
-
-The [graph tests](../../test/Axiotypic.Bayesian.Tests/GraphTests.cs) compare the compiled density and
-gradient to the independent target below and check a non-centered hierarchy by central differences.
-The [row block tests](../../test/Axiotypic.Bayesian.Tests/RowBlockTests.cs) compare blocks with whole vectors.
-The [F# consumer](../../../docs/design-graph.fsx) builds the same Gaussian model and a custom target.
-
-## Independent Gaussian check
-
-The tests check the graph and sampler against a [handwritten density](../../test/Axiotypic.Bayesian.Tests/GaussianLinearDensity.cs).
-Each coefficient has an independent standard normal prior, including an explicit intercept if present.
-Observation errors are independent standard normals. For residuals r = y − Xβ the joint log
-density and its gradient are
-
-```text
-log p(y, β) = −(n + p) log(2π)/2 − (rᵀr + βᵀβ)/2
-∇β log p(y, β) = Xᵀr − β
-```
-
-The [density interface](ILogDensity.cs) expects a position and a separate writable gradient of equal
-length. [Tests of the handwritten density](../../test/Axiotypic.Bayesian.Tests/GaussianLinearDensityTests.cs)
-check the completed square, prediction variance, central differences on a non-orthogonal matrix and
-input ownership.
-The [same Gaussian data](../../../numerics/test/ModelingReference/GaussianExample.cs) also exercise
-the [scalar least-squares fit](../../../numerics/test/Axiotypic.Modeling.Tests/DesignReferenceTests.cs).
 
 ## Predict means and simulate outcomes
 
@@ -1118,8 +1075,9 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
 `PriorDraws` has one chain of independent draws. `Predictions.Source` retains the original prior
 or posterior and the outputs keep its weights and joint indices. Use `ChainValues` for
 [draw, observation] and `CopyDrawsTo` for [chain, draw, observation]. Retain all parameter blocks
-when using `Keep`. A parameter from another model is rejected even if the names match.
-A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+when using `Keep`. Draws in memory work only with the model that made them, even if another model has the same names.
+[Reloaded draws](#save-and-reload-draws) also work with a model that you declare again in the same way. A prediction
+cannot be supplied as new parameter draws. Simulation never updates the fit.
 
 ### Predict at new rows
 
@@ -1139,8 +1097,7 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
 Supply fresh offsets or log exposures if training used them. For Gaussian regression supply the scale
 and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects.
-The [F# example](../../../docs/design-graph.fsx) and
-[reference tests](../../test/Axiotypic.Bayesian.Tests/PredictiveTests.cs) exercise both operations.
+
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.
 
@@ -1229,7 +1186,8 @@ counts for the new trial counts. Poisson predictions include the new exposure.
 
 Inspect `expanded.UpdateDiagnostics` first. If the new effect has poor coverage, the same
 batch can resample and run conditional MCMC. For example, the following uses a fixed step
-size of 0.1 on the unconstrained scale and 10 sweeps for every selected particle.
+size of 0.1 on the unconstrained scale and 10 sweeps for every selected particle. A trajectory has at most 8 doublings
+unless you pass `maxDepth`.
 
 ```csharp
 var moved = group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1, seed: 131);
@@ -1284,9 +1242,6 @@ source. When those draws miss a population region, refit jointly with all the da
   ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
   reweightings. The weight ESS measures concentration of mass only.
   [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
-
-See the [executable F# example](../../../docs/design-graph.fsx) and
-[Gaussian reference checks](../../test/Axiotypic.Bayesian.Tests/ResampleMoveTests.cs).
 
 ### Supply log importance ratios directly
 
@@ -1456,7 +1411,8 @@ uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
 ```
 
 The tree has the group keys, column names and element names as labels. The script refuses weighted draws, because ArviZ
-would ignore the weights. Call `Resample()` first and save the result. The
+would ignore the weights. Call `Resample()` first and save the result. The script does not read draws that began with an
+import from NetMC, even after `Resample()`. The
 [guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/arviz-export/README.md) shows how to use the
 tree in Python, and explains why some diagnostics differ from those of .NET.
 
@@ -1575,11 +1531,9 @@ file does not hold either one if it was a constant in the model.
 the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, two rules differ:
 
 - **Standard deviation.** NetMC divides the weighted variance by 1 − Σw², where w are the normalized weights. This
-  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower. In the test file, with 64 draws,
-  it is 1.5% lower.
+  corrects the bias of a small sample. Axiotypic does not divide, so its value is lower.
 - **Smoothing.** Both fit a Pareto tail to the largest weights, up to a fifth of them. NetMC rounds the number of weights
-  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ. In the test file k is −0.38 in
-  NetMC and −0.46 here, and the mean differs by 0.06% of its Monte Carlo standard error.
+  down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ.
 
 **What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
 fixed words as for [other saved files](../../../docs/saved-files.md#errors). The largest file is 256 MiB unless you pass
@@ -1666,7 +1620,9 @@ Prior draws and the new parameters of an update take their words in declaration 
 half-normal or log-normal element takes one normal value. A beta element takes one gamma value for α and then one for β.
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
-is drawn again. A beta-binomial outcome takes a beta draw and then a binomial count for each row.
+is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
+uniform values for every try, and one more for its sign after the accepted try. A beta-binomial outcome takes a beta draw
+and then a binomial count for each row.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per
@@ -1683,33 +1639,11 @@ common seed and makes predictions independent of call order.
 
 Generate once per stream and pass the generator through successive samples. Creating it again with the
 same tuple replays the words from the start. Reject unknown operations and indices outside the unsigned
-32-bit range. [Reference tests](../../test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) check the
-first two words of several streams against Philox with manually assembled hexadecimal seeds. They also
-replay chains under different schedules. For exact replay of runs made with NetMC's xoshiro256++ generator, use
+32-bit range. For exact replay of runs made with NetMC's xoshiro256++ generator, use
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
-## Run the checks
+## Evidence
 
-From the repository root use the pinned SDK.
-
-```sh
-dotnet build bayesian/bayesian.slnf -c Release
-dotnet test --solution bayesian/bayesian.slnf -c Release --no-build
-dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
-dotnet build numerics/numerics.slnf -c Release
-dotnet test --solution numerics/numerics.slnf -c Release --no-build
-```
-
-[CalibrationTests](../../test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) simulates Gaussian, binomial and Poisson
-data from the prior, fits a hierarchical model and checks that the true values rank uniformly among the posterior
-draws. The commands above run a small version and list the long checks as skipped. A
-[weekly workflow](../../../.github/workflows/calibration.yml) runs the long checks. To run them yourself, which takes
-several minutes, use:
-
-```sh
-dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explicit only --output Detailed \
-  --show-stdout All
-```
-
-To repeat a failed weekly run, set the environment variable `CALIBRATION_SEED` to the seed in its report. The
-[validation page](../../../docs/numerical-validation.md#what-the-committed-check-does) explains the design.
+The [tests](../../test/Axiotypic.Bayesian.Tests) compare densities with separate calculations, gradients with finite
+differences, and the sampler with exact and published posteriors. The
+[validation page](../../../docs/numerical-validation.md) says what these checks can and cannot find.

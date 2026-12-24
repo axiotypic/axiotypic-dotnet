@@ -96,15 +96,32 @@ public sealed partial class CholeskyFactorization
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
         var factor = DenseMatrix.Copy(matrix, order, order);
-        if (order >= MinBlockedOrder && Vector.IsHardwareAccelerated && !HasTinyDiagonal(factor, order) &&
-            IsSymmetric(factor, order))
+        var scales = ChooseScales(factor, order, order + 1);
+        var inBlocks = order >= MinBlockedOrder && Vector.IsHardwareAccelerated;
+        if ((!inBlocks && scales is null) || !IsSymmetric(factor, order))
+        {
+            // This also reports the first fault of a matrix that is not symmetric.
+            FactorRows(factor, order, 0, order, checkSymmetry: true);
+            return new CholeskyFactorization(factor, order);
+        }
+
+        if (scales is not null)
+        {
+            ScaleMatrix(factor, order, scales);
+        }
+
+        if (inBlocks)
         {
             FactorInBlocks(factor, order);
         }
         else
         {
-            // This also reports the first fault of a matrix that is not symmetric.
-            FactorRows(factor, order, 0, order, checkSymmetry: true);
+            FactorRows(factor, order, 0, order, checkSymmetry: false);
+        }
+
+        if (scales is not null)
+        {
+            RestoreFactor(factor, order, scales);
         }
 
         return new CholeskyFactorization(factor, order);
