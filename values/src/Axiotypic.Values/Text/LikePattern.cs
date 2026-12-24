@@ -56,6 +56,9 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// </summary>
     public static readonly LikePattern Empty;
 
+    // A search that ignores case costs more to start than a comparison at each of a few positions.
+    private const int MinPositionsForIgnoreCaseSearch = 8;
+
     // Null represents Empty.
     private readonly string? _pattern;
 
@@ -438,18 +441,23 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
         var last = value.Length - segmentLength;
         var candidate = start;
 
-        if (comparison == StringComparison.Ordinal)
+        if (comparison == StringComparison.Ordinal
+            || (comparison == StringComparison.OrdinalIgnoreCase && last - start + 1 >= MinPositionsForIgnoreCaseSearch))
         {
             // Jump between occurrences of the segment's longest run of literal characters.
             var (runStart, runLength, runOffset) = FindLongestLiteralRun(pattern, segmentStart, segmentEnd);
+            var run = pattern.AsSpan(runStart, runLength);
 
-            if (runLength > 0)
+            // A search that ignores case folds a surrogate pair, but a pattern matches one character at a time. No
+            // character outside ASCII equals one in ASCII when an ordinal comparison ignores case.
+            if (runLength > 0 && (comparison == StringComparison.Ordinal || Ascii.IsValid(run)))
             {
-                var run = pattern.AsSpan(runStart, runLength);
-
                 while (candidate <= last)
                 {
-                    var found = value.AsSpan(candidate + runOffset, last - candidate + runLength).IndexOf(run);
+                    var remaining = value.AsSpan(candidate + runOffset, last - candidate + runLength);
+                    var found = comparison == StringComparison.Ordinal
+                        ? remaining.IndexOf(run)
+                        : remaining.IndexOf(run, StringComparison.OrdinalIgnoreCase);
 
                     if (found < 0)
                     {
