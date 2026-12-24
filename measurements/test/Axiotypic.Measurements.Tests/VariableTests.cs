@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Reflection;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Tests;
@@ -135,6 +136,70 @@ public class VariableTests
         Assert.Throws<ArgumentException>(() => new Category<int>(" ", 0, "Label"));
         Assert.Throws<ArgumentException>(() => new Category<int>("key", 0, ""));
         Assert.Throws<ArgumentOutOfRangeException>(() => Variable.Categorical(Id, MeasurementScale.Interval, a));
+    }
+
+    [Fact]
+    public void AnAuthorCannotChooseNumericCodesThatCrowdTheLookup()
+    {
+        const int Count = 2_000;
+
+        // A table of this many buckets puts all these codes in one of them if it uses the default hash.
+        const int Buckets = 2_003;
+        AssertSpread(i => i * Buckets);
+        AssertSpread(i => ((ulong)i << 32) | (uint)i);
+        AssertSpread(i => new decimal(i, i, 0, isNegative: false, scale: 0));
+
+        static void AssertSpread<T>(Func<int, T> getCode) where T : notnull
+        {
+            T[] codes = [.. Enumerable.Range(1, Count).Select(getCode)];
+            Assert.Single(codes.Select(code => (uint)code.GetHashCode() % Buckets).Distinct());
+
+            var definition = Variable.Categorical(Id, MeasurementScale.Ordinal,
+                [.. codes.Select((code, i) => new Category<T>($"k{i}", code, "A"))]);
+            var domain = (CategoryDomain<T>)definition.Domain;
+            var comparer = GetComparer(domain);
+
+            // If each hash were independent, this many codes would fill about 1,265 of the buckets.
+            Assert.InRange(codes.Select(code => (uint)comparer.GetHashCode(code) % Buckets).Distinct().Count(), 1_100, Count);
+            Assert.All(codes, (code, i) =>
+            {
+                Assert.True(domain.TryGetRank(code, out int rank));
+                Assert.Equal(i, rank);
+            });
+        }
+
+        static IEqualityComparer<T> GetComparer<T>(CategoryDomain<T> domain) where T : notnull
+        {
+            var field = typeof(CategoryDomain<T>).GetField("indices", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            return Assert.IsType<Dictionary<T, int>>(field.GetValue(domain)).Comparer;
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(300)]
+    public void EqualDecimalCodesMatchInCodebooksOfAnySize(int count)
+    {
+        Category<decimal>[] categories = [.. Enumerable.Range(0, count).Select(i => new Category<decimal>($"k{i}", i / 4m, "A"))];
+        var domain = (CategoryDomain<decimal>)Variable.Categorical(Id, MeasurementScale.Nominal, categories).Domain;
+        Assert.True(domain.Contains(0.500m));
+        Assert.True(domain.Contains(-0.0m));
+        Assert.False(domain.Contains(0.51m));
+        Assert.Throws<ArgumentException>(() => Variable.Categorical(Id, MeasurementScale.Nominal,
+            [.. categories, new Category<decimal>("last", 0.50m, "A")]));
+    }
+
+    [Fact]
+    public void AnAuthorCannotChooseRevisionsThatCrowdACatalog()
+    {
+        const int Count = 2_000;
+        const int Buckets = 36_353;
+        DefinitionId[] ids = [.. Enumerable.Range(0, Count).Select(i => new DefinitionId("x", 1 + (i * Buckets)))];
+
+        // If each hash were independent, this many IDs would fill about 1,946 of the buckets.
+        Assert.InRange(ids.Select(id => (uint)id.GetHashCode() % Buckets).Distinct().Count(), 1_850, Count);
+        Assert.Equal(new DefinitionId("x", 7).GetHashCode(), new DefinitionId("x", 7).GetHashCode());
+        Assert.Equal(default(DefinitionId).GetHashCode(), default(DefinitionId).GetHashCode());
     }
 
     [Fact]
