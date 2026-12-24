@@ -17,6 +17,7 @@ rank_case <- function(name, chains) {
 # The diagnostics on the original scale, for chains that are already split. Autocorrelations add up in pairs of lags.
 # The first pair that is not positive ends the sum, which then counts the even lag of that pair once if it is positive.
 # No pair counts for more than the one before it. posterior ends the sum in another way, so it gives another size.
+# As in posterior, the size is at most the number of draws times its base 10 logarithm.
 split_case <- function(name, halves) {
   draws <- nrow(halves)
   within <- mean(apply(halves, 2, var))
@@ -31,7 +32,8 @@ split_case <- function(name, halves) {
   if (!all(kept)) {
     time <- time + max(0, even[!kept][1])
   }
-  list(name = name, rHat = sqrt(pooled / within), effectiveSampleSize = length(halves) / time)
+  size <- length(halves) / max(time, 1 / log10(length(halves)))
+  list(name = name, rHat = sqrt(pooled / within), effectiveSampleSize = size)
 }
 
 ties <- sapply(0:3, function(chain) {
