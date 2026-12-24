@@ -3,6 +3,7 @@
 import argparse
 import math
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -51,7 +52,7 @@ def statistics(values):
 def certified_value(printed, exact, decimal, rounded, mean, count):
     """Set the digits to require from two relative errors that do not depend on our library."""
     # Check NIST's value against its data before the data is rounded.
-    half_unit = mpf(10) ** -len(printed.partition(".")[2]) / 2
+    half_unit = mpf(10) ** Decimal(printed).as_tuple().exponent / 2
     assert abs(decimal - mpf(printed)) <= (mpf("1e-40") if exact else half_unit), printed
 
     certified = float(printed)

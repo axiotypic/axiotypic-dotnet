@@ -1678,6 +1678,506 @@
       ]
     }
   ],
+  "binomialProbability": [
+    {
+      "name": "successes=3 trials=10 probability=0.3",
+      "inputs": [
+        3,
+        10,
+        0.3
+      ],
+      "value": -1.3211512777668886,
+      "tolerance": 4.2263560698540135e-14,
+      "gradient": [
+        5.286776307738841e-16
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-14
+      ]
+    },
+    {
+      "name": "successes=0 trials=10 probability=0.3",
+      "inputs": [
+        0,
+        10,
+        0.3
+      ],
+      "value": -3.5667494393873236,
+      "tolerance": 1.6224353200965864e-14,
+      "gradient": [
+        -14.285714285714285
+      ],
+      "gradientTolerance": [
+        5.0753052554292867e-14
+      ]
+    },
+    {
+      "name": "successes=10 trials=10 probability=0.3",
+      "inputs": [
+        10,
+        10,
+        0.3
+      ],
+      "value": -12.03972804325936,
+      "tolerance": 4.632642018712602e-14,
+      "gradient": [
+        33.333333333333336
+      ],
+      "gradientTolerance": [
+        1.1842378929335004e-13
+      ]
+    },
+    {
+      "name": "successes=0 trials=1 probability=0.5",
+      "inputs": [
+        0,
+        1,
+        0.5
+      ],
+      "value": -0.6931471805599453,
+      "tolerance": 6.0152671485978196e-15,
+      "gradient": [
+        -2.0
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-15
+      ]
+    },
+    {
+      "name": "successes=1 trials=1 probability=0.5",
+      "inputs": [
+        1,
+        1,
+        0.5
+      ],
+      "value": -0.6931471805599453,
+      "tolerance": 6.0152671485978196e-15,
+      "gradient": [
+        2.0
+      ],
+      "gradientTolerance": [
+        7.105427357601002e-15
+      ]
+    },
+    {
+      "name": "successes=3 trials=10 probability=1e-300",
+      "inputs": [
+        3,
+        10,
+        1e-300
+      ],
+      "value": -2067.539091951859,
+      "tolerance": 7.38294430191439e-12,
+      "gradient": [
+        3e+300
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e+286
+      ]
+    },
+    {
+      "name": "successes=0 trials=10 probability=1e-300",
+      "inputs": [
+        0,
+        10,
+        1e-300
+      ],
+      "value": -1e-299,
+      "tolerance": 3.552713678800501e-15,
+      "gradient": [
+        -10.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-14
+      ]
+    },
+    {
+      "name": "successes=7 trials=10 probability=0.9999999999999999",
+      "inputs": [
+        7,
+        10,
+        0.9999999999999999
+      ],
+      "value": -105.42290996624926,
+      "tolerance": 4.1210730277830036e-13,
+      "gradient": [
+        -2.702159776422297e+16
+      ],
+      "gradientTolerance": [
+        96.00000000000003
+      ]
+    },
+    {
+      "name": "successes=10 trials=10 probability=0.9999999999999999",
+      "inputs": [
+        10,
+        10,
+        0.9999999999999999
+      ],
+      "value": -1.1102230246251565e-15,
+      "tolerance": 3.552713678800505e-15,
+      "gradient": [
+        10.000000000000002
+      ],
+      "gradientTolerance": [
+        3.5527136788005016e-14
+      ]
+    },
+    {
+      "name": "successes=300 trials=1000 probability=0.29",
+      "inputs": [
+        300,
+        1000,
+        0.29
+      ],
+      "value": -3.834026798853601,
+      "tolerance": 4.332097416180159e-12,
+      "gradient": [
+        48.56726566294328
+      ],
+      "gradientTolerance": [
+        7.177896505007326e-12
+      ]
+    },
+    {
+      "name": "successes=1000000 trials=4000000 probability=0.25",
+      "inputs": [
+        1000000,
+        4000000,
+        0.25
+      ],
+      "value": -7.682852866238697,
+      "tolerance": 1.5982502340597194e-08,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        2.8421709430404007e-08
+      ]
+    },
+    {
+      "name": "successes=715827882 trials=2147483647 probability=0.3334",
+      "inputs": [
+        715827882,
+        2147483647,
+        0.3334
+      ],
+      "value": -32.384186264697966,
+      "tolerance": 9.71243546421817e-06,
+      "gradient": [
+        -644182.1887645175
+      ],
+      "gradientTolerance": [
+        1.5258026495582668e-05
+      ]
+    },
+    {
+      "name": "successes=1 trials=2147483647 probability=1e-09",
+      "inputs": [
+        1,
+        2147483647,
+        1e-09
+      ],
+      "value": -1.3831868871275097,
+      "tolerance": 1.611450957771609e-13,
+      "gradient": [
+        -1147483648.1474838
+      ],
+      "gradientTolerance": [
+        1.1182108210574467e-05
+      ]
+    },
+    {
+      "name": "successes=0 trials=2147483647 probability=1e-20",
+      "inputs": [
+        0,
+        2147483647,
+        1e-20
+      ],
+      "value": -2.147483647e-11,
+      "tolerance": 3.552713678876795e-15,
+      "gradient": [
+        -2147483647.0
+      ],
+      "gradientTolerance": [
+        7.629394527697286e-06
+      ]
+    },
+    {
+      "name": "successes=2147483646 trials=2147483647 probability=0.999999999",
+      "inputs": [
+        2147483646,
+        2147483647,
+        0.999999999
+      ],
+      "value": -1.3831868546744561,
+      "tolerance": 1.611450956618645e-13,
+      "gradient": [
+        1147483619.8655512
+      ],
+      "gradientTolerance": [
+        1.1182108311052075e-05
+      ]
+    },
+    {
+      "name": "successes=2147483647 trials=2147483647 probability=0.999999999",
+      "inputs": [
+        2147483647,
+        2147483647,
+        0.999999999
+      ],
+      "value": -2.1474835873387565,
+      "tolerance": 1.1182107994538472e-14,
+      "gradient": [
+        2147483649.147484
+      ],
+      "gradientTolerance": [
+        7.629394535326681e-06
+      ]
+    }
+  ],
+  "binomialLogit": [
+    {
+      "name": "successes=3 trials=10 logit=-0.8",
+      "inputs": [
+        3,
+        10,
+        -0.8
+      ],
+      "value": -1.3235149166957312,
+      "tolerance": 4.227195803089438e-14,
+      "gradient": [
+        -0.10025518872387548
+      ],
+      "gradientTolerance": [
+        1.5063868643102118e-14
+      ]
+    },
+    {
+      "name": "successes=0 trials=10 logit=-0.8",
+      "inputs": [
+        0,
+        10,
+        -0.8
+      ],
+      "value": -3.711006659477777,
+      "tolerance": 1.6736857800046954e-14,
+      "gradient": [
+        -3.1002551887238754
+      ],
+      "gradientTolerance": [
+        1.101431901675154e-14
+      ]
+    },
+    {
+      "name": "successes=10 trials=10 logit=-0.8",
+      "inputs": [
+        10,
+        10,
+        -0.8
+      ],
+      "value": -11.711006659477778,
+      "tolerance": 4.5158567230450964e-14,
+      "gradient": [
+        6.899744811276125
+      ],
+      "gradientTolerance": [
+        2.451281777125347e-14
+      ]
+    },
+    {
+      "name": "successes=0 trials=1 logit=0.0",
+      "inputs": [
+        0,
+        1,
+        0.0
+      ],
+      "value": -0.6931471805599453,
+      "tolerance": 6.0152671485978196e-15,
+      "gradient": [
+        -0.5
+      ],
+      "gradientTolerance": [
+        1.7763568394002505e-15
+      ]
+    },
+    {
+      "name": "successes=1 trials=1 logit=0.0",
+      "inputs": [
+        1,
+        1,
+        0.0
+      ],
+      "value": -0.6931471805599453,
+      "tolerance": 6.0152671485978196e-15,
+      "gradient": [
+        0.5
+      ],
+      "gradientTolerance": [
+        1.7763568394002505e-15
+      ]
+    },
+    {
+      "name": "successes=3 trials=10 logit=-700.0",
+      "inputs": [
+        3,
+        10,
+        -700.0
+      ],
+      "value": -2095.212508257218,
+      "tolerance": 7.481260026561579e-12,
+      "gradient": [
+        3.0
+      ],
+      "gradientTolerance": [
+        1.0658141036401503e-14
+      ]
+    },
+    {
+      "name": "successes=3 trials=10 logit=700.0",
+      "inputs": [
+        3,
+        10,
+        700.0
+      ],
+      "value": -4895.212508257218,
+      "tolerance": 1.742885832720298e-11,
+      "gradient": [
+        -7.0
+      ],
+      "gradientTolerance": [
+        2.4868995751603507e-14
+      ]
+    },
+    {
+      "name": "successes=0 trials=10 logit=-700.0",
+      "inputs": [
+        0,
+        10,
+        -700.0
+      ],
+      "value": -9.859676543759771e-304,
+      "tolerance": 3.552713678800501e-15,
+      "gradient": [
+        -9.859676543759771e-304
+      ],
+      "gradientTolerance": [
+        3.50286e-318
+      ]
+    },
+    {
+      "name": "successes=10 trials=10 logit=1000.0",
+      "inputs": [
+        10,
+        10,
+        1000.0
+      ],
+      "value": -0.0,
+      "tolerance": 3.552713678800501e-15,
+      "gradient": [
+        0.0
+      ],
+      "gradientTolerance": [
+        0.0
+      ]
+    },
+    {
+      "name": "successes=9 trials=10 logit=40.0",
+      "inputs": [
+        9,
+        10,
+        40.0
+      ],
+      "value": -37.69741490700596,
+      "tolerance": 1.538416863873026e-13,
+      "gradient": [
+        -1.0
+      ],
+      "gradientTolerance": [
+        3.552713678800501e-15
+      ]
+    },
+    {
+      "name": "successes=300 trials=1000 logit=-0.9",
+      "inputs": [
+        300,
+        1000,
+        -0.9
+      ],
+      "value": -3.8823784677130586,
+      "tolerance": 4.332269195815508e-12,
+      "gradient": [
+        10.949502625003968
+      ],
+      "gradientTolerance": [
+        1.476579565995445e-12
+      ]
+    },
+    {
+      "name": "successes=1000000 trials=4000000 logit=-1.0986",
+      "inputs": [
+        1000000,
+        4000000,
+        -1.0986
+      ],
+      "value": -7.682909495616146,
+      "tolerance": 1.5982502340798384e-08,
+      "gradient": [
+        -9.216529396854563
+      ],
+      "gradientTolerance": [
+        5.329086890045781e-09
+      ]
+    },
+    {
+      "name": "successes=715827882 trials=2147483647 logit=-0.693",
+      "inputs": [
+        715827882,
+        2147483647,
+        -0.693
+      ],
+      "value": -16.07959721782709,
+      "tolerance": 9.712435406292632e-06,
+      "gradient": [
+        -70239.35520718194
+      ],
+      "gradientTolerance": [
+        3.390925191626502e-06
+      ]
+    },
+    {
+      "name": "successes=0 trials=2147483647 logit=-50.0",
+      "inputs": [
+        0,
+        2147483647,
+        -50.0
+      ],
+      "value": -4.1419587576562496e-13,
+      "tolerance": 3.552713678801972e-15,
+      "gradient": [
+        -4.1419587576562496e-13
+      ],
+      "gradientTolerance": [
+        1.4715193535352887e-27
+      ]
+    },
+    {
+      "name": "successes=2147483647 trials=2147483647 logit=37.0",
+      "inputs": [
+        2147483647,
+        2147483647,
+        37.0
+      ],
+      "value": -1.8324580235357556e-07,
+      "tolerance": 3.552714329820369e-15,
+      "gradient": [
+        1.8324580235357556e-07
+      ],
+      "gradientTolerance": [
+        6.510198686043209e-22
+      ]
+    }
+  ],
   "logNormal": [
     {
       "name": "logMean=0.0 logSd=1.0 logValue=0.0",
