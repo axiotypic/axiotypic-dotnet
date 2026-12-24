@@ -46,13 +46,31 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
   overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
 - `Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. `Matrix.Create` copies a rank-two tensor,
-  taking its dimensions from the view. `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` expose a matrix without
-  copying when its rows are contiguous. The read-only matrix exposes only the read-only view.
+  taking its dimensions from the view. `AsTensorSpan()` and `AsReadOnlyTensorSpan()` expose a matrix without
+  copying. They throw an `InvalidOperationException` if its rows are not contiguous, as in part of a larger matrix.
+  `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` return false instead. The read-only matrix exposes only the
+  read-only view.
 - `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes
   two rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by
   `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
+
+A factorization reads a matrix through its view, so it needs no copy of your own. In F#, bind the view to a name and
+pass its address.
+
+```csharp
+var covariances = new NumericMatrix<double>([4, 2, 2, 5], 2, 2);
+var cholesky = CholeskyFactorization.Create(covariances.AsReadOnlyTensorSpan());
+double[] lower = cholesky.GetL(); // 2, 0, 1, 2
+```
+
+```fsharp
+let covariances = NumericMatrix [| [| 4.0; 2.0 |]; [| 2.0; 5.0 |] |]
+let view = covariances.AsReadOnlyTensorSpan()
+let cholesky = CholeskyFactorization.Create &view
+let lower = cholesky.GetL() // 2, 0, 1, 2
+```
 
 To compare contiguous and strided views with the span equivalents, run from the repository root.
 

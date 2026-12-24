@@ -42,3 +42,13 @@ let ``rolling statistics take their result type from the destination`` () =
     SpanPrimitives.RollingCorrelation(ReadOnlySpan income, ReadOnlySpan hours, 2, Span correlation)
     Assert.Equal<float>([| nan; 0.5; 60.5; 0.0 |], variance)
     Assert.Equal<single>([| nanf; -1.f; -1.f; nanf |], correlation)
+
+[<Fact>]
+let ``factor a matrix through its tensor view`` () =
+    let covariances = NumericMatrix [| [| 4.; 2. |]; [| 2.; 5. |] |]
+    let view = covariances.AsReadOnlyTensorSpan()
+    let cholesky = CholeskyFactorization.Create &view
+    Assert.Equal<double>([| 2.; 0.; 1.; 2. |], cholesky.GetL())
+    let writable = covariances.AsTensorSpan()
+    writable.Fill 1.
+    Assert.Equal(1., covariances[1, 1])

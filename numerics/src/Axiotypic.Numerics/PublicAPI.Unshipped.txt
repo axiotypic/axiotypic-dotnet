@@ -30,6 +30,9 @@ Axiotypic.Numerics.LogNormalDistribution
 Axiotypic.Numerics.LogNormalDistribution.LogMean.get -> double
 Axiotypic.Numerics.LogNormalDistribution.LogNormalDistribution(double logMean, double logStandardDeviation) -> void
 Axiotypic.Numerics.LogNormalDistribution.LogStandardDeviation.get -> double
+Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
+Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
+Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.TriangularDistribution
 Axiotypic.Numerics.TriangularDistribution.High.get -> double
 Axiotypic.Numerics.TriangularDistribution.Low.get -> double
