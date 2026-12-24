@@ -33,7 +33,9 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
 
         foreach (var category in categories)
         {
-            if (!Add(category))
+            ThrowIfNotCategory(category, nameof(categories));
+
+            if (!_positions.TryAdd(category, 0))
             {
                 throw new ArgumentException(
                     $"The category {category} is listed twice. An order needs each category once.",
@@ -64,18 +66,7 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
     /// <exception cref="ArgumentException">The category is null or a missing value.</exception>
     public bool Add(T item)
     {
-        if (item is null)
-        {
-            throw new ArgumentException("A category cannot be null.", nameof(item));
-        }
-
-        if (MissingValue<T>.Is(item))
-        {
-            throw new ArgumentException(
-                "A missing value cannot be an ordered category, because it has no place in the order.",
-                nameof(item));
-        }
-
+        ThrowIfNotCategory(item, nameof(item));
         return _positions.TryAdd(item, 0);
     }
 
@@ -116,11 +107,9 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
 
     public void UnionWith(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
-
-        foreach (var item in other)
+        foreach (var item in ReadCategories(other))
         {
-            _ = Add(item);
+            _ = _positions.TryAdd(item, 0);
         }
     }
 
@@ -154,14 +143,12 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
 
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        ArgumentNullException.ThrowIfNull(other);
-
         // A set, so that a value listed twice is not removed and then added back.
-        foreach (var item in new HashSet<T>(other, Comparer))
+        foreach (var item in new HashSet<T>(ReadCategories(other), Comparer))
         {
-            if (!Remove(item))
+            if (!_positions.Remove(item))
             {
-                _ = Add(item);
+                _positions.Add(item, 0);
             }
         }
     }
@@ -221,6 +208,35 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
         ArgumentNullException.ThrowIfNull(other);
         var set = new HashSet<T>(other, Comparer);
         return set.Count == Count && IsSupersetOf(set);
+    }
+
+    // Reads and checks everything before the caller changes this set. A refused category then changes nothing, and the
+    // other collection can be a query over this set.
+    private static T[] ReadCategories(IEnumerable<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        var categories = other.ToArray();
+
+        foreach (var category in categories)
+        {
+            ThrowIfNotCategory(category, nameof(other));
+        }
+
+        return categories;
+    }
+
+    private static void ThrowIfNotCategory(T category, string parameterName)
+    {
+        if (category is null)
+        {
+            throw new ArgumentException("A category cannot be null.", parameterName);
+        }
+
+        if (MissingValue<T>.Is(category))
+        {
+            throw new ArgumentException(
+                "A missing value cannot be an ordered category, because it has no place in the order.", parameterName);
+        }
     }
 
     private bool ContainsAllOfThis(HashSet<T> set)

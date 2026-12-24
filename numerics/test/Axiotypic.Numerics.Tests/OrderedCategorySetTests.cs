@@ -299,6 +299,64 @@ public sealed class OrderedCategorySetTests
     }
 
     [Fact]
+    public void AFailedSetOperation_LeavesTheCategoriesUnchanged()
+    {
+        Check(["low", "high"], ["mid", null!, "top"]);
+        Check(["low", "high"], ["low", null!, "top"]);
+        Check([1.0, 2.0], [3.0, double.NaN]);
+        Check([1.0, 2.0], [1.0, double.NaN]);
+        Check<NaInt<int>>([1, 2], [1, 3, NaInt<int>.Na]);
+
+        static void Check<T>(T[] categories, T[] other)
+            where T : IEquatable<T>
+        {
+            var set = new CategorySet<T>(categories, ordered: true);
+
+            var union = Assert.Throws<ArgumentException>(() => set.UnionWith(other));
+            Assert.Equal(categories, set);
+            Assert.Equal("other", union.ParamName);
+
+            var symmetric = Assert.Throws<ArgumentException>(() => set.SymmetricExceptWith(other));
+            Assert.Equal(categories, set);
+            Assert.Equal("other", symmetric.ParamName);
+            Assert.Equal(categories.Length - 1, set.IndexOf(categories[^1]));
+        }
+    }
+
+    [Fact]
+    public void ARefusedCategory_IsReportedUnderTheNameOfTheCallersParameter()
+    {
+        var set = CategorySet.CreateOrdered("a");
+
+        Assert.Equal("item", Assert.Throws<ArgumentException>(() => set.Add(null!)).ParamName);
+        Assert.Equal(
+            "categories", Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", null!)).ParamName);
+        Assert.Equal(
+            "categories",
+            Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered(1.0, double.NaN)).ParamName);
+    }
+
+    [Fact]
+    public void ASetOperationWithAQueryOverTheSet_ReadsTheSetAsItWas()
+    {
+        var union = CategorySet.CreateOrdered(50, 10, 90);
+        union.UnionWith(union.Select(static category => category + 40));
+        Assert.Equal([50, 10, 90, 130], union);
+
+        var symmetric = CategorySet.CreateOrdered(50, 10, 90);
+        symmetric.SymmetricExceptWith(symmetric.Select(static category => category + 40));
+        Assert.Equal([10, 130], symmetric);
+
+        var difference = CategorySet.CreateOrdered(50, 10, 90);
+        difference.ExceptWith(difference.Where(static category => category > 10));
+        Assert.Equal([10], difference);
+
+        var intersection = CategorySet.CreateOrdered(50, 10, 90);
+        intersection.IntersectWith(intersection.Where(static category => category > 10));
+        Assert.Equal([50, 90], intersection);
+    }
+
+    [Fact]
     public void AReadOnlyView_SharesTheOrderAndTheStorage()
     {
         var set = CategorySet.CreateOrdered(50, 10, 90);
