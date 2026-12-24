@@ -65,6 +65,9 @@ internal static class TrigonometricKernels
             return;
         }
 
+        // Refuse a short destination before writing to it.
+        destination = destination[..x.Length];
+
         var capacity = Math.Min(x.Length, BufferSize / Unsafe.SizeOf<T>());
         Span<byte> memory = stackalloc byte[(capacity * Unsafe.SizeOf<T>()) + Alignment];
         var buffer = Align<T>(memory)[..capacity];

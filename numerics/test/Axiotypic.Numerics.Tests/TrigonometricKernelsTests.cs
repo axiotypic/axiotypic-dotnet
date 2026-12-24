@@ -65,6 +65,26 @@ public sealed class TrigonometricKernelsTests
         AssertCloseToScalar<float>(function, 1e-4);
     }
 
+    [Theory]
+    [InlineData("Sin")]
+    [InlineData("Cos")]
+    [InlineData("Tan")]
+    public void OnlyTheResultsAreWritten(string function)
+    {
+        // More than one buffer of 512 values.
+        var x = new double[600];
+        var longer = new double[610];
+        Array.Fill(longer, 7);
+        Kernel<double>(function)(x, longer);
+        Assert.DoesNotContain(7, longer[..600]);
+        Assert.All(longer[600..], value => Assert.Equal(7, value));
+
+        var shorter = new double[599];
+        Array.Fill(shorter, 7);
+        Assert.ThrowsAny<ArgumentException>(() => Kernel<double>(function)(x, shorter));
+        Assert.All(shorter, value => Assert.Equal(7, value));
+    }
+
     private static void AssertSameAtEveryOffset<T>(string function)
         where T : struct, IFloatingPointIeee754<T>
     {
