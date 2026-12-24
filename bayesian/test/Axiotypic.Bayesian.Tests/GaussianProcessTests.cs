@@ -128,6 +128,32 @@ public sealed class GaussianProcessTests
     }
 
     [Fact]
+    public void ObservationNoiseLeavesNoCovarianceWithAKnownLatentValue()
+    {
+        double[] x = [1.746238282297849, 2.2891039644782913, 1.7462401673734682];
+        double[] query = [1.7486967413128236, 2.2891039644782913, 1.746250447565267, 2.2891039644782913];
+        var fit = GaussianProcess.Condition(x, x.Select(Math.Sin).ToArray(), 1, 1, 3.2522123965196306E-16,
+            kernel: GaussianProcessKernel.Matern52);
+        var latent = fit.PredictJointLatent(query);
+        var observed = fit.PredictJointObservations(query);
+        Assert.Equal(0, latent.Variance[2]);
+        Assert.True(observed.Variance[2] > 0);
+        for (var i = 0; i < query.Length; i++)
+        {
+            for (var j = 0; j < query.Length; j++)
+            {
+                if (i != j && (latent.Variance[i] == 0 || latent.Variance[j] == 0))
+                {
+                    Assert.Equal(latent.Covariance[i, j], observed.Covariance[i, j]);
+                }
+            }
+        }
+
+        Assert.Equal(0, observed.Covariance[0, 2]);
+        Assert.All(observed.Sample(new Philox(81)), value => Assert.True(double.IsFinite(value)));
+    }
+
+    [Fact]
     public void MarginalPosteriorPredictionPairsEachDrawWithItsParameters()
     {
         var token = TestContext.Current.CancellationToken;
