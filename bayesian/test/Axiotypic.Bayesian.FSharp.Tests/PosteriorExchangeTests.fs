@@ -49,6 +49,10 @@ let private results (draws: ParameterDraws) =
     batch.Outcome("next", Normal(batch.Fitted first, 1.), 1)
     Array.concat [ bits draws; bits updated; bits (updated.Resample()); bits (batch.Simulate(updated, 71UL)) ]
 
+let private scores (draws: Posterior) =
+    let score = draws.LogLikelihood("y").Loo()
+    Array.append (BitConverter.GetBytes score.Elpd) (BitConverter.GetBytes score.EffectiveParameters)
+
 let private predictCurve (model: Model) (draws: ParameterDraws) =
     let query = ReadOnlySpan [| 0.25; 3. |]
     Array.append (results draws) (bits (model.PredictGaussianProcess("y", draws, query, seed = Nullable 5UL)))
@@ -116,13 +120,14 @@ let private declareSchools () =
 let private fit (model: Model) = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
 
 let private saveAll folder =
-    let save name (results: ParameterDraws -> byte array) (draws: ParameterDraws) =
+    let save name (results: 'Draws -> byte array) (draws: 'Draws :> ParameterDraws) =
         using (File.Create(Path.Combine(folder, name + ".posterior"))) draws.Save
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), results draws)
 
     let model = declareProcess ()
     let processFit = fit model
     save "process" (predictCurve model) processFit
+    save "scored" scores (processFit.WithLogLikelihoods(model.LogLikelihood(processFit, "y")))
     save "prior" results (model.SamplePrior(30, 4UL))
 
     // One draw has no weight, so it has no value for the new parameter.
@@ -150,7 +155,7 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(10, Directory.GetFiles(folder).Length))
+        Assert.Equal(12, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -158,6 +163,7 @@ let Load () =
         if (sharedFolder ()).IsNone then saveAll folder
 
         check<Posterior> folder "process" (predictCurve (declareProcess ()))
+        check<Posterior> folder "scored" scores
         check<PriorDraws> folder "prior" results
         check<UpdatedPosterior> folder "weighted" results
         check<ResampledPosterior> folder "moved" results

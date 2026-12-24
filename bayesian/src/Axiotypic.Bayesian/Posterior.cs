@@ -13,6 +13,14 @@ public sealed partial class Posterior : ParameterDraws
         Sampler = sampler;
     }
 
+    private Posterior(Posterior source, PointwiseLogLikelihood[] logLikelihoods)
+        : this(source.Sampler!, [.. source.Variables], source.Parameters, source.DensityId)
+    {
+        IsReloaded = source.IsReloaded;
+        KnownParameterCount = source.KnownParameterCount;
+        _logLikelihoods = Array.ConvertAll(logLikelihoods, item => item.For(this));
+    }
+
     internal static Posterior From(NutsSample sample, CompiledModel model, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
