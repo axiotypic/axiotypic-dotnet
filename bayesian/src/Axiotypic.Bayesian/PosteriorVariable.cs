@@ -310,7 +310,8 @@ public sealed partial class PosteriorVariable
         var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
         var ranks = _particleRows ? RankDiagnostics.Undefined : ChainDiagnostics.EvaluateRanks(matrix);
         var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
-        return new ElementSummary(label, Mean(values, spread), spread,
+        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        return new ElementSummary(label, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
@@ -318,15 +319,6 @@ public sealed partial class PosteriorVariable
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
-    }
-
-    /// <summary>Gets the mean, corrected for what rounding lost when large values were added.</summary>
-    private static double Mean(double[] values, double standardDeviation)
-    {
-        var mean = SpanPrimitives.Mean<double>(values);
-        var (sum, _) = InterleavedSums.Deviations(values, mean, 1);
-
-        return ImportanceWeights.CorrectMean(mean, sum / values.Length, standardDeviation);
     }
 
     private void CheckElement(int element)

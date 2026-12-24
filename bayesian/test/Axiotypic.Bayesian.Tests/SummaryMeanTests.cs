@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -73,6 +74,10 @@ public sealed class SummaryMeanTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(0, true)]
+    [InlineData(600, false)]
+    [InlineData(600, true)]
+    [InlineData(-600, false)]
+    [InlineData(-600, true)]
     [InlineData(700, false)]
     [InlineData(700, true)]
     [InlineData(-700, false)]
@@ -84,6 +89,87 @@ public sealed class SummaryMeanTests
         double[] values = [large, -large, small, 0];
         var mean = Variable(values, weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary().Mean;
         Assert.Equal(0.25, mean / small, 12);
+    }
+
+    // Each deviation times its weight is less than the smallest double.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCorrectionOfTinyDrawsKeepsItsDigits(bool weighted)
+    {
+        var values = new double[1024];
+        values.AsSpan(256).Fill(1024 * double.Epsilon);
+        var weights = weighted ? Enumerable.Repeat(1.0 / 1024, 1024).ToArray() : null;
+        Assert.Equal(768 * double.Epsilon, Variable(values, weights).Summary().Mean);
+    }
+
+    // The draws are whole numbers times a power of two, and the weights are whole numbers over a power of two. The exact
+    // mean is therefore a fraction of whole numbers. The scales reach from the smallest double to the largest.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TheMeanMatchesExactFractionsAtEveryScale(bool weighted, bool centeredOnZero)
+    {
+        const int smallest = -1074;
+        const int count = 1024;
+        const int total = 8 * count;
+        var random = new Philox(54);
+        foreach (var bits in new[] { 4, 10, 53 })
+        {
+            // Without the center on zero, the whole numbers lie in the upper half of their range.
+            var half = 1L << (bits - 1);
+            var wholes = new long[count];
+            var counts = new long[count];
+            for (var i = 0; i < count; i++)
+            {
+                wholes[i] = half + random.NextInt64(half);
+                wholes[i] = centeredOnZero && random.NextInt64(2) == 0 ? -wholes[i] : wholes[i];
+                counts[i] = !weighted ? 8 : i < count - 1 ? random.NextInt64(16) : total - counts.Sum();
+            }
+
+            Assert.True(counts[^1] > 0);
+            var weights = weighted ? Array.ConvertAll(counts, c => (double)c / total) : null;
+            var sum = wholes.Zip(counts, (w, c) => (BigInteger)w * c).Aggregate(BigInteger.Add);
+            var unscaled = MeanAt(0);
+            for (var exponent = smallest; exponent <= 1024 - bits; exponent += exponent == 1024 - bits ? 1
+                : Math.Min(13, 1024 - bits - exponent))
+            {
+                var mean = MeanAt(exponent);
+
+                // Scaling by a power of two must not change a digit, unless the plain sum overflows or the correction
+                // comes close to the smallest double.
+                if (exponent > -900 && (weighted || bits + exponent + 10 < 1024))
+                {
+                    Assert.Equal(Math.ScaleB(unscaled, exponent), mean);
+                }
+
+                // Compare in units of the smallest double, times the total. The corrected mean of draws with equal
+                // weights is within a step between doubles. For the others, each of the additions can round in the same
+                // direction, by half a unit in the last place of a sum no larger than the largest draw.
+                var error = BigInteger.Abs((Units(mean) * total) - (sum << (exponent - smallest)));
+                var allowed = Units(Math.BitIncrement(Math.Abs(mean))) - Units(Math.Abs(mean));
+                if (weighted || centeredOnZero)
+                {
+                    allowed += (BigInteger.One << (bits + exponent - smallest)) * count >> 53;
+                }
+
+                Assert.True(error <= allowed * total, $"{bits} bits, exponent {exponent}: got {mean:R}.");
+            }
+
+            double MeanAt(int exponent)
+            {
+                return Variable(Array.ConvertAll(wholes, w => Math.ScaleB(w, exponent)), weights).Summary().Mean;
+            }
+        }
+    }
+
+    // Every finite double is a whole number of the smallest one.
+    private static BigInteger Units(double value)
+    {
+        var exponent = Math.Max(Math.ILogB(value), -1022) - 52;
+        return value == 0 ? 0 : (BigInteger)Math.ScaleB(value, -exponent) << (exponent + 1074);
     }
 
     [Fact]
