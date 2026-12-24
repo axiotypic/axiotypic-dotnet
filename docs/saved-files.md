@@ -542,14 +542,14 @@ Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Versi
 
 | Field | Content |
 | --- | --- |
-| `kind` | `prior`, `posterior`, `updated` or `resampled` |
+| `kind` | `prior`, `posterior`, `updated`, `resampled` or `imported` |
 | `chains`, `draws` | The number of chains, and the number of draws in each |
 | `seed` | The seed of the first draws. A later step uses the same seed with its own update number, unless the caller gives another. |
 | `randomStreams` | `philox4x64-10-v1`, the [scheme](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) that turns a seed into random numbers |
 | `moveCount` | How often each draw has moved, over all updates |
 | `schemas` | Optional. Each item is an `axiotypic.design-schema`, and holds either columns or one set of groups. |
 | `dimensions` | Optional. The named dimensions of the parameters and variables. |
-| `parameters` | Every parameter of the model, in order, even one that the caller did not keep |
+| `parameters` | Every parameter of the model, in order, even one that the caller did not keep. For draws that began with an import, only the parameters that a later update added. Absent if there are none. |
 | `variables` | The draws of each variable that the caller kept |
 | `logLikelihoods` | Optional, and only for `posterior`. The log likelihoods that the caller added for LOO and WAIC. |
 
@@ -589,7 +589,9 @@ This small fit has one positive parameter:
 ```
 
 **Labels.** `schemas` and `dimensions` list each item once. Other parts refer to an item by its position in the list,
-counted from 0. Two effects that use the same groups therefore still share them after a reload.
+counted from 0. Two effects that use the same groups therefore still share them after a reload. Two dimensions can have
+the same name and different labels or lengths, so tell them apart by position and not by name. If a parameter has both
+a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
@@ -597,6 +599,7 @@ counted from 0. Two effects that use the same groups therefore still share them 
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log` or `logit`. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. For `log` and `logit` also `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
+| Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
@@ -617,38 +620,82 @@ saved because the logarithm of a rounded value is not always the coordinate that
 | Part | Fields | Present for |
 | --- | --- | --- |
 | `sampler` | The settings of the original run, and one item for each of its transitions. `termination` holds positions in the list `terminations`. | Draws that began with the sampler |
+| `import` | What the file from another program said about the original run | Draws that began with an import |
 | `update` | `number`, `originalDraws`, `inputDraws`, `outputDraws`, `seed` and `earlierWeightFailure`. The numbers of draws are for one chain. | `updated` and `resampled` |
-| `weightCheck` | `effectiveSampleSize`, `maximumWeight`, `paretoK`, `threshold`, `smoothed` and `tiedMaximum`, for the weights of the last update | `updated` and `resampled` |
+| `weightCheck` | `effectiveSampleSize`, `maximumWeight`, `paretoK`, `threshold`, `smoothed` and `tiedMaximum`, for the weights of the last update | `updated`, `resampled`, and `imported` with weights |
 | `resampling` | `seed`, `distinctAncestors`, and `ancestors`, the draw that each row came from | `resampled` |
 | `moves` | The settings and results of the moves after a selection | `resampled`, if the draws moved |
 
+In `sampler`, `method` is `nuts`. The other settings have these limits:
+
+| Setting | Values |
+| --- | --- |
+| `warmup` | A whole number from 1 to the largest `int32` |
+| `adaptMass` | `true` or `false` |
+| `targetAcceptance` | A number above 0 and below 1. Neither end is allowed. |
+| `initialStepSize` | A finite number above 0. Present only if the caller chose the first step size. |
+| `maxDepth` | A whole number from 1 to 30 |
+| `maxEnergyIncrease` | A finite number above 0 |
+
+`terminations` lists at least one of the words `turning`, `divergence` and `maximumDepth`, each at most once and in any
+order. `termination` holds positions in that list, counted from 0. For example, if the list is
+`["divergence", "turning"]`, then 0 means a divergence.
+
 The arrays in `sampler` have the shape chains, original draws. They describe the original run and never the new rows,
-so their size can differ from `draws`. `energy` is the kinetic energy of the selected state minus its log density. The
-file holds it because the kinetic energy depends on the momentum, which is not saved. The diagnostics of estimates, such
-as R-hat, are not saved. The library computes them again from the draws, and E-BFMI from the energies. The number of
-chains that could run at once is not saved either, because it does not change the draws. After a reload,
-`MaxDegreeOfParallelism` has its default value.
+so their size can differ from `draws`. Each has one type and range:
+
+| Array | Type | Values |
+| --- | --- | --- |
+| `logDensity` | `float64` | Finite |
+| `energy` | `float64` | Finite, and no lower than minus the log density |
+| `meanAcceptance` | `float64` | From 0 to 1 |
+| `maximumEnergyIncrease` | `float64` | 0 or more. Infinity after a step that failed. |
+| `depth` | `int32` | From 0 to `maxDepth` |
+| `leapfrogSteps` | `int32` | 1 or more |
+| `termination` | `uint8` | A position in `terminations`, counted from 0 |
+
+`energy` is the kinetic energy of the selected state minus its log density. The file holds it because the kinetic energy
+depends on the momentum, which is not saved. The diagnostics of estimates, such as R-hat, are not saved. The library
+computes them again from the draws, and E-BFMI from the energies. The number of chains that could run at once is not
+saved either, because it does not change the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
+
+**Imports.** `import` keeps what a file from another program says about the original run. It is present instead of
+`sampler`, because such a file does not have the settings, the energies or the reasons to stop.
+
+| Field | Content |
+| --- | --- |
+| `format` and `version` | `netmc` and 1. [Import a fit from NetMC](../bayesian/src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc) describes this format. |
+| `updates` | The number of updates before the import. The next one has the number after it. |
+| `originalDraws` | The number of draws of the original run in each chain. `draws` can be a multiple of it, because an update can repeat each draw. |
+
+It also has six arrays with one item for each original draw. `logDensity`, `meanAcceptance`, `depth` and `leapfrogSteps`
+have the types and ranges in the table above, but `depth` goes up to 31. `stepSize` holds `float64` values above 0.
+`diverged` holds `uint8` values, 1 for a divergence and 0 for any other draw.
+
+A file of kind `imported` has only imported variables. It has `weights` and `weightCheck` if the original file had
+weights. The library calculates that check from the raw weights, because the original file has none.
 
 **Weights and sources.** These parts let a later update continue in the same way:
 
-- **`weights`** is present for `updated`. `rawLogWeights` are the weights before any smoothing. `normalized` are the
-  weights that summaries use, and their sum is 1. The file holds both, so a summary does not depend on
-  computing them again.
+- **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` are the weights before any
+  smoothing. `normalized` are the weights that summaries use, and their sum is 1. The file holds both, so a summary does
+  not depend on computing them again.
 - **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
   descend from one source. The numbers count up from 0 in the order of first use.
 - **`rowIds`** gives rows the same number if they are copies of one row. It is absent after a move, which makes
   new rows.
 
-**Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and
-a label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an
-earlier failed check, need `sources`. Updated draws with several chains need `sampler`, because draws from the prior
-have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or
-fail a check. Copies of one ancestor have the same row number, and copies of one row have the same source.
-`distinctAncestors` is the number of different row numbers. After a move, only its upper limit is checked. `threshold`
-must fit the number of sources. A transition ends with `divergence` exactly when its energy increase is above
-`maxEnergyIncrease`. Each `energy` is finite, and no lower than minus the log density. `paretoK` is NaN exactly when
-`tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later parameter has no
-value there. Any other draw must be finite. The reader does not check that `values` agree with `coordinates`.
+**Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and a
+label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an earlier
+failed check, need `sources`. Updated draws with several chains need `sampler` or `import`, because draws from the prior
+have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or fail
+a check. The first update after an import can start from more rows, if NetMC had already updated the draws. Copies of
+one ancestor have the same row number, and copies of one row have the same source. `distinctAncestors` is the number of
+different row numbers. After a move, only its upper limit is checked. `threshold` must fit the number of sources. A
+transition ends with `divergence` exactly when its energy increase is above `maxEnergyIncrease`. `paretoK` is NaN
+exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later
+parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
+`coordinates`.
 
 **What the file leaves out:**
 
@@ -661,7 +708,8 @@ value there. Any other draw must be finite. The reader does not check that `valu
   way for a reloaded score.
 
 **Training data.** A file says `derived` if it holds the value of a latent curve at each training point or
-`logLikelihoods`, and `none` otherwise. A reader who knows the model can often work out a response from its log
+`logLikelihoods`, and `none` otherwise. It also says `derived` if it holds an imported variable, because the original
+file does not say what the variable is. A reader who knows the model can often work out a response from its log
 likelihoods. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
 training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
 of the model that makes them.
@@ -675,15 +723,15 @@ coefficients. That change adds fields, so it gets a new version.
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics | Steps in order, feature count, element type, single values |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, intervals of imported curves | Steps in order, feature count, element type, single values |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, exact ridge numbers |
-| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons | `float64`, `int32`, `int64` and `uint8` for exact numbers |
+| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`, `int32`, `int64` and `uint8` for exact numbers |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
-| NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with zero weight. Infinity for their log weights, weight checks and the energy of a failed step. | Not allowed |
-| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, or with log likelihoods. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme | Standardizer, ridge, ordinary least squares, mean |
+| NaN and infinity | Not allowed | Allowed where a fit has none: covariance with no degrees of freedom, likelihood of a perfect fit | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
+| Training data | `none` | `none`. `derived` if S5 saves summaries for small-sample tests of mixed models. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:

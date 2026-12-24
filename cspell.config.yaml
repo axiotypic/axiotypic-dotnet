@@ -70,14 +70,17 @@ words:
   - axiotypic
   - backpressure
   - Bakirov
+  - Bateman
   - baydin
   - bdiag
   - betabinom
+  - betaln
   - betancourt
   - bfgs
   - bfmi
   - bidi
   - binom
+  - Biometrika
   - biserial
   - bitgen
   - bitstream
@@ -104,6 +107,8 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Crombie
+  - Cronbach
   - crossref
   - csljson
   - cutoff
@@ -175,9 +180,11 @@ words:
   - gmean
   - golay
   - goldfarb
+  - Gosset
   - gpos
   - gsub
   - gtol
+  - haemacytometer
   - halekoh
   - halfnorm
   - harfbuzz
@@ -202,6 +209,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - intraclass
   - irank
   - irfft
   - isneginf
@@ -214,9 +222,13 @@ words:
   - keepdims
   - kendalltau
   - kenward
+  - kidiq
+  - kidscore
   - Kleene
   - krmodcomp
+  - kron
   - kronrod
+  - Kurowicka
   - lanczos
   - lapack
   - lastexitcode
@@ -224,7 +236,9 @@ words:
   - lbfgsb
   - leggauss
   - levenberg
+  - Lewandowski
   - lfilter
+  - licence
   - liga
   - linalg
   - linearization
@@ -249,17 +263,21 @@ words:
   - matérn
   - mavro
   - maxclust
+  - maxdegree
   - maxiter
   - maxls
   - mcmc
+  - mcse
   - meziantou
   - michelso
+  - Milnes
   - minibatch
   - minibatches
   - minqa
   - misalign
   - misra
   - Modrák
+  - momiq
   - monic
   - Moré
   - msbuild
@@ -270,6 +288,7 @@ words:
   - multioutput
   - multiword
   - mvvm
+  - ndraws
   - nedev
   - netcore
   - netstandard
@@ -280,6 +299,7 @@ words:
   - nocedal
   - nologo
   - nonblank
+  - noncentered
   - nonconstant
   - nonconvergence
   - nonconvex
@@ -365,6 +385,7 @@ words:
   - roszman
   - roundings
   - roundoff
+  - rowvar
   - royston
   - Rscript
   - rstv
@@ -374,9 +395,11 @@ words:
   - satterthwaite
   - savgol
   - savitzky
+  - sblrc
   - scanline
   - Schittkowski
   - sdcb
+  - Sealy
   - semidefinite
   - sfnt
   - shadda

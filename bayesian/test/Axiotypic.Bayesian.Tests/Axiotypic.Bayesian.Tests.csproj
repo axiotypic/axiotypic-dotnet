@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/netmc/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
   </ItemGroup>

@@ -121,6 +121,7 @@ public abstract partial class ParameterDraws : DrawSet
         MoveCount = checked((source?.MoveCount ?? 0) + moves);
         Lineage = source?.Lineage;
         Sampler = source?.Sampler;
+        Import = source?.Import;
         IsReloaded = source?.IsReloaded == true;
         KnownParameterCount = source?.KnownParameterCount ?? 0;
         // A new conditional parameter makes a new joint proposal. An ordinary reweight
@@ -141,11 +142,14 @@ public abstract partial class ParameterDraws : DrawSet
     // Expansion repeats each original particle consecutively within its chain.
     internal int SourceId(int index)
     {
-        var particle = Importance is null ? index : index / (Draws / Importance.OriginalDraws);
+        var particle = index / (Draws / OriginalDraws);
         return Lineage?.Groups[particle] ?? particle;
     }
 
-    /// <summary>Gets the settings and transitions of the original NUTS run, or null for draws that began with the prior.</summary>
+    /// <summary>Gets the settings and transitions of the original NUTS run, or null if there is no record of one.</summary>
+    /// <remarks>
+    /// Draws that began with the prior had no such run. For imported draws, <see cref="Import"/> has what the file says about it.
+    /// </remarks>
     public SamplerDiagnostics? Sampler { get; private protected init; }
 
     /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>

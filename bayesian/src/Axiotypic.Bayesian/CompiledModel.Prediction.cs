@@ -247,6 +247,12 @@ public sealed partial class CompiledModel
 
     private PosteriorVariable[] Bind(ParameterDraws source, CancellationToken token = default)
     {
+        if (source.Import is not null)
+        {
+            throw new ArgumentException("The draws come from another program, whose file does not say which variables are the " +
+                "parameters of a model. Read them by name in BeginUpdate instead.", nameof(source));
+        }
+
         var inputs = new PosteriorVariable[Parameters.Count];
         for (var i = 0; i < Parameters.Count; i++)
         {

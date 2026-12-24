@@ -85,6 +85,13 @@ internal static partial class NumericsNumberHelper
         return typeof(T) == typeof(Decimal32) || typeof(T) == typeof(NaFloat<Decimal32>);
     }
 
+    /// <summary>Returns <see langword="true"/> for <see cref="Decimal64"/>, with or without NA.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsDecimal64<T>()
+    {
+        return typeof(T) == typeof(Decimal64) || typeof(T) == typeof(NaFloat<Decimal64>);
+    }
+
     /// <summary>
     /// Returns <see langword="true"/> for <see cref="Decimal32"/> and <see cref="Decimal64"/>, with or without NA. They
     /// have too few digits to tell every <see cref="double"/> from its neighbors.
@@ -92,7 +99,7 @@ internal static partial class NumericsNumberHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsNarrowDecimal<T>()
     {
-        return IsDecimal32<T>() || typeof(T) == typeof(Decimal64) || typeof(T) == typeof(NaFloat<Decimal64>);
+        return IsDecimal32<T>() || IsDecimal64<T>();
     }
 
     /// <summary>
@@ -122,6 +129,29 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> for the types that have no value outside the normal range of a
+    /// <see cref="double"/>, apart from those it holds exactly. The answer for any other type of more than four bytes,
+    /// such as one of the caller's own, is <see langword="false"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool StaysInTheRangeOfDouble<T>()
+    {
+        return ConvertsExactlyToDouble<T>()
+            || IsDecimal32<T>()
+            || typeof(T) == typeof(decimal)
+            || typeof(T) == typeof(long)
+            || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(nint)
+            || typeof(T) == typeof(nuint)
+            || typeof(T) == typeof(Int128)
+            || typeof(T) == typeof(UInt128)
+            || typeof(T) == typeof(NaInt<long>)
+            || typeof(T) == typeof(NaInt<ulong>)
+            || typeof(T) == typeof(NaInt<Int128>)
+            || typeof(T) == typeof(NaInt<UInt128>);
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> for the types that hold only whole numbers. They cannot hold a half. This needs no
     /// list of types, and the caller can bring its own.
     /// </summary>
@@ -136,10 +166,10 @@ internal static partial class NumericsNumberHelper
     internal static double GetDistance<T>(T item, double origin, double scale)
         where T : struct, INumberBase<T>
     {
-        if (IsDecimal32<T>())
+        if (IsNarrowDecimal<T>())
         {
-            // Decimal32 would round the origin to seven digits.
-            return SubtractInDecimal128(item, origin) * scale;
+            // These types would round the origin.
+            return GetNarrowDecimalDistance(item, origin, scale);
         }
 
         if (!ConvertsExactlyToDouble<T>() && double.IsFinite(origin))
