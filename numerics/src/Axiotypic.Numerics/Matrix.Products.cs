@@ -48,6 +48,16 @@ public static partial class Matrix
         MatrixOutput.Validate(destination, rows, columns);
         MatrixOutput.Disjoint(left, destination);
         MatrixOutput.Disjoint(right, destination);
+        MultiplyDisjoint(left, right, destination, rows, columns, inner, alpha, beta, transposeLeft, transposeRight);
+    }
+
+    // The caller must know that the shapes agree and that the destination shares no element with an input. The check
+    // above takes a step for each element of blocks that interleave, such as two blocks of columns of one matrix.
+    internal static void MultiplyDisjoint<T>(in ReadOnlyTensorSpan<T> left, in ReadOnlyTensorSpan<T> right,
+        in TensorSpan<T> destination, int rows, int columns, int inner, T alpha, T beta, bool transposeLeft = false,
+        bool transposeRight = false)
+        where T : struct, IFloatingPointIeee754<T>
+    {
         if (rows == 0 || columns == 0)
         {
             return;
