@@ -155,6 +155,7 @@ public class PackageChecksTests
             ("Product/1.0.0", "package"),
             ("Library/2.0.0", "package"),
             ("Microsoft.NET.ILLink.Tasks/11.0.1", "package"),
+            ("Microsoft.NET.Sdk.WebAssembly.Pack/11.0.1", "package"),
             ("Microsoft.DotNet.ILCompiler/11.0.1", "package"),
             ("runtime.linux-x64.Microsoft.DotNet.ILCompiler/11.0.1", "package"));
 
