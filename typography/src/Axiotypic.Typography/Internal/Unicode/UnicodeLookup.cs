@@ -82,6 +82,45 @@ internal static class UnicodeLookup
     }
 
     /// <summary>
+    /// Finds out whether none of the given scripts uses a character. That holds for a character of another script, and for
+    /// a mark that Unicode shares only between other scripts. A shared accent or sign is for every script.
+    /// </summary>
+    /// <param name="scalar">The character.</param>
+    /// <param name="scripts">The ISO 15924 codes of the scripts.</param>
+    /// <param name="other">
+    /// The script that uses it instead, or <see langword="null"/> for several. Arabic stands for the ones that share a mark
+    /// with it.
+    /// </param>
+    public static bool IsForOtherScripts(uint scalar, ReadOnlySpan<string> scripts, out string? other)
+    {
+        other = null;
+        var script = UnicodeScripts.GetScript(new Rune(scalar));
+        if (script is not (UnicodeScript.Common or UnicodeScript.Inherited))
+        {
+            other = UnicodeScripts.GetIso15924Code(script);
+            return !scripts.Contains(other);
+        }
+
+        if (!IsMark(scalar))
+        {
+            return false;
+        }
+
+        Span<UnicodeScript> users = stackalloc UnicodeScript[UnicodeScripts.MaxScriptExtensionCount];
+        users = users[..UnicodeScripts.GetScriptExtensions(checked((int)scalar), users)];
+        foreach (var user in users)
+        {
+            if (user is UnicodeScript.Common or UnicodeScript.Inherited || scripts.Contains(UnicodeScripts.GetIso15924Code(user)))
+            {
+                return false;
+            }
+        }
+
+        other = UsesArabic(scalar) ? "Arab" : users.Length == 1 ? UnicodeScripts.GetIso15924Code(users[0]) : null;
+        return true;
+    }
+
+    /// <summary>
     /// Gets whether Arabic uses a character, perhaps with other scripts, such as the Arabic question mark.
     /// </summary>
     public static bool UsesArabic(uint scalar)

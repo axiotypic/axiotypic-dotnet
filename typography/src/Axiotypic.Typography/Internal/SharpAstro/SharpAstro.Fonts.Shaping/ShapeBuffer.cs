@@ -73,10 +73,10 @@ internal sealed class ShapeBuffer
 
     // Far more than text needs, so only a damaged or hostile font reaches a limit.
     private const int MinLimit = 16_384;
-    private const int MaxGlyphsPerCharacter = 64;
+    private const int MaxNewGlyphsPerCharacter = 64;
     private const int MaxNestedLookupsPerCharacter = 1024;
     private const int MaxComparisonsPerCharacter = 16_384;
-    private int _maxLength = int.MaxValue;
+    private int _newGlyphsLeft = int.MaxValue;
     private int _nestedLookupsLeft = int.MaxValue;
     private int _comparisonsLeft = int.MaxValue;
     private bool _sharesLimits;
@@ -132,11 +132,6 @@ internal sealed class ShapeBuffer
     /// <summary>Reset to an empty buffer (keeps capacity). Direction is preserved.</summary>
     public void Clear()
     {
-        if (_sharesLimits)
-        {
-            _maxLength -= _length;
-        }
-
         _length = 0;
         _gapLength = 0;
         _maxCodepoint = 0;
@@ -167,7 +162,7 @@ internal sealed class ShapeBuffer
 
     private void SetLimits(int length)
     {
-        _maxLength = Limit(length, MaxGlyphsPerCharacter);
+        _newGlyphsLeft = Limit(length, MaxNewGlyphsPerCharacter);
         _nestedLookupsLeft = Limit(length, MaxNestedLookupsPerCharacter);
         _comparisonsLeft = Limit(length, MaxComparisonsPerCharacter);
     }
@@ -331,9 +326,14 @@ internal sealed class ShapeBuffer
     {
         var n = glyphs.Length;
         var delta = n - 1;
-        if (delta > 0 && delta > _maxLength - _length)
+        if (delta > 0)
         {
-            throw FontError.TooLarge("The font makes too many glyphs from this text.");
+            // A later lookup can remove these glyphs, but the work was done.
+            _newGlyphsLeft -= delta;
+            if (_newGlyphsLeft < 0)
+            {
+                throw FontError.TooLarge("The font makes too many glyphs from this text.");
+            }
         }
 
         // With the gap right after the slot, the sequence can grow into it.
