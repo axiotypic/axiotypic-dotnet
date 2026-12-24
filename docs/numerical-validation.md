@@ -232,7 +232,7 @@ run. Each has 11 values with 9 to 14 constant leading digits.
 - **Comparisons.** NIST certifies ten results for each dataset, which makes 60 comparisons.
 - **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
   explains how the digits to require follow from the rounding of the data and from Monte Carlo error. The mean of `mu` may
-  differ by 0.0015 for the first four datasets and by 0.0033 for the last. The posterior standard deviation is 0.034.
+  differ by 0.0015 for the first four datasets and by 0.0034 for the last. The posterior standard deviation is 0.034.
 - **What limits the digits.** Monte Carlo error decides the threshold for the first five datasets. In the last one,
   rounding adds as much again for the mean of `mu`, and half as much for the mean of `sigma`. The results for `sigma`
   must have one or two correct digits. To require more, the test would need more draws.
