@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using Axiotypic.Numerics;
 
@@ -94,6 +95,10 @@ public abstract class GroupIndex
         this is GroupIndex<T> typed ? typed.Keys[_codes[row]]
             : throw new ArgumentException($"Conflicting input types for '{Name}'.");
 
+    /// <summary>Writes one key as text that does not depend on the current culture.</summary>
+    /// <remarks>Only keys of an application's own type can differ and still give the same text.</remarks>
+    internal abstract string KeyText(int index);
+
     internal abstract GroupIndex SelectRows(ReadOnlySpan<int> rows);
 
     /// <summary>Keeps the name and the fitted lookup, and drops the group of every observation.</summary>
@@ -127,6 +132,18 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 
     /// <inheritdoc/>
     public override bool SharesLevels(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
+
+    // The usual text of a date leaves out part of a second, so two keys could look the same. The types that allow a
+    // missing date also use the current culture.
+    internal override string KeyText(int index) => Keys[index] switch
+    {
+        DateTime key => key.ToString("O", CultureInfo.InvariantCulture),
+        DateTimeOffset key => key.ToString("O", CultureInfo.InvariantCulture),
+        NaValue<DateTime> key => key.Value.ToString("O", CultureInfo.InvariantCulture),
+        NaValue<DateTimeOffset> key => key.Value.ToString("O", CultureInfo.InvariantCulture),
+        IFormattable key => key.ToString(null, CultureInfo.InvariantCulture),
+        var key => key.ToString() ?? "",
+    };
 
     internal override GroupIndex SelectRows(ReadOnlySpan<int> rows) =>
         new GroupIndex<T>(Name, Levels, NumericInput.SelectRows(Codes, rows));

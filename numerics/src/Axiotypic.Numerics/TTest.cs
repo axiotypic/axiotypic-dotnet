@@ -235,10 +235,14 @@ public static class TTest
             : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
             : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
         var standardError = double.Hypot(partX, partY);
+        var scaledError = double.ScaleB(standardError, errorExponent - exponent);
 
-        if (typeof(TX) == typeof(TY)
-            && LosesDigits<TX>(scaledRestX, scaledRestY, double.ScaleB(standardError, errorExponent - exponent))
-            && (ExactUnits<TX>.IsExact || double.IsNaN(distance))
+        if ((typeof(TX) == typeof(TY)
+                || NumericsNumberHelper.IsDecimal32<TX>()
+                || NumericsNumberHelper.IsDecimal32<TY>())
+            && (LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
+                || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
+            && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
             && TryGetMeanDifference(x, y, difference, out var close))
         {
             (estimate, distance, distanceExponent) = close;
@@ -373,6 +377,20 @@ public static class TTest
             mean = double.IsFinite(fitted) ? fitted : mean;
         }
 
+        return (mean, NumericsNumberHelper.IsDecimal32<T>()
+            ? GetDecimal32MeanRemainder(values, mean, scale)
+            : GetMeanRemainder(values, mean, scale));
+    }
+
+    /// <summary>Gets the mean of the scaled distances from a rounded mean.</summary>
+    /// <remarks>
+    /// A two-sample test calls this twice. If the compiler inlined both loops, it could reach its limit before the
+    /// addition inside them, which would then be a call for each value.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static double GetMeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
+        where T : struct, INumberBase<T>
+    {
         var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
 
         foreach (var item in values)
@@ -380,7 +398,26 @@ public static class TTest
             rest.Add(NumericsNumberHelper.GetDistance(item, mean, scale));
         }
 
-        return (mean, rest.GetSum() / values.Length);
+        return rest.GetSum() / values.Length;
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="GetMeanRemainder"/> for <see cref="Decimal32"/> values, with or without NA.
+    /// </summary>
+    private static double GetDecimal32MeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
+        where T : struct, INumberBase<T>
+    {
+        // Measuring each value from the double would convert that to Decimal128 every time, which is slow. Measure the
+        // values from the nearest one of their own type, and that from the double once.
+        var nearest = T.CreateSaturating(mean);
+        var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+
+        foreach (var item in values)
+        {
+            rest.Add(NumericsNumberHelper.SubtractInDecimal128(item, nearest) * scale);
+        }
+
+        return (rest.GetSum() / values.Length) + NumericsNumberHelper.GetDistance(nearest, mean, scale);
     }
 
     /// <summary>
@@ -396,6 +433,13 @@ public static class TTest
             return false;
         }
 
+        // The remainder of a Decimal32 is measured in a wider type, so it is already accurate. Without a standard
+        // error, however, any rounding at all could decide the test.
+        if (NumericsNumberHelper.IsDecimal32<T>())
+        {
+            return standardError == 0.0;
+        }
+
         // Each remainder rounds. This lets it round by up to 64 times 2⁻⁵³ standard errors, because the other calculation
         // takes several more passes. The remainder of a mean too large for a double is NaN, which the comparison refuses.
         if (!(Math.Max(Math.Abs(remainderX), Math.Abs(remainderY)) <= 64.0 * standardError))
@@ -409,12 +453,12 @@ public static class TTest
     }
 
     /// <summary>
-    /// Gets the difference between the means of two samples of the same type, and its scaled distance from the one
-    /// tested. It subtracts an origin of each sample from the other before anything rounds, and then adds the mean
-    /// offsets from the origins. Every value must be finite.
+    /// Gets the difference between the means of two samples, and its scaled distance from the one tested. It subtracts
+    /// an origin of each sample from the other before anything rounds, and then adds the mean offsets from the origins.
+    /// Every value must be finite.
     /// </summary>
     /// <returns><see langword="false"/> if the distance between the origins is too large for a <see cref="double"/>, or
-    /// if they have opposite signs in a type that cannot be read exactly.</returns>
+    /// if a type cannot be read exactly and they have different types or opposite signs.</returns>
     private static bool TryGetMeanDifference<TX, TY>(
         ReadOnlySpan<TX> x,
         ReadOnlySpan<TY> y,
@@ -426,21 +470,21 @@ public static class TTest
         var centerX = new SampleCenter<TX, double>(x);
         var centerY = new SampleCenter<TY, double>(y);
         var originX = centerX.Origin;
-        var originY = (TX)(object)centerY.Origin;
+        var originY = centerY.Origin;
         (double Value, int Exponent) gap;
         (double Value, int Exponent) fromTested;
         result = default;
 
-        if (ExactUnits<TX>.IsExact)
+        if (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
         {
             // The number type itself could wrap, or round the difference tested.
             gap = ExactUnits.GetDistance(originX, originY, 0.0);
             fromTested = double.IsFinite(difference) ? ExactUnits.GetDistance(originX, originY, difference) : default;
         }
-        else if (TX.IsNegative(originX) == TX.IsNegative(originY))
+        else if (typeof(TX) == typeof(TY) && TX.IsNegative(originX) == TY.IsNegative(originY))
         {
             // A caller's own type may not convert from a double, so subtract the difference tested in double.
-            gap = (NumericsNumberHelper.SubtractSameSign(originX, originY), 0);
+            gap = (NumericsNumberHelper.SubtractSameSign(originX, (TX)(object)originY), 0);
             fromTested = (gap.Value - difference, 0);
         }
         else
@@ -515,6 +559,28 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        if (NumericsNumberHelper.IsDecimal32<TX>() || NumericsNumberHelper.IsDecimal32<TY>())
+        {
+            // These round once, for values of any signs, and give the same answer in either order. Two distances from
+            // an origin round twice, which could separate equal values or give pairs with one difference a spread.
+            if (NumericsNumberHelper.FitsDecimal128<TX>() && NumericsNumberHelper.FitsDecimal128<TY>())
+            {
+                return NumericsNumberHelper.SubtractInDecimal128(x, y) * scale;
+            }
+
+            if (!TX.IsFinite(x) || !TY.IsFinite(y))
+            {
+                return NumericsNumberHelper.ConvertInputChecked<TX, double>(x)
+                    - NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
+            }
+
+            if (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
+            {
+                var (value, exponent) = ExactUnits.GetDistance(x, y, 0.0);
+                return double.ScaleB(value * scale, exponent);
+            }
+        }
+
         // A difference between complex numbers can be real when they are not.
         if (typeof(TX) == typeof(TY)
             && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>()
