@@ -149,8 +149,8 @@ static Expr SchoolLine(
 {
     var intercept = scope.Scope("intercept");
     var slope = scope.Scope("slope");
-    var sa = intercept.HalfNormal("scale", 1);
-    var sb = slope.HalfNormal("scale", 0.5);
+    var sa = intercept.Parameter("scale", new HalfNormal(1));
+    var sb = slope.Parameter("scale", new HalfNormal(0.5));
     var omega = scope.CorrelationMatrix("correlation", 2, prior);
     var factor = omega.Cholesky;
 
@@ -177,8 +177,8 @@ direct.Observe("successes", population, fixedEffects, additionalPredictor: delta
 ```fsharp
 let schoolLine groups (age: Expr) prior =
     bayes {
-        let! sa = scope "intercept" (halfNormal "scale" 1.)
-        let! sb = scope "slope" (halfNormal "scale" 0.5)
+        let! sa = scope "intercept" (parameter "scale" (HalfNormal 1.))
+        let! sb = scope "slope" (parameter "scale" (HalfNormal 0.5))
         let! omega = correlationMatrix "correlation" 2 prior
         let factor = omega.Cholesky
 

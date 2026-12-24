@@ -1,0 +1,34 @@
+name: ArviZ
+
+# Tests the Python script that opens saved draws in ArviZ. The tests read files that .NET wrote earlier and that are in
+# the repository, so this needs no .NET. It cannot notice that the format has changed until someone writes the files
+# again. See bayesian/arviz-export/README.md.
+
+on:
+  pull_request:
+    paths:
+      - 'bayesian/arviz-export/**'
+      - '.github/workflows/arviz.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arviz:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Test
+        working-directory: bayesian/arviz-export
+        run: uv run --locked pytest

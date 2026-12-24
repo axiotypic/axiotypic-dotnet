@@ -23,7 +23,7 @@ public sealed class PosteriorExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(12, Directory.GetFiles(folder).Length);
+        Assert.Equal(16, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -39,6 +39,8 @@ public sealed class PosteriorExchangeTests
         Check<PriorDraws>("prior", Results);
         Check<UpdatedPosterior>("weighted", Results);
         Check<ResampledPosterior>("moved", Results);
+        Check<ImportedPosterior>("imported", Results);
+        Check<UpdatedPosterior>("continued", Results);
         Check<Posterior>("hierarchical", draws => PredictSchools(DeclareSchools(), draws));
 
         void Check<TDraws>(string name, Func<TDraws, byte[]> results) where TDraws : ParameterDraws
@@ -68,6 +70,13 @@ public sealed class PosteriorExchangeTests
         SaveDraws("weighted", updated, Results);
         SaveDraws("moved", batch.ResampleAndMove(updated, 1, 0.2, cancellationToken: Token), Results);
 
+        using (var netmc = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "netmc", "weighted.json")))
+        {
+            var imported = ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme);
+            SaveDraws("imported", imported, Results);
+            SaveDraws("continued", imported.Reweight(draw => draw["p"], cancellationToken: Token), Results);
+        }
+
         var schools = DeclareSchools();
         SaveDraws("hierarchical", Fit(schools), draws => PredictSchools(schools, draws));
 
@@ -86,8 +95,9 @@ public sealed class PosteriorExchangeTests
     private static Model DeclareProcess()
     {
         var process = new Model();
-        process.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], process.HalfNormal("length", 1),
-            process.HalfNormal("variance", 1), process.HalfNormal("noise", 0.5));
+        process.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8],
+            process.Parameter("length", new HalfNormal(1)),
+            process.Parameter("variance", new HalfNormal(1)), process.Parameter("noise", new HalfNormal(0.5)));
         return process;
     }
 
