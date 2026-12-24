@@ -116,6 +116,35 @@ observed value.
 | Derivative for the logarithm | `1 + (ν + 1) q (1 + 2 (1 - q) t)` |
 | Mean | Its own size |
 
+## Gamma and exponential
+
+`gamma_exponential.py` writes `gamma_exponential.json`, which [`GammaReferenceTests`](../GammaReferenceTests.cs) reads.
+It uses the functions, the packages and the `16 × ε` of `distributions.py`. Run it in the same way:
+
+```shell
+uv run --locked gamma_exponential.py
+```
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `gamma` | Density of the logarithm, and derivatives for the shape, the rate and the logarithm | Shapes from 1e-300 to 1e15, rates from 1e-200 to 1e300, and logarithms from -1e9 to 709 |
+| `gammaData` | Density of an observed value, and derivatives for the shape and the rate | Values from the smallest to the largest `double` |
+| `exponential` | Density of the logarithm, and derivatives for the rate and the logarithm | Logarithms from -1000 to 709 |
+| `exponentialData` | Density of an observed value, and the derivative for the rate | Values of 0, and from the smallest to the largest `double` |
+
+`a` is the shape, `b` is the rate, `x` is the value and `m` is `b x`. `d(O, E)` is defined under
+[Tolerances](#tolerances). `t` is `|ln x| + |ln b|`, the size of the rounding in `ln m`. `f` is `|ln a|` where `m` differs
+from `a` by more than half of `a`, and zero elsewhere. Only there does the density need the logarithm of the shape.
+
+| Result | Scale |
+| --- | --- |
+| Gamma | `1 + \|ln a\| + d(a, m) + \|a - m\| t + a f` |
+| Gamma, derivative for `a` | `ln a - ψ(a) + \|ln(m / a)\| + t + f` |
+| Gamma, derivative for the logarithm | `\|a - m\| + m (1 + t)`, and this over `b` for the rate |
+| Gamma value | The gamma scale, plus `\|ln x\|` |
+| Exponential | `1 + \|ln b\| + m`, plus `\|ln x\|` for the density of the logarithm |
+| Exponential, derivatives | `1 + m` for the logarithm, and this over `b` for the rate |
+
 ## Chain diagnostics from R
 
 `chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and

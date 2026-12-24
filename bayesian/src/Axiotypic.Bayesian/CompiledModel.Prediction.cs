@@ -193,6 +193,11 @@ public sealed partial class CompiledModel
                         foreach (ref var value in values)
                         {
                             value = PosteriorVariable.FromCoordinate(value, transform);
+                            if (value == 0 && distribution.RefusesRoundingToZero)
+                            {
+                                throw new ArithmeticException(
+                                    $"A value of '{variable.Name}' is too small for a double at chain {chain}, draw {draw}.");
+                            }
                         }
                     }
 

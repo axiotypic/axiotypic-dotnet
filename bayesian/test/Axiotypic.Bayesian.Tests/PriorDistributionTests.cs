@@ -15,7 +15,8 @@ public sealed class PriorDistributionTests
     private static readonly Dimension s_site = new("site", Site);
 
     public static TheoryData<string> Priors =>
-        ["Normal", "HalfNormal", "LogNormal", "Beta", "StudentT", "HalfStudentT", "HalfCauchy"];
+        ["Normal", "HalfNormal", "LogNormal", "Beta", "StudentT", "HalfStudentT", "HalfCauchy", "Gamma",
+            "Exponential"];
 
     // The hand-built factors are the graphs that the priors have always produced. Any other order of the additions could
     // change the last bit of the density, and so every draw of a fit.
@@ -122,7 +123,7 @@ public sealed class PriorDistributionTests
             foreach (var prior in new[]
             {
                 "new Normal(0, x)", "new HalfNormal(x)", "new LogNormal(0, x)", "new Beta(x, 2)", "new StudentT(x, 0, 1)",
-                "new HalfStudentT(3, x)", "new HalfCauchy(x)",
+                "new HalfStudentT(3, x)", "new HalfCauchy(x)", "new Gamma(x, 2)", "new Exponential(x)",
             })
             {
                 Assert.Empty(Errors(type, prior));
@@ -149,6 +150,9 @@ public sealed class PriorDistributionTests
             Assert.Throws<ArgumentOutOfRangeException>("degreesOfFreedom", () => new HalfStudentT(bad, 1));
             Assert.Throws<ArgumentOutOfRangeException>("scale", () => new HalfStudentT(3, bad));
             Assert.Throws<ArgumentOutOfRangeException>("scale", () => new HalfCauchy(bad));
+            Assert.Throws<ArgumentOutOfRangeException>("shape", () => new Gamma(bad, 1));
+            Assert.Throws<ArgumentOutOfRangeException>("rate", () => new Gamma(1, bad));
+            Assert.Throws<ArgumentOutOfRangeException>("rate", () => new Exponential(bad));
         }
 
         Assert.Throws<ArgumentOutOfRangeException>("logMean", () => new LogNormal(double.NaN, 1));
@@ -246,6 +250,8 @@ public sealed class PriorDistributionTests
         "StudentT" => new StudentT(3, 0.3, input),
         "HalfStudentT" => new HalfStudentT(input, 0.6),
         "HalfCauchy" => new HalfCauchy(input),
+        "Gamma" => new Gamma(input, 1.7),
+        "Exponential" => new Exponential(input),
         _ => new Beta(input, 1.7),
     };
 
@@ -273,6 +279,16 @@ public sealed class PriorDistributionTests
         {
             var logit = PositiveAndUnitPriorTests.NextLogGamma(rng, input) - PositiveAndUnitPriorTests.NextLogGamma(rng, 1.7);
             return 1 / (1 + Math.Exp(-logit));
+        }
+
+        if (name == "Gamma")
+        {
+            return Math.Exp(PositiveAndUnitPriorTests.NextLogGamma(rng, input)) / 1.7;
+        }
+
+        if (name == "Exponential")
+        {
+            return -Math.Log(PositiveAndUnitPriorTests.NextOpen(rng)) / input;
         }
 
         var z = NormalDistribution.Standard.Sample(rng);

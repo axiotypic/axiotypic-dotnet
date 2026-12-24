@@ -115,6 +115,22 @@ let robust (values: float array) =
 See the core README for the
 [degrees of freedom and the scale](../Axiotypic.Bayesian/README.md#use-distributions-with-heavy-tails).
 
+## Waiting times and amounts
+
+`Exponential` takes a rate, which is one over the mean. `Gamma` takes a shape and a rate. Name the inputs if a reader could
+take the rate for a scale.
+
+```fsharp
+let waits (values: float array) =
+    bayes {
+        let! rate = parameter "rate" (Gamma(shape = 2., rate = 1.5))
+        do! observeValues "wait" (Exponential rate) values
+    }
+```
+
+See the core README for the
+[means, variances and other programs](../Axiotypic.Bayesian/README.md#use-gamma-and-exponential-distributions).
+
 ## Binomial counts with any probability
 
 `observe` takes the probability of a count from a regression specification. `observeBinomial` takes it from any

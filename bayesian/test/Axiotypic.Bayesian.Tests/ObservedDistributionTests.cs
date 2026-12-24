@@ -17,7 +17,11 @@ public sealed class ObservedDistributionTests
     // With 9 degrees of freedom, the moments that the tests need exist and the density needs no gamma function.
     private const double Freedom = 9;
 
-    public static TheoryData<string> Names => ["Normal", "HalfNormal", "LogNormal", "Beta", "StudentT", "HalfStudentT"];
+    // The shape of the gamma distribution.
+    private const double Shape = 3;
+
+    public static TheoryData<string> Names =>
+        ["Normal", "HalfNormal", "LogNormal", "Beta", "StudentT", "HalfStudentT", "Gamma", "Exponential"];
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -141,13 +145,16 @@ public sealed class ObservedDistributionTests
     [InlineData("LogNormal")]
     [InlineData("Beta")]
     [InlineData("HalfStudentT")]
+    [InlineData("Gamma")]
+    [InlineData("Exponential")]
     public void AValueThatTheDistributionCannotGiveIsRefused(string name)
     {
         // Each list has the values nearest to a limit on both sides.
         double[] inside, outside;
         (inside, outside) = name switch
         {
-            "HalfNormal" or "HalfStudentT" => ([0, -0.0, double.Epsilon, 1, 1e150], [-double.Epsilon, -1]),
+            "HalfNormal" or "HalfStudentT" or "Exponential" => ([0, -0.0, double.Epsilon, 1, 1e150], [-double.Epsilon, -1]),
+            "Gamma" => ([double.Epsilon, 1, 1e300], [0, -0.0, -double.Epsilon, -1]),
             "LogNormal" => ([double.Epsilon, 1, double.MaxValue], [0, -0.0, -double.Epsilon, -1]),
             _ => (new[] { double.Epsilon, 0.5, double.BitDecrement(1) },
                 new[] { 0, -0.0, 1, -double.Epsilon, double.BitIncrement(1), 2 }),
@@ -300,6 +307,8 @@ public sealed class ObservedDistributionTests
         "LogNormal" => new LogNormal(0.3, input),
         "StudentT" => new StudentT(Freedom, 0.3, input),
         "HalfStudentT" => new HalfStudentT(Freedom, input),
+        "Gamma" => new Gamma(Shape, input),
+        "Exponential" => new Exponential(input),
         _ => new Beta(input, Second),
     };
 
@@ -316,6 +325,8 @@ public sealed class ObservedDistributionTests
         {
             "StudentT" => Student(y - 0.3),
             "HalfStudentT" => Math.Log(2) + Student(y),
+            "Gamma" => (Shape * Math.Log(input)) + ((Shape - 1) * Math.Log(y)) - (input * y) - Math.Log(2),
+            "Exponential" => Math.Log(input) - (input * y),
             "Normal" => Gaussian(y, 0.3),
             "HalfNormal" => Math.Log(2) + Gaussian(y, 0),
             "LogNormal" => Gaussian(Math.Log(y), 0.3) - Math.Log(y),
@@ -344,6 +355,8 @@ public sealed class ObservedDistributionTests
                 "HalfNormal" => Math.Pow(input, k) * new[] { 1, Math.Sqrt(2 / Math.PI), 1, 2 * Math.Sqrt(2 / Math.PI), 3 }[k],
                 "HalfStudentT" => Math.Pow(input, k)
                     * new[] { 1, 288 / (105 * Math.PI), Freedom / 7, 864 / (105 * Math.PI), 3 * Freedom * Freedom / 35 }[k],
+                "Gamma" => k == 0 ? 1 : raw[k - 1] * (Shape + k - 1) / input,
+                "Exponential" => k == 0 ? 1 : raw[k - 1] * k / input,
                 "LogNormal" => Math.Exp((0.3 * k) + (0.5 * k * k * input * input)),
                 _ => k == 0 ? 1 : raw[k - 1] * (input + k - 1) / (input + Second + k - 1),
             };
@@ -361,6 +374,16 @@ public sealed class ObservedDistributionTests
         {
             var first = PositiveAndUnitPriorTests.NextLogGamma(rng, input);
             return 1 / (1 + Math.Exp(PositiveAndUnitPriorTests.NextLogGamma(rng, Second) - first));
+        }
+
+        if (name == "Gamma")
+        {
+            return Math.Exp(PositiveAndUnitPriorTests.NextLogGamma(rng, Shape)) / input;
+        }
+
+        if (name == "Exponential")
+        {
+            return -Math.Log(PositiveAndUnitPriorTests.NextOpen(rng)) / input;
         }
 
         var z = NormalDistribution.Standard.Sample(rng);

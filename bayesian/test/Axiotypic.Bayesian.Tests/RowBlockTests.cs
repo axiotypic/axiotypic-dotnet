@@ -78,6 +78,9 @@ public sealed class RowBlockTests
     [InlineData("student t data, inputs by row")]
     [InlineData("half-student t prior")]
     [InlineData("half-student t data")]
+    [InlineData("gamma prior")]
+    [InlineData("gamma data, inputs by row")]
+    [InlineData("exponential data")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
     {
@@ -114,6 +117,9 @@ public sealed class RowBlockTests
                 "student t data, inputs by row" => new StudentT(positive, row, Exp(a)).ObservedTerms(data),
                 "half-student t prior" => StudentTDensity.OfLogSize(row - a, Exp(a)),
                 "half-student t data" => new HalfStudentT(positive, positive).ObservedTerms(shares),
+                "gamma prior" => GammaDensity.Instance.Of(Rows, row + a, Exp(a)),
+                "gamma data, inputs by row" => new Gamma(positive, positive * Exp(a)).ObservedTerms(shares),
+                "exponential data" => new Exponential(positive).ObservedTerms(shares),
                 _ => 1 - (data * data),
             };
             return [Sum(terms), Sum(-0.5 * (row * row))];
