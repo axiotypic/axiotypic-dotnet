@@ -38,9 +38,8 @@ public class ReadOnlyValueCollection<T>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueCollection{T}"/>.
     /// </summary>
-    public ReadOnlyValueCollection()
+    public ReadOnlyValueCollection() : this(isReadOnly: false)
     {
-        _items = [];
     }
 
     private ReadOnlyValueCollection(bool isReadOnly)

@@ -75,9 +75,8 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     /// <summary>
     /// Initializes a new, empty <see cref="ValueSet{T}"/>.
     /// </summary>
-    public ValueSet()
+    public ValueSet() : this(isReadOnly: false)
     {
-        _set = [];
     }
 
     internal ValueSet(HashSet<T> set)

@@ -31,9 +31,8 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyKeyedValueCollection{TKey, TValue}"/>.
     /// </summary>
-    protected ReadOnlyKeyedValueCollection()
+    protected ReadOnlyKeyedValueCollection() : this(isReadOnly: false)
     {
-        _dictionary = [];
     }
 
     /// <summary>
@@ -62,7 +61,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
 
         // A copy constructor may still need to initialize the selector after this constructor returns.
         _dictionary = list is ReadOnlyKeyedValueCollection<TKey, TValue> other && other.GetType() == GetType()
-            ? new(other._dictionary, other._dictionary.Comparer)
+            ? new(other._dictionary)
             : list.ToDictionary(GetKeyForItem);
     }
 

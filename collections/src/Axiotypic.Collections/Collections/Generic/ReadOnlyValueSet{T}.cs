@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Collections.Generic;
@@ -37,9 +36,8 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueSet{T}"/>.
     /// </summary>
-    public ReadOnlyValueSet()
+    public ReadOnlyValueSet() : this(isReadOnly: false)
     {
-        _set = [];
     }
 
     private ReadOnlyValueSet(bool isReadOnly)
@@ -50,7 +48,6 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
 
     internal ReadOnlyValueSet(HashSet<T> set)
     {
-        Debug.Assert(set is not null);
         _set = set;
     }
 

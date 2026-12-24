@@ -41,9 +41,8 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ReadOnlySortedValueDictionary()
+    public ReadOnlySortedValueDictionary() : this(isReadOnly: false)
     {
-        _inner = [];
     }
 
     private ReadOnlySortedValueDictionary(bool isReadOnly)
@@ -126,8 +125,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly
-        => _isReadOnly || ((ICollection<KeyValuePair<TKey, TValue>>)_inner).IsReadOnly;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => _isReadOnly;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)

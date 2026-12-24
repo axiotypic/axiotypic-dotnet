@@ -38,9 +38,8 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ReadOnlyValueDictionary()
+    public ReadOnlyValueDictionary() : this(isReadOnly: false)
     {
-        _inner = [];
     }
 
     private ReadOnlyValueDictionary(bool isReadOnly)
@@ -111,8 +110,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
 
     ICollection<TValue> IDictionary<TKey, TValue>.Values => ValueCollection;
 
-    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly
-        => _isReadOnly || ((ICollection<KeyValuePair<TKey, TValue>>)_inner).IsReadOnly;
+    bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => _isReadOnly;
 
     /// <inheritdoc/>
     public bool ContainsKey(TKey key)

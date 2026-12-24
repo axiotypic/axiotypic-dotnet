@@ -55,9 +55,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 #pragma warning disable CA1002 // Do not expose generic lists
     protected ListCollection(List<T> collection)
 #pragma warning restore CA1002 // Do not expose generic lists
+        : this(collection, isReadOnly: false)
     {
-        ArgumentNullException.ThrowIfNull(collection);
-        _items = collection;
     }
 
     private protected ListCollection(List<T> collection, bool isReadOnly)
