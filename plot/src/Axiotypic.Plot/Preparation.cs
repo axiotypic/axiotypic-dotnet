@@ -24,7 +24,7 @@ internal static class Preparation
         }
 
         faults = found.DrainToImmutable();
-        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable()) : null;
+        return faults.IsEmpty ? new(figure.Title, figure.Culture, panels.MoveToImmutable()) : null;
     }
 
     /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>

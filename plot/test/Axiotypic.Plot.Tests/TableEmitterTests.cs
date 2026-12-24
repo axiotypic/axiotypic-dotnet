@@ -104,6 +104,17 @@ public class TableEmitterTests
     }
 
     [Fact]
+    public void ACultureIsWrittenUnlessItIsInvariant()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+
+        var text = TableEmitter.Write(Figure.Single(Panel.Create()).WithCulture(culture).Prepare());
+
+        Assert.StartsWith("figure\n  labels: decimal separator \",\", minus sign \"-\"\npanel panel-1\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThePreparedPanelUsesNothingFromDrawingOrTypography()
     {
         // The emitter can then print all of it without those libraries. This finds each type that a reader can reach.

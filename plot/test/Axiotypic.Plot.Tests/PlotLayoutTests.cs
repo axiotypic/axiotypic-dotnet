@@ -573,9 +573,10 @@ public class PlotLayoutTests
         var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10)).Panels[0].PlotArea;
         var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20)).Panels[0].PlotArea;
 
-        // At a size of 10 a line is 11.7 high. The strip for the figure's title and half a label are 8 + 15.7 + 5.85.
-        Assert.Equal(29.55, small.Y, Tolerance);
-        Assert.Equal(47.1, large.Y, Tolerance);
+        // DejaVu Sans has a line of 1901 + 483 units, of 2048 to the em. At a size of 10 that is 11.640625. The strip for the
+        // figure's title and half a label are 8 + 15.640625 + 5.8203125.
+        Assert.Equal(29.4609375, small.Y, Tolerance);
+        Assert.Equal(46.921875, large.Y, Tolerance);
         Assert.True(large.X > small.X && large.Right < small.Right && large.Bottom < small.Bottom);
     }
 

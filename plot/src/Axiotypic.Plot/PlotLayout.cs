@@ -13,23 +13,33 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PlotLayout
 {
-    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels)
+    internal PlotLayout(
+        Picture picture,
+        ImmutableArray<PanelLayout> panels,
+        ImmutableArray<PlacedLabel> labels,
+        ImmutableArray<PlotDiagnostic> diagnostics)
     {
         Picture = picture;
         Panels = panels;
         Labels = labels;
+        Diagnostics = diagnostics;
     }
 
-    /// <summary>Gets the drawing. It has room for the titles and the tick labels, but does not show them yet.</summary>
+    /// <summary>Gets the drawing. Its text is outlines, so nothing that reads it needs a font.</summary>
     public Picture Picture { get; }
 
     /// <summary>Gets where each panel of the figure is on the page, in the order of <see cref="Figure.Panels"/>.</summary>
     public ImmutableArray<PanelLayout> Panels { get; }
 
-    /// <summary>Gets the problems that did not stop the layout. There is no such problem yet, so it is empty.</summary>
-    public ImmutableArray<PlotDiagnostic> Diagnostics { get; } = [];
+    /// <summary>Gets the problems that did not stop the layout.</summary>
+    /// <remarks>
+    /// If the style asks for <see cref="Typography.UnsupportedText.Replace"/>, there is an
+    /// <see cref="PlotDiagnosticCode.UnsupportedLabel"/> for each range of a title or a tick label that shows a replacement
+    /// glyph.
+    /// </remarks>
+    public ImmutableArray<PlotDiagnostic> Diagnostics { get; }
 
-    /// <summary>Gets the room that the layout keeps for each text.</summary>
+    /// <summary>Gets the place of each text in the picture.</summary>
     internal ImmutableArray<PlacedLabel> Labels { get; }
 }
 

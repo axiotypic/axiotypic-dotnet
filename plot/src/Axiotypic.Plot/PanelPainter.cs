@@ -32,7 +32,9 @@ internal static class PanelPainter
         PlotScale? y,
         ImmutableArray<Tick> xTicks,
         ImmutableArray<Tick> yTicks,
-        double tickLength)
+        double tickLength,
+        ImmutableArray<PlacedLabel> labels,
+        TextMeasurer text)
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Colors.White);
@@ -45,6 +47,11 @@ internal static class PanelPainter
             {
                 Paint(builder, panel.Layers[i], x, y, _colors[i % _colors.Length]);
             }
+        }
+
+        foreach (var label in labels)
+        {
+            text.Draw(builder, label);
         }
 
         return builder.Build();

@@ -15,5 +15,8 @@
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
+    <!-- Only the calls of PlotSvg that take no style use this font. -->
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>

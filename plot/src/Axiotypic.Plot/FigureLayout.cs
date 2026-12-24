@@ -27,6 +27,7 @@ internal sealed class FigureLayout
     private const double LinesPerInterval = 4;
 
     private readonly string? _title;
+    private readonly LabelCulture _culture;
     private readonly PreparedPanel _panel;
     private readonly SizeD _size;
     private readonly TextMeasurer _text;
@@ -37,9 +38,10 @@ internal sealed class FigureLayout
     private readonly double _xTitleStrip;
     private readonly double _yTitleStrip;
 
-    private FigureLayout(string? title, PreparedPanel panel, SizeD size, TextMeasurer text)
+    private FigureLayout(string? title, LabelCulture culture, PreparedPanel panel, SizeD size, TextMeasurer text)
     {
         _title = title;
+        _culture = culture;
         _panel = panel;
         _size = size;
         _text = text;
@@ -54,15 +56,23 @@ internal sealed class FigureLayout
         }
     }
 
-    /// <summary>Returns the layout, or null when <paramref name="faults"/> has an item.</summary>
+    /// <summary>Returns the layout, or null when a problem stops it.</summary>
+    /// <param name="figure">The figure.</param>
+    /// <param name="size">The size of the page.</param>
+    /// <param name="text">What sets the titles and the labels.</param>
+    /// <param name="diagnostics">The diagnostics of the layout, or each problem that stops it.</param>
     public static PlotLayout? Create(
-        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
+        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> diagnostics)
     {
         // A figure with several panels will first divide the page between them.
-        var layout = new FigureLayout(figure.Title, figure.Panels.Single(), size, text);
+        var layout = new FigureLayout(figure.Title, figure.Culture, figure.Panels.Single(), size, text);
         var margins = layout.ChooseMargins();
-        faults = layout.FindFaults(margins);
-        return faults.IsEmpty ? layout.Draw(margins) : null;
+
+        // Only the ticks of the last attempt matter here. The labels of the others are not on the page.
+        var (faults, replaced) = LabelProblems.Find(figure.Title, layout._panel, margins.X.Ticks, margins.Y.Ticks, text);
+        faults = faults.AddRange(layout.FindFaults(margins));
+        diagnostics = faults.IsEmpty ? replaced : faults;
+        return faults.IsEmpty ? layout.Draw(margins, replaced) : null;
     }
 
     /// <summary>Settles the vertical axis first. Its labels are all one line high, so the horizontal axis cannot change it.</summary>
@@ -147,15 +157,20 @@ internal sealed class FigureLayout
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
         var wanted = length / (LinesPerInterval * _lineHeight);
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
-        var fit = arrange(Ticks.Choose(domain, intervals));
+        var fit = arrange(Choose(intervals));
         for (var attempt = 2; attempt < MaxAttempts && !fit.Fits; attempt++)
         {
             intervals /= 2;
-            fit = arrange(Ticks.Choose(domain, intervals));
+            fit = arrange(Choose(intervals));
         }
 
         // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-        return fit.Fits ? fit : arrange(Ticks.ListSparse(domain).MinBy(measure));
+        return fit.Fits ? fit : arrange(Ticks.ListSparse(domain).Select(_culture.Write).MinBy(measure));
+
+        ImmutableArray<Tick> Choose(int count)
+        {
+            return _culture.Write(Ticks.Choose(domain, count));
+        }
     }
 
     /// <summary>Finds the shortest axis on which the labels do not touch. It is at least 1 unit long.</summary>
@@ -224,13 +239,15 @@ internal sealed class FigureLayout
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip);
 
-    private PlotLayout Draw(Margins margins)
+    private PlotLayout Draw(Margins margins, ImmutableArray<PlotDiagnostic> diagnostics)
     {
         var area = new RectD(margins.X.Start, margins.Top, margins.X.Length, margins.Y.Length);
         var x = _panel.X.Domain is { } xDomain ? new PlotScale(xDomain, area.X, area.Width) : null;
         var y = _panel.Y.Domain is { } yDomain ? new PlotScale(yDomain, area.Bottom, -area.Height) : null;
-        var picture = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength);
-        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area));
+        var labels = PlaceLabels(margins, area);
+        var picture = PanelPainter.Paint(
+            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, labels, _text);
+        return new(picture, [new(_panel.Key, area, x, y)], labels, diagnostics);
     }
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area)

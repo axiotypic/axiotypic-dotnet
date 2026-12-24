@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Numerics;
 using Axiotypic.Numerics;
 
@@ -55,9 +56,12 @@ public class EqualityTests
         var panel = Plot.Points(_x, _y);
         var line = Mark.FittedLine(_fit, new Range<int>(0, 10));
         var figure = Figure.Single(panel);
+        var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
         Figure[] others =
         [
             figure.WithTitle("Response"),
+            figure.WithCulture(comma),
             Figure.Single(Plot.Line(_x, _y)),
             Figure.Single(Plot.Points([0, 1, 11], _y)),
             Figure.Single(Plot.Points([0.0, 1, 10], _y)),

@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Collections.Immutable
+open System.Globalization
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -13,6 +14,8 @@ module Figure =
     let single (panel: Panel) : Figure = Figure.Single panel
 
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title
+
+    let withCulture (culture: CultureInfo) (figure: Figure) : Figure = figure.WithCulture culture
 
     let replaceLayer (key: string) (layer: Layer) (figure: Figure) : Figure = figure.ReplaceLayer(key, layer)
 

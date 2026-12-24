@@ -3,20 +3,22 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A panel with a title, ready to prepare and draw.</summary>
+/// <summary>A panel with a title and a culture for its labels, ready to prepare and draw.</summary>
 /// <remarks>
 /// A figure never changes, and threads can share one. Each method returns a new figure that shares the data it keeps. Two
-/// figures are equal when they have equal panels and the same title. Comparing them can read every value.
+/// figures are equal when they have equal panels, the same title and the same culture. Comparing them can read every value.
 /// </remarks>
 public sealed class Figure
 {
-    private Figure(ImmutableArray<Panel> panels, string? title)
+    private Figure(ImmutableArray<Panel> panels, string? title, LabelCulture culture)
     {
         Panels = panels;
         Title = title;
+        Culture = culture;
     }
 
     /// <summary>Gets the panels. There is one, until grids and facets arrive.</summary>
@@ -24,12 +26,14 @@ public sealed class Figure
 
     internal string? Title { get; }
 
+    internal LabelCulture Culture { get; }
+
     /// <summary>Makes a figure with one panel.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="panel"/> is null.</exception>
     public static Figure Single(Panel panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
-        return new([panel], null);
+        return new([panel], null, LabelCulture.Invariant);
     }
 
     /// <summary>Returns a figure with this title and the same panels.</summary>
@@ -37,16 +41,37 @@ public sealed class Figure
     public Figure WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Panels, title);
+        return new(Panels, title, Culture);
+    }
+
+    /// <summary>Returns a figure whose tick labels write numbers as a culture does. The panels and the title stay the same.</summary>
+    /// <remarks>
+    /// <para>
+    /// The decimal separator and the minus sign come from the <see cref="CultureInfo.NumberFormat"/> of the culture. Digits stay
+    /// 0 to 9, and thousands are not grouped. The titles are the caller's own text, so they do not change.
+    /// </para>
+    /// <para>
+    /// The labels of a figure use the invariant culture until this sets another. They never depend on
+    /// <see cref="CultureInfo.CurrentCulture"/>. .NET takes the data of most cultures from the machine, so two machines can
+    /// write a label differently. For the same label everywhere, set the separator and the sign on a copy of the invariant
+    /// culture.
+    /// </para>
+    /// </remarks>
+    /// <param name="culture">The culture. The figure keeps a copy, so a later change to it has no effect.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
+    public Figure WithCulture(CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        return new(Panels, Title, LabelCulture.Create(culture));
     }
 
     /// <summary>Returns a figure with another layer in the place of the one that has a key.</summary>
-    /// <remarks>It keeps the title, the axes and the other layers. See <see cref="Panel.ReplaceLayer"/>.</remarks>
+    /// <remarks>It keeps the title, the culture, the axes and the other layers. See <see cref="Panel.ReplaceLayer"/>.</remarks>
     /// <inheritdoc cref="Panel.ReplaceLayer"/>
     public Figure ReplaceLayer(string key, Layer layer)
     {
         // Keys are unique only within a panel. A figure with several panels will have to report a key that two of them use.
-        return new([Panels.Single().ReplaceLayer(key, layer)], Title);
+        return new([Panels.Single().ReplaceLayer(key, layer)], Title, Culture);
     }
 
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
@@ -79,11 +104,14 @@ public sealed class Figure
         return prepared is not null;
     }
 
-    /// <summary>Says whether another figure has equal panels and the same title.</summary>
+    /// <summary>Says whether another figure has equal panels, the same title and the same culture.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
-            || (obj is Figure other && Title == other.Title && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
+            || (obj is Figure other
+                && Title == other.Title
+                && Culture.Equals(other.Culture)
+                && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -91,6 +119,7 @@ public sealed class Figure
     {
         var hash = new HashCode();
         hash.Add(Title);
+        hash.Add(Culture);
         foreach (var panel in Panels)
         {
             hash.Add(panel);

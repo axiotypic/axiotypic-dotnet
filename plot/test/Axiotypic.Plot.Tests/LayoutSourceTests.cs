@@ -3,6 +3,8 @@
 
 using System.Reflection;
 using System.Reflection.Emit;
+using Axiotypic.Plot.Svg;
+using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -23,7 +25,7 @@ public class LayoutSourceTests
         Type[] layout =
         [
             typeof(FigureLayout), typeof(PanelPainter), typeof(Ticks), typeof(TickStep), typeof(PlotScale),
-            typeof(EstimatedTextMeasurer), typeof(PlotLayout), typeof(PanelLayout),
+            typeof(TextMeasurer), typeof(LabelLines), typeof(LabelProblems), typeof(PlotLayout), typeof(PanelLayout),
         ];
         Type[] description = [typeof(Figure), typeof(Panel), typeof(Layer), typeof(Axis), typeof(MarkData), typeof(Domain)];
 
@@ -32,6 +34,18 @@ public class LayoutSourceTests
         Assert.Contains(typeof(PreparedPanel), seen);
         Assert.Contains(typeof(PreparedFigure), seen);
         Assert.All(description, type => Assert.DoesNotContain(type, seen));
+    }
+
+    [Fact]
+    public void OnlyTheCallsWithNoStyleNameTheDefaultFont()
+    {
+        // A program that passes its own style everywhere can then leave out the font, which is most of its size.
+        var members = typeof(PlotSvg).Assembly.GetTypes().SelectMany(type => type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)));
+
+        var user = Assert.Single(members, member => FindTypes(member).Contains(typeof(DejaVuSans)));
+
+        Assert.Equal(typeof(PlotSvg), user.DeclaringType);
+        Assert.Equal([typeof(Figure), typeof(Stream)], user.GetParameters().Select(parameter => parameter.ParameterType));
     }
 
     [Fact]

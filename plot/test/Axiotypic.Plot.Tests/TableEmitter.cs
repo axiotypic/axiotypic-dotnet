@@ -25,7 +25,13 @@ internal static class TableEmitter
     public static string Write(PreparedFigure figure)
     {
         var text = new StringBuilder();
+        var format = figure.Culture.Culture.NumberFormat;
         Line(text, 0, $"figure{Quote(" ", figure.Title)}");
+        if (!figure.Culture.Equals(LabelCulture.Invariant))
+        {
+            Line(text, 1, $"labels: decimal separator \"{format.NumberDecimalSeparator}\", minus sign \"{format.NegativeSign}\"");
+        }
+
         foreach (var panel in figure.Panels)
         {
             Line(text, 0, $"panel {panel.Key}");

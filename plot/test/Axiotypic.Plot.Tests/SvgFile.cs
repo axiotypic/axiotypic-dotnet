@@ -35,6 +35,23 @@ internal sealed record SvgFile(string[] Layers, string[] Colors, PointD[] Points
             [.. lines.SelectMany(line => line.Attribute("d")!.Value.Split('M', StringSplitOptions.RemoveEmptyEntries)).Select(ReadPart)]);
     }
 
+    /// <summary>Reads where each text starts and whether it is turned, in paint order.</summary>
+    public static (string Text, PointD Baseline, bool ReadsUpward)[] ReadTexts(Picture picture)
+    {
+        return
+        [
+            .. XDocument.Parse(Write(picture)).Descendants().Where(element => element.Name.LocalName == "title").Select(title =>
+            {
+                // A level text has a translation. A turned one has it in the matrix of the group around it.
+                var group = title.Parent!;
+                var isTurned = group.Attribute("transform") is null;
+                var parts = (isTurned ? group.Parent! : group).Attribute("transform")!.Value.Split('(', ' ', ')');
+                Assert.Equal(isTurned ? ["matrix", "0", "-1", "1", "0"] : ["translate"], parts[..^3]);
+                return (title.Value, new PointD(Number(parts[^3]), Number(parts[^2])), isTurned);
+            }),
+        ];
+    }
+
     private static bool IsLine(XElement element)
     {
         return element.Name.LocalName == "path";

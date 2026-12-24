@@ -15,4 +15,10 @@ public enum PlotDiagnosticCode
 
     /// <summary>The page is too small for a title, or for a plot area with at least two labels on each axis.</summary>
     NotEnoughSpace,
+
+    /// <summary>
+    /// A title or a tick label has text that cannot be set in this style, such as a script that Typography does not lay out, a
+    /// character that the font lacks or a line break. <see cref="PlotDiagnostic.Text"/> says which part and why.
+    /// </summary>
+    UnsupportedLabel,
 }

@@ -8,6 +8,7 @@
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
       "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
       "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
+      "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",
       "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
       "plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj",
       "plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj",

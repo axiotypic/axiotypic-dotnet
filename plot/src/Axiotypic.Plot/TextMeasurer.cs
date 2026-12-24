@@ -1,11 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using Axiotypic.Drawing;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Says how much room a line of text needs. The layout asks nothing else about text.</summary>
+/// <summary>Says how much room a line of text needs, what is wrong with it, and how to draw it.</summary>
 internal abstract class TextMeasurer
 {
     /// <summary>Gets the height above the baseline that every line needs.</summary>
@@ -16,27 +18,20 @@ internal abstract class TextMeasurer
 
     /// <summary>Returns the length of a line of text.</summary>
     public abstract double Measure(string text);
-}
 
-/// <summary>Estimates the room for text from the size of its style alone.</summary>
-/// <remarks>
-/// Labels have no ink yet, so nothing shows if the estimate is a little wrong. The change that draws them measures the glyphs
-/// that it draws.
-/// </remarks>
-internal sealed class EstimatedTextMeasurer(TextStyle style) : TextMeasurer
-{
-    // Shares of the em size. DejaVu Sans has digits 0.636 wide, an ascent of 0.928 and a descent of 0.236. Its capital
-    // letters are up to 0.99 wide and its narrowest letters 0.28, so a title can be some way off.
-    private const double Advance = 0.65;
-    private const double AscentShare = 0.93;
-    private const double DescentShare = 0.24;
-
-    public override double Ascent => AscentShare * style.Size;
-
-    public override double Descent => DescentShare * style.Size;
-
-    public override double Measure(string text)
+    /// <summary>Returns the problems with a text, or none for a measurer that knows only lengths.</summary>
+    public virtual TextProblems FindProblems(string text)
     {
-        return text.EnumerateRunes().Count() * (Advance * style.Size);
+        return new([], StopsLayout: false);
+    }
+
+    /// <summary>Draws a text in its place. A measurer that knows only lengths draws nothing.</summary>
+    public virtual void Draw(PictureBuilder picture, PlacedLabel label)
+    {
     }
 }
+
+/// <summary>What is wrong with one text.</summary>
+/// <param name="Items">The problems, in the order of the text.</param>
+/// <param name="StopsLayout">Whether the figure cannot be drawn. If not, the text shows a replacement for each problem.</param>
+internal readonly record struct TextProblems(ImmutableArray<TextDiagnostic> Items, bool StopsLayout);

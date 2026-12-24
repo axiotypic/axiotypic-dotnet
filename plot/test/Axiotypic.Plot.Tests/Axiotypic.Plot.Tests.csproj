@@ -4,6 +4,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="ExpectedText/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ExpectedSvg/*.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" LinkBase="Testing" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Plot/Axiotypic.Plot.csproj" />

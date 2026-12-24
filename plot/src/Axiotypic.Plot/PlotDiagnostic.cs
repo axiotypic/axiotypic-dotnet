@@ -1,13 +1,22 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography;
+
 namespace Axiotypic.Plot;
 
 /// <summary>One problem with a figure. Each location is null where it does not apply.</summary>
 public sealed class PlotDiagnostic
 {
     internal PlotDiagnostic(
-        PlotDiagnosticCode code, string message, string? panel = null, string? layer = null, string? channel = null, int? row = null)
+        PlotDiagnosticCode code,
+        string message,
+        string? panel = null,
+        string? layer = null,
+        string? channel = null,
+        int? row = null,
+        string? label = null,
+        TextDiagnostic? text = null)
     {
         Code = code;
         Message = message;
@@ -15,6 +24,8 @@ public sealed class PlotDiagnostic
         Layer = layer;
         Channel = channel;
         Row = row;
+        Label = label;
+        Text = text;
     }
 
     /// <summary>Gets the kind of problem.</summary>
@@ -35,4 +46,16 @@ public sealed class PlotDiagnostic
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
     public int? Row { get; }
+
+    /// <summary>
+    /// Gets the whole title or tick label behind an <see cref="PlotDiagnosticCode.UnsupportedLabel"/>. It is null for any other
+    /// code.
+    /// </summary>
+    public string? Label { get; }
+
+    /// <summary>
+    /// Gets what Typography says about <see cref="Label"/>. Its range counts from the start of the label. It is null for any
+    /// other code.
+    /// </summary>
+    public TextDiagnostic? Text { get; }
 }

@@ -15,13 +15,17 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PreparedFigure
 {
-    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels)
+    internal PreparedFigure(string? title, LabelCulture culture, ImmutableArray<PreparedPanel> panels)
     {
         Title = title;
+        Culture = culture;
         Panels = panels;
     }
 
     internal string? Title { get; }
+
+    /// <summary>Gets how the labels write their numbers.</summary>
+    internal LabelCulture Culture { get; }
 
     internal ImmutableArray<PreparedPanel> Panels { get; }
 
@@ -62,15 +66,23 @@ public sealed class PreparedFigure
     /// Points and lines stop at the limits of the axes. A point on a limit is drawn whole, and a line is cut where it leaves.
     /// </para>
     /// <para>
-    /// The picture has room for the titles and the tick labels, but does not show them yet. Until it does, the room is an
-    /// estimate from the size of the style. The font, the language and the features make no difference.
+    /// Each title is centered on the plot area, or as near to that as the page allows. A blank title takes no room. The labels
+    /// of the horizontal axis are centered under their ticks, and those of the vertical axis end beside them. If two labels of
+    /// an axis would touch, the layout tries fewer ticks.
+    /// </para>
+    /// <para>
+    /// A style that rejects unsupported text stops the layout at a label that has some. The diagnostics list the labels that a
+    /// style with <see cref="UnsupportedText.Replace"/> would replace. If the page is also too small, they come first, and the
+    /// room for such a label is that of the replacement.
     /// </para>
     /// </remarks>
     /// <param name="size">The size of the page, in logical units.</param>
     /// <param name="style">How to set the titles and the labels.</param>
     /// <exception cref="ArgumentNullException"><paramref name="style"/> is null.</exception>
+    /// <exception cref="ArgumentException">The size of the text is below about 1e-150 or above about 1e150.</exception>
     /// <exception cref="PlotException">
-    /// The page is too small. The exception lists each title that does not fit and each axis that is too short.
+    /// A label cannot be drawn or the page is too small. The exception lists each part of a label that has a problem, then each
+    /// title that does not fit and each axis that is too short.
     /// </exception>
     /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public PlotLayout Layout(SizeD size, TextStyle style)
@@ -81,12 +93,13 @@ public sealed class PreparedFigure
     /// <summary>Draws the figure as <see cref="Layout"/> does, and returns the problems as values.</summary>
     /// <param name="size">The size of the page, in logical units.</param>
     /// <param name="style">How to set the titles and the labels.</param>
-    /// <param name="layout">The result, or null when the page is too small.</param>
+    /// <param name="layout">The result, or null when a label cannot be drawn or the page is too small.</param>
     /// <param name="diagnostics">
-    /// Every problem that was found. On success it equals <see cref="PlotLayout.Diagnostics"/>.
+    /// Every problem that stops the layout. On success it equals <see cref="PlotLayout.Diagnostics"/>.
     /// </param>
-    /// <returns>True when everything fits.</returns>
+    /// <returns>True when there is a layout.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="style"/> is null.</exception>
+    /// <exception cref="ArgumentException">The size of the text is below about 1e-150 or above about 1e150.</exception>
     /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public bool TryLayout(
         SizeD size,
@@ -95,7 +108,7 @@ public sealed class PreparedFigure
         out ImmutableArray<PlotDiagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(style);
-        layout = FigureLayout.Create(this, size, new EstimatedTextMeasurer(style), out diagnostics);
+        layout = FigureLayout.Create(this, size, new LabelLines(style), out diagnostics);
         return layout is not null;
     }
 }
