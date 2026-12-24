@@ -31,8 +31,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
   Ubuntu Arm64. The other builds also run F# scripts from `docs/`.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
   Server and the packages of every family.
-- **Prose does not start a build.** If a change touches only Markdown and `cspell.config.yaml`, CI skips the five builds,
-  and GitHub counts them as passed. Lint still runs. It also compiles the examples on the plotting pages.
+- **Prose does not start a build.** If a change touches only Markdown, `.qmd` pages, `site/references.bib` and
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs. It also compiles the
+  examples on the plotting pages. No workflow builds the site, so [build it](../site/README.md) after you change it.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
 
