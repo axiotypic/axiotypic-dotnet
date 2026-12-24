@@ -255,7 +255,10 @@ public class MappedRunTests
     {
         var buffer = Shape(run, font, ShapeDirection.LeftToRight);
         Assert.Equal(run.Characters.Select(character => character.Cluster), buffer.Clusters.ToArray());
-        Assert.Equal(run.Characters.Select(character => font.GetGlyphId(character.Scalar)), buffer.GlyphIds.ToArray());
+        Assert.Equal(
+            run.Characters.Select(character =>
+                UnicodeLookup.IsDefaultIgnorable(character.Scalar) ? font.BlankGlyph : font.GetGlyphId(character.Scalar)),
+            buffer.GlyphIds.ToArray());
 
         var end = run.Run.Source.Start;
         foreach (var cluster in run.Characters.Zip(run.GetGlyphSources(buffer)).GroupBy(pair => pair.Second))

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Layout;
 using Axiotypic.Typography.Internal.SharpAstro.Otl;
 
 namespace Axiotypic.Typography.Internal.Shaping;
@@ -9,6 +10,7 @@ namespace Axiotypic.Typography.Internal.Shaping;
 internal sealed class FaceShapingFont : ShapingFont
 {
     private readonly FontFace _face;
+    private readonly Lazy<uint> _blankGlyph;
 
     /// <summary>Reads the layout tables of a font.</summary>
     /// <exception cref="TypographyException">A layout table is damaged or of an unsupported version.</exception>
@@ -26,11 +28,16 @@ internal sealed class FaceShapingFont : ShapingFont
         }
 
         Metrics = new(advances);
+
+        // As in HarfBuzz, this is the space. A few fonts draw something for it.
+        _blankGlyph = new(() => face.GetGlyphId(' ') is var space && Ink.Of(face.GetOutline(space)) is null ? (uint)space : 0);
     }
 
     public override int GlyphCount => _face.GlyphCount;
 
     public override HorizontalMetrics Metrics { get; }
+
+    public override uint BlankGlyph => _blankGlyph.Value;
 
     public override uint GetGlyphId(uint scalar)
     {

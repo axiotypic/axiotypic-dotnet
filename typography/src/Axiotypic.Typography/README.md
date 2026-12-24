@@ -64,7 +64,8 @@ nearby is left, and the range of that glyph takes in the removed text.
 | Other scripts, and any text from right to left | `UnsupportedScript`, with the fonts tried, and the script if there is one |
 | Private-use characters, even if the font has them | `UnsupportedScript`, with the script `Zzzz`, which means unknown |
 | A character that the font lacks, or a control character such as a tab | `MissingGlyph`, with the fonts tried |
-| An invisible character that the font lacks, or gives ink or a width, such as a soft hyphen | `MissingGlyph` |
+| An invisible character, such as a joiner, a zero-width space or a soft hyphen | A line, with no ink or width for it |
+| A variation selector that the font lacks, or gives ink or a width | `MissingGlyph` |
 | Half of a surrogate pair | `InvalidText` |
 | A line break | `LineBreak` |
 | A size so large or small that a `double` cannot hold the positions | `LimitExceeded` |
@@ -74,9 +75,11 @@ each range that it replaced in `Diagnostics`. These still stop it: a line break,
 small, a language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks,
 and a limit on the work.
 
-The library refuses invisible characters only until the plan's
-[T10 and T11](../../../docs/plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done. Then
-joiners, zero-width spaces, soft hyphens and variation selectors will add no ink, width or box.
+An invisible character has the glyph of a space with no advance, so its range stays in the line. Letters kern across it.
+A zero-width joiner lets the letters around it join, a non-joiner keeps them apart, and the font can have rules for both.
+The library refuses variation selectors only until the plan's
+[T11](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks)
+is done.
 
 ## Read a font
 

@@ -25,17 +25,13 @@ public class RunShaperTests
     }
 
     [Fact]
-    public void TheRawComparisonMatchesTheSameRunsAsThePrototype()
+    public void TheRawComparisonDiffersOnlyWhereALetterMustBeComposed()
     {
-        // The prototype in docs/typography-hybrid matched 33 of these 56 runs, and differed in the 23 below. Each later
-        // fix of the case register in docs/typography-shaping-work.md belongs before the shaper, in the mapped text, or
-        // shortens this list.
+        // The prototype in docs/typography-hybrid matched 33 of these 56 runs. The shaper now also hides the invisible
+        // characters, which closed ten more. The marks below belong in a composed letter, which is the work of the mapped
+        // text. Each later fix of the case register in docs/typography-shaping-work.md goes there too, or shortens this list.
         string[] marksInNoto = ["A\u0301", "e\u0301f"];
-        string[] inBoth =
-        [
-            "A\u0301V", "A\u0323V", "W\u0301o", "a\u0301\u0304", "fi\u0301", // Marks that belong in a composed letter
-            "f\u200Ci", "f\u200Di", "12\u200B34", "A\u00ADV", "A\uFE0FB", // Invisible characters
-        ];
+        string[] inBoth = ["A\u0301V", "A\u0323V", "W\u0301o", "a\u0301\u0304", "fi\u0301"];
         (string Font, string Text)[] expected =
         [
             .. marksInNoto.Concat(inBoth).Select(text => ("NotoSans-Regular.ttf", text)),
@@ -47,24 +43,19 @@ public class RunShaperTests
         var different = Different(cases, ShapeRaw);
 
         Assert.Equal(56, cases.Length);
-        Assert.Equal(56 - 33, different.Length);
+        Assert.Equal(56 - 43, different.Length);
         Assert.Equal(expected.Order(), different.Order());
     }
 
     [Fact]
-    public void AMappedRunPlacesEveryDecomposedAccentLikeHarfBuzz()
+    public void AMappedRunMatchesHarfBuzzInEveryCaseButVocalizedArabic()
     {
         // Mapping composes the letters that the font has composed. That closes the twelve differences of the raw
-        // comparison above that come from an accent. These are left.
-        string[] invisible = ["f\u200Ci", "f\u200Di", "12\u200B34", "A\u00ADV", "A\uFE0FB"];
-        (string Font, string Text)[] expected =
-        [
-            .. invisible.Select(text => ("NotoSans-Regular.ttf", text)),
-            .. invisible.Select(text => ("DejaVuSans.ttf", text)),
-            ("NotoSansArabic-Regular.ttf", "\u0627\u0644\u0639\u064E\u0631\u064E\u0628\u0650\u064A\u064E\u0651\u0629\u064F"),
-        ];
+        // comparison above that come from an accent.
+        (string, string) arabic =
+            ("NotoSansArabic-Regular.ttf", "\u0627\u0644\u0639\u064E\u0631\u064E\u0628\u0650\u064A\u064E\u0651\u0629\u064F");
 
-        Assert.Equal(expected.Order(), Different(ReadDefaultCases(), ShapeMapped).Order());
+        Assert.Equal([arabic], Different(ReadDefaultCases(), ShapeMapped));
     }
 
     [Fact]

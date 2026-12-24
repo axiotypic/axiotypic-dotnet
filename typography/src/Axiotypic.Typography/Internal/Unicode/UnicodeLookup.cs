@@ -99,6 +99,15 @@ internal static class UnicodeLookup
     }
 
     /// <summary>
+    /// Gets whether a character asks for another form of the character before it, such as a colored emoji.
+    /// </summary>
+    public static bool IsVariationSelector(uint scalar)
+    {
+        // The property Variation_Selector in PropList.txt of Unicode 18.
+        return scalar is (>= 0x180B and <= 0x180D) or 0x180F or (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF);
+    }
+
+    /// <summary>
     /// Writes the characters that a composed character stands for, such as a letter and its accent, and returns their
     /// number. Any other character is written unchanged, also one that only looks similar to another, such as '²'.
     /// </summary>

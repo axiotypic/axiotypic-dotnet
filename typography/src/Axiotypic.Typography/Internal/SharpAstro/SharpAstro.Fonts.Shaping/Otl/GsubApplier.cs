@@ -94,7 +94,7 @@ internal static class GsubApplier
         }
 
         if (!SequenceContext.MatchBackward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, backtrackCovPos, backtrackCount)
-            || !SequenceContext.MatchForward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, lookaheadCovPos, lookaheadCount, []))
+            || !SequenceContext.MatchForward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, lookaheadCovPos, lookaheadCount))
         {
             return false;
         }
@@ -334,14 +334,18 @@ internal static class GsubApplier
         var pos = start;
         for (var c = 1; c < componentCount; c++)
         {
-            var next = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, pos);
-            if (next < 0)
-            {
-                return false;
-            }
-
             var wantPos = ligatureOffset + 4 + (c - 1) * 2;
             var wantGlyph = ReadU16(setBase, wantPos);
+            var next = pos;
+            do
+            {
+                next = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, next);
+                if (next < 0)
+                {
+                    return false;
+                }
+            }
+            while (buffer.GlyphsMutable[next] != wantGlyph && buffer.CanPass(next, inContext: false));
 
             if (buffer.GlyphsMutable[next] != wantGlyph)
             {

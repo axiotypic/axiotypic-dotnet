@@ -29,6 +29,25 @@ internal enum AttachType : byte
     Cursive = 2,
 }
 
+/// <summary>What a glyph stands for, if its character draws nothing. A rule of the font can make it a glyph like any other.</summary>
+internal enum InvisibleKind : byte
+{
+    /// <summary>An ordinary glyph.</summary>
+    None = 0,
+
+    /// <summary>A character such as a soft hyphen. No rule sees it unless the rule names it.</summary>
+    Ordinary = 1,
+
+    /// <summary>A zero-width non-joiner. It keeps a substitution from joining the letters around it.</summary>
+    NonJoiner = 2,
+
+    /// <summary>A zero-width joiner. Some features see it.</summary>
+    Joiner = 3,
+
+    /// <summary>A character that every substitution sees, such as a tag, although it draws nothing.</summary>
+    Seen = 4,
+}
+
 /// <summary>
 /// The mutable glyph run a shaper works on: parallel arrays of glyph data, reusable
 /// across calls (geometric growth, no steady-state allocation). Fill it with
@@ -54,6 +73,7 @@ internal sealed class ShapeBuffer
     private int[] _clusters = new int[64];
     private ushort[] _masks = new ushort[64];
     private byte[] _classes = new byte[64];
+    private InvisibleKind[] _invisible = new InvisibleKind[64];
     private int[] _advDeltas = new int[64];
     private int[] _xOffsets = new int[64];
     private int[] _yOffsets = new int[64];
@@ -87,6 +107,11 @@ internal sealed class ShapeBuffer
     private uint _maxCodepoint;
     private bool _hasAttachments;
 
+    // Whether any slot has an invisible kind, and what the lookup that runs now does with one.
+    private bool _hasInvisible;
+    private bool _isPositioning;
+    private bool _seesJoiners;
+
     /// <summary>Number of glyphs currently in the buffer.</summary>
     public int Length => _length;
 
@@ -98,6 +123,9 @@ internal sealed class ShapeBuffer
     /// <summary>Whether any GPOS mark or cursive attachment was recorded this pass — lets the
     /// positioning-finish pass skip chain resolution when nothing attached.</summary>
     internal bool HasAttachments => _hasAttachments;
+
+    /// <summary>Whether any character of the run draws nothing.</summary>
+    internal bool HasInvisible => _hasInvisible;
 
     /// <summary>Run direction. Set before shaping; RTL runs are reversed into visual
     /// order by <see cref="Shaper.Shape"/> (mirroring arrives with the H4 shapers).</summary>
@@ -123,6 +151,7 @@ internal sealed class ShapeBuffer
     internal Span<int> ClustersMutable => _clusters.AsSpan(0, _length);
     internal Slots<ushort> MasksMutable => new(_masks.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Slots<byte> ClassesMutable => new(_classes.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
+    private Slots<InvisibleKind> InvisibleMutable => new(_invisible.AsSpan(0, _length + _gapLength), _gapStart, _gapLength);
     internal Span<int> AdvDeltasMutable => _advDeltas.AsSpan(0, _length);
     internal Span<int> XOffsetsMutable => _xOffsets.AsSpan(0, _length);
     internal Span<int> YOffsetsMutable => _yOffsets.AsSpan(0, _length);
@@ -141,6 +170,7 @@ internal sealed class ShapeBuffer
         _gapLength = 0;
         _maxCodepoint = 0;
         _hasAttachments = false;
+        _hasInvisible = false;
     }
 
     /// <summary>
@@ -231,6 +261,7 @@ internal sealed class ShapeBuffer
         _clusters[_length] = cluster;
         _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
         _classes[_length] = 0;
+        _invisible[_length] = InvisibleKind.None;
         _advDeltas[_length] = 0;
         _xOffsets[_length] = 0;
         _yOffsets[_length] = 0;
@@ -244,6 +275,7 @@ internal sealed class ShapeBuffer
     internal void Substitute(int index, uint glyphId, GlyphClass? glyphClass)
     {
         GlyphsMutable[index] = glyphId;
+        InvisibleMutable[index] = InvisibleKind.None;
         if (glyphClass is { } known)
         {
             ClassesMutable[index] = (byte)known;
@@ -275,8 +307,76 @@ internal sealed class ShapeBuffer
         _hasAttachments = true;
     }
 
+    /// <summary>Record that the character of a glyph draws nothing. Run it before the first lookup.</summary>
+    internal void SetInvisible(int index, InvisibleKind kind)
+    {
+        InvisibleMutable[index] = kind;
+        _hasInvisible = true;
+    }
+
+    /// <summary>Whether a glyph still stands for a character that draws nothing, because no rule replaced it.</summary>
+    internal bool IsInvisible(int index) => _hasInvisible && InvisibleMutable[index] != InvisibleKind.None;
+
+    /// <summary>Set how the next lookup treats the invisible characters.</summary>
+    /// <param name="isPositioning">Whether the lookup moves glyphs, and does not replace them.</param>
+    /// <param name="seesJoiners">Whether a zero-width joiner counts as a glyph for its feature.</param>
+    internal void StartLookup(bool isPositioning, bool seesJoiners)
+    {
+        _isPositioning = isPositioning;
+        _seesJoiners = seesJoiners;
+    }
+
     /// <summary>
-    /// Find, for each glyph, the last glyph before it that is not a mark. Run it after the last substitution.
+    /// Whether the lookup that runs now can pass over a glyph that its rule does not name, because the glyph is
+    /// invisible. HarfBuzz has the same rules, in <c>matcher_t::may_skip</c>.
+    /// </summary>
+    /// <param name="index">The slot of the glyph.</param>
+    /// <param name="inContext">Whether the rule compares the glyph before or after the ones that it changes.</param>
+    internal bool CanPass(int index, bool inContext)
+        => _hasInvisible && InvisibleMutable[index] switch
+        {
+            InvisibleKind.None => false,
+            InvisibleKind.NonJoiner => _isPositioning || inContext,
+            InvisibleKind.Joiner => inContext || !_seesJoiners,
+            InvisibleKind.Seen => _isPositioning,
+            _ => true,
+        };
+
+    /// <summary>
+    /// Put an empty glyph in place of each character that draws nothing, or remove it if the font has no empty glyph.
+    /// </summary>
+    /// <param name="blank">The empty glyph, or 0.</param>
+    /// <param name="advance">Its width, which the change in the advance takes away again.</param>
+    internal void HideInvisible(uint blank, int advance)
+    {
+        var write = 0;
+        for (var read = 0; read < _length; read++)
+        {
+            if (_invisible[read] != InvisibleKind.None)
+            {
+                if (blank == 0)
+                {
+                    continue;
+                }
+
+                _glyphs[read] = blank;
+                _advDeltas[read] = -advance;
+            }
+
+            if (write != read)
+            {
+                CopySlot(read, write);
+            }
+
+            write++;
+        }
+
+        _length = write;
+    }
+
+    /// <summary>
+    /// Find, for each glyph, the last glyph before it that is not a mark and that the next lookup cannot pass. Run it
+    /// after the last substitution and <see cref="StartLookup"/>.
     /// </summary>
     internal void FindBases()
     {
@@ -289,7 +389,7 @@ internal sealed class ShapeBuffer
         for (var i = 0; i < _length; i++)
         {
             _bases[i] = last;
-            if ((GlyphClass)_classes[i] != GlyphClass.Mark)
+            if ((GlyphClass)_classes[i] != GlyphClass.Mark && !CanPass(i, inContext: false))
             {
                 last = i;
             }
@@ -352,6 +452,7 @@ internal sealed class ShapeBuffer
             _clusters[at] = cluster;
             _masks[at] = mask;
             _classes[at] = classes[t];
+            _invisible[at] = InvisibleKind.None;
             _advDeltas[at] = 0;
             _xOffsets[at] = 0;
             _yOffsets[at] = 0;
@@ -375,6 +476,7 @@ internal sealed class ShapeBuffer
         (_clusters[a], _clusters[b]) = (_clusters[b], _clusters[a]);
         (_masks[a], _masks[b]) = (_masks[b], _masks[a]);
         (_classes[a], _classes[b]) = (_classes[b], _classes[a]);
+        (_invisible[a], _invisible[b]) = (_invisible[b], _invisible[a]);
         (_advDeltas[a], _advDeltas[b]) = (_advDeltas[b], _advDeltas[a]);
         (_xOffsets[a], _xOffsets[b]) = (_xOffsets[b], _xOffsets[a]);
         (_yOffsets[a], _yOffsets[b]) = (_yOffsets[b], _yOffsets[a]);
@@ -424,6 +526,7 @@ internal sealed class ShapeBuffer
         }
 
         _glyphs[first] = ligatureGlyph;
+        _invisible[first] = InvisibleKind.None;
         _classes[first] = (byte)(glyphClass ?? (joinsOnlyMarks ? (GlyphClass)_classes[first] : GlyphClass.Ligature));
         for (var k = first; k <= last; k++)
         {
@@ -461,6 +564,7 @@ internal sealed class ShapeBuffer
         _clusters[to] = _clusters[from];
         _masks[to] = _masks[from];
         _classes[to] = _classes[from];
+        _invisible[to] = _invisible[from];
         _advDeltas[to] = _advDeltas[from];
         _xOffsets[to] = _xOffsets[from];
         _yOffsets[to] = _yOffsets[from];
@@ -475,6 +579,7 @@ internal sealed class ShapeBuffer
         Array.Reverse(_clusters, 0, _length);
         Array.Reverse(_masks, 0, _length);
         Array.Reverse(_classes, 0, _length);
+        Array.Reverse(_invisible, 0, _length);
         Array.Reverse(_advDeltas, 0, _length);
         Array.Reverse(_xOffsets, 0, _length);
         Array.Reverse(_yOffsets, 0, _length);
@@ -523,6 +628,7 @@ internal sealed class ShapeBuffer
         Array.Copy(_clusters, from, _clusters, to, count);
         Array.Copy(_masks, from, _masks, to, count);
         Array.Copy(_classes, from, _classes, to, count);
+        Array.Copy(_invisible, from, _invisible, to, count);
         Array.Copy(_advDeltas, from, _advDeltas, to, count);
         Array.Copy(_xOffsets, from, _xOffsets, to, count);
         Array.Copy(_yOffsets, from, _yOffsets, to, count);
@@ -542,6 +648,7 @@ internal sealed class ShapeBuffer
         Array.Resize(ref _clusters, newSize);
         Array.Resize(ref _masks, newSize);
         Array.Resize(ref _classes, newSize);
+        Array.Resize(ref _invisible, newSize);
         Array.Resize(ref _advDeltas, newSize);
         Array.Resize(ref _xOffsets, newSize);
         Array.Resize(ref _yOffsets, newSize);

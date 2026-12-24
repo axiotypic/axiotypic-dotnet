@@ -294,7 +294,7 @@ one must close.
 | Precomposed Latin, Greek, digits and scientific symbols with default kerning and ligatures | Qualify | Ten of ten scientific labels and the 50 selection cases match |
 | Decomposed accents and stacked combining marks | Qualify | The 12 recorded differences match in a complete line, in glyphs, positions and ink. Text from a clipboard or a file name often arrives decomposed |
 | Run-wide features, with tabular and old-style figures, and named language systems | Qualify | 50 of 50, with nine rejections tested |
-| Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | 8 differences open. These are invisible in pasted text and must add no ink, width or replacement glyph |
+| Joiners, zero-width space and the soft hyphen on an unbroken line | Qualify | The 8 recorded differences match in a complete line. These characters add no ink, width or replacement glyph, and font rules still see them |
 | Variation selectors | Qualify | 2 differences open |
 | Explicit fallback across supplied faces, including supplementary characters | Qualify | A double-struck letter is in the recorded labels. The minus sign from a second face is the planned consumer test |
 | Cyrillic in the tested language systems | Qualify | Serbian and Macedonian forms are in the selection cases |
@@ -320,9 +320,15 @@ Some characters count as unsupported although the font may have them. One is a c
 turn part of a line from right to left, even if it belongs to no script. Another is a control
 character such as a tab, which never has a glyph. Private-use characters have no known script.
 
-Until [T10 and T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) are done, an
-invisible character also counts as unsupported if the font lacks it, or gives it ink or a width, as
-many fonts do for the soft hyphen. Those changes bring the behavior that the table above asks for.
+A character that is invisible in a line needs no glyph. Examples are the zero-width joiner and
+non-joiner, the zero-width space and the soft hyphen. Letters kern across one, and a font rule can name
+it. As in HarfBuzz, a joiner lets the letters around it join, and a non-joiner keeps them apart. The line
+then shows the font's space in its place, with no width, so that the character keeps its range. If a rule
+makes a visible glyph from the character, the line shows that glyph. In a font with no empty space glyph,
+the character joins the range of the glyph beside it.
+
+Until [T11](plotting-implementation-plan.md#stage-2-a-line-of-text-7-to-14-weeks) is done, a variation
+selector counts as unsupported if the font lacks it, or gives it ink or a width.
 
 [Plot](plotting-api.md#errors-rendering-and-updates) passes both choices through.
 

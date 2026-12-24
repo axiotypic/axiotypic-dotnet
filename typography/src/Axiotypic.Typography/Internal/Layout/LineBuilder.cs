@@ -213,6 +213,12 @@ internal sealed class LineBuilder(string text, TextStyle style)
                 };
             }
 
+            // The shaper hides these, whatever the font has for them. A selector asks for a form that the font may lack.
+            if (UnicodeLookup.IsDefaultIgnorable(scalar) && !UnicodeLookup.IsVariationSelector(scalar))
+            {
+                continue;
+            }
+
             var glyph = style.Face.GetGlyphId((int)scalar);
             var problem = Rune.IsControl(new(scalar)) ? $"The control character U+{scalar:X4} has no glyph."
                 : glyph == MissingGlyph ? $"The font has no glyph for U+{scalar:X4}."
@@ -278,16 +284,26 @@ internal sealed class LineBuilder(string text, TextStyle style)
         {
             var start = i;
             var cluster = ClusterAt(part, start, out i);
-            if (part.Characters[start..i].All(character => UnicodeLookup.IsDefaultIgnorable(character.Scalar)))
+            var characters = part.Characters[start..i];
+            if (characters.All(character => UnicodeLookup.IsDefaultIgnorable(character.Scalar))
+                && FindBlank(characters[0].Scalar) is { } blank)
             {
-                // Nothing visible is lost. Keep a glyph for the range. FindProblem made sure that it has no ink or width.
-                Add(new ShapedGlyph(style.Face.GetGlyphId((int)part.Characters[start].Scalar), cluster.Start, 0, 0, 0), cluster);
+                // Nothing visible is lost. Keep a glyph for the range.
+                Add(new ShapedGlyph(blank, cluster.Start, 0, 0, 0), cluster);
             }
             else
             {
                 Replace(cluster, NoGlyph("The font removes every glyph for these characters.", cluster));
             }
         }
+    }
+
+    // Finds a glyph that draws nothing: the space, or in a font without one the glyph of an invisible character itself.
+    private int? FindBlank(uint invisible)
+    {
+        var blank = (int)style.Face.ShapingFont.BlankGlyph;
+        blank = blank == MissingGlyph ? style.Face.GetGlyphId((int)invisible) : blank;
+        return blank != MissingGlyph && InkOf(blank) is null ? blank : null;
     }
 
     private void Add(ShapedGlyph glyph, SourceRange source)

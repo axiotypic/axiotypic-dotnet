@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Axiotypic.Typography.Internal.SharpAstro;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
 namespace Axiotypic.Typography.Internal.Planning;
@@ -53,5 +54,9 @@ internal sealed class ShapePlan(
     /// </summary>
     /// <param name="LookupIndex">The position of the lookup in the table's lookup list.</param>
     /// <param name="Mask">The bits of the features that ask for this lookup.</param>
-    internal readonly record struct PlannedLookup(ushort LookupIndex, ushort Mask);
+    /// <param name="SeesJoiners">
+    /// Whether a zero-width joiner counts as a glyph, as <see cref="ShaperBase.JoinerFeatures"/> says. If not, the lookup
+    /// passes over one that its rule does not name.
+    /// </param>
+    internal readonly record struct PlannedLookup(ushort LookupIndex, ushort Mask, bool SeesJoiners = false);
 }

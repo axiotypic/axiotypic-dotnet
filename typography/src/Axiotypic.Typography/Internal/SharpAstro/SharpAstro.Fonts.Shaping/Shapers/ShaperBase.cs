@@ -37,6 +37,12 @@ internal abstract class ShaperBase
     /// whole run. Empty by default; the Arabic positional forms for <see cref="ArabicShaper"/>.</summary>
     internal virtual Tag[] PerGlyphFeatures => [];
 
+    /// <summary>
+    /// Features whose lookups see a zero-width joiner. The others pass over it, so that it lets letters join.
+    /// HarfBuzz marks the same features with <c>F_MANUAL_ZWJ</c>.
+    /// </summary>
+    internal virtual Tag[] JoinerFeatures { get; } = [new("mark"), new("mkmk")];
+
     /// <summary>Shape one single-script, single-direction run in place (see <see cref="Shaper.Shape"/>).</summary>
     public void Shape(ShapingFont font, ShapePlan plan, ShapeBuffer buffer)
     {
@@ -60,6 +66,12 @@ internal abstract class ShaperBase
         // Per-glyph feature masks (Arabic joining) are computed on codepoints, before mapping.
         AssignMasks(font, buffer, plan);
 
+        // The lowest invisible character is the soft hyphen.
+        if (buffer.MaxCodepoint >= 0xAD)
+        {
+            FindInvisible(buffer);
+        }
+
         MapToGlyphs(font, buffer);
 
         // Lookups run in LOGICAL order (spec); the buffer is reversed to visual order only after
@@ -69,6 +81,11 @@ internal abstract class ShaperBase
 
         // Turn mark attachments into on-line offsets and zero mark advances (still logical order).
         GposApplier.Finish(font, buffer);
+        if (buffer.HasInvisible)
+        {
+            var blank = font.BlankGlyph;
+            buffer.HideInvisible(blank, font.Metrics?.GetAdvanceWidth(blank) ?? 0);
+        }
 
         if (buffer.Direction == ShapeDirection.RightToLeft)
         {
@@ -147,9 +164,54 @@ internal abstract class ShaperBase
         }
     }
 
+    /// <summary>
+    /// Find the characters that draw nothing. Lookups see them, because a font can have a rule for one, and
+    /// <see cref="ShapeBuffer.HideInvisible"/> empties those that are left.
+    /// </summary>
+    private static void FindInvisible(ShapeBuffer buffer)
+    {
+        var cps = buffer.GlyphsMutable; // codepoints at this point
+        for (var i = 0; i < cps.Length; i++)
+        {
+            var codepoint = cps[i];
+            if (codepoint < 0xAD || !UnicodeLookup.IsDefaultIgnorable(codepoint))
+            {
+                continue;
+            }
+
+            buffer.SetInvisible(i, codepoint switch
+            {
+                0x200C => InvisibleKind.NonJoiner,
+                0x200D => InvisibleKind.Joiner,
+                // The Mongolian selectors, and the tags that spell the flag of a region.
+                >= 0x180B and <= 0x180D or 0x180F or >= 0xE0020 and <= 0xE007F => InvisibleKind.Seen,
+                0x034F when SeparatesMarks(cps, i) => InvisibleKind.Seen,
+                _ => InvisibleKind.Ordinary,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Whether a grapheme joiner keeps two marks out of their canonical order. If it has no such effect, rules can pass it.
+    /// </summary>
+    private static bool SeparatesMarks(ShapeBuffer.Slots<uint> cps, int joiner)
+    {
+        if (joiner == 0 || joiner == cps.Length - 1)
+        {
+            return true; // HarfBuzz leaves a joiner at the edge of a run as it is.
+        }
+
+        // The mark before the joiner can be a part of a composed letter.
+        Span<uint> parts = stackalloc uint[UnicodeLookup.MaxParts];
+        var last = parts[UnicodeLookup.Decompose(cps[joiner - 1], parts) - 1];
+        var next = UnicodeLookup.GetCombiningClass(cps[joiner + 1]);
+        return next != 0 && UnicodeLookup.GetCombiningClass(last) > next;
+    }
+
     /// <summary>Codepoints → glyph ids via cmap, and glyph classes for lookupFlag skipping /
     /// mark positioning. When the font has no GDEF glyph classes, the class is synthesized from
-    /// the Unicode general category (marks → Mark, everything else → Base).</summary>
+    /// the Unicode general category (marks → Mark, everything else → Base). An invisible mark, such as a variation
+    /// selector, is not a mark then. A lookup that ignores marks would otherwise never see it.</summary>
     private static void MapToGlyphs(ShapingFont font, ShapeBuffer buffer)
     {
         var glyphs = buffer.GlyphsMutable;
@@ -161,7 +223,7 @@ internal abstract class ShaperBase
             var gid = font.GetGlyphId(codepoint);
             glyphs[i] = gid;
             var cls = synthesize
-                ? (UnicodeLookup.IsMark(codepoint) ? GlyphClass.Mark : GlyphClass.Base)
+                ? (UnicodeLookup.IsMark(codepoint) && !buffer.IsInvisible(i) ? GlyphClass.Mark : GlyphClass.Base)
                 : font.Gdef.GetGlyphClass(gid);
             classes[i] = (byte)cls;
         }

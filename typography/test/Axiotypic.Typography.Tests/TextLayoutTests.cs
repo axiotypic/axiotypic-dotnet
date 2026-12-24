@@ -295,8 +295,6 @@ public class TextLayoutTests
     [InlineData("a\tb", 1, 1, "U+0009")]
     [InlineData("a\u007F", 1, 1, "U+007F")]
     [InlineData("a\0", 1, 1, "U+0000")] // This font maps it to a glyph.
-    [InlineData("A\u00ADV", 1, 1, "U+00AD")] // It draws a hyphen,
-    [InlineData("12\u206034", 2, 1, "U+2060")] // and gives the word joiner a width.
     public void ACharacterThatTheFontCannotShowStopsTheLine(string text, int start, int length, string name)
     {
         var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, start, length, text, s_style));
@@ -306,13 +304,28 @@ public class TextLayoutTests
         Assert.Same(s_noto, Assert.Single(diagnostic.Faces));
     }
 
-    [Fact]
-    public void AnInvisibleCharacterMayHaveAGlyphThatAddsNothing()
+    // The recorded runs of docs/typography-shaping-work.md. Rows are as above. Glyph 3 is the space, here without a width.
+    [Theory]
+    [InlineData(true, "f\u200Ci", new[] { 73, 344, 0, 0, 0, 1, 3, 0, 0, 0, 1, 1, 76, 258, 0, 0, 2, 1 }, new[] { 15, -765, 525, 0 })]
+    [InlineData(true, "f\u200Di", new[] { 1652, 602, 0, 0, 0, 3, 3, 0, 0, 0, 0, 3 }, new[] { 15, -765, 525, 0 })]
+    [InlineData(
+        true, "12\u200B34",
+        new[] { 20, 572, 0, 0, 0, 1, 21, 572, 0, 0, 1, 1, 3, 0, 0, 0, 2, 1, 22, 572, 0, 0, 3, 1, 23, 572, 0, 0, 4, 1 },
+        new[] { 89, -724, 2268, 10 })]
+    [InlineData(true, "A\u00ADV", new[] { 36, 599, 0, 0, 0, 1, 3, 0, 0, 0, 1, 1, 57, 600, 0, 0, 2, 1 }, new[] { 0, -717, 1199, 0 })]
+    [InlineData(false, "f\u200Ci", new[] { 73, 721, 0, 0, 0, 1, 3, 0, 0, 0, 1, 1, 76, 569, 0, 0, 2, 1 }, new[] { 47, -1556, 1098, 0 })]
+    [InlineData(false, "f\u200Di", new[] { 5039, 1290, 0, 0, 0, 3, 3, 0, 0, 0, 0, 3 }, new[] { 47, -1556, 1098, 0 })]
+    [InlineData(
+        false, "12\u200B34",
+        new[] { 20, 1303, 0, 0, 0, 1, 21, 1303, 0, 0, 1, 1, 3, 0, 0, 0, 2, 1, 22, 1303, 0, 0, 3, 1, 23, 1303, 0, 0, 4, 1 },
+        new[] { 225, -1520, 5097, 29 })]
+    [InlineData(false, "A\u00ADV", new[] { 36, 1270, 0, 0, 0, 1, 3, 0, 0, 0, 1, 1, 57, 1401, 0, 0, 2, 1 }, new[] { 16, -1493, 2654, 0 })]
+    public void AnInvisibleCharacterAddsNothingAndKeepsItsRange(bool isNoto, string text, int[] glyphs, int[] ink)
     {
-        var line = TextLayout.SingleLine("12\u200B34", new(s_dejaVu, 2048));
+        ArgumentNullException.ThrowIfNull(glyphs);
+        ArgumentNullException.ThrowIfNull(ink);
 
-        Assert.Equal(TextLayout.SingleLine("1234", new(s_dejaVu, 2048)).Advance, line.Advance);
-        Assert.Equal(new TextRange(2, 1), line.Runs[0].TextRanges[2]);
+        AssertPlaced(TextLayout.SingleLine(text, isNoto ? s_style : new(s_dejaVu, 2048)), glyphs, ink);
     }
 
     [Theory]

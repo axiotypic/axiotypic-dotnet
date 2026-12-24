@@ -16,6 +16,9 @@ internal sealed class CoverageFont(Func<uint, bool> hasCharacter) : ShapingFont(
 
     public override HorizontalMetrics? Metrics => null;
 
+    /// <summary>A glyph that no character has, so that a test can see where it is.</summary>
+    public override uint BlankGlyph => 0x11_0000;
+
     public override uint GetGlyphId(uint scalar)
     {
         return hasCharacter(scalar) ? scalar + 1 : 0;

@@ -92,7 +92,7 @@ internal static class GposApplier
     {
         var format = ReadU16(subtable, 0);
 
-        var second = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
+        var second = GlyphIterator.NextVisible(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
         if (second < 0)
         {
             return false;
@@ -278,7 +278,7 @@ internal static class GposApplier
             return false;
         }
 
-        var next = GlyphIterator.Next(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
+        var next = GlyphIterator.NextVisible(buffer, font.Gdef, lookup.Flags, lookup.MarkFilteringSet, i);
         if (next < 0)
         {
             return false;
@@ -456,7 +456,7 @@ internal static class GposApplier
         // clears all three flags too. Skipping a letter would stack the mark on one that belongs to an earlier letter.
         var prevFlags = lookup.Flags
             & ~(LookupFlags.IgnoreBaseGlyphs | LookupFlags.IgnoreLigatures | LookupFlags.IgnoreMarks);
-        var prev = GlyphIterator.Prev(buffer, font.Gdef, prevFlags, lookup.MarkFilteringSet, i);
+        var prev = GlyphIterator.PrevVisible(buffer, font.Gdef, prevFlags, lookup.MarkFilteringSet, i);
         if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark)
         {
             return false;
@@ -600,6 +600,16 @@ internal static class GposApplier
                 {
                     advDeltas[k] = -hmtx.GetAdvanceWidth(glyphs[k]);
                 }
+            }
+        }
+
+        // An invisible character has no width either. Its kerning, if any, goes with it.
+        for (var k = 0; k < glyphs.Length; k++)
+        {
+            if (buffer.IsInvisible(k))
+            {
+                advDeltas[k] = hmtx is null ? 0 : -hmtx.GetAdvanceWidth(glyphs[k]);
+                xOffsets[k] = 0;
             }
         }
 

@@ -35,6 +35,30 @@ internal static class GlyphIterator
         return -1;
     }
 
+    /// <summary>As <see cref="Next"/>, but also passes over invisible characters.</summary>
+    public static int NextVisible(ShapeBuffer buffer, GdefTable gdef, LookupFlags flags, int markFilteringSet, int from)
+    {
+        do
+        {
+            from = Next(buffer, gdef, flags, markFilteringSet, from);
+        }
+        while (from >= 0 && buffer.CanPass(from, inContext: false));
+
+        return from;
+    }
+
+    /// <summary>As <see cref="Prev"/>, but also passes over invisible characters.</summary>
+    public static int PrevVisible(ShapeBuffer buffer, GdefTable gdef, LookupFlags flags, int markFilteringSet, int from)
+    {
+        do
+        {
+            from = Prev(buffer, gdef, flags, markFilteringSet, from);
+        }
+        while (from >= 0 && buffer.CanPass(from, inContext: false));
+
+        return from;
+    }
+
     /// <summary>Last index &lt; <paramref name="from"/> the lookup doesn't skip, or −1 if none.</summary>
     public static int Prev(ShapeBuffer buffer, GdefTable gdef, LookupFlags flags, int markFilteringSet, int from)
     {

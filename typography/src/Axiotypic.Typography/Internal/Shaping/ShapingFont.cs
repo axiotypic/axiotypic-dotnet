@@ -48,6 +48,12 @@ internal abstract class ShapingFont
     public abstract HorizontalMetrics? Metrics { get; }
 
     /// <summary>
+    /// Gets the glyph that takes the place of a character that draws nothing, or 0 if the face has none that is empty.
+    /// Its width does not matter.
+    /// </summary>
+    public virtual uint BlankGlyph => GetGlyphId(' ');
+
+    /// <summary>
     /// Gets the glyph for a Unicode scalar value, or 0 if the face has none.
     /// </summary>
     public abstract uint GetGlyphId(uint scalar);

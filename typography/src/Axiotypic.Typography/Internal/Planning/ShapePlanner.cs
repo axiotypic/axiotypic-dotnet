@@ -76,6 +76,7 @@ internal static class ShapePlanner
         ImmutableArray<ShapePlan.PlannedLookup> PlanStage(LayoutTable? table, Tag[] defaults, Tag[] formFeatures)
         {
             var masks = new SortedDictionary<ushort, ushort>();
+            var joinerLookups = new HashSet<ushort>();
             table?.VisitFeatures(script, language, (tag, lookups, isRequired) =>
             {
                 present.Add(tag);
@@ -102,9 +103,13 @@ internal static class ShapePlanner
                     }
 
                     masks[lookup] = (ushort)(masks.GetValueOrDefault(lookup) | mask);
+                    if (!isRequired && policy.JoinerFeatures.Contains(tag))
+                    {
+                        joinerLookups.Add(lookup);
+                    }
                 }
             });
-            return [.. masks.Select(lookup => new ShapePlan.PlannedLookup(lookup.Key, lookup.Value))];
+            return [.. masks.Select(lookup => new ShapePlan.PlannedLookup(lookup.Key, lookup.Value, joinerLookups.Contains(lookup.Key)))];
         }
     }
 

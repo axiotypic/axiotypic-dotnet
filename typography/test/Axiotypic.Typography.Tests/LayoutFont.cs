@@ -75,6 +75,21 @@ internal static class LayoutFont
             .. glyphs.SelectMany(glyph => new[] { 1, 1, glyph })]);
     }
 
+    /// <summary>Substitution type 6, format 3: runs a lookup at a glyph that has other glyphs beside it.</summary>
+    /// <param name="before">The glyph before it, or null for any.</param>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="after">The glyph after it, or null for any.</param>
+    /// <param name="lookup">The lookup to run.</param>
+    public static Lookup RunBeside(int? before, int glyph, int? after, int lookup)
+    {
+        int[] glyphs = [.. before is { } first ? [first] : Array.Empty<int>(), glyph, .. after is { } last ? [last] : Array.Empty<int>()];
+        var next = 2 * (6 + glyphs.Length + 1); // The first coverage follows the numbers below.
+        int[] Side(bool exists) => exists ? [1, (next += 6) - 6] : [0];
+        return new(6, [
+            3, .. Side(before is not null), .. Side(true), .. Side(after is not null), 1, 0, lookup,
+            .. glyphs.SelectMany(covered => new[] { 1, 1, covered })]);
+    }
+
     /// <summary>Position type 2, format 1: changes the advance of the first glyph of a pair.</summary>
     public static Lookup AddToPair(int first, int second, int change)
     {

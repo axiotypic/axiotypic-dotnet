@@ -44,6 +44,13 @@ internal sealed class ArabicShaper : ShaperBase
 
     internal override Tag[] PerGlyphFeatures { get; } = [Isol, Fina, Medi, Init];
 
+    // In these a joiner affects only the forms of the letters beside it, which AssignMasks chooses.
+    internal override Tag[] JoinerFeatures { get; } =
+        [
+            new("ccmp"), new("locl"), Isol, Fina, Medi, Init, new("rlig"), new("calt"), new("liga"), new("clig"),
+            new("mset"), new("mark"), new("mkmk"),
+        ];
+
     protected override void AssignMasks(ShapingFont font, ShapeBuffer buffer, ShapePlan plan)
     {
         _ = font;
