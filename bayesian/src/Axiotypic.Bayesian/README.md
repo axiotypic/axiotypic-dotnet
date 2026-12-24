@@ -477,8 +477,8 @@ let robust =
 - **Accuracy.** The density and its derivatives stay accurate from ν = 1e-300 to 1e300. A formula with
   `Functions.LogGamma` loses digits as ν grows.
 - **Means.** `Predict` throws `ArithmeticException` for a row with 1 degree of freedom or fewer, because the mean does not
-  exist. `Simulate` still works. If you estimate ν, use a prior that keeps it above 1, or record the center with
-  `Deterministic`.
+  exist. `Simulate` still works. If you estimate ν, keep it above 1, for example with `1 + extra` for a positive parameter
+  `extra`.
 - **Very large values.** With few degrees of freedom, a draw can be too large for a `double`. It then throws
   `ArithmeticException`. With 1 degree of freedom this almost never happens. With 0.01 it happens to about 1 draw in
   1,000.
