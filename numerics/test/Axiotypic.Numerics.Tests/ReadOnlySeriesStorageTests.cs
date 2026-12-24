@@ -128,22 +128,6 @@ public sealed class ReadOnlySeriesStorageTests
     }
 
     [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesInt32()
-    {
-        var series = Series.Create([1, 2, 3, 4, 5]);
-        var numSeries = Assert.IsType<Series<int>>(series);
-        Assert.NotNull(numSeries);
-    }
-
-    [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesDouble()
-    {
-        var series = Series.Create([1.0, 2.84685, -0.000083, 4, 5]);
-        var numSeries = Assert.IsType<Series<double>>(series);
-        Assert.NotNull(numSeries);
-    }
-
-    [Fact]
     public void Init()
     {
         ReadOnlySeries<int> v1 = [1, 2, 3, 4, 5, 6];

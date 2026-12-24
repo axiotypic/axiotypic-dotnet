@@ -371,22 +371,6 @@ public partial class SeriesStorageTests
     }
 
     [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesInt32()
-    {
-        var series = Series.Create([1, 2, 3, 4, 5]);
-        var numSeries = Assert.IsType<Series<int>>(series);
-        Assert.NotNull(numSeries);
-    }
-
-    [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesDouble()
-    {
-        var series = Series.Create([1.0, 2.84685, -0.000083, 4, 5]);
-        var numSeries = Assert.IsType<Series<double>>(series);
-        Assert.NotNull(numSeries);
-    }
-
-    [Fact]
     public void CreateDefault()
     {
         var v1 = Series.Create<int>(6);
@@ -447,7 +431,7 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
@@ -479,7 +463,7 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 

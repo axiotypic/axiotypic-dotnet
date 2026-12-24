@@ -188,12 +188,8 @@ public class BugFixesTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
-            // The Na branch must format the DateTime with InvariantCulture, so it
-            // produces the same string as the non-Na DateTime branch — not the
-            // ambient culture's date format.
-            Assert.Equal(
-                SeriesValue.FromDateTime(dt).ToString(),
-                SeriesValue.FromNaDateTime((NaValue<DateTime>)dt).ToString());
+            Assert.Equal("01/15/2026 09:30:00", SeriesValue.FromDateTime(dt).ToString());
+            Assert.Equal("01/15/2026 09:30:00", SeriesValue.FromNaDateTime((NaValue<DateTime>)dt).ToString());
         }
         finally
         {

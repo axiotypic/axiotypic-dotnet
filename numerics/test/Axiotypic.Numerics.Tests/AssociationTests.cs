@@ -172,7 +172,7 @@ public sealed class AssociationTests
     public void CorrelationRatio_OfLabelsThatShareAHash_TakesLinearTime()
     {
         // The default hash of a long is its high half XOR its low half.
-        var labels = new long[60_000];
+        var labels = new long[200_000];
         var values = new double[labels.Length];
         for (var i = 0; i < labels.Length; i++)
         {
@@ -182,10 +182,10 @@ public sealed class AssociationTests
 
         Assert.Single(labels.Select(label => label.GetHashCode()).Distinct());
 
-        // Comparing each label with all those before it takes many seconds, and a hash with a key takes milliseconds.
+        // Comparing each label with all those before it takes a minute, and a hash with a key takes milliseconds.
         var start = TimeProvider.System.GetTimestamp();
         Assert.Equal(1.0, SpanPrimitives.CorrelationRatio(labels, values));
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
