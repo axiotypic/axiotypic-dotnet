@@ -100,39 +100,10 @@ internal static class ExactUnits
     /// </summary>
     private static double RoundOnce(BigInteger gap, BigInteger perOne, double scale)
     {
-        if (gap.IsZero)
-        {
-            return 0.0;
-        }
-
-        // The power of two at or below the size of the difference.
-        var size = BigInteger.Abs(gap);
-        var exponent = (int)(size.GetBitLength() - perOne.GetBitLength());
-        if (Shift(size, -exponent) < Shift(perOne, exponent))
-        {
-            exponent--;
-        }
-
-        // Count the units of the last bit of the result, and round the count here. A result below the normal range has
-        // fewer bits than others, so ScaleB would round it again.
-        var scaleExponent = Math.ILogB(scale);
-        var shift = Math.Min(52 - exponent, 1074 + scaleExponent);
-        var divisor = Shift(perOne, -shift);
-        var units = BigInteger.DivRem(Shift(size, shift), divisor, out var rest);
-        var half = (rest << 1).CompareTo(divisor);
-
-        if (half > 0 || (half == 0 && !units.IsEven))
-        {
-            units++;
-        }
-
-        return gap.Sign * Math.ScaleB((double)(long)units, scaleExponent - shift);
-
-        // Multiplies by a power of two, or by one if that would be a fraction.
-        static BigInteger Shift(BigInteger value, int power)
-        {
-            return value << Math.Max(power, 0);
-        }
+        // Scale the count first. A result below the normal range has fewer bits than others, so scaling it afterward
+        // would round it again.
+        var scaled = ExactProductSum.FromFixedPoint(gap, -Math.ILogB(scale));
+        return scaled.GetSum(ExactProductSum.FromFixedPoint(perOne, 0));
     }
 
     // Form a quotient with 60 to 62 significant bits, then let the conversion from long round it to
