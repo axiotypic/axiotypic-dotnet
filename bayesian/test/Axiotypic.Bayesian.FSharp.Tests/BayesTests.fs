@@ -347,3 +347,45 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     let updated = batch.Update()
     Assert.All(updated["chance"].Draws(), (fun p -> Assert.InRange(p, 0., 1.)))
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
+
+[<Fact>]
+let ``Binomial counts take a logit or a probability in a fit and an update`` () =
+    let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
+    let program =
+        bayes {
+            let! prevalence = beta "prevalence" 2. 3.
+            let! sensitivity = beta "sensitivity" 8. 2.
+            let! shift = parameter "shift" prior
+            let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
+            do! observeBinomial "tests" (Binomial.FromProbability(prevalence * sensitivity)) hits
+            do! observeBinomial "cases" (Binomial.FromLogit(logit + shift)) hits
+        }
+    let actual = build program
+    let expected = Model()
+    let prevalence = expected.Beta("prevalence", 2., 3.)
+    let sensitivity = expected.Beta("sensitivity", 8., 2.)
+    let shift = expected.Parameter("shift", prior)
+    let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
+    expected.Observe("tests", Binomial.FromProbability(prevalence * sensitivity), hits)
+    expected.Observe("cases", Binomial.FromLogit(logit + shift), hits)
+    let point = [| 0.4; -0.2; 0.3 |]
+    let density, gradient = evaluate actual point
+    let coreDensity, coreGradient = evaluate expected point
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 200, Draws = 100))
+    let likelihood = actual.LogLikelihood(fit, "tests")
+    Assert.Equal("Binomial", likelihood.Distribution)
+    Assert.True(Double.IsFinite(likelihood.Loo().Elpd))
+    Assert.All(actual.Simulate(fit, 12UL).["tests"].Draws(1), (fun k -> Assert.InRange(k, 0., 10.)))
+
+    let batch = fit.BeginUpdate()
+    let chance = batch.Retain "prevalence"
+    let more = Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10)
+    batch.Observe("more", Binomial.FromProbability(chance * batch.Retain "sensitivity"), more)
+    batch.Outcome("next", Binomial.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
+    let updated = batch.Update()
+    Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
+    let means = batch.Predict(updated).["next"].Draws()
+    Assert.Equal(20. * updated["prevalence"].Draws()[3], means[3], 12)

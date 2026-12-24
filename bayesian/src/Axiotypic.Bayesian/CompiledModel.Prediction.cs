@@ -455,6 +455,11 @@ public sealed partial class CompiledModel
                 }
                 else if (_spec.Trials is { } trials)
                 {
+                    if (!BinomialKernels.IsProbability(mean))
+                    {
+                        throw new ArithmeticException($"Invalid probability for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
+                    }
+
                     values[i] = rng is null ? mean * trials[i] : rng.NextBinomial(trials[i], mean);
                 }
                 else
