@@ -95,8 +95,9 @@ public sealed class PosteriorExchangeTests
     private static Model DeclareProcess()
     {
         var process = new Model();
-        process.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8], process.HalfNormal("length", 1),
-            process.HalfNormal("variance", 1), process.HalfNormal("noise", 0.5));
+        process.ObserveGaussianProcess("y", [-1, 0, 0.5, 2], [0.2, -0.3, 0.1, 0.8],
+            process.Parameter("length", new HalfNormal(1)),
+            process.Parameter("variance", new HalfNormal(1)), process.Parameter("noise", new HalfNormal(0.5)));
         return process;
     }
 

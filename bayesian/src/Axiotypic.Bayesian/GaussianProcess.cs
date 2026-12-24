@@ -127,7 +127,7 @@ public sealed partial class Model
         var all = new Expr(Operation.Concat, 3, parameters, noiseVariance);
         var terms = new Expr(Operation.GaussianProcess, 1, data - mean, all) { Process = node };
         Reserve(name);
-        _outcomes.Add(new(name, inputs.Length, mean, null, null, ProcessTerms: terms));
+        _outcomes.Add(new(name, inputs.Length, mean, null, ProcessTerms: terms));
         _observations.Add(new(name, "GaussianProcess", LikelihoodKind.Density, terms, data.Data!, null, mean));
         AddFactor(terms);
     }
