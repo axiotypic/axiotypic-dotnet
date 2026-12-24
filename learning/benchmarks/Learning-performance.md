@@ -131,6 +131,11 @@ milliseconds, so any allocation here shows that a case has started to use it. Cr
 multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
 pair, to keep the digits that its terms would lose separately.
 
+A squared exponential alone measures the distances to several rows at once, with one row in each lane
+of a vector. A sum still takes one pair at a time. The figures below, and those for the Gaussian
+process above, do not include that gain. It is small for one feature, where the exponentials take
+most of the time, and grows with the number of features.
+
 These figures are indicative only. They come from a shared virtual machine (four cores of an Intel
 Xeon at 2.1 GHz, Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurement
 iterations.
