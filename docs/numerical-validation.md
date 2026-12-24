@@ -53,20 +53,28 @@ datasets, gave p = 0.91.
 
 The trial also fitted a normal mean and standard deviation to 11 values near a large constant, as NIST's MCMC
 datasets do. The posterior standard deviation is 0.034. Each chain started near the data, and the draws were correct at
-every offset up to 1e13. The mean that `Summary()` reports was not, because `SpanPrimitives.Mean` adds values without
-compensation, as its documentation says.
+every offset up to 1e13. Their plain mean was not, because `SpanPrimitives.Mean` adds values without compensation, as
+its documentation says. The rounding can go the same way at each step, so more draws can make the error larger.
 
-| Offset | Draws | Largest error seen in the reported mean |
-| --- | ---: | ---: |
-| 1e8 | 20,000 | 8e-8 |
-| 1e12 | 20,000 | 0.007 |
-| 1e12 | 40,000 | 0.08 |
-| 1e13 | 20,000 | 0.18 |
+`Summary()` therefore adds the average deviation from that mean in a second pass, for ordinary and weighted draws. A
+later run of the same kind of fit compared the two:
 
-The relative error is below 1e-13, so the current tolerance of 1e-12 passes. `StandardDeviation` stays accurate
-because a second pass corrects for the rounding of the mean. Adding the average deviation from that pass to the mean
-would correct the mean too. Decide whether posterior summaries should do so before setting tolerances for the harder
-NIST datasets.
+| Offset | Draws | Error of the plain mean | Error of the corrected mean |
+| --- | ---: | ---: | ---: |
+| 1e8 | 40,000 | 1e-8 | 4e-9 |
+| 1e12 | 20,000 | 0.006 | 8e-6 |
+| 1e12 | 40,000 | 0.08 | 2e-5 |
+| 1e13 | 20,000 | 0.18 | 4e-5 |
+| 1e13 | 40,000 | 0.19 | 6e-4 |
+
+The correction applies only when the mean is at least as large as the standard deviation. A smaller mean can come from
+large draws that cancel, and then the deviations round more than the plain sum does.
+[SummaryMeanTests](../bayesian/test/Axiotypic.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
+from the smallest `double` to the largest.
+
+What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
+1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `SpanPrimitives.Mean` keeps its documented
+order of addition and makes no second pass. `StandardDeviation` allows for the rounding of the mean itself.
 
 The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The
 posterior standard deviation then came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs, so it did
