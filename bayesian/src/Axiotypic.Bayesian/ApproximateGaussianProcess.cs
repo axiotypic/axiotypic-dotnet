@@ -85,6 +85,7 @@ internal sealed class CurvePoints
 {
     private readonly int[] _rows;
     private readonly double[] _functions;
+    private readonly double[] _unique;
 
     internal CurvePoints(HilbertSpaceBasis basis, ReadOnlySpan<double> inputs)
     {
@@ -114,6 +115,7 @@ internal sealed class CurvePoints
         }
 
         _functions = new double[count * basis.Count];
+        _unique = count == _rows.Length ? [] : new double[count];
         // An axis of length one must have a stride of zero.
         basis.Evaluate(points.ToArray(), new TensorSpan<double>(_functions, [count, basis.Count],
             [count == 1 ? 0 : 1, basis.Count == 1 ? 0 : count]));
@@ -128,6 +130,23 @@ internal sealed class CurvePoints
 
     internal Expr Evaluate(Expr coefficients, Dimension? dimension = null) =>
         new(Operation.Dot, Index.Count, coefficients, data: _functions, dimension: dimension);
+
+    // Writes one value per row, with the same bits as the graph.
+    internal void Evaluate(ReadOnlySpan<double> coefficients, Span<double> values)
+    {
+        var count = Index.Count;
+        if (count == _rows.Length)
+        {
+            VectorKernels.MultiplyByColumns(_functions, count, coefficients, values);
+            return;
+        }
+
+        VectorKernels.MultiplyByColumns(_functions, count, coefficients, _unique);
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            values[i] = _unique[_rows[i]];
+        }
+    }
 
     // Without repeats the points are the rows, and a long likelihood can then evaluate the curve in blocks.
     internal Expr ToRows(Expr unique, Dimension? dimension = null) =>
@@ -147,10 +166,14 @@ public sealed partial class Dimension
     /// <summary>Gets the kernel that an approximate curve stands for, or null for any other dimension.</summary>
     public GaussianProcessKernel? Kernel { get; private init; }
 
-    internal static Dimension ForBasis(HilbertSpaceBasis basis) => new("frequency", basis.Count)
+    // The normals have the same basis, and a curve calculated from them would lack the weights without any other sign.
+    internal bool HoldsCoefficients { get; private init; }
+
+    internal static Dimension ForBasis(HilbertSpaceBasis basis, bool holdsCoefficients) => new("frequency", basis.Count)
     {
         Basis = basis,
         Kernel = GaussianProcessKernel.SquaredExponential,
+        HoldsCoefficients = holdsCoefficients,
     };
 }
 
@@ -185,14 +208,13 @@ public sealed partial class Model
         CheckAvailable(name + ".z");
         CheckAvailable(coefficientName);
 
-        var dimension = Dimension.ForBasis(basis);
         var weights = new Expr(Operation.SpectralWeights, basis.Count, Pack([lengthScale, variance]))
         {
             Weights = new SpectralWeightsNode(basis),
         };
-        var z = Parameter(name + ".z", new Normal(0, 1), dimension);
-        var coefficients = Deterministic(coefficientName,
-            new Expr(Operation.Multiply, basis.Count, weights, z, dimension: dimension));
+        var z = Parameter(name + ".z", new Normal(0, 1), Dimension.ForBasis(basis, holdsCoefficients: false));
+        var coefficients = Deterministic(coefficientName, new Expr(Operation.Multiply, basis.Count, weights, z,
+            dimension: Dimension.ForBasis(basis, holdsCoefficients: true)));
         return new ApproximateGaussianProcess(basis, coefficients, points);
     }
 
