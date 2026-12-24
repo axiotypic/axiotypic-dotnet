@@ -622,7 +622,23 @@ instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
   term must come from `Functions.Log` of zero or from a binomial likelihood. It can pass through `Functions.Sum`,
   `Functions.Gather`, an addition, or a subtraction of a finite value. If every term is impossible, the fit rejects the
   position.
+- **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
+  changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
+  a derivative of 1 at x = 0, but the gradient there is 0.
+- **Outputs.** `Deterministic` cannot store minus infinity. If a term is impossible at a draw, `Sample` throws an
+  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm.
 - Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
+
+A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The total then
+leaves it out without a warning. Never leave the logarithms on the way to a term:
+
+| | Code | Result for x = −800 and y = −900 |
+| --- | --- | --- |
+| Wrong | `LogAddExp(Log(0.5 * Exp(x)), y)` | −900, because `0.5 * Exp(x)` rounds to zero |
+| Right | `LogAddExp(Math.Log(0.5) + x, y)` | −800.69 |
+
+The log density of a distribution never leaves the logarithms. Use [`LogDensity` or
+`LogProbability`](#sum-out-an-unknown-with-a-few-possible-values) for a term instead of writing the density yourself.
 
 ## Sum out an unknown with a few possible values
 
@@ -820,7 +836,8 @@ A result that treats all groups alike, such as the density of a new reading, doe
 - For three or more groups, combine the first two and then add the next, as in
   `LogAddExp(LogAddExp(first, second), third)`. The weights must add up to one.
 - A distribution with a limited range refuses a value outside it, also in a mixture. For example, `HalfNormal` refuses a
-  negative reading. If a group cannot give some of the readings, leave its term out for them.
+  negative reading, because it could be a mistake in the data. If the reading is right and only the other group can give
+  it, add that reading apart. Its density is the share of the other group times its density there.
 - A count can be impossible in one of the groups, as with a probability of exactly zero. Its log probability there is minus
   infinity, and the other group then explains the count alone.
 - `LogLikelihood`, `Simulate` and `SamplePrior` do not know about densities from `AddLogDensity`. A model like these has

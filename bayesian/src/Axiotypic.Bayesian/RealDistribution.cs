@@ -65,6 +65,10 @@ public abstract class RealDistribution
     /// An input of the distribution has one value for all observed values or one for each. A single observed value can
     /// also have an input with many values. The result then has the log density of that observed value for each of them.
     /// </para>
+    /// <para>
+    /// A value that the distribution cannot give is an error, because it is often a mistake in the data. In a mixture
+    /// where only another distribution can give the value, leave it out here and add its log density under the other one.
+    /// </para>
     /// </remarks>
     /// <param name="observed">
     /// One or more finite values that the distribution can give, with the same limits as in <c>Observe</c>.

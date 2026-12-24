@@ -124,12 +124,18 @@ logarithms before the end. Derivatives come from [mpmath's](https://mpmath.org/)
 | `mixture` | The density of a mixture of two normal distributions, and its derivatives. SciPy checks the moderate cases |
 
 **Coal mining accidents.** The counts are the yearly numbers of explosions in British coal mines with 10 or more deaths.
-R. G. Jarrett published the intervals between them in "A note on the intervals between coal-mining disasters",
-*Biometrika* 66, 191-193 (1979). We counted the dates in the data frame `coal` of the R package
-[boot](https://cran.r-project.org/package=boot) 1.3-30, whose license is "Unlimited". It cites Jarrett, and took the
-dates from Hand et al., *A Handbook of Small Data Sets* (1994). We downloaded the package on 24 December 2026. Its 191
-dates run from March 1851 to March 1962. We left out the last one, because 1962 is not complete. Other sources differ by
-one accident in a few years, so their answers differ a little.
+We made them from the dates in the data frame `coal` of an R package: a year's count is the number of dates in it.
+
+| | |
+| --- | --- |
+| Package | [boot](https://cran.r-project.org/package=boot) 1.3-30, published on 26 February 2024 |
+| License | `License: Unlimited` in its `DESCRIPTION` file, with no other terms |
+| Retrieved | 24 December 2026, as `boot_1.3-30.orig.tar.gz` from the Ubuntu archive |
+| Original publication | R. G. Jarrett, "A note on the intervals between coal-mining disasters", *Biometrika* 66, 191-193 (1979) |
+| Where the package took them | D. J. Hand et al., *A Handbook of Small Data Sets*, Chapman and Hall (1994) |
+
+The 191 dates run from March 1851 to March 1962. We left out the last one, because 1962 is not complete. Other sources
+differ by one accident in a few years, so their answers differ a little.
 
 **The exact answer.** Each rate has an exponential prior with a mean of 1. If the year of the change is known, a rate with
 `s` accidents in `n` years has a gamma distribution with shape `1 + s` and rate `1 + n`. The integral over both rates is

@@ -39,11 +39,12 @@ internal static class LogSumKernels
         var largest = TensorPrimitives.IndexOfMax(x);
         var total = 1 + SumOfOthers(x, largest);
         Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
-        for (var start = 0; start < x.Length; start += Chunk)
+        for (int start = 0, length; start < x.Length; start += length)
         {
-            var weights = scratch[..Math.Min(Chunk, x.Length - start)];
-            Ratios(x.Slice(start, weights.Length), x[largest], weights);
-            var output = target.Slice(start, weights.Length);
+            length = ChunkLength(x.Length - start);
+            var weights = scratch[..length];
+            Ratios(x.Slice(start, length), x[largest], weights);
+            var output = target.Slice(start, length);
             for (var i = 0; i < weights.Length; i++)
             {
                 output[i] += upstream * (weights[i] / total);
@@ -120,10 +121,11 @@ internal static class LogSumKernels
     {
         Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
         var total = 0.0;
-        for (var start = 0; start < x.Length; start += Chunk)
+        for (int start = 0, length; start < x.Length; start += length)
         {
-            var ratios = scratch[..Math.Min(Chunk, x.Length - start)];
-            Ratios(x.Slice(start, ratios.Length), x[largest], ratios);
+            length = ChunkLength(x.Length - start);
+            var ratios = scratch[..length];
+            Ratios(x.Slice(start, length), x[largest], ratios);
             if (largest >= start && largest - start < ratios.Length)
             {
                 ratios[largest - start] = 0;
@@ -140,6 +142,10 @@ internal static class LogSumKernels
 
         return total;
     }
+
+    // An exponential taken alone can round differently from one in a vector, and equal elements must have equal shares.
+    // So this never leaves one element at the end, unless it is the only one.
+    private static int ChunkLength(int remaining) => remaining == Chunk + 1 ? Chunk - 1 : Math.Min(Chunk, remaining);
 
     // Writes exp(x − largest), which is 1 for each tie.
     private static void Ratios(ReadOnlySpan<double> x, double largest, Span<double> destination)
