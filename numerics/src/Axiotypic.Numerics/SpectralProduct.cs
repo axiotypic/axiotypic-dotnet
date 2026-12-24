@@ -42,7 +42,7 @@ internal static class SpectralProduct
         return sum;
     }
 
-    public static double Combine(double[] vectors, int row, int rows, ReadOnlySpan<Scaled> weights)
+    public static double Combine(ReadOnlySpan<double> vectors, int row, int rows, ReadOnlySpan<Scaled> weights)
     {
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var j = 0; j < weights.Length; j++)
@@ -65,7 +65,7 @@ internal static class SpectralProduct
         return double.IsNormal(result) ? result : CombineExact(vectors, row, rows, weights);
     }
 
-    private static double CombineExact(double[] vectors, int row, int rows, ReadOnlySpan<Scaled> weights)
+    private static double CombineExact(ReadOnlySpan<double> vectors, int row, int rows, ReadOnlySpan<Scaled> weights)
     {
         var sum = new ExactProductSum();
         for (var j = 0; j < weights.Length; j++)

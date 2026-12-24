@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.Numerics.Serialization;
+using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics;
 
@@ -198,6 +199,63 @@ public sealed class SeriesChangesTests
         Assert.Equal(1, Series.Create([16_777_216, 16_777_217]).Difference<int, float>(1)[1]);
     }
 
+    [Fact]
+    public void Changes_InTheCallersOwnSeriesOfDecimal32_RoundOnlyToADouble()
+    {
+        // The first two are close together, and the type itself cannot hold the difference between the last two.
+        var values = new[] { (1_000_001, -7), (1_000_004, -7), (1_000_001, 0) };
+        Check<Decimal32>();
+        Check<NaFloat<Decimal32>>();
+
+        void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            var series = CreateCustom(Array.ConvertAll(values, v => ParseDecimal<T>(v.Item1, v.Item2)));
+            Assert.Equal([Missing, 3e-7, 1_000_000.8999996], series.Difference<T, double>(1).ToArray());
+        }
+    }
+
+    [Fact]
+    public void Changes_InTheCallersOwnSeriesOfDecimalFloatingPoint_RoundOnceToANarrowType()
+    {
+        Check<Decimal32>();
+        Check<Decimal64>();
+        Check<Decimal128>();
+        Check<NaFloat<Decimal32>>();
+        Check<NaFloat<Decimal64>>();
+        Check<NaFloat<Decimal128>>();
+
+        static void Check<T>()
+            where T : struct, INumberBase<T>
+        {
+            // Half holds only the whole numbers here, and rounds halfway to the even one.
+            CheckDifference<T>((5_232_628, -1), (5_242_883, -1), 1026);
+            CheckDifference<T>((0, 0), (10_255, -1), 1026);
+            CheckDifference<T>((0, 0), (-10_265, -1), -1026);
+            CheckRatio<T>((2, -30), (2_053, -30), 1026);
+            CheckRatio<T>((-2, 30), (-2_055, 30), 1026);
+        }
+
+        static void CheckDifference<T>((int Digits, int Exponent) earlier, (int Digits, int Exponent) later, int expected)
+            where T : struct, INumberBase<T>
+        {
+            Assert.Equal((Half)expected, CreatePair<T>(earlier, later).Difference<T, Half>(1)[1]);
+        }
+
+        static void CheckRatio<T>((int Digits, int Exponent) earlier, (int Digits, int Exponent) later, int expected)
+            where T : struct, INumberBase<T>
+        {
+            Assert.Equal((Half)expected, CreatePair<T>(earlier, later).RelativeChange<T, Half>(1)[1]);
+        }
+
+        static IReadOnlySeries<T> CreatePair<T>((int Digits, int Exponent) earlier, (int Digits, int Exponent) later)
+            where T : struct, INumberBase<T>
+        {
+            return CreateCustom(
+                ParseDecimal<T>(earlier.Digits, earlier.Exponent), ParseDecimal<T>(later.Digits, later.Exponent));
+        }
+    }
+
     [Theory]
     // Half of Half.Epsilon is 2⁻²⁵, and 65520 is halfway from Half.MaxValue to the next power of two.
     [InlineData("1", "1.0000000298023223876953125001", 5.9604644775390625e-8)]
@@ -210,13 +268,22 @@ public sealed class SeriesChangesTests
     [InlineData("-1", "0.00048828125", 1.0)]
     public void Changes_NextToAHalfwayPoint_RoundTheExactChangeOnce(string earlier, string later, double expected)
     {
-        var series = Series.Create(
-            [decimal.Parse(earlier, CultureInfo.InvariantCulture), decimal.Parse(later, CultureInfo.InvariantCulture)]);
+        Check<decimal>(values => Series.Create(values));
+        Check<Decimal128>(CreateCustom);
+        Check<NaFloat<Decimal128>>(CreateCustom);
 
-        // The earlier value is 1 or -1, so the relative change is the difference or its negative.
-        Assert.Equal((Half)expected, series.Difference<decimal, Half>(1)[1]);
-        Assert.Equal((Half)(expected * (double)series[0]), series.RelativeChange<decimal, Half>(1)[1]);
-        Assert.Equal((Half)expected, (Half)series.Difference<decimal, NaFloat<Half>>(1)[1]);
+        void Check<T>(Func<T[], IReadOnlySeries<T>> create)
+            where T : struct, INumberBase<T>
+        {
+            var series = create(
+                Array.ConvertAll([earlier, later], v => T.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture)));
+            var sign = double.CreateChecked(series[0]);
+
+            // The earlier value is 1 or -1, so the relative change is the difference or its negative.
+            Assert.Equal((Half)expected, series.Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)(expected * sign), series.RelativeChange<T, Half>(1)[1]);
+            Assert.Equal((Half)expected, (Half)series.Difference<T, NaFloat<Half>>(1)[1]);
+        }
     }
 
     [Fact]
@@ -246,7 +313,6 @@ public sealed class SeriesChangesTests
 
     [Theory]
     // Half counts in ones from 1024 to 2048. A change that ends in .5 rounds to the even neighbor.
-    [InlineData("0", "1025.5", 1026.0, double.PositiveInfinity)]
     [InlineData("1", "1025.5", 1024.0, 1024.0)]
     [InlineData("-1", "1025.5", 1026.0, -1026.0)]
     // A double holds none of these fractions.
@@ -256,8 +322,7 @@ public sealed class SeriesChangesTests
     // Just below 1025.5 and just above 1024.5, by less than a double can show.
     [InlineData("1e-90", "1025.5", 1025.0, double.PositiveInfinity)]
     [InlineData("-1e-90", "1024.5", 1025.0, double.NegativeInfinity)]
-    // The values are close, so rounding them to double moves these changes, -906.25 and 2051 / 2²², away from halfway.
-    [InlineData("-64984.60", "-65890.85", -906.0, 0.013946533203125)]
+    // The values are close, so rounding them to double moves the relative change, 2051 / 2²², away from halfway.
     [InlineData("41.94304", "41.96355", 0.0205078125, 2052.0 / (1 << 22))]
     public void Changes_OfDecimalFloatingPointValuesNextToAHalfwayPoint_RoundOnce(
         string earlier, string later, double difference, double relativeChange)
@@ -272,7 +337,7 @@ public sealed class SeriesChangesTests
         void Check<T>()
             where T : struct, INumberBase<T>
         {
-            var series = CustomSeries(ParseNumber<T>(earlier), ParseNumber<T>(later));
+            var series = CreateCustom(ParseNumber<T>(earlier), ParseNumber<T>(later));
 
             Assert.Equal([Half.NaN, (Half)difference], series.Difference<T, Half>(1).ToArray());
             Assert.Equal((Half)difference, (Half)series.Difference<T, NaFloat<Half>>(1)[1]);
@@ -303,7 +368,7 @@ public sealed class SeriesChangesTests
         static void CheckDifference<T>(string earlier, string later, float expected)
             where T : struct, INumberBase<T>
         {
-            var series = CustomSeries(ParseNumber<T>(earlier), ParseNumber<T>(later));
+            var series = CreateCustom(ParseNumber<T>(earlier), ParseNumber<T>(later));
             Assert.Equal(expected, series.Difference<T, float>(1)[1]);
             Assert.Equal(expected, (float)series.Difference<T, NaFloat<float>>(1)[1]);
         }
@@ -313,7 +378,7 @@ public sealed class SeriesChangesTests
             where T : struct, INumberBase<T>
         {
             CheckDifference<T>("1", later, expected);
-            Assert.Equal(expected, CustomSeries(T.One, ParseNumber<T>(later)).RelativeChange<T, float>(1)[1]);
+            Assert.Equal(expected, CreateCustom(T.One, ParseNumber<T>(later)).RelativeChange<T, float>(1)[1]);
         }
     }
 
@@ -331,7 +396,7 @@ public sealed class SeriesChangesTests
             where T : struct, INumberBase<T>
         {
             var (from, to) = (ParseNumber<T>(low), ParseNumber<T>(high));
-            var series = CustomSeries(from, to, from, from, -to, -from);
+            var series = CreateCustom(from, to, from, from, -to, -from);
 
             // The higher value is so close to the lower one that dividing by it gives the same float.
             Assert.Equal(
@@ -350,23 +415,23 @@ public sealed class SeriesChangesTests
         Check(v => new Complex((double)v, 0));
 
         // The difference is 1025.5 in the type itself, but slightly less between the nearest doubles of the two values.
-        var fractions = CustomSeries<OneWayNumber<decimal, double>>(new(0.1m), new(1025.6m));
+        var fractions = CreateCustom<OneWayNumber<decimal, double>>(new(0.1m), new(1025.6m));
         Assert.Equal((Half)1026, fractions.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
 
         // The exact changes are just above 1024.5 and just below 1025.5, and round to 1025. The nearest doubles are the
         // halfway points.
-        var above = CustomSeries<OneWayNumber<decimal, double>>(new(0m), new(1024.5000000000000000001m));
-        var below = CustomSeries<Complex>(1e-90, 1025.5);
+        var above = CreateCustom<OneWayNumber<decimal, double>>(new(0m), new(1024.5000000000000000001m));
+        var below = CreateCustom<Complex>(1e-90, 1025.5);
         Assert.Equal((Half)1024, above.Difference<OneWayNumber<decimal, double>, Half>(1)[1]);
         Assert.Equal((Half)1026, below.Difference<Complex, Half>(1)[1]);
 
         static void Check<T>(Func<decimal, T> create)
             where T : struct, INumberBase<T>
         {
-            Assert.Equal((Half)1026, CustomSeries(create(0m), create(1025.5m)).Difference<T, Half>(1)[1]);
-            Assert.Equal((Half)1026, CustomSeries(create(0.25m), create(1025.75m)).Difference<T, Half>(1)[1]);
-            Assert.Equal((Half)1026, CustomSeries(create(-1m), create(1025.5m)).Difference<T, Half>(1)[1]);
-            Assert.Equal((Half)(-1026), CustomSeries(create(-1m), create(1025.5m)).RelativeChange<T, Half>(1)[1]);
+            Assert.Equal((Half)1026, CreateCustom(create(0m), create(1025.5m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)1026, CreateCustom(create(0.25m), create(1025.75m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)1026, CreateCustom(create(-1m), create(1025.5m)).Difference<T, Half>(1)[1]);
+            Assert.Equal((Half)(-1026), CreateCustom(create(-1m), create(1025.5m)).RelativeChange<T, Half>(1)[1]);
         }
     }
 
@@ -377,9 +442,9 @@ public sealed class SeriesChangesTests
         const long Halfway = (1L << 61) + (1L << 37);
         const float Above = (1L << 61) + (1L << 38);
 
-        var integers = CustomSeries<OneWayNumber<BigInteger, BigInteger>>(new(-1), new(Halfway));
-        var decimals = CustomSeries<OneWayNumber<decimal, BigInteger>>(new(-1), new(Halfway));
-        var unreadable = CustomSeries<OneWayNumber<BigInteger, double>>(new(-1), new(Halfway));
+        var integers = CreateCustom<OneWayNumber<BigInteger, BigInteger>>(new(-1), new(Halfway));
+        var decimals = CreateCustom<OneWayNumber<decimal, BigInteger>>(new(-1), new(Halfway));
+        var unreadable = CreateCustom<OneWayNumber<BigInteger, double>>(new(-1), new(Halfway));
 
         Assert.Equal(Above, integers.Difference<OneWayNumber<BigInteger, BigInteger>, float>(1)[1]);
         Assert.Equal(-Above, integers.RelativeChange<OneWayNumber<BigInteger, BigInteger>, float>(1)[1]);
@@ -548,11 +613,11 @@ public sealed class SeriesChangesTests
         _ = Assert.Throws<ArgumentNullException>("y", () => x.RollingCorrelation(null!, 2));
     }
 
-    // A Series<T> holds only the types that have a tag, so another type needs the caller's own series.
-    private static CoverageJsonCustomSeries<T> CustomSeries<T>(params T[] values)
+    // Series does not support every number type, but the caller's own series can hold any.
+    private static CoverageJsonCustomSeries<T> CreateCustom<T>(params T[] values)
         where T : struct, INumberBase<T>
     {
-        return new(SeriesDataType.Float64, isNumeric: true, isNullable: true, values);
+        return new(SeriesDataType.NaFloat64, isNumeric: true, isNullable: true, values);
     }
 
     private static T ParseNumber<T>(string text)

@@ -18,10 +18,6 @@ internal static class NarrowingChange
     // The approximation is within a few units in the last place, which is well inside this relative distance.
     private const double Margin = 1.0 / (1L << 48);
 
-    // Decimal32 values round when they become doubles, and the change between two of them can be 10⁷ times as small as
-    // they are. The rounding is then up to 10⁷ / 2⁵², or 2.2e-9, of the change.
-    private const double Decimal32Margin = 1.0 / (1L << 28);
-
     // About twice the smallest normal double. Below that, a double holds fewer digits, or none.
     private const double SmallDifference = 4.5e-308;
 
@@ -35,9 +31,6 @@ internal static class NarrowingChange
         where TResult : struct, INumberBase<TResult>
     {
         var result = TResult.CreateChecked(approximate);
-        var margin = typeof(T) == typeof(Decimal32) || typeof(T) == typeof(NaFloat<Decimal32>)
-            ? Decimal32Margin
-            : Margin;
 
         if (typeof(TResult) == typeof(double)
             || typeof(TResult) == typeof(NaFloat<double>)
@@ -56,7 +49,7 @@ internal static class NarrowingChange
         // The change can also lie next to the point where the result type rounds the other way. The first rounding may
         // then have moved it onto or across that point.
         return lostDigits
-            || TResult.CreateChecked(approximate * (1 - margin)) != TResult.CreateChecked(approximate * (1 + margin))
+            || TResult.CreateChecked(approximate * (1 - Margin)) != TResult.CreateChecked(approximate * (1 + Margin))
                 ? RoundExact(value, earlier, isRatio, result)
                 : result;
     }
