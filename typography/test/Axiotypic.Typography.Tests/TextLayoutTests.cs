@@ -127,6 +127,23 @@ public class TextLayoutTests
             line, [697, 0, 0, 0, 0, 1, 5038, 1411, 0, 0, 1, 3, 5910, 0, 0, 0, 1, 3], [-809, -1556, 1450, 0]);
     }
 
+    [Theory]
+    [InlineData("A\u0301A\u0301", 0)]
+    [InlineData("A\u0301\u0301", -150)]
+    public void ARuleThatSkipsLettersStacksOnlyTheMarksOfOneLetter(string text, int offsetY)
+    {
+        // The font has a letter that is 400 wide and an accent without a width. Its rule raises an accent by 150 above the
+        // one before it, and skips letters. HarfBuzz 15.0.0 gives the same positions for this font.
+        var file = Create(500, 400, 0);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'A', 1), (0x301, 0x301, 2))));
+        file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("mkmk", 0)], StackMark(2, 150) with { Flags = 2 });
+
+        var glyphs = Assert.Single(TextLayout.SingleLine(text, new(file.Load(), 1000)).Runs).Glyphs;
+
+        Assert.All(glyphs.SkipLast(1), glyph => Assert.Equal((0, 0), (glyph.OffsetX, glyph.OffsetY)));
+        Assert.Equal((2, 0, offsetY), (glyphs[^1].GlyphId, glyphs[^1].OffsetX, glyphs[^1].OffsetY));
+    }
+
     [Fact]
     public void AStackedMarkRisesWithTheMarkBelowIt()
     {
