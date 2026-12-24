@@ -34,9 +34,10 @@ public static partial class SpanPrimitives
     /// little further from zero, unless the two means are the same.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing or infinite, if two values of a sequence are further apart than a
-    /// <see cref="double"/> can hold, or if every value of both sequences is the same number. If only one sequence is
-    /// constant, or the two are different constants, it is 0.
+    /// The result is NaN if a value is missing or infinite, or if every value of both sequences is the same number. If
+    /// only one sequence is constant, or the two are different constants, it is 0. The result is also NaN if two values
+    /// of a sequence are further apart than a <see cref="double"/> can hold and one of them does not fit in one, as a
+    /// <see cref="Decimal128"/> may not.
     /// </para>
     /// <para>
     /// The sums are exact and only the result is rounded. But a number that a <see cref="double"/> cannot hold exactly,

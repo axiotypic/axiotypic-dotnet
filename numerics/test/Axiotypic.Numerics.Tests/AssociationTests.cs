@@ -458,6 +458,31 @@ public sealed class AssociationTests
         }
     }
 
+    [Fact]
+    public void DoublesFurtherApartThanADoubleCanHold_KeepTheirResult()
+    {
+        // The odd numbers from -9 to 9, so large that even the second and the ninth are too far apart.
+        var x = Enumerable.Range(0, 10).Select(i => Math.ScaleB(((2 * i) - 9) * 3, 1019)).ToArray();
+        double[] y = [1, 4, 2, 8, 5, 7, 3, 6, 9, 0];
+        int[] groups = [0, 0, 1, 1, 2, 2, 0, 1, 2, 0];
+        Assert.Equal(double.PositiveInfinity, x[8] - x[1]);
+
+        // The first two agree with the Python package dcor. The last is the root of 70/3 over 330.
+        Assert.Equal(0.47279989982959568, SpanPrimitives.DistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(-5.0 / 44.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(
+            Math.Sqrt(7.0 / 99.0), SpanPrimitives.CorrelationRatio<int, double, double>(groups, x), Tolerance);
+
+        // One of these does not fit in a double.
+        Decimal128[] wider = [.. x.Select(v => (Decimal128)v)];
+        wider[0] = Decimal128.ScaleB(-1, 309);
+        wider[1] = Decimal128.ScaleB(-1, 309);
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(
+            double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, Decimal128, double>(groups, wider));
+    }
+
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
