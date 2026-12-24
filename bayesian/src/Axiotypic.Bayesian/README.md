@@ -406,7 +406,7 @@ var rates = clinics.Beta("rate", mean * concentration, (1 - mean) * concentratio
 ## Fit counts with any probability
 
 A [regression specification](#compile-logistic-regression) computes the probability of success from a design matrix. If
-your probability has another form, pass it as an expression in a `BinomialLikelihood`. Pass its log odds,
+your probability has another form, pass it as an expression in a `Binomial`. Pass its log odds,
 ln(p/(1 − p)), if you have them.
 
 In this example a test finds a share of the affected people, called its sensitivity, and gives a false alarm for 5% of
@@ -417,13 +417,13 @@ var screening = new Model();
 var prevalence = screening.Beta("prevalence", 2, 8);
 var sensitivity = screening.Beta("sensitivity", 18, 2);
 var positive = prevalence * sensitivity + (1 - prevalence) * 0.05;
-screening.Observe("positives", BinomialLikelihood.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
-screening.Outcome("next", BinomialLikelihood.FromProbability(positive), trials: [100]);
+screening.Observe("positives", Binomial.FromProbability(positive), Response.Binomial([12, 9], [80, 60]));
+screening.Outcome("next", Binomial.FromProbability(positive), trials: [100]);
 
 var middle = screening.Parameter("middle", new Normal(2, 1));
 var slope = screening.LogNormal("slope", 0, 0.5);
 var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
-screening.Observe("cured", BinomialLikelihood.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
+screening.Observe("cured", Binomial.FromLogit(logit), Response.Binomial([2, 5, 9], 10));
 ```
 
 ```fsharp
@@ -434,13 +434,13 @@ let screening =
         let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
         let positive = prevalence * sensitivity + falseAlarms
         let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
-        do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
+        do! observeBinomial "positives" (Binomial.FromProbability positive) tests
 
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = logNormal "slope" 0. 0.5
         let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
         let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
-        do! observeBinomial "cured" (BinomialLikelihood.FromLogit logit) cured
+        do! observeBinomial "cured" (Binomial.FromLogit logit) cured
     }
     |> build
 ```
@@ -450,7 +450,10 @@ let screening =
   p rounds to 1 where the log odds are above about 36.7. A logit of 40 still gives the log probability of a failure.
 - `FromProbability` uses the log odds by itself if the expression is a beta value `p`, `Functions.Logistic(x)`,
   `spec.PredictMean(beta)` of a logistic regression, `1 - p` of any of these, or a lookup of their rows. It is then as
-  accurate as `FromLogit`.
+  accurate as `FromLogit`, also in `Predict` and `Simulate`.
+- If the expression is `Functions.Exp(x)` or a lookup of its rows, `FromProbability` uses x as the log probability of a
+  success. A probability too small for a `double` then still has a finite log. Write a product of small probabilities as
+  the exponential of a sum of logs to get the same.
 - A probability of exactly 0 is possible only without successes, and one of exactly 1 only without failures. The log
   probability is then 0. Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a
   weight of zero.
@@ -461,6 +464,9 @@ let screening =
 - A sum that should be exactly 1 can round to a slightly larger value, which is also rejected. Use the logit, or rewrite
   the expression, if your data favor probabilities that close to 1.
 - The logit or probability has one value for all rows or one per row. A missing count is an error.
+- `SeriesFormula` has a `Binomial` method for [regression formulas](#compile-logistic-regression). If a C# file imports
+  it with `using static`, add `using Binomial = Axiotypic.Bayesian.Binomial;` to use both by their short names. In F#,
+  put `open type Axiotypic.Modeling.Formulas.SeriesFormula` after `open Axiotypic.Bayesian`.
 - The density, simulated counts and [leave-one-out scores](#compare-predictive-accuracy) are those of the binomial
   regression with the same logit.
 

@@ -14,7 +14,7 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, Expr? Sta
         return new(name, trials.Length, alpha / (alpha + beta), null, trials, Shapes: distribution.Shapes);
     }
 
-    internal static OutcomeSpec Counts(string name, BinomialLikelihood distribution, int[] trials) =>
+    internal static OutcomeSpec Counts(string name, Binomial distribution, int[] trials) =>
         new(name, trials.Length, distribution.Probability, null, trials);
 }
 
@@ -53,7 +53,7 @@ public sealed partial class Model
     /// <param name="name">The name of the outcome.</param>
     /// <param name="distribution">The logit or probability, common to all rows or with one value per row.</param>
     /// <param name="trials">The positive number of trials in each row.</param>
-    public void Outcome(string name, BinomialLikelihood distribution, ReadOnlySpan<int> trials)
+    public void Outcome(string name, Binomial distribution, ReadOnlySpan<int> trials)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);

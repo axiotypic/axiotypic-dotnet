@@ -259,7 +259,7 @@ betaOn                    : string -> Dimension -> Expr -> Expr -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> Normal -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
-observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
+observeBinomial           : string -> Binomial -> BinomialResponse -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr

@@ -5,7 +5,7 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-public sealed class BinomialLikelihoodTests
+public sealed class BinomialTests
 {
     private const int Trials = 10;
     private static readonly int[] s_hits = [3, 5, 4, 2, 6, 5, 3, 4];
@@ -19,13 +19,13 @@ public sealed class BinomialLikelihoodTests
         var spec = new RegressionSpec(design, counts, Link.Logit, Offset.Fixed([0.3, -0.2, 0.1]));
         double[] point = [-0.4, 1.3];
         var regression = Build((model, beta) => model.Observe("hits", spec, beta));
-        var logit = Build((model, beta) => model.Observe("hits", BinomialLikelihood.FromLogit(Predictor(beta)), counts));
+        var logit = Build((model, beta) => model.Observe("hits", Binomial.FromLogit(Predictor(beta)), counts));
         var mean = Build((model, beta) =>
-            model.Observe("hits", BinomialLikelihood.FromProbability(spec.PredictMean(beta)), counts));
+            model.Observe("hits", Binomial.FromProbability(spec.PredictMean(beta)), counts));
         var ratio = Build((model, beta) =>
         {
             var odds = Functions.Exp(Predictor(beta));
-            model.Observe("hits", BinomialLikelihood.FromProbability(odds / (1 + odds)), counts);
+            model.Observe("hits", Binomial.FromProbability(odds / (1 + odds)), counts);
         });
         var expected = Evaluate(regression, point);
         Assert.Equal(expected, Evaluate(logit, point));
@@ -74,9 +74,9 @@ public sealed class BinomialLikelihoodTests
         var prevalence = Functions.Logistic(model.Parameter("prevalence"));
         var sensitivity = Functions.Logistic(model.Parameter("sensitivity"));
         var positive = (prevalence * sensitivity) + ((1 - prevalence) * 0.05);
-        model.Observe("common", BinomialLikelihood.FromProbability(positive), counts);
-        model.Observe("rows", BinomialLikelihood.FromProbability(positive * Expr.Constant(scales)), counts);
-        model.Observe("logit", BinomialLikelihood.FromLogit(
+        model.Observe("common", Binomial.FromProbability(positive), counts);
+        model.Observe("rows", Binomial.FromProbability(positive * Expr.Constant(scales)), counts);
+        model.Observe("logit", Binomial.FromLogit(
             (Functions.Log(prevalence) * Expr.Constant(weights)) + sensitivity), counts);
 
         double[] point = [first, second];
@@ -111,7 +111,7 @@ public sealed class BinomialLikelihoodTests
         double density, double derivative)
     {
         var model = new Model();
-        model.Observe("hits", BinomialLikelihood.FromProbability(model.Parameter("p")), Response.Binomial([hits], trials));
+        model.Observe("hits", Binomial.FromProbability(model.Parameter("p")), Response.Binomial([hits], trials));
         Assert.Equal([density, derivative], Evaluate(model, [probability]));
     }
 
@@ -125,7 +125,7 @@ public sealed class BinomialLikelihoodTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var p = model.Parameter("p", new Normal(0.2, 0.5));
-        model.Observe("hits", BinomialLikelihood.FromProbability(p), Response.Binomial([hits], 4));
+        model.Observe("hits", Binomial.FromProbability(p), Response.Binomial([hits], 4));
         var fit = model.Sample(new NutsOptions(71) { Chains = 4, Warmup = 500, Draws = 4000 }, cancellationToken: token);
         double mass = 0, mean = 0;
         const int steps = 100_000;
@@ -150,9 +150,10 @@ public sealed class BinomialLikelihoodTests
         model.Parameter("x", new Normal(0, 1));
         var source = model.SamplePrior(1000, 3, token);
         var batch = source.BeginUpdate();
-        // This rounds to 0 for a large x and to 1 for a small one.
-        var p = Functions.Exp(-Functions.Exp(20 * batch.Retain("x")));
-        batch.Observe("hits", BinomialLikelihood.FromProbability(p), Response.Binomial([0], 3));
+        // This rounds to 0 for a large x and to 1 for a small one. The product hides the exponential, which would otherwise
+        // keep the logarithm.
+        var p = Functions.Exp(-Functions.Exp(20 * batch.Retain("x"))) * 1;
+        batch.Observe("hits", Binomial.FromProbability(p), Response.Binomial([0], 3));
         var weights = batch.Update(smooth: false, cancellationToken: token).RawLogWeights();
         var seen = new int[3];
         for (var d = 0; d < source.Draws; d++)
@@ -185,13 +186,13 @@ public sealed class BinomialLikelihoodTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1));
-        model.Outcome("future", BinomialLikelihood.FromProbability(x), [3]);
+        model.Outcome("future", Binomial.FromProbability(x), [3]);
         var draws = model.SamplePrior(50, 3, token);
         var error = Assert.Throws<ArithmeticException>(() => model.Predict(draws, token));
         Assert.Contains("'future'", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 4, token));
         var batch = draws.BeginUpdate();
-        batch.Observe("more", BinomialLikelihood.FromProbability(batch.Retain("x")), Response.Binomial([0], 3));
+        batch.Observe("more", Binomial.FromProbability(batch.Retain("x")), Response.Binomial([0], 3));
         Assert.Throws<ArithmeticException>(() => batch.Update(cancellationToken: token));
     }
 
@@ -205,24 +206,82 @@ public sealed class BinomialLikelihoodTests
         var counts = Response.Binomial([9, 4], [10, 5]);
         var groups = new Dimension("site", 2);
         double[] point = [logit, -logit];
-        var expected = Evaluate(Build(_ => BinomialLikelihood.FromLogit), point);
+        var expected = Evaluate(Build(_ => Binomial.FromLogit), point);
         Assert.True(double.IsFinite(expected[0]));
-        Assert.Equal(expected, Evaluate(Build(rates => _ => BinomialLikelihood.FromProbability(rates)), point));
-        Assert.Equal(expected, Evaluate(Build(rates => _ => BinomialLikelihood.FromProbability(1 - (1 - rates))), point));
+        Assert.Equal(expected, Evaluate(Build(rates => _ => Binomial.FromProbability(rates)), point));
+        Assert.Equal(expected, Evaluate(Build(rates => _ => Binomial.FromProbability(1 - (1 - rates))), point));
         // A lookup in reverse order gives each row the rate of the other.
-        var reversed = Evaluate(Build(_ => u => BinomialLikelihood.FromLogit(Functions.Gather(u, [1, 0]))), point);
+        var reversed = Evaluate(Build(_ => u => Binomial.FromLogit(Functions.Gather(u, [1, 0]))), point);
         Assert.NotEqual(expected, reversed);
         Assert.Equal(reversed, Evaluate(Build(rates => _ =>
-            BinomialLikelihood.FromProbability(Functions.Gather(rates, [1, 0]))), point));
-        var complement = Evaluate(Build(_ => u => BinomialLikelihood.FromLogit(-u)), point);
-        Assert.Equal(complement, Evaluate(Build(rates => _ => BinomialLikelihood.FromProbability(1 - rates)), point));
+            Binomial.FromProbability(Functions.Gather(rates, [1, 0]))), point));
+        var complement = Evaluate(Build(_ => u => Binomial.FromLogit(-u)), point);
+        Assert.Equal(complement, Evaluate(Build(rates => _ => Binomial.FromProbability(1 - rates)), point));
 
-        Model Build(Func<Expr, Func<Expr, BinomialLikelihood>> create)
+        Model Build(Func<Expr, Func<Expr, Binomial>> create)
         {
             var model = new Model();
             var rates = model.Beta("rate", 2, 3, groups);
             model.Observe("hits", create(rates)(Functions.Log(rates) - Functions.Log(1 - rates)), counts);
             return model;
+        }
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(700)]
+    public void PredictionsUseTheLogOddsToo(double logit)
+    {
+        // The inverse logit rounds to 1, so a subtraction would give 0.
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("other", new Normal(0, 1));
+        var complement = 1 - Functions.Logistic(logit);
+        model.Outcome("complement", Binomial.FromProbability(complement), [1]);
+        model.Outcome("rows", Binomial.FromProbability(Functions.Gather(complement, [0, 0])), [1, 1]);
+        model.Outcome("logit", Binomial.FromLogit(-logit), [1]);
+
+        var means = model.Predict(model.SamplePrior(1, 1, token), token);
+
+        var expected = means["logit"].Draws()[0];
+        Assert.True(expected > 0);
+        // One row and two rows can round differently in the last digit.
+        Assert.Equal(expected, means["complement"].Draws()[0], expected * 1e-15);
+        Assert.Equal(expected, means["rows"].Draws(1)[0], expected * 1e-15);
+    }
+
+    // The values are from Python's decimal module with 60 digits. A double rounds e^-800 to 0 and e^-1e-20 to 1.
+    [Theory]
+    [InlineData(-1, 3, 5, -1.614765197780118, 1.836046586261347)]
+    [InlineData(-0.5, 0, 5, -4.663760647835943, -7.707470412683992)]
+    [InlineData(-710, 1, 1, -710, 1)]
+    [InlineData(-745, 1000, 1000, -745_000, 1000)]
+    [InlineData(-800, 2, 2, -1600, 2)]
+    [InlineData(-800, 0, 2, 0, 0)]
+    [InlineData(-2e-5, 1, 2, -10.126661103833671, -49998.50000166666)]
+    [InlineData(-1e-20, 0, 1, -46.051701859880914, -1e20)]
+    [InlineData(0, 2, 2, 0, 2)]
+    [InlineData(0, 1, 2, double.NegativeInfinity, double.NaN)]
+    [InlineData(1e-3, 2, 2, double.NegativeInfinity, double.NaN)]
+    public void AnExponentialUsesItsLogarithm(double x, int hits, int trials, double density, double derivative)
+    {
+        var expected = new[] { density, derivative };
+        Check(p => p, 1);
+        Check(p => Functions.Gather(p, [0, 0, 0]), 3);
+
+        void Check(Func<Expr, Expr> shape, int rows)
+        {
+            var model = new Model();
+            var p = shape(Functions.Exp(model.Parameter("x")));
+            var counts = Response.Binomial(Enumerable.Repeat(hits, rows).ToArray(), trials);
+            model.Observe("hits", Binomial.FromProbability(p), counts);
+            var actual = Evaluate(model, [x]);
+            for (var i = 0; i < 2; i++)
+            {
+                // Each term has a few rounding errors.
+                var tolerance = double.IsFinite(expected[i]) ? Math.Abs(expected[i]) * rows * 1e-14 : 0;
+                Assert.Equal(expected[i] * rows, actual[i], tolerance);
+            }
         }
     }
 
@@ -233,8 +292,7 @@ public sealed class BinomialLikelihoodTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var rate = model.Beta("rate", 2, 3);
-        var others = Functions.Exp(Functions.Log(rate));
-        model.Observe("hits", BinomialLikelihood.FromProbability(others), Response.Binomial(s_hits, Trials));
+        model.Observe("hits", Binomial.FromProbability(rate * Expr.Constant([1])), Response.Binomial(s_hits, Trials));
         var fit = model.Sample(new NutsOptions(347) { Chains = 4, Warmup = 500, Draws = 4000 }, cancellationToken: token);
 
         // The posterior is a beta distribution. Its standard deviation is 0.05, so 4000 effective draws give five
@@ -277,9 +335,9 @@ public sealed class BinomialLikelihoodTests
         var batch = source.BeginUpdate();
         var rate = batch.Retain("rate");
         var shift = Functions.Log(rate) - Functions.Log(1 - rate) + 0.5;
-        batch.Observe("product", BinomialLikelihood.FromProbability(rate * 0.9), Response.Binomial([4, 0], [10, 5]));
-        batch.Observe("logit", BinomialLikelihood.FromLogit(shift), Response.Binomial([7], 10));
-        batch.Outcome("future", BinomialLikelihood.FromProbability(rate * Expr.Constant([0.9, 0.2])), [20, 30]);
+        batch.Observe("product", Binomial.FromProbability(rate * 0.9), Response.Binomial([4, 0], [10, 5]));
+        batch.Observe("logit", Binomial.FromLogit(shift), Response.Binomial([7], 10));
+        batch.Outcome("future", Binomial.FromProbability(rate * Expr.Constant([0.9, 0.2])), [20, 30]);
         var updated = batch.Update(smooth: false, cancellationToken: token);
         var weights = source["rate"].Draws().Select(p => Math.Exp(LogProbability(4, 10, 0.9 * p)
             + LogProbability(0, 5, 0.9 * p) + LogProbability(7, 10, Logistic(Math.Log(p / (1 - p)) + 0.5)))).ToArray();
@@ -300,9 +358,9 @@ public sealed class BinomialLikelihoodTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         model.Parameter("other", new Normal(0, 1));
-        model.Outcome("probability", BinomialLikelihood.FromProbability(p), [trials]);
-        model.Outcome("logit", BinomialLikelihood.FromLogit(Math.Log(p / (1 - p))), [trials]);
-        model.Outcome("limits", BinomialLikelihood.FromProbability(Expr.Constant([0, 1])), [trials, trials]);
+        model.Outcome("probability", Binomial.FromProbability(p), [trials]);
+        model.Outcome("logit", Binomial.FromLogit(Math.Log(p / (1 - p))), [trials]);
+        model.Outcome("limits", Binomial.FromProbability(Expr.Constant([0, 1])), [trials, trials]);
         var draws = model.SamplePrior(50_000, 41, token);
         var means = model.Predict(draws, token);
         var counts = model.Simulate(draws, 42, token);
@@ -327,18 +385,18 @@ public sealed class BinomialLikelihoodTests
         var x = model.Beta("x", 1, 1);
         var counts = Response.Binomial([1, 2], 3);
         var before = Evaluate(model, [0.2]);
-        Assert.Throws<ArgumentNullException>("logit", () => BinomialLikelihood.FromLogit(null!));
-        Assert.Throws<ArgumentNullException>("probability", () => BinomialLikelihood.FromProbability(null!));
-        Assert.Throws<ArgumentOutOfRangeException>("probability", () => BinomialLikelihood.FromProbability(-0.1));
+        Assert.Throws<ArgumentNullException>("logit", () => Binomial.FromLogit(null!));
+        Assert.Throws<ArgumentNullException>("probability", () => Binomial.FromProbability(null!));
+        Assert.Throws<ArgumentOutOfRangeException>("probability", () => Binomial.FromProbability(-0.1));
         Assert.Throws<ArgumentOutOfRangeException>("probability",
-            () => BinomialLikelihood.FromProbability(Expr.Constant([0.5, 1.1])));
-        var valid = BinomialLikelihood.FromProbability(x);
-        var foreign = BinomialLikelihood.FromProbability(new Model().Beta("x", 1, 1));
-        var three = BinomialLikelihood.FromLogit(x + Expr.Constant([1, 2, 3]));
+            () => Binomial.FromProbability(Expr.Constant([0.5, 1.1])));
+        var valid = Binomial.FromProbability(x);
+        var foreign = Binomial.FromProbability(new Model().Beta("x", 1, 1));
+        var three = Binomial.FromLogit(x + Expr.Constant([1, 2, 3]));
         var missing = Response.Binomial<double>([1, double.NaN], 3);
-        Assert.Throws<ArgumentNullException>("likelihood", () => model.Observe("hits", (BinomialLikelihood)null!, counts));
+        Assert.Throws<ArgumentNullException>("likelihood", () => model.Observe("hits", (Binomial)null!, counts));
         Assert.Throws<ArgumentNullException>("counts", () => model.Observe("hits", valid, null!));
-        Assert.Throws<ArgumentNullException>("distribution", () => model.Outcome("hits", (BinomialLikelihood)null!, [3]));
+        Assert.Throws<ArgumentNullException>("distribution", () => model.Outcome("hits", (Binomial)null!, [3]));
         Assert.Throws<ArgumentException>(() => model.Observe("hits", foreign, counts));
         Assert.Throws<ArgumentException>(() => model.Observe("hits", three, counts));
         Assert.Throws<ArgumentException>("counts", () => model.Observe("hits", valid, missing));

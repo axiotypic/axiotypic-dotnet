@@ -10,18 +10,20 @@ namespace Axiotypic.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
 /// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class BinomialLikelihood
+public sealed class Binomial
 {
     private readonly Expr? _logit;
+    private readonly Expr? _logProbability;
 
-    private BinomialLikelihood(Expr probability, Expr? logit) => (Probability, _logit) = (probability, logit);
+    private Binomial(Expr probability, Expr? logit = null, Expr? logProbability = null) =>
+        (Probability, _logit, _logProbability) = (probability, logit, logProbability);
 
     /// <summary>Specifies the log odds ln(p / (1 − p)), common to all rows or with one value per row.</summary>
     /// <param name="logit">Any finite value.</param>
-    public static BinomialLikelihood FromLogit(Expr logit)
+    public static Binomial FromLogit(Expr logit)
     {
         ArgumentNullException.ThrowIfNull(logit);
-        return new BinomialLikelihood(Functions.Logistic(logit), logit);
+        return new Binomial(Functions.Logistic(logit), logit);
     }
 
     /// <summary>Specifies the probability of success, common to all rows or with one value per row.</summary>
@@ -29,10 +31,11 @@ public sealed class BinomialLikelihood
     /// The log probability of a count is minus infinity where the probability is exactly 0 and there are successes, or
     /// exactly 1 and there are failures. If the expression leaves the range 0 to 1, a fit rejects the position. An
     /// update or a prediction throws <see cref="ArithmeticException"/>. If the expression is a beta value or an
-    /// inverse logit, this uses its log odds and is as accurate as <see cref="FromLogit"/>.
+    /// inverse logit, this uses its log odds and is as accurate as <see cref="FromLogit"/>. If the expression is
+    /// <see cref="Functions.Exp"/>, this uses its argument, so a probability too small for a double keeps its logarithm.
     /// </remarks>
     /// <param name="probability">A probability from 0 to 1. A constant outside that range is an error here.</param>
-    public static BinomialLikelihood FromProbability(Expr probability)
+    public static Binomial FromProbability(Expr probability)
     {
         ArgumentNullException.ThrowIfNull(probability);
         if (probability.Operation == Operation.Constant && Array.Exists(probability.Data!, p => p is not (>= 0 and <= 1)))
@@ -40,7 +43,9 @@ public sealed class BinomialLikelihood
             throw new ArgumentOutOfRangeException(nameof(probability), "The probability must be between 0 and 1.");
         }
 
-        return new BinomialLikelihood(probability, LogOdds(probability));
+        return LogOdds(probability) is { } logit
+            ? FromLogit(logit)
+            : new Binomial(probability, logProbability: Logarithm(probability));
     }
 
     internal Expr Probability { get; }
@@ -60,10 +65,16 @@ public sealed class BinomialLikelihood
             constants[i] = counts.LogCombinations(i);
         }
 
-        return _logit is null
-            ? new Expr(Operation.Binomial, rows, Probability, data: [.. hits, .. failures, .. constants])
-            : Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(_logit)
-                + Expr.Constant(failures) * Functions.Log1mLogistic(_logit);
+        if (_logit is null)
+        {
+            double[] data = [.. hits, .. failures, .. constants];
+            return _logProbability is null
+                ? new Expr(Operation.Binomial, rows, Probability, data: data)
+                : new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data);
+        }
+
+        return Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(_logit)
+            + Expr.Constant(failures) * Functions.Log1mLogistic(_logit);
     }
 
     // Finds the log odds behind an inverse logit, its complement or a lookup of either.
@@ -75,26 +86,34 @@ public sealed class BinomialLikelihood
         Operation.Gather when LogOdds(probability.Left!) is { } logit => Functions.Gather(logit, probability.Indices),
         _ => null,
     };
+
+    // Finds the argument of an exponential or of a lookup of one.
+    private static Expr? Logarithm(Expr probability) => probability.Operation switch
+    {
+        Operation.Exp => probability.Left,
+        Operation.Gather when Logarithm(probability.Left!) is { } log => Functions.Gather(log, probability.Indices),
+        _ => null,
+    };
 }
 
-/// <summary>Evaluates binomial counts from a probability. The data hold successes, failures and count terms.</summary>
+/// <summary>
+/// Evaluates binomial counts from a probability or its logarithm. The data hold successes, failures and count terms.
+/// </summary>
 /// <remarks>A probability outside the range 0 to 1 gives NaN and so rejects the position.</remarks>
 internal static class BinomialKernels
 {
     internal static bool IsProbability(double p) => p is >= 0 and <= 1;
 
-    internal static void LogProbability(ReadOnlySpan<double> data, ReadOnlySpan<double> probability, Span<double> output)
+    internal static void LogProbability(ReadOnlySpan<double> data, ReadOnlySpan<double> input, bool isLog,
+        Span<double> output)
     {
         var rows = output.Length;
         double success = 0, failure = 0;
         for (var i = 0; i < rows; i++)
         {
-            if (i < probability.Length)
+            if (i < input.Length)
             {
-                var p = probability[i];
-                success = IsProbability(p) ? Math.Log(p) : double.NaN;
-                // The correction in LogOnePlus divides by 1 − p.
-                failure = p == 1 ? double.NegativeInfinity : IsProbability(p) ? CompiledModel.LogOnePlus(-p) : double.NaN;
+                (success, failure) = isLog ? FromLog(input[i]) : FromProbability(input[i]);
             }
 
             // A count of zero adds nothing, even if its log probability is minus infinity.
@@ -105,15 +124,42 @@ internal static class BinomialKernels
 
     /// <summary>Adds the derivatives of <see cref="LogProbability"/>. At 0 and 1 they are one-sided.</summary>
     internal static void AccumulateDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> data,
-        ReadOnlySpan<double> probability, Span<double> target)
+        ReadOnlySpan<double> input, bool isLog, Span<double> target)
     {
         var rows = upstream.Length;
         for (var i = 0; i < rows; i++)
         {
-            var row = probability.Length == 1 ? 0 : i;
-            var p = probability[row];
-            target[row] += upstream[i] * ((data[i] == 0 ? 0 : data[i] / p)
-                - (data[rows + i] == 0 ? 0 : data[rows + i] / (1 - p)));
+            var row = input.Length == 1 ? 0 : i;
+            var x = input[row];
+            // With x = ln p the derivatives of ln p and ln(1 − p) are 1 and −1 / (1 / p − 1).
+            var (success, failure) = isLog ? (1, ExpMinusOne(-x)) : (x, 1 - x);
+            target[row] += upstream[i] * ((data[i] == 0 ? 0 : data[i] / success)
+                - (data[rows + i] == 0 ? 0 : data[rows + i] / failure));
         }
+    }
+
+    private static (double Success, double Failure) FromProbability(double p) => p switch
+    {
+        // The correction in LogOnePlus divides by 1 − p.
+        1 => (0, double.NegativeInfinity),
+        >= 0 and < 1 => (Math.Log(p), CompiledModel.LogOnePlus(-p)),
+        _ => (double.NaN, double.NaN),
+    };
+
+    private static (double Success, double Failure) FromLog(double log)
+    {
+        // The limits are those of the rounded probability, which a prediction uses.
+        var p = Math.Exp(log);
+        return !IsProbability(p) ? (double.NaN, double.NaN)
+            : log >= 0 ? (log, double.NegativeInfinity)
+            : (log, p < 0.5 ? CompiledModel.LogOnePlus(-p) : Math.Log(-ExpMinusOne(log)));
+    }
+
+    // Neither double.ExpM1 nor a plain subtraction keeps the digits of a small x. Here the error of the rounded exponential
+    // is in both the difference and its logarithm, and it cancels.
+    private static double ExpMinusOne(double x)
+    {
+        var exp = Math.Exp(x);
+        return Math.Abs(x) > 1 ? exp - 1 : exp == 1 ? x : (exp - 1) * x / Math.Log(exp);
     }
 }

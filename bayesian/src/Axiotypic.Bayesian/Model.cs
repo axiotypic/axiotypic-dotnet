@@ -248,7 +248,7 @@ public sealed partial class Model
     /// With the logit of a logistic regression this gives the same density as the overload that takes a
     /// <see cref="RegressionSpec"/>. One count is one observation whatever its number of trials.
     /// </remarks>
-    public void Observe(string name, BinomialLikelihood likelihood, BinomialResponse counts)
+    public void Observe(string name, Binomial likelihood, BinomialResponse counts)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
@@ -268,7 +268,7 @@ public sealed partial class Model
         }
     }
 
-    private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
+    private void AddBinomial(string name, Binomial likelihood, BinomialResponse counts) =>
         AddCounts("Binomial", likelihood.LogTerms(counts), counts,
             OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));
 
@@ -338,7 +338,7 @@ public sealed partial class Model
             return;
         }
 
-        AddBinomial(name, BinomialLikelihood.FromLogit(eta), (BinomialResponse)spec.Response);
+        AddBinomial(name, Binomial.FromLogit(eta), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds a regression likelihood with optional hand-built deviations. Only Gaussian data use a scale.</summary>

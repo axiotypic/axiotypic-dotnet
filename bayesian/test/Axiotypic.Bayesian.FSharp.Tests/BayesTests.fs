@@ -357,8 +357,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
             let! sensitivity = beta "sensitivity" 8. 2.
             let! shift = parameter "shift" prior
             let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-            do! observeBinomial "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
-            do! observeBinomial "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
+            do! observeBinomial "tests" (Binomial.FromProbability(prevalence * sensitivity)) hits
+            do! observeBinomial "cases" (Binomial.FromLogit(logit + shift)) hits
         }
     let actual = build program
     let expected = Model()
@@ -366,8 +366,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let sensitivity = expected.Beta("sensitivity", 8., 2.)
     let shift = expected.Parameter("shift", prior)
     let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-    expected.Observe("tests", BinomialLikelihood.FromProbability(prevalence * sensitivity), hits)
-    expected.Observe("cases", BinomialLikelihood.FromLogit(logit + shift), hits)
+    expected.Observe("tests", Binomial.FromProbability(prevalence * sensitivity), hits)
+    expected.Observe("cases", Binomial.FromLogit(logit + shift), hits)
     let point = [| 0.4; -0.2; 0.3 |]
     let density, gradient = evaluate actual point
     let coreDensity, coreGradient = evaluate expected point
@@ -383,8 +383,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let batch = fit.BeginUpdate()
     let chance = batch.Retain "prevalence"
     let more = Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10)
-    batch.Observe("more", BinomialLikelihood.FromProbability(chance * batch.Retain "sensitivity"), more)
-    batch.Outcome("next", BinomialLikelihood.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
+    batch.Observe("more", Binomial.FromProbability(chance * batch.Retain "sensitivity"), more)
+    batch.Outcome("next", Binomial.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
     let means = batch.Predict(updated).["next"].Draws()
