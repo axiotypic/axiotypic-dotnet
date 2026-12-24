@@ -5,6 +5,7 @@
 module Axiotypic.Forecasting.FSharp.Tests.ForecastingTests
 
 open System
+open System.Globalization
 open Axiotypic.Forecasting
 open Axiotypic.Numerics
 open Xunit
@@ -28,3 +29,25 @@ let ``a method can be fitted to a series, an array or a span`` () =
 
     Assert.Equal(expected, Forecasters.LastValue().Fit values |> total)
     Assert.Equal(expected, Forecasters.LastValue().Fit(ReadOnlySpan values) |> total)
+
+/// Extends the change between the first and last values.
+type private Drift() =
+    inherit Forecaster("Drift")
+
+    override _.FitCore history =
+        let first, last, steps = history[0], history[history.Length - 1], history.Length - 1
+
+        { new ForecastModel() with
+            member _.ForecastCore horizon =
+                let points = [ for ahead in 1..horizon -> last + float ahead * (last - first) / float steps ]
+                Forecast(Seq.map ForecastValue.FromPoint points, ForecastValue.FromPoint(List.sum points))
+        }
+
+[<Fact>]
+let ``a method written in F# can be tested on past data`` () =
+    let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+
+    Assert.Equal("Drift", report.Method.Name)
+    Assert.Equal(2, report.SeparateOrigins)
+    Assert.True report.BeatsSimpleForecasts
+    Assert.Contains("Drift", report.ToString CultureInfo.InvariantCulture, StringComparison.Ordinal)

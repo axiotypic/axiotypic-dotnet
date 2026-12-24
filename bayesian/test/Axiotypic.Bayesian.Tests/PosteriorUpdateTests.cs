@@ -281,12 +281,14 @@ public sealed class PosteriorUpdateTests
         var model = new Model();
         model.Parameter("x", new Normal(0, 1));
         var prior = model.SamplePrior(900, 87, token);
-        double Ratio(PosteriorDraw d) => -0.82 * Math.Log((d.Draw + 0.5) / prior.Draws);
+        // The draws of the joint prior are independent, so their relative efficiency is one.
+        var reference = ParetoSmoothingReference.Find(prior.Draws, 0.82, 1);
+        var logLikelihood = reference.Numbers("logLikelihood");
+        double Ratio(PosteriorDraw d) => -logLikelihood[d.Draw];
         var weighted = prior.Reweight(Ratio, cancellationToken: token);
         var raw = prior.Reweight(Ratio, smooth: false, cancellationToken: token);
         Assert.True(weighted.UpdateDiagnostics.WeightCheck.Smoothed);
-        // ArviZ psislw with relative efficiency one for the independent joint prior.
-        Assert.Equal(0.7720593883611664, weighted.UpdateDiagnostics.WeightCheck.ParetoK, 10);
+        Assert.Equal(reference.Number("paretoK"), weighted.UpdateDiagnostics.WeightCheck.ParetoK, 5e-11);
         Assert.False(raw.UpdateDiagnostics.WeightCheck.Smoothed);
         Assert.NotEqual(raw.Weights()[0], weighted.Weights()[0]);
         Assert.Null(weighted.OriginalFit);
@@ -353,19 +355,21 @@ public sealed class PosteriorUpdateTests
         var model = new Model();
         model.Parameter("x", new Normal(0, 1));
         var prior = model.SamplePrior(125, 14, token);
-        // ArviZ 0.22.0 psislw(-0.82 * log((arange(125) + 0.5) / 125)), tail capped at 25.
-        var weighted = prior.Reweight(d => -0.82 * Math.Log((d.Draw + 0.5) / 125), cancellationToken: token);
+        var reference = ParetoSmoothingReference.Find(prior.Draws, 0.82, 1);
+        var logLikelihood = reference.Numbers("logLikelihood");
+        var weighted = prior.Reweight(d => -logLikelihood[d.Draw], cancellationToken: token);
         var weights = weighted.Weights();
         var check = weighted.UpdateDiagnostics.WeightCheck;
         Assert.True(check.Smoothed);
         Assert.True(weighted.UpdateDiagnostics.RefitRecommended);
-        Assert.Equal(0.6981783734455, check.ParetoK, 11);
-        Assert.Equal(25.93690313920044, check.EffectiveSampleSize, 10);
-        Assert.Equal(0.15142535480149666, weights[0], 12);
-        Assert.Equal(0.01929605303400813, weights[8], 12);
-        Assert.Equal(0.008213602425446774, weights[24], 12);
-        Assert.Equal(0.008071723388182043, weights[25], 12);
-        Assert.Equal(0.0021993297572072395, weights[124], 12);
+        Assert.Equal(reference.Number("paretoK"), check.ParetoK, 5e-12);
+        Assert.Equal(reference.Number("effectiveSampleSize"), check.EffectiveSampleSize, 5e-11);
+        var expected = reference.Numbers("weights");
+        Assert.Equal(expected.Length, weights.Length);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], weights[i], 5e-13);
+        }
     }
 
     [Fact]

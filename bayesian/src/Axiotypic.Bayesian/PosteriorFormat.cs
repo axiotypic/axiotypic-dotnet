@@ -62,6 +62,11 @@ internal static partial class PosteriorFormat
             SchemaFormat.Check(schema, limits);
         }
 
+        if (labels.Schemas.Sum(schema => (long)(schema.Population?.ColumnCount ?? 0)) > limits.MaxColumns)
+        {
+            throw SavedFileError.Save(SavedFileError.LimitExceeded, "The designs have too many columns in total.");
+        }
+
         foreach (var dimension in labels.Dimensions)
         {
             SavedJson.CheckText(dimension.Name, "The name of a dimension");

@@ -16,4 +16,17 @@ public class AssemblyTests
             library.GetReferencedAssemblies(),
             reference => reference.Name!.StartsWith("Axiotypic.", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void TheTextBridgeReferencesOnlyDrawingAndTypography()
+    {
+        var library = Assembly.Load("Axiotypic.Drawing.Text");
+
+        Assert.Equal(
+            ["Axiotypic.Drawing", "Axiotypic.Typography"],
+            library.GetReferencedAssemblies()
+                .Select(reference => reference.Name!)
+                .Where(name => name.StartsWith("Axiotypic.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal));
+    }
 }
