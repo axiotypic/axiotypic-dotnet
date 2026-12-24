@@ -15,6 +15,14 @@ type PredictionRows(design: DesignMatrix, ?trials: int array, ?offset: Offset) =
     member internal _.Trials = trials
     member internal _.Offset = Option.toObj offset
 
+[<Sealed>]
+type CurvePrior(lengthScale: Expr, variance: Expr, ?mean: Expr, ?kernel: GaussianProcessKernel, ?jitter: float) =
+    member internal _.LengthScale = lengthScale
+    member internal _.Variance = variance
+    member internal _.Mean = mean
+    member internal _.Kernel = defaultArg kernel GaussianProcessKernel.SquaredExponential
+    member internal _.Jitter = defaultArg jitter 0.
+
 [<AutoOpen>]
 module PredictionProgram =
     let private step (declare: ModelScope -> 'T) = Step.ofFunc (Func<ModelScope, 'T>(declare))
@@ -61,22 +69,21 @@ module PredictionProgram =
         let data = Array.copy observed
         step (fun context -> context.Observe(name, design, beta, ReadOnlySpan<float>(data), sd))
 
-    let gaussianProcess name (inputs: float array) kernel jitter lengthScale variance =
+    let gaussianProcess name (inputs: float array) (prior: CurvePrior) =
+        if Option.isSome prior.Mean then
+            invalidArg (nameof prior) "A latent curve has a mean of zero. Add the mean to its values."
         let points = Array.copy inputs
         step (fun context ->
-            context.GaussianProcess(name, ReadOnlySpan<float>(points), lengthScale, variance, kernel, jitter))
+            context.GaussianProcess(
+                name,
+                ReadOnlySpan<float>(points),
+                prior.LengthScale,
+                prior.Variance,
+                prior.Kernel,
+                prior.Jitter
+            ))
 
-    let observeGaussianProcess
-        name
-        (inputs: float array)
-        (observed: float array)
-        kernel
-        jitter
-        mean
-        lengthScale
-        variance
-        noiseVariance
-        =
+    let observeGaussianProcess name (inputs: float array) (observed: float array) (prior: CurvePrior) noiseVariance =
         let points = Array.copy inputs
         let data = Array.copy observed
         step (fun context ->
@@ -84,10 +91,10 @@ module PredictionProgram =
                 name,
                 ReadOnlySpan<float>(points),
                 ReadOnlySpan<float>(data),
-                lengthScale,
-                variance,
+                prior.LengthScale,
+                prior.Variance,
                 noiseVariance,
-                mean,
-                kernel,
-                jitter
+                Option.toObj prior.Mean,
+                prior.Kernel,
+                prior.Jitter
             ))

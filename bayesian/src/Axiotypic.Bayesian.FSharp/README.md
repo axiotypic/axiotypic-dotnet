@@ -183,11 +183,30 @@ let custom =
 ```
 
 Such a model can be fitted but cannot draw from its prior. `gaussianProcess` and `observeGaussianProcess` declare
-[exact Gaussian processes](../Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes) in a program.
+[exact Gaussian processes](../Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes) in a program. Name the arguments
+of the `CurvePrior`. The length scale, variance and mean have the same type, so no error shows that two are swapped.
+
+```fsharp
+let trend (days: float array) (levels: float array) =
+    bayes {
+        let! mean = parameter "mean" (Normal(0., 1.))
+        let! length = parameter "length" (LogNormal(0., 1.))
+        let! variance = parameter "variance" (HalfNormal 1.)
+        let! noise = parameter "noise" (HalfNormal 0.5)
+        let prior = CurvePrior(lengthScale = length, variance = variance, mean = mean)
+        do! observeGaussianProcess "level" days levels prior noise
+    }
+```
 
 See the [full school example](../../../docs/bayesian-fsharp-api.md),
-[public signatures](Bayes.fsi) and [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
+public signatures of [models](Bayes.fsi) and [predictions](Predictions.fsi), and
+[executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
 Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
+
+If you call `ModelScope.Parameter` or `Model.Parameter` yourself, give the type of a prior that you pass on, as in
+`let spread (scope: ModelScope) (prior: RealDistribution) = scope.Parameter("spread", prior)`. Without the type, F# takes
+the argument for a `Dimension`, and the caller gets error FS0193. The preview version of the F# language does not need
+the type, and neither does `parameter`.
 
 ## Check the sampler
 

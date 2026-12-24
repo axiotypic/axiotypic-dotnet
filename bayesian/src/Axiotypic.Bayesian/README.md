@@ -65,7 +65,7 @@ These calls accept other types:
 
 - `Observe` with a continuous distribution on `Model`, `ModelScope` and `UpdateModel`
 - `Expr.Constant` with a vector
-- `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
+- `GaussianProcess` and `ObserveGaussianProcess` on `Model` and `ModelScope`, and `PredictGaussianProcess` on `Model`
 - `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
 
 In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another

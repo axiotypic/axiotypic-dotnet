@@ -20,13 +20,13 @@ public sealed class ModelScopeTests
         ["get_Root()"] = "A scope is already a place in the model.",
         ["Observe(String, RegressionSpec, CoefficientExpr)"] = "The overload with optional arguments accepts the same call.",
         ["Compile()"] = "It uses the whole model.",
-        ["Sample(NutsOptions, IReadOnlyList`1, CancellationToken)"] = "It uses the whole model.",
+        ["Sample(NutsOptions, IReadOnlyList<Double[]>, CancellationToken)"] = "It uses the whole model.",
         ["SamplePrior(Int32, UInt64, CancellationToken)"] = "It uses the whole model.",
         ["Predict(ParameterDraws, CancellationToken)"] = "It uses the whole model.",
         ["PredictWithNewGroups(ParameterDraws, UInt64, CancellationToken)"] = "It uses the whole model.",
-        ["PredictGaussianProcess(String, ParameterDraws, ReadOnlySpan`1, Expr, Nullable`1, CancellationToken)"] =
+        ["PredictGaussianProcess(String, ParameterDraws, ReadOnlySpan<Double>, Expr, Nullable<UInt64>, CancellationToken)"] =
             "It uses the draws of the whole model.",
-        ["PredictGaussianProcess`1(String, ParameterDraws, ReadOnlySpan`1, Expr, Nullable`1, CancellationToken)"] =
+        ["PredictGaussianProcess`1(String, ParameterDraws, ReadOnlySpan<T>, Expr, Nullable<UInt64>, CancellationToken)"] =
             "It uses the draws of the whole model.",
         ["Simulate(ParameterDraws, UInt64, CancellationToken)"] = "It uses the whole model.",
         ["LogLikelihood(Posterior, String, CancellationToken)"] = "It uses the draws of the whole model.",
@@ -35,8 +35,16 @@ public sealed class ModelScopeTests
     [Fact]
     public void AScopeHasEveryMemberThatBuildsAModel()
     {
-        var missing = Members(typeof(Model)).Except(Members(typeof(ModelScope)), StringComparer.Ordinal);
-        Assert.Equal(s_left.Keys.Order(StringComparer.Ordinal), missing.Order(StringComparer.Ordinal));
+        var scope = Members(typeof(ModelScope)).ToDictionary(m => m.Signature, m => m.Details, StringComparer.Ordinal);
+        var model = Members(typeof(Model)).ToDictionary(m => m.Signature, m => m.Details, StringComparer.Ordinal);
+        var missing = model.Keys.Except(scope.Keys, StringComparer.Ordinal).ToArray();
+        var lacks = string.Join("; ", missing.Except(s_left.Keys, StringComparer.Ordinal));
+        Assert.True(lacks.Length == 0, $"A scope lacks {lacks}");
+        var unused = string.Join("; ", s_left.Keys.Except(missing, StringComparer.Ordinal));
+        Assert.True(unused.Length == 0, $"The list has entries that it does not need: {unused}");
+
+        // A call with named or omitted arguments must also mean the same on both.
+        Assert.All(model.Where(m => scope.ContainsKey(m.Key)), m => Assert.Equal(m.Value, scope[m.Key]));
     }
 
     [Fact]
@@ -64,6 +72,18 @@ public sealed class ModelScopeTests
 
         Assert.NotEqual(simulated["first.next"].Draws(), simulated["second.next"].Draws());
         Assert.Throws<ArgumentException>(() => model.Scope("first").Outcome("next", new Normal(0, 1), 1));
+    }
+
+    [Fact]
+    public void AnErrorAboutANameShowsTheFullNameAndTheArgumentOfTheCaller()
+    {
+        var scope = new Model().Scope("a").Scope("b");
+        var error = Assert.Throws<ArgumentException>("name", () => scope.Outcome("x.y", new Normal(0, 1), 1));
+        Assert.Contains("'a.b.x.y'", error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<ArgumentException>("name", () => scope.Parameter("x\ny"));
+        Assert.Contains("'a.b.x?y'", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("name", () => scope.GaussianProcess(" ", [0d], 1, 1));
+        Assert.Throws<ArgumentException>("segment", () => scope.Scope("x.y"));
     }
 
     // Every argument differs from its default, so that a scope cannot drop or swap one without a different result.
@@ -169,17 +189,28 @@ public sealed class ModelScopeTests
             GaussianProcessKernel.Matern52, 1e-3);
     }
 
-    // The public members of the type itself and the extension methods for it, without the extended argument.
-    private static IEnumerable<string> Members(Type type)
+    // The public members of the type and its base types, and the extension methods for it without the extended argument.
+    private static IEnumerable<(string Signature, string Details)> Members(Type type)
     {
-        const BindingFlags Own = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         var extensions = type.Assembly.GetExportedTypes()
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
             .Where(m => m.IsDefined(typeof(ExtensionAttribute), false) && m.GetParameters()[0].ParameterType == type);
-        return type.GetMethods(Own).Select(m => Signature(m, 0)).Concat(extensions.Select(m => Signature(m, 1)));
+        return type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(m => m.GetBaseDefinition().DeclaringType != typeof(object))
+            .Select(m => Describe(m, 0)).Concat(extensions.Select(m => Describe(m, 1)));
     }
 
-    private static string Signature(MethodInfo method, int skip) =>
-        method.Name + (method.IsGenericMethod ? $"`{method.GetGenericArguments().Length}" : "") + "("
-            + string.Join(", ", method.GetParameters().Skip(skip).Select(p => p.ParameterType.Name)) + ")";
+    private static (string Signature, string Details) Describe(MethodInfo method, int skip)
+    {
+        var parameters = method.GetParameters().Skip(skip).ToArray();
+        var name = method.Name + (method.IsGenericMethod ? $"`{method.GetGenericArguments().Length}" : "");
+        var types = parameters.Select(p => Name(p.ParameterType));
+        var names = parameters.Select(p => p.Name + (p.HasDefaultValue ? $" = {p.DefaultValue}" : ""));
+        return ($"{name}({string.Join(", ", types)})", $"{Name(method.ReturnType)} {name}({string.Join(", ", names)})");
+    }
+
+    // The type arguments tell apart two overloads that take spans of different elements.
+    private static string Name(Type type) => type.IsGenericType
+        ? $"{type.Name.Split('`')[0]}<{string.Join(", ", type.GetGenericArguments().Select(Name))}>"
+        : type.Name;
 }

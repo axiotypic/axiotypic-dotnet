@@ -29,6 +29,8 @@ public sealed partial class ModelScope
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
     /// <summary>Declares unconstrained real coordinates in this scope. Supply their log density explicitly.</summary>
+    // F# would otherwise take an argument without a type for a dimension.
+    [OverloadResolutionPriority(-1)]
     public Expr Parameter(string name, Dimension? dimension = null) => _model.Parameter(Qualify(name), dimension);
 
     /// <summary>Adds one scalar log factor. It has no name, so the scope does not change it.</summary>
@@ -101,12 +103,14 @@ public sealed partial class ModelScope
         Expr? standardDeviation = null) =>
         _model.OutcomeWithNewGroups(Qualify(name), spec, rows, coefficients, varying, offset, trials, standardDeviation);
 
-    private string Qualify(string segment)
+    private string Qualify(string segment, [CallerArgumentExpression(nameof(segment))] string? parameter = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(segment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(segment, parameter);
         if (segment.Contains('.', StringComparison.Ordinal) || segment.Any(char.IsControl))
         {
-            throw new ArgumentException("Use a single name without dots or control characters.", nameof(segment));
+            var shown = string.Concat(segment.Select(c => char.IsControl(c) ? '?' : c));
+            throw new ArgumentException(
+                $"Use a single name without dots or control characters. The full name is '{_prefix}{shown}'.", parameter);
         }
 
         return _prefix + segment;

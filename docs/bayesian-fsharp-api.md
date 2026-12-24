@@ -280,8 +280,9 @@ outcomeGaussian           : string -> RegressionSpec -> PredictionRows -> Coeffi
 outcomeMixed              : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> GroupEffect[] -> Step<unit>
 outcomeGaussianMixed      : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> GroupEffect[] -> Step<unit>
 
-gaussianProcess           : string -> float array -> GaussianProcessKernel -> float -> Expr -> Expr -> Step<GaussianProcess>
-observeGaussianProcess    : string -> float array -> float array -> GaussianProcessKernel -> float -> Expr -> Expr -> Expr -> Expr -> Step<unit>
+CurvePrior                : lengthScale: Expr * variance: Expr * ?mean: Expr * ?kernel: GaussianProcessKernel * ?jitter: float -> CurvePrior
+gaussianProcess           : string -> float array -> CurvePrior -> Step<GaussianProcess>
+observeGaussianProcess    : string -> float array -> float array -> CurvePrior -> Expr -> Step<unit>
 ```
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy`
@@ -318,9 +319,9 @@ observeGaussianProcess    : string -> float array -> float array -> GaussianProc
   if the training data have one. Map group effects to the new rows with `ForRows` first.
 - `freeParameter` declares a value without a prior. Give its density with `addLogDensity`. The core then cannot draw
   from the prior of the model.
-- `gaussianProcess` takes the inputs, kernel and jitter, then the length scale and variance. `observeGaussianProcess`
-  takes the inputs, observations, kernel and jitter, then the mean, length scale, variance and noise variance. All of
-  the last four are expressions, so check their order.
+- `gaussianProcess` and `observeGaussianProcess` take the length scale, variance, mean, kernel and jitter in a
+  `CurvePrior`. Name its arguments, because the first three all have the type `Expr`. The last argument of
+  `observeGaussianProcess` is the noise variance. A latent curve has a mean of zero, so `gaussianProcess` refuses a mean.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Keep component
   names such as `varying` and `schoolEffects` in user code until more examples justify library helpers.
 

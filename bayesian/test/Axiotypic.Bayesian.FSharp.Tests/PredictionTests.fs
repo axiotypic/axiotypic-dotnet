@@ -152,8 +152,9 @@ let ``Curves match the core and keep a copy of their data`` () =
     let observed = [| 0.1; 0.2; -0.4 |]
     let length, variance, noise = Expr.FromDouble 0.8, Expr.FromDouble 1.2, Expr.FromDouble 0.3
     let kernel = GaussianProcessKernel.Matern32
-    let latent = gaussianProcess "curve" inputs kernel 1e-3 length variance
-    let marginal mean = observeGaussianProcess "y" inputs observed kernel 1e-3 mean length variance noise
+    let latent = gaussianProcess "curve" inputs (CurvePrior(length, variance, kernel = kernel, jitter = 1e-3))
+    let around mean = CurvePrior(lengthScale = length, variance = variance, mean = mean, kernel = kernel, jitter = 1e-3)
+    let marginal mean = observeGaussianProcess "y" inputs observed (around mean) noise
     let program =
         bayes {
             let! mean = parameter "mean" (Normal(0., 1.))
@@ -191,9 +192,86 @@ let ``Curves match the core and keep a copy of their data`` () =
                 let! mean = parameter "mean" (Normal(0., 1.))
                 let! curve = latent
                 do! observeValues "z" (Normal(curve.Values, noise)) [| 1.; 0.; 1. |]
-                do! observeGaussianProcess "y" [| 0.; 1.; 1.5 |] observed kernel 1e-3 mean length variance noise
+                do! observeGaussianProcess "y" [| 0.; 1.; 1.5 |] observed (around mean) noise
                 do! step
             }
         )
     Assert.Equal<float * float array>(before, evaluate again)
     Assert.Equal(5., again.Predict(again.SamplePrior(1, 1UL)).["k"].Draws()[0])
+
+[<Fact>]
+let ``The settings of a curve have the defaults of the core`` () =
+    let inputs, observed = [| 0.; 1.; 1.5 |], [| 0.1; 0.2; -0.4 |]
+    let variance = Expr.FromDouble 1.2
+    let actual =
+        build (
+            bayes {
+                let! length = parameter "length" (HalfNormal 1.)
+                let! curve = gaussianProcess "curve" inputs (CurvePrior(length, variance))
+                do! observeValues "z" (Normal(curve.Values, variance)) observed
+                do! observeGaussianProcess "y" inputs observed (CurvePrior(length, variance)) (Expr.FromDouble 0.3)
+            }
+        )
+    let expected = Model()
+    let length = expected.Parameter("length", HalfNormal 1.)
+    let curve = expected.GaussianProcess("curve", ReadOnlySpan<float>(inputs), length, variance)
+    expected.Observe("z", Normal(curve.Values, variance), ReadOnlySpan<float>(observed))
+    expected.ObserveGaussianProcess(
+        "y",
+        ReadOnlySpan<float>(inputs),
+        ReadOnlySpan<float>(observed),
+        length,
+        variance,
+        0.3
+    )
+    same expected actual
+
+    let shifted = CurvePrior(variance, variance, mean = variance)
+    Assert.Throws<ArgumentException>("prior", (fun () -> gaussianProcess "curve" inputs shifted |> ignore)) |> ignore
+
+[<Fact>]
+let ``Each step keeps a copy of its arrays`` () =
+    let x = Series.Create([| -1.; 0.; 1. |], name = "x")
+    let design = DesignMatrixBuilder().Intercept().Continuous(x).Build()
+    let groups =
+        GroupIndex.Create(
+            Series.Create([| "a"; "b"; "a" |], name = "school", categories = CategorySet<string>([| "a"; "b" |]))
+        )
+    let mixed =
+        RegressionSpec(design, Response.Gaussian(ReadOnlySpan<float>([| 1.; 2.; 4. |])), Link.Identity)
+            .WithVarying(groups, design, Covariance.Diagonal)
+    let one = Expr.FromDouble 1.
+    let spreads = GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 1.)
+    let program change =
+        bayes {
+            let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
+            let! u = groupEffects "u" mixed.Varying[0] spreads
+            let! other = groupEffects "other" mixed.Varying[0] spreads
+            let designData, curveData, trials, effects = [| 1.; 2.; 3. |], [| 0.5; 1.; 2. |], [| 5 |], [| u |]
+            let observedDesign = observeDesign "design" design beta one designData
+            let curve = observeGaussianProcess "curve" [| 0.; 1.; 2. |] curveData (CurvePrior(one, one)) one
+            let clumped = outcomeBetaBinomial "clumped" (BetaBinomial(one, one)) trials
+            let rows = outcomeGaussianMixed "rows" mixed (PredictionRows design) beta one effects
+            if change then
+                designData[0] <- 9.
+                curveData[0] <- 9.
+                trials[0] <- 99
+                effects[0] <- other
+            do! observedDesign
+            do! curve
+            do! clumped
+            do! rows
+        }
+    same (build (program false)) (build (program true))
+
+[<Fact>]
+let ``A scope takes an argument without a type for a prior and not for a dimension`` () =
+    let declare (scope: ModelScope) name prior = scope.Parameter(name, prior)
+    let model = Model()
+    declare model.Root "x" (Normal(0., 1.)) |> ignore
+    declare (model.Scope "part") "x" (HalfNormal 1.) |> ignore
+    let blocks = model.Compile().Parameters |> Seq.map (fun p -> p.Name, p.Transform)
+    Assert.Equal<(string * ParameterTransform) seq>(
+        [ "x", ParameterTransform.Identity; "part.x", ParameterTransform.Log ],
+        blocks
+    )
