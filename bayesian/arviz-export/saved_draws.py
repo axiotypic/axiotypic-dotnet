@@ -13,6 +13,7 @@ import re
 import sys
 import tempfile
 import warnings
+from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
@@ -30,6 +31,7 @@ READ_BYTES = 1 << 20
 
 # The largest finite float64 has 309 digits. Python has a limit too, but an environment variable can change it.
 MAX_DIGITS = 400
+MAX_INT32 = (1 << 31) - 1
 
 HASH_BYTES = 32
 ELEMENT_BYTES = {
@@ -50,6 +52,10 @@ PARTS = {
     "resampled": ({"update", "weightCheck", "resampling", "sources"}, {"sampler", "moves", "rowIds"}),
 }
 SAMPLER_SETTINGS = {"method", "warmup", "adaptMass", "targetAcceptance", "maxDepth", "maxEnergyIncrease"}
+# Names with a meaning in ArviZ or xarray. A variable or dimension with one of them would disappear or cause an error:
+# az.extract joins chain and draw into sample, az.summary adds the other three dimensions while it works, and xarray
+# reads __values__ from netCDF as a variable without a name.
+RESERVED_NAMES = {"chain", "draw", "sample", "ci_bound", "label", "summary", "__values__"}
 TERMINATIONS = {"turning", "divergence", "maximumDepth"}
 
 
@@ -88,7 +94,9 @@ def write_netcdf(tree, path):
     path = Path(path)
     for group in tree.children.values():
         for name, variable in group.variables.items():
-            texts = [name, *variable.attrs.values()]
+            texts = [name]
+            for value in variable.attrs.values():
+                texts.extend(value if isinstance(value, list) else [value])
             if variable.dtype.kind in "OU":
                 texts.extend(variable.values.flat)
             if any(isinstance(text, str) and "\0" in text for text in texts):
@@ -102,6 +110,11 @@ def write_netcdf(tree, path):
     with tempfile.TemporaryDirectory(dir=path.absolute().parent) as directory:
         temporary = Path(directory) / "draws.nc"
         tree.to_netcdf(temporary, engine="h5netcdf", encoding=encoding)
+        # The libraries can lose a name without an error. This reads the names and not the draws.
+        with xr.open_datatree(temporary, engine="h5netcdf") as saved:
+            for key, group in tree.children.items():
+                if set(saved[key].variables) != set(group.variables):
+                    raise ValueError(f"netCDF did not keep the name of every variable in the group {key!r}.")
         os.replace(temporary, path)
 
 
@@ -194,6 +207,8 @@ def _check_format(value, name):
 
 class _Labels(NamedTuple):
     values: np.ndarray
+    # The labels in the file, if two of them are equal and the values are therefore different.
+    saved: list | None
     # Equal for equal labels. The kind keeps the text "1" apart from the number 1.
     identity: tuple
 
@@ -203,6 +218,7 @@ class _Dimension(NamedTuple):
     length: int
     # None stands for the positions 0, 1 and so on. The length is not yet checked against an array, so do not make them.
     labels: np.ndarray | None
+    saved_labels: list | None
     # Variables whose dimensions have equal identities share one dimension in the tree.
     identity: tuple
 
@@ -215,8 +231,10 @@ class _Posterior:
         self._arrays = arrays
         self._content = content
         self._kind = content["kind"]
-        self._chains = _integer(content["chains"], "chains", 1)
-        self._draws = _integer(content["draws"], "draws", 1)
+        self._chains = _integer(content["chains"], "chains", 1, MAX_INT32)
+        self._draws = _integer(content["draws"], "draws", 1, MAX_INT32)
+        if self._kind == "prior" and self._chains != 1:
+            raise SavedDrawsError("InvalidValue", "Draws from the prior have one chain.")
         if self._kind == "resampled":
             # These draws are in no order. ArviZ gives an error for R-hat if there is no chain dimension.
             self._sample = {"sample": self._chains * self._draws}
@@ -247,9 +265,13 @@ class _Posterior:
         names = {variable["name"] for variable in variables}
         if len(names) != len(variables):
             raise SavedDrawsError("RepeatedKey", "Two variables have the same name.")
+        # A calculation cannot have the name of a parameter either, even of one that was not kept.
+        calculations = {variable["name"] for variable in variables if variable["calculated"]}
+        if calculations & {parameter["name"] for parameter in parameters}:
+            raise SavedDrawsError("RepeatedKey", "A parameter and a calculation have the same name.")
 
         # A dataset has one list of names for its variables and its dimensions. Name the variables first.
-        taken = set(self._sample)
+        taken = set(RESERVED_NAMES)
         for variable in variables:
             variable["new_name"] = _free_name(variable["name"], taken, names)
             if variable["new_name"] != variable["name"]:
@@ -264,10 +286,12 @@ class _Posterior:
             axes = tuple(self._sample)
             shape = tuple(self._sample.values())
             if variable["dimension"]:
-                name, length, labels, identity = variable["dimension"]
+                name, length, labels, saved_labels, identity = variable["dimension"]
                 if identity not in dimensions:
-                    dimensions[identity] = _free_name(name, taken, reserved)
-                    coordinates[dimensions[identity]] = np.arange(length) if labels is None else labels
+                    new_name = dimensions[identity] = _free_name(name, taken, reserved)
+                    values = np.arange(length) if labels is None else labels
+                    attributes = {} if saved_labels is None else {"saved_labels": saved_labels}
+                    coordinates[new_name] = (new_name, values, attributes)
                 axes += (dimensions[identity],)
                 shape += (length,)
             attributes = {}
@@ -290,25 +314,31 @@ class _Posterior:
                 raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
             dimension = _labeled(dimension.name if dimension else "coefficient", labels)
         return {"name": _text(item["name"], where), "dimension": dimension, "length": item["length"],
-                "column": None, "has_coordinates": item["transform"] != "identity"}  # fmt: skip
+                "column": None, "transform": item["transform"], "calculated": False}  # fmt: skip
 
     def _variable(self, item, index, parameters):
         where = f"variables[{index}]"
         if isinstance(item, dict) and "parameter" in item:
             _fields(item, where, {"parameter", "values"}, {"coordinates"})
             variable = dict(_at(parameters, item["parameter"], where))
-            if ("coordinates" in item) != variable["has_coordinates"]:
+            if ("coordinates" in item) != (variable["transform"] != "identity"):
                 raise SavedDrawsError("InvalidValue", f"{where} and its transform disagree on coordinates.")
         else:
             _fields(item, where, {"name", "length", "values"}, {"dimension", "schema", "column"})
             variable = {"name": _text(item["name"], where), "dimension": self._dimension_of(item, where),
-                        "length": item["length"], "column": None}  # fmt: skip
+                        "length": item["length"], "column": None, "transform": "identity",
+                        "calculated": True}  # fmt: skip
             if ("schema" in item) != ("column" in item):
                 raise SavedDrawsError("MissingField", f"{where} needs both a schema and a column, or neither.")
             if "schema" in item:
-                variable["column"] = _at(_at(self._schemas, item["schema"], where)["columns"], item["column"], where)
+                columns = _at(self._schemas, item["schema"], where)["labels"].values
+                variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])
-        variable["values"] = self._finite(item["values"], shape, where)
+        values = variable["values"] = self._finite(item["values"], shape, where)
+        if variable["transform"] == "log":
+            _require(values > 0, where, "numbers above 0")
+        elif variable["transform"] == "logit":
+            _require((values >= 0) & (values <= 1), where, "numbers from 0 to 1")
         return variable
 
     def _dimension_of(self, item, where):
@@ -322,7 +352,7 @@ class _Posterior:
         if length == 1:
             return None
         # The name that ArviZ gives to a dimension without one.
-        return _Dimension(f"{_text(item['name'], where)}_dim_0", length, None, (where,))
+        return _Dimension(f"{_text(item['name'], where)}_dim_0", length, None, None, (where,))
 
     def _dimension(self, item, index):
         where = f"dimensions[{index}]"
@@ -335,6 +365,8 @@ class _Posterior:
             labels = _at(self._schemas, item["schema"], where)["keys"]
             if labels is None:
                 raise SavedDrawsError("InvalidReference", f"The schema of {where} has no groups.")
+            if self._schemas[item["schema"]]["group"] != name:
+                raise SavedDrawsError("DimensionMismatch", f"{where} and its groups have different names.")
         elif "elementNames" in item:
             names = item["elementNames"]
             if not isinstance(names, list) or not all(isinstance(text, str) for text in names):
@@ -346,7 +378,7 @@ class _Posterior:
             if item.get("trainingRows", True) is not True:
                 raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
-            return _Dimension(name, length, None, (where,))
+            return _Dimension(name, length, None, None, (where,))
         if len(labels.values) != length:
             raise SavedDrawsError("DimensionMismatch", f"The number of labels of {where} is not its length.")
         return _labeled(name, labels)
@@ -360,17 +392,19 @@ class _Posterior:
         columns = item["columns"]
         if not isinstance(columns, list) or not all(isinstance(text, str) for text in columns):
             raise SavedDrawsError("InvalidValue", f"The columns of {where} are not a list of text.")
-        keys = None
+        keys = group = None
         if "groups" in item:
             groups = _items(item, "groups")
             if len(groups) != 1 or columns:
                 raise SavedDrawsError("InvalidValue", f"{where} must hold either columns or one set of groups.")
             keys = _keys(groups[0], f"{where}.groups[0]")
+            group = groups[0]["name"]
         # Many parameters can refer to one schema, so make its labels once.
-        return {"columns": columns, "labels": _text_labels(columns), "keys": keys}
+        return {"labels": _column_labels(columns), "keys": keys, "group": group}
 
     def _sample_stats(self):
         sampler = self._content["sampler"]
+        _check_settings(sampler)
         records = {
             "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination",
         }  # fmt: skip
@@ -385,15 +419,32 @@ class _Posterior:
 
         shape = (self._chains, self._draws)
         codes = self._array(sampler["termination"], "U8", shape, "sampler.termination")
-        if codes.max() >= len(words):
-            raise SavedDrawsError("InvalidValue", "sampler.termination has a value with no meaning.")
+        _require(codes < len(words), "sampler.termination", "positions in the list of terminations")
+        density = self._finite(sampler["logDensity"], shape, "sampler.logDensity")
+        energy = self._finite(sampler["energy"], shape, "sampler.energy")
+        acceptance = self._finite(sampler["meanAcceptance"], shape, "sampler.meanAcceptance")
+        depth = self._array(sampler["depth"], "I32", shape, "sampler.depth")
+        steps = self._array(sampler["leapfrogSteps"], "I32", shape, "sampler.leapfrogSteps")
+        # This is infinite after a step that failed.
+        increase = self._array(sampler["maximumEnergyIncrease"], "F64", shape, "sampler.maximumEnergyIncrease")
+        diverging = np.array([word == "divergence" for word in words])[codes]
+        _require((acceptance >= 0) & (acceptance <= 1), "sampler.meanAcceptance", "numbers from 0 to 1")
+        _require((depth >= 0) & (depth <= sampler["maxDepth"]), "sampler.depth", "numbers from 0 to maxDepth")
+        _require(steps >= 1, "sampler.leapfrogSteps", "numbers of 1 or more")
+        _require(increase >= 0, "sampler.maximumEnergyIncrease", "numbers of 0 or more")
+        _require(
+            diverging == (increase > sampler["maxEnergyIncrease"]),
+            "sampler.termination",
+            "a divergence exactly where the energy increase is above maxEnergyIncrease",
+        )
+        _require(energy >= -density, "sampler.energy", "energies no lower than minus the log density")
         data = {
-            "lp": self._finite(sampler["logDensity"], shape, "sampler.logDensity"),
-            "energy": self._finite(sampler["energy"], shape, "sampler.energy"),
-            "acceptance_rate": self._finite(sampler["meanAcceptance"], shape, "sampler.meanAcceptance"),
-            "tree_depth": self._array(sampler["depth"], "I32", shape, "sampler.depth"),
-            "n_steps": self._array(sampler["leapfrogSteps"], "I32", shape, "sampler.leapfrogSteps"),
-            "diverging": np.array([word == "divergence" for word in words])[codes],
+            "lp": density,
+            "energy": energy,
+            "acceptance_rate": acceptance,
+            "tree_depth": depth,
+            "n_steps": steps,
+            "diverging": diverging,
         }
         axes = tuple(self._sample)
         data = {name: (axes, values) for name, values in data.items()}
@@ -437,6 +488,27 @@ class _Posterior:
         return values
 
 
+def _check_settings(sampler):
+    """Checks the settings of the sampler. The tree does not hold them, but the records must agree with them."""
+    _integer(sampler["warmup"], "sampler.warmup", 1, MAX_INT32)
+    _integer(sampler["maxDepth"], "sampler.maxDepth", 1, 30)
+    if not isinstance(sampler["adaptMass"], bool):
+        raise SavedDrawsError("InvalidValue", "sampler.adaptMass must be true or false.")
+    for name in ("targetAcceptance", "initialStepSize", "maxEnergyIncrease"):
+        if name in sampler:
+            value = sampler[name]
+            limit = 1 if name == "targetAcceptance" else math.inf
+            # An integer in the file can be too large for a float64.
+            valid = isinstance(value, (int, float)) and not isinstance(value, bool) and value <= sys.float_info.max
+            if not valid or not 0 < value < limit:
+                raise SavedDrawsError("InvalidValue", f"sampler.{name} is not in its range.")
+
+
+def _require(valid, where, expected):
+    if not valid.all():
+        raise SavedDrawsError("InvalidValue", f"The array of {where} must hold {expected}.")
+
+
 def _keys(group, where):
     _fields(group, where, {"name", "type", "comparer", "keys"})
     kind, keys = group["type"], group["keys"]
@@ -473,22 +545,42 @@ def _text_labels(texts):
     return _labels(labels)
 
 
+def _column_labels(columns):
+    """Returns the column names as labels. Names that are repeated get their positions, such as Intercept (0)."""
+    counts = Counter(columns)
+    if len(counts) == len(columns):
+        return _text_labels(columns)
+    taken = set(columns)
+    labels = []
+    for position, column in enumerate(columns):
+        label = column
+        while counts[column] > 1 and label in taken:
+            label += f" ({position})"
+        taken.add(label)
+        labels.append(label)
+    # The names in the file decide which dimensions are one.
+    return _Labels(_text_labels(labels).values, columns, ("repeated", tuple(columns)))
+
+
 def _labels(values):
-    return _Labels(values, (values.dtype.kind, tuple(values.tolist())))
+    return _Labels(values, None, (values.dtype.kind, tuple(values.tolist())))
 
 
 def _labeled(name, labels):
     # Dimensions with the same name and labels are one dimension.
-    return _Dimension(name, len(labels.values), labels.values, (name, labels.identity))
+    return _Dimension(name, len(labels.values), labels.values, labels.saved, (name, labels.identity))
 
 
 def _free_name(name, taken, reserved):
     """Returns the name, or the first of name_2, name_3 and so on that is free, and marks it as taken.
 
     A tree cannot hold a slash or a null character in a name, netCDF cannot hold the name ".", and ".." means the
-    parent of a group. A reserved name is free only for the item that has it in the file.
+    parent of a group. h5netcdf removes the text _nc4_non_coord_ from any part of a name. A reserved name is free only
+    for the item that has it in the file.
     """
     clean = "_" if name in (".", "..") else name.replace("/", "_").replace("\0", "_")
+    # The hyphen also keeps the letters around this text from making it again.
+    clean = clean.replace("_nc4_non_coord_", "_nc4-non_coord_")
     candidate = clean
     number = 1
     while candidate in taken or (candidate != name and candidate in reserved):
@@ -609,14 +701,15 @@ def _is_integer(value, minimum=0):
     return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
 
 
-def _integer(value, where, minimum=0):
-    if not _is_integer(value, minimum) or value >= 1 << 64:
-        raise SavedDrawsError("InvalidValue", f"{where} needs a whole number from {minimum} to 2^64 - 1.")
+def _integer(value, where, minimum=0, maximum=(1 << 64) - 1):
+    if not _is_integer(value, minimum) or value > maximum:
+        raise SavedDrawsError("InvalidValue", f"{where} needs a whole number from {minimum} to {maximum}.")
     return value
 
 
 def _text(value, where):
-    if not isinstance(value, str) or not value.strip():
+    # Python counts four control characters as space, and .NET does not.
+    if not isinstance(value, str) or all(letter.isspace() and not "\x1c" <= letter <= "\x1f" for letter in value):
         raise SavedDrawsError("InvalidText", f"{where} needs a name.")
     return value
 

@@ -176,6 +176,157 @@ def test_a_name_that_means_a_group_is_replaced(path, tmp_path, name):
         assert_same_bits(tree, loaded.load())
 
 
+# Each library gives these a meaning, or changes them. ArviZ and xarray compare whole names, and h5netcdf removes its
+# text wherever it is. The hyphens and letters around it must not make it again.
+SPECIAL_NAMES = [
+    "chain",
+    "draw",
+    "sample",
+    "ci_bound",
+    "label",
+    "summary",
+    "__values__",
+    ".",
+    "..",
+    "a/b",
+    "/",
+    "_nc4_non_coord_",
+    "_nc4_non_coord_other",
+    "x_nc4_non_coord_y",
+    "_nc4_non__nc4_non_coord_coord_other",
+    "_nc4_non_coord__nc4_non_coord_other",
+    "\x1c",
+]
+# These need no other name.
+PLAIN_NAMES = [
+    "_nc4_non_coord",
+    "__values",
+    "phony_dim_0",
+    "_FillValue",
+    "CLASS",
+    "...",
+    " a ",
+    "\u00e9",
+    "e\u0301",
+    "a\nb",
+    "1",
+]
+
+
+def assert_every_variable_survives(tree, names, tmp_path):
+    """Checks the names in the tree, after netCDF, and in the three functions of ArviZ that rebuild a dataset."""
+
+    def saved_names(dataset):
+        return sorted(variable.attrs.get("saved_name", name) for name, variable in dataset.data_vars.items())
+
+    group = draws_of(tree)
+    assert saved_names(group) == sorted(names)
+    write_netcdf(tree, tmp_path / "tree.nc")
+    with xr.open_datatree(tmp_path / "tree.nc", engine="h5netcdf") as loaded:
+        assert_same_bits(tree, loaded.load())
+    if "chain" in group.dims:
+        extracted = az.extract(tree, group=group.name, keep_dataset=True)
+        assert saved_names(extracted) == sorted(names)
+        for name, variable in group.data_vars.items():
+            rows = variable.values.reshape(-1, *variable.shape[2:])
+            assert np.array_equal(extracted[name].transpose("sample", ...), rows)
+        count = sum(variable[0, 0].size for variable in group.data_vars.values())
+        assert len(az.summary(tree, group=group.name)) == count
+
+
+@pytest.mark.filterwarnings("ignore:The variable:UserWarning")
+@pytest.mark.parametrize("source", ["scored", "moved"])
+@pytest.mark.parametrize("name", SPECIAL_NAMES + PLAIN_NAMES)
+@pytest.mark.parametrize("place", ["variable", "dimension"])
+def test_a_special_name_survives(path, tmp_path, source, name, place):
+    file = SavedFile(source)
+    if place == "variable":
+        file.content["parameters"][1]["name"] = name
+    else:
+        file.content["dimensions"][1]["name"] = name
+    names = [item["name"] for item in file.content["parameters"]]
+    names += [item["name"] for item in file.content["variables"] if "name" in item]
+    tree = read_draws(file.write(path))
+    assert_every_variable_survives(tree, names, tmp_path)
+    group = draws_of(tree)
+    if place == "variable":
+        renamed = {
+            variable.attrs["saved_name"] for variable in group.data_vars.values() if "saved_name" in variable.attrs
+        }
+        assert renamed == ({name} if name in SPECIAL_NAMES and name != "\x1c" else set())
+
+
+@pytest.mark.filterwarnings("ignore:The variable:UserWarning")
+@pytest.mark.parametrize("seed", range(15))
+def test_random_names_survive(path, tmp_path, seed):
+    random = np.random.default_rng(seed)
+    pieces = [*SPECIAL_NAMES, *PLAIN_NAMES, "_", "_2", "_3", "nc4", "coord_", "a", "[a]", "sample_2", "_dim_0"]
+
+    def name():
+        return "".join(random.choice(pieces, size=random.integers(1, 4)).tolist())
+
+    names = list({name() for _ in range(20)})
+    file = SavedFile("prior")
+    content = file.content
+    labels = [["a", "b"], ["b", "a"], ["c", "d"]]
+    content["schemas"] = []
+    content["dimensions"] = [{"name": name(), "length": 2, "elementNames": labels[i % 3]} for i in range(10)]
+    content["parameters"] = []
+    file.arrays = {}
+    for position, text in enumerate(names):
+        length = 1 + position % 2
+        parameter = {"name": text, "length": length, "transform": "identity"}
+        if length == 2 and position % 4 == 1:
+            parameter["dimension"] = int(random.integers(10))
+        content["parameters"].append(parameter)
+        file.arrays[f"v{position}"] = ["F64", [1, 60, length], random.normal(size=60 * length).tobytes()]
+    content["variables"] = [{"parameter": i, "values": {"array": f"v{i}"}} for i in range(len(names))]
+    assert_every_variable_survives(read_draws(file.write(path)), names, tmp_path)
+
+
+def test_netcdf_refuses_a_saved_name_with_a_null_character(path, tmp_path):
+    file = SavedFile("prior")
+    file.content["parameters"][1]["name"] = "a\0b"
+    with pytest.warns(UserWarning):
+        tree = read_draws(file.write(path))
+    assert tree["prior/a_b"].attrs == {"saved_name": "a\0b"}
+    with pytest.raises(ValueError, match="null character"):
+        write_netcdf(tree, tmp_path / "tree.nc")
+
+
+def test_netcdf_reports_a_name_that_it_lost(tmp_path):
+    # read_draws never makes such a tree.
+    values = xr.Dataset({"beta": ("x", [1.0]), "_nc4_non_coord_beta": ("x", [2.0])})
+    earlier = tmp_path / "tree.nc"
+    earlier.write_text("an earlier file")
+    with pytest.raises(ValueError, match="did not keep the name"):
+        write_netcdf(xr.DataTree.from_dict({"posterior": values}), earlier)
+    assert earlier.read_text() == "an earlier file"
+
+
+def test_repeated_columns_have_different_labels(path, tmp_path):
+    file = SavedFile("hierarchical")
+    saved = ["age", "age", "age (0)"]
+    effects = [item for item in file.content["variables"] if "column" in item]
+    for schema in file.content["schemas"]:
+        if schema["columns"]:
+            schema["columns"] = saved
+    tree = read_draws(file.write(path))
+    posterior = tree["posterior"]
+    # The third column has the label that the first would get.
+    labels = ["age (0) (0)", "age (1)", "age (0)"]
+    assert posterior["coefficient"].values.tolist() == labels
+    assert posterior["coefficient"].attrs == {"saved_labels": saved}
+    assert [posterior[item["name"]].attrs["design_column"] for item in effects] == [
+        labels[i["column"]] for i in effects
+    ]
+    assert bits(posterior["beta"].values) == EXPECTED["hierarchical"]["variables"]["beta"]["sha256"]
+    summary = az.summary(tree, round_to="none")
+    means = [line["mean"] for line in EXPECTED["hierarchical"]["variables"]["beta"]["summary"].values()]
+    assert summary.loc[[f"beta[{label}]" for label in labels], "mean"].tolist() == pytest.approx(means, rel=1e-10)
+    assert_every_variable_survives(tree, list(EXPECTED["hierarchical"]["variables"]), tmp_path)
+
+
 def test_a_dimension_of_a_variable_that_was_not_kept_can_be_long(path):
     file = SavedFile("prior")
     file.content["dimensions"].append({"name": "unused", "length": 2**40})
@@ -376,9 +527,9 @@ def test_a_file_that_is_too_short_is_refused(path, body):
         (b'"Leeds"', b'"\xff"', "InvalidText"),
         (b'"draws": 60', b'"draws": 60.0', "InvalidValue"),
         (b'"draws": 60', b'"draws": 61', "DimensionMismatch"),
-        # NumPy refuses the first of these at once, but the second would take 32 GB of memory.
-        (b'"draws": 60', b'"draws": 4611686018427387904', "DimensionMismatch"),
-        (b'"draws": 60', b'"draws": 4294967296', "DimensionMismatch"),
+        # The first is the largest that the format allows. An array for it would take 16 GB of memory.
+        (b'"draws": 60', b'"draws": 2147483647', "DimensionMismatch"),
+        (b'"draws": 60', b'"draws": 2147483648', "InvalidValue"),
         (b'"chains": 1', b'"chains": true', "InvalidValue"),
     ],
 )
@@ -469,6 +620,9 @@ def remove_energy(content):
         ("prior", set_field("dimensions", 1, "length", value=3), "DimensionMismatch"),
         ("prior", set_field("dimensions", 1, "elementNames", value=["a", "a"]), "RepeatedKey"),
         ("prior", set_field("dimensions", 1, "name", value=" "), "InvalidText"),
+        ("prior", set_field("chains", value=2), "InvalidValue"),
+        ("prior", set_field("variables", 3, "name", value="rate"), "RepeatedKey"),
+        ("hierarchical", set_field("schemas", 1, "groups", 0, "name", value="class"), "DimensionMismatch"),
         ("prior", set_field("schemas", 0, "version", value=2), "UnknownVersion"),
         ("prior", set_field("schemas", 0, "columns", value=["one"]), "DimensionMismatch"),
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
@@ -497,6 +651,77 @@ def test_wrong_content_is_refused(path, name, change, word):
         read_draws(file.write(path))
     else:
         assert_refused(file.write(path), word)
+
+
+def set_value(array, value, dtype):
+    def change(file):
+        values = np.frombuffer(file.arrays[array][2], dtype).copy()
+        values[0] = value
+        file.arrays[array][2] = values.tobytes()
+
+    return change
+
+
+def set_sampler(name, value):
+    def change(file):
+        file.content["sampler"][name] = value
+
+    return change
+
+
+# The .NET reader refuses each of these with the same word.
+WRONG_SAMPLERS = {
+    "acceptance below 0": set_value("sampler.meanAcceptance", -1, "<f8"),
+    "acceptance above 1": set_value("sampler.meanAcceptance", 1.0000000000000002, "<f8"),
+    "depth below 0": set_value("sampler.depth", -1, "<i4"),
+    "depth above the maximum": set_value("sampler.depth", 11, "<i4"),
+    "no steps": set_value("sampler.leapfrogSteps", 0, "<i4"),
+    "energy below its limit": set_value("sampler.energy", -1e9, "<f8"),
+    "increase below 0": set_value("sampler.maximumEnergyIncrease", -1e-300, "<f8"),
+    "increase that is NaN": set_value("sampler.maximumEnergyIncrease", np.nan, "<f8"),
+    "divergence with a small increase": set_value("sampler.termination", 1, "u1"),
+    "large increase with no divergence": set_value("sampler.maximumEnergyIncrease", np.inf, "<f8"),
+    "increase just above the maximum": set_value("sampler.maximumEnergyIncrease", 1000.0000000000001, "<f8"),
+    "termination without a word": set_value("sampler.termination", 3, "u1"),
+    "no warmup": set_sampler("warmup", 0),
+    "warmup above int32": set_sampler("warmup", 2**31),
+    "no depth": set_sampler("maxDepth", 0),
+    "maximum depth above 30": set_sampler("maxDepth", 31),
+    "adaptMass as a number": set_sampler("adaptMass", 1),
+    "target of 0": set_sampler("targetAcceptance", 0),
+    "target of 1": set_sampler("targetAcceptance", 1),
+    "target as text": set_sampler("targetAcceptance", "0.8"),
+    "step size of 0": set_sampler("initialStepSize", 0),
+    "step size as true": set_sampler("initialStepSize", True),
+    "step size above float64": set_sampler("initialStepSize", 10**350),
+    "maximum increase of 0": set_sampler("maxEnergyIncrease", 0),
+    "scale of 0": set_value("values.1", 0, "<f8"),
+    "rate above 1": set_value("values.2", 1.5, "<f8"),
+}
+
+
+@pytest.mark.parametrize("case", WRONG_SAMPLERS)
+def test_values_out_of_range_are_refused(path, case):
+    file = SavedFile("scored")
+    WRONG_SAMPLERS[case](file)
+    assert_refused(file.write(path), "InvalidValue")
+
+
+def test_values_at_the_ends_of_their_ranges_are_read(path):
+    file = SavedFile("scored")
+    lowest = -file.values("sampler.logDensity")[0]
+    for change in (
+        set_value("sampler.meanAcceptance", 1, "<f8"),
+        set_value("sampler.depth", 10, "<i4"),
+        set_value("sampler.leapfrogSteps", 1, "<i4"),
+        set_value("sampler.energy", lowest, "<f8"),
+        set_value("sampler.maximumEnergyIncrease", 1000, "<f8"),
+        set_value("values.2", 1, "<f8"),
+        set_sampler("warmup", 2**31 - 1),
+        set_sampler("initialStepSize", 5e-324),
+    ):
+        change(file)
+    assert not read_draws(file.write(path))["sample_stats/diverging"][0, 0]
 
 
 def test_the_limit_on_the_file_can_change(monkeypatch):

@@ -73,10 +73,25 @@ order of the variables in the file. If the file already has a dimension or a var
 name and the numbers skip it. Dimensions that have only positions stay apart, unless they are one dimension in the file,
 because nothing shows that their elements match. A variable has at most one dimension besides the sample dimensions.
 
-**Names that cannot stay.** A tree cannot use one name for a variable and a dimension. The variable then keeps the name,
-and the dimension gets a number. The names `chain`, `draw` and `sample` belong to the sample dimensions. A tree also
-cannot hold a `/` in a name, so `cost/benefit` becomes `cost_benefit`. If a variable gets another name, the script gives
-a warning, and the attribute `saved_name` holds the name from the file.
+**Repeated column names.** A design can have two columns with one name. Labels must differ, so each of these columns gets
+its position too, counted from 0: `Intercept (0)` and `Intercept (1)`. The attribute `saved_labels` of the dimension
+lists the names from the file, in order.
+
+**Names that cannot stay.** Some names would make a variable disappear or cause an error, so the tree changes them:
+
+| Name in the file | Reason | Name in the tree |
+| --- | --- | --- |
+| The name of a variable, for a dimension | A tree has one list of names for both | `item_2`, as above. The variable keeps its name. |
+| `chain`, `draw`, `sample` | ArviZ uses them for the draws, and `az.extract` makes `sample` for every fit | `sample_2` |
+| `ci_bound`, `label`, `summary` | `az.summary` adds dimensions with these names | `summary_2` |
+| `__values__` | xarray reads it from netCDF as a variable with no name | `__values___2` |
+| `.`, `..` | They mean a group | `_` |
+| Any name with `/` or a null character | `/` separates groups, and netCDF cannot hold a null character | `cost_benefit` for `cost/benefit` |
+| Any name with `_nc4_non_coord_` | h5netcdf removes this text | `_nc4-non_coord_` in its place |
+
+If a variable gets another name, the script gives a warning, and the attribute `saved_name` holds the name from the file.
+`write_netcdf` reads the names back and gives an error if one is missing. It also gives an error if a label or a saved
+name has a null character.
 
 **What it leaves out.** The tree does not hold the log likelihoods, the coordinates on the sampler's scale, the largest
 energy increase of each transition, or the checks of an update.
@@ -121,8 +136,9 @@ name a type or run code. An error starts with one of the words in
 A preview of the library that did not save energies wrote files that this script refuses with `MissingField`. The .NET
 reader refuses them too. The format can still change in this way until its first stable release.
 
-The script checks every part that it uses. It does not repeat all checks of the .NET reader. For example, it does not
-check the history of an update.
+The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
+with a divergence exactly when its energy increase is above the limit. It does not repeat the checks of parts that the
+tree leaves out, such as the history of an update.
 
 ## Run the tests
 
