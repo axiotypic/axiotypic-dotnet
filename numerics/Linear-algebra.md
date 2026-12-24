@@ -40,7 +40,8 @@ applies, including propagation of nonfinite values and possible overflow before
 scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores
 the previous output, including any NaNs. An output element must be distinct from
 every other output and all input elements. Padding can share storage.
-Vectorization and the order of summation can change the last digits.
+Vectorization, fused multiply-add and the order of summation can change the last
+digits, so a product can differ slightly between processors.
 
 ## Multiple right-hand sides
 

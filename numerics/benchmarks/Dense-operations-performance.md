@@ -1,12 +1,12 @@
 # Dense matrix operations and batched solves
 
 On this Windows x64 machine the 256 by 256 matrix product took 2.00 ms in double
-precision and 1.07 ms in single precision. For a lower triangular factor of order
-128, batching 128 columns took 212 µs compared with 501 µs for individual columns.
-For a single column use the vector API. The timings below are the mean ± standard
-deviation in microseconds per call. All 50 cases measured zero managed bytes
-allocated per call after warm-up. Renting workspace on a cold call or recovering
-from extreme arithmetic can allocate.
+precision and 1.07 ms in single precision, with an earlier product kernel. For a
+lower triangular factor of order 128, batching 128 columns took 212 µs compared with
+501 µs for individual columns. For a single column use the vector API. The timings
+below are the mean ± standard deviation in microseconds per call. All 50 cases
+measured zero managed bytes allocated per call after warm-up. Renting workspace on a
+cold call or recovering from extreme arithmetic can allocate.
 
 ## Matrix products
 
@@ -36,14 +36,63 @@ scalar loop before timing. Speedup is the scalar mean divided by the product mea
 | float | Tall | 4924.042 ± 105.022 | 572.047 ± 11.059 | 8.61× |
 | float | Transposed | 1166.517 ± 15.034 | 342.362 ± 48.462 | 3.41× |
 
-The product kernel accumulates four rows by one vector of columns when the layout
-permits. With at least 16 rows on the left and a right operand of a megabyte or
-more, it first copies the columns of the right operand to contiguous storage, at
-most 32 at a time. No case above is that large. A transposed right operand can
-instead put both inputs of each dot product in contiguous storage. The product
-then reads 32 rows of that operand at a time, which keeps them in cache. Except in
-the smallest products, the columns left over and other layouts use dot products of
-blocks copied to contiguous storage.
+A product with at least 16 rows, 32 terms in each sum and 10,000 scalar products in
+all works in blocks. The kernel copies 128 terms of up to 256 columns of the right
+operand to contiguous storage, so that they stay in cache. It then adds the products
+of four rows and three vectors of columns at a time. It uses fused multiply-add where
+the processor has it, and 512-bit vectors where .NET reports that they are fast and
+there are at least two of them to fill. The rows of a transposed left operand are
+copied as well, unless there are only one or two vectors of columns. The kernel
+applies α and β once, to the whole sum.
+
+Smaller products use a simpler loop over four rows and one vector of columns. A
+transposed right operand can instead put both inputs of each dot product in
+contiguous storage. The product then reads 32 rows of that operand at a time, which
+keeps them in cache. Except in the smallest products, other layouts use dot products
+of blocks copied to contiguous storage.
+
+The Windows times above come from an earlier kernel, the one at commit `22f4ec0`. The
+times below compare it with the current one, on one thread of a shared 4-core Intel
+Xeon virtual machine at 2.10 GHz, with Linux x64 and .NET 11.0.1. The runs with
+256-bit vectors set `DOTNET_EnableAVX512=0`. The transposed case does not use this
+kernel.
+
+| Precision | Shape | Earlier (µs) | 256-bit (µs) | Speedup | 512-bit (µs) | Speedup |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| double | Padded | 73.39 ± 0.87 | 21.86 ± 0.07 | 3.36× | 19.95 ± 0.09 | 3.68× |
+| double | Small | 9.18 ± 0.29 | 3.45 ± 0.04 | 2.66× | 2.52 ± 0.01 | 3.64× |
+| double | Square | 4225.78 ± 23.27 | 1044.65 ± 49.17 | 4.05× | 608.97 ± 2.75 | 6.94× |
+| double | Tall | 2228.23 ± 58.18 | 780.19 ± 12.63 | 2.86× | 578.21 ± 2.29 | 3.85× |
+| double | Transposed | 829.79 ± 8.49 | 833.31 ± 1.06 | 1.00× | 807.61 ± 0.89 | 1.03× |
+| float | Padded | 41.58 ± 2.37 | 15.02 ± 0.10 | 2.77× | 10.28 ± 0.07 | 4.05× |
+| float | Small | 4.38 ± 0.03 | 2.13 ± 0.01 | 2.06× | 1.90 ± 0.02 | 2.30× |
+| float | Square | 2015.33 ± 13.40 | 554.73 ± 0.58 | 3.63× | 303.92 ± 1.55 | 6.63× |
+| float | Tall | 1042.57 ± 8.38 | 403.30 ± 2.54 | 2.59× | 274.69 ± 1.49 | 3.80× |
+| float | Transposed | 695.80 ± 1.82 | 700.38 ± 1.55 | 0.99× | 688.22 ± 6.64 | 1.01× |
+
+[LargeProductBenchmarks](Axiotypic.Numerics.Benchmarks/LargeProductBenchmarks.cs)
+multiplies two contiguous square matrices, A and B.
+
+| Precision | Order | Earlier (ms) | 256-bit (ms) | Speedup | 512-bit (ms) | Speedup |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| double | 1024 | 175.8 ± 0.9 | 63.7 ± 0.4 | 2.76× | 40.0 ± 0.3 | 4.39× |
+| double | 2048 | 1456.2 ± 7.7 | 536.9 ± 2.6 | 2.71× | 339.0 ± 6.0 | 4.29× |
+| double | 1024, A transposed | 370.6 ± 9.7 | 74.9 ± 0.2 | 4.94× | 46.8 ± 1.4 | 7.91× |
+| double | 2048, A transposed | 4429.5 ± 24.1 | 642.4 ± 2.1 | 6.90× | 436.7 ± 4.9 | 10.14× |
+| float | 1024 | 89.9 ± 0.6 | 32.5 ± 0.4 | 2.76× | 18.5 ± 0.1 | 4.85× |
+| float | 2048 | 723.1 ± 3.9 | 273.0 ± 2.1 | 2.65× | 161.2 ± 4.0 | 4.49× |
+| float | 1024, A transposed | 164.7 ± 3.1 | 36.5 ± 0.1 | 4.51× | 24.3 ± 0.1 | 6.78× |
+| float | 2048, A transposed | 1648.3 ± 18.3 | 331.1 ± 6.6 | 4.98× | 229.6 ± 1.5 | 7.18× |
+
+A separate program compared the best times of 160 narrow products, with 4 to 32
+columns and 16 to 400 rows. Of those that use this kernel, two were more than 3%
+slower than before. Both took about 5% longer: 16 × 300 by 300 × 7 in double
+precision, and 16 × 300 by 300 × 12 in single precision. A product with fewer
+columns than one `Vector<T>` holds does not use this kernel.
+
+The runs in the last two tables added `--inProcess` to the command below. To time the
+earlier kernel, copy both benchmark files into the same project in a checkout of its
+commit.
 
 ## Solves and symmetric operations
 
@@ -83,7 +132,7 @@ extracted copy of the benchmark project under `artifacts` can interfere.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `
-    --filter "*DenseProductBenchmarks*" "*DenseSolveBenchmarks*" --job Short `
+    --filter "*DenseProductBenchmarks*" "*LargeProductBenchmarks*" "*DenseSolveBenchmarks*" --job Short `
     --warmupCount 3 --iterationCount 5 --iterationTime 150 --unrollFactor 1 `
     --artifacts BenchmarkDotNet.Artifacts/DenseOperations
 ```
