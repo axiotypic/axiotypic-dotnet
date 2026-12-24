@@ -139,17 +139,22 @@ public class TextLayoutTests
         Assert.Null(InkOf((10, 0, true), (110, 300, true), (60, 150, true)));
         Assert.Null(InkOf((0, 0, true), (50, 25, false), (200, 100, true)));
         Assert.Null(InkOf((0, 0, true), (200, 200, false)));
+        for (var part = 1; part < 1000; part += 7)
+        {
+            Assert.Null(InkOf((0, 0, true), (3 * 1001, 7 * 1001, true), (3 * part, 7 * part, true)));
+        }
 
         // One unit away from the line is enough for some area.
         Assert.NotNull(InkOf((0, 0, true), (110, 300, true), (60, 151, true)));
         Assert.NotNull(InkOf((0, 0, true), (50, 26, false), (200, 100, true)));
 
-        // B is a copy of A at a third of the size, so that its points are not whole numbers.
+        // Each letter after A is a copy of the one before it at a third of the size. By E, the points are rounded.
         static TextBounds? InkOf(params (int X, int Y, bool IsOnCurve)[] contour)
         {
-            var file = new TrueTypeFile([], TrueTypeFile.Simple(contour), TrueTypeFile.Composite(0, [0x0B, 1, 3, 5, 0x1555]));
-            file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'B', 1))));
-            return TextLayout.SingleLine("AB", new(file.Load(), 1000)).InkBounds;
+            var copies = Enumerable.Range(1, 4).Select(glyph => TrueTypeFile.Composite(0, [0x0B, glyph, 0, 0, 0x1555]));
+            var file = new TrueTypeFile([[], TrueTypeFile.Simple(contour), .. copies]);
+            file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'E', 1))));
+            return TextLayout.SingleLine("ABCDE", new(file.Load(), 1000)).InkBounds;
         }
     }
 
