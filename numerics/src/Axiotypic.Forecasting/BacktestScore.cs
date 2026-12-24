@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Forecasting;
 
@@ -15,13 +16,13 @@ public sealed class BacktestScore
     internal BacktestScore(BacktestPrediction[] predictions)
     {
         Predictions = ImmutableCollectionsMarshal.AsImmutableArray(predictions);
-        double[] errors = [.. predictions.Select(p => Math.Abs(p.Error)).Where(e => !double.IsNaN(e))];
         double[] scaled = [.. predictions.Select(p => p.ScaledError).Where(e => !double.IsNaN(e))];
         bool[] held = [.. predictions.Select(p => p.IsHeld).OfType<bool>()];
-        Count = errors.Length;
-        MeanAbsoluteError = History.Mean(errors);
+        Count = predictions.Count(p => !double.IsNaN(p.Outcome));
+        MeanAbsoluteError = GetMeanAbsoluteError(predictions, Count);
         ScaledCount = scaled.Length;
         MeanAbsoluteScaledError = History.Mean(scaled);
+        CoverageCount = held.Length;
         Coverage = held.Length == 0 ? double.NaN : (double)held.Count(h => h) / held.Length;
     }
 
@@ -32,9 +33,14 @@ public sealed class BacktestScore
     public int Count { get; }
 
     /// <summary>
-    /// Gets the mean size of the errors, in the unit of the series. NaN if no outcome is known, and infinite if an error
-    /// is too large for a <see cref="double"/>.
+    /// Gets the mean size of the errors, in the unit of the series. NaN if no outcome is known, and infinite if the mean
+    /// or the outcome of a total is too large for a <see cref="double"/>.
     /// </summary>
+    /// <remarks>
+    /// The differences between the outcomes and the forecasts are added exactly, and only the mean is rounded. Two
+    /// methods with equal errors therefore get equal means. A total is already a rounded sum, of the forecasts and of
+    /// the outcomes alike.
+    /// </remarks>
     public double MeanAbsoluteError { get; }
 
     /// <summary>
@@ -56,8 +62,42 @@ public sealed class BacktestScore
     public int ScaledCount { get; }
 
     /// <summary>
-    /// Gets the share of the outcomes that the range held, from 0 to 1. NaN if the method gave no ranges or no outcome is
-    /// known. For a good range it is close to <see cref="BacktestReport.Level"/>.
+    /// Gets the share of the outcomes that the range held, from 0 to 1. NaN if <see cref="CoverageCount"/> is zero. For a
+    /// good range it is close to <see cref="BacktestReport.Level"/>.
     /// </summary>
     public double Coverage { get; }
+
+    /// <summary>
+    /// Gets the number of forecasts in <see cref="Coverage"/>. It leaves out a forecast if
+    /// <see cref="BacktestPrediction.IsHeld"/> is <see langword="null"/>: with no known outcome, no range, or numbers too
+    /// large to compare.
+    /// </summary>
+    public int CoverageCount { get; }
+
+    private static double GetMeanAbsoluteError(BacktestPrediction[] predictions, int count)
+    {
+        if (count == 0)
+        {
+            return double.NaN;
+        }
+
+        var sum = new ExactProductSum();
+        foreach (var prediction in predictions)
+        {
+            if (double.IsInfinity(prediction.Outcome))
+            {
+                return double.PositiveInfinity;
+            }
+
+            if (!double.IsNaN(prediction.Outcome))
+            {
+                var error = new ExactProductSum();
+                error.AddProduct(prediction.Outcome, 1.0);
+                error.AddProduct(prediction.Point, -1.0);
+                sum.AddMagnitude(error);
+            }
+        }
+
+        return sum.GetSum(count);
+    }
 }

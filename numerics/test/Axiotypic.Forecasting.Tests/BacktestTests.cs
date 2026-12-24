@@ -299,6 +299,98 @@ public sealed class BacktestTests
     }
 
     [Fact]
+    public void ErrorsThatAddUpToTheSameAreATie()
+    {
+        // The method misses by 0 and 1.1 - 0.1. Last value misses by 0.2 - 0.1 and 1.1 - 0.2. Both add up to 1.1 - 0.1,
+        // even for the stored values. Rounding each difference first makes last value look worse.
+        double[] values = [0, 0, 0.2, 0.1, 0.2, 1.1];
+
+        var report = Backtest.Run(Forecasters.LastSeason(2), Series.Create(values), 1, 2, season: 3);
+
+        Assert.Equal(report.LastValue.Overall.MeanAbsoluteError, report.Method.Overall.MeanAbsoluteError);
+        Assert.False(report.BeatsSimpleForecasts);
+        Assert.False(report.BeatsSimpleForecastsOnTotal);
+        Assert.Contains(
+            "For single periods, Last season (2) had the same error as Last value.",
+            report.ToString(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMeanThatFitsIsFiniteEvenIfAnErrorIsNot()
+    {
+        // Last value misses by 2e308 and 3e307, with a mean of 1.15e308. The method misses by 1e308 and 1.7e308.
+        double[] values = [0, 0, 1e308, -1e308, -7e307];
+
+        var report = Backtest.Run(Forecasters.LastSeason(2), Series.Create(values), 1, 2, season: 1);
+
+        Assert.Equal(1.15e308, report.LastValue.Overall.MeanAbsoluteError, 1e293);
+        Assert.Equal(1.35e308, report.Method.Overall.MeanAbsoluteError, 1e293);
+        Assert.False(report.BeatsSimpleForecasts);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ATotalAndAnEndThatBothOverflowAreNotCompared(int sign)
+    {
+        // The same series on an ordinary scale, 0, 1.3, 17 and 17, misses: the total is 34 and the range ends at 20.95.
+        double[] values = [0, sign * 1.3e307, sign * 1.7e308, sign * 1.7e308];
+
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), 2, 1, season: 1);
+
+        Assert.Null(report.Method.Total.Predictions[0].IsHeld);
+        Assert.Equal(0, report.Method.Total.CoverageCount);
+        Assert.Equal(double.NaN, report.Method.Total.Coverage);
+        Assert.Contains(
+            "For the total, Last value had an error too large to compare with Last value or Last season (1).",
+            report.ToString(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnInfiniteOutcomeOutsideAFiniteRangeIsAMiss()
+    {
+        var method = new FunctionForecaster("Zero", (_, horizon) => new Forecast(
+            Enumerable.Repeat(ForecastValue.FromPoint(0), horizon), ForecastValue.FromStudentT(0, 1, 5)));
+
+        var report = Backtest.Run(method, Series.Create([0, 1.3e307, 1.7e308, 1.7e308]), 2, 1, season: 1);
+
+        Assert.False(report.Method.Total.Predictions[0].IsHeld);
+    }
+
+    [Fact]
+    public void AHistoryWithNoKnownNeighborsHasNoScaledError()
+    {
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create([1, Missing, 3, 8]), 1, 1, season: 1);
+
+        Assert.Equal(0, report.Method.Overall.ScaledCount);
+        Assert.Contains(
+            "leaves out 1 of 1 forecasts, because the mean change in their history is zero or could not be calculated.",
+            report.ToString(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReportCountsTheRangesBehindTheCoverage()
+    {
+        // Only the first of the two periods has a range.
+        var method = new FunctionForecaster("Mixed", (_, _) => new Forecast(
+            [ForecastValue.FromStudentT(5, 1, 5), ForecastValue.FromPoint(5)], ForecastValue.FromPoint(10)));
+
+        var report = Backtest.Run(method, Series.Create([1.0, 2, 4, 5, 9]), 2, 1, season: 1);
+
+        Assert.Equal((2, 1, 1.0), (report.Method.Overall.Count, report.Method.Overall.CoverageCount, report.Method.Overall.Coverage));
+        var text = report.ToString(CultureInfo.InvariantCulture);
+        Assert.Contains(
+            "The share held for Mixed uses 1 of 2 single periods, because the others have no range or are too large to "
+                + "compare.",
+            text,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("of 1 total", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TooFewKnownValuesBeforeTheFirstStartingPointAreRefused()
     {
         var error = Assert.Throws<ArgumentException>(

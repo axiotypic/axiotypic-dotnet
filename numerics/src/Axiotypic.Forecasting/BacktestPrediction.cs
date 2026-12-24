@@ -64,9 +64,11 @@ public readonly record struct BacktestPrediction
 
     /// <summary>
     /// Gets whether the range held the outcome. An outcome at an end of the range counts. <see langword="null"/> if there
-    /// is no range or no outcome.
+    /// is no range or no outcome, or if the outcome and an end of the range are both too large for a <see cref="double"/>
+    /// on the same side. Nobody can then tell which is larger.
     /// </summary>
     public bool? IsHeld => double.IsNaN(Outcome) || double.IsNaN(Lower) || double.IsNaN(Upper)
+        || (double.IsInfinity(Outcome) && (Outcome == Lower || Outcome == Upper))
         ? null
         : Lower <= Outcome && Outcome <= Upper;
 }

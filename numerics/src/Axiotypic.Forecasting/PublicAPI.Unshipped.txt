@@ -36,6 +36,7 @@ Axiotypic.Forecasting.BacktestResult.Total.get -> Axiotypic.Forecasting.Backtest
 Axiotypic.Forecasting.BacktestScore
 Axiotypic.Forecasting.BacktestScore.Count.get -> int
 Axiotypic.Forecasting.BacktestScore.Coverage.get -> double
+Axiotypic.Forecasting.BacktestScore.CoverageCount.get -> int
 Axiotypic.Forecasting.BacktestScore.MeanAbsoluteError.get -> double
 Axiotypic.Forecasting.BacktestScore.MeanAbsoluteScaledError.get -> double
 Axiotypic.Forecasting.BacktestScore.Predictions.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Forecasting.BacktestPrediction>!

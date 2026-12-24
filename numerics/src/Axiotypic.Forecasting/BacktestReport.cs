@@ -123,9 +123,12 @@ public sealed class BacktestReport
             text.Append(
                 provider,
                 $"The scaled error leaves out {Method.Overall.Count - Method.Overall.ScaledCount} of ")
-                .Append(provider, $"{Method.Overall.Count} forecasts, because their history shows no change ")
-                .Append("from one period to the next.\n");
+                .Append(provider, $"{Method.Overall.Count} forecasts, because the mean change in their history ")
+                .Append("is zero or could not be calculated.\n");
         }
+
+        AppendCoverageCount("single periods", Method.Overall);
+        AppendCoverageCount(Origins == 1 ? "total" : "totals", Method.Total);
 
         text.Append(
             provider,
@@ -133,6 +136,16 @@ public sealed class BacktestReport
             .Append("Chance can decide a small difference, so this does not show which method will do better next time.\n");
 
         return text.ToString();
+
+        // The simple forecasts always have a range.
+        void AppendCoverageCount(string subject, BacktestScore score)
+        {
+            if (score.CoverageCount > 0 && score.CoverageCount < score.Count)
+            {
+                text.Append(provider, $"The share held for {Method.Name} uses {score.CoverageCount} of {score.Count} ")
+                    .Append(provider, $"{subject}, because the others have no range or are too large to compare.\n");
+            }
+        }
 
         string[] Row(string name, BacktestScore score) =>
             [name, Number(score.MeanAbsoluteError), Number(score.MeanAbsoluteScaledError), Share(score.Coverage)];
@@ -174,11 +187,13 @@ public sealed class BacktestReport
 
         var error = score(Method).MeanAbsoluteError;
         var better = Names(simple => simple < error);
-        var equal = Names(simple => simple == error);
+        var equal = Names(simple => simple == error && double.IsFinite(error));
+        var unknown = Names(simple => simple == error && !double.IsFinite(error));
         string[] parts =
         [
             .. better.Length == 0 ? [] : new[] { $"did not beat {better}" },
             .. equal.Length == 0 ? [] : new[] { $"had the same error as {equal}" },
+            .. unknown.Length == 0 ? [] : new[] { $"had an error too large to compare with {unknown}" },
         ];
 
         return parts.Length == 0

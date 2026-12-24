@@ -166,7 +166,8 @@ as the method, it ties with itself, so the answer is false.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
   unit, so you can compare a large department with a small one. Compare it between the rows, and not with 1, because
   forecasts further ahead miss by more. Percentage errors are left out: they fail when a month is near zero.
-- **Held by 90% range** should be close to 90%. The ranges for the total of `Last season (12)` held it only 38% of the time,
+- **Held by 90% range** should be close to 90%. It uses only forecasts that have a range and a known outcome, and the
+  report says how many if some have no range. The ranges for the total of `Last season (12)` held it only 38% of the time,
   so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
 
 **Do not read too much into one test.** The 24 starting points share most of their months. Only two of them forecast
@@ -197,7 +198,8 @@ Each figure is also a property. `report.Method`, `report.LastValue` and `report.
   needs the season, the months ahead and the number of starting points added together: 48 months in the example.
 
 An infinite value is refused. If a series never changes, its range has no width. The scaled error would then divide by
-zero, so it leaves out those starting points, and the report says how many.
+zero, so it leaves out those starting points, and the report says how many. It does the same if a history has no two
+neighboring months that are both known.
 
 ## Formulas
 
