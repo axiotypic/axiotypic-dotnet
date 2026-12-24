@@ -74,7 +74,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // A scaled covariance loses at most a few units of 2^-1074 × max(1, √Aᵢᵢ) for each kernel in a sum, and
         // each step of the solve loses at most one. Another 34 bits allow for more rows and kernels than fit in memory.
         _lostProjection = _crossGain * Math.ScaleB(Math.Max(1, condition.LargestScale), -1074 + 34);
-        if (TensorPrimitives.MaxMagnitude<double>(targets) != 0)
+        if (VectorKernels.MaxAbs(targets) != 0)
         {
             // The norm of L⁻¹y is sqrt(2 * halfQuadratic). Take square roots
             // before multiplying to keep the bound finite at extreme scales.
@@ -328,7 +328,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
 
         // Below this limit the solve cannot overflow.
-        var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+        var largest = VectorKernels.MaxAbs(row);
         var bound = _crossGain * largest + _lostProjection;
         if (!(bound < double.MaxValue / 4))
         {
@@ -450,7 +450,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // Even a normal cross entry can lose its range when divided by a
         // large pivot. Trust the rounded projection only if the lost terms
         // are negligible compared with a surviving component.
-        return Math.Abs(TensorPrimitives.MaxMagnitude(row)) < GaussianProcessCondition.MinimumProjectionMagnitude;
+        return VectorKernels.MaxAbs(row) < GaussianProcessCondition.MinimumProjectionMagnitude;
     }
 
     // Whether a mean computed from the rounded weights needs refinement. Returns None or Mean, or

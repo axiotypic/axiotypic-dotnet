@@ -150,7 +150,7 @@ public static partial class Lbfgs
         return options;
     }
 
-    internal static double Norm(ReadOnlySpan<double> vector) => Math.Abs(TensorPrimitives.MaxMagnitude(vector));
+    internal static double Norm(ReadOnlySpan<double> vector) => VectorKernels.MaxAbs(vector);
 
     // The two-loop recursion applies the inverse-Hessian approximation to -g. Keep correction
     // pairs in a ring so that adding an iterate costs O(n), even when the history is full.

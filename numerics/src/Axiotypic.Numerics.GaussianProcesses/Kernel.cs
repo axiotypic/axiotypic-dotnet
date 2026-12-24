@@ -186,7 +186,7 @@ public abstract class Kernel
                 continue;
             }
 
-            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+            var largest = VectorKernels.MaxAbs(row);
             if (largest < minimumCrossMagnitude && LosesRange(features, right, row))
             {
                 // Even one lost term can dominate the projection after the

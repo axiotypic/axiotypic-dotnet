@@ -167,8 +167,8 @@ public static partial class Signal
         var full = (long)x.Length + y.Length - 1;
         var required = Math.Max(Math.Max(x.Length, y.Length), Math.Max(full - offset, (long)offset + length));
         var padded = TransformLength(method, required, products, autocorrelation: false);
-        var xMax = Math.Abs(TensorPrimitives.MaxMagnitude(x));
-        var yMax = Math.Abs(TensorPrimitives.MaxMagnitude(y));
+        var xMax = VectorKernels.MaxAbs(x);
+        var yMax = VectorKernels.MaxAbs(y);
         if (!double.IsFinite(xMax) || !double.IsFinite(yMax))
         {
             destination.Fill(double.NaN);
@@ -260,7 +260,7 @@ public static partial class Signal
         // Padding by the last requested lag suffices to prevent circular wraparound.
         var products = (long)count * (2L * x.Length - count + 1) / 2;
         var padded = TransformLength(method, (long)x.Length + count - 1, products, autocorrelation: true);
-        if (!double.IsFinite(TensorPrimitives.MaxMagnitude(x)))
+        if (!VectorKernels.AllFinite(x))
         {
             destination.Fill(double.NaN);
             return;
