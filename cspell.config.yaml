@@ -353,6 +353,7 @@ words:
   - rfft
   - rfftfreq
   - rgba
+  - rhat
   - rhoend
   - rosen
   - rosenbrock

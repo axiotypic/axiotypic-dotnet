@@ -1,13 +1,24 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+// The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
+// result can differ there, so a result is checked to a tolerance and printed with six decimals.
+//
+// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
+// trimmer warns about it.
+
 open System
+open System.Globalization
 open Axiotypic.Modeling
 open Axiotypic.Numerics
 open type Axiotypic.Modeling.Formulas.SeriesFormula
 
-// The predictions may differ from the closed form by rounding only. The other checks are exact.
+// Only the predictions need the tolerance. The other checks are exact.
 let tolerance = 1e-12
+
+let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
+let decimals (value: float) = value.ToString("F6", CultureInfo.InvariantCulture)
+let list (format: float -> string) (values: float array) = String.Join(", ", Array.map format values)
 
 let ages = [| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |]
 let groups = [| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |]
@@ -40,24 +51,28 @@ let require condition message = if not condition then failwith message
 let check (beta: float array) (logOdds: float array) label (spec: RegressionSpec) =
     let design = spec.Design
     let found = design.Schema.Columns |> Seq.map _.DisplayName |> Seq.toArray
-    require (found = Array.truncate beta.Length names) $"%s{label}: found the columns %A{found}."
+    require (found = Array.truncate beta.Length names) (label + ": found the columns " + String.Join(", ", found) + ".")
     let rows = Array.init design.RowCount (fun row -> design.RowSpan(row).ToArray())
-    require (rows = Array.map (Array.truncate beta.Length) matrix) $"%s{label}: found the matrix %A{rows}."
+    require
+        (rows = Array.map (Array.truncate beta.Length) matrix)
+        (label + ": found the matrix " + String.Join("; ", Array.map (list text) rows) + ".")
     match spec.Response with
     | :? BinomialResponse as counts ->
         require
             (spec.Link = Link.Logit
              && counts.Successes.ToArray() = successCounts
              && counts.Trials.ToArray() = trialCounts)
-            $"%s{label}: the link or the counts differ."
-    | other -> failwith $"%s{label}: found the response family {other.Family}."
+            (label + ": the link or the counts differ.")
+    | other -> failwith (label + ": found the response family " + other.Family.ToString() + ".")
 
     let means = spec.PredictMean(design.Schema.BindCoefficients(ReadOnlySpan<float>(beta)))
     let expected = logOdds |> Array.map (fun value -> 1. / (1. + exp -value))
     require
         (means.Length = expected.Length
          && Array.forall2 (fun mean value -> abs (mean - value) <= tolerance) means expected)
-        $"%s{label}: expected the predictions %A{expected}, found %A{means}."
+        (label + ": expected the predictions " + list text expected + ", found " + list text means + ".")
+
+    Console.WriteLine(label + ": " + list decimals means)
 
 let checkCrossed = check [| -2.5; 0.25; -4.; 2.; 0.5; -0.25 |] [| -0.5; 0.; 0.5; -0.5; 1.; 2.5; -0.5; -0.5; -0.5 |]
 
