@@ -30,7 +30,24 @@ Console.WriteLine(view.Contains(42)); // True
 
 `Equals` and `==` give the same answer. Each type equals only its own type, so a `ValueSet<T>` never equals
 a `ReadOnlyValueSet<T>`. Use `DictionaryEqualityComparer<TKey, TValue>.Default` to compare dictionaries of
-different types.
+different types:
+
+```csharp
+var counts = new Dictionary<string, int> { ["a"] = 1 };
+var saved = new ReadOnlyValueDictionary<string, int>(counts);
+bool same = DictionaryEqualityComparer<string, int>.Default.Equals(counts, saved); // true
+```
+
+In F#, cast the first argument. Without the cast, F# chooses between the two dictionary interfaces only if the project
+sets `LangVersion` to `preview`.
+
+```fsharp
+let counts = Dictionary<string, int>(dict [ "a", 1 ])
+let saved = ReadOnlyValueDictionary<string, int>(counts)
+
+let same =
+    DictionaryEqualityComparer<string, int>.Default.Equals(counts :> IReadOnlyDictionary<_, _>, saved) // true
+```
 
 Dictionaries compare keys and values by default equality, whatever comparer they use for lookup or sorting.
 Do not change a collection while it is a key in a dictionary, because its hash code changes with its contents.

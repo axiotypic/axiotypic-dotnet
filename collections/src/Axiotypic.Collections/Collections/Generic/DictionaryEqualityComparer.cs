@@ -69,6 +69,7 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
     }
 
     /// <inheritdoc/>
+    [OverloadResolutionPriority(-1)] // Most dictionaries implement both interfaces, and a call has to choose one.
     public bool Equals(IDictionary<TKey, TValue>? x, IDictionary<TKey, TValue>? y)
     {
         return ReferenceEquals(x, y)
@@ -246,6 +247,7 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
     }
 
     /// <inheritdoc/>
+    [OverloadResolutionPriority(-1)] // Most dictionaries implement both interfaces, and a call has to choose one.
     public int GetHashCode(IDictionary<TKey, TValue> obj)
     {
         ArgumentNullException.ThrowIfNull(obj);
