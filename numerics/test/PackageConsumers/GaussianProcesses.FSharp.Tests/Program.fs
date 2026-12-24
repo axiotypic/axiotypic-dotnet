@@ -1,18 +1,31 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+// The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
+// result can differ there, so a result is checked to a tolerance and printed with six decimals.
+//
+// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
+// trimmer warns about it.
+
 open System
+open System.Globalization
 open System.Numerics.Tensors
 open Axiotypic.Numerics.GaussianProcesses
 
 // Every expected value is at most 5.5, so this absolute tolerance allows for rounding only.
 let tolerance = 1e-12
 
+let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
+let decimals (value: float) = value.ToString("F6", CultureInfo.InvariantCulture)
+
 let allNear label (expected: float[]) (actual: float[]) =
     for i in 0 .. expected.Length - 1 do
         // The comparison is false for NaN, so NaN fails too.
         if not (abs (actual[i] - expected[i]) <= tolerance) then
-            failwith $"%s{label}: expected element %d{i} to be %.17g{expected[i]}, found %.17g{actual[i]}."
+            let found = text expected[i] + ", found " + text actual[i]
+            failwith (label + ": expected element " + i.ToString() + " to be " + found + ".")
+
+    Console.WriteLine(label + ": " + String.Join(", ", Array.map decimals actual))
 
 let shape (rows: int) (columns: int) = [| nativeint rows; nativeint columns |]
 
@@ -36,17 +49,17 @@ let checkFeatures label (kernel: Kernel) (expected: float[]) =
     let features = ReadOnlyTensorSpan<float>(rows, ReadOnlySpan(shape 3 2))
     let symmetric = Array.zeroCreate<float> 9
     kernel.Symmetric(&features, symmetric)
-    allNear $"%s{label}, symmetric" expected symmetric
+    allNear (label + ", symmetric") expected symmetric
 
     // The covariances of every row with the last two.
     let others = ReadOnlyTensorSpan<float>(ReadOnlySpan(rows, 2, 4), ReadOnlySpan(shape 2 2))
     let cross = Array.zeroCreate<float> 6
     kernel.Cross(&features, &others, cross)
-    allNear $"%s{label}, cross" [| for i in [ 1; 2; 4; 5; 7; 8 ] -> expected[i] |] cross
+    allNear (label + ", cross") [| for i in [ 1; 2; 4; 5; 7; 8 ] -> expected[i] |] cross
 
     let diagonal = Array.zeroCreate<float> 3
     kernel.Diagonal(&features, diagonal)
-    allNear $"%s{label}, diagonal" [| expected[0]; expected[4]; expected[8] |] diagonal
+    allNear (label + ", diagonal") [| expected[0]; expected[4]; expected[8] |] diagonal
 
 let constantKernel = Kernels.Constant(variance = 2.)
 let linearKernel = Kernels.Linear(variance = 0.5)
@@ -58,29 +71,30 @@ checkFeatures "sum by operator" (constantKernel + linearKernel + smoothKernel) s
 checkFeatures "sum by method" (Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel)) sum
 
 let checkInputs (family: GaussianProcessKernel) (one, two, three) =
+    let label = family.ToString()
     let kernel = StationaryCovariance(lengthScale = 2., variance = 3., kernel = family)
 
     if kernel.LengthScale <> 2. || kernel.Variance <> 3. || kernel.Kernel <> family then
-        failwith $"%O{family}: the kernel does not report the parameters it was given."
+        failwith (label + ": the kernel does not report the parameters it was given.")
 
     let inputs = [| 0.; 1.; 3. |]
 
     allNear
-        $"%O{family}, evaluate"
+        (label + ", evaluate")
         [| one; two; three |]
         [| kernel.Evaluate(0., 1.); kernel.Evaluate(3., 1.); kernel.Evaluate(0., 3.) |]
 
     let symmetric = Array.zeroCreate<float> 9
     kernel.Fill(inputs, TensorSpan<float>(symmetric, ReadOnlySpan(shape 3 3)))
-    allNear $"%O{family}, symmetric" [| 3.; one; three; one; 3.; two; three; two; 3. |] symmetric
+    allNear (label + ", symmetric") [| 3.; one; three; one; 3.; two; three; two; 3. |] symmetric
 
     let cross = Array.zeroCreate<float> 6
     kernel.Cross(inputs, ReadOnlySpan(inputs, 1, 2), TensorSpan<float>(cross, ReadOnlySpan(shape 3 2)))
-    allNear $"%O{family}, cross" [| one; three; 3.; two; two; 3. |] cross
+    allNear (label + ", cross") [| one; three; 3.; two; two; 3. |] cross
 
     let diagonal = Array.zeroCreate<float> 3
     kernel.Diagonal(inputs, diagonal)
-    allNear $"%O{family}, diagonal" [| 3.; 3.; 3. |] diagonal
+    allNear (label + ", diagonal") [| 3.; 3.; 3. |] diagonal
 
 // The covariances at distances 1, 2 and 3, for a variance of 3 and a length scale of 2.
 checkInputs

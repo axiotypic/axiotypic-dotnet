@@ -7,9 +7,13 @@
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
       "numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj",
       "learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj",
+      "learning/src/Axiotypic.Learning.MLNet/Axiotypic.Learning.MLNet.csproj",
       "learning/src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj",
+      "learning/src/Axiotypic.Learning.Onnx/Axiotypic.Learning.Onnx.csproj",
       "learning/test/Axiotypic.Learning.Tests/Axiotypic.Learning.Tests.csproj",
+      "learning/test/Axiotypic.Learning.MLNet.Tests/Axiotypic.Learning.MLNet.Tests.csproj",
       "learning/test/Axiotypic.Learning.GaussianProcesses.Tests/Axiotypic.Learning.GaussianProcesses.Tests.csproj",
+      "learning/test/Axiotypic.Learning.Onnx.Tests/Axiotypic.Learning.Onnx.Tests.csproj",
       "learning/test/Axiotypic.Learning.FSharp.Tests/Axiotypic.Learning.FSharp.Tests.fsproj",
       "learning/benchmarks/Axiotypic.Learning.Benchmarks/Axiotypic.Learning.Benchmarks.csproj"
     ]

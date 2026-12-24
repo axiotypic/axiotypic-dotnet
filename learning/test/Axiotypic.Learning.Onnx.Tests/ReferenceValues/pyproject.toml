@@ -1,0 +1,13 @@
+[project]
+name = "axiotypic-learning-onnx-check"
+version = "0"
+description = "Checks exported graphs with the ONNX project's own checker and evaluator."
+requires-python = "==3.14.*"
+dependencies = [
+    "numpy==2.5.5",
+    "onnx==1.24.0",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false
