@@ -1,10 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
-using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -19,6 +18,9 @@ internal static class TableEmitter
     // than 5e-14. Twelve digits round away an error below 5e-13 in a number near 1, so they give the same text for a correct
     // fit and still show a wrong one. The caller's own values and every limit are written in full.
     private const string FitFormat = "G12";
+
+    private static readonly MethodInfo _describe =
+        new Func<PreparedColumn<int>, string?, string>(Describe).Method.GetGenericMethodDefinition();
 
     public static string Write(PreparedFigure figure)
     {
@@ -58,28 +60,21 @@ internal static class TableEmitter
             Line(text, 2, $"rows {run.Start} to {run.Start + run.Length - 1}");
         }
 
-        var format = layer.Source is FitSource ? FitFormat : null;
-        Write(text, 2, layer.Channels, format);
+        foreach (var channel in layer.Channels)
+        {
+            // The caller gives the ends of a fitted line. Only their heights come from the fit.
+            var format = layer.Source is FitSource && channel.Name == "y" ? FitFormat : null;
+            Line(text, 2, Describe(channel, format));
+        }
+
         if (layer.Table is { } table)
         {
             Line(text, 2, $"table");
-            Write(text, 3, table.Columns, format);
-        }
-    }
-
-    private static void Write(StringBuilder text, int depth, ImmutableArray<PreparedColumn> columns, string? format)
-    {
-        foreach (var column in columns)
-        {
-            Line(text, depth, column switch
+            foreach (var column in table.Columns)
             {
-                PreparedColumn<int> typed => Describe(typed, format),
-                PreparedColumn<long> typed => Describe(typed, format),
-                PreparedColumn<decimal> typed => Describe(typed, format),
-                PreparedColumn<double> typed => Describe(typed, format),
-                PreparedColumn<NaInt<int>> typed => Describe(typed, format),
-                _ => throw new NotSupportedException($"Add {column.GetType()} to the emitter."),
-            });
+                // Only a fit has a table.
+                Line(text, 3, Describe(column, FitFormat));
+            }
         }
     }
 
@@ -110,11 +105,18 @@ internal static class TableEmitter
         }
     }
 
+    // A column of any number type reaches the reader below, so a new type needs no change here.
+    private static string Describe(PreparedColumn column, string? format)
+    {
+        return (string)_describe.MakeGenericMethod(column.GetType().GenericTypeArguments).Invoke(null, [column, format])!;
+    }
+
     private static string Describe<T>(PreparedColumn<T> column, string? format)
         where T : IFormattable
     {
-        var type = typeof(T) == typeof(NaInt<int>) ? "NaInt<Int32>" : typeof(T).Name;
-        format = typeof(T) == typeof(double) ? format : null;
+        var type = typeof(T).IsGenericType
+            ? $"{typeof(T).Name.Split('`')[0]}<{typeof(T).GenericTypeArguments[0].Name}>"
+            : typeof(T).Name;
         var values = column.Values.Values.Select((value, row) =>
             column.Values.IsValid(row) ? value.ToString(format, CultureInfo.InvariantCulture) : "missing");
         return $"{column.Name} ({type}{Quote(", named ", column.Values.Name)}): {string.Join(", ", values)}".TrimEnd();

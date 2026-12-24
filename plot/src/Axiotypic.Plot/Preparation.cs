@@ -9,6 +9,9 @@ namespace Axiotypic.Plot;
 /// <summary>Checks a figure and works out its limits and tables. It goes on after a fault, to find the others.</summary>
 internal static class Preparation
 {
+    // Long enough to recognize a key.
+    private const int MaxShownKey = 64;
+
     /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
     public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
     {
@@ -22,6 +25,19 @@ internal static class Preparation
 
         faults = found.DrainToImmutable();
         return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable()) : null;
+    }
+
+    /// <summary>Shortens a long key for a message. A fault can repeat in every row, and each has its own message.</summary>
+    public static string Shorten(string key)
+    {
+        if (key.Length <= MaxShownKey)
+        {
+            return key;
+        }
+
+        // Do not cut a surrogate pair in half.
+        var end = char.IsHighSurrogate(key[MaxShownKey - 1]) ? MaxShownKey - 1 : MaxShownKey;
+        return $"{key.AsSpan(0, end)}…";
     }
 }
 
@@ -68,12 +84,13 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
         {
             Report(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The fit of layer '{layer.Key}' has the slope {fit.Slope} and the intercept {fit.Intercept}. Both must be finite."));
+                $"The fit of layer '{Preparation.Shorten(layer.Key!)}' has the slope {fit.Slope} and the intercept {fit.Intercept}. Both must be finite."));
         }
         else if (NumberReader.Find<T>() is { } reader)
         {
             // A limit such as 2⁵³ + 1 has no double, so LinearRegressionResult.Predict would move it. Work with the exact limit
-            // and round only the result. For a limit that a double can hold, this gives the same bits as Predict.
+            // and round only the result. For a limit that a double can hold, this gives the same bits as Predict, except that
+            // Predict can return a negative zero and this cannot.
             var (slope, intercept) = (ExactNumber.FromDouble(fit.Slope), ExactNumber.FromDouble(fit.Intercept));
             y = ImmutableArray.CreateRange(x.Values, value => ((slope * reader.ToExact(value)) + intercept).ToDouble());
             if (y.All(double.IsFinite))
@@ -82,7 +99,7 @@ internal sealed class PanelPreparation(string key, Panel panel, ImmutableArray<P
             }
             else
             {
-                Report($"The fitted line of layer '{layer.Key}' reaches a value that is too large for a Double.");
+                Report($"The fitted line of layer '{Preparation.Shorten(layer.Key!)}' reaches a value that is too large for a Double.");
             }
         }
 
@@ -173,6 +190,11 @@ internal sealed class ScalePreparation(
         if (reader is null || column.Categories is not null)
         {
             ReportType(layer, typeof(T), column.Categories is not null);
+        }
+
+        // Categories can be numbers. Go on to look for infinite values. The figure has a fault, so its limits are not used.
+        if (reader is null)
+        {
             return;
         }
 
@@ -190,7 +212,7 @@ internal sealed class ScalePreparation(
                         PlotDiagnosticCode.InvalidData,
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"Layer '{layer}' has an infinite value in row {row} of its {name} channel. A linear axis needs finite values."),
+                            $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel. A linear axis needs finite values."),
                         layer,
                         row);
                     continue;
@@ -242,7 +264,7 @@ internal sealed class ScalePreparation(
             : NumbersOnly;
         Report(
             PlotDiagnosticCode.AxisTypeMismatch,
-            $"The {name} axis of panel '{panel}' {kind}, but layer '{layer}' has " +
+            $"The {name} axis of panel '{panel}' {kind}, but layer '{Preparation.Shorten(layer)}' has " +
             $"{(hasCategories ? "categories of type " : "")}{Describe(type)}{(hasCategories ? "" : " values")} " +
             $"in its {name} channel. {advice}",
             layer);

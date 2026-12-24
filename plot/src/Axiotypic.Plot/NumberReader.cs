@@ -16,6 +16,9 @@ internal static class NumberReader
 {
     private static readonly Dictionary<Type, object> _readers = CreateReaders();
 
+    /// <summary>Gets every type that has a reader.</summary>
+    public static IReadOnlyCollection<Type> Types => _readers.Keys;
+
     /// <summary>Returns the reader of a type, or null when a linear axis cannot place it.</summary>
     public static NumberReader<T>? Find<T>()
         where T : notnull

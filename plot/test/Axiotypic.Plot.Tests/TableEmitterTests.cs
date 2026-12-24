@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Reflection;
 using Axiotypic.Numerics;
 
@@ -49,6 +50,40 @@ public class TableEmitterTests
         AssertText(
             "gaps-and-mixed-types",
             Figure.Single(Panel.Create(gaps.WithKey("gaps"), large.WithKey("large"), empty.WithKey("empty"))));
+    }
+
+    [Fact]
+    public void EveryNumberTypeCanBeWritten()
+    {
+        var write = new Func<string>(Write<int>).Method.GetGenericMethodDefinition();
+
+        Assert.NotEmpty(NumberReader.Types);
+        Assert.All(NumberReader.Types, type =>
+        {
+            var name = type.IsGenericType
+                ? $"{type.Name.Split('`')[0]}<{type.GenericTypeArguments[0].Name}>"
+                : type.Name;
+            var text = (string)write.MakeGenericMethod(type).Invoke(null, null)!;
+            Assert.Contains($"x ({name}): 0, 1\n", text, StringComparison.Ordinal);
+        });
+
+        static string Write<T>()
+            where T : INumber<T>
+        {
+            return TableEmitter.Write(Figure.Single(Plot.Points([T.Zero, T.One], [1, 2])).Prepare());
+        }
+    }
+
+    [Fact]
+    public void TheEndsOfAFittedLineAreWrittenInFull()
+    {
+        var domain = new Range<double>(1, Math.BitIncrement(1.0));
+
+        var text = TableEmitter.Write(
+            Figure.Single(Panel.Create(Mark.FittedLine(LinearRegression.Fit(_x, _y), domain))).Prepare());
+
+        Assert.Contains("x (Double): 1, 1.0000000000000002\n", text, StringComparison.Ordinal);
+        Assert.Contains("y (Double): 3, 3\n", text, StringComparison.Ordinal);
     }
 
     [Fact]

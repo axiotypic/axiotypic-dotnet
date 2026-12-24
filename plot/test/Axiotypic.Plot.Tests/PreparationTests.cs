@@ -144,6 +144,55 @@ public class PreparationTests
     }
 
     [Fact]
+    public void AnInfiniteCategoryIsReportedToo()
+    {
+        var x = new Series<double>([0, double.PositiveInfinity, double.PositiveInfinity])
+            .WithCategories(CategorySet.CreateOrdered(0, double.PositiveInfinity));
+
+        // The last row has no y, so nothing reads its x.
+        AssertFaults(
+            Panel.Create(Mark.Points(Column.FromSeries(x), Column.Copy([0, 1, double.NaN]))),
+            new Fault(PlotDiagnosticCode.AxisTypeMismatch, "layer-1", "x", null,
+                "The x axis of panel 'panel-1' is not set, so it is linear, but layer 'layer-1' has categories of type Double"),
+            new Fault(PlotDiagnosticCode.InvalidData, "layer-1", "x", 1,
+                "Layer 'layer-1' has an infinite value in row 1 of its x channel."));
+    }
+
+    [Fact]
+    public void ALongKeyIsShortInEveryMessage()
+    {
+        // The pairs start at an odd position, so a cut at an even one would split a pair.
+        var key = "a" + string.Concat(Enumerable.Repeat("😀", 2000));
+        var infinite = Enumerable.Repeat(double.PositiveInfinity, 100).ToArray();
+        var figure = Panel.Create(
+            Mark.Points(Column.Copy(infinite), Column.Copy(Enumerable.Repeat("a", 100).ToArray())).WithKey(key));
+        var badFit = Panel.Create(Mark.FittedLine(_fit with { Slope = double.NaN }, new Range<int>(0, 1)).WithKey(key));
+        var steepFit = Panel.Create(Mark.FittedLine(_fit with { Slope = double.MaxValue }, new Range<int>(0, 2)).WithKey(key));
+
+        AssertShort(101, figure);
+        AssertShort(1, badFit);
+        AssertShort(1, steepFit);
+
+        // A key of the greatest length is whole.
+        var whole = new string('k', 64);
+        AssertFaults(
+            Panel.Create(Mark.Points(Column.Copy([double.PositiveInfinity]), Column.Copy([1])).WithKey(whole)),
+            new Fault(PlotDiagnosticCode.InvalidData, whole, "x", 0, $"Layer '{whole}' has"));
+
+        void AssertShort(int count, Panel panel)
+        {
+            Assert.False(Figure.Single(panel).TryPrepare(out _, out var diagnostics));
+            Assert.Equal(count, diagnostics.Length);
+            Assert.All(diagnostics, diagnostic =>
+            {
+                Assert.Same(key, diagnostic.Layer);
+                Assert.InRange(diagnostic.Message.Length, 1, 400);
+                Assert.Contains("😀…'", diagnostic.Message, StringComparison.Ordinal);
+            });
+        }
+    }
+
+    [Fact]
     public void AMissingValueLeavesItsRowOutOfTheLimitsAndBreaksTheLine()
     {
         // Row 1 has no y and row 4 has no x. The other value of each row would change the limits.
@@ -265,7 +314,8 @@ public class PreparationTests
     [Fact]
     public void AFittedLineAgreesWithTheFit()
     {
-        // Slope and intercept go through one rounding, as in the fused multiply-add of Predict, so the bits are equal.
+        // Slope and intercept go through one rounding, as in the fused multiply-add of Predict, so the bits are equal
+        // unless the result is zero.
         var random = new Philox(122);
         for (var i = 0; i < 500; i++)
         {
@@ -277,6 +327,17 @@ public class PreparationTests
             Assert.Equal([fit.Predict(-end), fit.Predict(end)], Assert.IsType<PreparedColumn<double>>(y).Values.Values);
             Assert.Equal([fit.Intercept, fit.Slope], ReadTable(Panel.Create(Mark.FittedLine(fit, new Range<int>(0, 1)))));
         }
+    }
+
+    [Fact]
+    public void AFittedLineHasNoNegativeZero()
+    {
+        var fit = _fit with { Slope = -1, Intercept = -0.0 };
+
+        var y = Prepare(Panel.Create(Mark.FittedLine(fit, new Range<double>(0, 1)))).Layers[0].Channels[1];
+
+        Assert.True(double.IsNegative(fit.Predict(0)));
+        Assert.False(double.IsNegative(Assert.IsType<PreparedColumn<double>>(y).Values.Values[0]));
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed class PlotDiagnostic
     /// <summary>Gets the kind of problem.</summary>
     public PlotDiagnosticCode Code { get; }
 
-    /// <summary>Gets a description for a person. The wording can change between versions.</summary>
+    /// <summary>Gets a description for a person. It shortens a long key. The wording can change between versions.</summary>
     public string Message { get; }
 
     /// <summary>Gets the key of the panel. The first panel of a figure is <c>panel-1</c>.</summary>
