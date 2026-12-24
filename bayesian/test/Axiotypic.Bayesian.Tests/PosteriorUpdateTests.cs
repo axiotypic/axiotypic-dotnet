@@ -210,7 +210,7 @@ public sealed class PosteriorUpdateTests
         var batch = cut.BeginUpdate();
         var x = batch.Retain("x");
         batch.Parameter("z", new Normal(0, x));
-        batch.HalfNormal("scale", 1);
+        batch.Parameter("scale", new HalfNormal(1));
         batch.Deterministic("lx", Functions.Log(x));
         batch.AddLogLikelihood(Functions.Log(x));
         var result = batch.Update(cancellationToken: token);
@@ -308,7 +308,7 @@ public sealed class PosteriorUpdateTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var scale = model.HalfNormal("scale", 1);
+        var scale = model.Parameter("scale", new HalfNormal(1));
         model.Outcome("future", new Normal(0, scale), 1);
         var prior = model.SamplePrior(200, 17, token);
         var first = prior.Reweight(d => -d["scale"], cancellationToken: token);

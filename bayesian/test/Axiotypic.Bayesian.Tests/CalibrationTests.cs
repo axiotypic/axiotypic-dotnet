@@ -339,7 +339,7 @@ public sealed class CalibrationTests
 
         var model = new Model();
         var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
-        var sigma = family == Family.Gaussian ? model.HalfNormal("sigma", ResidualPrior) : null;
+        var sigma = family == Family.Gaussian ? model.Parameter("sigma", new HalfNormal(ResidualPrior)) : null;
         var prior = GaussianGroupPrior.Correlated([new HalfNormal(InterceptPrior), new HalfNormal(SlopePrior)],
             CorrelationPrior.Lkj(2));
         var effects = model.GroupEffects("group", spec.Varying[0], prior);

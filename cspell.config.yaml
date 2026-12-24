@@ -64,17 +64,20 @@ words:
   - anticorrelation
   - arctan
   - arev
+  - ascontiguousarray
   - autocorrelations
   - autocovariance
   - autocovariances
   - aweights
   - axiotypic
   - backpressure
+  - backslashreplace
   - Bakirov
   - Bateman
   - baydin
   - bdiag
   - betabinom
+  - betainc
   - betaln
   - betancourt
   - bfgs
@@ -120,6 +123,7 @@ words:
   - DACFX
   - DACPAC
   - DACPACs
+  - datatree
   - davison
   - ddof
   - dendrogram
@@ -167,6 +171,7 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - frombuffer
   - Fstat
   - ftol
   - funcs
@@ -206,6 +211,7 @@ words:
   - iend
   - ifft
   - ifftshift
+  - iinfo
   - ILGPU
   - indelvi
   - inspectable
@@ -229,6 +235,7 @@ words:
   - kidiq
   - kidscore
   - Kleene
+  - Koehler
   - krmodcomp
   - kron
   - kronrod
@@ -299,6 +306,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - newbyteorder
   - nextafter
   - nfev
   - nfkc
@@ -363,9 +371,11 @@ words:
   - pvalue
   - pwrss
   - pytensor
+  - pytestmark
   - pᵀaᵀr
   - quadpack
   - ranef
+  - rankdata
   - rasterizer
   - rasterizes
   - rasterizing
@@ -430,6 +440,8 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - statespace
+  - statsforecast
   - strang
   - subinterval
   - subintervals
@@ -451,6 +463,7 @@ words:
   - tobytes
   - toeplitz
   - treebank
+  - triang
   - tridiagonal
   - tril
   - trimmable

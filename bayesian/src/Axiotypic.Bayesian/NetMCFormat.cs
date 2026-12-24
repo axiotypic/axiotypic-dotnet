@@ -34,10 +34,6 @@ internal static class NetMCFormat
         var seed = file.Required("seed").Integer<ulong>();
         var updatesField = file.Required("updates");
         var updates = Whole(updatesField, 0);
-        var statistics = file.Required("statistics");
-        var chains = Count(statistics);
-        var run = new ImportedRun((uint)updates, ReadStatistics(statistics, chains));
-
         // NetMC wrote null here for draws that count equally, so an absent field is an error and not the same thing.
         var weightsField = file.Required("logWeights");
         var weighted = weightsField.Value.ValueKind != JsonValueKind.Null;
@@ -46,7 +42,10 @@ internal static class NetMCFormat
             throw weightsField.Invalid("null for draws without an update");
         }
 
-        CheckMoves(file, updates, weighted);
+        var moves = ReadMoves(file, updates, weighted);
+        var statistics = file.Required("statistics");
+        var chains = Count(statistics);
+        var run = new ImportedRun((uint)updates, moves, ReadStatistics(statistics, chains));
         var list = file.Required("variables");
         var variables = new PosteriorVariable[Count(list)];
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -73,21 +72,21 @@ internal static class NetMCFormat
             variables[position++] = ReadVariable(item, values, length, chains, draws, importance?.Raw, names);
         }
 
-        return new ImportedPosterior(new SavedDraws(seed, variables, [], 0, Importance: importance, Import: run));
+        return new ImportedPosterior(new SavedDraws(seed, variables, [], moves, Importance: importance, Import: run));
     }
 
     // Files from before NetMC could move draws have no count.
-    private static void CheckMoves(SavedField file, int updates, bool weighted)
+    private static int ReadMoves(SavedField file, int updates, bool weighted)
     {
-        if (file.Optional("moves") is not { } field || Whole(field, 0) == 0)
+        if (file.Optional("moves") is not { } field)
         {
-            return;
+            return 0;
         }
 
-        throw updates == 0 || weighted
-            ? field.Invalid("0 for draws with weights or without an update")
-            : SavedFileError.Load(SavedFileError.UnsupportedContent,
-                $"This library does not import draws that NetMC resampled and moved, at {field.Path}.");
+        // Only an update moves draws, and it selects them first, which leaves them with equal weights.
+        var moves = Whole(field, 0);
+        return moves == 0 || (updates > 0 && !weighted)
+            ? moves : throw field.Invalid("0 for draws with weights or without an update");
     }
 
     private static ImportedDrawDiagnostics[][] ReadStatistics(SavedField list, int chains)
