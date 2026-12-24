@@ -1,11 +1,64 @@
 #nullable enable
 Axiotypic.Numerics.ColumnStatistics
+Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Spearman = 1 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationForm.AgreementAverage = 4 -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationForm.AgreementSingle = 1 -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationForm.ConsistencyAverage = 5 -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationForm.ConsistencySingle = 2 -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationForm.OneWayAverage = 3 -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationForm.OneWaySingle = 0 -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationResult
+Axiotypic.Numerics.IntraclassCorrelationResult.Equals(Axiotypic.Numerics.IntraclassCorrelationResult other) -> bool
+Axiotypic.Numerics.IntraclassCorrelationResult.Form.get -> Axiotypic.Numerics.IntraclassCorrelationForm
+Axiotypic.Numerics.IntraclassCorrelationResult.Form.init -> void
+Axiotypic.Numerics.IntraclassCorrelationResult.IntraclassCorrelationResult() -> void
+Axiotypic.Numerics.IntraclassCorrelationResult.Value.get -> double
+Axiotypic.Numerics.IntraclassCorrelationResult.Value.init -> void
+Axiotypic.Numerics.LkjCorrelationDistribution
+Axiotypic.Numerics.LkjCorrelationDistribution.Eta.get -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LkjCorrelationDistribution(int order, double eta) -> void
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfCoordinates(System.ReadOnlySpan<double> t) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.LogDensityOfFactor(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower) -> double
+Axiotypic.Numerics.LkjCorrelationDistribution.Order.get -> int
+Axiotypic.Numerics.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.LogNormalDistribution
+Axiotypic.Numerics.LogNormalDistribution.LogMean.get -> double
+Axiotypic.Numerics.LogNormalDistribution.LogNormalDistribution(double logMean, double logStandardDeviation) -> void
+Axiotypic.Numerics.LogNormalDistribution.LogStandardDeviation.get -> double
+Axiotypic.Numerics.TriangularDistribution
+Axiotypic.Numerics.TriangularDistribution.High.get -> double
+Axiotypic.Numerics.TriangularDistribution.Low.get -> double
+Axiotypic.Numerics.TriangularDistribution.Mode.get -> double
+Axiotypic.Numerics.TriangularDistribution.TriangularDistribution(double low, double mode, double high) -> void
+override Axiotypic.Numerics.IntraclassCorrelationResult.GetHashCode() -> int
+override Axiotypic.Numerics.LogNormalDistribution.Mean.get -> double
+override Axiotypic.Numerics.LogNormalDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.LogNormalDistribution.Variance.get -> double
+override Axiotypic.Numerics.TriangularDistribution.Mean.get -> double
+override Axiotypic.Numerics.TriangularDistribution.StandardDeviation.get -> double
+override Axiotypic.Numerics.TriangularDistribution.Variance.get -> double
 static Axiotypic.Numerics.ColumnStatistics.CorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.CorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.CovarianceMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.ColumnStatistics.IntraclassCorrelation<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! raters, Axiotypic.Numerics.IntraclassCorrelationForm form) -> Axiotypic.Numerics.IntraclassCorrelationResult
+static Axiotypic.Numerics.ColumnStatistics.IntraclassCorrelation<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> ratings, Axiotypic.Numerics.IntraclassCorrelationForm form) -> Axiotypic.Numerics.IntraclassCorrelationResult
 static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.IReadOnlySeries<T>!>! columns, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
 static Axiotypic.Numerics.ColumnStatistics.PartialCorrelationMatrix<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.CorrelationMethod method = Axiotypic.Numerics.CorrelationMethod.Pearson) -> Axiotypic.Numerics.NumericMatrix<double>
+static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
+static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
+static Axiotypic.Numerics.IntraclassCorrelationResult.operator !=(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
+static Axiotypic.Numerics.IntraclassCorrelationResult.operator ==(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
+static Axiotypic.Numerics.LogNormalDistribution.FromMeanAndStandardDeviation(double mean, double standardDeviation) -> Axiotypic.Numerics.LogNormalDistribution!
+static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
+static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+~override Axiotypic.Numerics.IntraclassCorrelationResult.Equals(object obj) -> bool
+~override Axiotypic.Numerics.IntraclassCorrelationResult.ToString() -> string
