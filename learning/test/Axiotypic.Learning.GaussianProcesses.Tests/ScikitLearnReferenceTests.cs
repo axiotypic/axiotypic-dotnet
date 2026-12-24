@@ -26,7 +26,7 @@ public sealed class ScikitLearnReferenceTests
         var data = ReferenceFile.Find(s_data.GetProperty("datasets"), test.GetProperty("dataset").GetString()!);
         var tolerance = test.GetProperty("tolerance");
         var queries = Rows(data.GetProperty("queries"));
-        var model = GaussianProcess.Exact(ReadKernel(test.GetProperty("kernel")), Number(test, "noiseVariance"))
+        var model = GaussianProcessRegressors.Exact(ReadKernel(test.GetProperty("kernel")), Number(test, "noiseVariance"))
             .Fit(Rows(data.GetProperty("x")), Numbers(data, "y"),
                 cancellationToken: TestContext.Current.CancellationToken);
 
