@@ -204,8 +204,13 @@ internal static class VectorKernels
     }
 
     /// <summary>Writes the product of a matrix stored by column and a vector with one value per column.</summary>
-    /// <remarks>Each row sums its terms in column order with fused multiply-adds.</remarks>
-    public static void MultiplyByColumns(ReadOnlySpan<double> columns, ReadOnlySpan<double> vector, Span<double> destination)
+    /// <remarks>
+    /// Each row sums its terms in column order with fused multiply-adds. The stride is the distance between columns.
+    /// It exceeds the length of the destination when the caller wants only some of the rows. The columns then start at
+    /// the first of them.
+    /// </remarks>
+    public static void MultiplyByColumns(ReadOnlySpan<double> columns, int stride, ReadOnlySpan<double> vector,
+        Span<double> destination)
     {
         var rows = destination.Length;
         if (rows < MinimumLength)
@@ -215,7 +220,7 @@ internal static class VectorKernels
                 var sum = columns[i] * vector[0];
                 for (var j = 1; j < vector.Length; j++)
                 {
-                    sum = Math.FusedMultiplyAdd(columns[(j * rows) + i], vector[j], sum);
+                    sum = Math.FusedMultiplyAdd(columns[(j * stride) + i], vector[j], sum);
                 }
 
                 destination[i] = sum;
@@ -227,7 +232,7 @@ internal static class VectorKernels
         TensorPrimitives.Multiply(columns[..rows], vector[0], destination);
         for (var j = 1; j < vector.Length; j++)
         {
-            TensorPrimitives.FusedMultiplyAdd(columns.Slice(j * rows, rows), vector[j], destination, destination);
+            TensorPrimitives.FusedMultiplyAdd(columns.Slice(j * stride, rows), vector[j], destination, destination);
         }
     }
 
