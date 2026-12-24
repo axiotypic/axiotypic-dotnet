@@ -112,7 +112,8 @@ internal sealed partial class SvgReader
         switch (element.Name.LocalName)
         {
             case "g":
-                foreach (var child in element.Elements())
+                // The title of a group is the text that it shows. It paints nothing.
+                foreach (var child in element.Elements().Where(child => child.Name != s_svg + "title"))
                 {
                     Read(child, place, clips, paint);
                 }

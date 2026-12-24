@@ -33,5 +33,6 @@ internal abstract record PictureCommand
     /// <param name="Picture">The picture to replay.</param>
     /// <param name="Transform">The transform from that picture to this one. It has an inverse.</param>
     /// <param name="Clip">A rectangle in the coordinates of that picture. Nothing shows outside it.</param>
-    internal sealed record Nested(Picture Picture, Affine2D Transform, RectD? Clip) : PictureCommand;
+    /// <param name="Text">The text that the picture shows as outlines, or <see langword="null"/> for any other.</param>
+    internal sealed record Nested(Picture Picture, Affine2D Transform, RectD? Clip, string? Text = null) : PictureCommand;
 }
