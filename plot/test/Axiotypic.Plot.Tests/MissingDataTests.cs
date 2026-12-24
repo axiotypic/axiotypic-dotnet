@@ -17,13 +17,20 @@ public class MissingDataTests
     [Fact]
     public void EveryKindOfMissingValueInEveryNumberTypeBreaksTheLineInTheSamePlace()
     {
-        var check = new Action(Check<int>).Method.GetGenericMethodDefinition();
+        var check = new Func<bool>(Check<int>).Method.GetGenericMethodDefinition();
+        var withoutOwnValue = NumberReader.Types.Where(type => !(bool)check.MakeGenericMethod(type).Invoke(null, null)!);
 
-        Assert.NotEmpty(NumberReader.Types);
-        Assert.All(NumberReader.Types, type => check.MakeGenericMethod(type).Invoke(null, null));
+        // The other types have a NaN or an NA.
+        Type[] expected =
+        [
+            typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+            typeof(nint), typeof(nuint), typeof(Int128), typeof(UInt128), typeof(BigInteger), typeof(decimal),
+        ];
+        Assert.Equal(expected.ToHashSet(), withoutOwnValue.ToHashSet());
 
-        // The flags hide a value of 9, which would change the limits and the line if anything read it.
-        static void Check<T>()
+        // The flags hide a value of 9, which would change the limits and the line if anything read it. Returns whether the type
+        // has a value of its own that means missing.
+        static bool Check<T>()
             where T : struct, INumber<T>
         {
             T[] values = [.. Enumerable.Range(0, 8).Select(row => T.CreateChecked(_present[row] ? row : 9))];
@@ -33,11 +40,13 @@ public class MissingDataTests
             AssertGaps(Column.FromNullable(nullable));
             AssertGaps(Column.FromNullable<T>(nullable.AsSpan()));
 
-            // Not every type has a value of its own that means missing.
-            if (typeof(T).IsGenericType || T.IsNaN(FindNaN<T>()))
+            if (!T.IsNaN(FindNaN<T>()))
             {
-                AssertGaps(Column.Copy([.. values.Select((value, row) => _present[row] ? value : FindNaN<T>())]));
+                return false;
             }
+
+            AssertGaps(Column.Copy([.. values.Select((value, row) => _present[row] ? value : FindNaN<T>())]));
+            return true;
         }
 
         static T FindNaN<T>()
