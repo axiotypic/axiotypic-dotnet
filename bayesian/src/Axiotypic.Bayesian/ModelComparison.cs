@@ -191,7 +191,7 @@ public sealed partial class PointwiseLogLikelihood
             // Scale by the largest likelihood so that no exponential overflows.
             var largest = TensorPrimitives.Max(column);
             TensorPrimitives.Subtract(column, largest, likelihood);
-            TensorPrimitives.Exp(likelihood, likelihood);
+            VectorFunctions.Exp(likelihood, likelihood);
             var lppd = largest + Math.Log(TensorPrimitives.Sum(likelihood) / size);
             if (criterion == PredictiveCriterion.Waic)
             {

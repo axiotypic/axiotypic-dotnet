@@ -288,7 +288,7 @@ public sealed partial class CompiledModel : ILogDensity
                     VectorKernels.Negate(x, output);
                     return;
                 case Operation.Exp:
-                    TensorPrimitives.Exp(x, output);
+                    VectorFunctions.Exp(x, output);
                     return;
                 case Operation.Log:
                     TensorPrimitives.Log(x, output);
