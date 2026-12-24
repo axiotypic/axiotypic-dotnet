@@ -179,6 +179,19 @@ public static partial class Integrate
             error.Add(panel.Error);
         }
 
+        if (!double.IsFinite(total.GetSum()))
+        {
+            // The total can pass the largest double before panels of the other sign bring it back.
+            var exact = new ExactProductSum();
+            foreach (var (panel, _) in queue.UnorderedItems)
+            {
+                exact.AddProduct(panel.Value, 1);
+            }
+
+            total = NewSum();
+            total.Add(exact.GetSum());
+        }
+
         return (total, error);
     }
 

@@ -155,6 +155,29 @@ public sealed class AdaptiveIntegrationTests
         Assert.InRange(result.EstimatedAbsoluteError, 1e-15, 1e-10);
     }
 
+    [Fact]
+    public void PanelsThatOverflowOnTheWayToAFiniteIntegralDoNotFail()
+    {
+        // The positive panels together pass the largest double. The negative ones bring the total back.
+        var sloped = Integrate.GaussKronrod(x => (x - 1.55 + (0.01 * Math.Sin(12 * x))) * 6e307, 0, 4);
+        Assert.True(sloped.Converged, sloped.ToString());
+        Assert.Equal(1, sloped.Value / 1.0808200721697345e308, 1e-10);
+
+        // The panels of this one fit. While it splits them, the running total passes the largest double.
+        var stepped = Integrate.GaussKronrod(x => (Math.Sin(3 * x) + (x > 1.3 ? 1 : 0)) * 6.46e307, 0, 4);
+        Assert.True(stepped.Converged, stepped.ToString());
+        Assert.Equal((((1 - Math.Cos(12)) / 3) + 2.7) * 6.46, stepped.Value / 1e307, 1e-6);
+    }
+
+    [Fact]
+    public void AnIntegralAboveTheLargestDoubleIsNotFinite()
+    {
+        // The first estimate is 1.74e308, which fits. The integral is 1.87e308, which does not.
+        var result = Integrate.GaussKronrod(x => x > 1.19 ? 6.66e307 : 0, 0, 4);
+        Assert.Equal(IntegrationStatus.NonFiniteValue, result.Status);
+        Assert.InRange(result.Evaluations, 16, int.MaxValue);
+    }
+
     // The centers of the first panels to be split. Single points do not change the integral.
     private static double Spike(double position) => position switch
     {
