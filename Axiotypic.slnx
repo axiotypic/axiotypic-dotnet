@@ -86,6 +86,9 @@
     <Project Path="measurements/benchmarks/Axiotypic.Observations.Benchmarks/Axiotypic.Observations.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Numerics/">
+    <Project Path="numerics/src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj" />
+    <Project Path="numerics/test/Axiotypic.Forecasting.Tests/Axiotypic.Forecasting.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Forecasting.FSharp.Tests/Axiotypic.Forecasting.FSharp.Tests.fsproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.GaussianProcesses.Tests/Axiotypic.Numerics.GaussianProcesses.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />

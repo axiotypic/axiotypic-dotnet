@@ -37,7 +37,7 @@ public sealed class BetaBinomialTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var shape = model.LogNormal("shape", 0, 0.5);
+        var shape = model.Parameter("shape", new LogNormal(0, 0.5));
         model.Observe("hits", new BetaBinomial(shape, Expr.Constant([0.5, 3])), Response.Binomial([2, 7], [9, 30]));
         model.Outcome("future", new BetaBinomial(2, shape), [50]);
         var draws = model.SamplePrior(30, 17, token);
@@ -65,8 +65,8 @@ public sealed class BetaBinomialTests
         var token = TestContext.Current.CancellationToken;
         var counts = Response.Binomial(s_hits, Trials);
         var model = new Model();
-        var rate = model.Beta("rate", 2, 2);
-        var size = model.LogNormal("size", 1, 1);
+        var rate = model.Parameter("rate", new Beta(2, 2));
+        var size = model.Parameter("size", new LogNormal(1, 1));
         model.Observe("hits", new BetaBinomial(rate * size, (1 - rate) * size), counts);
         var fit = model.Sample(new NutsOptions(347) { Chains = 4, Warmup = 500, Draws = 4000 }, cancellationToken: token);
         var likelihood = model.LogLikelihood(fit, "hits", token);
@@ -122,7 +122,7 @@ public sealed class BetaBinomialTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.LogNormal("shape", 0, 0.5);
+        model.Parameter("shape", new LogNormal(0, 0.5));
         var source = model.SamplePrior(500, 3, token);
         var batch = source.BeginUpdate();
         var shape = batch.Retain("shape");
@@ -143,7 +143,7 @@ public sealed class BetaBinomialTests
     public void AFailedDeclarationLeavesTheModelUnchanged()
     {
         var model = new Model();
-        var x = model.LogNormal("x", 0, 1);
+        var x = model.Parameter("x", new LogNormal(0, 1));
         var counts = Response.Binomial([1, 2], 3);
         var before = model.Compile().Evaluate([0.2], new double[1]);
         Assert.Throws<ArgumentOutOfRangeException>("alpha", () => new BetaBinomial(0, 1));
@@ -152,7 +152,7 @@ public sealed class BetaBinomialTests
         Assert.Throws<ArgumentNullException>("beta", () => new BetaBinomial(1, null!));
         Assert.Throws<ArgumentNullException>("likelihood", () => model.Observe("hits", (BetaBinomial)null!, counts));
         Assert.Throws<ArgumentNullException>("counts", () => model.Observe("hits", new BetaBinomial(x, 1), null!));
-        var foreign = new BetaBinomial(new Model().LogNormal("x", 0, 1), 1);
+        var foreign = new BetaBinomial(new Model().Parameter("x", new LogNormal(0, 1)), 1);
         var three = new BetaBinomial(x, Expr.Constant([1, 2, 3]));
         var missing = Response.Binomial<double>([1, double.NaN], 3);
         Assert.Throws<ArgumentException>(() => model.Observe("hits", foreign, counts));
@@ -192,7 +192,7 @@ public sealed class BetaBinomialTests
     {
         var expected = LogProbability(9, 10, 3 / (1 + Math.Exp(-logit)), 3 / (1 + Math.Exp(logit)));
         var model = new Model();
-        var rate = model.Beta("rate", 1, 1);
+        var rate = model.Parameter("rate", new Beta(1, 1));
         var other = Functions.Exp(Functions.Log(1 - rate));
         model.Observe("hits", new BetaBinomial(rate * 3, other * 3), Response.Binomial([9], 10));
         // Beta(1, 1) has a density of one, so its log odds have the density p (1 - p).
@@ -237,8 +237,8 @@ public sealed class BetaBinomialTests
     public void RowsAddUpWithCommonAndSeparateShapes()
     {
         var model = new Model();
-        var a = model.LogNormal("a", 0, 1);
-        var b = model.LogNormal("b", 0, 1, new Dimension("row", 3));
+        var a = model.Parameter("a", new LogNormal(0, 1));
+        var b = model.Parameter("b", new LogNormal(0, 1), new Dimension("row", 3));
         model.Observe("y", new BetaBinomial(a, b), Response.Binomial([0, 4, 9], [5, 7, 9]));
         model.Observe("z", new BetaBinomial(a, a), Response.Binomial([3, 2], [5, 7]));
         double[] point = [0.3, -0.2, 0.8, 1.4];
@@ -295,7 +295,8 @@ public sealed class BetaBinomialTests
     private static PointwiseLogLikelihood BetaBinomial(int[] hits, int trials, string name)
     {
         var model = new Model();
-        model.Observe(name, new BetaBinomial(model.LogNormal("shape", 0, 1), 2), Response.Binomial(hits, trials));
+        model.Observe(name, new BetaBinomial(model.Parameter("shape", new LogNormal(0, 1)), 2),
+            Response.Binomial(hits, trials));
         return Score(model, name);
     }
 

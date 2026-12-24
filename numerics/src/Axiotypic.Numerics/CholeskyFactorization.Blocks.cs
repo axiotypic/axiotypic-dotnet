@@ -103,11 +103,13 @@ public sealed partial class CholeskyFactorization
     }
 
     // Compares the triangles a tile at a time, because a column has each entry in another cache line.
-    private static bool IsSymmetric(ReadOnlySpan<double> matrix, int order)
+    private static bool IsSymmetric(ReadOnlySpan<double> matrix, int order,
+        CancellationToken cancellationToken = default)
     {
         const int TileWidth = 32;
         for (var top = 0; top < order; top += TileWidth)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var bottom = Math.Min(order, top + TileWidth);
             for (var left = 0; left <= top; left += TileWidth)
             {

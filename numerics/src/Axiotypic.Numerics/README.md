@@ -150,6 +150,8 @@ Each of these methods measures how strongly two variables go together. Choose on
 | How much does a number depend on a yes or no answer? | `PearsonCorrelation`, with 1 for yes and 0 for no | -1 to 1 |
 | How does every column of a table vary with every other? | [`ColumnStatistics.CorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
 | How strong is the link between two columns after allowing for the others? | [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
+| How close are two measurements of the same things to being equal? | [`ConcordanceCorrelation`](#agreement) | -1 to 1 |
+| How well do two or more raters agree? | [`ColumnStatistics.IntraclassCorrelation`](#agreement) | At most 1 |
 
 ```csharp
 using Axiotypic.Numerics;
@@ -190,10 +192,11 @@ let ratio = classes.CorrelationRatio<string, float> marks // 0.894
 ```
 
 All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
-a side whose numbers are all the same. The bias-corrected one also gives NaN if all but the smallest and the largest
-are the same, as in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which
-use only the order. The groups of a correlation ratio are labels, even if they are written as numbers, so only a
-missing one gives NaN. To correlate two element types, name them and the result:
+a side whose numbers are all the same, except in the concordance correlation. That is then 0, or NaN if every number on
+both sides is the same. The bias-corrected one also gives NaN if all but the smallest and the largest are the same, as
+in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which use only the order.
+The groups of a correlation ratio are labels, even if they are written as numbers, so only a missing one gives NaN. To
+correlate two element types, name them and the result:
 `ages.PearsonCorrelation<int, double, double>(scores)`.
 
 **Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
@@ -213,15 +216,17 @@ of the point-biserial correlation. If the series of groups has categories, their
 group. A set that ignores case makes one group of "A" and "a".
 
 **P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
-numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman and
-Kendall correlations. For the distance correlations and the correlation ratio, only a large result shows a
+numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
+and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
 connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
-correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded numbers, so two
-that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that close, so do not
-keep fewer digits.
+distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson, concordance and
+bias-corrected correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded
+numbers, so two that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that
+close, so do not keep fewer digits. If the two means are far apart, the concordance correlations of all orders are close
+to zero and can round to the same number. Test the Pearson correlation instead. It has the same p-value, because a new
+order changes only the covariance.
 
 ```csharp
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
@@ -302,6 +307,81 @@ feet. If the others determine one of the two columns, nothing is left of it to c
 NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
 allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
 are often far from zero by chance.
+
+### Agreement
+
+A correlation of 1 does not mean that two measurements agree. A scale that always reads 1 kg too much has a Pearson
+correlation of 1 with a correct one. The measures of agreement ask whether the numbers themselves are the same.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+double[] scale = [1, 2, 3];
+double[] other = [2, 3, 4];
+var pearson = SpanPrimitives.PearsonCorrelation(scale, other);         // 1
+var concordance = SpanPrimitives.ConcordanceCorrelation(scale, other); // 0.571
+
+// Six people in the rows, each scored by the same four judges in the columns, from Shrout and Fleiss (1979).
+double[] scores =
+[
+    9, 2, 5, 8,
+    6, 1, 3, 2,
+    8, 4, 6, 8,
+    7, 1, 2, 6,
+    10, 5, 6, 9,
+    6, 2, 4, 7,
+];
+var table = new ReadOnlyTensorSpan<double>(scores, [6, 4]);
+var agreement = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.AgreementSingle);
+var consistency = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencySingle);
+// agreement.Value is 0.290 and consistency.Value is 0.715.
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let scale = Series.Create [| 1.0; 2.0; 3.0 |]
+let other = Series.Create [| 2.0; 3.0; 4.0 |]
+let concordance = scale.ConcordanceCorrelation<float> other // 0.571
+
+let judges: IReadOnlySeries<float>[] =
+    [| Series.Create [| 9.0; 6.0; 8.0; 7.0; 10.0; 6.0 |]
+       Series.Create [| 2.0; 1.0; 4.0; 1.0; 5.0; 2.0 |]
+       Series.Create [| 5.0; 3.0; 6.0; 2.0; 6.0; 4.0 |]
+       Series.Create [| 8.0; 2.0; 8.0; 6.0; 9.0; 7.0 |] |]
+
+let agreement = ColumnStatistics.IntraclassCorrelation(judges, IntraclassCorrelationForm.AgreementSingle)
+// agreement.Value is 0.290.
+```
+
+**Concordance.** `ConcordanceCorrelation` is the measure of Lin (1989) for pairs of numbers. It is 1 only if the two
+numbers of every pair are equal. It is never further from zero than the Pearson correlation. The difference shows how
+much is lost because one reads higher than the other, or varies more. It divides by the number of pairs n, as Lin did. A
+program that divides by n - 1 gives 0.667 for this example.
+
+**Intraclass correlation.** `IntraclassCorrelation` takes any number of raters, or repeated measurements. It estimates
+the share of the variation in the scores that comes from the people scored, and not from the judges or from chance. You
+must choose one of six forms, because they answer different questions. For these scores they run from 0.17 to 0.91. The
+result names its form, so that you can report it.
+
+| Who scored? | Use the score of one rater | Use the mean of all the raters |
+| --- | --- | --- |
+| The same raters scored everyone, and a rater who scores higher throughout disagrees | `AgreementSingle`, or ICC(2,1): 0.29 | `AgreementAverage`, or ICC(2,k): 0.62 |
+| The same raters scored everyone, and a rater who scores higher throughout does not matter | `ConsistencySingle`, or ICC(3,1): 0.71 | `ConsistencyAverage`, or ICC(3,k): 0.91 |
+| Each person had different raters | `OneWaySingle`, or ICC(1,1): 0.17 | `OneWayAverage`, or ICC(1,k): 0.44 |
+
+Agreement matters if you compare a score with a fixed limit, such as a pass mark. Consistency is enough if you only rank
+people. `ConsistencyAverage` equals Cronbach's alpha, with one question of a test in each column.
+
+An intraclass correlation is low if the people are much alike, even if the raters differ little. It can fall below zero
+if the raters agree less than by chance. The average forms have no lower limit, and neither has `AgreementSingle` for
+only two people and two raters. `OneWayAverage` and `ConsistencyAverage` are negative infinity if every row has the same
+mean. A `double` does not hold fractions such as 0.1 exactly, so with those they can be a very large negative number
+instead.
+
+`AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive number there, even above
+1, and some programs report that. Every value counts, so one missing value gives NaN. Remove incomplete rows first.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -689,8 +769,8 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 
 ## Distributions
 
-`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
-Degrees of freedom can be fractions, from 0.01 to 1e15.
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution`, `FDistribution`, `TriangularDistribution` and
+`LogNormalDistribution` calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -709,12 +789,77 @@ var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% in
 For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
 is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
 `ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
-or infinite. These few exist only for very small degrees of freedom or probabilities.
+or infinite. These few exist only for very small degrees of freedom or probabilities, or a log-normal distribution
+with a very large or small median or a wide spread.
 
 Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the
 others it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
+
+### Uncertain amounts
+
+Two distributions describe an amount that is not known yet, such as next year's cost.
+
+| Distribution | Use it for | Parameters |
+| --- | --- | --- |
+| `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+
+```csharp
+var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
+var expected = cost.Mean;                    // 110, which is above the most likely cost.
+var overBudget = cost.UpperProbability(120); // 0.257
+var ninetieth = cost.Quantile(0.9);          // 131.3
+double[] costs = cost.Sample(10_000, new Philox(seed: 42));
+```
+
+```fsharp
+let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
+let expected = cost.Mean                    // 110, which is above the most likely cost.
+let overBudget = cost.UpperProbability 120. // 0.257
+let ninetieth = cost.Quantile 0.9           // 131.3
+let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
+pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
+finite and differ, because an amount that is known has no density.
+
+The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
+`FromMeanAndStandardDeviation` starts from those. A range takes a short calculation:
+
+```csharp
+var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
+var good = income.UpperProbability(250); // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var z = NormalDistribution.Standard.Quantile(0.95);
+var demand = new LogNormalDistribution(
+    (Math.Log(80) + Math.Log(150)) / 2, (Math.Log(150) - Math.Log(80)) / (2 * z));
+var middle = demand.Quantile(0.5); // 109.5
+```
+
+```fsharp
+let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
+let good = income.UpperProbability 250. // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let z = NormalDistribution.Standard.Quantile 0.95
+let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
+let middle = demand.Quantile 0.5 // 109.5
+```
+
+Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
+large values that are close together.
+
+For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
+chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
+for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
+next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+
+A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
+largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
 
 ### Priors for correlation matrices
 
@@ -791,10 +936,10 @@ A missing or infinite value gives a p-value of NaN. With no sample spread, a non
 tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
 direction. If the difference is zero too, both the statistic and p-value are NaN.
 
-`Paired` and `TwoSample` keep the small differences between large integers and decimals. If both samples have the same
-type, their values can even be too large for a `double`, such as those of a `BigInteger`. The differences between them
-must fit in one. If samples of two types hold integers of more than 25 digits that are close together, convert one
-sample to the type of the other first.
+`Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
+different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
+between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
+first, unless it is an integer type that converts to `BigInteger`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
