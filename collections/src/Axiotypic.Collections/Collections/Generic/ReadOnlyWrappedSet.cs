@@ -63,22 +63,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     public ReadOnlyWrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
-
-        if (set is IReadOnlyCollection<T> col)
-        {
-            if (col.Count > 0)
-            {
-                _inner = new HashSet<T>(BackingSet.Unwrap(set));
-            }
-            else
-            {
-                _inner = Empty;
-            }
-        }
-        else
-        {
-            _inner = new HashSet<T>(set);
-        }
+        _inner = set is IReadOnlyCollection<T> { Count: 0 } ? Empty : new HashSet<T>(BackingSet.Unwrap(set));
     }
 
     /// <summary>
