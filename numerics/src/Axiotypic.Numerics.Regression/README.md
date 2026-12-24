@@ -168,25 +168,15 @@ log binomial coefficients, so expanding counts to binary observations changes it
 
 The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs)
 and [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/logistic-regression.fsx)
-run without R. Reproduce the reference numbers with
+run without R. They compare this example with
 [R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html).
+[A script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.R)
+makes the reference values, and
+[its guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+says how to run it.
 
-```r
-age <- rep(c(-2, 0, 2), 3)
-group <- gl(3, 3, labels = c("A", "B", "C"))
-hits <- c(2, 3, 4, 3, 5, 7, 4, 6, 8)
-m <- glm(cbind(hits, 10 - hits) ~ age * group, family = binomial(),
-         control = glm.control(epsilon = 1e-13))
-small <- update(m, . ~ . - age:group)
-g <- coef(m)[5:6]
-w <- drop(crossprod(g, solve(vcov(m)[5:6, 5:6], g)))
-list(coef(m), fitted(m), vcov(m), logLik(m), deviance(m), deviance(small),
-     pchisq(w, 2, lower.tail = FALSE),
-     pchisq(deviance(small) - deviance(m), 2, lower.tail = FALSE))
-```
-
-Full deviance is 0.0138490194092 and reduced deviance is 0.3965262411520.
-The joint Wald and likelihood ratio p-values are 0.8239011831 and 0.8258528980.
+Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and likelihood ratio p-values are
+0.82390 and 0.82585.
 
 ## Fit Poisson regression
 
@@ -222,22 +212,11 @@ rank difference. For 3/10 and 7/10 successes, the binomial score test gives 3.2,
 uncorrected Pearson statistic. The Poisson example gives score 3.57855 and likelihood
 ratio 3.74234 on one degree of freedom. The two-sided Wald p-value is 0.06422.
 
-Reproduce the [reference checks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
-with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and
+The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
+compare this example with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and
 [analysis of deviance](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.glm.html).
-
-```r
-y <- c(0,2,4,3,1,5,7,10)
-x <- rep(c(-1,0,1,2), 2)
-g <- rep(c(0,1), each=4)
-time <- c(1,2,1,1,1,2,2,1)
-m <- glm(y ~ x + g + offset(log(time)), family=poisson(), control=glm.control(epsilon=1e-13))
-small <- update(m, . ~ . - g)
-list(coef(m), fitted(m), vcov(m), logLik(m), deviance(m), hatvalues(m),
-     residuals(m, type="pearson"), residuals(m, type="deviance"))
-anova(small, m, test="Rao")
-anova(small, m, test="LRT")
-```
+[The same script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.R)
+makes these reference values.
 
 ## Bootstrap a nested test
 

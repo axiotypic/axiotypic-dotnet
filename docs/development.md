@@ -28,12 +28,13 @@ This page covers the layout of the repository, the checks that CI runs and the t
 
 - **Every pull request, and every push to `main`.** CI builds and tests the whole solution on Ubuntu and Windows (x64 and
   Arm64), and [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on
-  Ubuntu Arm64. The other builds also run F# scripts from `docs/`.
+  Ubuntu Arm64. The other builds also run F# scripts from `docs/`. The [site workflow](../.github/workflows/site.yml)
+  [builds the documentation site](../site/README.md) and publishes nothing.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
   Server and the packages of every family.
-- **Prose does not start a build.** If a change touches only Markdown, `.qmd` pages, `site/references.bib` and
-  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs. It also compiles the
-  examples on the plotting pages. No workflow builds the site, so [build it](../site/README.md) after you change it.
+- **Prose does not start a build.** If a change touches only Markdown, `.qmd` files, `site/references.bib` and
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
+  Lint also compiles the examples on the plotting pages.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
 
