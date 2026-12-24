@@ -64,11 +64,13 @@ words:
   - anticorrelation
   - arctan
   - arev
+  - ascontiguousarray
   - autocorrelations
   - autocovariance
   - autocovariances
   - axiotypic
   - backpressure
+  - backslashreplace
   - Bakirov
   - Bateman
   - baydin
@@ -116,6 +118,7 @@ words:
   - DACFX
   - DACPAC
   - DACPACs
+  - datatree
   - davison
   - ddof
   - dendrogram
@@ -162,6 +165,7 @@ words:
   - fixef
   - fontconfig
   - frequentist
+  - frombuffer
   - Fstat
   - ftol
   - funcs
@@ -201,6 +205,7 @@ words:
   - iend
   - ifft
   - ifftshift
+  - iinfo
   - ILGPU
   - indelvi
   - inspectable
@@ -293,6 +298,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - newbyteorder
   - nextafter
   - nfev
   - nfkc
@@ -353,9 +359,11 @@ words:
   - pvalue
   - pwrss
   - pytensor
+  - pytestmark
   - pᵀaᵀr
   - quadpack
   - ranef
+  - rankdata
   - rasterizer
   - rasterizes
   - rasterizing
@@ -441,6 +449,7 @@ words:
   - tobytes
   - toeplitz
   - treebank
+  - triang
   - tridiagonal
   - tril
   - trimmable

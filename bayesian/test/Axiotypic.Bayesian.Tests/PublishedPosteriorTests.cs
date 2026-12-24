@@ -148,7 +148,7 @@ public sealed class PublishedPosteriorTests
         var columns = x.Length / y.Length;
         var model = new Model();
         var beta = model.Parameter("beta", new Normal(0, 10), new Dimension("column", columns));
-        var sigma = model.HalfNormal("sigma", 10);
+        var sigma = model.Parameter("sigma", new HalfNormal(10));
         var mean = Functions.Dot(new ReadOnlyTensorSpan<double>(x, [y.Length, columns]), beta);
         model.Observe("y", new Normal(mean, sigma), y);
         return model;
@@ -175,7 +175,7 @@ public sealed class PublishedPosteriorTests
         var model = new Model();
         var alpha = model.Parameter("alpha", new Normal(0, 10));
         var beta = model.Parameter("beta", new Normal(0, 10));
-        var sigma = model.HalfNormal("sigma_y", 1);
+        var sigma = model.Parameter("sigma_y", new HalfNormal(1));
         var mean = alpha + (beta * Expr.Constant(Doubles(data.GetProperty("floor_measure"))));
         model.Observe("log_radon", new Normal(mean, sigma), Doubles(data.GetProperty("log_radon")));
         return model;

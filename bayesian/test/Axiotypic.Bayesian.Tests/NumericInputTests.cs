@@ -36,7 +36,7 @@ public sealed class NumericInputTests
             (model, prior) => model.Scope("part").Observe("y", prior, observed));
 
         var scale = new Model();
-        var length = scale.HalfNormal("length", 1);
+        var length = scale.Parameter("length", new HalfNormal(1));
         var converted = scale.GaussianProcess("converted", x, length, 1, GaussianProcessKernel.Matern32, 1e-6);
         var generic = scale.GaussianProcess("generic", inputs, length, 1, GaussianProcessKernel.Matern32, jitter: 1e-6);
         Assert.Equal(converted.Values.Left!.Process!.Inputs, generic.Values.Left!.Process!.Inputs);
@@ -56,9 +56,11 @@ public sealed class NumericInputTests
         Assert.Equal(fit.LogMarginalLikelihood, GaussianProcess.Condition(inputs, y, 1.5, 2, 0.1, 0.5,
             GaussianProcessKernel.Matern52).LogMarginalLikelihood);
 
-        var first = Marginal(model => model.ObserveGaussianProcess("y", x, y, 1.5, model.HalfNormal("v", 1), 0.1, jitter: 1e-9));
+        var first = Marginal(model => model.ObserveGaussianProcess("y", x, y, 1.5,
+            model.Parameter("v", new HalfNormal(1)), 0.1, jitter: 1e-9));
         var second = Marginal(model =>
-            model.ObserveGaussianProcess("y", inputs, observed, 1.5, model.HalfNormal("v", 1), 0.1, jitter: 1e-9));
+            model.ObserveGaussianProcess("y", inputs, observed, 1.5, model.Parameter("v", new HalfNormal(1)), 0.1,
+                jitter: 1e-9));
         Assert.Equal(Density(first), Density(second));
         var token = TestContext.Current.CancellationToken;
         var a = first.PredictGaussianProcess("y", first.SamplePrior(5, 3, token), q, seed: 8, cancellationToken: token);

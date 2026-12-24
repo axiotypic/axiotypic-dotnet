@@ -86,9 +86,9 @@ let private declareProcess () =
         "y",
         [| -1.; 0.; 0.5; 2. |],
         [| 0.2; -0.3; 0.1; 0.8 |],
-        model.HalfNormal("length", 1.),
-        model.HalfNormal("variance", 1.),
-        model.HalfNormal("noise", 0.5)
+        model.Parameter("length", HalfNormal(1.)),
+        model.Parameter("variance", HalfNormal(1.)),
+        model.Parameter("noise", HalfNormal(0.5))
     )
 
     model

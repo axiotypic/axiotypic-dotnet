@@ -8,7 +8,8 @@ namespace Axiotypic.Bayesian;
 public abstract partial class ParameterDraws
 {
     private protected ParameterDraws(SavedDraws saved)
-        : base(saved.Variables, saved.Importance, particleRows: saved.Lineage is not null)
+        : base(saved.Variables, saved.Importance, saved.Lineage is not null ? RowOrder.SelectedAcrossChains
+            : saved.Import is { MoveCount: > 0 } ? RowOrder.SelectedWithinChains : RowOrder.Steps)
     {
         Seed = saved.Seed;
         Parameters = Array.AsReadOnly(saved.Parameters);
