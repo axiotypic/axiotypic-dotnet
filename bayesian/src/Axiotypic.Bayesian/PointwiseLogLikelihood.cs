@@ -37,6 +37,12 @@ public sealed partial class CompiledModel
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         cancellationToken.ThrowIfCancellationRequested();
+        if (source.DensityId is null)
+        {
+            throw new InvalidOperationException("TrainingDataRequired. These draws come from a file, which does not keep the " +
+                "training data. Evaluate the log likelihood on the original fit.");
+        }
+
         if (source.DensityId != DensityId)
         {
             throw new ArgumentException("Use posterior draws from this fitted density.", nameof(source));
