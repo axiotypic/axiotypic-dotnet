@@ -211,6 +211,46 @@ public sealed class LevenbergMarquardtTests
         Assert.Equal(0, fit.ResidualNorm, 1e-12);
     }
 
+    [Theory]
+    [InlineData(1, 1, -3)]
+    [InlineData(1, 2, -5)]
+    [InlineData(1e11, 1, -3)]
+    [InlineData(1e200, 1, -3)]
+    [InlineData(1e-20, 1, -3)]
+    public void NumericalJacobianDoesNotProbeRoundingErrorAfterAStepToNearZero(double unit, double start, double solution)
+    {
+        // The first step is as long as the start, so it lands within rounding of zero, short of the solution.
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            for (var i = 0; i < r.Length; i++)
+            {
+                r[i] = (x[0] / unit - solution) * (i + 1);
+            }
+        }, [start * unit], 8);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(solution, fit.Point.Span[0] / unit, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1e-8)]
+    [InlineData(1e-12)]
+    public void NumericalJacobianStaysAccurateFarBelowTheStart(double constant)
+    {
+        // Half saturation at a value many orders of magnitude below the start of 1.
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            for (var i = 0; i < r.Length; i++)
+            {
+                var amount = 0.4 * (i + 1);
+                r[i] = amount / (x[0] / constant + amount) - amount / (1 + amount);
+            }
+        }, [1], 9);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(1, fit.Point.Span[0] / constant, 1e-6);
+    }
+
     [Fact]
     public void NumericalRetryKeepsTheOriginalEstimateIfBothWiderProbesAreInvalid()
     {

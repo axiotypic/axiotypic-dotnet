@@ -89,7 +89,7 @@ public static partial class LevenbergMarquardt
 
         var m = residualCount;
         var n = initialPoint.Length;
-        var size = (long)m * n + (long)n * n + 5L * n + 2L * m;
+        var size = (long)m * n + (long)n * n + 6L * n + 2L * m;
         if (size > Array.MaxLength)
         {
             throw new ArgumentOutOfRangeException(nameof(residualCount), "The requested workspace is too large.");
@@ -120,6 +120,7 @@ public static partial class LevenbergMarquardt
         private readonly Span<double> _jacobian;
         private readonly Span<double> _triangle;
         private readonly Span<double> _scales;
+        private readonly Span<double> _largest;
         private readonly Span<double> _step;
         private readonly Span<double> _work;
         private readonly Span<double> _trial;
@@ -143,8 +144,10 @@ public static partial class LevenbergMarquardt
             _work = storage.Slice(2 * n, n);
             _trial = storage.Slice(3 * n, n);
             _right = storage.Slice(4 * n, n);
-            _values = storage.Slice(5 * n, m);
-            _scratch = storage.Slice(5 * n + m, m);
+            _largest = storage.Slice(5 * n, n);
+            _largest.Clear();
+            _values = storage.Slice(6 * n, m);
+            _scratch = storage.Slice(6 * n + m, m);
         }
 
         public int Iterations { get; private set; }
@@ -168,7 +171,7 @@ public static partial class LevenbergMarquardt
             {
                 if (_numerical is not null)
                 {
-                    var status = Differentiate(point, residuals);
+                    var status = Differentiate(point, residuals, norm);
                     if (status != SolverStatus.Converged)
                     {
                         return status;
@@ -305,13 +308,25 @@ public static partial class LevenbergMarquardt
             return VectorKernels.AllFinite(residuals);
         }
 
-        private SolverStatus Differentiate(ReadOnlySpan<double> point, ReadOnlySpan<double> residuals)
+        private SolverStatus Differentiate(ReadOnlySpan<double> point, ReadOnlySpan<double> residuals, double norm)
         {
             point.CopyTo(_trial);
             for (var j = 0; j < point.Length; j++)
             {
                 var x = point[j];
-                var h = (x == 0 ? 1 : Math.Abs(x)) * _options.DifferenceStep;
+                var magnitude = Math.Abs(x);
+                _largest[j] = Math.Max(_largest[j], magnitude);
+                if (_scales[j] != 0)
+                {
+                    // A step that lands near zero can leave only the rounding error of a subtraction. A change relative
+                    // to that shows rounding in the residuals, not a derivative. The largest value so far gives a floor.
+                    // The cap is the change that could remove the residuals at the largest derivative so far, so that
+                    // a parameter far below its start keeps an accurate derivative.
+                    magnitude = Math.Max(magnitude,
+                        Math.Min(_options.DifferenceStep * _largest[j], ProductRatio(1, norm, _scales[j])));
+                }
+
+                var h = (magnitude == 0 ? 1 : magnitude) * _options.DifferenceStep;
                 var status = DifferenceColumn(j, x, h, residuals, out var flat);
                 if (status != SolverStatus.Converged)
                 {
@@ -320,7 +335,7 @@ public static partial class LevenbergMarquardt
 
                 // At very small parameter values, relative perturbations may be
                 // invisible in the residuals. Retry once at the step used at zero.
-                if (flat && x != 0 && Math.Abs(x) < _options.DifferenceStep)
+                if (flat && magnitude != 0 && magnitude < _options.DifferenceStep)
                 {
                     status = DifferenceColumn(j, x, _options.DifferenceStep, residuals, out _);
                     if (status == SolverStatus.EvaluationLimit)

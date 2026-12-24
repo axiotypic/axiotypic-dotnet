@@ -324,10 +324,16 @@ square root of its weight. The returned `Residuals` belong to the returned `Poin
 
 If derivatives are unavailable, supply just the residuals. Central differences usually
 cost two extra calls per parameter at each linearization. When only one perturbed
-point gives finite residuals, the solver uses a one-sided difference.
-For a nonzero parameter smaller in magnitude than `DifferenceStep`, rounding can erase
-every difference. The solver then tries the absolute `DifferenceStep` once. All probes
-count toward the evaluation budget.
+point gives finite residuals, the solver uses a one-sided difference. All probes count
+toward the evaluation budget.
+
+Each perturbation is `DifferenceStep` times the absolute parameter, or times one at zero.
+A fit can bring a parameter so close to zero that a perturbation of that size shows only
+rounding error. In place of the absolute parameter, the solver then uses `DifferenceStep`
+times the largest absolute value that the parameter has had. If a smaller change could
+remove the residuals, it uses that change. For a nonzero parameter smaller in magnitude
+than `DifferenceStep`, rounding can still erase every difference. The solver then tries the
+absolute `DifferenceStep` once.
 
 ```csharp
 void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
@@ -354,7 +360,7 @@ the squared loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squa
 | `GradientTolerance` | 1e-10 | Maximum absolute cosine between the residual vector and a Jacobian column |
 | `FunctionTolerance` | 1e-12 | Relative tolerance on actual and predicted cost changes |
 | `StepTolerance` | 1e-12 | Relative step tolerance in scaled parameter space |
-| `DifferenceStep` | ≈ 6.06e-6 | Difference step times the absolute parameter value, using one for a zero parameter |
+| `DifferenceStep` | ≈ 6.06e-6 | Difference step times the absolute parameter value, using one for a zero parameter and a wider step close to zero |
 | `MaxIterations` | 1,000 | Maximum accepted steps |
 | `MaxEvaluations` | 10,000 | Total callback budget, including numerical differentiation and rejected trials |
 
