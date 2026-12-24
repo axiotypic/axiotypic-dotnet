@@ -357,6 +357,7 @@ coordinate from the values that the distribution allows. It adds the change of v
 | `Beta` | Between 0 and 1 | Log odds |
 | `StudentT` | Any real number | The value |
 | `HalfStudentT`, `HalfCauchy` | Positive | Logarithm |
+| `Gamma`, `Exponential` | Positive | Logarithm |
 
 ```csharp
 var priors = new Model();
@@ -493,11 +494,57 @@ let robust =
 In Stan, a half distribution is the full one for a variable with `<lower=0>`. Its log density leaves out ln 2 for each
 value, unless the program truncates the distribution. The draws are the same.
 
+### Use gamma and exponential distributions
+
+A `Gamma` distribution gives positive values. It suits amounts and durations, and it is a common prior for a rate. An
+`Exponential` distribution has one input. It suits waiting times, and it is a common prior for a scale.
+
+```csharp
+var queue = new Model();
+var arrivals = queue.Parameter("arrivals", new Gamma(shape: 2, rate: 1.5));
+queue.Observe("wait", new Exponential(arrivals), [0.8, 2.1, 0.05, 1.4]);
+var typical = queue.Parameter("typical", new Exponential(rate: 0.1));
+var regularity = queue.Parameter("regularity", new Gamma(2, 0.5));
+queue.Observe("service", new Gamma(regularity, regularity / typical), [4.2, 3.1, 6.6]); // has a mean of typical
+```
+
+```fsharp
+let queue =
+    bayes {
+        let! arrivals = parameter "arrivals" (Gamma(shape = 2., rate = 1.5))
+        do! observeValues "wait" (Exponential arrivals) [| 0.8; 2.1; 0.05; 1.4 |]
+        let! typical = parameter "typical" (Exponential 0.1)
+        let! regularity = parameter "regularity" (Gamma(2., 0.5))
+        do! observeValues "service" (Gamma(regularity, regularity / typical)) [| 4.2; 3.1; 6.6 |]
+    }
+    |> build
+```
+
+| Distribution | Inputs | Mean | Variance |
+| --- | --- | --- | --- |
+| `Gamma` | a = `shape`, b = `rate` | a/b | a/b² |
+| `Exponential` | b = `rate` | 1/b | 1/b² |
+
+- **The second input is the rate, not the scale.** The rate is one over the scale. Stan, PyMC and R use the rate too, and
+  SciPy uses the scale. To set a scale s, pass `1 / s`. To set a mean m and a shape a, pass a and a/m.
+- `Exponential(b)` is `Gamma(1, b)`. It also accepts an observed 0, where its density is b.
+- **Small shapes.** A gamma value with a shape well below 1 is often tiny. With a shape of 0.001, almost half of the values
+  are too small for a `double`. With 0.01 it is about 1 in 1,700. `Simulate` then gives the smallest positive `double`,
+  about 5e-324, because a gamma value is never 0. `SamplePrior` throws `ArithmeticException`, as it does for every
+  positive prior. The density itself uses the logarithm, so it stays finite.
+- **Accuracy.** The density stays accurate for a large shape, where a formula with `Functions.LogGamma` loses digits.
+
+| This library | Stan | PyMC | R | SciPy |
+| --- | --- | --- | --- | --- |
+| `Gamma(a, b)` | `gamma(a, b)` | `Gamma(alpha=a, beta=b)` | `dgamma(x, shape = a, rate = b)` | `gamma(a, scale=1/b)` |
+| `Exponential(b)` | `exponential(b)` | `Exponential(lam=b)` | `dexp(x, rate = b)` | `expon(scale=1/b)` |
+
 ## Fit continuous data
 
 `Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
 such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. Use `StudentT` where a few values can
-be [far from the rest](#use-distributions-with-heavy-tails). `Outcome` declares new rows.
+be [far from the rest](#use-distributions-with-heavy-tails), and `Gamma` or `Exponential` for amounts and
+[durations](#use-gamma-and-exponential-distributions). `Outcome` declares new rows.
 
 ```csharp
 var clicks = new Model();
@@ -527,6 +574,8 @@ model does not change.
 | `Normal`, `StudentT` | Any finite value | |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `HalfStudentT`, `HalfCauchy` | 0 or more | At 0 the density is highest, and is 2/(πs) for a `HalfCauchy` with scale s |
+| `Exponential` | 0 or more | At 0 the density is highest, and is the rate |
+| `Gamma` | More than 0 | At 0 the density is 0 if the shape is more than 1, the rate if it is 1, and infinite if it is less |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
 
@@ -542,6 +591,7 @@ model does not change.
 - `Predict` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a large
   μ or σ and then throws `ArithmeticException`. `Simulate` fails only if a simulated value overflows.
 - A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
+  A simulated gamma value that is too small for a `double` becomes the smallest positive one instead.
 
 ## Fit counts with any probability
 
@@ -1509,7 +1559,8 @@ half-normal or log-normal element takes one normal value. A beta element takes o
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
 is drawn again. A Student t, half-Student t or half-Cauchy element takes one normal value and then one gamma value with
-shape ν/2. A row of a continuous outcome takes the same values as an element of that prior. A beta-binomial outcome
+shape ν/2. A gamma element takes one gamma value. An exponential element takes one uniform value u and gives −ln(u) over
+the rate. A row of a continuous outcome takes the same values as an element of that prior. A beta-binomial outcome
 takes a beta draw and then a binomial count for each row.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.

@@ -388,7 +388,7 @@ public sealed class PositiveAndUnitPriorTests
         }
     }
 
-    private static double NextOpen(IRandomSource rng)
+    internal static double NextOpen(IRandomSource rng)
     {
         double u;
         do

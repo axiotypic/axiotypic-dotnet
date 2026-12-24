@@ -53,6 +53,27 @@ module DistributionTests =
         batch.Observe("more", StudentT(number 4., shift, number 1.), ReadOnlySpan [| 0.1 |])
         Assert.Equal(100, batch.Update().["shift"].Draws().Length)
 
+    [<Fact>]
+    let ``A gamma model with an exponential prior matches C sharp and accepts an update`` () =
+        let program =
+            bayes {
+                let! mean = parameter "mean" (Exponential 0.5)
+                let! shape = parameter "shape" (Gamma(2., 1.))
+                do! observeValues "y" (Gamma(shape, shape / mean)) data
+                do! observeValues "wait" (Exponential mean) [| 0.3; 0. |]
+            }
+        let direct = Model()
+        let mean = direct.Parameter("mean", Exponential 0.5)
+        let shape = direct.Parameter("shape", Gamma(2., 1.))
+        direct.Observe("y", Gamma(shape, shape / mean), ReadOnlySpan data)
+        direct.Observe("wait", Exponential mean, ReadOnlySpan [| 0.3; 0. |])
+        let fit = check program direct
+        let batch = fit.BeginUpdate()
+        let rate = batch.Parameter("rate", Gamma(batch.Retain "shape", number 2.))
+        batch.Observe("next", Exponential rate, ReadOnlySpan [| 0.7 |])
+        batch.Observe("more", Gamma(number 2., rate), ReadOnlySpan [| 0.1 |])
+        Assert.Equal(100, batch.Update().["rate"].Draws().Length)
+
 /// The other order of opening the namespaces.
 module DistributionNameTests =
     open type Axiotypic.Modeling.Formulas.SeriesFormula
@@ -65,7 +86,7 @@ module DistributionNameTests =
     let ``The names compile when Bayesian is opened after the series formula`` () =
         let names (distributions: RealDistribution list) = [ for d in distributions -> d.GetType().Name ]
         Assert.Equal<string list>(
-            [ "StudentT"; "HalfStudentT"; "HalfCauchy" ],
-            names [ StudentT(3., 0., 1.); HalfStudentT(3., 1.); HalfCauchy 1. ]
+            [ "StudentT"; "HalfStudentT"; "HalfCauchy"; "Gamma"; "Exponential" ],
+            names [ StudentT(3., 0., 1.); HalfStudentT(3., 1.); HalfCauchy 1.; Gamma(2., 1.); Exponential 1. ]
         )
         Assert.NotNull(Intercept)

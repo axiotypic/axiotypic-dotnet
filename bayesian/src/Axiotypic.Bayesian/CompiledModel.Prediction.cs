@@ -203,6 +203,10 @@ public sealed partial class CompiledModel
                         foreach (ref var value in values)
                         {
                             value = PosteriorVariable.FromCoordinate(value, transform);
+                            if (value == 0 && distribution.RaisesRoundedZero)
+                            {
+                                value = double.Epsilon;
+                            }
                         }
                     }
 

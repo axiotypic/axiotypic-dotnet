@@ -7,6 +7,7 @@ build and tests only read the files, so they do not need Python, R or the networ
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `student_t.py` | `student_t.json` | The same for [Student t and half-Student t](#student-t) distributions. |
+| `gamma_exponential.py` | `gamma_exponential.json` | The same for [gamma and exponential](#gamma-and-exponential) distributions. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 
@@ -123,6 +124,35 @@ observed value.
 | Derivative for `s` | `(1 + (ν + 1) q (1 + 2 (1 - q) t)) / s` |
 | Derivative for the logarithm | `1 + (ν + 1) q (1 + 2 (1 - q) t)` |
 | Mean | Its own size |
+
+## Gamma and exponential
+
+`gamma_exponential.py` writes `gamma_exponential.json`, which [`GammaReferenceTests`](../GammaReferenceTests.cs) reads.
+It uses the functions, the packages and the `16 × ε` of `distributions.py`. Run it in the same way:
+
+```shell
+uv run --locked gamma_exponential.py
+```
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `gamma` | Density of the logarithm, and derivatives for the shape, the rate and the logarithm | Shapes from 1e-300 to 1e15, rates from 1e-200 to 1e300, and logarithms from -1e9 to 709 |
+| `gammaData` | Density of an observed value, and derivatives for the shape and the rate | Values from the smallest to the largest `double` |
+| `exponential` | Density of the logarithm, and derivatives for the rate and the logarithm | Logarithms from -1000 to 709 |
+| `exponentialData` | Density of an observed value, and the derivative for the rate | Values of 0, and from the smallest to the largest `double` |
+
+`a` is the shape, `b` is the rate, `x` is the value and `m` is `b x`. `d(O, E)` is defined under
+[Tolerances](#tolerances). `t` is `|ln x| + |ln b|`, the size of the rounding in `ln m`. `f` is `|ln a|` where `m` differs
+from `a` by more than half of `a`, and zero elsewhere. Only there does the density need the logarithm of the shape.
+
+| Result | Scale |
+| --- | --- |
+| Gamma | `1 + \|ln a\| + d(a, m) + \|a - m\| t + a f` |
+| Gamma, derivative for `a` | `ln a - ψ(a) + \|ln(m / a)\| + t + f` |
+| Gamma, derivative for the logarithm | `\|a - m\| + m (1 + t)`, and this over `b` for the rate |
+| Gamma value | The gamma scale, plus `\|ln x\|` |
+| Exponential | `1 + \|ln b\| + m`, plus `\|ln x\|` for the density of the logarithm |
+| Exponential, derivatives | `1 + m` for the logarithm, and this over `b` for the rate |
 
 ## Published posteriors
 
