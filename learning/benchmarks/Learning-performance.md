@@ -38,7 +38,8 @@ cancellation.
 
 For `n` rows and `p` varying groups, the fit splits the representative columns and
 the targets into significands and exponents. They occupy rented buffers of 10 bytes
-per value. Computing exact products adds O(np²) work.
+per value. Computing exact products adds O(np²) work. If `FitOptions.MaxDegreeOfParallelism` is above 1, the workers
+share these products once `n × p²` reaches 131,072. The rest of the fit, including QR, runs on one thread.
 A model with unrefined slopes retains O(p²) sums and products for predictions
 that need higher precision. It caches the refined coefficients and releases
 the products once every block is solved exactly. This benchmark does not
