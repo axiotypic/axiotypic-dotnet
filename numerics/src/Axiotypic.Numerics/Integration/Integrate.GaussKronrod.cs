@@ -89,38 +89,39 @@ public static partial class Integrate
         }
 
         var stalled = 0;
+        var splittable = true;
+        var replaced = false;
         while (true)
         {
             var value = total.GetSum();
             var estimate = Math.Max(0, error.GetSum());
-            if (!double.IsFinite(value) || !double.IsFinite(estimate))
+            var tolerance = Math.Max(options.AbsoluteTolerance, options.RelativeTolerance * Math.Abs(value));
+            var finite = double.IsFinite(value) && double.IsFinite(estimate);
+            IntegrationStatus? end = !finite ? IntegrationStatus.NonFiniteValue
+                : estimate <= tolerance ? IntegrationStatus.Converged
+                : !splittable ? IntegrationStatus.RoundoffLimit
+                : count == options.MaxIntervals ? IntegrationStatus.IntervalLimit
+                : options.MaxEvaluations - evaluations < 2 * NodesPerPanel ? IntegrationStatus.EvaluationLimit
+                : stalled >= 10 ? IntegrationStatus.RoundoffLimit
+                : null;
+            if (end is not null && replaced)
             {
-                return Failure(IntegrationStatus.NonFiniteValue, evaluations);
+                // The running totals keep rounding error from the panels that were split. If one of those was far
+                // larger than the integral, that error can hide the panels that are left. Decide from those alone.
+                (total, error) = AddPanels(queue!);
+                replaced = false;
+                continue;
             }
 
-            if (estimate <= Math.Max(options.AbsoluteTolerance, options.RelativeTolerance * Math.Abs(value)))
+            if (end is { } reason)
             {
-                return new(sign * value, estimate, evaluations, count, IntegrationStatus.Converged);
-            }
-
-            if (count == options.MaxIntervals)
-            {
-                return new(sign * value, estimate, evaluations, count, IntegrationStatus.IntervalLimit);
-            }
-
-            if (options.MaxEvaluations - evaluations < 2 * NodesPerPanel)
-            {
-                return new(sign * value, estimate, evaluations, count, IntegrationStatus.EvaluationLimit);
-            }
-
-            if (stalled >= 10)
-            {
-                return new(sign * value, estimate, evaluations, count, IntegrationStatus.RoundoffLimit);
+                return reason == IntegrationStatus.NonFiniteValue ? Failure(reason, evaluations)
+                    : new(sign * value, estimate, evaluations, count, reason);
             }
 
             if (queue is not null)
             {
-                panel = queue.Dequeue();
+                panel = queue.Peek();
             }
 
             var segment = panel.Segment;
@@ -133,10 +134,15 @@ public static partial class Integrate
                 status = EvaluatePanel(function, segment.RightChild(mid), ref evaluations, out right, out rightAtFloor);
             }
 
-            if (status != IntegrationStatus.Converged)
+            if (status == IntegrationStatus.NonFiniteValue)
             {
-                return status == IntegrationStatus.NonFiniteValue ? Failure(status, evaluations)
-                    : new(sign * value, estimate, evaluations, count, status);
+                return Failure(status, evaluations);
+            }
+
+            splittable = status == IntegrationStatus.Converged;
+            if (!splittable)
+            {
+                continue;
             }
 
             var combined = left.Value + right.Value;
@@ -153,10 +159,27 @@ public static partial class Integrate
             error.Add(left.Error);
             error.Add(right.Error);
             count++;
+            replaced = true;
             queue ??= new();
+            // The first panel of a single interval was never in the queue.
+            queue.TryDequeue(out _, out _);
             queue.Enqueue(left, -left.Error);
             queue.Enqueue(right, -right.Error);
         }
+    }
+
+    private static (FloatingPointSummation<double> Total, FloatingPointSummation<double> Error) AddPanels(
+        PriorityQueue<Panel, double> queue)
+    {
+        var total = NewSum();
+        var error = NewSum();
+        foreach (var (panel, _) in queue.UnorderedItems)
+        {
+            total.Add(panel.Value);
+            error.Add(panel.Error);
+        }
+
+        return (total, error);
     }
 
     private static IntegrationResult Failure(IntegrationStatus status, int evaluations) =>

@@ -122,6 +122,49 @@ public sealed class AdaptiveIntegrationTests
         Assert.Equal(1, result.Value, 1e-15);
     }
 
+    [Theory]
+    [InlineData(0, 1, 1e-10, 2048, 1_000_000, IntegrationStatus.Converged)]
+    [InlineData(0, 1, 1e-300, 5, 1_000_000, IntegrationStatus.IntervalLimit)]
+    [InlineData(0, 1, 1e-300, 2048, 135, IntegrationStatus.EvaluationLimit)]
+    [InlineData(0, 1, 1e-300, 2048, 1_000_000, IntegrationStatus.RoundoffLimit)]
+    // Panels an eighth as wide as this interval hold the rule, and their halves do not.
+    [InlineData(1, 1024 * DoubleConstants.MachineEpsilon, 1e-300, 2048, 1_000_000, IntegrationStatus.RoundoffLimit)]
+    public void PanelsThatWereSplitLeaveNoErrorInTheResult(double a, double width, double tolerance, int intervals,
+        int budget, IntegrationStatus status)
+    {
+        var options = new IntegrationOptions
+        {
+            AbsoluteTolerance = tolerance,
+            RelativeTolerance = 0,
+            MaxIntervals = intervals,
+            MaxEvaluations = budget,
+        };
+        var result = Integrate.GaussKronrod(x => 1 + Spike((x - a) / width), a, a + width, options);
+        Assert.Equal(status, result.Status);
+        Assert.Equal(width, result.Value, 1e-13 * width);
+        // Rounding alone gives each panel an error of 50 machine epsilons times its integral.
+        Assert.InRange(result.EstimatedAbsoluteError, 1e-14 * width, 2e-14 * width);
+    }
+
+    [Fact]
+    public void TailPanelsThatWereSplitLeaveNoErrorInTheResult()
+    {
+        var result = Integrate.GaussKronrod(x => Math.Exp(-x) + Spike(x / (1 + x)), 0, double.PositiveInfinity);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(1, result.Value, 1e-10);
+        Assert.InRange(result.EstimatedAbsoluteError, 1e-15, 1e-10);
+    }
+
+    // The centers of the first panels to be split. Single points do not change the integral.
+    private static double Spike(double position) => position switch
+    {
+        0.5 => 1e40,
+        0.25 => 1e33,
+        0.125 => 1e25,
+        0.75 => 3e20,
+        _ => 0,
+    };
+
     [Fact]
     public void CannotFitAnInteriorRuleBetweenAdjacentNumbers()
     {

@@ -124,7 +124,8 @@ difference, the integral of the absolute deviation from the mean and a roundoff
 floor based on the integral of the absolute value. See the
 [QUADPACK 7/15 rule](https://www.netlib.org/quadpack/dqk15.f) for the error heuristic.
 The solver bisects the subinterval with the largest estimated error and replaces
-its contribution with those of its two children. A split costs 30 calls.
+its contribution with those of its two children. A split costs 30 calls. Before it returns,
+it adds up the remaining subintervals again, so no rounding error from a replaced one is left.
 
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian
 `1/(1-t)²`. At the first split, the half nearest infinity switches to
