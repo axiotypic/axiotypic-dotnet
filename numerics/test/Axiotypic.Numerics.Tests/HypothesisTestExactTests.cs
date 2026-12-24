@@ -761,6 +761,69 @@ public sealed class HypothesisTestExactTests
         }
     }
 
+    // In each of the next four tests, the exact difference is the same in both pairs, and a double has to round it or is
+    // too short for the values. The two pairs take different ways through the code, which must give the same double.
+    [Fact]
+    public void Paired_OfDecimal64WithEqualDifferencesAndDifferentSigns_HasNoSpread()
+    {
+        const double Difference = 10_000_000_000_000_002.0;
+
+        Decimal64[] x =
+        [
+            ParseDecimal<Decimal64>(10_000_000_000_000_010, 0),
+            ParseDecimal<Decimal64>(9_999_999_999_999_997, 0),
+        ];
+        Decimal64[] y = [ParseDecimal<Decimal64>(8, 0), ParseDecimal<Decimal64>(-5, 0)];
+
+        CheckOneDifference(x, y, Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (NaFloat<Decimal64>)v), Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (double)v), Difference);
+    }
+
+    [Fact]
+    public void Paired_OfDecimal64AndIntegersOnBothSidesOfTheLimitOfDecimal128_HasNoSpread()
+    {
+        // The difference is just above the middle of two doubles.
+        var difference = ((Int128)1 << 64) + 2_049;
+        var large = (Int128)BigInteger.Pow(10, 34);
+        Decimal64[] x = [Decimal64.Zero, ParseDecimal<Decimal64>(1, 34)];
+        Int128[] y = [-difference, large - difference];
+
+        CheckOneDifference(x, y, (double)difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (NaInt<Int128>)v), (double)difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (BigInteger)v), (double)difference);
+    }
+
+    [Fact]
+    public void Paired_OfOneDecimal64WithAndWithoutTheZerosAtItsEnd_HasNoSpread()
+    {
+        Decimal64[] x = [ParseDecimal<Decimal64>(3, -10), ParseDecimal<Decimal64>(3_000_000_000_000_000, -25)];
+        var difference = ((new ExactFraction(3, 1) * PowerOfTen(-10)) - 3e-10).ToDouble();
+
+        CheckOneDifference(x, [3e-10, 3e-10], difference);
+        CheckOneDifference(x, new NaFloat<double>[] { 3e-10, 3e-10 }, difference);
+    }
+
+    [Fact]
+    public void Paired_OfDecimal64WithEqualDifferencesInTheMiddleOfTwoDoubles_HasNoSpread()
+    {
+        // The nearest doubles end in 832 and 834. The first is even in its last bit.
+        const double Difference = 9_145_410_029_999_832.0;
+
+        Decimal64[] x =
+        [
+            ParseDecimal<Decimal64>(9_145_410_029_999_833, 0),
+            ParseDecimal<Decimal64>(3_000_000_000, -9),
+        ];
+        long[] y = [0, -9_145_410_029_999_830];
+        CheckOneDifference(x, y, Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (NaInt<long>)v), Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (Int128)v), Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (decimal)v), Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (Decimal128)v), Difference);
+        CheckOneDifference(x, Array.ConvertAll(y, v => (Decimal64)v), Difference);
+    }
+
     [Fact]
     public void Paired_OfDecimal64_TreatsSpecialValuesLikeDoubles()
     {
@@ -974,6 +1037,18 @@ public sealed class HypothesisTestExactTests
             var scale = continuityCorrection ? ExactFraction.Max(exact, 1L) : exact;
             AssertClose(exact, actual, scale, $"Seed {seed}");
         }
+    }
+
+    private static void CheckOneDifference<TX, TY>(TX[] x, TY[] y, double difference)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+    {
+        var forward = TTest.Paired(x, y, difference);
+        var backward = TTest.Paired(y, x, -difference);
+
+        Assert.Equal((difference, 0.0), (forward.Estimate, forward.StandardError));
+        Assert.Equal((-difference, 0.0), (backward.Estimate, backward.StandardError));
+        Assert.Equal((double.NaN, double.NaN), (forward.Statistic, backward.Statistic));
     }
 
     private static void CheckOneSample(

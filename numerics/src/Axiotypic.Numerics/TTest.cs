@@ -642,13 +642,22 @@ public static class TTest
         // Each of these ways subtracts one value from the other, so equal values give zero and either order gives the
         // same answer. Two distances from an origin round twice, which could separate equal values or give pairs with
         // one difference a spread.
-        if (NumericsNumberHelper.IsDecimal64<TX>() || NumericsNumberHelper.IsDecimal64<TY>())
+        if (NumericsNumberHelper.IsDecimal64<TX>())
         {
-            var fast = GetDecimal64Difference(x, y, scale);
+            var value = NumericsNumberHelper.ConvertInputChecked<TX, Decimal64>(x);
 
-            if (double.IsFinite(fast))
+            if (NumericsNumberHelper.TryGetNearestDifference(value, y, scale, out var nearest))
             {
-                return fast;
+                return nearest;
+            }
+        }
+        else if (NumericsNumberHelper.IsDecimal64<TY>())
+        {
+            var value = NumericsNumberHelper.ConvertInputChecked<TY, Decimal64>(y);
+
+            if (NumericsNumberHelper.TryGetNearestDifference(value, x, scale, out var nearest))
+            {
+                return -nearest;
             }
         }
 
@@ -676,68 +685,6 @@ public static class TTest
 
         // The caller's own integer type may convert only to a double.
         return GetDifference(x, y, scale);
-    }
-
-    /// <summary>
-    /// Gets the scaled difference where one or both types are <see cref="Decimal64"/>, with or without NA, if one of the
-    /// faster ways applies.
-    /// </summary>
-    /// <returns>A difference that is not finite if none applies.</returns>
-    private static double GetDecimal64Difference<TX, TY>(TX x, TY y, double scale)
-        where TX : struct, INumberBase<TX>
-        where TY : struct, INumberBase<TY>
-    {
-        if (typeof(TX) == typeof(TY))
-        {
-            // Two values of the same sign need no wider type.
-            var other = (TX)(object)y;
-            return TX.IsNegative(x) == TX.IsNegative(other)
-                ? NumericsNumberHelper.SubtractSameSign(x, other) * scale
-                : double.NaN;
-        }
-
-        // The distance from a double needs no conversion from double, which is slow.
-        if (TryGetExactDouble(x, out var exactX))
-        {
-            return -NumericsNumberHelper.GetDistance(y, exactX, scale);
-        }
-
-        if (TryGetExactDouble(y, out var exactY))
-        {
-            return NumericsNumberHelper.GetDistance(x, exactY, scale);
-        }
-
-        // A longer integer converts to Decimal128 by way of Int128, which takes less time than counting its units.
-        return TryGetInt128(x, out var wholeX) ? NumericsNumberHelper.SubtractInDecimal128(wholeX, y) * scale
-            : TryGetInt128(y, out var wholeY) ? NumericsNumberHelper.SubtractInDecimal128(x, wholeY) * scale
-            : double.NaN;
-
-        static bool TryGetExactDouble<T>(T item, out double value)
-            where T : struct, INumberBase<T>
-        {
-            if (NumericsNumberHelper.ConvertsExactlyToDouble<T>())
-            {
-                value = NumericsNumberHelper.ConvertInputChecked<T, double>(item);
-                return true;
-            }
-
-            // An integer rounds only if it is larger than 2⁵³, and then never to less than that.
-            value = ExactUnits<T>.IsIntegerType ? NumericsNumberHelper.ConvertInputChecked<T, double>(item) : double.NaN;
-            return Math.Abs(value) < 1L << 53;
-        }
-
-        static bool TryGetInt128<T>(T item, out Int128 value)
-            where T : struct, INumberBase<T>
-        {
-            // Decimal128 has 34 digits, so it holds every integer below this limit.
-            const double Limit = 1e33;
-
-            value = Int128.Zero;
-            return ExactUnits<T>.IsIntegerType
-                && !NumericsNumberHelper.FitsDecimal128<T>()
-                && Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(item)) < Limit
-                && INumberConversion<T>.ToChecked(item, out value);
-        }
     }
 
     /// <summary>Adds values that can nearly cancel.</summary>
