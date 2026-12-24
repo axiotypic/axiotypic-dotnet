@@ -88,22 +88,132 @@ public sealed class NetMCImportTests
         AssertClose(0.1178704524671539, deviation / BiasCorrection(weights), DiagnosticTolerance);
     }
 
+    // NetMC also gives an effective sample size. This library does not after a selection, because copies of one draw need
+    // not be neighbors. In the file with 256 moves, p has few distinct values and its R-hat is high in NetMC too.
+    [Theory]
+    [InlineData("moved", "p", 0.5338315379734462, 0.23671043277499718, 0.17889818324901513, 0.8883307615693598, 1.085162618998812)]
+    [InlineData("moved", "level", 2.4895505680313925, 0.01339938541117285, 2.4749392426953594, 2.5039253095577347,
+        11.969881213812572)]
+    [InlineData("moved-256", "p", 0.5188394200141905, 0.2551321405372057, 0.1055970895209815, 0.9129472050534024,
+        1.1602590670266406)]
+    [InlineData("moved-256", "level", 2.5001358650487333, 0.0010076713397329906, 2.498582887944168, 2.5019603650252655,
+        1.0010556679172489)]
+    public void SummariesOfMovedDrawsMatchTheOnesFromNetMC(string file, string name, double mean, double deviation, double lower,
+        double upper, double rHat)
+    {
+        var draws = Import(file);
+        foreach (var summary in new[] { draws[name].Summary(), Reload(draws)[name].Summary() })
+        {
+            AssertClose(mean, summary.Mean, Tolerance);
+
+            // The standard deviation of level is a small difference of values near 2.5, which costs up to four digits.
+            AssertClose(deviation, summary.StandardDeviation, DiagnosticTolerance);
+            AssertClose(lower, summary.Lower, Tolerance);
+            AssertClose(upper, summary.Upper, Tolerance);
+            AssertClose(rHat, summary.RHat, DiagnosticTolerance);
+            Assert.Equal(double.NaN, summary.EffectiveSampleSize);
+            Assert.Equal(double.NaN, summary.BulkEffectiveSampleSize);
+            Assert.Equal(double.NaN, summary.TailEffectiveSampleSize);
+            Assert.Equal(double.NaN, summary.MonteCarloStandardError);
+        }
+    }
+
+    // The chains began far apart, and ten moves did not bring them together.
+    [Fact]
+    public void TheWarningOfTooFewMovesSurvives()
+    {
+        var few = Import("moved");
+        var many = Import("moved-256");
+        foreach (var draws in new[] { few, Reload(few), Reload(few).Keep("level"), Reload(few.Keep("level")) })
+        {
+            Assert.True(draws["level"].Summary().RHat > 1.1);
+            Assert.True(draws["level"].Summary().RankNormalizedRHat > 1.1);
+        }
+
+        foreach (var draws in new[] { many, Reload(many) })
+        {
+            Assert.InRange(draws["level"].Summary().RHat, 0.9, 1.01);
+        }
+
+        // A calculation from the draws has the same problem as the draws.
+        var batch = few.BeginUpdate();
+        batch.Deterministic("shifted", batch.Fitted("level") + 1);
+        Assert.True(batch.Predict(few, Token)["shifted"].Summary().RHat > 1.1);
+        Assert.Equal(double.NaN, batch.Predict(few, Token)["shifted"].Summary().EffectiveSampleSize);
+    }
+
+    [Fact]
+    public void OneChainOfMovedDrawsHasNoRHat()
+    {
+        var draws = Read(Change("moved", json =>
+        {
+            json["statistics"]!.AsArray().RemoveAt(1);
+            foreach (var item in json["variables"]!.AsArray())
+            {
+                item!["chains"]!.AsArray().RemoveAt(1);
+            }
+        }));
+        Assert.Equal(1, draws.Chains);
+        Assert.Equal(double.NaN, draws["level"].Summary().RHat);
+        Assert.Equal(double.NaN, draws["level"].Summary().RankNormalizedRHat);
+    }
+
+    [Fact]
+    public void ALaterStepCountsMovedDrawsAsSeparate()
+    {
+        var imported = Import("moved");
+        var flat = imported.Reweight(_ => 0, cancellationToken: Token);
+        AssertClose(64, flat.UpdateDiagnostics.WeightCheck.EffectiveSampleSize, Tolerance);
+        Assert.False(flat.UpdateDiagnostics.EarlierWeightFailure);
+        Assert.Equal(double.NaN, flat["p"].Summary().EffectiveSampleSize);
+        Assert.Equal((2u, 10), (flat.UpdateCount, flat.MoveCount));
+
+        // A selection here runs across the chains, so they can share ancestors from then on.
+        var selected = flat.Resample(cancellationToken: Token);
+        Assert.Equal(10, selected.MoveCount);
+        Assert.Equal(double.NaN, selected["level"].Summary().RHat);
+        var moved = Move(Expand(imported));
+        Assert.Equal(10 + moved.MoveDiagnostics!.MovesPerParticle, moved.MoveCount);
+        Assert.Equal(double.NaN, moved["level"].Summary().RHat);
+    }
+
+    // An update can make several draws from each original one. After moves, nothing says which rows are copies of a draw.
+    [Fact]
+    public void MovedRowsDoNotStayWithAnOriginalDraw()
+    {
+        var file = Repeat("moved");
+        var draws = Read(file);
+        Assert.Equal((64, 32), (draws.Draws, draws.Import!.Draws));
+        AssertSame(draws, Reload(draws));
+        var updated = draws.Reweight(draw => 2 * draw["p"], cancellationToken: Token);
+        AssertSame(updated, Reload(updated));
+        AssertSame(updated, Reload(draws).Reweight(draw => 2 * draw["p"], cancellationToken: Token));
+        Assert.Equal((64, 64, 64), (updated.UpdateDiagnostics.OriginalDraws, updated.UpdateDiagnostics.InputDraws,
+            updated.UpdateDiagnostics.OutputDraws));
+        var selected = updated.Resample(cancellationToken: Token);
+        Assert.Equal(64, selected.Draws);
+        AssertSame(selected, Reload(selected));
+    }
+
     // NetMC corrects a weighted standard deviation for the bias of a small sample, and this library does not.
     private static double BiasCorrection(double[] weights) => Math.Sqrt(1 - weights.Sum(weight => weight * weight));
 
     [Theory]
-    [InlineData("original", 0, false)]
-    [InlineData("weighted", 1, true)]
-    [InlineData("trimmed", 1, true)]
-    [InlineData("curve", 0, false)]
-    public void TheImportKeepsWhatTheFileSays(string file, uint updates, bool weighted)
+    [InlineData("original", 0, 0, false)]
+    [InlineData("weighted", 1, 0, true)]
+    [InlineData("trimmed", 1, 0, true)]
+    [InlineData("curve", 0, 0, false)]
+    [InlineData("moved", 1, 10, false)]
+    [InlineData("moved-256", 1, 256, false)]
+    public void TheImportKeepsWhatTheFileSays(string file, uint updates, int moves, bool weighted)
     {
         var json = Json(file);
         var draws = Import(file);
         Assert.Equal((ulong)json["seed"]!, draws.Seed);
         Assert.Equal(updates, draws.UpdateCount);
         Assert.Equal(updates, draws.Import!.UpdateCount);
-        Assert.Equal(0, draws.MoveCount);
+        Assert.Equal(moves, draws.MoveCount);
+        Assert.Equal(moves, draws.Import.MoveCount);
         Assert.Equal(json["variables"]!.AsArray().Select(item => (string)item!["name"]!), draws.Variables.Select(item => item.Name));
         foreach (var item in json["variables"]!.AsArray())
         {
@@ -187,6 +297,8 @@ public sealed class NetMCImportTests
     [InlineData("weighted")]
     [InlineData("trimmed")]
     [InlineData("curve")]
+    [InlineData("moved")]
+    [InlineData("moved-256")]
     public void TheNextUpdateOfAConvertedFileIsTheSame(string file)
     {
         var imported = Import(file);
@@ -202,7 +314,7 @@ public sealed class NetMCImportTests
         {
             var batch = source.BeginUpdate();
             var name = source.Variables[0].Name;
-            var level = batch.Parameter(source.UpdateCount > source.Import!.UpdateCount ? "other" : "level", new Normal(0, 1));
+            var level = batch.Parameter(source.UpdateCount > source.Import!.UpdateCount ? "second" : "first", new Normal(0, 1));
             batch.RetainAll();
             batch.Observe("y", new Normal(level + Functions.Sum(batch.Fitted(name)), 1), [0.4]);
             return batch.Update(2, seed: 9, cancellationToken: Token);
@@ -277,19 +389,7 @@ public sealed class NetMCImportTests
     [InlineData("weighted")]
     public void RepeatedRowsStayWithTheirOriginalDraw(string file)
     {
-        var repeated = Read(Change(file, json =>
-        {
-            json["updates"] = 1;
-            foreach (var chain in json["variables"]!.AsArray().SelectMany(item => item!["chains"]!.AsArray())
-                .Concat(json["logWeights"]?.AsArray() ?? []))
-            {
-                var values = chain!.AsArray();
-                for (var i = values.Count - 1; i >= 0; i--)
-                {
-                    values.Insert(i, values[i]!.DeepClone());
-                }
-            }
-        }));
+        var repeated = Read(Repeat(file));
         Assert.Equal(64, repeated.Draws);
         Assert.Equal(32, repeated.Import!.Draws);
         var once = Update(Import(file));
@@ -370,6 +470,7 @@ public sealed class NetMCImportTests
                   "format": "netmc",
                   "version": 1,
                   "updates": 0,
+                  "moves": 0,
                   "originalDraws": 5,
                   "logDensity": { "array": "import.logDensity" },
                   "meanAcceptance": { "array": "import.meanAcceptance" },
@@ -417,6 +518,10 @@ public sealed class NetMCImportTests
     [InlineData("original", "InvalidValue", "", "moves", "10")]
     [InlineData("weighted", "InvalidValue", "", "moves", "10")]
     [InlineData("weighted", "InvalidValue", "", "updates", "0")]
+    [InlineData("moved", "InvalidValue", "", "updates", "0")]
+    [InlineData("moved", "InvalidValue", "", "moves", "2147483648")]
+    [InlineData("moved", "InvalidValue", "", "logWeights", "[[0],[0]]")]
+    [InlineData("moved", "InvalidValue", "variables.1.chains.1", "31", "\"NaN\"")]
     [InlineData("original", "InvalidValue", "variables.0", "length", "0")]
     [InlineData("original", "DimensionMismatch", "variables.0", "length", "2")]
     [InlineData("original", "DimensionMismatch", "variables.0", "length", "2147483647")]
@@ -511,14 +616,6 @@ public sealed class NetMCImportTests
         }
     })));
 
-    // A selection followed by moves makes new draws, and the word says that the file is good.
-    [Fact]
-    public void MovedDrawsAreNotSupported() => AssertWord("UnsupportedContent", () => Read(Change("original", json =>
-    {
-        json["updates"] = 1;
-        json["moves"] = 10;
-    })));
-
     [Theory]
     [InlineData("", "InvalidJson")]
     [InlineData("null", "InvalidJson")]
@@ -559,7 +656,7 @@ public sealed class NetMCImportTests
     public void ADamagedFileGivesNoOtherException()
     {
         var random = new Philox(20261224);
-        foreach (var name in new[] { "original", "weighted", "curve" })
+        foreach (var name in new[] { "original", "weighted", "curve", "moved" })
         {
             var bytes = Bytes(name);
             for (var i = 0; i < 500; i++)
@@ -596,6 +693,21 @@ public sealed class NetMCImportTests
         change(json);
         return Encoding.UTF8.GetBytes(json.ToJsonString());
     }
+
+    // An update that makes two draws from each one writes them next to each other.
+    private static byte[] Repeat(string name) => Change(name, json =>
+    {
+        json["updates"] = 1;
+        foreach (var chain in json["variables"]!.AsArray().SelectMany(item => item!["chains"]!.AsArray())
+            .Concat(json["logWeights"]?.AsArray() ?? []))
+        {
+            var values = chain!.AsArray();
+            for (var i = values.Count - 1; i >= 0; i--)
+            {
+                values.Insert(i, values[i]!.DeepClone());
+            }
+        }
+    });
 
     private static double[] Doubles(JsonNode values) => [.. values.AsArray().Select(value => (double)value!)];
 
