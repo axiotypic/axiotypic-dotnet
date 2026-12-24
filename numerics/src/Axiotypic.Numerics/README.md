@@ -78,9 +78,9 @@ center, reuse available spans and materialize other input sequences once. Mean a
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
-A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result, or the NA
-form of one, is computed in `double`. If every value is finite in `double`, so is the arithmetic mean, even when the
-sum overflows.
+A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed
+in `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the
+arithmetic mean, even when the sum overflows.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.

@@ -245,7 +245,6 @@ public sealed class SeriesStatisticsCoverageTests
         Assert.Equal(-double.MaxValue, SpanPrimitives.Median<double>([-double.MaxValue, -double.MaxValue]));
         Assert.Equal(0.0, SpanPrimitives.Median<double>([-double.MaxValue, double.MaxValue]));
 
-        // decimal is not a series element type, so this goes through the span layer.
         Assert.Equal(1.5m, SpanPrimitives.Median<decimal>([1m, 2m]));
         Assert.Equal(decimal.MaxValue - 1m, SpanPrimitives.Median<decimal>([decimal.MaxValue, decimal.MaxValue - 2m]));
         Assert.Equal(decimal.MinValue + 1m, SpanPrimitives.Median<decimal>([decimal.MinValue, decimal.MinValue + 2m]));
