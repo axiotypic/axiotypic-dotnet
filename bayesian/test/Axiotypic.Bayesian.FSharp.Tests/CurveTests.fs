@@ -68,3 +68,32 @@ let ``A step keeps its own copy of the inputs`` () =
     inputs[0] <- 100.
     let model = Model()
     Assert.Equal(2, (Step.toFunc step).Invoke(model.Root).Values.Length)
+
+[<Fact>]
+let ``Draws rebuild a curve for a prediction and an update`` () =
+    let program =
+        bayes {
+            let! trend =
+                approximateGaussianProcess "trend" [| 0.; 2.; 0. |] basis (Expr.Constant 1.5) (Expr.Constant 1.)
+            let! _ = deterministic "values" trend.Values
+            return ()
+        }
+
+    let draws = (build program).SamplePrior(40, 6UL)
+    let predicted = draws.PredictCurve("trend", [| 0.; 2.; 0. |])
+    let days = [| 0; 2; 0 |]
+    let converted = draws.PredictCurve("trend", ReadOnlySpan days)
+    let next = draws.BeginUpdate()
+    next.RetainAll()
+    let curve = next.FittedCurve("trend", [| 0.; 2.; 0. |])
+    next.Deterministic("rebuilt", curve.Values) |> ignore
+    next.Observe("y", Normal(curve.Values, Expr.Constant 2.), [| 0.5; 1.; 0.2 |])
+    let updated = next.Update()
+
+    for i in 0..2 do
+        let expected = draws["values"].Draws(i)
+        Assert.Equal<float>(expected, predicted["trend"].Draws(i))
+        Assert.Equal<float>(expected, converted["trend"].Draws(i))
+        Assert.Equal<float>(expected, updated["rebuilt"].Draws(i))
+
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> draws.PredictCurve("trend", [| 5.1 |]) |> ignore) |> ignore

@@ -120,6 +120,9 @@ let curve =
     }
 ```
 
+`draws.PredictCurve("trend", [| 1.; 3. |])` evaluates the curve at new inputs, and `FittedCurve` gives it to an
+[update](../Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve).
+
 See [how to choose the basis](../Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions).
 
 ## Varying intercepts and slopes
