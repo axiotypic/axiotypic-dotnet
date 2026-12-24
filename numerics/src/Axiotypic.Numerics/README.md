@@ -673,10 +673,10 @@ A missing or infinite value gives a p-value of NaN. With no sample spread, a non
 tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
 direction. If the difference is zero too, both the statistic and p-value are NaN.
 
-`Paired` and `TwoSample` keep the small differences between large integers and decimals. If both samples have the same
-type, their values can even be too large for a `double`, such as those of a `BigInteger`. The differences between them
-must fit in one. If samples of two types hold integers of more than 25 digits that are close together, convert one
-sample to the type of the other first.
+`Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
+different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
+between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
+first, unless it is an integer type that converts to `BigInteger`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless

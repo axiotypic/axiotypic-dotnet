@@ -18,26 +18,23 @@ internal static class ExactUnits
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        BigInteger gap;
-        BigInteger perOne;
-
-        if (typeof(TX) == typeof(TY))
-        {
-            var other = (TX)(object)y;
-            var units = new ExactUnits<TX>([x, other]);
-            gap = units.Count(x) - units.Count(other);
-            perOne = units.PerOne;
-        }
-        else
-        {
-            var unitX = new ExactUnits<TX>([x]);
-            var unitY = new ExactUnits<TY>([y]);
-            gap = (unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne);
-            perOne = unitX.PerOne * unitY.PerOne;
-        }
-
+        var (gap, perOne) = CountGap(x, y);
         var tested = new ExactUnits<double>([difference]);
         return DivideScaled((gap * tested.PerOne) - (tested.Count(difference) * perOne), perOne * tested.PerOne);
+    }
+
+    /// <summary>
+    /// Gets the <see cref="double"/> nearest to <paramref name="x"/> less <paramref name="y"/>, so that pairs with the
+    /// same difference give the same answer, and multiplies it by a power of two. Both values must be finite, and
+    /// <see cref="ExactUnits{T}.IsExact"/> true for both types.
+    /// </summary>
+    public static double Subtract<TX, TY>(TX x, TY y, double scale)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var (gap, perOne) = CountGap(x, y);
+        var (value, exponent) = DivideScaled(gap, perOne, toNearest: true);
+        return Math.ScaleB(value * scale, exponent);
     }
 
     /// <summary>Divides whole numbers, and takes the square root if asked.</summary>
@@ -47,9 +44,27 @@ internal static class ExactUnits
         return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
     }
 
+    // Counts the difference between two values in a unit that both have a whole number of.
+    private static (BigInteger Gap, BigInteger PerOne) CountGap<TX, TY>(TX x, TY y)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        if (typeof(TX) == typeof(TY))
+        {
+            var other = (TX)(object)y;
+            var units = new ExactUnits<TX>([x, other]);
+            return (units.Count(x) - units.Count(other), units.PerOne);
+        }
+
+        var unitX = new ExactUnits<TX>([x]);
+        var unitY = new ExactUnits<TY>([y]);
+        return ((unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne), unitX.PerOne * unitY.PerOne);
+    }
+
     // Form a quotient with 60 to 62 significant bits, then let the conversion from long round it to
     // double. An even shift lets us take a square root without halving an odd exponent.
-    private static (double Value, int Exponent) DivideScaled(BigInteger numerator, BigInteger denominator)
+    private static (double Value, int Exponent) DivideScaled(
+        BigInteger numerator, BigInteger denominator, bool toNearest = false)
     {
         if (numerator.IsZero)
         {
@@ -58,8 +73,18 @@ internal static class ExactUnits
 
         var exponent = (int)(BigInteger.Abs(numerator).GetBitLength() - denominator.GetBitLength());
         var shift = 60 - (exponent & ~1);
-        var quotient = shift >= 0 ? (numerator << shift) / denominator : numerator / (denominator << -shift);
-        return ((double)(long)quotient, -shift);
+        var dividend = shift >= 0 ? numerator << shift : numerator;
+        var divisor = shift >= 0 ? denominator : denominator << -shift;
+        var quotient = (long)(dividend / divisor);
+
+        // The division drops the bits after the last. If those left look like exactly half a unit of the double, this
+        // shows the conversion that there were more.
+        if (toNearest && long.IsEvenInteger(quotient) && quotient * divisor != dividend)
+        {
+            quotient += Math.Sign(quotient);
+        }
+
+        return (quotient, -shift);
     }
 }
 
