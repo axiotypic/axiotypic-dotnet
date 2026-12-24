@@ -38,8 +38,11 @@ internal sealed class LineFace(FontFace face, double size, int index)
     /// </summary>
     public long Pen { get; set; }
 
-    /// <summary>The current run in the form that suits this font. A font that no text needs never makes it.</summary>
-    public MappedRun Mapped => _mapped ??= MappedRun.Create(_source!, _run, Face.ShapingFont);
+    /// <summary>
+    /// The current run in the form that suits this font. A font that no text needs never makes it, and making it reads no
+    /// layout table, so that damage to one matters only if the font sets a part of the text.
+    /// </summary>
+    public MappedRun Mapped => _mapped ??= MappedRun.Create(_source!, _run, scalar => Face.GetGlyphId((int)scalar) != 0);
 
     /// <summary>Starts the next run.</summary>
     public void Start(SourceText source, ScriptRun run)
@@ -49,12 +52,13 @@ internal sealed class LineFace(FontFace face, double size, int index)
 
     /// <summary>
     /// Gets the characters of a cluster as places in <see cref="Mapped"/>. Every font has the same clusters. Ask for them
-    /// in the order of the text, so that the search takes linear time.
+    /// in the order of the text, so that the search takes linear time. An earlier one starts the search again.
     /// </summary>
     /// <param name="start">The start of the cluster in the original text.</param>
     public Range ClusterFrom(int start)
     {
         var characters = Mapped.Characters;
+        _next = characters[_next].Cluster > start ? 0 : _next;
         while (characters[_next].Cluster != start)
         {
             _next++;
@@ -67,6 +71,19 @@ internal sealed class LineFace(FontFace face, double size, int index)
         }
 
         return _next..end;
+    }
+
+    /// <summary>Gets the characters from the start of a cluster to a later place in the original text.</summary>
+    public ReadOnlySpan<MappedCharacter> CharactersTo(int start, int end)
+    {
+        var characters = Mapped.Characters.AsSpan()[ClusterFrom(start).Start..];
+        var length = 0;
+        while (length < characters.Length && characters[length].Cluster < end)
+        {
+            length++;
+        }
+
+        return characters[..length];
     }
 
     /// <summary>

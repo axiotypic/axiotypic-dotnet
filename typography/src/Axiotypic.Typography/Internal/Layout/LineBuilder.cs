@@ -155,13 +155,13 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
         // Shape the clusters between two problems together if they have one font, because the glyph of a character can
         // depend on the others. These are the clusters that wait, as places in the form of the text for their font.
-        var current = _faces[0];
+        var current = FirstFace(mapped);
         var waiting = 0..0;
         for (var first = 0; first < mapped.Characters.Length;)
         {
             var cluster = ClusterAt(mapped, first, out var last);
             var problem = FindProblem(source, mapped.Characters.AsSpan()[first..last], cluster);
-            var face = problem is null ? ChooseFace(cluster, current) : null;
+            var face = problem is null ? ChooseFace(cluster, EndWithMarks(mapped, first, last), current) : null;
             if (face is null)
             {
                 // Shaping can find a problem too, so do it first to keep the problems in the order of the text.
@@ -212,17 +212,76 @@ internal sealed class LineBuilder(string text, TextStyle style)
         }
     }
 
-    // Finds the first font that has a whole cluster, and prefers one with the form that a variation selector asks for. It
-    // tries each font at most once. Gives no font if none has the cluster.
-    private LineFace? ChooseFace(SourceRange cluster, LineFace current)
+    // Gets the font for the invisible characters that a run starts with. They have no text before them, so they go with the
+    // text after them.
+    private LineFace FirstFace(MappedRun mapped)
+    {
+        for (var first = 0; _faces.Length > 1 && first < mapped.Characters.Length;)
+        {
+            var isInvisible = UnicodeLookup.IsDefaultIgnorable(mapped.Characters[first].Scalar);
+            if (!isInvisible && first == 0)
+            {
+                break;
+            }
+
+            var cluster = ClusterAt(mapped, first, out first);
+            if (!isInvisible)
+            {
+                return ChooseFace(cluster, cluster.End, _faces[0]) ?? _faces[0];
+            }
+        }
+
+        return _faces[0];
+    }
+
+    // Gets where the text of a letter ends if its marks can follow an invisible character, such as a non-joiner. That
+    // character starts a cluster of its own, but the marks still belong on the letter.
+    private int EndWithMarks(MappedRun mapped, int first, int last)
+    {
+        var characters = mapped.Characters;
+        var end = last;
+        if (_faces.Length > 1 && !UnicodeLookup.IsDefaultIgnorable(characters[first].Scalar))
+        {
+            for (var i = last; i < characters.Length && UnicodeLookup.IsDefaultIgnorable(characters[i].Scalar);)
+            {
+                var start = i;
+                _ = ClusterAt(mapped, start, out i);
+                foreach (var character in characters.AsSpan()[start..i])
+                {
+                    end = UnicodeLookup.IsDefaultIgnorable(character.Scalar) ? end : i;
+                }
+            }
+        }
+
+        return end < characters.Length ? characters[end].Cluster : mapped.Run.Source.End;
+    }
+
+    // Chooses the font for a cluster. It takes one that also has the text up to a later end if it can. Gives no font if
+    // none has the cluster.
+    private LineFace? ChooseFace(SourceRange cluster, int end, LineFace current)
+    {
+        return FindFace(cluster, end, current) ?? (end > cluster.End ? FindFace(cluster, cluster.End, current) : null);
+    }
+
+    // Finds the first font that has all the text from a cluster to an end, and prefers one with the form that a variation
+    // selector in the cluster asks for. It tries each font at most once.
+    private LineFace? FindFace(SourceRange cluster, int end, LineFace current)
     {
         // Text that starts with an invisible character, such as a joiner, goes with the text before it if it can.
         var start = _faces[0].Mapped.Characters[_faces[0].ClusterFrom(cluster.Start).Start].Scalar;
+        var prefersCurrent = UnicodeLookup.IsDefaultIgnorable(start);
         LineFace? withOtherForm = null;
-        foreach (var face in UnicodeLookup.IsDefaultIgnorable(start) ? _faces.Prepend(current).Distinct() : _faces)
+        for (var i = prefersCurrent ? -1 : 0; i < _faces.Length; i++)
         {
+            var face = i < 0 ? current : _faces[i];
+            if (i >= 0 && prefersCurrent && face == current)
+            {
+                continue;
+            }
+
             var characters = face.Mapped.Characters.AsSpan()[face.ClusterFrom(cluster.Start)];
-            if (face.FindMissing(characters) is null)
+            if (face.FindMissing(characters) is null
+                && (end == cluster.End || face.FindMissing(face.CharactersTo(cluster.Start, end)) is null))
             {
                 if (face.FindUnmetSelector(characters) is null)
                 {

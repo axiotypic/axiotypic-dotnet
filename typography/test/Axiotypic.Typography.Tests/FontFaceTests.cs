@@ -292,6 +292,17 @@ public class FontFaceTests
     }
 
     [Fact]
+    public void OnlyTheFirstMapForSelectorsIsRead()
+    {
+        // Many rows could name one large map, so reading each of them would take a lot of time. The second is damaged.
+        var file = LayoutFont.Create(500, 400, 410);
+        file.Tables["cmap"] = CharacterMap(
+            (0, 5, Pairs((0xFE00, [], [('A', 2)]))), (3, 1, Segments(('A', 'A', 1))), (0, 5, Pairs((0xFE00, [], [('A', 1)]))[..^1]));
+
+        Assert.Equal(2, file.Load().GetPairGlyphId('A', 0xFE00));
+    }
+
+    [Fact]
     public void ACharacterWithASelectorHasAGlyphOfItsOwn()
     {
         var file = LayoutFont.Create(500, 400, 400, 400, 400, 400);

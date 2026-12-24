@@ -82,7 +82,8 @@ printfn $"{line.Runs.Length}" // 2, because the minus sign is in DejaVu Sans
 ```
 
 - **Drawing.** A glyph ID means something only in the font of its run, so take the outline from `run.Face`.
-- **Letters and marks.** A letter, its marks and its variation selector come from one font. Two fonts never share them.
+- **Letters and marks.** A letter, its marks and its variation selector come from one font. If an invisible character,
+  such as a non-joiner, stands before a mark, that holds only if one font has them all.
 - **Height.** `Ascent` and `Descent` are the largest of the fonts that the line uses, with the first one always included.
   Lines in one style can thus have different heights. For rows of one height, use the largest values of all the lines.
 - **Features.** The first font must have each feature that the style turns on. In another font, a feature that it lacks
@@ -120,8 +121,9 @@ empty space, the character joins the range of the glyph beside it. A line of onl
 `MissingGlyph`. Letters kern across an invisible character.
 A zero-width joiner lets the letters around it join, a non-joiner keeps them apart, and the font can have rules for both.
 
-A variation selector asks for a form of the character before it. A font can have a glyph for the two together. If none
-does, only some selectors are a problem:
+A variation selector asks for a form of the character before it. A font can have a glyph for the two together. The
+library looks for it in the character map, where OpenType puts such pairs, and not in the layout rules. If no
+font has one, only some selectors are a problem:
 
 - **Text, U+FE0E.** Never a problem. The library draws plain outlines, which is the form that it asks for.
 - **Emoji, U+FE0F.** A problem after a character that can be an emoji, such as a heart or a digit. Anywhere else it means

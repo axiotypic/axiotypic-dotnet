@@ -15,7 +15,8 @@ namespace Axiotypic.Typography.Internal.Shaping;
 /// for the parts of a grapheme before and from an invisible character, such as a joiner. An instance reuses its lists,
 /// so it is not safe to share between threads.
 /// </remarks>
-internal sealed class GraphemeNormalizer(ShapingFont font)
+/// <param name="hasGlyph">Whether the face has a glyph for a character.</param>
+internal sealed class GraphemeNormalizer(Func<uint, bool> hasGlyph)
 {
     private readonly List<MappedCharacter> _parts = [];
     private readonly List<MappedCharacter> _composed = [];
@@ -207,6 +208,6 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
     // A character that draws nothing needs no glyph.
     private bool HasGlyph(uint scalar)
     {
-        return font.GetGlyphId(scalar) != 0 || UnicodeLookup.IsDefaultIgnorable(scalar);
+        return hasGlyph(scalar) || UnicodeLookup.IsDefaultIgnorable(scalar);
     }
 }

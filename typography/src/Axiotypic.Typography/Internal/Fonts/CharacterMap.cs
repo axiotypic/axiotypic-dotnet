@@ -30,8 +30,9 @@ internal sealed class CharacterMap
             var row = 4 + (8 * i);
             if (table.UInt16(row) == 0 && table.UInt16(row + 2) == 5)
             {
+                // A font has one such map. Read no other, because many rows could name one large map to take a lot of time.
                 var pairs = table.UInt32(row + 4);
-                if (table.From(pairs).UInt16(0) == 14)
+                if (_pairs == 0 && table.From(pairs).UInt16(0) == 14)
                 {
                     CheckPairs(table.From(pairs));
                     _pairs = pairs;
@@ -139,14 +140,17 @@ internal sealed class CharacterMap
         for (var i = 0; i < count; i++)
         {
             var row = 10 + (11 * i);
-            foreach (var (place, size) in ((int, long)[])[(row + 3, 4), (row + 7, 5)])
-            {
-                if (map.UInt32(place) is not 0 and var start)
-                {
-                    var list = map.From(start);
-                    list.Require(4 + (size * list.UInt32(0)));
-                }
-            }
+            CheckList(map, map.UInt32(row + 3), 4);
+            CheckList(map, map.UInt32(row + 7), 5);
+        }
+    }
+
+    private static void CheckList(FontSpan map, uint start, long size)
+    {
+        if (start != 0)
+        {
+            var list = map.From(start);
+            list.Require(4 + (size * list.UInt32(0)));
         }
     }
 

@@ -44,8 +44,16 @@ internal sealed class MappedRun
     /// </remarks>
     public static MappedRun Create(SourceText source, ScriptRun run, ShapingFont font)
     {
+        return Create(source, run, scalar => font.GetGlyphId(scalar) != 0);
+    }
+
+    /// <summary>
+    /// Maps a run for a face of which only the characters are known, so that its layout tables stay unread.
+    /// </summary>
+    public static MappedRun Create(SourceText source, ScriptRun run, Func<uint, bool> hasGlyph)
+    {
         var characters = ImmutableArray.CreateBuilder<MappedCharacter>(run.Source.Length);
-        var normalizer = new GraphemeNormalizer(font);
+        var normalizer = new GraphemeNormalizer(hasGlyph);
         List<MappedCharacter> part = [];
         var cluster = run.Source.Start;
         var graphemes = source.GraphemesIn(run.Source);

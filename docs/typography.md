@@ -146,8 +146,10 @@ let style = TextStyle(face, size = 16., FallbackFaces = ImmutableArray.Create De
 * **The whole cluster.** Layout chooses a face for a letter together with its marks and its variation selector. It tries
   each face at most once for each cluster, and a style takes up to 32 fallback faces. A face that comes again changes
   nothing. If a layout rule of the chosen face then loses a glyph, layout reports it and tries no other face.
+* **Marks apart.** An invisible character such as a non-joiner starts a cluster of its own, and a mark can follow it. The
+  letter then takes a face that has the mark too, if there is one.
 * **Runs.** A run ends where the face changes. `GlyphRun.Face` gives the face of its glyphs. An invisible character stays
-  in the face of the text before it.
+  in the face of the text before it, or of the text after it at the start of a run.
 * **Height.** `TextLine.Ascent` and `Descent` are the largest over the faces that the line uses, with the first face
   always included. The height of a line can then depend on its text. The alternative is the largest over all the faces of
   the style. That would keep a column of labels even, but a tall fallback face would spread every line, also where no text
@@ -362,8 +364,8 @@ empty space glyph, the character joins the range of the glyph beside it. If ther
 line reports a missing glyph, unless the font has an empty glyph for the character itself.
 
 A variation selector is invisible too. Layout looks for it together with the character before it, in the
-table that a face can have for such pairs, and prefers a face with the pair to an earlier one without it.
-If no face has it, the selector can still ask for nothing new. Outlines are plain, which is what the text
+character map of a face and not in its layout rules. It prefers a face with the pair to an earlier one
+without it. If no face has it, the selector can still ask for nothing new. Outlines are plain, which is what the text
 selector U+FE0E asks for. The emoji selector U+FE0F means something only after a character that Unicode
 lists as an emoji. Any other selector asks for a special form. A request that no face can meet gives
 `UnsupportedPresentation`. `Reject` stops the line, and `Replace` shows the ordinary form. HarfBuzz draws

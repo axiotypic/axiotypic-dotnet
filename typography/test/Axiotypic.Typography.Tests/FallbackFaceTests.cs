@@ -205,7 +205,7 @@ public class FallbackFaceTests
     public void AFontThatNoTextNeedsIsNotRead()
     {
         // The second font has a damaged table. It matters only when the font sets a part of the text.
-        var damaged = Create(500, 400);
+        var damaged = Create(500, 400, 410);
         damaged.Tables["GSUB"] = [0];
         damaged.Tables["cmap"] = CharacterMap((3, 1, Segments(('A', 'B', 1))));
         var style = new TextStyle(FontOf(('A', 1)), 1000) { FallbackFaces = [damaged.Load()] };
@@ -213,6 +213,49 @@ public class FallbackFaceTests
         Assert.Equal(400, TextLayout.SingleLine("A", style).Advance);
         Assert.False(TextLayout.TrySingleLine("AB", style, out _, out var problems));
         Assert.Equal(TextDiagnosticCode.UnsupportedFont, Assert.Single(problems).Code);
+    }
+
+    [Fact]
+    public void AFallbackFontThatLacksTheTextIsReadNoFurther()
+    {
+        // The second font lacks the minus sign, and its rules are damaged. The third font has the sign.
+        var damaged = Create(500, 400);
+        damaged.Tables["cmap"] = CharacterMap((3, 1, Segments(('A', 'A', 1))));
+        damaged.Tables["GSUB"] = [0];
+        var style = new TextStyle(s_noto, 1000) { FallbackFaces = [damaged.Load(), s_dejaVu] };
+
+        Assert.Same(s_dejaVu, Assert.Single(TextLayout.SingleLine("\u2212", style).Runs).Face);
+    }
+
+    [Fact]
+    public void AnInvisibleCharacterAtTheStartGoesWithTheTextAfterIt()
+    {
+        // The first font has no space, so it cannot hold the place of the character alone.
+        var digits = FontOf(('1', 1));
+
+        var line = TextLayout.SingleLine("\u200B\u2212", new(digits, 1000) { FallbackFaces = [s_dejaVu] });
+
+        AssertRuns(line, (s_dejaVu, [3, 3228], 0, 2));
+        AssertRuns(TextLayout.SingleLine("\u200B1", new(digits, 1000) { FallbackFaces = [s_dejaVu] }), (digits, [1], 0, 2));
+    }
+
+    [Theory]
+    [InlineData("\u200C")]
+    [InlineData("\u00AD")]
+    [InlineData("\u200C\u200C")]
+    public void AMarkAfterANonJoinerComesFromTheFontOfItsLetter(string invisible)
+    {
+        // The first font has no accent. The second one places it 90 units to the left.
+        var letters = FontOf((' ', 2), ('x', 1));
+
+        var line = TextLayout.SingleLine("x" + invisible + "\u0301x", new(letters, 2048) { FallbackFaces = [s_dejaVu] });
+
+        Assert.Equal([s_dejaVu, letters], line.Runs.Select(run => run.Face));
+        Assert.Equal((690, -90), (line.Runs[0].Glyphs[^1].GlyphId, line.Runs[0].Glyphs[^1].OffsetX));
+
+        // If no font has both, the letter and the accent still come from the ones that have them.
+        var accents = FontOf((0x301, 1));
+        Assert.Equal([letters, accents, letters], FacesOf("x" + invisible + "\u0301x", new(letters, 10) { FallbackFaces = [accents] }));
     }
 
     [Fact]
