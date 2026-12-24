@@ -116,7 +116,7 @@ public sealed class ObservationVarianceBoundaryTests
     }
 
     private static ExactGaussianProcessModel Fit(Kernel kernel, double noise, Tensor<double> train) =>
-        GaussianProcess.Exact(kernel, noise).Fit(train, [0], cancellationToken: TestContext.Current.CancellationToken);
+        GaussianProcessRegressors.Exact(kernel, noise).Fit(train, [0], cancellationToken: TestContext.Current.CancellationToken);
 
     private static Tensor<double> Row(params double[] values) => Tensor.Create(values, [1, values.Length]);
 }
