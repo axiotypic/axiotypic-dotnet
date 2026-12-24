@@ -304,13 +304,13 @@ public sealed class MatrixProductTests
         const int Order = 64;
         var a = new double[Order * Order];
         var c = new double[Order * Order];
-        void Multiply() => Matrix.Multiply(new ReadOnlyTensorSpan<double>(a, [Order, Order]),
-            new ReadOnlyTensorSpan<double>(a, [Order, Order]), new TensorSpan<double>(c, [Order, Order]), 1, 0,
-            transposeLeft: true);
-        Multiply();
-        var before = AllocationCounter.Start();
-        Multiply();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            Matrix.Multiply(new ReadOnlyTensorSpan<double>(a, [Order, Order]),
+                new ReadOnlyTensorSpan<double>(a, [Order, Order]), new TensorSpan<double>(c, [Order, Order]), 1, 0,
+                transposeLeft: true);
+            return c;
+        }));
     }
 
     [Fact]
