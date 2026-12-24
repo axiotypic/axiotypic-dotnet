@@ -27,6 +27,8 @@ internal abstract class Context
 
     protected static int stride => throw null!;
 
+    protected static FontFace face => throw null!;
+
     protected static TextStyle style => throw null!;
 
     protected static string label => throw null!;

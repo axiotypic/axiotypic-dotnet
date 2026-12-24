@@ -26,7 +26,8 @@ ink, missing-glyph behavior, legal breaks and source ranges before judging a dif
 
 ## Case register
 
-Every original difference appears once below. Counts refer to face and input combinations.
+[RunShaperTests](../typography/test/Axiotypic.Typography.Tests/RunShaperTests.cs) lists the runs whose raw comparison
+differs. Every original difference appears once below. Counts refer to face and input combinations.
 A test that changes width without changing the number of glyphs is as important as a failed
 ligature. The reference shaper may use a zero-width placeholder glyph where our final API
 uses a source-only span. Document that equivalence case by case.

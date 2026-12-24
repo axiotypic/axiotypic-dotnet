@@ -18,6 +18,10 @@ This page covers the layout of the repository, the checks that CI runs and the t
   It never sets a version.
 - **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. Source generators target `netstandard2.0`
   and link the code they share from `eng/generators`.
+- **Libraries in the browser.** The build fails if a C# library calls a .NET API that is marked as not working in a browser
+  (CA1416). A library that cannot run there sets `CheckBrowserCalls` to `false` in its project, with a comment that says
+  why. The build [misses some calls](../eng/packages/README.md#programs-for-the-browser), so it does not prove that a
+  library works in a browser.
 - **Tests.** Projects named `*.Tests` are test projects. `Directory.Build.targets` sets them up with xUnit v3
   on Microsoft.Testing.Platform.
 - **Benchmarks.** Optional `*.Benchmarks` projects use BenchmarkDotNet. CI builds them without running them.
@@ -32,9 +36,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
   [builds the documentation site](../site/README.md) and publishes nothing.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
   Server and the packages of every family.
-- **Prose does not start a build.** If a change touches only Markdown, `.qmd` files and `cspell.config.yaml`, CI skips the
-  five builds, and GitHub counts them as passed. Lint and the site build still run. Lint also compiles the examples on
-  the plotting pages.
+- **Prose does not start a build.** If a change touches only Markdown, `.qmd` files, `site/references.bib` and
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
+  Lint also compiles the examples on the plotting pages.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
 
@@ -121,6 +125,7 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [optimization and root finding](../numerics/benchmarks/Optimization-performance.md),
 [batch losses and gradients](../numerics/benchmarks/Losses-performance.md),
 [reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
+[Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),

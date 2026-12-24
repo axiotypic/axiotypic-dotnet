@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Shaping;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
@@ -18,20 +19,20 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// glyphs re-derive their GDEF class from the font so downstream mark processing sees the
 /// right classes (e.g. a <c>ccmp</c> that maps a codepoint to a mark glyph).
 ///
+/// <para>A result of false means that the subtable does not match here. A subtable that cannot be
+/// read, or that needs an operation we lack, throws a <see cref="LayoutException"/>.</para>
+///
 /// <para>Spec: https://learn.microsoft.com/typography/opentype/spec/gsub</para>
 /// </summary>
 internal static class GsubApplier
 {
-    // Ligatures with more components than this are ignored (real ligatures are 2–4;
+    // Ligatures with more components than this are not supported (real ligatures are 2–4;
     // the cap bounds the stack buffer for matched component indices).
     private const int MaxComponents = 16;
 
-    // Multiple-substitution sequences longer than this are skipped (real decompositions
+    // Multiple-substitution sequences longer than this are not supported (real decompositions
     // are 2–4 glyphs; the cap bounds the stack buffers for the output glyphs/classes).
     private const int MaxSequence = 32;
-
-    // Backtrack/lookahead sequences longer than this are ignored (bounds the stack buffers).
-    private const int MaxContext = 64;
 
     public static bool Apply(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapeBuffer buffer, ref int i, int depth)
@@ -45,7 +46,9 @@ internal static class GsubApplier
             4 => ApplyLigature(lookup, subtable, font, buffer, ref i),
             5 => SequenceContext.ApplyContext(runner, lookup, subtable, buffer, ref i, depth),
             6 => SequenceContext.ApplyChainedContext(runner, lookup, subtable, buffer, ref i, depth),
-            _ => false, // 8 (reverse chaining) is applied back-to-front via ApplyReverseChain
+            // The runner applies 8 (reverse chaining) back-to-front via ApplyReverseChain. It gets here only from
+            // inside another lookup, where the format does not allow it.
+            _ => throw LayoutException.Unsupported($"has type {lookup.Type} inside another lookup"),
         };
     }
 
@@ -60,9 +63,10 @@ internal static class GsubApplier
     public static bool ApplyReverseChain(LookupRunner runner, Lookup lookup,
         ReadOnlySpan<byte> subtable, ShapeBuffer buffer, int i)
     {
-        if (subtable.Length < 6 || ReadU16(subtable, 0) != 1)
+        var format = ReadU16(subtable, 0);
+        if (format != 1)
         {
-            return false;
+            throw LayoutException.UnsupportedFormat(format);
         }
 
         var font = runner.Font;
@@ -77,75 +81,38 @@ internal static class GsubApplier
         pos += 2;
         var backtrackCovPos = pos;
         pos += backtrackCount * 2;
-        if (pos + 2 > subtable.Length)
-        {
-            return false;
-        }
-
         var lookaheadCount = ReadU16(subtable, pos);
         pos += 2;
         var lookaheadCovPos = pos;
         pos += lookaheadCount * 2;
-        if (pos + 2 > subtable.Length)
-        {
-            return false;
-        }
-
         var glyphCount = ReadU16(subtable, pos);
         pos += 2;
         var substitutesPos = pos;
-        if (covIdx >= glyphCount || substitutesPos + glyphCount * 2 > subtable.Length)
+        if (covIdx >= glyphCount)
+        {
+            throw LayoutException.MissingEntry();
+        }
+
+        if (!SequenceContext.MatchBackward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, backtrackCovPos, backtrackCount)
+            || !SequenceContext.MatchForward(font, lookup, buffer, i, subtable, SequenceContext.ByCoverage, subtable, lookaheadCovPos, lookaheadCount, []))
         {
             return false;
-        }
-
-        if (backtrackCount > MaxContext || lookaheadCount > MaxContext)
-        {
-            return false;
-        }
-
-        Span<int> backPos = stackalloc int[MaxContext];
-        if (!SequenceContext.CollectBackward(font, lookup, buffer, i, backtrackCount, backPos))
-        {
-            return false;
-        }
-
-        for (var k = 0; k < backtrackCount; k++)
-        {
-            if (!Coverage.Covers(subtable, ReadU16(subtable, backtrackCovPos + k * 2), buffer.GlyphsMutable[backPos[k]]))
-            {
-                return false;
-            }
-        }
-
-        Span<int> aheadPos = stackalloc int[MaxContext];
-        if (!SequenceContext.CollectForward(font, lookup, buffer, i, lookaheadCount, aheadPos))
-        {
-            return false;
-        }
-
-        for (var k = 0; k < lookaheadCount; k++)
-        {
-            if (!Coverage.Covers(subtable, ReadU16(subtable, lookaheadCovPos + k * 2), buffer.GlyphsMutable[aheadPos[k]]))
-            {
-                return false;
-            }
         }
 
         var newGid = ReadU16(subtable, substitutesPos + covIdx * 2);
-        buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
+        Substitute(font, buffer, i, newGid);
         return true;
     }
 
     private static bool ApplySingle(ReadOnlySpan<byte> subtable, ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 6)
-        {
-            return false;
-        }
-
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
+        if (format is not (1 or 2))
+        {
+            throw LayoutException.UnsupportedFormat(format);
+        }
+
         var coverageOffset = r.ReadUInt16();
         var gid = buffer.GlyphsMutable[i];
         var covIdx = Coverage.IndexOf(subtable, coverageOffset, gid);
@@ -158,32 +125,23 @@ internal static class GsubApplier
         {
             var delta = r.ReadInt16();
             var newGid = (uint)((gid + delta) & 0xFFFF);
-            buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
+            Substitute(font, buffer, i, newGid);
             i++;
             return true;
         }
 
-        if (format == 2)
+        var glyphCount = r.ReadUInt16();
+        if (covIdx >= glyphCount)
         {
-            var glyphCount = r.ReadUInt16();
-            if (covIdx >= glyphCount)
-            {
-                return false;
-            }
-            // substituteGlyphIDs[] follows glyphCount; each is a uint16.
-            r.Skip(covIdx * 2);
-            if (r.Remaining < 2)
-            {
-                return false;
-            }
-
-            var newGid = r.ReadUInt16();
-            buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
-            i++;
-            return true;
+            throw LayoutException.MissingEntry();
         }
 
-        return false;
+        // substituteGlyphIDs[] follows glyphCount; each is a uint16.
+        r.Skip(covIdx * 2);
+        var substitute = r.ReadUInt16();
+        Substitute(font, buffer, i, substitute);
+        i++;
+        return true;
     }
 
     /// <summary>
@@ -194,58 +152,55 @@ internal static class GsubApplier
     /// </summary>
     private static bool ApplyMultiple(ReadOnlySpan<byte> subtable, ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 6)
-        {
-            return false;
-        }
-
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
         if (format != 1)
         {
-            return false;
+            throw LayoutException.UnsupportedFormat(format);
         }
 
         var coverageOffset = r.ReadUInt16();
         var sequenceCount = r.ReadUInt16();
 
         var covIdx = Coverage.IndexOf(subtable, coverageOffset, buffer.GlyphsMutable[i]);
-        if (covIdx < 0 || covIdx >= sequenceCount)
+        if (covIdx < 0)
         {
             return false;
         }
 
-        var seqOffsetPos = 6 + covIdx * 2;
-        if (seqOffsetPos + 2 > subtable.Length)
+        if (covIdx >= sequenceCount)
+        {
+            throw LayoutException.MissingEntry();
+        }
+
+        var seqOffset = ReadU16(subtable, 6 + covIdx * 2);
+        if (seqOffset == 0)
         {
             return false;
         }
 
-        var seqOffset = ReadU16(subtable, seqOffsetPos);
-        if (seqOffset == 0 || seqOffset + 2 > subtable.Length)
-        {
-            return false;
-        }
-
-        var seq = subtable[seqOffset..];
+        var seq = BigEndianReader.From(subtable, seqOffset);
         var glyphCount = ReadU16(seq, 0);
         if (glyphCount > MaxSequence)
         {
-            return false;
-        }
-
-        if (2 + glyphCount * 2 > seq.Length)
-        {
-            return false;
+            throw LayoutException.Unsupported($"replaces one glyph with {glyphCount}");
         }
 
         Span<uint> outGlyphs = stackalloc uint[glyphCount];
         Span<byte> outClasses = stackalloc byte[glyphCount];
+
+        // Without classes in the font, the parts of a mark are marks, and those of a ligature are letters.
+        var inherited = (GlyphClass)buffer.ClassesMutable[i];
+        if (inherited == GlyphClass.Ligature)
+        {
+            inherited = GlyphClass.Base;
+        }
+
         for (var g = 0; g < glyphCount; g++)
         {
-            var gid = ReadU16(seq, 2 + g * 2);
+            var gid = CheckGlyph(font, ReadU16(seq, 2 + g * 2));
             outGlyphs[g] = gid;
-            outClasses[g] = (byte)font.Gdef.GetGlyphClass(gid);
+            outClasses[g] = (byte)(font.Gdef.FindGlyphClass(gid) ?? inherited);
         }
 
         buffer.ReplaceWithSequence(i, outGlyphs, outClasses);
@@ -261,48 +216,42 @@ internal static class GsubApplier
     /// </summary>
     private static bool ApplyAlternate(ReadOnlySpan<byte> subtable, ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 6)
-        {
-            return false;
-        }
-
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
         if (format != 1)
         {
-            return false;
+            throw LayoutException.UnsupportedFormat(format);
         }
 
         var coverageOffset = r.ReadUInt16();
         var alternateSetCount = r.ReadUInt16();
 
         var covIdx = Coverage.IndexOf(subtable, coverageOffset, buffer.GlyphsMutable[i]);
-        if (covIdx < 0 || covIdx >= alternateSetCount)
+        if (covIdx < 0)
         {
             return false;
         }
 
-        var setOffsetPos = 6 + covIdx * 2;
-        if (setOffsetPos + 2 > subtable.Length)
+        if (covIdx >= alternateSetCount)
+        {
+            throw LayoutException.MissingEntry();
+        }
+
+        var setOffset = ReadU16(subtable, 6 + covIdx * 2);
+        if (setOffset == 0)
         {
             return false;
         }
 
-        var setOffset = ReadU16(subtable, setOffsetPos);
-        if (setOffset == 0 || setOffset + 2 > subtable.Length)
-        {
-            return false;
-        }
-
-        var set = subtable[setOffset..];
+        var set = BigEndianReader.From(subtable, setOffset);
         var glyphCount = ReadU16(set, 0);
-        if (glyphCount == 0 || 2 + 2 > set.Length)
+        if (glyphCount == 0)
         {
             return false;
         }
 
         var newGid = ReadU16(set, 2); // alternates[0]
-        buffer.Substitute(i, newGid, font.Gdef.GetGlyphClass(newGid));
+        Substitute(font, buffer, i, newGid);
         i++;
         return true;
     }
@@ -310,41 +259,35 @@ internal static class GsubApplier
     private static bool ApplyLigature(Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
-        if (subtable.Length < 6)
-        {
-            return false;
-        }
-
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
         if (format != 1)
         {
-            return false;
+            throw LayoutException.UnsupportedFormat(format);
         }
 
         var coverageOffset = r.ReadUInt16();
         var ligatureSetCount = r.ReadUInt16();
 
         var covIdx = Coverage.IndexOf(subtable, coverageOffset, buffer.GlyphsMutable[i]);
-        if (covIdx < 0 || covIdx >= ligatureSetCount)
+        if (covIdx < 0)
         {
             return false;
+        }
+
+        if (covIdx >= ligatureSetCount)
+        {
+            throw LayoutException.MissingEntry();
         }
 
         // ligatureSetOffsets[covIdx] (relative to subtable start).
-        var setOffsetPos = 6 + covIdx * 2;
-        if (setOffsetPos + 2 > subtable.Length)
+        var ligatureSetOffset = ReadU16(subtable, 6 + covIdx * 2);
+        if (ligatureSetOffset == 0)
         {
             return false;
         }
 
-        var ligatureSetOffset = ReadU16(subtable, setOffsetPos);
-        if (ligatureSetOffset == 0 || ligatureSetOffset + 2 > subtable.Length)
-        {
-            return false;
-        }
-
-        var setBase = subtable[ligatureSetOffset..];
+        var setBase = BigEndianReader.From(subtable, ligatureSetOffset);
         var sr = new BigEndianReader(setBase);
         var ligatureCount = sr.ReadUInt16();
 
@@ -352,30 +295,25 @@ internal static class GsubApplier
 
         for (var l = 0; l < ligatureCount; l++)
         {
-            var ligOffsetPos = 2 + l * 2;
-            if (ligOffsetPos + 2 > setBase.Length)
-            {
-                break;
-            }
-
-            var ligatureOffset = ReadU16(setBase, ligOffsetPos);
-            if (ligatureOffset == 0 || ligatureOffset + 4 > setBase.Length)
+            var ligatureOffset = ReadU16(setBase, 2 + l * 2);
+            if (ligatureOffset == 0)
             {
                 continue;
             }
 
-            var lr = new BigEndianReader(setBase[ligatureOffset..]);
+            var lr = new BigEndianReader(BigEndianReader.From(setBase, ligatureOffset));
             var ligatureGlyph = lr.ReadUInt16();
             var componentCount = lr.ReadUInt16();
-            if (componentCount is 0 or > MaxComponents)
+            if (componentCount == 0)
             {
-                continue;
+                throw LayoutException.Damaged("has a ligature of no glyphs");
             }
 
             if (TryMatchComponents(lookup, font, buffer, i, setBase, ligatureOffset,
                     componentCount, components, out var matchedCount))
             {
-                buffer.Ligate(components[..matchedCount], ligatureGlyph);
+                CheckGlyph(font, ligatureGlyph);
+                buffer.Ligate(components[..matchedCount], ligatureGlyph, font.Gdef.FindGlyphClass(ligatureGlyph));
                 i++; // one glyph now sits where the first component was
                 return true;
             }
@@ -403,11 +341,6 @@ internal static class GsubApplier
             }
 
             var wantPos = ligatureOffset + 4 + (c - 1) * 2;
-            if (wantPos + 2 > setBase.Length)
-            {
-                return false;
-            }
-
             var wantGlyph = ReadU16(setBase, wantPos);
 
             if (buffer.GlyphsMutable[next] != wantGlyph)
@@ -415,14 +348,32 @@ internal static class GsubApplier
                 return false;
             }
 
-            components[c] = next;
+            // Compare past the limit too, because a ligature that does not match is not a problem.
+            if (c < components.Length)
+            {
+                components[c] = next;
+            }
+
             pos = next;
+        }
+
+        if (componentCount > components.Length)
+        {
+            throw LayoutException.Unsupported($"has a ligature of {componentCount} glyphs");
         }
 
         matchedCount = componentCount;
         return true;
     }
 
+    private static void Substitute(ShapingFont font, ShapeBuffer buffer, int i, uint glyph)
+        => buffer.Substitute(i, CheckGlyph(font, glyph), font.Gdef.FindGlyphClass(glyph));
+
+    // Check each glyph when a lookup makes it. A later lookup could replace it and hide the damage.
+    private static uint CheckGlyph(ShapingFont font, uint glyph)
+        => glyph < font.GlyphCount ? glyph
+            : throw LayoutException.Damaged($"makes glyph {glyph}, and the font has {font.GlyphCount} glyphs");
+
     private static ushort ReadU16(ReadOnlySpan<byte> data, int offset)
-        => (ushort)((data[offset] << 8) | data[offset + 1]);
+        => BigEndianReader.ReadUInt16At(data, offset);
 }

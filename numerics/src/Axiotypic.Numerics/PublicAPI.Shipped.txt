@@ -1971,6 +1971,8 @@ static Axiotypic.Numerics.SeriesPrimitives.Asin<T>(this Axiotypic.Numerics.IRead
 static Axiotypic.Numerics.SeriesPrimitives.Asinh<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Atan<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Atanh<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
+static Axiotypic.Numerics.SeriesPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.CategoryCodes<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> Axiotypic.Numerics.Series<Axiotypic.Numerics.NaInt<int>>!
 static Axiotypic.Numerics.SeriesPrimitives.CategoryCounts<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> int[]!
 static Axiotypic.Numerics.SeriesPrimitives.CategoryMax<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> T
@@ -1982,11 +1984,17 @@ static Axiotypic.Numerics.SeriesPrimitives.Ceiling<T>(this Axiotypic.Numerics.IR
 static Axiotypic.Numerics.SeriesPrimitives.Clamp<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, T min, T max) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.CopySign<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! sign) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.CopySign<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, T sign) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.CorrelationRatio<TGroup, T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TGroup>! groups, Axiotypic.Numerics.IReadOnlySeries<T>! values) -> TResult
+static Axiotypic.Numerics.SeriesPrimitives.CorrelationRatio<TGroup, T>(this Axiotypic.Numerics.IReadOnlySeries<TGroup>! groups, Axiotypic.Numerics.IReadOnlySeries<T>! values) -> T
 static Axiotypic.Numerics.SeriesPrimitives.Cos<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Cosh<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.DegreesToRadians<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Describe<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
 static Axiotypic.Numerics.SeriesPrimitives.Describe<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
+static Axiotypic.Numerics.SeriesPrimitives.Difference<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.Difference<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.DistanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
+static Axiotypic.Numerics.SeriesPrimitives.DistanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.Divide<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Divide<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, T y) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Equals(object? a, object? b) -> bool
@@ -2008,8 +2016,12 @@ static Axiotypic.Numerics.SeriesPrimitives.GreaterThanOrEqual<T>(this Axiotypic.
 static Axiotypic.Numerics.SeriesPrimitives.GreaterThanOrEqual<T>(this T x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> Axiotypic.Numerics.Series<bool>!
 static Axiotypic.Numerics.SeriesPrimitives.HarmonicMean<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.HarmonicMean<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> T
+static Axiotypic.Numerics.SeriesPrimitives.KendallCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
+static Axiotypic.Numerics.SeriesPrimitives.KendallCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.Kurtosis<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> TResult
 static Axiotypic.Numerics.SeriesPrimitives.Kurtosis<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series) -> T
+static Axiotypic.Numerics.SeriesPrimitives.Lag<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.Lag<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.LessThan<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> Axiotypic.Numerics.Series<bool>!
 static Axiotypic.Numerics.SeriesPrimitives.LessThan<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, T y) -> Axiotypic.Numerics.Series<bool>!
 static Axiotypic.Numerics.SeriesPrimitives.LessThan<T>(this T x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> Axiotypic.Numerics.Series<bool>!
@@ -2049,6 +2061,12 @@ static Axiotypic.Numerics.SeriesPrimitives.Quantiles<T, TResult>(this Axiotypic.
 static Axiotypic.Numerics.SeriesPrimitives.Quantiles<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int n = 4, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T[]!
 static Axiotypic.Numerics.SeriesPrimitives.Quantiles<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, System.ReadOnlySpan<double> probabilities, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> T[]!
 static Axiotypic.Numerics.SeriesPrimitives.RadiansToDegrees<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.RelativeChange<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int rows) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y, int window) -> Axiotypic.Numerics.Series<T>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y, int window) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T, TResult>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<TResult>!
+static Axiotypic.Numerics.SeriesPrimitives.RollingVariance<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! series, int window) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Round<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Sigmoid<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<T>!
 static Axiotypic.Numerics.SeriesPrimitives.Sign<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x) -> Axiotypic.Numerics.Series<int>!
@@ -2203,10 +2221,22 @@ static Axiotypic.Numerics.SignalProcessing.Signal.Convolve(System.ReadOnlySpan<d
 static Axiotypic.Numerics.SignalProcessing.Signal.Correlate(System.ReadOnlySpan<double> x, System.ReadOnlySpan<double> y, Axiotypic.Numerics.SignalProcessing.ConvolutionMode mode = Axiotypic.Numerics.SignalProcessing.ConvolutionMode.Full, Axiotypic.Numerics.SignalProcessing.ConvolutionMethod method = Axiotypic.Numerics.SignalProcessing.ConvolutionMethod.Auto) -> double[]!
 static Axiotypic.Numerics.SignalProcessing.Signal.Correlate(System.ReadOnlySpan<double> x, System.ReadOnlySpan<double> y, System.Span<double> destination, Axiotypic.Numerics.SignalProcessing.ConvolutionMode mode = Axiotypic.Numerics.SignalProcessing.ConvolutionMode.Full, Axiotypic.Numerics.SignalProcessing.ConvolutionMethod method = Axiotypic.Numerics.SignalProcessing.ConvolutionMethod.Auto) -> void
 static Axiotypic.Numerics.SignalProcessing.Signal.CorrelationLags(int xLength, int yLength, Axiotypic.Numerics.SignalProcessing.ConvolutionMode mode = Axiotypic.Numerics.SignalProcessing.ConvolutionMode.Full) -> int[]!
+static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T, TResult>(System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T>(System.Numerics.Tensors.ReadOnlyTensorSpan<TGroup> groups, System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> T
+static Axiotypic.Numerics.SpanPrimitives.CorrelationRatio<TGroup, T>(System.ReadOnlySpan<TGroup> groups, System.ReadOnlySpan<T> values) -> T
 static Axiotypic.Numerics.SpanPrimitives.Describe<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
 static Axiotypic.Numerics.SpanPrimitives.Describe<T, TResult>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<TResult>
 static Axiotypic.Numerics.SpanPrimitives.Describe<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
 static Axiotypic.Numerics.SpanPrimitives.Describe<T>(System.ReadOnlySpan<T> span, Axiotypic.Numerics.QuantileMethod method = Axiotypic.Numerics.QuantileMethod.Linear) -> Axiotypic.Numerics.DescriptiveStatistics<T>
+static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.DistanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Equals(object? a, object? b) -> bool
 static Axiotypic.Numerics.SpanPrimitives.Equals<T>(scoped in System.ReadOnlySpan<T> x, in T y, in System.Span<bool> destination) -> void
 static Axiotypic.Numerics.SpanPrimitives.Equals<T>(scoped in System.ReadOnlySpan<T> x, scoped in System.ReadOnlySpan<T> y, in System.Span<bool> destination) -> void
@@ -2222,6 +2252,10 @@ static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T, TResult>(System.Numeric
 static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T, TResult>(System.ReadOnlySpan<T> sequence) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sequence) -> T
 static Axiotypic.Numerics.SpanPrimitives.HarmonicMean<T>(System.ReadOnlySpan<T> sequence) -> T
+static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
+static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.KendallCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T, TResult>(System.ReadOnlySpan<T> span) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.Kurtosis<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> T

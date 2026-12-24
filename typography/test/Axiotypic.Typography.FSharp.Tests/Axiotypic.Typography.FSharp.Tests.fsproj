@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="AssemblyTests.fs" />
     <Compile Include="FontFaceTests.fs" />
+    <Compile Include="TextStyleTests.fs" />
     <Compile Include="DejaVuSansTests.fs" />
     <Content Include="../Axiotypic.Typography.Tests/Fonts/NotoSans-Regular.ttf"
              Link="Fonts/NotoSans-Regular.ttf"

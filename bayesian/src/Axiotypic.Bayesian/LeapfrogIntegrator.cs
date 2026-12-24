@@ -77,9 +77,9 @@ public sealed class LeapfrogIntegrator
         position.CopyTo(state.TrialPosition);
         momentum.CopyTo(state.TrialMomentum);
         double logDensity;
-        if (_target is CompiledModel model)
+        if (_target is IDiagnosedLogDensity diagnosed)
         {
-            logDensity = model.EvaluatePooled(state.TrialPosition, state.TrialGradient, out rejection);
+            logDensity = diagnosed.Evaluate(state.TrialPosition, state.TrialGradient, out rejection);
         }
         else
         {
@@ -190,6 +190,12 @@ public sealed class LeapfrogIntegrator
 // Why a target has no usable value at a position. A compiled model reports negative infinity and NaN for both causes,
 // so it says separately whether the density was finite and which Gaussian process failed, if one did.
 internal readonly record struct Rejection(bool FiniteDensity, GaussianProcessNode? Process);
+
+// A target that can say why it has no usable value. The rejection has a meaning only when the result is not finite.
+internal interface IDiagnosedLogDensity : ILogDensity
+{
+    double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, out Rejection rejection);
+}
 
 /// <summary>A trajectory endpoint with a consistent cached log density, gradient and energy.</summary>
 /// <remarks>Views are borrowed until the next step. Use <see cref="Copy()"/> to retain an independent endpoint.</remarks>

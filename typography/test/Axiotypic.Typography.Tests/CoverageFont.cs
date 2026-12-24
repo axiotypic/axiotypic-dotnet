@@ -12,6 +12,8 @@ namespace Axiotypic.Typography.Tests;
 /// </summary>
 internal sealed class CoverageFont(Func<uint, bool> hasCharacter) : ShapingFont(null, null, GdefTable.Empty)
 {
+    public override int GlyphCount => 0x11_0000;
+
     public override HorizontalMetrics? Metrics => null;
 
     public override uint GetGlyphId(uint scalar)

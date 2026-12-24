@@ -28,8 +28,8 @@ public static partial class SpanPrimitives
     /// <typeparam name="TResult">The type of the result.</typeparam>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
-    /// without NA, is computed in <see cref="double"/>. The mean of finite values is finite, even when their sum is
-    /// not.
+    /// without NA, is computed in <see cref="double"/>. If every value is finite in <see cref="double"/>, so is the mean
+    /// there, even when the sum is not.
     /// Eight or more <see cref="double"/> values, with or without NA, are added in eight interleaved running sums,
     /// which give the same result on every processor and for a span, series or sequence. Fewer values, and other
     /// element types, are added from left to right.

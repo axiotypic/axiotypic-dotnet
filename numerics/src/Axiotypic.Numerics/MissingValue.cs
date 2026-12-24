@@ -18,6 +18,9 @@ internal static class MissingValue<T>
         || typeof(T) == typeof(Half)
         || typeof(T) == typeof(BFloat16)
         || typeof(T) == typeof(NFloat)
+        || typeof(T) == typeof(Decimal32)
+        || typeof(T) == typeof(Decimal64)
+        || typeof(T) == typeof(Decimal128)
         || typeof(INaValue).IsAssignableFrom(typeof(T));
 
     public static bool Is(T value)
@@ -45,6 +48,21 @@ internal static class MissingValue<T>
         if (typeof(T) == typeof(NFloat))
         {
             return NFloat.IsNaN((NFloat)(object)value!);
+        }
+
+        if (typeof(T) == typeof(Decimal32))
+        {
+            return Decimal32.IsNaN((Decimal32)(object)value!);
+        }
+
+        if (typeof(T) == typeof(Decimal64))
+        {
+            return Decimal64.IsNaN((Decimal64)(object)value!);
+        }
+
+        if (typeof(T) == typeof(Decimal128))
+        {
+            return Decimal128.IsNaN((Decimal128)(object)value!);
         }
 
         // A type pattern on the interface would box every value. The JIT removes the box from a cast.
