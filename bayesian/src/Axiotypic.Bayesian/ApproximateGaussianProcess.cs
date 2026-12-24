@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
 
 namespace Axiotypic.Bayesian;
@@ -46,7 +47,8 @@ public sealed class ApproximateGaussianProcess
 
     /// <summary>Evaluates the same curve at any inputs in the interval, in their order. Repeated inputs share a value.</summary>
     /// <exception cref="ArgumentException">There are no inputs.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval, or there are too
+    /// many distinct inputs for one array of basis functions.</exception>
     public Expr At(ReadOnlySpan<double> inputs)
     {
         // Points that already have a value share it, so the graph evaluates each of them once.
@@ -103,14 +105,21 @@ internal sealed class CurvePoints
 
         // One column per basis function, as Operation.Dot reads its matrix. The basis refuses an input outside the interval.
         var count = points.Count;
-        _functions = new double[checked(count * basis.Count)];
+        if ((long)count * basis.Count > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(inputs), count,
+                $"The number of distinct inputs times {basis.Count} functions must not exceed {Array.MaxLength}.");
+        }
+
+        _functions = new double[count * basis.Count];
         _unique = count == _rows.Length ? [] : new double[count];
         // An axis of length one must have a stride of zero.
         basis.Evaluate(points.ToArray(), new TensorSpan<double>(_functions, [count, basis.Count],
             [count == 1 ? 0 : 1, basis.Count == 1 ? 0 : count]));
     }
 
-    internal Dictionary<double, int> Index { get; } = [];
+    // Many different numbers can share a default hash code, and each lookup would then search them all.
+    internal Dictionary<double, int> Index { get; } = new(SeededEqualityComparer<double>.Instance);
 
     internal Expr Evaluate(Expr coefficients) =>
         new(Operation.Dot, Index.Count, coefficients, data: _functions);
@@ -173,7 +182,8 @@ public sealed partial class Model
     /// with <see cref="Deterministic"/> if you need them.
     /// </remarks>
     /// <exception cref="ArgumentException">There are no inputs, a name is taken, or a parameter is not one value from this model.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">An input lies outside the interval, or a fixed parameter is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input lies outside the interval, a fixed parameter is not positive, or
+    /// there are too many distinct inputs for one array of basis functions.</exception>
     public ApproximateGaussianProcess ApproximateGaussianProcess(string name, ReadOnlySpan<double> inputs,
         HilbertSpaceBasis basis, Expr lengthScale, Expr variance)
     {

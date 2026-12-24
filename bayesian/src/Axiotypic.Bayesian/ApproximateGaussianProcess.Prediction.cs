@@ -17,11 +17,11 @@ public abstract partial class ParameterDraws
     /// <remarks>Each draw gives one whole curve, so differences and areas between inputs have the right uncertainty. At an
     /// input that the model used, the value equals the fitted one bit for bit on the same machine.</remarks>
     /// <exception cref="ArgumentException">The draws do not hold the curve, or there are no inputs.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval, or there are too
+    /// many distinct inputs for one array of basis functions.</exception>
     public Predictions PredictCurve(string name, ReadOnlySpan<double> inputs, CancellationToken cancellationToken = default)
     {
         var coefficients = CurveCoefficients(name);
-        cancellationToken.ThrowIfCancellationRequested();
         var points = new CurvePoints(coefficients.Dimension!.Basis!, inputs);
         var variable = new PosteriorVariable(Chains, Draws, name, inputs.Length, new Dimension("query", inputs.Length), null, true);
         var vector = new double[coefficients.Length];
@@ -76,7 +76,8 @@ public sealed partial class UpdateModel
     /// <c>Retain(name + ".coefficients")</c>.
     /// </remarks>
     /// <exception cref="ArgumentException">The source draws do not hold the curve, or there are no inputs.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval, or there are too
+    /// many distinct inputs for one array of basis functions.</exception>
     public ApproximateGaussianProcess FittedCurve(string name, ReadOnlySpan<double> inputs)
     {
         var variable = _source.CurveCoefficients(name);

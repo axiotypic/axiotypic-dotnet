@@ -281,6 +281,8 @@ Let L be the half-width, m the number of functions and ℓ the length scale.
 | Stricter bound | r + 3ℓ | 4 L / ℓ | At most 10⁻⁷ of the variance |
 
 The rule of thumb is from section 4 of [Riutort-Mayol and others (2023)](https://doi.org/10.1007/s11222-022-10167-2).
+It can fail badly at the farthest input. With r = 1, ℓ = 0.375, L = 1.2 and m = 6, which meet the rule, the curve there
+has 43% of the right variance. Use a bound if the ends of the data matter.
 The two bounds hold in exact arithmetic at a given length scale, and
 [`HilbertSpaceBasis`](../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs) gives their
 source.

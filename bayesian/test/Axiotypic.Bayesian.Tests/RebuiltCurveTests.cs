@@ -137,6 +137,43 @@ public sealed class RebuiltCurveTests
     }
 
     [Fact]
+    public void TwoCurvesInOneSetOfDrawsStayApart()
+    {
+        var model = new Model();
+        var first = model.ApproximateGaussianProcess("first", s_x, new HilbertSpaceBasis(0, 7, 12), 1, 1);
+        var second = model.ApproximateGaussianProcess("second", s_other, new HilbertSpaceBasis(1, 5, 12), 0.8, 2);
+        model.Deterministic("firstValues", first.At(s_other));
+        model.Deterministic("secondValues", second.Values);
+        var draws = model.SamplePrior(20, 4, Token);
+        var update = draws.BeginUpdate();
+        update.Deterministic("firstRebuilt", update.FittedCurve("first", s_other).Values);
+        update.Deterministic("secondRebuilt", update.FittedCurve("second", s_other).Values);
+        var rebuilt = update.Predict(draws, Token);
+        foreach (var name in new[] { "first", "second" })
+        {
+            AssertSameBits(draws[name + "Values"], draws.PredictCurve(name, s_other, Token)[name]);
+            AssertSameBits(draws[name + "Values"], rebuilt[name + "Rebuilt"]);
+        }
+    }
+
+    // Such a draw can regain weight in a later update, so it keeps its curve.
+    [Fact]
+    public void ADrawWhoseWeightRoundsToZeroKeepsItsCurve()
+    {
+        var weighted = Fit(draws: 20).Reweight(draw => draw.Draw == 3 ? -2000 : 0, smooth: false, cancellationToken: Token);
+        Assert.Equal(0, weighted.Weights()[3]);
+        AssertSameBits(weighted["values"], weighted.PredictCurve("trend", s_x, Token)["trend"]);
+    }
+
+    // The loop over the draws has the only check of the token.
+    [Fact]
+    public void ACanceledPredictionStops()
+    {
+        var posterior = Fit(draws: 5);
+        Assert.Throws<OperationCanceledException>(() => posterior.PredictCurve("trend", [0.0], new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public void SummariesNameTheCurveAndThePosition()
     {
         var posterior = Fit(draws: 5);
