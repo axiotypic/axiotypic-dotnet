@@ -73,7 +73,16 @@ public static class Functions
     /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
     /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from a binomial likelihood.
     /// It can pass through <see cref="Sum"/>, <see cref="Gather"/>, an addition, or a subtraction of a finite value on
-    /// the way. Any other use of the same expression rejects the position, and so do plus infinity and NaN.
+    /// the way. Any other use of the same expression in the density rejects the position, and so do plus infinity and
+    /// NaN. An output from <see cref="Model.Deterministic"/> does not reject a position, but it cannot store minus
+    /// infinity. Sampling then throws <see cref="ArithmeticException"/>. Record the <see cref="Exp"/> of the expression
+    /// instead.
+    /// </para>
+    /// <para>
+    /// A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The
+    /// total then leaves it out without a warning. Add the logarithms of small factors instead of taking
+    /// <see cref="Log"/> of their product. The derivative through a term of minus infinity is zero. Where a probability
+    /// is exactly zero but still changes with a parameter, the gradient leaves out that change.
     /// </para>
     /// </remarks>
     /// <param name="left">The first logarithms.</param>

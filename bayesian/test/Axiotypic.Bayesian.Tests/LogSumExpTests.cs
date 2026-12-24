@@ -62,6 +62,39 @@ public sealed class LogSumExpTests
         Check(test, value, [.. test.GetProperty("rows").EnumerateArray().Select(row => gradient[row.GetInt32()])]);
     }
 
+    // The tolerances of the reference file are absolute near a total of zero, so they do not check these digits. The
+    // expected values are ln(1 + exp(x)) from mpmath with 40 digits.
+    [Theory]
+    [InlineData(-20, 2.061153620314381E-09)]
+    [InlineData(-37.5, 5.175555005801868E-17)]
+    [InlineData(-700, 9.85967654375977E-305)]
+    public void ATotalNearOneKeepsTheDigitsOfASmallTerm(double small, double expected)
+    {
+        var pair = new double[1];
+        LogSumKernels.LogAddExp([0], [small], pair);
+        Assert.Equal(expected, pair[0], 1e-13 * expected);
+        Assert.Equal(expected, LogSumKernels.LogSumExp([0, small]), 1e-13 * expected);
+    }
+
+    // One element more than a chunk of scratch space must not leave that element to a scalar exponential.
+    [Theory]
+    [InlineData(17)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(1025)]
+    public void EqualElementsBelowTheLargestHaveEqualShares(int count)
+    {
+        for (var below = 0.25; below < 40; below += 0.25)
+        {
+            var terms = new double[count];
+            Array.Fill(terms, -below);
+            terms[1] = 0;
+            var shares = new double[count];
+            LogSumKernels.AccumulateLogSumExpDerivative(shares, 1, terms);
+            Assert.All(shares.Where((_, i) => i != 1), share => Assert.Equal(shares[0], share));
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Pairs))]
     public void APairAndItsDerivativesMatch(string name)
@@ -231,6 +264,60 @@ public sealed class LogSumExpTests
         Assert.True(Rejects(x => LogSumExp(Gather(Log(x), [1, 1])), [-1, 1]));
     }
 
+    // The README shows both forms. The first loses its largest term without a warning.
+    [Fact]
+    public void AProbabilityThatRoundsToZeroIsLeftOutButItsLogarithmIsNot()
+    {
+        var (wrong, _) = Evaluate(x => LogAddExp(Log(0.5 * Exp(Gather(x, [0]))), Gather(x, [1])), [-800, -900]);
+        var (right, _) = Evaluate(x => LogAddExp(Math.Log(0.5) + Gather(x, [0]), Gather(x, [1])), [-800, -900]);
+        Assert.Equal(-900, wrong);
+        Assert.Equal(-800 - Math.Log(2), right, 12);
+    }
+
+    // The fit accepts these positions, but an output has no way to store the logarithm of zero.
+    [Fact]
+    public void AnOutputTakesTheProbabilityOfAnImpossibleTermButNotItsLogarithm()
+    {
+        Assert.Contains(0, Sample(Exp)["output"].Draws());
+        Assert.Throws<ArithmeticException>(() => Sample(term => term));
+
+        static Posterior Sample(Func<Expr, Expr> output)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Normal(0, 1));
+            // Half of the exponential rounds to zero where x is below about 0.
+            var term = LogOf(x - 745);
+            model.AddLogDensity(LogAddExp(term, -1));
+            model.Deterministic("output", output(term));
+            return model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 50, Draws = 50 });
+        }
+    }
+
+    // The slope of a square root is infinite at zero. The weight of zero must not hide it.
+    [Fact]
+    public void AnInfiniteSlopeAtAProbabilityOfZeroRejectsThePosition()
+    {
+        Assert.True(Rejects(x => LogAddExp(0.5 * Log(x), 0), [0]));
+        Assert.True(Rejects(x => LogAddExp(Log(0.5 * Exp(0.5 * Log(x))), 0), [0]));
+    }
+
+    // One success in one trial has the probability x, so this is ln(1 + x). The slope 1 / x of the count overflows.
+    [Fact]
+    public void ACountWithATinyProbabilityKeepsItsSlope()
+    {
+        var one = Response.Binomial([1], 1);
+        var (value, gradient) = Evaluate(
+            x => Sum(LogAddExp(BinomialLikelihood.FromProbability(x).LogTerms(one), 0)), [1e-320]);
+        Assert.Equal(1e-320, value, 1e-322);
+        // A number this small has only about four digits.
+        Assert.Equal(1, gradient[0], 0.01);
+        var none = Response.Binomial([0], 1);
+        (value, gradient) = Evaluate(
+            x => Sum(LogAddExp(BinomialLikelihood.FromProbability(1 - x).LogTerms(none), 0)), [1e-300]);
+        Assert.Equal(0, value);
+        Assert.Equal(0, gradient[0]);
+    }
+
     [Fact]
     public void AnImpossibleCountHasNoShare()
     {
@@ -247,8 +334,21 @@ public sealed class LogSumExpTests
         var value = model.Compile().Evaluate([0.25], gradient);
         // The second operand is e^-1000 for the first count, and its double probability is 0.
         Assert.Equal(Math.Log(0.5) + Math.Log(0.25) + Math.Log(2.25), value, 14);
-        // The counts have probabilities 4x(1 − 2x), 4x² and (1 − (x − 1/4))² + 1 + (1 − 2x)².
+        // The possible terms are 4x(1 − 2x), 4x² and (1 − (x − 1/4))² + 1 + (1 − 2x)². The gradient leaves out the slope
+        // of the impossible term 2(x − 1/4)(1 − (x − 1/4)), which would add 4.
         Assert.Equal(0 + (2 / 0.25) + ((-2 - 2) / 2.25), gradient[0], 12);
+    }
+
+    // The slope of the count is infinite, because 1 / 1e-320 overflows. A weight of zero removes it.
+    [Fact]
+    public void ACountWithoutWeightAddsNoSlope()
+    {
+        var counts = Response.Binomial([1], 2);
+        var (value, gradient) = Evaluate(
+            x => Sum(0 * BinomialLikelihood.FromProbability(x).LogTerms(counts)) + (3 * x), [1e-320]);
+        Assert.Equal(3e-320, value);
+        Assert.Equal([3], gradient);
+        Assert.True(Rejects(x => Sum(BinomialLikelihood.FromProbability(x).LogTerms(counts)), [1e-320]));
     }
 
     [Fact]

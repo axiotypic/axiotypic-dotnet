@@ -139,8 +139,16 @@ internal static class BinomialKernels
             var x = input[row];
             // With x = ln p the derivatives of ln p and ln(1 − p) are 1 and −1 / (1 / p − 1).
             var (success, failure) = isLog ? (1, ExpMinusOne(-x)) : (x, 1 - x);
-            target[row] += upstream[i] * ((data[i] == 0 ? 0 : data[i] / success)
+            var change = upstream[i] * ((data[i] == 0 ? 0 : data[i] / success)
                 - (data[rows + i] == 0 ? 0 : data[rows + i] / failure));
+            if (!double.IsFinite(change))
+            {
+                // The slope at a tiny probability overflows, but a small weight can bring it back into range.
+                change = (data[i] == 0 ? 0 : upstream[i] * data[i] / success)
+                    - (data[rows + i] == 0 ? 0 : upstream[i] * data[rows + i] / failure);
+            }
+
+            target[row] += change;
         }
     }
 
