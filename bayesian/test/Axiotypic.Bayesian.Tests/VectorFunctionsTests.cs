@@ -145,6 +145,7 @@ public sealed class VectorFunctionsTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void ASeedRepeatsAFitWithExtremeLogOddsAtAnyDepthOfTheStack()
     {
         // The predictors almost separate the outcomes, so the coefficients stay large. Some log odds are then beyond
@@ -170,6 +171,7 @@ public sealed class VectorFunctionsTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void BlocksOfRowsWithExtremeLogOddsGiveTheSameBitsForAnyNumberOfWorkers()
     {
         var target = AlmostSeparable(1, 5000);
@@ -197,6 +199,9 @@ public sealed class VectorFunctionsTests
             var gradient = new double[target.CoordinateCount];
             var density = 0.0;
             AtStackDepth(depth, () => density = target.Evaluate(position, gradient, workers, out _));
+
+            // A rejected position gives the same bits every time, whatever the kernels do.
+            Assert.True(double.IsFinite(density));
             return Array.ConvertAll([density, .. gradient], BitConverter.DoubleToInt64Bits);
         }
     }
