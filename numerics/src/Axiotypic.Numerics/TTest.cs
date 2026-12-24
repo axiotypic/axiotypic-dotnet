@@ -352,10 +352,12 @@ public static class TTest
 
         if (double.IsInfinity(mean) && !NumericsNumberHelper.ConvertsExactlyToDouble<T>())
         {
-            // One value too large for a double makes this mean infinite, and the true mean can fit.
+            // One value too large for a double makes this mean infinite, and the true mean can fit. Its origin can
+            // round toward infinity, so add what that changed to the offset first.
             var center = new SampleCenter<T, double>(values);
-            var fitted = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin)
-                + double.ScaleB(center.MeanOffset, center.Exponent);
+            var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
+            var remainder = NumericsNumberHelper.GetDistance(center.Origin, origin, 1.0);
+            var fitted = origin + (remainder + double.ScaleB(center.MeanOffset, center.Exponent));
             mean = double.IsFinite(fitted) ? fitted : mean;
         }
 

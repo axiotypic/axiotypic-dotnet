@@ -40,6 +40,7 @@ internal readonly struct SampleCenter<T, TResult>
                 _origin = T.MinMagnitude(_origin, item);
             }
 
+            ExceedsResult = !TResult.IsFinite(magnitude);
             (smallest, largest) = GetRange(span);
             magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
         }
@@ -76,6 +77,12 @@ internal readonly struct SampleCenter<T, TResult>
 
     /// <summary>Gets the power of two that the distances are divided by.</summary>
     public int Exponent { get; }
+
+    /// <summary>
+    /// Gets whether an origin was subtracted because a finite value is too large for the result type. The origin itself
+    /// can still fit.
+    /// </summary>
+    public bool ExceedsResult { get; }
 
     /// <summary>Gets the origin subtracted in the input type, before scaling.</summary>
     public T Origin => _origin;

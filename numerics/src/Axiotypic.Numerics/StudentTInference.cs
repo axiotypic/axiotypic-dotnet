@@ -32,7 +32,8 @@ internal static class StudentTInference
 
     /// <summary>
     /// Gets the confidence interval of an estimate. For a one-sided alternative, one end is infinite. Both ends are NaN
-    /// if the estimate, the standard error or the degrees of freedom are.
+    /// if the estimate, the standard error or the degrees of freedom are. If the estimate is infinite, because it is
+    /// too large for a <see cref="double"/>, an end nearer zero is NaN unless it is certainly too large as well.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public static (double Lower, double Upper) GetConfidenceInterval(
@@ -53,13 +54,27 @@ internal static class StudentTInference
             ? distribution.UpperQuantile(0.5 * (1.0 - level))
             : distribution.Quantile(level);
 
-        // The product alone can overflow when the end of the interval does not.
         return (
             alternative == AlternativeHypothesis.Less
                 ? double.NegativeInfinity
-                : Math.FusedMultiplyAdd(-errors, standardError, estimate),
+                : GetEnd(estimate, -errors, standardError),
             alternative == AlternativeHypothesis.Greater
                 ? double.PositiveInfinity
-                : Math.FusedMultiplyAdd(errors, standardError, estimate));
+                : GetEnd(estimate, errors, standardError));
+    }
+
+    private static double GetEnd(double estimate, double errors, double standardError)
+    {
+        if (double.IsInfinity(estimate))
+        {
+            // Nothing here tells how far the estimate lies beyond the range of a double. An end nearer zero can still
+            // fit, unless the distance to it is lost in rounding.
+            var sign = Math.Sign(estimate);
+            var nearest = Math.FusedMultiplyAdd(sign * errors, standardError, double.MaxValue);
+            return nearest >= double.MaxValue ? estimate : double.NaN;
+        }
+
+        // The product alone can overflow when the end of the interval does not.
+        return Math.FusedMultiplyAdd(errors, standardError, estimate);
     }
 }

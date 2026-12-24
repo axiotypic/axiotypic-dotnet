@@ -13,9 +13,13 @@ namespace Axiotypic.Numerics;
 /// value on either side gives NaN for the fitted coefficients and statistics. Results are in double precision.
 /// <para>
 /// A <see cref="BigInteger"/> or <see cref="Decimal128"/>, for example, can be too large for a <see cref="double"/>. A
-/// line through such values has a slope if the distances between them fit in a <see cref="double"/>. If either sample
-/// is of the caller's own type that holds fractions, the intercept is NaN, and so is its standard error if the
-/// predictor is the one too large. A line fixed at zero has NaN for its slope and statistics.
+/// line through such values has a slope if the distances between them fit in a <see cref="double"/>. A line fixed at
+/// zero has NaN for its slope and statistics.
+/// </para>
+/// <para>
+/// The intercept of such a line needs types that can be read exactly. The caller's own type cannot if it holds
+/// fractions or does not convert to <see cref="BigInteger"/>. Then the intercept is NaN if every value of a sample is
+/// too large, and so is its standard error if that sample is the predictor.
 /// </para>
 /// </remarks>
 public static class LinearRegression
@@ -81,11 +85,12 @@ public static class LinearRegression
         var correlation = Math.Clamp(xy / Math.Sqrt(xx * yy), -1.0, 1.0);
 
         // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also erase a small
-        // value or product that determines a coefficient. The intercept needs the origins, and one can be too large for
-        // a double. In each case use the original observations.
+        // value or product that determines a coefficient. The intercept needs the origins. If a value is too large for
+        // a double, so can the origin be, and one just below the largest double loses digits when it is converted. In
+        // each case use the original observations.
         var originX = GetOrigin(centerX);
         var originY = GetOrigin(centerY);
-        var needsExact = double.IsNaN(originX) || double.IsNaN(originY)
+        var needsExact = centerX.ExceedsResult || centerY.ExceedsResult
             ? double.IsFinite(slope)
             : double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14);
         if (needsExact && ExactLinearRegression.CanFit(x, y))
