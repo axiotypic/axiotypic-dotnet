@@ -231,7 +231,7 @@ which datasets it used, so these are [six others](../numerics/test/Axiotypic.Num
 typed from the original publications.
 
 For mixed models, fit the same data with two engines. Agreement between separate implementations is stronger evidence
-than another `lme4` fixture.
+than another `lme4` fixture. Choose the data by the rules in [Where real data comes from](#where-real-data-comes-from).
 
 | Response | Engines |
 | --- | --- |
@@ -282,7 +282,24 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
 | `lme4`, `nlme`, `MASS` and `glmmTMB` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
 
-**Decision needed.** For classic regression and mixed-model data, either transcribe the values from the original
-publications and cite them, or have the scripts load the data from an installed R package and commit only the fitted
-results. The second option leaves the .NET tests without inputs, so this plan recommends the first. The
-[data issue](https://github.com/axiotypic/axiotypic-dotnet/issues/54) will record the answer.
+### Where real data comes from
+
+These rules apply to a source that the table above does not settle. The .NET tests need the data to fit it, so commit
+the data as well as the fitted results. Take it from one of two sources:
+
+- **A publication.** Type the values from the original, and cite it. Prefer publications that are out of copyright. For
+  a newer one, type only the measurements, and agree it in the task first.
+- **An open deposit.** Copy the file that the data's owners published under CC0, CC BY or a similar license, with any
+  notice that it needs. [Dryad](https://datadryad.org/terms) publishes its datasets under CC0.
+
+Do not copy data from an R or Julia package, even one with an MIT license. That license may not cover the source that
+the package took the data from. If neither source works, choose another dataset.
+
+Each kind of source has its own checks:
+
+- **Typed values.** The author makes two independent readings, and a script compares them with any totals that the
+  publication prints. A reviewer other than the author then compares every value with the source, and says so in the pull
+  request. AI may make any of these readings if the pull request says so.
+- **Copied files.** A script converts the file and checks its checksum. The reviewer confirms the source and the license.
+
+The [data issue](https://github.com/axiotypic/axiotypic-dotnet/issues/54) records this decision of 24 December 2026.
