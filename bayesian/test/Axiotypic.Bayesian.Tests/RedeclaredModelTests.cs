@@ -106,10 +106,10 @@ public class RedeclaredModelTests
     [Fact]
     public void NewRowsUseTheFittedSchools()
     {
-        var (model, beta, effects) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
+        var (model, beta, effects, _) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
         Extend(model, beta, effects);
         var fit = Fit(model);
-        var (again, otherBeta, otherEffects) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
+        var (again, otherBeta, otherEffects, _) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
         Extend(again, otherBeta, otherEffects);
         var predictions = again.Predict(Reload(fit), Token);
         AssertSameBits(model.Predict(fit, Token), predictions);
@@ -129,6 +129,29 @@ public class RedeclaredModelTests
             var schools = ((GroupIndex<string>)effects.Block.Groups).Map(["B"]);
             var mapped = effects.ForRows(effects.Block.Design.Schema.Transform(rows), schools);
             model.Outcome("future", new Normal(beta.Values + mapped.Contribution, 0.5), 1);
+        }
+    }
+
+    [Fact]
+    public void ANewSchoolGetsTheSameEffects()
+    {
+        var model = Declare();
+        var fit = Fit(model);
+        var weighted = fit.Reweight(draw => 0.1 * draw.Draw, cancellationToken: Token);
+        foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
+        {
+            var loaded = Reload(draws);
+            AssertSameBits(model.PredictWithNewGroups(draws, 9, Token), Declare().PredictWithNewGroups(loaded, 9, Token));
+            AssertSameBits(model.Simulate(draws, 9, Token), Declare().Simulate(loaded, 9, Token));
+        }
+
+        static Model Declare()
+        {
+            var (model, beta, effects, spec) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
+            ReadOnlyDataFrame rows = [ReadOnlySeries.Create([3.0, 1], name: "age")];
+            model.OutcomeWithNewGroups("future", spec, spec.Design.Schema.Transform(2), beta,
+                [effects.ForPrediction<string>(effects.Block.Design.Schema.Transform(rows), ["D", "B"])], standardDeviation: 0.5);
+            return model;
         }
     }
 
@@ -216,7 +239,7 @@ public class RedeclaredModelTests
 
     private static Model Schools() => DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]).Model;
 
-    private static (Model Model, CoefficientExpr Beta, GroupEffect Effects) DeclareSchools(
+    private static (Model Model, CoefficientExpr Beta, GroupEffect Effects, RegressionSpec Spec) DeclareSchools(
         double[] ages, string[] keys)
     {
         var age = Series.Create(ages, name: "age");
@@ -230,7 +253,7 @@ public class RedeclaredModelTests
         var effects = model.GroupEffects("school", spec.Varying[0],
             GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)));
         model.Observe("y", spec, beta, varying: [effects], standardDeviation: 0.5);
-        return (model, beta, effects);
+        return (model, beta, effects, spec);
     }
 
     private static Model Process(double[]? inputs = null, double[]? values = null, double noise = 0.5,
