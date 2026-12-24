@@ -10,12 +10,17 @@ namespace Axiotypic.Numerics;
 /// <summary>Uniform and count draws, bulk generation and shuffling from a caller-supplied random source.</summary>
 public static partial class RandomSourceExtensions
 {
+    // For fewer 32-bit values than this, a call for each one is as fast as a loop inside the generator.
+    private const int ShortestHalfWordFill = 8;
+
     /// <summary>Returns a uniform value in [0, 1) using 53 random bits.</summary>
     public static double NextDouble(this IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        return (rng.NextUInt64() >> 11) * (1.0 / (1UL << 53));
+        return ToDouble(rng.NextUInt64());
     }
+
+    internal static double ToDouble(ulong word) => (word >> 11) * (1.0 / (1UL << 53));
 
     /// <summary>Returns a uniform value in (0, 1), whose logarithm and quantiles are finite, by redrawing zero.</summary>
     internal static double NextOpenDouble(this IRandomSource rng)
@@ -34,8 +39,10 @@ public static partial class RandomSourceExtensions
     public static float NextSingle(this IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        return (rng.NextUInt32() >> 8) * (1.0f / (1U << 24));
+        return ToSingle(rng.NextUInt32());
     }
+
+    private static float ToSingle(uint word) => (word >> 8) * (1.0f / (1U << 24));
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is zero.</exception>
@@ -122,39 +129,102 @@ public static partial class RandomSourceExtensions
     public static void Fill(this IRandomSource rng, Span<ulong> destination)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        foreach (ref var value in destination)
+        if (rng is Pcg64Dxsm pcg)
         {
-            value = rng.NextUInt64();
+            pcg.FillWords(destination);
+            return;
         }
+
+        FillEach(rng, destination);
     }
 
     /// <summary>Fills the destination in the same order as consecutive 32-bit draws.</summary>
     public static void Fill(this IRandomSource rng, Span<uint> destination)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        foreach (ref var value in destination)
+        if (rng is Pcg64Dxsm pcg && destination.Length >= ShortestHalfWordFill)
         {
-            value = rng.NextUInt32();
+            pcg.FillHalfWords(destination);
+            return;
         }
+
+        FillEach(rng, destination);
     }
 
     /// <summary>Fills the destination with uniform doubles in [0, 1).</summary>
     public static void Fill(this IRandomSource rng, Span<double> destination)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        foreach (ref var value in destination)
+        if (rng is Pcg64Dxsm pcg)
         {
-            value = rng.NextDouble();
+            pcg.FillDoubles(destination);
+            return;
         }
+
+        FillEach(rng, destination);
     }
 
     /// <summary>Fills the destination with uniform singles in [0, 1).</summary>
     public static void Fill(this IRandomSource rng, Span<float> destination)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        foreach (ref var value in destination)
+        if (rng is Pcg64Dxsm pcg && destination.Length >= ShortestHalfWordFill)
         {
-            value = rng.NextSingle();
+            FillFromHalfWords(pcg, destination);
+            return;
+        }
+
+        FillEach(rng, destination);
+    }
+
+    // Not inside Fill, where the memory on the stack would slow every short span down.
+    private static void FillFromHalfWords(Pcg64Dxsm rng, Span<float> destination)
+    {
+        Span<uint> words = stackalloc uint[Math.Min(destination.Length, 128)];
+        while (!destination.IsEmpty)
+        {
+            words = words[..Math.Min(words.Length, destination.Length)];
+            rng.FillHalfWords(words);
+            for (var i = 0; i < words.Length; i++)
+            {
+                destination[i] = ToSingle(words[i]);
+            }
+
+            destination = destination[words.Length..];
+        }
+    }
+
+    // These loops are apart from the methods above because the runtime compiles each method for the calls that it has
+    // seen. A program that starts with Pcg64Dxsm alone would otherwise be slow with any later source.
+    private static void FillEach(IRandomSource rng, Span<ulong> destination)
+    {
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = rng.NextUInt64();
+        }
+    }
+
+    private static void FillEach(IRandomSource rng, Span<uint> destination)
+    {
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = rng.NextUInt32();
+        }
+    }
+
+    private static void FillEach(IRandomSource rng, Span<double> destination)
+    {
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = rng.NextDouble();
+        }
+    }
+
+    private static void FillEach(IRandomSource rng, Span<float> destination)
+    {
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = rng.NextSingle();
         }
     }
 
