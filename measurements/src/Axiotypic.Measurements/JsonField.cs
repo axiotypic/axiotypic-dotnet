@@ -138,7 +138,7 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
                 ulong bit = 1UL << position;
                 if (position == allowed.Length || (seen & bit) != 0 || property.Value.ValueKind == JsonValueKind.Null)
                 {
-                    throw Error(Path + "." + property.Name, "Unknown, duplicate or null field.");
+                    throw Error(Path + "." + SafeName(property.Name), "Unknown, duplicate or null field.");
                 }
 
                 seen |= bit;
@@ -150,6 +150,10 @@ internal readonly struct JsonField(JsonElement element, string path, int index =
             throw Error(Path, "Invalid Unicode property name.", ex);
         }
     }
+
+    // An unknown name comes from the file. Do not let it add lines, terminal commands or long text to a log.
+    private static string SafeName(string name) =>
+        name.Length <= 64 && !name.AsSpan().ContainsAnyExceptInRange(' ', '~') ? name : "?";
 
     internal int Count(int maximum)
     {
