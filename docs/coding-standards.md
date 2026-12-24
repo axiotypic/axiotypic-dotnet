@@ -13,8 +13,8 @@ line, unless an issue asks for it.
 | --- | --- |
 | C# formatting, file headers and code style | [`.editorconfig`](../.editorconfig) |
 | C# analyzer rules, including argument checks, `ConfigureAwait` and string comparison | [`eng/analyzers.globalconfig`](../eng/analyzers.globalconfig) |
-| Changes to the public API | [API baselines](../README.md#public-api-baselines) |
-| F# formatting, spelling, Markdown and scripts | [Lint](../README.md#check-spelling-and-lint) |
+| Changes to the public API | [API baselines](../CONTRIBUTING.md#public-api-baselines) |
+| F# formatting, spelling, Markdown and scripts | [Lint](../CONTRIBUTING.md#check-spelling-and-lint) |
 
 A setting marked `warning` or `error` is a rule, and it fails the build. A setting marked `suggestion` is advice.
 Follow it in new code where it makes the code clearer. Do not rewrite code that works only to follow it.
@@ -99,7 +99,8 @@ The [versioning policy](versioning.md#version-numbers) says which changes are br
   system or the word size of the machine. If a test needs a platform feature, skip it elsewhere with
   `Assert.SkipUnless` and a reason.
 - **Wait for a condition, not for a length of time.** Give the wait a limit, so that a failure ends.
-- **Mark slow tests.** The README lists the [marks](../README.md#run-the-fast-tests-while-you-work).
+- **Mark slow tests.** The contributor guide lists the
+  [marks](../CONTRIBUTING.md#run-the-fast-tests-while-you-work).
 
 ### Name a test
 

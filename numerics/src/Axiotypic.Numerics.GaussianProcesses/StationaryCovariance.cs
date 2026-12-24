@@ -93,7 +93,11 @@ public sealed class StationaryCovariance
     /// <remarks>The destination must have at least one element per input and cannot overlap the inputs.</remarks>
     public void Diagonal(ReadOnlySpan<double> inputs, Span<double> destination)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, inputs.Length);
+        if (destination.Length < inputs.Length)
+        {
+            throw new NumericsArgumentException("The destination is too short.", nameof(destination));
+        }
+
         CheckInputs(inputs, nameof(inputs));
         destination = destination[..inputs.Length];
         if (!inputs.IsEmpty)
@@ -124,8 +128,9 @@ public sealed class StationaryCovariance
             return 0;
         }
 
-        // The exponential loses precision or rounds to zero, but a large variance can bring the covariance back into range.
-        // Multiply by its fourth root four times, so that only the last product can leave the normal range.
+        // The exponential can lose precision or round to zero, but a large variance can bring the covariance back into
+        // range. Multiply by its fourth root four times. A product before the last leaves the normal range only when the
+        // covariance rounds to zero.
         var root = Math.Exp(-0.25 * exponent);
         var polynomial = Kernel switch
         {
