@@ -86,7 +86,7 @@ internal readonly record struct Ink(double Left, double Bottom, double Right, do
     {
         private double _x;
         private double _y;
-        private double _largest = Math.Max(Math.Abs(startX), Math.Abs(startY));
+        private double _largest;
 
         public bool IsFilled { get; private set; }
 
