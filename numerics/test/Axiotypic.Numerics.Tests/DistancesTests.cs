@@ -187,12 +187,23 @@ public sealed class DistancesTests
         Assert.Equal<double[]>([0, 3, 7, 3, 0, 4, 7, 4, 0], cross);
     }
 
-    [Theory]
-    [InlineData(5)]
-    [InlineData(400_000)] // Too wide to copy every row
-    public void TransposedRowsGiveTheSameDistancesAsContiguousRows(int width)
+    [Fact]
+    public void TransposedRowsGiveTheSameDistancesAsContiguousRows()
     {
-        const int n = 3;
+        AssertTransposedRowsMatch(n: 3, width: 5, Enum.GetValues<DistanceMetric>());
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void TransposedRowsTooWideToCopyTogetherGiveTheSameDistances()
+    {
+        // Unlike Euclidean, Correlation prepares every row in one buffer when they fit.
+        const int width = MatrixLanes<double>.MaxCopiedElements / 2 + 1;
+        AssertTransposedRowsMatch(n: 2, width, DistanceMetric.Euclidean, DistanceMetric.Correlation);
+    }
+
+    private static void AssertTransposedRowsMatch(int n, int width, params DistanceMetric[] metrics)
+    {
         var rng = new Pcg64Dxsm(4021);
         var data = new double[n * width];
         var columns = new double[data.Length];
@@ -203,7 +214,7 @@ public sealed class DistancesTests
 
         var rows = new ReadOnlyTensorSpan<double>(data, [n, width]);
         var transposed = new ReadOnlyTensorSpan<double>(columns, [n, width], [1, n]);
-        foreach (var metric in Enum.GetValues<DistanceMetric>())
+        foreach (var metric in metrics)
         {
             Assert.Equal(Distances.Pairwise(rows, metric), Distances.Pairwise(transposed, metric));
             var expected = new double[n * n];

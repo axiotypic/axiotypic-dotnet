@@ -14,6 +14,7 @@ public sealed class Decimal64DistanceTests
     // Beyond an exponent of 22, and for differences near the middle of two doubles, the numbers take other ways through
     // the code. Pairs of values with the same difference can take different ways, so all must give the same double.
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TryGetNearestDifference_OfADouble_IsTheNearestToTheExactDifference()
     {
         for (var exponent = -60; exponent <= 60; exponent++)
@@ -54,6 +55,7 @@ public sealed class Decimal64DistanceTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TryGetNearestDifference_OfADecimal64_IsTheNearestToTheExactDifference()
     {
         for (var exponent = -60; exponent <= 60; exponent++)

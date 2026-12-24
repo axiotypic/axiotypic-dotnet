@@ -141,6 +141,7 @@ public sealed class ColumnStatisticsTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void PartialCorrelation_MatchesTheExactAnswer_ForAnyDependence()
     {
         // Small whole numbers, so that columns often determine each other. Some tables have fewer rows than columns.
