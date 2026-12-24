@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
 namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
@@ -27,25 +28,23 @@ internal static class Anchor
 {
     /// <summary>
     /// Read the anchor at <paramref name="offset"/> within <paramref name="table"/>
-    /// (offset relative to the containing MarkArray/BaseArray/etc., per spec). A zero or
-    /// out-of-range offset means "no anchor" — the caller treats that as no attachment,
-    /// exactly as a NULL offset does in HarfBuzz.
+    /// (offset relative to the containing MarkArray/BaseArray/etc., per spec). A zero offset
+    /// means "no anchor" — the caller treats that as no attachment, exactly as HarfBuzz does.
     /// </summary>
     public static bool TryGet(ReadOnlySpan<byte> table, int offset, out short x, out short y)
     {
         x = 0;
         y = 0;
-        // format(2) + x(2) + y(2) = 6 bytes minimum for every format.
-        if (offset <= 0 || offset + 6 > table.Length)
+        if (offset == 0)
         {
             return false;
         }
 
-        var r = new BigEndianReader(table[offset..]);
+        var r = new BigEndianReader(BigEndianReader.From(table, offset));
         var format = r.ReadUInt16();
         if (format is < 1 or > 3)
         {
-            return false;
+            throw LayoutException.Unsupported($"has an anchor in format {format}");
         }
 
         x = r.ReadInt16();

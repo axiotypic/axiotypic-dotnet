@@ -2,12 +2,15 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
-// The predictions may differ from the closed form by rounding only. The other checks are exact.
+// The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
+// result can differ there, so a result is checked to a tolerance and printed with six decimals.
+// Only the predictions need the tolerance. The other checks are exact.
 const double Tolerance = 1e-12;
 
 int[] successCounts = [2, 3, 4, 3, 5, 7, 4, 6, 8];
@@ -105,7 +108,11 @@ void Check(string label, RegressionSpec spec, int columns, double[] beta, double
         Require(Math.Abs(means[row] - expected) <= Tolerance,
             $"{label}: expected the prediction {expected:R} in row {row}, found {means[row]:R}.");
     }
+
+    Console.WriteLine($"{label}: {string.Join(", ", means.Select(Text))}");
 }
+
+static string Text(double value) => value.ToString("F6", CultureInfo.InvariantCulture);
 
 static void Require(bool condition, string message)
 {

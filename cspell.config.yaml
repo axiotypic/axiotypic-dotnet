@@ -69,6 +69,7 @@ words:
   - autocovariances
   - axiotypic
   - backpressure
+  - Bakirov
   - baydin
   - bdiag
   - betabinom
@@ -76,6 +77,7 @@ words:
   - bfgs
   - bidi
   - binom
+  - biserial
   - bitgen
   - bitstream
   - blas
@@ -207,6 +209,7 @@ words:
   - kahan
   - KaTeX
   - keepdims
+  - kendalltau
   - kenward
   - Kleene
   - krmodcomp
@@ -268,6 +271,7 @@ words:
   - netcore
   - netstandard
   - neumaier
+  - nextafter
   - nfev
   - nfkc
   - nocedal
@@ -350,7 +354,9 @@ words:
   - rfft
   - rfftfreq
   - rgba
+  - rhat
   - rhoend
+  - Rizzo
   - rosen
   - rosenbrock
   - roszman
@@ -400,6 +406,7 @@ words:
   - supersampled
   - svgp
   - syrk
+  - Székely
   - Talts
   - temme
   - tibshirani
@@ -408,6 +415,7 @@ words:
   - treebank
   - tridiagonal
   - tril
+  - trimmable
   - triu
   - Tsang
   - ttest

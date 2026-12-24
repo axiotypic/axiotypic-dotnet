@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using Axiotypic.Typography.Internal.Fonts;
 
 namespace Axiotypic.Typography.Internal.SharpAstro.IO;
 
@@ -11,7 +12,7 @@ namespace Axiotypic.Typography.Internal.SharpAstro.IO;
 /// <summary>
 /// Span-based big-endian reader. All OpenType / SFNT data is big-endian.
 /// Cheap to copy by value; use <c>ref</c> at hot paths if you want
-/// to mutate position in place.
+/// to mutate position in place. Reading past the end throws a <see cref="LayoutException"/>.
 /// </summary>
 internal ref struct BigEndianReader
 {
@@ -36,51 +37,25 @@ internal ref struct BigEndianReader
 
     public void Skip(int count) => _pos += count;
 
-    public byte ReadByte() => _data[_pos++];
+    public byte ReadByte() => ReadBytes(1)[0];
 
-    public sbyte ReadSByte() => (sbyte)_data[_pos++];
+    public sbyte ReadSByte() => (sbyte)ReadByte();
 
-    public ushort ReadUInt16()
-    {
-        var v = BinaryPrimitives.ReadUInt16BigEndian(_data[_pos..]);
-        _pos += 2;
-        return v;
-    }
+    public ushort ReadUInt16() => BinaryPrimitives.ReadUInt16BigEndian(ReadBytes(2));
 
-    public short ReadInt16()
-    {
-        var v = BinaryPrimitives.ReadInt16BigEndian(_data[_pos..]);
-        _pos += 2;
-        return v;
-    }
+    public short ReadInt16() => BinaryPrimitives.ReadInt16BigEndian(ReadBytes(2));
 
     public uint ReadUInt24()
     {
-        uint v = ((uint)_data[_pos] << 16) | ((uint)_data[_pos + 1] << 8) | _data[_pos + 2];
-        _pos += 3;
-        return v;
+        var v = ReadBytes(3);
+        return ((uint)v[0] << 16) | ((uint)v[1] << 8) | v[2];
     }
 
-    public uint ReadUInt32()
-    {
-        var v = BinaryPrimitives.ReadUInt32BigEndian(_data[_pos..]);
-        _pos += 4;
-        return v;
-    }
+    public uint ReadUInt32() => BinaryPrimitives.ReadUInt32BigEndian(ReadBytes(4));
 
-    public int ReadInt32()
-    {
-        var v = BinaryPrimitives.ReadInt32BigEndian(_data[_pos..]);
-        _pos += 4;
-        return v;
-    }
+    public int ReadInt32() => BinaryPrimitives.ReadInt32BigEndian(ReadBytes(4));
 
-    public long ReadInt64()
-    {
-        var v = BinaryPrimitives.ReadInt64BigEndian(_data[_pos..]);
-        _pos += 8;
-        return v;
-    }
+    public long ReadInt64() => BinaryPrimitives.ReadInt64BigEndian(ReadBytes(8));
 
     /// <summary>16.16 fixed-point as float.</summary>
     public float ReadFixed1616() => ReadInt32() / 65536f;
@@ -99,8 +74,24 @@ internal ref struct BigEndianReader
 
     public ReadOnlySpan<byte> ReadBytes(int count)
     {
+        if (count > Remaining)
+        {
+            throw LayoutException.TooShort();
+        }
+
         var slice = _data.Slice(_pos, count);
         _pos += count;
         return slice;
     }
+
+    /// <summary>Read a uint16 at a fixed place, for data that is searched and not read in order.</summary>
+    public static ushort ReadUInt16At(ReadOnlySpan<byte> data, int offset)
+        => offset >= 0 && offset <= data.Length - 2
+            ? (ushort)((data[offset] << 8) | data[offset + 1])
+            : throw LayoutException.TooShort();
+
+    /// <summary>The part of a table from an offset that the font gives. Zero means that the part is absent, so a caller
+    /// that can do without it checks for zero first.</summary>
+    public static ReadOnlySpan<byte> From(ReadOnlySpan<byte> data, int offset)
+        => offset > 0 && offset <= data.Length ? data[offset..] : throw LayoutException.TooShort();
 }

@@ -116,7 +116,7 @@ public sealed partial class CompiledModel
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
         var drawNoise = seed.HasValue && _outcomes.Any(outcome => outcome.UseDrawStream);
         var innovations = new double[groupCount];
-        var inputs = update is null ? Bind(source) : null;
+        var inputs = update is null ? Bind(source, cancellationToken) : null;
         var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
         var position = new double[CoordinateCount];
         var workspace = new double[size];
@@ -236,19 +236,34 @@ public sealed partial class CompiledModel
         }
     }
 
-    private PosteriorVariable[] Bind(ParameterDraws source)
+    private PosteriorVariable[] Bind(ParameterDraws source, CancellationToken token = default)
     {
         var inputs = new PosteriorVariable[Parameters.Count];
         for (var i = 0; i < Parameters.Count; i++)
         {
             var block = Parameters[i];
-            if (i >= source.Parameters.Count || !ReferenceEquals(block, source.Parameters[i]))
+            var drawn = i < source.Parameters.Count ? source.Parameters[i] : null;
+            if (source.IsReloaded)
+            {
+                CheckSavedBlock(block, drawn);
+            }
+            else if (!ReferenceEquals(block, drawn))
             {
                 throw new ArgumentException($"Use draws of '{block.Name}' from this model.", nameof(source));
             }
 
             inputs[i] = source.Variables.FirstOrDefault(v => v.Name == block.Name)
                 ?? throw new ArgumentException($"The draws omit '{block.Name}'.", nameof(source));
+        }
+
+        if (source.IsReloaded)
+        {
+            if (Parameters.Count < source.KnownParameterCount)
+            {
+                throw Mismatch($"The file has the parameter '{source.Parameters[Parameters.Count].Name}', and the model does not.");
+            }
+
+            CheckSavedOutputs(source, inputs, token);
         }
 
         return inputs;

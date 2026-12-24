@@ -26,7 +26,13 @@ internal readonly struct SampleCenter<T, TResult>
         // Converting large integers to the result type can merge values that differ. When the values are close
         // together for their size, measure them from the one nearest zero. They have the same sign and lie within a
         // factor of two, so the subtraction is exact and cannot overflow, even for an unsigned type.
-        if (!aboutZero && TResult.IsFinite(magnitude) && largest - smallest <= magnitude / TResult.CreateChecked(2))
+        //
+        // A finite value can also be too large for the result type and convert to infinity. The distance to the one
+        // nearest zero can still fit. Subtract only if all have the same sign, because a fixed-size integer can wrap
+        // otherwise. The range of values on both sides of zero is too large for the result type anyway.
+        if (!aboutZero && (TResult.IsFinite(magnitude)
+            ? largest - smallest <= magnitude / TResult.CreateChecked(2)
+            : (smallest > TResult.Zero || largest < TResult.Zero) && IsFinite(span)))
         {
             _origin = span[0];
             foreach (var item in span)
@@ -34,6 +40,7 @@ internal readonly struct SampleCenter<T, TResult>
                 _origin = T.MinMagnitude(_origin, item);
             }
 
+            ExceedsResult = !TResult.IsFinite(magnitude);
             (smallest, largest) = GetRange(span);
             magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
         }
@@ -71,6 +78,12 @@ internal readonly struct SampleCenter<T, TResult>
     /// <summary>Gets the power of two that the distances are divided by.</summary>
     public int Exponent { get; }
 
+    /// <summary>
+    /// Gets whether an origin was subtracted because a finite value is too large for the result type. The origin itself
+    /// can still fit.
+    /// </summary>
+    public bool ExceedsResult { get; }
+
     /// <summary>Gets the origin subtracted in the input type, before scaling.</summary>
     public T Origin => _origin;
 
@@ -87,6 +100,19 @@ internal readonly struct SampleCenter<T, TResult>
     public TResult GetValue(T item)
     {
         return TResult.ScaleB(NumericsNumberHelper.ConvertInputChecked<T, TResult>(item - _origin), -Exponent);
+    }
+
+    private static bool IsFinite(ReadOnlySpan<T> span)
+    {
+        foreach (var item in span)
+        {
+            if (!T.IsFinite(item))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private (TResult Smallest, TResult Largest) GetRange(ReadOnlySpan<T> span)

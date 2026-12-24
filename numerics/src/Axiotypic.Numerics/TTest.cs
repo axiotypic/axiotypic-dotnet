@@ -13,8 +13,11 @@ namespace Axiotypic.Numerics;
 /// distributed, as it is for normal values or large samples.
 /// </summary>
 /// <remarks>
-/// The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted, so
-/// that the differences between close values are kept.
+/// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
+/// so that the differences between close values are kept.</para>
+/// <para>Two samples of the same type are subtracted from each other before they are converted, so their values can even
+/// be too large for a <see cref="double"/>. Samples of two types are not. If they hold integers of more than 25 digits
+/// that are close together, convert one sample to the type of the other first.</para>
 /// </remarks>
 public static class TTest
 {
@@ -37,14 +40,22 @@ public static class TTest
             NumericsArgumentException.Throw("A one-sample t-test needs at least two values.");
         }
 
-        var exponent = GetExponent(GetMagnitude(sample));
+        // Values too large for a double have no magnitude here, but their standard deviation can be finite. In any
+        // other sample half of it is smaller than the largest magnitude, and so leaves the scale as it is.
+        var variance = SampleVariance.Create(sample, sample.Length - 1);
+        var exponent = GetExponent(double.MaxNumber(GetMagnitude(sample), variance.GetStandardDeviation(1)));
         var scale = double.ScaleB(1.0, -exponent);
-        var deviation = SampleVariance.Create(sample, sample.Length - 1).GetStandardDeviation(exponent);
+        var deviation = variance.GetStandardDeviation(exponent);
         var (mean, rest) = GetMean(sample, scale, deviation == 0.0);
 
+        // The value tested is a double, so compare a sample without any spread with it in that type. Then only the sign
+        // of the distance matters. Scaling could overflow, and so could a sample mean that is infinite itself.
+        var distance = deviation != 0.0 ? Sum(mean * scale, -populationMean * scale, rest)
+            : double.IsFinite(populationMean) ? mean - populationMean
+            : -populationMean;
+
         return CreateResult(
-            // The value tested is a double, so compare a sample without any spread with it in that type.
-            Sum(mean * scale, -populationMean * scale, deviation == 0.0 ? 0.0 : rest),
+            distance,
             exponent,
             deviation / Math.Sqrt(sample.Length),
             exponent,
@@ -223,11 +234,20 @@ public static class TTest
             : meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
             : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
             : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
+        var standardError = double.Hypot(partX, partY);
+
+        if (typeof(TX) == typeof(TY)
+            && LosesDigits<TX>(scaledRestX, scaledRestY, double.ScaleB(standardError, errorExponent - exponent))
+            && (ExactUnits<TX>.IsExact || double.IsNaN(distance))
+            && TryGetMeanDifference(x, y, difference, out var close))
+        {
+            (estimate, distance, distanceExponent) = close;
+        }
 
         return CreateResult(
             distance,
             distanceExponent,
-            double.Hypot(partX, partY),
+            standardError,
             errorExponent,
             equalVariances ? pooled : GetWelchDegreesOfFreedom(partX, partY, x.Length - 1.0, y.Length - 1.0),
             estimate,
@@ -341,6 +361,18 @@ public static class TTest
         // Dividing by the count can round, so one value stands for a sample whose values are all the same.
         var values = isConstant ? span[..1] : span;
         var mean = SpanPrimitives.Mean<T, double>(values);
+
+        if (double.IsInfinity(mean) && !NumericsNumberHelper.ConvertsExactlyToDouble<T>())
+        {
+            // One value too large for a double makes this mean infinite, and the true mean can fit. Its origin can
+            // round toward infinity, so add what that changed to the offset first.
+            var center = new SampleCenter<T, double>(values);
+            var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
+            var remainder = NumericsNumberHelper.GetDistance(center.Origin, origin, 1.0);
+            var fitted = origin + (remainder + double.ScaleB(center.MeanOffset, center.Exponent));
+            mean = double.IsFinite(fitted) ? fitted : mean;
+        }
+
         var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
 
         foreach (var item in values)
@@ -349,6 +381,116 @@ public static class TTest
         }
 
         return (mean, rest.GetSum() / values.Length);
+    }
+
+    /// <summary>
+    /// Gets whether a mean and its remainder in <see cref="double"/> can round by much for the size of the standard
+    /// error. All three are divided by the power of two that brings the largest value of the samples near one.
+    /// </summary>
+    private static bool LosesDigits<T>(double remainderX, double remainderY, double standardError)
+        where T : struct, INumberBase<T>
+    {
+        // The standard error is NaN if a value is missing or infinite.
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || double.IsNaN(standardError))
+        {
+            return false;
+        }
+
+        // Each remainder rounds. This lets it round by up to 64 times 2⁻⁵³ standard errors, because the other calculation
+        // takes several more passes. The remainder of a mean too large for a double is NaN, which the comparison refuses.
+        if (!(Math.Max(Math.Abs(remainderX), Math.Abs(remainderY)) <= 64.0 * standardError))
+        {
+            return true;
+        }
+
+        // An integer type holds a large double exactly. A decimal type can round the mean itself, which is near one here.
+        // SampleVariance allows the same ratio for values that do not convert exactly.
+        return !NumericsNumberHelper.IsIntegerType<T>() && standardError < 1.0 / (1L << 10);
+    }
+
+    /// <summary>
+    /// Gets the difference between the means of two samples of the same type, and its scaled distance from the one
+    /// tested. It subtracts an origin of each sample from the other before anything rounds, and then adds the mean
+    /// offsets from the origins. Every value must be finite.
+    /// </summary>
+    /// <returns><see langword="false"/> if the distance between the origins is too large for a <see cref="double"/>, or
+    /// if they have opposite signs in a type that cannot be read exactly.</returns>
+    private static bool TryGetMeanDifference<TX, TY>(
+        ReadOnlySpan<TX> x,
+        ReadOnlySpan<TY> y,
+        double difference,
+        out (double Estimate, double Distance, int Exponent) result)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var centerX = new SampleCenter<TX, double>(x);
+        var centerY = new SampleCenter<TY, double>(y);
+        var originX = centerX.Origin;
+        var originY = (TX)(object)centerY.Origin;
+        (double Value, int Exponent) gap;
+        (double Value, int Exponent) fromTested;
+        result = default;
+
+        if (ExactUnits<TX>.IsExact)
+        {
+            // The number type itself could wrap, or round the difference tested.
+            gap = ExactUnits.GetDistance(originX, originY, 0.0);
+            fromTested = double.IsFinite(difference) ? ExactUnits.GetDistance(originX, originY, difference) : default;
+        }
+        else if (TX.IsNegative(originX) == TX.IsNegative(originY))
+        {
+            // A caller's own type may not convert from a double, so subtract the difference tested in double.
+            gap = (NumericsNumberHelper.SubtractSameSign(originX, originY), 0);
+            fromTested = (gap.Value - difference, 0);
+        }
+        else
+        {
+            return false;
+        }
+
+        if (!double.IsFinite(double.ScaleB(gap.Value, gap.Exponent)))
+        {
+            return false;
+        }
+
+        // A mean offset rounds too. That matters if one value is far from the others, which all have large offsets then.
+        var restX = GetRemainder(x, centerX);
+        var restY = GetRemainder(y, centerY);
+
+        var offsetExponent = Math.Max(centerX.Exponent, centerY.Exponent);
+        var (estimate, estimateExponent) = AddOffsets(gap);
+        var (distance, exponent) = double.IsFinite(difference) ? AddOffsets(fromTested) : (-difference, 0);
+        result = (double.ScaleB(estimate, estimateExponent), distance, exponent);
+        return true;
+
+        (double Sum, int Exponent) AddOffsets((double Value, int Exponent) distance)
+        {
+            var exponent = distance.Value == 0.0
+                ? offsetExponent
+                : Math.Max(Math.ILogB(distance.Value) + distance.Exponent, offsetExponent);
+
+            var sum = Sum(
+                double.ScaleB(distance.Value, distance.Exponent - exponent),
+                double.ScaleB(centerX.MeanOffset, centerX.Exponent - exponent),
+                -double.ScaleB(centerY.MeanOffset, centerY.Exponent - exponent),
+                double.ScaleB(restX, centerX.Exponent - exponent),
+                -double.ScaleB(restY, centerY.Exponent - exponent));
+
+            return (sum, exponent);
+        }
+
+        static double GetRemainder<T>(ReadOnlySpan<T> values, SampleCenter<T, double> center)
+            where T : struct, INumberBase<T>
+        {
+            var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+
+            foreach (var item in values)
+            {
+                rest.Add(center.GetDeviation(item));
+            }
+
+            return rest.GetSum() / values.Length;
+        }
     }
 
     /// <summary>Gets the scaled difference of each pair, and whether they are all finite.</summary>
@@ -373,6 +515,22 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        // A difference between complex numbers can be real when they are not.
+        if (typeof(TX) == typeof(TY)
+            && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>()
+            && (TX)(object)y is var other
+            && TX.IsRealNumber(x)
+            && TX.IsRealNumber(other)
+            && TX.IsNegative(x) == TX.IsNegative(other))
+        {
+            var difference = NumericsNumberHelper.SubtractSameSign(x, other) * scale;
+
+            if (double.IsFinite(difference))
+            {
+                return difference;
+            }
+        }
+
         var origin = NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
         var distance = NumericsNumberHelper.GetDistance(x, origin, scale);
 

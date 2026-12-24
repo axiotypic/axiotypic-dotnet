@@ -2,14 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
 public sealed class RankDiagnosticsTests
 {
-    // Independent references from R posterior 1.8.1: rhat(x), ess_bulk(x), ess_tail(x).
-    // i <- 0:64
-    // x <- sapply(0:3, function(j) ((i %/% 4 + 2*j) %% 13) + (3*i+j) %% 4)
+    // ReferenceValues/chain_diagnostics.R uses rhat, ess_bulk and ess_tail from R's posterior package.
     [Fact]
     public void TiesAndOddChainsMatchPosterior()
     {
@@ -26,9 +25,7 @@ public sealed class RankDiagnosticsTests
 
         var view = new ReadOnlyTensorSpan<double>(values, [4, 65], [2, 8]);
         var result = ChainDiagnostics.EvaluateRanks(view);
-        Assert.Equal(1.092634684068933, result.RankNormalizedRHat, 12);
-        Assert.Equal(35.84178923167064, result.BulkEffectiveSampleSize, 10);
-        Assert.Equal(93.00326420885011, result.TailEffectiveSampleSize, 10);
+        AssertMatchesPosterior("ties", result);
         Assert.Equal(ChainDiagnostics.EvaluateRanks(chains), result);
         Assert.Equal(result.RankNormalizedRHat, ChainDiagnostics.RankNormalizedRHat(chains));
         Assert.Equal(result.BulkEffectiveSampleSize, ChainDiagnostics.BulkEffectiveSampleSize(chains));
@@ -38,8 +35,6 @@ public sealed class RankDiagnosticsTests
         AssertUndefined(ChainDiagnostics.EvaluateRanks(chains));
     }
 
-    // i <- 0:79
-    // x <- sapply(1:4, function(j) ((i %% 2)*2 - 1)*(1 + ((i %/% 2 + j) %% 9))*j^2)
     [Fact]
     public void FoldingDetectsDifferentScalesAndBulkCanExceedDrawCount()
     {
@@ -47,9 +42,7 @@ public sealed class RankDiagnosticsTests
             .Select(i => (2.0 * (i % 2) - 1) * (1 + (i / 2 + j) % 9) * j * j).ToArray()).ToArray();
         var result = ChainDiagnostics.EvaluateRanks(chains);
         Assert.True(ChainDiagnostics.SplitRHat(chains) < 1);
-        Assert.Equal(1.8711858910676065, result.RankNormalizedRHat, 12);
-        Assert.Equal(801.6479930623699, result.BulkEffectiveSampleSize, 10);
-        Assert.Equal(61.3551363520804, result.TailEffectiveSampleSize, 10);
+        AssertMatchesPosterior("scales", result);
         foreach (var exponent in new[] { -1060, 1016 })
         {
             var scaled = chains.Select(c => c.Select(v => Math.ScaleB(v, exponent)).ToArray()).ToArray();
@@ -115,6 +108,14 @@ public sealed class RankDiagnosticsTests
         Assert.Equal(3, binary.TailEffectiveSampleSize);
         Assert.Throws<ArgumentException>(() => ChainDiagnostics.EvaluateRanks(new double[][] { [1], [2, 3] }));
         Assert.Throws<ArgumentException>(() => ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(new double[8], [8])));
+    }
+
+    private static void AssertMatchesPosterior(string name, RankDiagnostics result)
+    {
+        var reference = ReferenceFile.Find(ReferenceFile.Load("chain_diagnostics.json").GetProperty("cases"), name);
+        Assert.Equal(reference.GetProperty("rHat").GetDouble(), result.RankNormalizedRHat, 5e-13);
+        Assert.Equal(reference.GetProperty("bulkEffectiveSampleSize").GetDouble(), result.BulkEffectiveSampleSize, 5e-11);
+        Assert.Equal(reference.GetProperty("tailEffectiveSampleSize").GetDouble(), result.TailEffectiveSampleSize, 5e-11);
     }
 
     private static void AssertUndefined(RankDiagnostics result)

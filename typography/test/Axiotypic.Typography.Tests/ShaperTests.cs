@@ -281,7 +281,7 @@ public class ShaperTests
         Assert.Equal(4096, Shape(font, allowed, "a", ShapeDirection.LeftToRight).Length);
 
         var tooMany = new ShapePlan(s_latin, [new(0, 1), new(1, 1), new(2, 1), new(3, 1)], [], []);
-        Assert.Throws<InvalidDataException>(() => Shape(font, tooMany, "a", ShapeDirection.LeftToRight));
+        AssertTooMuchWork(() => Shape(font, tooMany, "a", ShapeDirection.LeftToRight));
     }
 
     [Theory]
@@ -304,7 +304,7 @@ public class ShaperTests
         }
         else
         {
-            Assert.Throws<InvalidDataException>(() => Shape(font, plan, "a", ShapeDirection.LeftToRight));
+            AssertTooMuchWork(() => Shape(font, plan, "a", ShapeDirection.LeftToRight));
         }
     }
 
@@ -315,7 +315,7 @@ public class ShaperTests
             new Dictionary<uint, ushort> { ['a'] = 1 }, [500], MadeUpFont.LayoutTableOf(RunAtOne(0)));
         var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
 
-        Assert.Throws<InvalidDataException>(() => Shape(font, plan, "a", ShapeDirection.LeftToRight));
+        AssertTooMuchWork(() => Shape(font, plan, "a", ShapeDirection.LeftToRight));
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public class ShaperTests
         var plan = new ShapePlan(s_latin, [new PlannedLookup(0, 1)], [], []);
 
         Assert.Equal([1u], Shape(Wide(127), plan, "a", ShapeDirection.LeftToRight).GlyphIds);
-        Assert.Throws<InvalidDataException>(() => Shape(Wide(128), plan, "a", ShapeDirection.LeftToRight));
+        AssertTooMuchWork(() => Shape(Wide(128), plan, "a", ShapeDirection.LeftToRight));
 
         static MadeUpFont Wide(int calls)
         {
@@ -376,6 +376,12 @@ public class ShaperTests
         var coverageOffset = (ushort)(8 + (4 * lookups.Length));
         return (5, [
             3, 1, (ushort)lookups.Length, coverageOffset, .. lookups.SelectMany<ushort, ushort>(lookup => [0, lookup]), 1, 1, 1]);
+    }
+
+    private static void AssertTooMuchWork(Func<object> shape)
+    {
+        var exception = Assert.Throws<TypographyException>(shape);
+        Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(exception.Diagnostics).Code);
     }
 
     private static ShapeBuffer Shape(ShapingFont font, ShapePlan plan, string text, ShapeDirection direction)

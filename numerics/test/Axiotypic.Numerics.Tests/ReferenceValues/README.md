@@ -1,7 +1,8 @@
 # Reference values
 
 The Numerics tests compare their results with the JSON files in this directory. Python scripts write all of them
-except `nist.json`. The .NET build and tests only read the files, so they do not need Python.
+except `nist.json` and [`intervals.json`](#values-from-r). The .NET build and tests only read the files, so they do not
+need Python or R.
 
 ## Update the values
 
@@ -23,6 +24,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `generate.py` | `statistics.json`, `categories.json`, `resampling.json`, `hypothesis_tests.json`, `regression_normality.json` | NumPy, SciPy and pandas results for statistics, categories, calendar periods, hypothesis tests, simple regression and the Shapiro–Wilk test. |
+| `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values that mpmath calculates to at least 50 digits. It stops if SciPy disagrees. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
@@ -39,6 +41,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `integration.py` | `integration.json` | [Sampled and adaptive integrals](../../../Integration.md) and Gauss–Legendre rules from SciPy, checked against NumPy and exact results. With `--print-rule` it writes no file and derives the Gauss–Kronrod constants. |
 | `ode.py` | `ode.json` | [Trajectories, dense output and event times](../../../Differential-equations.md) from SciPy, checked against exact solutions where there are any, and fixed-step results from NumPy matrix powers. |
 | `signal_processing.py` | `signal_processing.json` | [Fourier transforms, convolution and correlation](../../../Signal-processing.md) from NumPy and SciPy, checked against each other and direct lag products. |
+| `hilbert_basis.py` | `hilbert_basis.json` | mpmath values, to 50 digits, of the [basis functions, weights and derivatives](../../../../docs/gaussian-processes.md#basis-functions-for-a-curve) for an approximate Gaussian process, and the largest error of the covariance that they imply. |
 | `lbfgs.py` | `lbfgs.json` | SciPy's [unconstrained minima](../../../Optimization.md) of Rosenbrock functions and linear least squares, which NumPy also solves. |
 | `lbfgsb.py` | `lbfgsb.json` | The same two kinds of problem with bounds. |
 | `losses.py` | `losses.json` | NumPy and SciPy [losses and score gradients](../../../Optimization.md#batch-losses) for regression and binary and multiclass classification. |
@@ -49,6 +52,23 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic fits from SciPy, with their likelihoods. |
 | `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |
 | `root_finding.py` | `root_finding.json` | Zeros between two bounds from SciPy. NumPy checks the polynomials. |
+
+## Values from R
+
+`intervals.R` writes `intervals.json`. It holds a bias-corrected and accelerated bootstrap interval from R's `quantile`,
+and a paired t test from `t.test` on the sleep data of [Student (1908)](https://doi.org/10.2307/2331554).
+
+The [Regression guide](../../Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how to
+install R and the locked packages. Its commands work in this directory too. To check the file, run:
+
+```shell
+Rscript intervals.R --check
+```
+
+The check allows a difference of 5e-14. To lock newer packages, name `jsonlite` and `renv` in `renv::snapshot`.
+
+`reference_file.R` holds the functions that every R script here and in the Regression and Bayesian tests uses to load
+its packages, write its file and check it.
 
 ## NIST data
 

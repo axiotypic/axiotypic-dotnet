@@ -2,7 +2,8 @@
 
 [`DistributionReferenceTests`](../DistributionReferenceTests.cs) compares our log densities and derivatives with
 `distributions.json`. `distributions.py` writes that file. It evaluates the textbook formulas with
-[mpmath](https://mpmath.org/) at 700 digits. The .NET build and tests only read the JSON, so they do not need Python.
+[mpmath](https://mpmath.org/) at 700 digits. The .NET build and tests only read the JSON, so they need no
+Python or R.
 
 The formulas are differences of log gamma values. For large inputs those values are far larger than their difference,
 so ordinary arithmetic loses most of its digits. 700 digits leave enough for every case here. Each input is the exact
@@ -72,3 +73,24 @@ these symbols:
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
+
+## Chain diagnostics from R
+
+`chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and
+[`ChainDiagnosticsTests`](../ChainDiagnosticsTests.cs) read:
+
+- **Rank diagnostics** come from R's [posterior](https://mc-stan.org/posterior/) package. One case tests the cap
+  that it puts on a sample size.
+- **Diagnostics on the original scale** come from R's `var` and `acf`. The script ends the sum of autocorrelations as
+  [`ChainDiagnostics`](../../../src/Axiotypic.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses another rule.
+  These values check the arithmetic, but not the choice of rule.
+
+The [Regression guide](../../../../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values)
+says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
+
+```shell
+Rscript chain_diagnostics.R --check
+```
+
+The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
+others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.

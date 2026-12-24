@@ -15,6 +15,7 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
     internal double[] Inputs => inputs;
     internal GaussianProcessKernel Kernel => kernel;
     internal double Jitter => jitter;
+    internal bool Latent => latent;
     internal int WorkspaceLength { get; } = checked(inputs.Length * inputs.Length + inputs.Length);
 
     internal string FailureMessage =>

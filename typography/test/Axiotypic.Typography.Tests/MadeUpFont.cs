@@ -20,6 +20,8 @@ internal sealed class MadeUpFont(
         positions is null ? null : LayoutTable.Parse(positions, extensionLookupType: 9, maxLookupType: 9),
         GdefTable.Empty)
 {
+    public override int GlyphCount => 65_536;
+
     public override HorizontalMetrics? Metrics { get; } = new(advanceWidths);
 
     public override uint GetGlyphId(uint scalar)
