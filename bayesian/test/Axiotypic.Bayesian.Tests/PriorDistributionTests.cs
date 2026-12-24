@@ -148,6 +148,55 @@ public sealed class PriorDistributionTests
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(1, 3, token));
     }
 
+    [Theory]
+    [MemberData(nameof(Priors))]
+    public void AnInputFromAnotherModelIsRefusedEverywhere(string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("input", new HalfNormal(1));
+        var batch = model.SamplePrior(4, 1, token).BeginUpdate();
+        var foreign = Create(name, new Model().Parameter("input", new HalfNormal(1)));
+        foreach (var declare in new Action[]
+        {
+            () => model.Parameter("x", foreign),
+            () => model.Observe("x", foreign, [0.5]),
+            () => model.Outcome("x", foreign, 1),
+            () => model.Scope("part").Parameter("x", foreign),
+            () => batch.Parameter("x", foreign),
+            () => batch.Observe("x", foreign, [0.5]),
+        })
+        {
+            var error = Assert.Throws<ArgumentException>(declare);
+            Assert.Equal("The distribution refers to another model.", error.Message);
+        }
+
+        Assert.Equal(["input"], model.Compile().Parameters.Select(p => p.Name));
+    }
+
+    [Theory]
+    [MemberData(nameof(Priors))]
+    public void OneObjectCanServeSeveralDeclarationsAndModels(string name)
+    {
+        var shared = Create(name, 2.5);
+        double[] point = [0.3, -0.4, 1.2, 0.7];
+        foreach (var dimension in new[] { s_site, new Dimension("other", Site) })
+        {
+            var actual = new Model();
+            actual.Parameter("one", shared);
+            actual.Parameter("several", shared, dimension);
+            actual.Observe("y", shared, [0.2, 0.6]);
+            var expected = new Model();
+            expected.Parameter("one", Create(name, 2.5));
+            expected.Parameter("several", Create(name, 2.5), dimension);
+            expected.Observe("y", Create(name, 2.5), [0.2, 0.6]);
+            var gradient = new double[4];
+            var expectedGradient = new double[4];
+            Assert.Equal(expected.Compile().Evaluate(point, expectedGradient), actual.Compile().Evaluate(point, gradient));
+            Assert.Equal(expectedGradient, gradient);
+        }
+    }
+
     [Fact]
     public void AGroupSpreadFromAnotherModelLeavesTheModelUnchanged()
     {

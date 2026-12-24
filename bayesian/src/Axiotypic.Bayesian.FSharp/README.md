@@ -67,6 +67,11 @@ let spreads =
     }
 ```
 
+To show names in a summary, give the dimension one name per element, such as
+`Dimension("site", [| "Leeds"; "York"; "Hull" |])`. The first line for `spread` is then `spread[Leeds]`. `parameterBy`
+shows the group keys. See
+[Name the elements in a summary](../Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary).
+
 - Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
   takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
 - To choose between two kinds of prior, give the type of the result:

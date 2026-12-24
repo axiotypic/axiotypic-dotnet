@@ -4,6 +4,7 @@
 module Axiotypic.Bayesian.FSharp.Tests.BayesTests
 
 open System
+open System.IO
 open Xunit
 open Axiotypic.Numerics
 open Axiotypic.Modeling
@@ -50,6 +51,28 @@ let ``Declarations are delayed and a bound expression is shared once per build``
     let expected = Array.map2 (fun a b -> 2. * a + b) (draws["left.a"].Draws()) (draws["right.a"].Draws())
     Assert.Equal<float>(expected, draws["sum"].Draws())
     Assert.Equal(2, (build (program false)).Compile().CoordinateCount)
+
+[<Fact>]
+let ``Summaries show group keys and element names`` () =
+    let schools = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "school"), [| "B"; "A" |])
+    let model =
+        build (
+            bayes {
+                let! _ = parameterBy "effect" schools prior
+                let! _ = parameterOn "spread" (Dimension("site", [| "Leeds"; "York" |])) (HalfNormal 1.)
+                let! _ = parameterOn "plain" (Dimension("site", 2)) prior
+                return ()
+            }
+        )
+    let draws = model.SamplePrior(4, 1UL)
+    use stream = new MemoryStream()
+    draws.Save stream
+    stream.Position <- 0L
+    for saved in [ draws; ParameterDraws.Load<PriorDraws> stream ] do
+        Assert.Equal<string list>(
+            [ "effect[B]"; "effect[A]"; "spread[Leeds]"; "spread[York]"; "plain[0]"; "plain[1]" ],
+            [ for summary in saved.Summary() -> summary.Name ]
+        )
 
 [<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
