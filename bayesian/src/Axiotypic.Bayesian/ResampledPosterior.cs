@@ -24,7 +24,7 @@ public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int 
 
 /// <summary>Equally weighted particles after resampling and optional conditional MCMC sweeps.</summary>
 /// <remarks>Chain indices partition the storage. They do not describe consecutive Markov transitions.</remarks>
-public sealed class ResampledPosterior : ParameterDraws
+public sealed partial class ResampledPosterior : ParameterDraws
 {
     internal ResampledPosterior(UpdatedPosterior source, PosteriorVariable[] variables, ulong seed,
         int[] ancestors, MoveDiagnostics? moves, int[]? finalSources = null)
@@ -50,7 +50,7 @@ public sealed class ResampledPosterior : ParameterDraws
         Ancestors = source.Ancestors;
     }
 
-    /// <summary>Gets the original sampler results, absent for an update from the prior.</summary>
+    /// <summary>Gets the original NUTS posterior, or null for an update from the prior and for draws from a file.</summary>
     public Posterior? OriginalFit { get; }
     /// <summary>Gets the weight check before resampling. Its warning still applies to the weighted estimate.</summary>
     public UpdateDiagnostics UpdateDiagnostics { get; }

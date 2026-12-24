@@ -57,6 +57,12 @@ public static class Functions
             throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }
 
+        if (groups.RowCount == 0)
+        {
+            throw new InvalidOperationException("TrainingDataRequired. A file does not keep the group of each training row. " +
+                "Use Map to look up the keys of new rows.");
+        }
+
         return Gather(effect, groups.Codes);
     }
 

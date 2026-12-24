@@ -31,9 +31,8 @@ public sealed class RidgeQueryTests
 
         // Opposite row pairs make the intercept exactly zero, independently
         // of every slope. The slopes form one dense connected block.
-        var model = Regressors.Ridge(1, penalizeIntercept).Fit(Tensor.Create(data, [rows, width]), targets,
-            cancellationToken: TestContext.Current.CancellationToken);
-        CheckFirstZeroQuery(model);
+        CheckFirstZeroQuery(() => Regressors.Ridge(1, penalizeIntercept).Fit(Tensor.Create(data, [rows, width]),
+            targets, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -44,29 +43,39 @@ public sealed class RidgeQueryTests
         // The first slope is 2, so the intercept numerator is 6 − 3 × 2.
         // The second column has zero sum and is orthogonal to the first.
         var features = Tensor.Create(new double[] { 1, 0, 2, 0, 0, -1, 0, 1 }, [4, 2]);
-        var model = Regressors.Ridge(1, penalizeIntercept).Fit(features, [0, 6, -3, 3],
-            cancellationToken: TestContext.Current.CancellationToken);
-        CheckFirstZeroQuery(model);
+        CheckFirstZeroQuery(() => Regressors.Ridge(1, penalizeIntercept).Fit(features, [0, 6, -3, 3],
+            cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    private static void CheckFirstZeroQuery(RidgeRegressionModel model)
+    // Each count needs a new model. A model keeps the result of a solve, so only its first query can show one.
+    private static void CheckFirstZeroQuery(Func<RidgeRegressionModel> fit)
     {
-        Assert.Equal(0, model.Intercept);
-        var data = new double[model.FeatureCount];
-        var query = new ReadOnlyTensorSpan<double>(data, [1, data.Length]);
-        Span<double> result = stackalloc double[1];
+        var result = new double[1];
+        var allocated = AllocationCounter.Allocated(
+            () =>
+            {
+                var model = fit();
+                Assert.Equal(0, model.Intercept);
+                var data = new double[model.FeatureCount];
 
-        // Warm the row buffer with a nonzero prediction. Warming with a zero
-        // row would also populate the lazy cache and hide the first solve.
-        data[0] = 1;
-        model.PredictInto(query, result);
-        Assert.NotEqual(0, result[0]);
-        data[0] = -0.0;
-        var before = AllocationCounter.Start();
-        model.PredictInto(query, result);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                // Warm the row buffer with a nonzero prediction. Warming with a zero
+                // row would also populate the lazy cache and hide the first solve.
+                data[0] = 1;
+                Predict(model, data);
+                Assert.NotEqual(0, result[0]);
+                data[0] = -0.0;
+                return (Model: model, Data: data);
+            },
+            query =>
+            {
+                Predict(query.Model, query.Data);
+                return result;
+            });
         Assert.Equal(0, result[0]);
         Assert.Equal(0, allocated);
+
+        void Predict(RidgeRegressionModel model, double[] data) =>
+            model.PredictInto(new ReadOnlyTensorSpan<double>(data, [1, data.Length]), result);
     }
 
     [Theory]

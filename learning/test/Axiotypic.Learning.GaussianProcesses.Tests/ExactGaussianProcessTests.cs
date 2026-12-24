@@ -1551,10 +1551,11 @@ public sealed class ExactGaussianProcessTests
             .Fit(Column(0, 38), [2, 2], cancellationToken: Token);
         var query = Column(0);
         var output = new double[1];
-        model.PredictInto(query, output);
-        var before = AllocationCounter.Start();
-        model.PredictInto(query, output);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            model.PredictInto(query, output);
+            return output;
+        }));
         Assert.Equal(1, output[0], 1e-14);
         Assert.Equal(0.5, model.PredictJointLatent(query).Covariance[0, 0], 1e-14);
     }
@@ -1568,10 +1569,11 @@ public sealed class ExactGaussianProcessTests
             .Fit(train, Enumerable.Repeat(1.0, count).ToArray(), cancellationToken: Token);
         var query = Column(10, 20);
         var output = new double[2];
-        model.PredictInto(query, output);
-        var before = AllocationCounter.Start();
-        model.PredictInto(query, output);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            model.PredictInto(query, output);
+            return output;
+        }));
         Assert.InRange(output[0], double.Epsilon, 1e-15);
         Assert.InRange(output[1], double.Epsilon, 1e-75);
         Assert.Equal(output[0], model.PredictLatent(query).Mean[0]);

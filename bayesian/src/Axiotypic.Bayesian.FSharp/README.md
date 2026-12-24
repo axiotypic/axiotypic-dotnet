@@ -111,3 +111,20 @@ use a population-only specification and `observeWithEffects` or
 See the [full school example](../../../docs/bayesian-fsharp-api.md),
 [public signatures](Bayes.fsi) and [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
 Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
+
+## Save and reload draws
+
+F# saves and loads draws with the same members as C#, and each language can read the files of the other:
+
+```fsharp
+let save (path: string) (draws: ParameterDraws) =
+    use file = File.Create path
+    draws.Save file
+
+let load (path: string) =
+    use file = File.OpenRead path
+    ParameterDraws.Load<Posterior> file
+```
+
+Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
+[predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws).

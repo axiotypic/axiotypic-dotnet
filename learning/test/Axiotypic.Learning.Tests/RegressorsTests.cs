@@ -493,17 +493,16 @@ public sealed class RegressorsTests
         static void CheckPredictions(IRegressionModel model, Tensor<double> features)
         {
             var expected = model.Predict(features);
-            var view = features.AsReadOnlyTensorSpan();
             var output = new double[expected.Length];
-            model.PredictInto(view, output);
-            Array.Clear(output);
-            var before = AllocationCounter.Start();
-            for (var i = 0; i < 10; i++)
+            Assert.Equal(0, AllocationCounter.Allocated(() =>
             {
-                model.PredictInto(view, output);
-            }
+                for (var i = 0; i < 10; i++)
+                {
+                    model.PredictInto(features.AsReadOnlyTensorSpan(), output);
+                }
 
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+                return output;
+            }));
             Assert.Equal(expected, output);
         }
     }
