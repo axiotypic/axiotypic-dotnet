@@ -276,6 +276,92 @@ public sealed class RobustErrorTests
         Assert.Equal(6.0 / 16, variance, 9);
     }
 
+    [Theory]
+    [InlineData("gaussian")]
+    [InlineData("poisson")]
+    public void AnAliasedDesignNeedsOneOfItsColumnsLeftOut(string family)
+    {
+        // The three indicators add up to the intercept, so no coefficient has an estimate. Differences between groups do.
+        double[] y = [1, 3, 4, 6, 8, 10, 11, 15];
+        double[][] indicators = [[1, 1, 0, 0, 0, 0, 0, 0], [0, 0, 1, 1, 1, 0, 0, 0], [0, 0, 0, 0, 0, 1, 1, 1]];
+        var aliased = Specify([0, 1, 2]);
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(aliased).Value);
+        var estimable = GeneralizedLinearModel.FitEstimable(aliased).GetFitOrThrow();
+        var schema = aliased.Design.Schema;
+        Assert.Throws<ArgumentException>(() => estimable.Estimate(Contrast.ForColumn(schema.Columns[2])));
+        var usual = estimable.Estimate(Contrast.Linear(schema, [0, -1, 1, 0]))[0];
+
+        // The difference between the first two groups is a coefficient without the first column, and a contrast of two
+        // without the last.
+        var withoutFirst = Check([1, 2], [0, 1, 0]);
+        var withoutLast = Check([0, 1], [0, -1, 1]);
+        Assert.Equal(withoutFirst.StandardError, withoutLast.StandardError, 9);
+        Assert.Equal(withoutFirst.PValue, withoutLast.PValue, 9);
+
+        RobustTest Check(int[] kept, double[] weights)
+        {
+            var spec = Specify(kept);
+            var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+            var difference = Contrast.Linear(spec.Design.Schema, weights);
+            Assert.Equal(usual.StandardError, fit.Estimate(difference)[0].StandardError, 9);
+            var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
+            Assert.Equal(fit.Rank, errors.ToDataFrame().Rows.Count);
+
+            // A contrast of the aliased design belongs to another schema, for the usual errors and for these.
+            var other = Contrast.Linear(schema, [0, -1, 1, 0]);
+            Assert.Throws<ArgumentException>(() => fit.Estimate(other));
+            Assert.Throws<ArgumentException>(() => errors.Estimate(other));
+            Assert.Throws<ArgumentException>(() => errors.TTest(other.EqualTo()));
+            Assert.Throws<ArgumentException>(() => errors.WaldTest(other.EqualTo()));
+            var test = errors.Estimate(difference)[0];
+            Assert.Equal(usual.Estimate, test.Estimate, 9);
+            return test;
+        }
+
+        RegressionSpec Specify(int[] kept)
+        {
+            var builder = new DesignMatrixBuilder().Intercept();
+            foreach (var column in kept)
+            {
+                builder = builder.Continuous($"g{column}", indicators[column]);
+            }
+
+            return family == "gaussian"
+                ? new RegressionSpec(builder.Build(), Response.Gaussian(y), Link.Identity)
+                : new RegressionSpec(builder.Build(), Response.Poisson(Counts(y)), Link.Log);
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-6)]
+    [InlineData(1e-9)]
+    public void ColumnsThatAreNearlyAliasedKeepTheirErrors(double distance)
+    {
+        // The second column is the first plus a small multiple of d. Its coefficient is that of d divided by the
+        // distance, and so is its error.
+        double[] x = [0, 1, 2, 3, 4, 5, 6, 7];
+        double[] d = [1, -1, 0, 2, -2, 1, 0, -1];
+        double[] y = [1, 3, 2, 5, 4, 8, 6, 11];
+        var near = FitGaussian(y, builder => builder.Continuous("x", x)
+            .Continuous("near", [.. x.Zip(d, (a, b) => a + distance * b)]));
+        var apart = FitGaussian(y, builder => builder.Continuous("x", x).Continuous("d", d));
+        foreach (var method in new[] { ErrorMethod.UnequalVariance(), ErrorMethod.Groups(Series.Create([1, 1, 2, 2, 3, 3, 4, 4])) })
+        {
+            var expected = apart.WithErrors(method);
+            var actual = near.WithErrors(method);
+            var tolerance = 1e-14 / distance + 1e-10;
+            Assert.Equal(expected.GetCoefficientTest(2).StandardError,
+                distance * actual.GetCoefficientTest(2).StandardError, tolerance);
+            Assert.Equal(expected.GetCoefficientTest(2).PValue, actual.GetCoefficientTest(2).PValue, tolerance);
+
+            // The effect of x with d held fixed is the sum of the two coefficients.
+            Assert.Equal(expected.GetCoefficientTest(1).StandardError,
+                actual.Estimate(Contrast.Linear(near.Schema, [0, 1, 1]))[0].StandardError, 1e-6);
+            Assert.Equal(3, actual.ToDataFrame().Rows.Count);
+        }
+    }
+
     [Fact]
     public void DeclaredGroupsWithoutRowsCostNothing()
     {

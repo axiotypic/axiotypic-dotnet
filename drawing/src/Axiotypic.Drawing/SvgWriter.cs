@@ -18,6 +18,12 @@ namespace Axiotypic.Drawing;
 /// affect the file, and writing a picture again gives the same bytes.
 /// </para>
 /// <para>
+/// Text is written as outlines, so the file needs no font. The original text is the title of each label. The description
+/// of the file lists each different text once, in the order that they are first painted, after any description in the
+/// options. A character that XML does not allow becomes U+FFFD. A text that a clip hides is still listed, unless the clip
+/// lies outside the ink bounds of the picture that it cuts.
+/// </para>
+/// <para>
 /// Record a picture in the units of the page where you can, because viewers have limits. Some lose or misplace marks
 /// when a nested picture is drawn at less than 1/4000 of its size or at more than 500 times its size, when marks are
 /// more than 100,000 units from the page, or when pictures are nested more than 250 deep.
@@ -29,7 +35,11 @@ namespace Axiotypic.Drawing;
 /// </remarks>
 public static class SvgWriter
 {
-    /// <summary>Writes a picture with no title or description.</summary>
+    /// <summary>Writes a picture with no title or description from the caller.</summary>
+    /// <remarks>
+    /// If the picture holds text, the file still has the original text. It is the title of each label, and the
+    /// description of the file. It can include text that a clip hides.
+    /// </remarks>
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
     /// <exception cref="InsufficientExecutionStackException">

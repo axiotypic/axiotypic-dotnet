@@ -8,9 +8,13 @@
     <Compile Include="GeometryTests.fs" />
     <Compile Include="PictureTests.fs" />
     <Compile Include="SvgTests.fs" />
+    <Compile Include="TextTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>

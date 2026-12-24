@@ -30,6 +30,40 @@ public static class GeneralizedLinearModel
         };
     }
 
+    /// <summary>Fits a design whose columns can be combinations of each other, to estimate the contrasts that have one value.</summary>
+    /// <remarks>
+    /// <para>
+    /// The fit uses the independent columns that <see cref="DesignRank.Find"/> reports. If every column is independent, its
+    /// estimates are those of <see cref="Fit"/>. Count models use the default iteration limit and tolerance.
+    /// </para>
+    /// <para>
+    /// The result is <see cref="RankDeficient"/> if every column is zero, or if the solver refuses the independent columns.
+    /// The limit of the solver grows with the number of rows. With n rows it can refuse columns that differ by less than
+    /// about n × 2e-16 of their size.
+    /// </para>
+    /// </remarks>
+    /// <param name="spec">The specification, without varying coefficients.</param>
+    /// <param name="rankTolerance">The tolerance for the columns and the contrasts. See <see cref="DesignRank.Find"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1.</exception>
+    public static FitResult<EstimableFit> FitEstimable(RegressionSpec spec,
+        double rankTolerance = DesignRank.DefaultTolerance)
+    {
+        RequireFixedEffects(spec);
+        if (rankTolerance is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rankTolerance));
+        }
+
+        if (spec.Missing.Count != 0)
+        {
+            return new MissingData(spec.Missing);
+        }
+
+        var rank = DesignRank.Find(spec.Design, rankTolerance);
+        return rank.Rank == 0 ? new RankDeficient()
+            : Fit(rank.Reduce(spec)).Then<EstimableFit>(fit => new EstimableFit(spec, rank, fit));
+    }
+
     /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>
     /// The new fit gives the same predictions, intervals and coefficient tests as the original. It has no training

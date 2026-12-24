@@ -250,8 +250,11 @@ A constant that someone copied from R or ArviZ into a C# file is hard to check. 
 shows how to check values from R.
 
 - Write JSON from committed scripts and record package versions in it.
-- Lock R packages with [renv](https://rstudio.github.io/renv/). Add ArviZ to a uv project.
+- Lock R packages with [renv](https://rstudio.github.io/renv/).
 - Keep the .NET build and tests free of R and Python.
+
+The ArviZ values follow this pattern. The Bayesian guide says how to
+[check them](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#pareto-smoothing).
 
 Do this before part 5, which adds the most R output.
 
