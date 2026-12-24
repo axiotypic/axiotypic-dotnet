@@ -4,6 +4,7 @@
 module Axiotypic.Bayesian.FSharp.Tests.BayesTests
 
 open System
+open System.IO
 open Xunit
 open Axiotypic.Numerics
 open Axiotypic.Modeling
@@ -50,6 +51,28 @@ let ``Declarations are delayed and a bound expression is shared once per build``
     let expected = Array.map2 (fun a b -> 2. * a + b) (draws["left.a"].Draws()) (draws["right.a"].Draws())
     Assert.Equal<float>(expected, draws["sum"].Draws())
     Assert.Equal(2, (build (program false)).Compile().CoordinateCount)
+
+[<Fact>]
+let ``Summaries show group keys and element names`` () =
+    let schools = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "school"), [| "B"; "A" |])
+    let model =
+        build (
+            bayes {
+                let! _ = parameterBy "effect" schools prior
+                let! _ = halfNormalOn "spread" (Dimension("site", [| "Leeds"; "York" |])) (Expr.FromDouble 1.)
+                let! _ = parameterOn "plain" (Dimension("site", 2)) prior
+                return ()
+            }
+        )
+    let draws = model.SamplePrior(4, 1UL)
+    use stream = new MemoryStream()
+    draws.Save stream
+    stream.Position <- 0L
+    for saved in [ draws; ParameterDraws.Load<PriorDraws> stream ] do
+        Assert.Equal<string list>(
+            [ "effect[B]"; "effect[A]"; "spread[Leeds]"; "spread[York]"; "plain[0]"; "plain[1]" ],
+            [ for summary in saved.Summary() -> summary.Name ]
+        )
 
 [<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
@@ -357,8 +380,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
             let! sensitivity = beta "sensitivity" 8. 2.
             let! shift = parameter "shift" prior
             let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-            do! observeBinomial "tests" (Binomial.FromProbability(prevalence * sensitivity)) hits
-            do! observeBinomial "cases" (Binomial.FromLogit(logit + shift)) hits
+            do! observeBinomial "tests" (BinomialLikelihood.FromProbability(prevalence * sensitivity)) hits
+            do! observeBinomial "cases" (BinomialLikelihood.FromLogit(logit + shift)) hits
         }
     let actual = build program
     let expected = Model()
@@ -366,8 +389,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let sensitivity = expected.Beta("sensitivity", 8., 2.)
     let shift = expected.Parameter("shift", prior)
     let logit = Functions.Log prevalence - Functions.Log(Expr.FromDouble 1. - prevalence)
-    expected.Observe("tests", Binomial.FromProbability(prevalence * sensitivity), hits)
-    expected.Observe("cases", Binomial.FromLogit(logit + shift), hits)
+    expected.Observe("tests", BinomialLikelihood.FromProbability(prevalence * sensitivity), hits)
+    expected.Observe("cases", BinomialLikelihood.FromLogit(logit + shift), hits)
     let point = [| 0.4; -0.2; 0.3 |]
     let density, gradient = evaluate actual point
     let coreDensity, coreGradient = evaluate expected point
@@ -383,8 +406,8 @@ let ``Binomial counts take a logit or a probability in a fit and an update`` () 
     let batch = fit.BeginUpdate()
     let chance = batch.Retain "prevalence"
     let more = Response.Binomial(ReadOnlySpan<int>([| 4 |]), 10)
-    batch.Observe("more", Binomial.FromProbability(chance * batch.Retain "sensitivity"), more)
-    batch.Outcome("next", Binomial.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
+    batch.Observe("more", BinomialLikelihood.FromProbability(chance * batch.Retain "sensitivity"), more)
+    batch.Outcome("next", BinomialLikelihood.FromProbability chance, ReadOnlySpan<int>([| 20 |]))
     let updated = batch.Update()
     Assert.True(Double.IsFinite(updated["prevalence"].Summary().Mean))
     let means = batch.Predict(updated).["next"].Draws()
