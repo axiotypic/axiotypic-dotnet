@@ -119,6 +119,7 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [optimization and root finding](../numerics/benchmarks/Optimization-performance.md),
 [batch losses and gradients](../numerics/benchmarks/Losses-performance.md),
 [reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
+[Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),

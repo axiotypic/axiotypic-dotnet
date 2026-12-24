@@ -4,6 +4,7 @@
     <Project Path="bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj" />
+    <Project Path="bayesian/benchmarks/Axiotypic.Bayesian.Benchmarks/Axiotypic.Bayesian.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Collections/">
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />

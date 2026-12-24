@@ -1,0 +1,355 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+
+namespace Axiotypic.Bayesian;
+
+public sealed partial class CompiledModel
+{
+    /// <summary>One factor of the density that sums a term for each row, evaluated a block of rows at a time.</summary>
+    /// <remarks>
+    /// The factor is added straight into the density, so its own derivative is one. Each block can therefore run
+    /// forward and backward in turn, while its values are still in the processor's cache.
+    /// The blocks form parts. A part adds up its rows in order, and the parts are added in order. Both divisions
+    /// depend only on the model, so the result has the same bits for any number of workers.
+    /// </remarks>
+    private sealed class RowBlocks
+    {
+        /// <summary>The rows in every block except the last, which can have fewer.</summary>
+        internal const int BlockRows = 1024;
+
+        /// <summary>The fewest rows that are worth a division. A shorter factor runs as whole vectors.</summary>
+        internal const int MinimumRows = 4 * BlockRows;
+
+        private const int MaximumParts = 32;
+
+        // The parts clear and add their own copies of the shared derivatives. Limit those copies to this many
+        // values for each row, so that a model with many groups does not spend its time on them.
+        private const int SharedValuesPerRow = 4;
+
+        // Separates the results of two parts, so that two workers do not write to one cache line.
+        private const int Gap = 16;
+
+        // The least work, in elementwise operations, that repays the cost of giving it to other threads.
+        private const long MinimumSharedWork = 32 * 1024;
+
+        private readonly int _rows;
+        private readonly int _blocks;
+        private readonly int _parts;
+        private readonly int _sharedLength;
+        private readonly bool _active;
+        private readonly BlockStep[] _steps;
+        private readonly (int Start, int Length, int Offset)[] _shared;
+
+        // The members are the nodes that only this factor uses, one row at a time, in evaluation order. The last is
+        // the operand of the sum. The positions locate every other operand in the workspace of the whole graph.
+        internal RowBlocks(List<Expr> members, Dictionary<Expr, int> positions, HashSet<Expr> active)
+        {
+            _rows = members[^1].Length;
+            _active = active.Contains(members[^1]);
+            var offsets = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+            var shared = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+            _steps = new BlockStep[members.Count];
+            var work = 0L;
+            var sharedLength = 0;
+            for (var i = 0; i < _steps.Length; i++)
+            {
+                var node = members[i];
+                _steps[i] = new BlockStep(node, i * BlockRows, Locate(node, node.Left), Locate(node, node.Right));
+                offsets.Add(node, i * BlockRows);
+                work += Work(node);
+            }
+
+            _sharedLength = sharedLength;
+            _shared = [.. shared.Select(entry => (positions[entry.Key], entry.Key.Length, entry.Value))];
+            _blocks = ((_rows - 1) / BlockRows) + 1;
+            var affordable = (long)SharedValuesPerRow * _rows / Math.Max(1, _sharedLength);
+            _parts = (int)Math.Clamp(affordable, 1, Math.Min(_blocks, MaximumParts));
+            RepaysWorkers = _parts > 1 && work * _rows >= MinimumSharedWork;
+            WorkspaceLength = checked(BlockLength + (2 * _sharedLength));
+
+            Operand Locate(Expr node, Expr? operand)
+            {
+                if (operand is null)
+                {
+                    return default;
+                }
+
+                var isActive = active.Contains(operand);
+                if (!ReadsRows(node, operand))
+                {
+                    if (isActive && shared.TryAdd(operand, sharedLength))
+                    {
+                        sharedLength = checked(sharedLength + operand.Length);
+                    }
+
+                    return new Operand(Source.Whole, positions[operand], operand.Length, isActive ? shared[operand] : -1);
+                }
+
+                return operand.Operation == Operation.Constant ? new Operand(Source.Data, 0, 0, -1)
+                    : offsets.TryGetValue(operand, out var offset)
+                        ? new Operand(Source.Block, offset, 0, isActive ? offset : -1)
+                        : new Operand(Source.Rows, positions[operand], 0, isActive ? positions[operand] : -1);
+            }
+        }
+
+        /// <summary>Gets the scratch space that one worker needs for the whole factor.</summary>
+        internal int WorkspaceLength { get; }
+
+        /// <summary>Gets whether several workers can be faster than one. The choice does not change the result.</summary>
+        internal bool RepaysWorkers { get; }
+
+        private int BlockLength => 2 * BlockRows * _steps.Length;
+
+        /// <summary>Returns the nodes that each factor evaluates in blocks, with the factor as the value.</summary>
+        /// <remarks>
+        /// The order lists every operand before the nodes that use it, and ends with the density. A node that is not in
+        /// the result runs as a whole vector. A constant that only blocks read has the value null and never runs.
+        /// </remarks>
+        internal static Dictionary<Expr, Expr?> Assign(List<Expr> order)
+        {
+            // How the nodes seen so far use each operand: once, to add it into the density, or by row within one factor.
+            // Any other use, or a mixture, has neither.
+            var uses = new Dictionary<Expr, (bool Added, Expr? Factor)>(ReferenceEqualityComparer.Instance)
+            {
+                [order[^1]] = (true, null),
+            };
+            var assigned = new Dictionary<Expr, Expr?>(ReferenceEqualityComparer.Instance);
+            for (var i = order.Count - 1; i >= 0; i--)
+            {
+                var node = order[i];
+                if (!uses.TryGetValue(node, out var use))
+                {
+                    assigned.Add(node, null);
+                }
+                else if (use.Factor is { } factor && CanSplit(node))
+                {
+                    assigned.Add(node, factor);
+                    Use(node.Left, node.Left is { } left && ReadsRows(node, left) ? (false, factor) : default);
+                    Use(node.Right, node.Right is { } right && ReadsRows(node, right) ? (false, factor) : default);
+                }
+                else
+                {
+                    var next = !use.Added ? default
+                        : node.Operation == Operation.Add ? (true, null)
+                        : IsFactor(node) ? (false, node)
+                        : default((bool, Expr?));
+                    Use(node.Left, next);
+                    Use(node.Right, next);
+                }
+            }
+
+            return assigned;
+
+            void Use(Expr? operand, (bool Added, Expr? Factor) next)
+            {
+                // A block reads a constant by row from its own data.
+                if (operand is null || (operand.Operation == Operation.Constant && next.Factor is not null))
+                {
+                    return;
+                }
+
+                if (!uses.TryAdd(operand, next) && (next.Added || uses[operand] != next))
+                {
+                    uses[operand] = default;
+                }
+            }
+        }
+
+        /// <summary>Adds the derivatives of the factor and returns its value, with one worker.</summary>
+        /// <remarks>If a row has a value that is not finite, neither is the result. The derivatives are then incomplete.</remarks>
+        internal double Evaluate(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> workspace)
+        {
+            var block = workspace[..BlockLength];
+            var total = workspace.Slice(BlockLength, _sharedLength);
+            var next = workspace.Slice(BlockLength + _sharedLength, _sharedLength);
+            var sum = EvaluatePart(0, values, derivatives, block, total);
+            for (var part = 1; part < _parts && double.IsFinite(sum); part++)
+            {
+                sum += EvaluatePart(part, values, derivatives, block, next);
+                VectorKernels.Add(total, next, total);
+            }
+
+            AddShared(total, derivatives);
+            return sum;
+        }
+
+        /// <summary>Does the same as the other overload, with the same bits, on up to the given number of workers.</summary>
+        /// <remarks>The workspace holds the values of the whole graph and then its derivatives, each of the given size.</remarks>
+        internal double Evaluate(double[] workspace, int size, int workers)
+        {
+            var stride = checked(_sharedLength + 1 + Gap);
+            var results = ArrayPool<double>.Shared.Rent(checked(_parts * stride));
+            var used = Math.Min(workers, _parts);
+            var taken = 0;
+            try
+            {
+                // Each worker takes one part at a time. Parallel.For itself would hand out growing ranges of parts,
+                // and with so few of them that leaves some workers idle.
+                Parallel.For(0, used, new ParallelOptions { MaxDegreeOfParallelism = used }, _ =>
+                {
+                    var block = ArrayPool<double>.Shared.Rent(BlockLength);
+                    try
+                    {
+                        for (var part = Take(); part < _parts; part = Take())
+                        {
+                            // Two parts write to different rows of the derivatives.
+                            results[(part * stride) + _sharedLength] = EvaluatePart(part, workspace.AsSpan(0, size),
+                                workspace.AsSpan(size, size), block, results.AsSpan(part * stride, _sharedLength));
+                        }
+                    }
+                    finally
+                    {
+                        ArrayPool<double>.Shared.Return(block);
+                    }
+                });
+
+                var total = results.AsSpan(0, _sharedLength);
+                var sum = results[_sharedLength];
+                for (var part = 1; part < _parts; part++)
+                {
+                    sum += results[(part * stride) + _sharedLength];
+                    VectorKernels.Add(total, results.AsSpan(part * stride, _sharedLength), total);
+                }
+
+                AddShared(total, workspace.AsSpan(size, size));
+                return sum;
+            }
+            finally
+            {
+                ArrayPool<double>.Shared.Return(results);
+            }
+
+            int Take() => Interlocked.Increment(ref taken) - 1;
+        }
+
+        private double EvaluatePart(int part, ReadOnlySpan<double> values, Span<double> derivatives, Span<double> block,
+            Span<double> shared)
+        {
+            shared.Clear();
+            var blockValues = block[..(BlockLength / 2)];
+            var blockDerivatives = block[(BlockLength / 2)..BlockLength];
+            var last = _steps[^1].Offset;
+            var sum = 0.0;
+            var end = FirstBlock(part + 1);
+            for (var i = FirstBlock(part); i < end; i++)
+            {
+                var first = i * BlockRows;
+                var count = Math.Min(BlockRows, _rows - first);
+                foreach (var step in _steps)
+                {
+                    var output = blockValues.Slice(step.Offset, count);
+                    Step.ForwardRows(step.Node, first, step.Left.Values(step.Node.Left, first, count, values, blockValues),
+                        step.Right.Values(step.Node.Right, first, count, values, blockValues), output);
+                    if (!VectorKernels.AllFinite(output))
+                    {
+                        return double.NaN;
+                    }
+                }
+
+                // Adds the terms in row order.
+                VectorKernels.Accumulate(new Span<double>(ref sum), blockValues.Slice(last, count));
+
+                if (!_active)
+                {
+                    continue;
+                }
+
+                blockDerivatives.Clear();
+                blockDerivatives.Slice(last, count).Fill(1);
+                for (var j = _steps.Length - 1; j >= 0; j--)
+                {
+                    var step = _steps[j];
+                    if (!step.Left.Active && !step.Right.Active)
+                    {
+                        continue;
+                    }
+
+                    Step.ReverseRows(step.Node, first, blockDerivatives.Slice(step.Offset, count),
+                        blockValues.Slice(step.Offset, count),
+                        step.Left.Values(step.Node.Left, first, count, values, blockValues),
+                        step.Right.Values(step.Node.Right, first, count, values, blockValues),
+                        step.Left.Derivatives(first, count, derivatives, blockDerivatives, shared),
+                        step.Right.Derivatives(first, count, derivatives, blockDerivatives, shared));
+                }
+            }
+
+            return sum;
+        }
+
+        private int FirstBlock(int part) => (int)((long)part * _blocks / _parts);
+
+        private void AddShared(ReadOnlySpan<double> total, Span<double> derivatives)
+        {
+            foreach (var (start, length, offset) in _shared)
+            {
+                VectorKernels.Accumulate(derivatives.Slice(start, length), total.Slice(offset, length));
+            }
+        }
+
+        // Whether each row of the node needs only the same row of the operand. A design matrix can have as many
+        // columns as rows, and a group index can have as many groups, so the lengths alone do not say.
+        private static bool ReadsRows(Expr node, Expr operand) =>
+            node.Operation is not (Operation.Dot or Operation.Gather) && operand.Length == node.Length;
+
+        private static bool IsFactor(Expr node) => node.Operation == Operation.Sum && node.Left!.Length >= MinimumRows
+            && node.Left.Operation != Operation.Constant && CanSplit(node.Left);
+
+        private static bool CanSplit(Expr node) => node.Operation switch
+        {
+            // The position is already in the workspace, so a copy would gain nothing.
+            Operation.Parameter or Operation.Fitted => false,
+            Operation.Sum or Operation.Concat or Operation.PredictiveNormal or Operation.GaussianProcess => false,
+            // The right operand holds both shapes. Only a pair of single values is the same for every block.
+            Operation.BetaLogit => node.Right!.Length == 2,
+            _ => true,
+        };
+
+        // Approximate cost per row, relative to one elementwise addition. It decides only whether to use workers.
+        private static long Work(Expr node) => node.Operation switch
+        {
+            Operation.Dot => node.Left!.Length,
+            Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic => 8,
+            Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
+                or Operation.BetaBinomial => 64,
+            _ => 1,
+        };
+
+        private enum Source
+        {
+            None,
+            Data,
+            Block,
+            Rows,
+            Whole,
+        }
+
+        private readonly record struct BlockStep(Expr Node, int Offset, Operand Left, Operand Right);
+
+        // Where a block finds an operand: in the data of a constant, among the values of the block, in the same rows of a
+        // whole vector, or as a whole vector that every block shares. The target is the matching place for derivatives.
+        private readonly record struct Operand(Source Source, int Offset, int Length, int Target)
+        {
+            internal bool Active => Source != Source.None && Target >= 0;
+
+            internal ReadOnlySpan<double> Values(Expr? node, int first, int count, ReadOnlySpan<double> values,
+                ReadOnlySpan<double> block) => Source switch
+                {
+                    Source.Data => node!.Data.AsSpan(first, count),
+                    Source.Block => block.Slice(Offset, count),
+                    Source.Rows => values.Slice(Offset + first, count),
+                    Source.Whole => values.Slice(Offset, Length),
+                    _ => default,
+                };
+
+            internal Span<double> Derivatives(int first, int count, Span<double> derivatives, Span<double> block,
+                Span<double> shared) => !Active ? default : Source switch
+                {
+                    Source.Block => block.Slice(Target, count),
+                    Source.Rows => derivatives.Slice(Target + first, count),
+                    _ => shared.Slice(Target, Length),
+                };
+        }
+    }
+}
