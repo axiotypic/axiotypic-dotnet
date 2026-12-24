@@ -26,7 +26,16 @@ internal static class RunShaper
     public static ImmutableArray<ShapedGlyph> Shape(TextStyle style, ScriptRun run, ShapeBuffer buffer)
     {
         var font = style.Face.ShapingFont;
-        Shaper.Shape(font, ShapePlanner.Create(font, style, run), buffer);
+        return Shape(font, ShapePlanner.Create(font, style, run), buffer);
+    }
+
+    /// <summary>Shapes a run with a plan that <see cref="ShapePlanner"/> made for its script.</summary>
+    /// <exception cref="TypographyException">
+    /// The font is damaged, needs a lookup that the library lacks, or asks for too much work.
+    /// </exception>
+    public static ImmutableArray<ShapedGlyph> Shape(FaceShapingFont font, ShapePlan plan, ShapeBuffer buffer)
+    {
+        Shaper.Shape(font, plan, buffer);
 
         var glyphs = ImmutableArray.CreateBuilder<ShapedGlyph>(buffer.Length);
         for (var i = 0; i < buffer.Length; i++)
@@ -44,16 +53,18 @@ internal static class RunShaper
         return glyphs.MoveToImmutable();
     }
 
-    /// <summary>Puts the glyphs of a run at the size of a style, starting at the origin.</summary>
+    /// <summary>Puts the glyphs of a run at the size of a style.</summary>
     /// <remarks>
     /// The pen position is a sum of whole font units, and each number is scaled once. Adding scaled advances instead would
     /// also add their rounding errors.
     /// </remarks>
-    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ImmutableArray<ShapedGlyph> glyphs)
+    /// <param name="style">The style.</param>
+    /// <param name="glyphs">The glyphs, from left to right.</param>
+    /// <param name="pen">The advance of the glyphs before the run, in font units.</param>
+    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ImmutableArray<ShapedGlyph> glyphs, long pen = 0)
     {
         var scale = style.Size / style.Face.UnitsPerEm;
         var positioned = ImmutableArray.CreateBuilder<PositionedGlyph>(glyphs.Length);
-        long pen = 0;
         foreach (var glyph in glyphs)
         {
             positioned.Add(new(
