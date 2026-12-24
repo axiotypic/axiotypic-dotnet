@@ -396,7 +396,8 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
   scale that is not positive, the density rejects that position and a prior draw throws `ArithmeticException`.
   `Normal` treats its standard deviation in the same way.
 - The posterior keeps the dimension. Use `Dimension.ForGroups` to declare one value per fitted group.
-- `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
+- `ModelScope` and `UpdateModel` accept the same arguments. A scope can also declare every other part of a model,
+  including outcomes, custom densities and Gaussian processes. In an update the scale can be a fitted
   value, such as `batch.Fitted("common")`.
 
 ### Use log-normal and beta priors

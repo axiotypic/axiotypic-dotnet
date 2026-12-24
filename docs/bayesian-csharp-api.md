@@ -218,12 +218,15 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Root` | Obtain a `ModelScope` over this model with an empty prefix. |
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
-| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`. |
-| `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. `Observe` takes any `RealDistribution` for continuous data. |
-| `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
+| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`, or no prior for a custom density. |
+| `scope.Deterministic`, `Observe`, `Outcome` | Apply the same qualification to saved values, likelihoods and predictions. |
+| `scope.GaussianProcess`, `ObserveGaussianProcess` | Declare a latent curve, or observations of a curve that the model integrates out. |
+| `scope.CorrelationMatrix`, `GroupEffects`, `OutcomeWithNewGroups` | Declare a joint correlation prior, a complete varying block or a prediction for new groups. |
+| `scope.AddLogDensity` | Add a scalar factor to the density. It has no name, so the scope does not change it. |
 
 Keep a single implementation of graph registration and validation. The scope exposes construction
 operations only. Compilation, sampling, updating and diagnostics remain on `Model` and the inference types.
+A test compares the members of `Model` and `ModelScope`, and fails if a scope lacks one without a stated reason.
 
 - Validate each segment as nonblank, without dots or control characters. Join segments with `.`.
   Check full names across all declarations using ordinal comparison, including names supplied directly
@@ -236,6 +239,29 @@ operations only. Compilation, sampling, updating and diagnostics remain on `Mode
   A child scope provides no rollback. Reject foreign symbols before sampling.
 - `Effects`, `Line`, `Build` and the record belong in application code. C# needs no equivalent of
   `Step<T>`, custom delegate or second model builder.
+
+### Declare a prediction in a component
+
+A component can declare its own prediction. Used under two scopes, it gives two predictions with different names.
+
+```csharp
+static void Sensor(ModelScope scope, double[] readings)
+{
+    var mean = scope.Parameter("mean", new Normal(0, 1));
+    var sd = scope.Parameter("sd", new HalfNormal(1));
+    scope.Observe("reading", new Normal(mean, sd), readings);
+    scope.Outcome("next", new Normal(mean, sd), count: 1);
+}
+
+var sensors = new Model();
+Sensor(sensors.Scope("north"), [0.1, -0.2, 0.4]);
+Sensor(sensors.Scope("south"), [1.3, 0.9, 1.1]);
+var sensorFit = sensors.Sample(new NutsOptions(1));
+var north = sensors.Simulate(sensorFit, seed: 2)["north.next"].Summary();
+```
+
+The [F# version](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predictions-and-custom-densities) uses `scope` and
+`outcomeValues`. Pass the full name, such as `north.next`, to every call on the model or its draws.
 
 ### Exchange components across languages
 

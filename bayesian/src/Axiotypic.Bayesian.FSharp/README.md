@@ -143,6 +143,48 @@ For Gaussian responses bind an observation scale with `parameter` and call
 use a population-only specification and `observeWithEffects` or
 `observeGaussianWithEffects`. The core adds any fixed offset once.
 
+## Predictions and custom densities
+
+A component can declare its own prediction. Under two scopes it gives two predictions with different names.
+
+```fsharp
+let sensor readings =
+    bayes {
+        let! mean = parameter "mean" (Normal(0., 1.))
+        let! sd = parameter "sd" (HalfNormal 1.)
+        do! observeValues "reading" (Normal(mean, sd)) readings
+        do! outcomeValues "next" (Normal(mean, sd)) 1
+    }
+
+let sensors =
+    bayes {
+        do! scope "north" (sensor [| 0.1; -0.2; 0.4 |])
+        do! scope "south" (sensor [| 1.3; 0.9; 1.1 |])
+    }
+    |> build
+
+let north = sensors.Simulate(sensors.Sample(NutsOptions(1UL)), 2UL).["north.next"].Summary()
+```
+
+For new rows of a regression, use `outcome`, `outcomeGaussian`, `outcomeMixed` or `outcomeGaussianMixed`. Put the design
+of the rows, their trials and their offset in a `PredictionRows`, such as `PredictionRows(rows, trials = [| 20 |])`.
+
+If no distribution fits, declare a value with `freeParameter` and add its log density yourself.
+
+```fsharp
+let custom =
+    bayes {
+        let! logRate = freeParameter "logRate"
+        // An exponential rate with mean one, on the log scale. The first term is the change of variables.
+        do! addLogDensity (logRate - Functions.Exp logRate)
+        do! outcomeValues "error" (HalfNormal(Functions.Exp logRate)) 3
+    }
+    |> build
+```
+
+Such a model can be fitted but cannot draw from its prior. `gaussianProcess` and `observeGaussianProcess` declare
+[exact Gaussian processes](../Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes) in a program.
+
 See the [full school example](../../../docs/bayesian-fsharp-api.md),
 [public signatures](Bayes.fsi) and [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
 Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.

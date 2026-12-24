@@ -265,6 +265,23 @@ observe                   : string -> RegressionSpec -> CoefficientExpr -> Step<
 observeWithEffects        : string -> RegressionSpec -> CoefficientExpr -> Expr -> Step<unit>
 observeGaussian           : string -> RegressionSpec -> CoefficientExpr -> Expr -> Step<unit>
 observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr -> Expr -> Step<unit>
+observeDesign             : string -> DesignMatrix -> CoefficientExpr -> Expr -> float array -> Step<unit>
+
+freeParameter             : string -> Step<Expr>
+freeParameterOn           : string -> Dimension -> Step<Expr>
+addLogDensity             : Expr -> Step<unit>
+
+outcomeValues             : string -> RealDistribution -> int -> Step<unit>
+outcomeBinomial           : string -> BinomialLikelihood -> int array -> Step<unit>
+outcomeBetaBinomial       : string -> BetaBinomial -> int array -> Step<unit>
+PredictionRows            : DesignMatrix * ?trials: int array * ?offset: Offset -> PredictionRows
+outcome                   : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Step<unit>
+outcomeGaussian           : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> Step<unit>
+outcomeMixed              : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> GroupEffect[] -> Step<unit>
+outcomeGaussianMixed      : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> GroupEffect[] -> Step<unit>
+
+gaussianProcess           : string -> float array -> GaussianProcessKernel -> float -> Expr -> Expr -> Step<GaussianProcess>
+observeGaussianProcess    : string -> float array -> float array -> GaussianProcessKernel -> float -> Expr -> Expr -> Expr -> Expr -> Step<unit>
 ```
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy`
@@ -296,6 +313,14 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   Gaussian variants require an explicit standard deviation after the coefficients, followed by the
   additional predictor if present. Pass a positive constant or a symbolic scale. Reject a missing or
   inapplicable scale. An additional predictor must have one value per observation.
+- The `outcome` functions declare predictions and add no evidence. Their names and arguments follow the `observe`
+  functions. `PredictionRows` holds the design of the new rows, the trials of each row for binomial data, and an offset
+  if the training data have one. Map group effects to the new rows with `ForRows` first.
+- `freeParameter` declares a value without a prior. Give its density with `addLogDensity`. The core then cannot draw
+  from the prior of the model.
+- `gaussianProcess` takes the inputs, kernel and jitter, then the length scale and variance. `observeGaussianProcess`
+  takes the inputs, observations, kernel and jitter, then the mean, length scale, variance and noise variance. All of
+  the last four are expressions, so check their order.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Keep component
   names such as `varying` and `schoolEffects` in user code until more examples justify library helpers.
 

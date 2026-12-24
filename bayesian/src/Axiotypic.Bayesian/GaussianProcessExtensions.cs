@@ -26,6 +26,16 @@ public static class GaussianProcessExtensions
         return model.GaussianProcess(name, NumericValues.ToDoubles(inputs, nameof(inputs)), lengthScale, variance, kernel, jitter);
     }
 
+    /// <summary>Declares an exact latent curve in a scope, at inputs of any number type.</summary>
+    /// <inheritdoc cref="GaussianProcess{T}(Model, string, ReadOnlySpan{T}, Expr, Expr, GaussianProcessKernel, double)"/>
+    public static GaussianProcess GaussianProcess<T>(this ModelScope scope, string name, ReadOnlySpan<T> inputs,
+        Expr lengthScale, Expr variance, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential,
+        double jitter = 0) where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.GaussianProcess(name, NumericValues.ToDoubles(inputs, nameof(inputs)), lengthScale, variance, kernel, jitter);
+    }
+
     /// <summary>Integrates out a Gaussian process, with inputs and observations of any number type.</summary>
     /// <inheritdoc cref="Model.ObserveGaussianProcess(string, ReadOnlySpan{double}, ReadOnlySpan{double}, Expr, Expr, Expr, Expr?, GaussianProcessKernel, double)"/>
     /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
@@ -36,6 +46,18 @@ public static class GaussianProcessExtensions
     {
         ArgumentNullException.ThrowIfNull(model);
         model.ObserveGaussianProcess(name, NumericValues.ToDoubles(inputs, nameof(inputs)),
+            NumericValues.ToDoubles(observed, nameof(observed)), lengthScale, variance, noiseVariance, mean, kernel, jitter);
+    }
+
+    /// <summary>Integrates out a Gaussian process in a scope, with inputs and observations of any number type.</summary>
+    /// <inheritdoc cref="ObserveGaussianProcess{TInput, TObserved}(Model, string, ReadOnlySpan{TInput}, ReadOnlySpan{TObserved}, Expr, Expr, Expr, Expr?, GaussianProcessKernel, double)"/>
+    public static void ObserveGaussianProcess<TInput, TObserved>(this ModelScope scope, string name,
+        ReadOnlySpan<TInput> inputs, ReadOnlySpan<TObserved> observed, Expr lengthScale, Expr variance, Expr noiseVariance,
+        Expr? mean = null, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential, double jitter = 0)
+        where TInput : struct, INumberBase<TInput> where TObserved : struct, INumberBase<TObserved>
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        scope.ObserveGaussianProcess(name, NumericValues.ToDoubles(inputs, nameof(inputs)),
             NumericValues.ToDoubles(observed, nameof(observed)), lengthScale, variance, noiseVariance, mean, kernel, jitter);
     }
 

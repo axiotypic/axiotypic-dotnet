@@ -18,7 +18,7 @@ public sealed partial class Model
 
 /// <summary>An immutable name prefix for composing declarations on one model in call order.</summary>
 /// <remarks>All scopes share the model's name registry. Creating a child never changes its parent.</remarks>
-public sealed class ModelScope
+public sealed partial class ModelScope
 {
     private readonly Model _model;
     private readonly string _prefix;
@@ -27,6 +27,15 @@ public sealed class ModelScope
 
     /// <summary>Creates a child scope without registering any parameters.</summary>
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
+
+    /// <summary>Declares unconstrained real coordinates in this scope. Supply their log density explicitly.</summary>
+    public Expr Parameter(string name, Dimension? dimension = null) => _model.Parameter(Qualify(name), dimension);
+
+    /// <summary>Adds one scalar log factor. It has no name, so the scope does not change it.</summary>
+    /// <remarks>
+    /// A model with such a factor cannot draw from its prior. Use <see cref="Functions.Sum"/> for vector contributions.
+    /// </remarks>
+    public void AddLogDensity(Expr factor) => _model.AddLogDensity(factor);
 
     /// <summary>Declares independent values in this scope with any continuous prior.</summary>
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
@@ -80,6 +89,11 @@ public sealed class ModelScope
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients,
         ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null) =>
         _model.Observe(Qualify(name), spec, coefficients, varying, standardDeviation);
+
+    /// <summary>Adds a Gaussian likelihood using a design and coefficients from the same schema.</summary>
+    public void Observe(string name, DesignMatrix design, CoefficientExpr coefficients,
+        ReadOnlySpan<double> observed, Expr standardDeviation) =>
+        _model.Observe(Qualify(name), design, coefficients, observed, standardDeviation);
 
     /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
