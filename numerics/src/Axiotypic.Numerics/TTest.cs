@@ -15,10 +15,9 @@ namespace Axiotypic.Numerics;
 /// <remarks>
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
 /// so that the differences between close values are kept.</para>
-/// <para>Two samples of the same type are subtracted from each other before they are converted, so their values can even
-/// be too large for a <see cref="double"/>. Samples of two types are not, unless one is <see cref="Decimal32"/> or
-/// <see cref="Decimal64"/>. If they hold integers of more than 25 digits that are close together, convert one sample to
-/// the type of the other first.</para>
+/// <para>Two samples are subtracted from each other before they are converted, so their values can even be too large
+/// for a <see cref="double"/>. The exception is two samples of different types, where one is your own type and is not an
+/// integer type that converts to <see cref="BigInteger"/>. Convert one sample to the type of the other first.</para>
 /// </remarks>
 public static class TTest
 {
@@ -238,10 +237,7 @@ public static class TTest
         var standardError = double.Hypot(partX, partY);
         var scaledError = double.ScaleB(standardError, errorExponent - exponent);
 
-        if ((typeof(TX) == typeof(TY)
-                || NumericsNumberHelper.IsNarrowDecimal<TX>()
-                || NumericsNumberHelper.IsNarrowDecimal<TY>())
-            && (LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
+        if ((LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
                 || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
             && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
             && TryGetMeanDifference(x, y, difference, out var close))
@@ -409,7 +405,7 @@ public static class TTest
     private static double GetNarrowDecimalMeanRemainder<T>(ReadOnlySpan<T> values, double mean, double scale)
         where T : struct, INumberBase<T>
     {
-        // Measuring each value from the double would convert that to Decimal128 every time, which is slow. Measure the
+        // Measuring each value from the double can convert that to Decimal128 every time, which is slow. Measure the
         // values from the nearest one of their own type, and that from the double once.
         var nearest = T.CreateSaturating(mean);
         var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
@@ -522,7 +518,10 @@ public static class TTest
         var restX = GetRemainder(x, centerX);
         var restY = GetRemainder(y, centerY);
 
-        var offsetExponent = Math.Max(centerX.Exponent, centerY.Exponent);
+        // A sample whose offsets are zero has no scale. Its exponent could scale the offsets of the other down to zero.
+        var offsetExponent = centerX.MeanOffset == 0.0 && restX == 0.0 ? centerY.Exponent
+            : centerY.MeanOffset == 0.0 && restY == 0.0 ? centerX.Exponent
+            : Math.Max(centerX.Exponent, centerY.Exponent);
         var (estimate, estimateExponent) = AddOffsets(gap);
         var (distance, exponent) = double.IsFinite(difference) ? AddOffsets(fromTested) : (-difference, 0);
         result = (double.ScaleB(estimate, estimateExponent), distance, exponent);
@@ -564,6 +563,17 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        // These have a loop of their own because the compiler limits how much it inlines into one. More branches in the
+        // loop below made some other types take many times as long, even though they never reach those branches.
+        if (NumericsNumberHelper.IsNarrowDecimal<TX>()
+            || NumericsNumberHelper.IsNarrowDecimal<TY>()
+            || (typeof(TX) != typeof(TY)
+                && !(NumericsNumberHelper.ConvertsExactlyToDouble<TX>()
+                    && NumericsNumberHelper.ConvertsExactlyToDouble<TY>())))
+        {
+            return TryGetMixedDifferences(x, y, scale, differences);
+        }
+
         var isFinite = true;
 
         for (var i = 0; i < differences.Length; i++)
@@ -572,7 +582,136 @@ public static class TTest
             isFinite &= double.IsFinite(differences[i]);
         }
 
+        if (isFinite && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>())
+        {
+            SubtractExactlyIfClose(x, y, scale, differences);
+        }
+
         return isFinite;
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="TryGetDifferences"/> for two types of which one can round when it becomes a
+    /// <see cref="double"/>, and for one or two types that are <see cref="Decimal32"/> or <see cref="Decimal64"/>, with
+    /// or without NA.
+    /// </summary>
+    private static bool TryGetMixedDifferences<TX, TY>(
+        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, Span<double> differences)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var isFinite = true;
+
+        for (var i = 0; i < differences.Length; i++)
+        {
+            differences[i] = GetMixedDifference(x[i], y[i], scale);
+            isFinite &= double.IsFinite(differences[i]);
+        }
+
+        if (isFinite)
+        {
+            SubtractExactlyIfClose(x, y, scale, differences);
+        }
+
+        return isFinite;
+    }
+
+    /// <summary>
+    /// Subtracts each pair again and rounds each difference once, if rounding could decide how much the differences
+    /// spread. Otherwise pairs with one difference could seem to have several.
+    /// </summary>
+    private static void SubtractExactlyIfClose<TX, TY>(
+        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, Span<double> differences)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        if (NeedsExactDifferences(x, y, scale, differences))
+        {
+            for (var i = 0; i < differences.Length; i++)
+            {
+                differences[i] = ExactUnits.Subtract(x[i], y[i], scale);
+            }
+        }
+    }
+
+    private static bool NeedsExactDifferences<TX, TY>(
+        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, double scale, ReadOnlySpan<double> differences)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        // The difference from a Decimal64 is the nearest double already.
+        if (NumericsNumberHelper.IsDecimal64<TX>()
+            || NumericsNumberHelper.IsDecimal64<TY>()
+            || !ExactUnits<TX>.IsExact
+            || !ExactUnits<TY>.IsExact)
+        {
+            return false;
+        }
+
+        // Values of opposite signs can convert to double before they add. A decimal rounds several times on the way, so
+        // two results that should be equal can differ by almost this share of them.
+        const double Rounding = 1.0 / (1L << 49);
+
+        var first = differences[0];
+        var tolerance = Math.Max(
+            Rounding * Math.Abs(first), Math.Max(GetRounding<TX, TY>(x), GetRounding<TY, TX>(y)) * scale);
+        var isSame = true;
+
+        // Most samples leave this loop at their second pair.
+        foreach (var item in differences)
+        {
+            if (Math.Abs(item - first) >= tolerance)
+            {
+                return false;
+            }
+
+            isSame &= item == first;
+        }
+
+        // These subtract before they convert, so results that are the same need no second look.
+        var isSubtractedFirst = typeof(TX) == typeof(TY)
+            ? !HasOppositeSigns(x, y)
+            : ExactUnits<TX>.IsIntegerType == ExactUnits<TY>.IsIntegerType
+                && !NumericsNumberHelper.IsComputedInDouble<TX>()
+                && !NumericsNumberHelper.IsComputedInDouble<TY>();
+
+        return !isSame || !isSubtractedFirst;
+
+        static bool HasOppositeSigns(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+        {
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (TX.IsNegative(x[i]) != TY.IsNegative(y[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Gets 2⁵³ times the most that a double can round by when it becomes the other type.
+        static double GetRounding<T, TOther>(ReadOnlySpan<T> values)
+            where T : struct, INumberBase<T>
+        {
+            var isDecimal = typeof(TOther) == typeof(decimal);
+            if (!NumericsNumberHelper.IsComputedInDouble<T>()
+                || !(isDecimal || NumericsNumberHelper.IsDecimalFloatingPoint<TOther>()))
+            {
+                return 0.0;
+            }
+
+            // A decimal has at least 28 digits but at most 28 places, so it rounds a smaller double by as much as this.
+            var magnitude = isDecimal ? 0.1 : 0.0;
+
+            foreach (var item in values)
+            {
+                magnitude = Math.Max(magnitude, Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(item)));
+            }
+
+            // Half a unit in the last of 28 or 34 digits is at most this share of the value.
+            return (1L << 53) * (isDecimal ? 5e-28 : 5e-34) * magnitude;
+        }
     }
 
     /// <summary>Gets the scaled difference between two values, which can be of different types.</summary>
@@ -580,28 +719,6 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        if (NumericsNumberHelper.IsDecimal32<TX>() || NumericsNumberHelper.IsDecimal32<TY>())
-        {
-            // These round once, for values of any signs, and give the same answer in either order. Two distances from
-            // an origin round twice, which could separate equal values or give pairs with one difference a spread.
-            if (NumericsNumberHelper.FitsDecimal128<TX>() && NumericsNumberHelper.FitsDecimal128<TY>())
-            {
-                return NumericsNumberHelper.SubtractInDecimal128(x, y) * scale;
-            }
-
-            if (!TX.IsFinite(x) || !TY.IsFinite(y))
-            {
-                return NumericsNumberHelper.ConvertInputChecked<TX, double>(x)
-                    - NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
-            }
-
-            if (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
-            {
-                var (value, exponent) = ExactUnits.GetDistance(x, y, 0.0);
-                return double.ScaleB(value * scale, exponent);
-            }
-        }
-
         // A difference between complex numbers can be real when they are not.
         if (typeof(TX) == typeof(TY)
             && !NumericsNumberHelper.ConvertsExactlyToDouble<TX>()
@@ -624,6 +741,137 @@ public static class TTest
         return NumericsNumberHelper.ConvertsExactlyToDouble<TY>()
             ? distance
             : distance - NumericsNumberHelper.GetDistance(y, origin, scale);
+    }
+
+    /// <summary>
+    /// Gets the same as <see cref="GetDifference"/> for the types that <see cref="TryGetMixedDifferences"/> takes.
+    /// </summary>
+    private static double GetMixedDifference<TX, TY>(TX x, TY y, double scale)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        // Each of these ways subtracts one value from the other, so equal values give zero and either order gives the
+        // same answer. Two distances from an origin round twice, which could separate equal values or give pairs with
+        // one difference a spread.
+        if (NumericsNumberHelper.IsDecimal64<TX>())
+        {
+            var value = NumericsNumberHelper.ConvertInputChecked<TX, Decimal64>(x);
+
+            if (NumericsNumberHelper.TryGetNearestDifference(value, y, scale, out var nearest))
+            {
+                return nearest;
+            }
+        }
+        else if (NumericsNumberHelper.IsDecimal64<TY>())
+        {
+            var value = NumericsNumberHelper.ConvertInputChecked<TY, Decimal64>(y);
+
+            if (NumericsNumberHelper.TryGetNearestDifference(value, x, scale, out var nearest))
+            {
+                return -nearest;
+            }
+        }
+
+        var fast = GetFastDifference(x, y, scale);
+
+        if (double.IsFinite(fast))
+        {
+            return fast;
+        }
+
+        if (NumericsNumberHelper.FitsDecimal128<TX>() && NumericsNumberHelper.FitsDecimal128<TY>())
+        {
+            var difference = NumericsNumberHelper.SubtractInDecimal128(x, y) * scale;
+
+            // Finite values of opposite signs can be too far apart for a double unless they are scaled first.
+            return double.IsInfinity(difference)
+                ? NumericsNumberHelper.SubtractInDecimal128(x, y, scale)
+                : difference;
+        }
+
+        if (!TX.IsFinite(x) || !TY.IsFinite(y))
+        {
+            return NumericsNumberHelper.ConvertInputChecked<TX, double>(x)
+                - NumericsNumberHelper.ConvertInputChecked<TY, double>(y);
+        }
+
+        // The caller's own type may convert only to a double.
+        return ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact
+            ? ExactUnits.Subtract(x, y, scale)
+            : GetDifference(x, y, scale);
+    }
+
+    /// <summary>Gets the same as <see cref="GetMixedDifference"/> if one of the faster ways applies.</summary>
+    /// <returns>A difference that is not finite if none applies.</returns>
+    private static double GetFastDifference<TX, TY>(TX x, TY y, double scale)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        if (typeof(TX) == typeof(TY))
+        {
+            // Two values of the same sign need no wider type.
+            var other = (TX)(object)y;
+            return TX.IsNegative(x) == TX.IsNegative(other)
+                ? NumericsNumberHelper.SubtractSameSign(x, other) * scale
+                : double.NaN;
+        }
+
+        if (ExactUnits<TX>.IsIntegerType && ExactUnits<TY>.IsIntegerType)
+        {
+            // The difference between two numbers below this limit fits in an Int128 too.
+            const double Limit = 1e38 / 2;
+
+            return TryGetInt128(x, Limit, out var first) && TryGetInt128(y, Limit, out var second)
+                ? (double)(first - second) * scale
+                : double.NaN;
+        }
+
+        // The distance from a double needs no conversion from double to Decimal128, which is slow.
+        if (TryGetExactDouble(x, out var exactX))
+        {
+            return -NumericsNumberHelper.GetDistance(y, exactX, scale);
+        }
+
+        if (TryGetExactDouble(y, out var exactY))
+        {
+            return NumericsNumberHelper.GetDistance(x, exactY, scale);
+        }
+
+        // Decimal128 has 34 digits, so it holds every integer below this limit. A longer integer converts to it by way
+        // of Int128, which takes less time than counting its units. Two types that both fit need no Int128, and the
+        // other type might not convert at all.
+        const double DecimalLimit = 1e33;
+        var fitsX = NumericsNumberHelper.FitsDecimal128<TX>();
+        var fitsY = NumericsNumberHelper.FitsDecimal128<TY>();
+
+        return !fitsX && fitsY && TryGetInt128(x, DecimalLimit, out var wholeX)
+                ? NumericsNumberHelper.SubtractInDecimal128(wholeX, y) * scale
+            : fitsX && !fitsY && TryGetInt128(y, DecimalLimit, out var wholeY)
+                ? NumericsNumberHelper.SubtractInDecimal128(x, wholeY) * scale
+            : double.NaN;
+
+        static bool TryGetExactDouble<T>(T item, out double value)
+            where T : struct, INumberBase<T>
+        {
+            if (NumericsNumberHelper.ConvertsExactlyToDouble<T>())
+            {
+                value = NumericsNumberHelper.ConvertInputChecked<T, double>(item);
+                return true;
+            }
+
+            // An integer rounds only if it is larger than 2⁵³, and then never to less than that.
+            value = ExactUnits<T>.IsIntegerType ? NumericsNumberHelper.ConvertInputChecked<T, double>(item) : double.NaN;
+            return Math.Abs(value) < 1L << 53;
+        }
+
+        static bool TryGetInt128<T>(T item, double limit, out Int128 value)
+            where T : struct, INumberBase<T>
+        {
+            value = Int128.Zero;
+            return ExactUnits<T>.IsIntegerType
+                && Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(item)) < limit
+                && INumberConversion<T>.ToChecked(item, out value);
+        }
     }
 
     /// <summary>Adds values that can nearly cancel.</summary>
