@@ -385,7 +385,8 @@ Apply filtering and resampling to every row input together.
 [Saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) include the ordered group keys, how
 to compare them, the design schema and the named dimensions. They leave out the training row codes and the F# closure.
 Given new rows, the caller must supply the
-prediction calculation or reuse application code that constructs it. A saved design alone cannot
+prediction calculation or reuse application code that constructs it. A model built again by that code accepts reloaded
+draws if its parameters, designs and groups match the file. A saved design alone cannot
 reconstruct arbitrary F# computations.
 
 1. Transform predictors with the training schema. Map school keys to the saved dimension, even for a subset

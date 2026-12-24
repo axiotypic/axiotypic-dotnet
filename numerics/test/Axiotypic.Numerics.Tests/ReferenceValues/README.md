@@ -24,6 +24,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `generate.py` | `statistics.json`, `categories.json`, `resampling.json`, `hypothesis_tests.json`, `regression_normality.json` | NumPy, SciPy and pandas results for statistics, categories, calendar periods, hypothesis tests, simple regression and the Shapiro–Wilk test. |
+| `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values that mpmath calculates to at least 50 digits. It stops if SciPy disagrees. |
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |

@@ -127,4 +127,11 @@ let load (path: string) =
 ```
 
 Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
-[predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws).
+[predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws). Or build the model again and use it
+with the reloaded draws. It must match the file:
+
+```fsharp
+let predict (build: unit -> Model) (loaded: Posterior) =
+    let model = build ()
+    model.PredictGaussianProcess("y", loaded, ReadOnlySpan [| 0.25; 3. |], seed = Nullable 5UL)
+```
