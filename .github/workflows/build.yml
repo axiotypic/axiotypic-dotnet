@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: true
+      test-filter:
+        description: Options for dotnet test that leave tests out. The default runs them all.
+        required: false
+        type: string
+        default: ''
       fsharp-scripts:
         description: Whether to run the F# scripts in docs against the build.
         required: false
@@ -73,8 +78,11 @@ jobs:
         if: ${{ !inputs.hardware-intrinsics }}
         run: echo "DOTNET_EnableHWIntrinsic=0" >> "$GITHUB_ENV"
 
+      # The filter has no quotes, so that the shell splits it into options.
       - name: Test
-        run: dotnet test --solution "$SOLUTION" --no-build --configuration Release
+        env:
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: dotnet test --solution "$SOLUTION" --no-build --configuration Release $TEST_FILTER
 
       - name: Exercise the design builder and graph from F#
         if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'

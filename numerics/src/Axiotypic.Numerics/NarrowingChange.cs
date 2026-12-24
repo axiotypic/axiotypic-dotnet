@@ -18,9 +18,6 @@ internal static class NarrowingChange
     // The approximation is within a few units in the last place, which is well inside this relative distance.
     private const double Margin = 1.0 / (1L << 48);
 
-    // About twice the smallest normal double. Below that, a double holds fewer digits, or none.
-    private const double SmallDifference = 4.5e-308;
-
     /// <summary>Converts the approximate change from one value to another.</summary>
     /// <param name="approximate">The change in double precision.</param>
     /// <param name="value">The later value.</param>
@@ -34,24 +31,15 @@ internal static class NarrowingChange
 
         if (typeof(TResult) == typeof(double)
             || typeof(TResult) == typeof(NaFloat<double>)
-            || !double.IsFinite(approximate))
+            || !double.IsFinite(approximate)
+            || TResult.CreateChecked(approximate * (1 - Margin)) == TResult.CreateChecked(approximate * (1 + Margin)))
         {
             return result;
         }
 
-        // Close decimal values can have a difference too small for a double, although the ratio is not. The difference
-        // between two doubles is exact when it is that small.
-        var lostDigits = isRatio
-            && T.Radix == 10
-            && value != earlier
-            && Math.Abs(approximate * double.CreateChecked(earlier)) < SmallDifference;
-
-        // The change can also lie next to the point where the result type rounds the other way. The first rounding may
-        // then have moved it onto or across that point.
-        return lostDigits
-            || TResult.CreateChecked(approximate * (1 - Margin)) != TResult.CreateChecked(approximate * (1 + Margin))
-                ? TResult.CreateChecked(GetExact(approximate, value, earlier, isRatio))
-                : result;
+        // The change lies next to the point where the result type rounds the other way, and the first rounding may have
+        // moved it onto or across that point.
+        return TResult.CreateChecked(GetExact(approximate, value, earlier, isRatio));
     }
 
     /// <summary>
@@ -98,6 +86,24 @@ internal static class NarrowingChange
             var origin = units.Count(from);
             return DivideToOdd(units.Count(to) - origin, isRatio ? origin : units.PerOne);
         }
+    }
+
+    /// <summary>
+    /// Divides the change from one value to another by the earlier one, in whole numbers, and rounds the result once. The
+    /// values can be outside the range of a <see cref="double"/>. They must be finite, the earlier one not zero, and
+    /// <see cref="ExactUnits{T}.IsExact"/> true.
+    /// </summary>
+    public static TResult DivideExact<T, TResult>(T value, T earlier)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        var units = new ExactUnits<T>([value, earlier]);
+        var from = units.Count(earlier);
+        var difference = units.Count(value) - from;
+
+        return TResult.CreateChecked(NumericsNumberHelper.IsNarrowerThanDouble<TResult>()
+            ? DivideToOdd(difference, from)
+            : ExactProductSum.FromFixedPoint(difference, 0).GetSum(ExactProductSum.FromFixedPoint(from, 0)));
     }
 
     /// <summary>

@@ -9,6 +9,9 @@ public enum UnsupportedText
     /// <summary>Report the text and set nothing.</summary>
     Reject,
 
-    /// <summary>Show a replacement glyph and report the text.</summary>
+    /// <summary>
+    /// Show the font's glyph for a missing character, usually an empty box, and report the text. A few fonts leave this
+    /// glyph blank.
+    /// </summary>
     Replace,
 }
