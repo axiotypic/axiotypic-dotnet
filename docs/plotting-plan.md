@@ -280,7 +280,7 @@ Moving bitmaps to the next increment takes 4 to 8 weeks out of the first release
 
 ## Packaging and release
 
-Follow the [family layout](../README.md#layout-of-a-family). `Axiotypic.Plot` references
+Follow the [family layout](development.md#layout-of-a-family). `Axiotypic.Plot` references
 `Axiotypic.Numerics`, `Axiotypic.Drawing`, `Axiotypic.Typography`, `Axiotypic.Drawing.Text` and the
 default face package.
 `Axiotypic.Plot.FSharp` references Plot. C# callers need no F# runtime. From the next
@@ -302,9 +302,9 @@ Plot has no version or tag of its own.
   Development can then merge to `main` without shipping.
 * **First portable release.** This is the first shared version in which Typography, Drawing and Plot are
   all packable. Make them packable in that order, which follows the dependencies, or together.
-* **Public API.** Add the two [API baseline files](../README.md#public-api-baselines) to each C# library
+* **Public API.** Add the two [API baseline files](../CONTRIBUTING.md#public-api-baselines) to each C# library
   before it ships, and record its API. An F# library declares its API in signature files.
-* **Dependencies without a package.** Releases after 0.20.0 include Modeling and Regression. Bayesian is not
+* **Dependencies without a package.** Modeling and Regression are packages from version 0.21.0. Bayesian is not
   published yet, and a Plot package cannot depend on it until it is.
 
 The [publish workflow](../.github/workflows/publish.yml) packs every packable project in the solution.

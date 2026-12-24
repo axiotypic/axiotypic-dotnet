@@ -32,4 +32,5 @@
 # Generated files collapse in pull request diffs and stay out of the language statistics.
 *.g.cs linguist-generated=true
 pnpm-lock.yaml linguist-generated=true
+renv.lock linguist-generated=true
 uv.lock linguist-generated=true

@@ -20,16 +20,23 @@
       { "src": "../obj/api", "files": ["*.yml"], "dest": "reference" },
       { "files": ["index.md", "toc.yml"] }
     ],
+    "overwrite": [
+      { "src": "../obj/links", "files": ["*.md"] }
+    ],
     "output": "../../artifacts/site/api",
     "template": ["default", "modern", "template"],
     "globalMetadata": {
       "_appName": "Axiotypic",
+      "_appLogoUrl": "../index.html",
       "_appTitle": "Axiotypic API",
       "_appFooter": "Made with <a href=\"https://dotnet.github.io/docfx\">docfx</a>",
       "_disableContribution": true,
       "_enableSearch": true
     },
     "fileMetadata": {
+      "_appLogoUrl": {
+        "../obj/api/*.yml": "../../index.html"
+      },
       "_notice": {
         "../obj/api/Axiotypic.Bayesian*.yml": "This library is in development and has no package yet.",
         "../obj/api/Axiotypic.Numerics.FSharp*.yml": "This page shows an F# library in C# syntax. It leaves out units of measure."

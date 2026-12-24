@@ -6,6 +6,7 @@ it runs. From the root of a Git checkout with the release tags, run:
 ```shell
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurements
 dotnet run --project eng/src/Axiotypic.Engineering -- check-trimming measurements
+dotnet run --project eng/src/Axiotypic.Engineering -- check-browser measurements
 ```
 
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
@@ -23,11 +24,15 @@ The second command publishes the two Recording consumers as ordinary, trimmed an
 the same dataset. Analysis.FSharp.Tests cannot join them yet. It uses the `UnitBinding` union in Axiotypic.Values.FSharp,
 and the methods that F# adds to a union use reflection that gives trim and Native AOT warnings.
 
+The third command publishes the same two consumers for the browser and runs them in Node.js. They must write the same
+dataset there too.
+
 A separate F# build must reject seconds passed to the minutes binding with FS0001.
 
 The consumers read the version 1 exchange files in [`test/Fixtures`](../test/Fixtures), from this checkout and from the
 baseline release. Recording.Tests is trimmed, so a run with `--offline` needs the runtime and trimming packages for your
-platform in the NuGet cache.
+platform in the NuGet cache. The second command also needs the packages for Native AOT, and the third the runtime and
+build tasks for the browser.
 
 ## Maintain the contract
 
