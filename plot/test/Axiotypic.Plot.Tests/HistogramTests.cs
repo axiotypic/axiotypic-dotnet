@@ -126,6 +126,12 @@ public class HistogramTests
         var source = Assert.IsType<RowSetSource>(layer.Source);
         Assert.Equal([0, 2, 6], source.Offsets);
         Assert.Equal([2, 7, 0, 3, 5, 6], source.Rows);
+
+        // A sort keeps equal values in order in a short list, but not in a long one.
+        var values = Enumerable.Range(0, 1000).Select(row => row * 7 % 5).ToArray();
+        var many = Assert.IsType<RowSetSource>(Prepare(Mark.Histogram(values, Bins.Edges([1, 3, 5]), HistogramScale.Count)).Source);
+        Assert.Equal(Enumerable.Range(0, 1000).Where(row => values[row] is 1 or 2), many.Rows[..many.Offsets[1]]);
+        Assert.Equal(Enumerable.Range(0, 1000).Where(row => values[row] is 3 or 4), many.Rows[many.Offsets[1]..]);
     }
 
     [Fact]
@@ -190,6 +196,11 @@ public class HistogramTests
         Assert.Equal([1, 3], faults.Select(fault => fault.Row));
         Assert.StartsWith("Layer 'h' has a missing value in row 1.", faults[0].Message, StringComparison.Ordinal);
         Assert.StartsWith("Layer 'h' has an infinite value in row 3.", faults[1].Message, StringComparison.Ordinal);
+
+        // This type stores its NA as an integer, which looks finite.
+        var codes = Mark.Histogram([(NaInt<int>)1, NaInt<int>.Na], _bins, HistogramScale.Count);
+        Assert.False(Figure.Single(Panel.Create(codes)).TryPrepare(out _, out faults));
+        Assert.Equal(1, Assert.Single(faults).Row);
     }
 
     [Fact]

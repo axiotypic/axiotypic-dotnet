@@ -72,11 +72,11 @@ public class BarLayoutTests
     [Fact]
     public void NeighborsMeetInOneNumber()
     {
-        // A thousand widths that no double holds. The right side of each bar must have the same digits as the left of the next.
+        // A thousand widths that no double holds, on a page where a bar is not a whole number of thousandths wide. The right side of each bar must have the same digits as the left of the next.
         var edges = Enumerable.Range(0, 1001).Select(i => i / 7.0).ToArray();
         var values = edges[..^1];
         var layout = Layout(
-            Figure.Single(Panel.Create(Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density))), new(977, 333));
+            Figure.Single(Panel.Create(Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density))), new(977.1237, 333));
 
         var bars = Assert.Single(Shapes(layout)).Split('M', StringSplitOptions.RemoveEmptyEntries)
             .Select(bar => bar.TrimEnd('Z').Split('L').Select(point => point.Split(' ')[0]).ToArray()).ToArray();

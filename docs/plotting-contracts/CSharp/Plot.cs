@@ -20,17 +20,6 @@ namespace Axiotypic.Plot
                 where T : struct => throw null!;
         }
 
-        extension(Mark)
-        {
-            public static Layer Histogram(ReadOnlySpan<double> values, Bins bins, HistogramScale scale) => throw null!;
-        }
-
-        extension(Plot)
-        {
-            public static Panel Counts<T>(IReadOnlySeries<T> values)
-                where T : IEquatable<T> => throw null!;
-        }
-
         extension(Figure)
         {
             public static Figure FacetColumns<T>(Panel panel, Column<T> by, SharedScale shared)
@@ -73,19 +62,6 @@ namespace Axiotypic.Plot
 
         public Column<T> Column<T>(string name)
             where T : IEquatable<T> => throw null!;
-    }
-
-    public sealed class Bins
-    {
-        private Bins() { }
-
-        public static Bins Edges(ReadOnlySpan<double> edges) => throw null!;
-    }
-
-    public enum HistogramScale
-    {
-        Count,
-        Density,
     }
 
     public enum SharedScale

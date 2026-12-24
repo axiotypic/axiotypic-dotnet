@@ -97,6 +97,20 @@ the approved signatures. These members stay here until the changes that need the
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
 | `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. P7 adds the way back. |
 
+`Bins`, `HistogramScale`, `Mark.Histogram` and `Plot.Counts` came with P6, with the F# functions `Bins.edges`,
+`Mark.histogram` and `Plot.counts`. The approved `Bins.Edges` and `Mark.Histogram` took only `double`. They now take any
+number type, so that large integers and decimals stay exact. Every approved call still compiles. P6 also added these
+types and members, which had no approved signature:
+
+| Addition | Reason |
+| --- | --- |
+| `Mark.Bars`, `Mark.Counts`, `Mark.Rectangles`, `Mark.RuleX` and `Mark.RuleY`, and `Plot.Bars` | The [API page](../plotting-api.md#ordered-counts) names bars and rules, and the first release has [interval rectangles](../plotting-implementation-plan.md#coverage-of-the-first-release). |
+| `Axis.Category` | A category axis needs a factory before it can have a title. |
+| `CategoryScale`, with `XCategories` and `YCategories` on `PanelLayout` | A category is not a number, so `PlotScale` cannot place it. |
+| `ColumnNames`, `RowCount` and `Values` on `PreparedTable` | Nothing public could read a table. |
+| `CountBelow` and `CountAbove` on `PreparedTable` | A histogram reports the values outside its edges apart from its bins. |
+| `Axis.category`, `Mark.barsColumns`, `Mark.countsColumn`, `Mark.histogramColumn`, `Mark.rectangles`, `Mark.ruleX`, `Mark.ruleY`, `Plot.bars` and `Plot.barsColumns` in F# | They call the C# members above. |
+
 Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 
 These are the nine choices that the owner accepted with the first signatures.

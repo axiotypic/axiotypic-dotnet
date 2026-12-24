@@ -2,8 +2,9 @@
 
 This library composes statistical figures from [Numerics](../../../numerics/src/Axiotypic.Numerics/README.md) data and
 draws them for SVG.
-The project is in development and has packaging disabled. It can draw points, lines and axes, but no text yet. The
-[implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the rest, in order.
+The project is in development and has packaging disabled. It can draw points, lines, bars, histograms, rules and axes,
+but no text yet. The [implementation plan](../../../docs/plotting-implementation-plan.md) lists the changes that add the
+rest, in order.
 
 See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 [API design](../../../docs/plotting-api.md) for the proposed C# and F# calls.
@@ -156,7 +157,7 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
-| Text, dates, `char`, `bool` or categories | Reports `AxisTypeMismatch`. An axis that is not set is linear, because there is no other kind yet. |
+| Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. An axis that is not set is linear, unless the panel has [bars or counts](#compare-categories). |
 | No rows, no layers or only missing values | Succeeds. An axis with no limits of its own then has none. |
 | One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
@@ -171,8 +172,108 @@ the height of a fitted line is rounded, once, to the nearest `double`. A fit is 
 line has a limit that a `double` cannot hold, the height is calculated at the exact limit. `Predict` would round the limit
 first.
 
-`PreparedFigure.Table` finds the table of a fitted line by the key of its layer. The table holds the intercept and the
-slope, but has no public members to read them with yet.
+`PreparedFigure.Table` finds the table of a fitted line, of counts or of a histogram by the key of its layer.
+`table.Values<double>("slope")` returns a column in its own type.
+
+## Compare categories
+
+`Plot.Counts` counts the rows of each category. The bars keep the declared order, and a category with no rows keeps its
+place.
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Plot;
+
+var stages = Series.Create([70, 40, 70], "stage", CategorySet.CreateOrdered(40, 10, 70))
+    .WithValueLabels([new(40, "Started"), new(10, "Practicing"), new(70, "Complete")]);
+var counted = Figure.Single(Plot.Counts(stages).WithX(Axis.Category().WithTitle("Stage"))).Prepare();
+
+var table = counted.Table("layer-1");
+var keys = table.Values<int>("key"); // 40, 10, 70
+var texts = table.Values<string>("text"); // Started, Practicing, Complete
+var counts = table.Values<int>("count"); // 1, 0, 2
+
+// Heights that you already have, with a line at the target.
+var heights = Plot.Bars(["North", "South"], [2.5m, -1m]).Add(Mark.RuleY(2));
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let stages =
+    Series.Create([| 70; 40; 70 |], "stage", CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |])))
+
+let counted =
+    Plot.counts stages
+    |> Panel.withX (Axis.category |> Axis.withTitle "Stage")
+    |> Figure.single
+    |> Figure.prepare
+
+let table = counted.Table "layer-1"
+let keys = table.Values<int> "key" // 40, 10, 70
+let counts = table.Values<int> "count" // 1, 0, 2
+
+// Heights that you already have, with a line at the target.
+let heights = Plot.bars [| "North"; "South" |] [| 2.5m; -1m |] |> Panel.add (Mark.ruleY 2)
+```
+
+- **Order.** Declared categories keep their order. Other values are in the order in which they first appear.
+- **One axis, one list.** The first layer on a category axis sets its categories. `Prepare` reports `InvalidData` for a
+  category that a later layer adds, and `AxisTypeMismatch` for one of another type.
+- **Other marks.** Points and lines can use categories too, on either axis. Give the panel an `Axis.Category()`.
+- **Zero.** Bars stand on zero, so the limits include it. A negative bar hangs down from it. If every bar is zero, the
+  axis goes from 0 to 1. Fixed limits that leave out zero cut the bars.
+- **Missing values.** `Counts` leaves them out, as `CategoryCounts` in Numerics does, unless the declared categories list
+  one. A row of `Bars` with no height has no bar, but its category keeps its place.
+- **Repeats.** `Prepare` reports a category that has two bars in one layer. There are no grouped or stacked bars.
+- **Labels.** Every category shows its label. If the labels do not fit beside each other, `Layout` reports
+  `NotEnoughSpace`. If two categories have the same text, the category itself or its place in the list is added.
+
+## Draw a histogram
+
+You choose the edges of the bins. A bin includes its left edge, and the last bin also includes its right edge.
+
+```csharp
+using Axiotypic.Plot;
+
+double[] values = [-3, 0, 1, 1, 2, 4];
+var bars = Mark.Histogram(values, Bins.Edges([0, 1, 4]), HistogramScale.Density).WithKey("heights");
+var table = Figure.Single(Panel.Create(bars)).Prepare().Table("heights");
+
+var counts = table.Values<int>("count"); // 1, 4
+var densities = table.Values<double>("density"); // 1/5, 4/15
+var below = table.CountBelow; // 1, for the value -3
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let bars =
+    [| -3.; 0.; 1.; 1.; 2.; 4. |]
+    |> Mark.histogram (Bins.edges [| 0; 1; 4 |]) HistogramScale.Density
+    |> Mark.withKey "heights"
+
+let table = (bars |> Panel.single |> Figure.single |> Figure.prepare).Table "heights"
+let counts = table.Values<int> "count" // 1, 4
+let densities = table.Values<float> "density" // 1/5, 4/15
+let below = table.CountBelow // 1, for the value -3
+```
+
+- **Density.** It is the count, divided by the number of values in all bins and by the width of the bin. The areas add up
+  to one. Values outside the edges are not part of the total. `CountBelow` and `CountAbove` say how many there are.
+- **Exact edges.** Values and edges are compared without rounding, even when they have different types. The decimal `0.1m`
+  is below an edge at the double `0.1`, because that double is a little more than a tenth.
+- **Missing or infinite values.** `Prepare` reports each one with its row. Leaving one out would change the densities, so
+  do that yourself first.
+- **Nothing inside the edges.** Each count is 0 and each density is NaN. A density histogram then draws no bars.
+- **Limits on an axis.** They change what is shown and never the counts.
+
+`Mark.Rectangles` draws bars whose edges and heights you already have. The bars of one layer are one shape, so no line
+shows where two of them meet.
 
 ## Draw a figure
 
@@ -251,10 +352,12 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
+- **Bars.** A bar takes 0.8 of the band of its category. The bar of a histogram is as wide as its bin.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
 - **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
   rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
   position, and nothing reports that yet. There is no way yet to turn a position back into a value.
+  On a category axis, use `XCategories` or `YCategories` in place of `X` or `Y`.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
 ## Hold the data in columns

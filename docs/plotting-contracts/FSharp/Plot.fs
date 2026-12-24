@@ -32,19 +32,10 @@ module Source =
     let column<'T when 'T :> IEquatable<'T> and 'T: not null> (name: string) (source: Source) : Column<'T> =
         source.Column<'T> name
 
-module Bins =
-    let edges (edges: float[]) : Bins = Bins.Edges(ReadOnlySpan<float>(edges))
-
 module Mark =
-    let histogram (bins: Bins) (scale: HistogramScale) (values: float[]) : Layer =
-        FactoryStubs.Histogram(ReadOnlySpan<float>(values), bins, scale)
-
     let groupBy (column: Column<'T>) (layer: Layer) : Layer = layer.GroupBy column
 
     let colorBy (column: Column<'T>) (layer: Layer) : Layer = layer.ColorBy column
-
-module Plot =
-    let counts (values: IReadOnlySeries<'T>) : Panel = FactoryStubs.Counts values
 
 module Figure =
     let facetColumns (by: Column<'T>) (shared: SharedScale) (panel: Panel) : Figure =

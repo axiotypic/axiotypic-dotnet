@@ -17,6 +17,10 @@ whose error lists every problem. The Plot README has
 `Figure.tryLayout` draws a prepared figure on a page of one size, and returns a `Result` in the same way. The Plot README
 has [an example in both languages](../Axiotypic.Plot/README.md#draw-a-figure).
 
+`Plot.counts`, `Plot.bars` and `Mark.histogram` draw bars. The Plot README has examples for
+[categories](../Axiotypic.Plot/README.md#compare-categories) and for
+[histograms](../Axiotypic.Plot/README.md#draw-a-histogram).
+
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the
 [column example](../Axiotypic.Plot/README.md#hold-the-data-in-columns).
 
