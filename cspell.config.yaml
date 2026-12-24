@@ -76,6 +76,7 @@ words:
   - baydin
   - bdiag
   - betabinom
+  - betainc
   - betaln
   - betancourt
   - bfgs
@@ -229,6 +230,7 @@ words:
   - kidiq
   - kidscore
   - Kleene
+  - Koehler
   - krmodcomp
   - kron
   - kronrod
@@ -427,6 +429,8 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - statespace
+  - statsforecast
   - strang
   - subinterval
   - subintervals
