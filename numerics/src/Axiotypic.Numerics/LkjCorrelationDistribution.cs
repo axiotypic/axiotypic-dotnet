@@ -21,9 +21,12 @@ public sealed class LkjCorrelationDistribution
     // The largest order whose square fits an Int32.
     private const int LargestOrder = 46_340;
 
-    // For each column, the shape of its partial correlations and the part of their log density without coordinates.
+    // For each column, the shape of its partial correlations.
     private readonly double[] _shapes;
-    private readonly double[] _constants;
+
+    // The part of each log density that is the same for every matrix. It can be so large that adding it more than once
+    // would round away the rest, so each density adds it last.
+    private readonly double _coordinateConstant;
     private readonly double _factorConstant;
 
     /// <summary>Initializes the distribution of a correlation matrix.</summary>
@@ -42,15 +45,16 @@ public sealed class LkjCorrelationDistribution
         Order = order;
         Eta = eta;
         _shapes = new double[order - 1];
-        _constants = new double[order - 1];
+        var constant = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var j = 0; j < order - 1; j++)
         {
             var shape = eta + (0.5 * (order - 2 - j));
-            var logBeta = LogBetaHalf(shape);
             _shapes[j] = shape;
-            _constants[j] = -Math.Log(2.0) - logBeta;
-            _factorConstant -= (order - 1 - j) * logBeta;
+            constant.Add(-(order - 1 - j) * LogBetaHalf(shape));
         }
+
+        _factorConstant = constant.GetSum();
+        _coordinateConstant = _factorConstant - (CoordinateCount * Math.Log(2.0));
     }
 
     /// <summary>Gets the number of rows and columns of the correlation matrix.</summary>
@@ -73,7 +77,7 @@ public sealed class LkjCorrelationDistribution
         CheckOrder(lower, nameof(lower));
         CorrelationCholesky.CheckFactor(lower, Order);
 
-        var sum = _factorConstant;
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var i = 1; i < Order; i++)
         {
             var squares = 0.0;
@@ -88,10 +92,10 @@ public sealed class LkjCorrelationDistribution
                 : Math.Log(lower[i, i]);
 
             // The power is q - 3 - i + 2 η. Twice a huge shape would overflow before the product.
-            sum += ((Order - 3 - i) * logDiagonal) + (2.0 * (Eta * logDiagonal));
+            sum.Add(((Order - 3 - i) * logDiagonal) + (2.0 * (Eta * logDiagonal)));
         }
 
-        return sum;
+        return sum.GetSum() + _factorConstant;
     }
 
     /// <summary>
@@ -116,17 +120,17 @@ public sealed class LkjCorrelationDistribution
             throw new NumericsArgumentException("All coordinates must be finite.", nameof(t));
         }
 
-        var sum = 0.0;
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var k = 0;
         for (var i = 1; i < Order; i++)
         {
             for (var j = 0; j < i; j++)
             {
-                sum += (2.0 * (_shapes[j] * LogSech(0.5 * t[k++]))) + _constants[j];
+                sum.Add(2.0 * (_shapes[j] * LogSech(0.5 * t[k++])));
             }
         }
 
-        return sum;
+        return sum.GetSum() + _coordinateConstant;
     }
 
     /// <summary>Draws a correlation matrix and writes its lower Cholesky factor, with zeros above the diagonal.</summary>

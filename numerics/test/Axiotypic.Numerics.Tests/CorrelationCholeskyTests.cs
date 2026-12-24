@@ -325,7 +325,7 @@ public sealed class CorrelationCholeskyTests
             }
             else
             {
-                Assert.IsType<NumericsArgumentException>(forward);
+                Assert.Equal("lower", Assert.IsType<NumericsArgumentException>(forward).ParamName);
                 AssertBits(original, storage);
             }
 
@@ -339,7 +339,7 @@ public sealed class CorrelationCholeskyTests
             }
             else
             {
-                Assert.IsType<NumericsArgumentException>(inverse);
+                Assert.Equal("t", Assert.IsType<NumericsArgumentException>(inverse).ParamName);
                 AssertBits(original, storage);
             }
         }

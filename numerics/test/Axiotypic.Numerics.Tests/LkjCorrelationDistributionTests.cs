@@ -62,6 +62,48 @@ public sealed class LkjCorrelationDistributionTests
             distribution.LogDensityOfFactor(Matrix(factor, distribution.Order)), limit);
     }
 
+    /// <summary>
+    /// A sampler compares two log densities. With a huge η their shared constant is so large that adding it more than
+    /// once would round away the terms that differ.
+    /// </summary>
+    [Fact]
+    public void ALargeConstantDoesNotHideAChangeInLogDensity()
+    {
+        var reference = s_reference.GetProperty("log_density_changes");
+        var distribution = Create(reference);
+        var order = distribution.Order;
+        var t = new double[order * (order - 1) / 2];
+        var independent = distribution.LogDensityOfCoordinates(t);
+        Array.Fill(t, reference.GetProperty("coordinate").GetDouble());
+        var coordinates = distribution.LogDensityOfCoordinates(t);
+
+        var factor = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            factor[i * (order + 1)] = 1;
+        }
+
+        var independentFactor = distribution.LogDensityOfFactor(Matrix(factor, order));
+        for (var i = 1; i < order; i++)
+        {
+            factor[i * order] = reference.GetProperty("entry").GetDouble();
+        }
+
+        var changedFactor = distribution.LogDensityOfFactor(Matrix(factor, order));
+
+        // Adding the constant rounds each of the two densities by at most half a unit in its last place. The changes are
+        // about one, so their own rounding is far smaller.
+        AssertWithin(reference.GetProperty("change_of_coordinates").GetDouble(), coordinates - independent,
+            Math.BitIncrement(independent) - independent);
+        AssertWithin(reference.GetProperty("change_of_factor").GetDouble(), changedFactor - independentFactor,
+            Math.BitIncrement(independentFactor) - independentFactor);
+
+        // The constant has one log beta function per coordinate, with the limit in LogBetaHalf_MatchesTheReference.
+        var limit = t.Length * 16 * Step * (1.2 + Math.Log(distribution.Eta));
+        AssertWithin(reference.GetProperty("log_density_of_independent_coordinates").GetDouble(), independent, limit);
+        AssertWithin(reference.GetProperty("log_density_of_independent_factor").GetDouble(), independentFactor, limit);
+    }
+
     [Fact]
     public void ThreeCoefficients_GiveTheKnownLogDensity()
     {

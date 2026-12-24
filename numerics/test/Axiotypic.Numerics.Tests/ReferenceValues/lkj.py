@@ -151,6 +151,34 @@ def case(name, order, eta, coordinates):
         }
 
 
+def log_density_changes():
+    """How far the log density falls from independence, where the constant is far larger than the change.
+
+    The constant is the same for both densities, so the change has only the terms that depend on the coordinates.
+    """
+    order, eta = 1024, 1e300
+    count = order * (order - 1) // 2
+    # Every coordinate, or every entry of the first column of the factor, has the same value. The change is about -1.
+    coordinate = 2 / math.sqrt(eta) / math.sqrt(count)
+    entry = 1 / math.sqrt(eta) / math.sqrt(order - 1)
+    with workdps(700):
+        log_sech = log(sech(mpf(coordinate) / 2))
+        of_coordinates = sum((order - 1 - j) * (2 * mpf(eta) + order - 2 - j) * log_sech for j in range(order - 1))
+        log_diagonal = log(1 - mpf(entry) ** 2) / 2
+        of_factor = sum((order - 3 - i + 2 * mpf(eta)) * log_diagonal for i in range(1, order))
+        constant = -sum((order - 1 - j) * log_beta_half(mpf(eta) + mpf(order - 2 - j) / 2) for j in range(order - 1))
+        return {
+            "order": order,
+            "eta": eta,
+            "coordinate": coordinate,
+            "change_of_coordinates": float(of_coordinates),
+            "entry": entry,
+            "change_of_factor": float(of_factor),
+            "log_density_of_independent_coordinates": float(constant - count * log(2)),
+            "log_density_of_independent_factor": float(constant),
+        }
+
+
 def check_integrals():
     """Confirms that the printed constant normalizes the density, at orders two and three."""
     with workdps(20):
@@ -203,6 +231,7 @@ if __name__ == "__main__":
         "versions": {p: version(p) for p in ("mpmath", "scipy")},
         "log_beta_half": log_betas,
         "cases": [case(*arguments) for arguments in cases()],
+        "log_density_changes": log_density_changes(),
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "lkj.json").write_text(text, encoding="utf-8", newline="\n")

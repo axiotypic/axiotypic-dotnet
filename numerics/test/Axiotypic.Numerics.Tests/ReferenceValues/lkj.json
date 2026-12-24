@@ -1338,5 +1338,15 @@
    "log_density_of_factor": 344.56539900618213,
    "factor_scale": 693.0255278982137
   }
- ]
+ ],
+ "log_density_changes": {
+  "order": 1024,
+  "eta": 1e+300,
+  "coordinate": 2.7634855517836365e-153,
+  "change_of_coordinates": -0.9999999999999999,
+  "entry": 3.126526997403612e-152,
+  "change_of_factor": -1.0,
+  "log_density_of_independent_coordinates": 180242976.5722171,
+  "log_density_of_independent_factor": 180606030.42986205
+ }
 }
