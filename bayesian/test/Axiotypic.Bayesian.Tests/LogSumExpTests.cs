@@ -4,6 +4,7 @@
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
 using static Axiotypic.Bayesian.Functions;
 
 namespace Axiotypic.Bayesian;
@@ -311,6 +312,69 @@ public sealed class LogSumExpTests
         var positions = impossible.SamplePrior(2, 1, token);
         Assert.Throws<ArithmeticException>(() => impossible.Predict(positions, token));
         Assert.Throws<ArithmeticException>(() => impossible.Simulate(positions, 1, token));
+    }
+
+    // The spectral weights of a curve run as a whole step before the rows. An impossible term must change nothing, and a
+    // variance below zero must reject the position even if only an impossible term uses the curve.
+    [Theory]
+    [InlineData(20, 1)]
+    [InlineData(20_000, 1)]
+    [InlineData(20_000, 4)]
+    public void AnApproximateCurveFollowsTheSameRules(int rows, int workers)
+    {
+        var inputs = Enumerable.Range(0, rows).Select(i => i % 97 / 10.0).ToArray();
+        var data = Expr.Constant([.. inputs.Select(Math.Sin)]);
+        var with = Compile((curve, x) => LogAddExp(LogOf(curve - 1000), Error(curve + x)));
+        var without = Compile((curve, x) => Error(curve + x));
+        var position = Enumerable.Range(0, with.CoordinateCount).Select(i => 0.3 + (0.1 * (i % 5))).ToArray();
+        var expected = new double[position.Length];
+        var gradient = new double[position.Length];
+        Assert.Equal(without.Evaluate(position, expected, workers, out _), with.Evaluate(position, gradient, workers, out _));
+        Assert.Equal(expected, gradient);
+
+        var hidden = Compile((curve, x) => LogAddExp(LogOf(curve - 1000), Error(x)));
+        var direct = Compile((curve, x) => LogAddExp(curve, Error(x)));
+        foreach (var target in new[] { hidden, direct })
+        {
+            position[0] = 0.3;
+            Assert.True(double.IsFinite(target.Evaluate(position, gradient, workers, out _)));
+            position[0] = -0.3;
+            Assert.Equal(double.NegativeInfinity, target.Evaluate(position, gradient, workers, out _));
+        }
+
+        // The sum of the waves overflows, which is not a probability of zero.
+        position[0] = 0.3;
+        Array.Fill(position, -1e308, 2, position.Length - 2);
+        Assert.Equal(double.NegativeInfinity, direct.Evaluate(position, gradient, workers, out _));
+
+        CompiledModel Compile(Func<Expr, Expr, Expr> terms)
+        {
+            var model = new Model();
+            var variance = model.Parameter("variance");
+            var x = model.Parameter("x");
+            var curve = model.ApproximateGaussianProcess("curve", inputs, new HilbertSpaceBasis(5, 12, 8), 2, variance);
+            model.AddLogDensity(Sum(terms(curve.Values, x)));
+            return model.Compile();
+        }
+
+        Expr Error(Expr mean) => -0.5 * ((data - mean) * (data - mean));
+    }
+
+    [Fact]
+    public void APredictionLeavesOutAnImpossibleTermBesideACurve()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var scale = model.Parameter("scale", new Normal(1, 0.1));
+        var curve = model.ApproximateGaussianProcess("curve", [0.0, 1, 2], new HilbertSpaceBasis(1, 5, 6), 1, scale * scale);
+        model.Deterministic("values", curve.Values);
+        model.Outcome("y", new Normal(LogAddExp(Log(0), curve.Values), 1), 3);
+        var draws = model.SamplePrior(10, 3, token);
+        var means = model.Predict(draws, token)["y"];
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(draws["values"].Draws(i), means.Draws(i));
+        }
     }
 
     [Fact]
