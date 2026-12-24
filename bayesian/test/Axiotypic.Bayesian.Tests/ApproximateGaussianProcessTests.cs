@@ -230,6 +230,30 @@ public sealed class ApproximateGaussianProcessTests
         Assert.Equal(Count, Finish(model, curve).CoordinateCount);
     }
 
+    // The default hash code of a double is one half of its bits combined with the other by exclusive or.
+    [Fact]
+    public void InputsThatShareADefaultHashCodeGetDifferentOnes()
+    {
+        var inputs = Enumerable.Range(1, 1000).Select(i =>
+        {
+            var high = 0x3FF00000u + (uint)i;
+            return BitConverter.UInt64BitsToDouble(((ulong)high << 32) | (high ^ 0x12345678u));
+        }).ToArray();
+        Assert.Single(inputs.Select(input => input.GetHashCode()).Distinct());
+        var index = new CurvePoints(Basis(), inputs).Index;
+        Assert.Equal(inputs.Length, index.Count);
+        Assert.InRange(inputs.Select(index.Comparer.GetHashCode).Distinct().Count(), 990, 1000);
+    }
+
+    [Fact]
+    public void TooManyFunctionsForOneArrayAreRefused()
+    {
+        var inputs = Enumerable.Range(0, 3000).Select(i => i / 3000.0).ToArray();
+        var error = Assert.Throws<ArgumentOutOfRangeException>("inputs", () =>
+            new Model().ApproximateGaussianProcess("trend", inputs, new HilbertSpaceBasis(0, 2, 1_000_000), 1, 1));
+        Assert.Contains("distinct inputs", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnInvalidDeclarationLeavesTheModelUnchanged()
     {

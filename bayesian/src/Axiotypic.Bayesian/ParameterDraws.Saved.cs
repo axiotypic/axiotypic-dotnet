@@ -38,7 +38,8 @@ public abstract partial class ParameterDraws
     /// The file does not hold the model, the training data or, after an update, the draws of the original fit.
     /// </remarks>
     /// <exception cref="NotSupportedException">
-    /// A group key or its comparer has no saved form, or the file would be larger than a limit.
+    /// A group key or its comparer has no saved form, the file would be larger than a limit, or the draws hold the
+    /// independent normals or the coefficients of an approximate curve, because a file has no place for its interval.
     /// </exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         PosteriorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
