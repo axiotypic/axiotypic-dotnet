@@ -138,6 +138,7 @@ When embedding the version 1 definitions array in another document, call
 `CatalogJson.CheckPortable(catalog)` before starting the document. Write the property
 name and call `CatalogJson.WriteDefinitions(writer, catalog)` to write its array value.
 Parse the enclosing document with its own byte and depth limits. Pass the array element
-to `CatalogJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. Use
+to `CatalogJson.ReadDefinitions(element, maxDefinitions, maxCategories)`. The path of an error
+starts with `$.definitions`, whatever your document calls the array. Use
 `catalog.TryGetDefinition(id, out var definition)` to inspect the stored type before
 choosing a typed reader.

@@ -249,6 +249,7 @@ parameterOn               : string -> Dimension -> RealDistribution -> Step<Expr
 parameterBy               : string -> GroupIndex -> RealDistribution -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> RealDistribution -> float array -> Step<unit>
+observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
 
@@ -286,6 +287,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).
+  `observeNumeric` does the same for an array of [another number
+  type](../bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types).
 - `coefficients` calls `Model.Coefficients`. The core `CoefficientExpr` carries `Schema` and
   symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
   holds fixed values. Reject a vector from another schema even if its width matches.
@@ -296,8 +299,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   Gaussian variants require an explicit standard deviation after the coefficients, followed by the
   additional predictor if present. Pass a positive constant or a symbolic scale. Reject a missing or
   inapplicable scale. An additional predictor must have one value per observation.
-- `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Keep component
-  names such as `varying` and `schoolEffects` in user code until more examples justify library helpers.
+- `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Components such as `varying` and
+  `schoolEffects` are your own code.
 
 ### Construction and naming
 
@@ -331,8 +334,7 @@ let recordIf enabled name value =
 ```
 
 Here `enabled` is a known Boolean. Symbolic parameters cannot control an F# branch at construction
-time. Keep graph operations sequential. The initial builder needs no parallel binding, custom clauses,
-quotation translation or sampler inside the expression.
+time. Keep graph operations sequential.
 
 - `build` accepts a complete `Step<unit>`. Each call allocates a fresh core `Model` and runs the program
   once at the root. A failure discards that model. Keep immutable inputs outside and all graph-owned
@@ -395,34 +397,15 @@ reconstruct arbitrary F# computations.
    Draw binomial counts only when simulating observations. Learning from new counts requires an update
    or refit. Prediction alone leaves the posterior unchanged.
 
-## Acceptance checks
+## Known answers
 
-### Covered by the companion tests
+These values are for the school model above. The
+[F# tests](../bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) build it by hand and with the diagonal formula,
+and check the log density of both.
 
-The [F# tests](../bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) use the six school rows
-above to compare the log density and gradients of hand-built deviations with the diagonal formula.
-They check the density against `−21.937618887830`. For correlated slopes they check a second density
-and the derivative with respect to the unconstrained partial correlation.
-
-Other tests compare seeded draws with direct graph construction and check a shared scale, a Gaussian
-offset, scoped delegates, repeated builds, optional recording and errors for duplicate names,
-foreign symbols and incompatible schemas. A scoped outcome checks that repeated rows for a new
-school share their simulated deviations and a known school retains its fitted deviations.
-
-### Further checks for the companion
-
-Use these targets when extending the F# tests and checking future packages.
-
-- Require keys `[A, B, C]` and codes `[1, 0, 2, 1, 2, 0]`. Exercise a non-default comparer, a declared
-  unused key, a single school, repeated rows and a mismatched dimension of the right size.
-- In order, declare `beta` (2), `school.intercept.scale` (1), `school.intercept.z` (3),
-  `school.slope.scale` (1) and `school.slope.z` (3). The two `effect` vectors add six saved values and
-  zero free parameters. The likelihood is named `successes` at the root.
-- Set `β = [0.25, 0.5]`, `σₐ = 0.5`, `zₐ = [1, −1, 0]`, `σᵦ = 0.25` and `zᵦ = [−1, 0, 1]`.
-  Require logits `[−0.75, 0.5, 0.25, 0.25, 1, 0.75]`. With log scales as unconstrained coordinates,
-  including both log Jacobians, normalizing constants and binomial coefficients, the log density is
-  approximately `−21.937618888`. Check the gradient against finite differences of an independent scalar
-  calculation, especially where several rows use the same school.
-- Compare the full school model at fixed positions across repeated builds and verify its labeled outputs.
-- Round-trip labeled effects. Check reordered schools and rejection of missing and unknown keys.
-- Compile the snippets against the packed assemblies and pass the model to a C# consumer.
+- The keys are `[A, B, C]` and the row codes are `[1, 0, 2, 1, 2, 0]`.
+- In order, the parameters are `beta` (2), `school.intercept.scale` (1), `school.intercept.z` (3),
+  `school.slope.scale` (1) and `school.slope.z` (3). The two `effect` vectors add six saved values and no parameters.
+- Set `β = [0.25, 0.5]`, `σₐ = 0.5`, `zₐ = [1, −1, 0]`, `σᵦ = 0.25` and `zᵦ = [−1, 0, 1]`. The logits are
+  `[−0.75, 0.5, 0.25, 0.25, 1, 0.75]`. The log density is approximately `−21.937618887830`. It uses log scales as
+  coordinates and includes both log Jacobians, all normalizing constants and the binomial coefficients.

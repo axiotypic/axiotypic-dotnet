@@ -135,6 +135,58 @@ public class ObservationJsonTests
         }
     }
 
+    [Theory]
+    [InlineData("2026-01-01T00:00:00+01:00")]
+    [InlineData("2026-01-01T00:00:00\\u002B01:00")]
+    [InlineData("\\u0032026-01-01T00:00:00.0000000+01:00")]
+    public void ATimestampMayEscapeItsCharacters(string text)
+    {
+        var row = Assert.Single(Read($$"""{"case":"x","resultAt":"{{text}}","value":1}"""));
+        var expected = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.FromHours(1));
+        Assert.True(expected.EqualsExact(row.Context.ResultAt!.Value));
+    }
+
+    [Theory]
+    [InlineData("\"2026-01-01T00:00:00\\u002B0100\"")]
+    [InlineData("\"2026-01-01T00:00:00.12345678\\u005A\"")]
+    [InlineData("\"\\uD800\"")]
+    [InlineData("\"\"")]
+    [InlineData("\"é\"")]
+    [InlineData("20260101")]
+    public void AnInvalidTimestampReportsItsField(string token)
+    {
+        Assert.Equal("$.rows[0].resultAt", Assert.Throws<JsonException>(() =>
+            Read($$"""{"case":"x","resultAt":{{token}},"value":1}""")).Path);
+    }
+
+    [Fact]
+    public void RowsDoNotKeepTheFieldsOfTheRowBefore()
+    {
+        var batch = Read("""{"case":"a","record":"r","target":"t","value":1},{"missing":"declined","case":"b"},{"case":"c","value":2}""");
+        Assert.Equal(new ObservationContext("a", "r", targetKey: "t"), batch[0].Context);
+        Assert.Equal(new ObservationContext("b"), batch[1].Context);
+        Assert.Equal(MissingReason.Declined, batch[1].Reason);
+        Assert.Equal(new ObservationContext("c"), batch[2].Context);
+        Assert.Equal(2m, batch[2].Value);
+        Assert.Equal("$.rows[1].case", Assert.Throws<JsonException>(() => Read("""{"case":"a","value":1},{"value":2}""")).Path);
+    }
+
+    [Fact]
+    public void ALongBatchReachesTheStreamInPartsAndRoundTrips()
+    {
+        var rows = Enumerable.Range(0, 10_000).Select(i =>
+            Observation.RecordStored(Practice, new ObservationContext($"case-{i}"), i / 100m));
+        var batch = ObservationBatch.Create(Practice, rows);
+        using var stream = new PartStream();
+        ObservationJson.WriteBatch(stream, batch);
+        Assert.True(stream.Length > 200_000);
+        Assert.InRange(stream.LongestPart, 1, 100_000);
+
+        stream.Position = 0;
+        var restored = ObservationJson.ReadBatch<decimal>(stream, Catalog, new ObservationJsonLimits(1_000_000, 12, 10_000));
+        Assert.Equal(batch.Select(row => (row.Context, row.Value)), restored.Select(row => (row.Context, row.Value)));
+    }
+
     [Fact]
     public void ExactRevisionTypeAndLimitsAreRequiredEvenForEmptyBatches()
     {
@@ -180,6 +232,32 @@ public class ObservationJsonTests
         Assert.Equal(0, stream.Length);
     }
 
+    [Fact]
+    public void ReadingABatchDoesNotDependOnTheTextOfItsDefinition()
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<decimal>(0, 240),
+            new VariableMetadata(Label: "\uD800"));
+        using var input = Input("""{"case":"a","value":1}""");
+        var batch = ObservationJson.ReadBatch<decimal>(input, VariableCatalog.Create(definition), Limits);
+        Assert.Equal(1m, Assert.Single(batch).Value);
+    }
+
+    [Fact]
+    public void ABatchOfACustomDomainCannotBeRead()
+    {
+        var custom = Variable.Custom(Id, MeasurementScale.Ratio, new AnyDecimal());
+        using var input = Input("""{"case":"a","value":1}""");
+        Assert.Throws<NotSupportedException>(() =>
+            ObservationJson.ReadBatch<decimal>(input, VariableCatalog.Create(custom), Limits));
+    }
+
+    private sealed class AnyDecimal : IValueDomain<decimal>
+    {
+        public DomainKind Kind => DomainKind.Custom;
+
+        public bool Contains(decimal value) => true;
+    }
+
     private static MemoryStream Input(string rows, string suffix = "") =>
         new(Encoding.UTF8.GetBytes($$"""{"format":1,"definition":{"key":"practice","revision":1},"rows":[{{rows}}]}""" + suffix));
 
@@ -187,5 +265,17 @@ public class ObservationJsonTests
     {
         using var stream = Input(rows);
         return ObservationJson.ReadBatch<decimal>(stream, Catalog, Limits);
+    }
+
+    private sealed class PartStream : MemoryStream
+    {
+        public int LongestPart { get; private set; }
+
+        // The base class sends a span to this overload when a class derives from it.
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            LongestPart = Math.Max(LongestPart, count);
+            base.Write(buffer, offset, count);
+        }
     }
 }

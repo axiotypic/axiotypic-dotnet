@@ -18,7 +18,7 @@ public sealed partial class Model
 
 /// <summary>An immutable name prefix for composing declarations on one model in call order.</summary>
 /// <remarks>All scopes share the model's name registry. Creating a child never changes its parent.</remarks>
-public sealed class ModelScope
+public sealed partial class ModelScope
 {
     private readonly Model _model;
     private readonly string _prefix;

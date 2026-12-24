@@ -161,6 +161,37 @@ public sealed class GroupEffectTests
         Assert.Equal(3, spec.PredictMean(rows, beta, varying: [mapped]).Length);
     }
 
+    [Fact]
+    public void TwoBlocksOnOneGroupingNeedTheSameGroupForEachRow()
+    {
+        var groups = Groups();
+        var level = new DesignMatrixBuilder(3).Intercept().Build();
+        var slope = new DesignMatrixBuilder().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = new RegressionSpec(level, Response.Gaussian([0d, 1, 2]), Link.Identity)
+            .WithVarying(groups, level).WithVarying(groups, slope);
+        var model = new Model();
+        var beta = model.Coefficients("beta", level.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
+        var first = model.GroupEffects("first", spec.Varying[0], prior).ForRows(level, groups.Map(["C", "A", "C"]));
+        var second = model.GroupEffects("second", spec.Varying[1], prior);
+        var other = second.ForRows(slope, groups.Map(["A", "C", "C"]));
+        var error = Assert.Throws<ArgumentException>(() => spec.PredictMean(level, beta, varying: [first, other]));
+        Assert.StartsWith("Supply the same row membership", error.Message, StringComparison.Ordinal);
+        var same = second.ForRows(slope, groups.Map(["C", "A", "C"]));
+        Assert.Equal(3, spec.PredictMean(level, beta, varying: [first, same]).Length);
+    }
+
+    [Fact]
+    public void AnOutputCannotTakeTheLabelsOfAnotherGrouping()
+    {
+        var model = new Model();
+        var schools = Dimension.ForGroups(Groups());
+        var effect = model.Parameter("a", new Normal(0, 1), schools);
+        Assert.Throws<ArgumentException>(() => model.Deterministic("twice", 2 * effect, Dimension.ForGroups(Groups())));
+        model.Deterministic("twice", 2 * effect, schools);
+        Assert.Same(schools, model.SamplePrior(1, 1, TestContext.Current.CancellationToken)["twice"].Dimension);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -258,8 +289,9 @@ public sealed class GroupEffectTests
 
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(400, 5, token);
-        Assert.Equal(hand.SamplePrior(400, 5, token)["first"].Draws(), draws["u.intercept.scale"].Draws());
-        Assert.All(draws["u.slope.scale"].Draws(), x => Assert.InRange(x, 0, 1));
+        var handDraws = hand.SamplePrior(400, 5, token);
+        Assert.Equal(handDraws["first"].Draws(), draws["u.intercept.scale"].Draws());
+        Assert.Equal(handDraws["second"].Draws(), draws["u.slope.scale"].Draws());
 
         // With standard effects of zero, neither the data nor any other prior depends on this scale.
         static double Density(Model model, int offset, double value)

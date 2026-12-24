@@ -43,16 +43,28 @@ public class RunShaperTests
             ("NotoSansArabic-Regular.ttf", "\u0627\u0644\u0639\u064E\u0631\u064E\u0628\u0650\u064A\u064E\u0651\u0629\u064F"),
         ];
 
-        // The prototype left out the Hebrew and Devanagari fonts, and the runs with features.
-        var cases = ReadCases("shaping-cases.json")
-            .Where(item => item.Font is "NotoSans-Regular.ttf" or "DejaVuSans.ttf" or "NotoSansArabic-Regular.ttf")
-            .Where(item => item.Features.IsEmpty)
-            .ToArray();
-        var different = cases.Where(item => !item.Expected.SequenceEqual(ShapeRaw(item))).Select(item => (item.Font, item.Text)).ToArray();
+        var cases = ReadDefaultCases();
+        var different = Different(cases, ShapeRaw);
 
         Assert.Equal(56, cases.Length);
         Assert.Equal(56 - 33, different.Length);
         Assert.Equal(expected.Order(), different.Order());
+    }
+
+    [Fact]
+    public void AMappedRunPlacesEveryDecomposedAccentLikeHarfBuzz()
+    {
+        // Mapping composes the letters that the font has composed. That closes the twelve differences of the raw
+        // comparison above that come from an accent. These are left.
+        string[] invisible = ["f\u200Ci", "f\u200Di", "12\u200B34", "A\u00ADV", "A\uFE0FB"];
+        (string Font, string Text)[] expected =
+        [
+            .. invisible.Select(text => ("NotoSans-Regular.ttf", text)),
+            .. invisible.Select(text => ("DejaVuSans.ttf", text)),
+            ("NotoSansArabic-Regular.ttf", "\u0627\u0644\u0639\u064E\u0631\u064E\u0628\u0650\u064A\u064E\u0651\u0629\u064F"),
+        ];
+
+        Assert.Equal(expected.Order(), Different(ReadDefaultCases(), ShapeMapped).Order());
     }
 
     [Fact]
@@ -161,6 +173,19 @@ public class RunShaperTests
 
             Assert.Equal(ShapeText(style, "12 A").Take(2), ShapeText(style, "12"));
         }
+    }
+
+    // The prototype left out the Hebrew and Devanagari fonts, and the runs with features.
+    private static Case[] ReadDefaultCases()
+    {
+        return [.. ReadCases("shaping-cases.json")
+            .Where(item => item.Font is "NotoSans-Regular.ttf" or "DejaVuSans.ttf" or "NotoSansArabic-Regular.ttf")
+            .Where(item => item.Features.IsEmpty)];
+    }
+
+    private static (string Font, string Text)[] Different(Case[] cases, Func<Case, ShapedGlyph[]> shape)
+    {
+        return [.. cases.Where(item => !item.Expected.SequenceEqual(shape(item))).Select(item => (item.Font, item.Text))];
     }
 
     private static ShapedGlyph[] ShapeRaw(Case item)

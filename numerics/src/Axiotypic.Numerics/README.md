@@ -48,8 +48,9 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. `Matrix.Create` copies a rank-two tensor,
   taking its dimensions from the view. `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` expose a matrix without
   copying when its rows are contiguous. The read-only matrix exposes only the read-only view.
-- `ChiSquaredTest.Independence` reads a rank-two table. `LinearRegression.Fit` takes two rank-one samples
-  or a single tensor with one row per pair and columns X and Y, as returned by `points.ToTensorSpan()`.
+- `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes
+  two rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by
+  `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
 
@@ -152,6 +153,7 @@ Each of these methods measures how strongly two variables go together. Choose on
 | How strong is the link between two columns after allowing for the others? | [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
 | How close are two measurements of the same things to being equal? | [`ConcordanceCorrelation`](#agreement) | -1 to 1 |
 | How well do two or more raters agree? | [`ColumnStatistics.IntraclassCorrelation`](#agreement) | At most 1 |
+| How strongly do two sets of categories go together, from a table of counts? | [`ContingencyTableStatistics`](#tables-of-counts) | See its table |
 
 ```csharp
 using Axiotypic.Numerics;
@@ -769,8 +771,8 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 
 ## Distributions
 
-`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
-Degrees of freedom can be fractions, from 0.01 to 1e15.
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution`, `FDistribution`, `TriangularDistribution` and
+`LogNormalDistribution` calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -789,12 +791,77 @@ var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% in
 For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
 is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
 `ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
-or infinite. These few exist only for very small degrees of freedom or probabilities.
+or infinite. These few exist only for very small degrees of freedom or probabilities, or a log-normal distribution
+with a very large or small median or a wide spread.
 
 Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the
 others it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
+
+### Uncertain amounts
+
+Two distributions describe an amount that is not known yet, such as next year's cost.
+
+| Distribution | Use it for | Parameters |
+| --- | --- | --- |
+| `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+
+```csharp
+var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
+var expected = cost.Mean;                    // 110, which is above the most likely cost.
+var overBudget = cost.UpperProbability(120); // 0.257
+var ninetieth = cost.Quantile(0.9);          // 131.3
+double[] costs = cost.Sample(10_000, new Philox(seed: 42));
+```
+
+```fsharp
+let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
+let expected = cost.Mean                    // 110, which is above the most likely cost.
+let overBudget = cost.UpperProbability 120. // 0.257
+let ninetieth = cost.Quantile 0.9           // 131.3
+let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
+pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
+finite and differ, because an amount that is known has no density.
+
+The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
+`FromMeanAndStandardDeviation` starts from those. A range takes a short calculation:
+
+```csharp
+var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
+var good = income.UpperProbability(250); // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var z = NormalDistribution.Standard.Quantile(0.95);
+var demand = new LogNormalDistribution(
+    (Math.Log(80) + Math.Log(150)) / 2, (Math.Log(150) - Math.Log(80)) / (2 * z));
+var middle = demand.Quantile(0.5); // 109.5
+```
+
+```fsharp
+let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
+let good = income.UpperProbability 250. // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let z = NormalDistribution.Standard.Quantile 0.95
+let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
+let middle = demand.Quantile 0.5 // 109.5
+```
+
+Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
+large values that are close together.
+
+For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
+chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
+for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
+next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+
+A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
+largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
 
 ### Priors for correlation matrices
 
@@ -840,6 +907,66 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
 - **Range.** A matrix can be too close to singular for a factor in double precision. `Constrain` and `SampleFactor` then
   throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
   below one.
+
+### Tables of counts
+
+If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
+measures how strongly the rows and the columns of that table go together.
+
+| What are the categories? | Method | Range |
+| --- | --- | --- |
+| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
+| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
+| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
+| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
+| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
+
+```csharp
+using Axiotypic.Numerics;
+
+// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
+var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
+var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
+var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
+
+// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
+var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
+var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
+var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+
+let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
+let phi = ContingencyTableStatistics.Phi returned // 0.333
+let information = ContingencyTableStatistics.MutualInformation returned // 0.057
+
+let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
+let strength = ContingencyTableStatistics.CramersV answers // 0.558
+let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
+```
+
+Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
+count gives NaN, and a negative one throws an exception.
+
+**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
+order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
+even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+
+**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
+Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
+of rows or columns, whichever is smaller. It is also above 0 in a small sample.
+
+**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
+they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
+for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
+likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
+a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
+exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
+zero first.
 
 ## Hypothesis tests
 
@@ -1266,6 +1393,10 @@ the same rules, as a coordinate or as a property of another type: a value is a n
 nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
 tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
 and writes them as UTC, so convert a local time first.
+
+A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
+different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
+UTC times or `DateTimeOffset` for data that you save.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them.
 Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -64,10 +65,7 @@ public sealed partial class CompiledModel
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 RestorePosition(inputs, position, c, d);
-                foreach (var step in plan)
-                {
-                    step.Forward(position, workspace, workspace.AsSpan(step.Start, step.Node.Length));
-                }
+                Run(plan, position, workspace);
 
                 for (var row = 0; row < width; row++)
                 {
@@ -146,7 +144,7 @@ public sealed partial class PointwiseLogLikelihood
             throw new ArgumentException("Supply one group per original observation.", nameof(groups));
         }
 
-        var lookup = new Dictionary<int, int>();
+        var lookup = new Dictionary<int, int>(SeededEqualityComparer<int>.Instance);
         var keys = new List<int>();
         var map = new int[groups.Length];
         for (var i = 0; i < groups.Length; i++)

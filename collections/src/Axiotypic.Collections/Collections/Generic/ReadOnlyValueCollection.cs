@@ -56,15 +56,27 @@ public static class ReadOnlyValueCollection
     /// Unsafely creates a <see cref="ReadOnlyValueCollection{T}"/> using the provided list as its backing store.
     /// This should only be done when the caller is the only holder of the list, and does not mutate it after constructing this collection.
     /// </summary>
-#pragma warning disable CA1002 // Do not expose generic lists
+#pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     public static ReadOnlyValueCollection<T> CreateUnsafe<T>(List<T> items)
     {
         return new(items);
     }
-#pragma warning restore CA1002 // Do not expose generic lists
+#pragma warning restore CA1002
+
+    internal static bool ContentEquals<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        NestingGuard.EnsureStack<T>(left.Length);
+        return left.SequenceEqual(right);
+    }
 
     internal static int ContentHashCode<T>(ReadOnlySpan<T> items)
     {
+        NestingGuard.EnsureStack<T>(items.Length);
         var hash = new HashCode();
 
         foreach (var item in items)

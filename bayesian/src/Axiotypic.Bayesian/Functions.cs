@@ -47,6 +47,51 @@ public static class Functions
     /// <summary>Sums all elements into a single value.</summary>
     public static Expr Sum(Expr value) => Expr.Unary(Operation.Sum, value);
 
+    /// <summary>Adds up numbers that are stored as natural logarithms, and returns the logarithm of the total.</summary>
+    /// <remarks>
+    /// This is ln(exp(x₁) + exp(x₂) + …), without the exponentials that round to zero below about −745 or overflow above
+    /// about 709. It suits probabilities, whose logarithms are often that far from zero. The derivative for each element
+    /// is its share of the total. The shares add up to one, and equal elements have equal shares.
+    /// <para>
+    /// An element can be minus infinity, the logarithm of zero, for something that is impossible. It then has a share of
+    /// zero. See <see cref="LogAddExp"/> for the operations that can pass it on. If every element is minus infinity, so is
+    /// the result.
+    /// </para>
+    /// </remarks>
+    /// <param name="value">The logarithms. One element gives that element.</param>
+    /// <returns>One value.</returns>
+    public static Expr LogSumExp(Expr value) => Expr.Unary(Operation.LogSumExp, value);
+
+    /// <summary>
+    /// Adds pairs of numbers that are stored as natural logarithms, and returns the logarithm of each total.
+    /// </summary>
+    /// <remarks>
+    /// This is ln(exp(x) + exp(y)) for each pair of elements, without the rounding that <see cref="LogSumExp"/>
+    /// describes. A single value pairs with every element of the other operand. For more than two operands, combine two
+    /// and then add the next one to the result.
+    /// <para>
+    /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
+    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from a binomial likelihood.
+    /// It can pass through <see cref="Sum"/>, <see cref="Gather"/>, an addition, or a subtraction of a finite value on
+    /// the way. A sum of finite values that overflows is not a probability of zero, and rejects the position.
+    /// Any other use of the same expression in the density rejects the position, and so do plus infinity and
+    /// NaN. An output from <see cref="Model.Deterministic"/> does not reject a position, but it cannot store minus
+    /// infinity. Sampling then throws <see cref="ArithmeticException"/>. Record the <see cref="Exp"/> of the expression
+    /// instead.
+    /// </para>
+    /// <para>
+    /// A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The
+    /// total then leaves it out without a warning. Add the logarithms of small factors instead of taking
+    /// <see cref="Log"/> of their product. The derivative through a term of minus infinity is zero. Where a probability
+    /// is exactly zero but still changes with a parameter, the gradient leaves out that change.
+    /// </para>
+    /// </remarks>
+    /// <param name="left">The first logarithms.</param>
+    /// <param name="right">The second logarithms.</param>
+    /// <returns>One value for each pair.</returns>
+    /// <exception cref="ArgumentException">The lengths differ, and neither is 1.</exception>
+    public static Expr LogAddExp(Expr left, Expr right) => Expr.Binary(Operation.LogAddExp, left, right);
+
     /// <summary>Looks up one value per observation using a fitted group dimension, allowing repeated keys.</summary>
     public static Expr ByRow(GroupIndex groups, Expr effect)
     {
@@ -89,7 +134,7 @@ public static class Functions
             throw new ArgumentException("The coefficients belong to a different schema.", nameof(coefficients));
         }
 
-        CheckMissing(design);
+        CheckMissing(design.Missing, nameof(design));
         return Dot(design.AsTensorSpan(), coefficients.Values);
     }
 
@@ -134,7 +179,7 @@ public static class Functions
             throw new ArgumentException("The column belongs to a different schema.", nameof(column));
         }
 
-        CheckMissing(design);
+        CheckMissing(design.Missing, nameof(design));
         var values = new double[design.RowCount];
         for (var i = 0; i < values.Length; i++)
         {
@@ -144,12 +189,11 @@ public static class Functions
         return Expr.Constant(values);
     }
 
-    private static void CheckMissing(DesignMatrix design)
+    internal static void CheckMissing(IReadOnlyList<MissingObservation> missing, string parameterName)
     {
-        if (design.Missing.Count != 0)
+        if (missing.Count != 0)
         {
-            var missing = design.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' at row {missing.Row}.", nameof(design));
+            throw new ArgumentException($"Missing '{missing[0].Input}' at row {missing[0].Row}.", parameterName);
         }
     }
 }
