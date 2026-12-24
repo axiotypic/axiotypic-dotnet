@@ -96,7 +96,8 @@ command that names it.
 uv run --locked --group arviz pareto_smoothing.py --check
 ```
 
-This compares the file with new results and writes nothing. It lists each difference and then fails. It allows a
+This compares the file with new results and writes nothing. It lists each difference and then fails. The structure of
+the file, the versions and the values that identify a case must match exactly. For the other numbers it allows a
 relative difference of 1e-13, because NumPy picks its code to suit the processor. For the same reason, writing the file
 on another processor can change the last digits. After you move to newer packages, run the check and explain any value
 that moved before you write the file.
