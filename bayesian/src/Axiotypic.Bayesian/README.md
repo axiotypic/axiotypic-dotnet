@@ -827,7 +827,8 @@ A result that treats all groups alike, such as the density of a new reading, doe
 - A count can be impossible in one of the groups, as with a probability of exactly zero. Its log probability there is minus
   infinity, and the other group then explains the count alone.
 - `LogLikelihood`, `Simulate` and `SamplePrior` do not know about densities from `AddLogDensity`. A model like these has
-  no leave-one-out score. For continuous data, [write the mixture as a distribution](#mix-two-distributions) to get one.
+  no leave-one-out score. To get one for continuous data, [write the mixture as a distribution](#mix-two-distributions).
+  For counts, [give the log likelihoods](#give-a-log-likelihood-for-each-observation).
 
 ## Write your own distribution
 
@@ -993,7 +994,63 @@ mixture. `CheckDensity` finds this mistake.
 - **Saved files.** A file holds the draws, the transform of each parameter and, with log likelihoods, the name of the
   distribution. It does not hold your functions. To simulate from reloaded draws, declare the model again with the same
   code. The library can tell that a parameter has another transform, but not that your formula changed.
-- A distribution of counts cannot be written in this way yet.
+- **Counts.** A `CustomDistribution` describes continuous values. For counts, [give their log
+  likelihoods](#give-a-log-likelihood-for-each-observation).
+
+### Give a log likelihood for each observation
+
+`ObserveLogLikelihoods` takes the finished terms, one for each observation. Use it for counts with a formula that the
+library does not have. Compared with `AddLogDensity`, it keeps prior draws and gives leave-one-out scores. Say whether the
+terms are probabilities, as for counts, or densities.
+
+These are invented numbers of fish that 20 groups of visitors caught. Some groups did not fish at all, so there are more
+zeros than a Poisson distribution allows. This is called a zero-inflated Poisson model:
+
+```csharp
+int[] caught = [0, 3, 0, 2, 5, 0, 0, 1, 4, 0, 2, 0, 3, 0, 6, 0, 1, 0, 2, 0];
+var lake = new Model();
+var idle = lake.Parameter("idle", new Beta(2, 2));          // the share of groups that did not fish
+var logRate = lake.Parameter("logRate", new Normal(0, 1));
+
+var response = Response.Poisson(caught);
+var logFactorials = Expr.Constant([.. Enumerable.Range(0, caught.Length).Select(response.LogFactorial)]);
+var isZero = Expr.Constant([.. caught.Select(count => count == 0 ? 1.0 : 0)]);
+var fished = Functions.Log(1 - idle) + Expr.Constant(caught) * logRate - Functions.Exp(logRate) - logFactorials;
+var terms = Functions.LogAddExp(Functions.Log(idle * isZero), fished);
+lake.ObserveLogLikelihoods("fish", terms, LikelihoodKind.Probability, caught);
+
+var catches = lake.Sample(new NutsOptions(12));
+var fishScore = lake.LogLikelihood(catches, "fish").Loo();
+```
+
+```fsharp
+let caught = [| 0; 3; 0; 2; 5; 0; 0; 1; 4; 0; 2; 0; 3; 0; 6; 0; 1; 0; 2; 0 |]
+let response = Response.Poisson(ReadOnlySpan<int> caught)
+let logFactorials = Expr.Constant(Array.init caught.Length response.LogFactorial)
+let isZero = Expr.Constant(caught |> Array.map (fun count -> if count = 0 then 1. else 0.))
+
+let lake =
+    bayes {
+        let! idle = parameter "idle" (Beta(2., 2.))
+        let! logRate = parameter "logRate" (Normal(0., 1.))
+        let fished =
+            Functions.Log(Expr.FromDouble 1. - idle) + Expr.Constant(Array.map float caught) * logRate
+            - Functions.Exp logRate - logFactorials
+        let terms = Functions.LogAddExp(Functions.Log(idle * isZero), fished)
+        do! observeLogLikelihoods "fish" terms LikelihoodKind.Probability caught
+    }
+    |> build
+```
+
+- A group that caught something cannot be idle. `idle * isZero` is then 0, and `LogAddExp` accepts
+  [the logarithm of zero](#add-up-probabilities-stored-as-logarithms).
+- Include every constant, such as the logarithm of the factorial. Give each observation its own term. The library cannot
+  check either, and a mistake gives a wrong score without an error.
+- The last argument holds the observations themselves. The density does not use them. `ModelComparison` checks that both
+  models have the same ones, so you can compare this model with a Poisson regression of the same counts.
+- The library cannot draw a response from these terms. `Simulate` throws `InvalidOperationException` with the name of the
+  response, and `Predict` leaves the response out. `Distribution` on the log likelihood is `Custom`.
+- `ModelScope` and `UpdateModel` have the same method.
 
 ## Take a leapfrog step
 

@@ -101,6 +101,9 @@ let gumbel (location: Expr) (scale: Expr) =
 The last two arguments, the draw function and the mean, are optional. The
 [core README](../Axiotypic.Bayesian/README.md#write-your-own-distribution) explains each part, the checks and the errors.
 
+For counts with a formula of your own, `observeLogLikelihoods` takes one log likelihood for each observation. The core
+README has [an example](../Axiotypic.Bayesian/README.md#give-a-log-likelihood-for-each-observation).
+
 ## Log-normal and beta priors
 
 `LogNormal` takes the mean and standard deviation of the logarithm. `Beta` takes the shapes α and β. In this example

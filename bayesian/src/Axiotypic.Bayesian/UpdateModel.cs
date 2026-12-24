@@ -108,6 +108,15 @@ public sealed partial class UpdateModel
         Expr? additionalPredictor = null)
         => _graph.Observe(name, spec, coefficients, standardDeviation, additionalPredictor);
 
+    /// <summary>Adds a log likelihood of your own for each new observation, such as that of a mixture of counts.</summary>
+    /// <remarks>
+    /// <see cref="Simulate"/> then throws <see cref="InvalidOperationException"/>, because the library cannot draw a response
+    /// from log likelihoods. An update has no leave-one-out scores.
+    /// </remarks>
+    public void ObserveLogLikelihoods<T>(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T> =>
+        _graph.ObserveLogLikelihoods(name, logLikelihoods, kind, observed);
+
     /// <summary>Adds a custom scalar log likelihood increment on the declared parameter scales.</summary>
     public void AddLogLikelihood(Expr increment)
     {

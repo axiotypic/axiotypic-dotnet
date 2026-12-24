@@ -121,7 +121,8 @@ public sealed partial class PointwiseLogLikelihood
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
     /// Built-in likelihoods give Normal, HalfNormal, LogNormal, Beta, Binomial, BetaBinomial, Poisson or
-    /// GaussianProcess. A <see cref="CustomDistribution"/> gives the name that you chose. Do not use the name to decide whether two models can be compared.
+    /// GaussianProcess. A <see cref="CustomDistribution"/> gives the name that you chose, and
+    /// <see cref="Model.ObserveLogLikelihoods"/> gives Custom. Do not use the name to decide whether two models can be compared.
     /// </remarks>
     public string Distribution { get; }
     /// <summary>Gets whether each term is the logarithm of a probability or of a density.</summary>

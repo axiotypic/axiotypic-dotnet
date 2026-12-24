@@ -251,6 +251,7 @@ deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> RealDistribution -> float array -> Step<unit>
 observeBetaBinomial       : string -> BetaBinomial -> BinomialResponse -> Step<unit>
 observeBinomial           : string -> BinomialLikelihood -> BinomialResponse -> Step<unit>
+observeLogLikelihoods     : string -> Expr -> LikelihoodKind -> 'T array -> Step<unit>
 
 coefficients              : string -> DesignSchema -> Normal -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr

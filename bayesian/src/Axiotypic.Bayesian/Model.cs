@@ -330,6 +330,54 @@ public sealed partial class Model
         AddBinomial(name, likelihood, counts);
     }
 
+    /// <summary>Adds a log likelihood of your own for each observation, such as that of a mixture of counts.</summary>
+    /// <remarks>
+    /// The terms join the density, and <see cref="LogLikelihood"/> gives them for leave-one-out scores. Prior draws of the
+    /// parameters still work. The library cannot draw a response from log likelihoods, so <see cref="Simulate"/> throws
+    /// <see cref="InvalidOperationException"/>, and <see cref="Predict"/> leaves the response out.
+    /// <para>
+    /// Include every constant, and give each observation its own term. The library cannot check either. For continuous data
+    /// a <see cref="CustomDistribution"/> does more.
+    /// </para>
+    /// </remarks>
+    /// <param name="name">The name of the response.</param>
+    /// <param name="logLikelihoods">The natural logarithm of the likelihood of each observation, in order.</param>
+    /// <param name="kind">Whether each term is the logarithm of a probability, as for counts, or of a density.</param>
+    /// <param name="observed">
+    /// The observations. The density does not use them. <see cref="ModelComparison"/> checks that two models have the same
+    /// ones. The conversion to doubles can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The number of terms and observations differ, the terms belong to another model, the name is blank or in use, or an
+    /// observation is missing or not finite.
+    /// </exception>
+    public void ObserveLogLikelihoods<T>(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(logLikelihoods);
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        var data = Expr.Constant(NumericValues.ToDoubles(observed, nameof(observed)), nameof(observed)).Data!;
+        if (logLikelihoods.Owner is not null && logLikelihoods.Owner != _owner)
+        {
+            throw new ArgumentException("Use an expression from this model.", nameof(logLikelihoods));
+        }
+
+        if (logLikelihoods.Length != data.Length)
+        {
+            throw new ArgumentException($"Supply one log likelihood for each observation. There are {logLikelihoods.Length} " +
+                $"terms and {data.Length} observations.", nameof(logLikelihoods));
+        }
+
+        Reserve(name);
+        _outcomes.Add(OutcomeSpec.WithoutDistribution(name, data.Length));
+        _observations.Add(new(name, "Custom", kind, logLikelihoods, data, null));
+        AddFactor(Functions.Sum(logLikelihoods));
+    }
+
     private void AddBinomial(string name, BinomialLikelihood likelihood, BinomialResponse counts) =>
         AddCounts(likelihood, likelihood.LogTerms(counts), counts,
             OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));

@@ -81,6 +81,12 @@ public sealed class ModelScope
         ReadOnlySpan<GroupEffect> varying, Expr? standardDeviation = null) =>
         _model.Observe(Qualify(name), spec, coefficients, varying, standardDeviation);
 
+    /// <summary>Adds a log likelihood of your own for each observation in this scope.</summary>
+    /// <remarks>Include every constant, and give each observation its own term. The library cannot check either.</remarks>
+    public void ObserveLogLikelihoods<T>(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T> =>
+        _model.ObserveLogLikelihoods(Qualify(name), logLikelihoods, kind, observed);
+
     /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         ReadOnlySpan<PredictiveGroup> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,

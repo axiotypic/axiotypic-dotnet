@@ -193,7 +193,7 @@ public sealed class Predictions : DrawSet
         if (withoutMean.Contains(name))
         {
             throw new InvalidOperationException(
-                $"The model does not know the mean of '{name}'. Give its distribution a mean, or use Simulate.");
+                $"The model does not know the mean of '{name}'. A distribution of your own needs a mean for this.");
         }
     }
 

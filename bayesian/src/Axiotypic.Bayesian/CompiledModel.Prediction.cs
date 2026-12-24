@@ -347,6 +347,12 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
+            if (draws && spec.OnlyLogLikelihoods)
+            {
+                throw new InvalidOperationException(
+                    $"The model has only the log likelihoods of '{spec.Name}', so it has no way to draw it.");
+            }
+
             if (draws && spec.Distribution is { CanDraw: false } silent)
             {
                 throw new InvalidOperationException(

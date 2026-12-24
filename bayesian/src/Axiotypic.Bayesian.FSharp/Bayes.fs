@@ -67,6 +67,10 @@ module ModelProgram =
     let observeBinomial name (likelihood: BinomialLikelihood) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
+    let observeLogLikelihoods name (logLikelihoods: Expr) (kind: LikelihoodKind) (observed: 'T array) =
+        let data = Array.copy observed
+        Step(fun context -> context.ObserveLogLikelihoods<'T>(name, logLikelihoods, kind, ReadOnlySpan<'T>(data)))
+
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)
     let byRow groups effect = Functions.ByRow(groups, effect)

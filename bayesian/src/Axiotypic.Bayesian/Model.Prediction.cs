@@ -10,7 +10,14 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Tr
     bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null)
 {
     /// <summary>Gets whether <see cref="Mean"/> is known.</summary>
-    internal bool HasMean => Distribution?.HasMean ?? true;
+    internal bool HasMean => !OnlyLogLikelihoods && (Distribution?.HasMean ?? true);
+
+    /// <summary>Gets whether the caller gave log likelihoods, so that the mean and the distribution are not known.</summary>
+    internal bool OnlyLogLikelihoods { get; private init; }
+
+    // Nothing reads the mean, because HasMean is false.
+    internal static OutcomeSpec WithoutDistribution(string name, int count) =>
+        new(name, count, 0, null) { OnlyLogLikelihoods = true };
 
     internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
     {

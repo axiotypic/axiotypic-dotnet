@@ -63,6 +63,12 @@ module ModelProgram =
     /// Register a binomial likelihood whose logit or probability is any expression.
     val observeBinomial: name: string -> likelihood: BinomialLikelihood -> counts: BinomialResponse -> Step<unit>
 
+    /// Register a log likelihood of your own for each observation, such as that of a mixture of counts.
+    /// Say whether each term is the logarithm of a probability or of a density.
+    val observeLogLikelihoods:
+        name: string -> logLikelihoods: Expr -> kind: LikelihoodKind -> observed: 'T array -> Step<unit>
+            when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> INumberBase<'T>
+
     /// Population coefficients in schema order.
     val coefficients: name: string -> schema: DesignSchema -> prior: Normal -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.

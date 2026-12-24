@@ -5,6 +5,7 @@ module Axiotypic.Bayesian.FSharp.Tests.CustomDistributionTests
 
 open System
 open Xunit
+open Axiotypic.Modeling
 open Axiotypic.Numerics
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
@@ -159,3 +160,47 @@ let ``a mixture of two distributions has a term for each value`` () =
     let expected = log (share * bell 2.7 0. + (1. - share) * bell 2.7 3.)
     let struct (chain, draw, row) = struct (0n, 7n, 1n)
     Assert.Equal(expected, terms[[| chain; draw; row |]], 11)
+
+[<Fact>]
+let ``the density accepts an array, a span and an expression`` () =
+    let token = TestContext.Current.CancellationToken
+    let model = Model()
+    let center = model.Parameter("center", Normal(0., 1.))
+    let distribution = gumbel center (number 2.)
+    let fromArray = distribution.LogDensity observed
+    let fromSpan = distribution.LogDensity(ReadOnlySpan<float>(observed, 0, 4))
+    let fromExpression = distribution.LogDensity(Expr.Constant observed)
+    for name, terms in [ "array", fromArray; "span", fromSpan; "expression", fromExpression ] do
+        model.Deterministic(name, terms) |> ignore
+    let draws = model.SamplePrior(5, 1UL, token)
+    Assert.Equal<float>(draws["array"].Draws(3), draws["span"].Draws(3))
+    Assert.Equal<float>(draws["array"].Draws(3), draws["expression"].Draws(3))
+
+// The core README has this model.
+[<Fact>]
+let ``log likelihoods of counts give prior draws and a score`` () =
+    let token = TestContext.Current.CancellationToken
+    let caught = [| 0; 3; 0; 2; 5; 0; 0; 1; 4; 0; 2; 0; 3; 0; 6; 0; 1; 0; 2; 0 |]
+    let response = Response.Poisson(ReadOnlySpan<int> caught)
+    let logFactorials = Expr.Constant(Array.init caught.Length response.LogFactorial)
+    let isZero = Expr.Constant(caught |> Array.map (fun count -> if count = 0 then 1. else 0.))
+    let lake =
+        bayes {
+            let! idle = parameter "idle" (Beta(2., 2.))
+            let! logRate = parameter "logRate" (Normal(0., 1.))
+            let fished =
+                Functions.Log(number 1. - idle) + Expr.Constant(Array.map float caught) * logRate
+                - Functions.Exp logRate
+                - logFactorials
+            let terms = Functions.LogAddExp(Functions.Log(idle * isZero), fished)
+            do! observeLogLikelihoods "fish" terms LikelihoodKind.Probability caught
+        }
+        |> build
+    Assert.Equal(20, lake.SamplePrior(20, 1UL, token).Draws)
+    let fit = lake.Sample(NutsOptions(12UL, Chains = 1, Warmup = 100, Draws = 50), cancellationToken = token)
+    let likelihood = lake.LogLikelihood(fit, "fish", token)
+    let idle, rate = fit["idle"].Draws().[9], exp (fit["logRate"].Draws().[9])
+    // The first group caught nothing and the second caught three.
+    let terms = likelihood.AsTensorSpan()
+    Assert.Equal(log (idle + (1. - idle) * exp -rate), terms[[| 0n; 9n; 0n |]], 11)
+    Assert.Equal(log ((1. - idle) * exp -rate * rate ** 3. / 6.), terms[[| 0n; 9n; 1n |]], 11)
