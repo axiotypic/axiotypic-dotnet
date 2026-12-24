@@ -18,22 +18,13 @@ public static class ProjectedStatistics
             throw new InvalidOperationException("A categorical definition is required.");
         }
 
-        if (domain.IsOrdered && (column.Present is null || column.MissingCount == 0))
+        var values = column.Values.AsReadOnlySpan();
+        var present = column.Present is { } mask ? mask.AsReadOnlySpan() : default;
+        var lookup = new CategoryLookup<T>([.. domain.Categories.Select(static category => category.Code)]);
+        var counts = new int[lookup.Keys.Count];
+        for (int i = 0; i < values.Length; i++)
         {
-            return column.Values.CategoryCounts();
-        }
-
-        // Unordered set enumeration need not be declaration order. Use the definition's positions.
-        var positions = new Dictionary<T, int>(domain.Categories.Count);
-        for (int i = 0; i < domain.Categories.Count; i++)
-        {
-            positions.Add(domain.Categories[i].Code, i);
-        }
-
-        var counts = new int[positions.Count];
-        for (int i = 0; i < column.Values.Length; i++)
-        {
-            if (column.Present is null || column.Present[i]) counts[positions[column.Values[i]]]++;
+            if (present.IsEmpty || present[i]) counts[lookup.IndexOf(values[i])]++;
         }
 
         return counts;

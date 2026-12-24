@@ -167,7 +167,7 @@ public static class MeasuredColumn
         }
 
         if (present is not null) Array.Resize(ref present, indices.Count);
-        var rows = new ProjectionRows(indices.AsReadOnly(), excluded.AsReadOnly(), present, policy, missing);
+        var rows = new ProjectionRows(indices, excluded, present, policy, missing);
         return (values.AsMemory(0, indices.Count), rows);
     }
 
