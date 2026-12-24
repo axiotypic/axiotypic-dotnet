@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
+    <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />

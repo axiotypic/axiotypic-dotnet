@@ -2,8 +2,8 @@
 
 These signatures are what the three families need from each other, written as C# and F# that compiles. They are
 the agreed copy for C2 in the [implementation plan](../plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks).
-Most members throw. The text bridge in [Drawing.cs](CSharp/Drawing.cs) and the F# functions in [Plot.fs](FSharp/Plot.fs)
-have bodies, because they show that one family can use another through its public types.
+Most members throw. The F# functions in [Plot.fs](FSharp/Plot.fs) have bodies, because they show that one family can use
+another through its public types.
 
 A member appears here only if an example or another family calls it. Each family will add more.
 
@@ -62,6 +62,10 @@ use all three.
 D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
 22 December 2026.
+
+The text bridge came with B2, with the approved signatures of `DrawText` and `ToRectD`. The stub gave each size of a glyph
+its own path. The library keeps glyphs in font units and scales the picture around them, so that a file defines each glyph
+once. It holds the original text in an internal type of Drawing.
 
 `Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
 `Copy` also has an overload that takes an array, for the same reason as in D2.
@@ -148,7 +152,6 @@ These are the nine choices that the owner accepted with the first signatures.
 
 * **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
-* **The original text in a picture.** B2 records it beside the outlines, using types inside the Drawing family.
 * **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
 
 ## When a real type arrives

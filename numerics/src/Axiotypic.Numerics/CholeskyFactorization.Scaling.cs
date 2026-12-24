@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Numerics;
 
 public sealed partial class CholeskyFactorization
@@ -15,6 +17,8 @@ public sealed partial class CholeskyFactorization
 
     // Returns a power of two for each row, or null if no row needs one. Multiplying the row and the column by it brings
     // a positive diagonal entry below the limit into [1, 4). The others get one, so their entries keep their bits.
+    // Inlined, this can make Create 7% slower for small matrices, because the compiler then arranges it differently.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static double[]? ChooseScales(ReadOnlySpan<double> values, int order, int stride)
     {
         double[]? scales = null;

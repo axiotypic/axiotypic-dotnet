@@ -109,19 +109,21 @@ entries about 5.6e-309. Each time is the median of three runs.
 
 | Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.119 | 0.145 | 0.198 | 0.183 |
-| 2 | 0.259 | 0.288 | 0.426 | 0.343 |
-| 16 | 33.2 | 11.7 | 38.7 | 12.2 |
-| 64 | 1,159 | 210 | 859 | 196 |
-| 256 | 33,237 | 3,621 | 29,911 | 3,644 |
-| 512 | 237,191 | 15,244 | 211,621 | 17,158 |
+| 1 | 0.120 | 0.121 | 0.201 | 0.168 |
+| 2 | 0.262 | 0.268 | 0.435 | 0.331 |
+| 16 | 33.2 | 11.8 | 38.5 | 12.2 |
+| 64 | 1,165 | 210 | 865 | 194 |
+| 256 | 33,027 | 3,509 | 29,871 | 3,656 |
+| 512 | 242,332 | 15,087 | 211,118 | 16,637 |
 
 The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
-work on them. `Create` takes up to 29 ns longer at orders 1 and 2.
+work on them. `Create` takes up to 6 ns longer at orders 1 and 2.
 
-If no diagonal entry is below 1e-302, both methods only check the diagonal. In six runs of
-each version at orders 1 to 64, the median time of `Create` fell by up to 4%. That of
-`CreatePivoted` rose by 1% to 8%, for example from 238 ns to 252 ns at order 4.
+If no diagonal entry is below 1e-302, both methods only check the diagonal. A program that
+holds both versions timed them at orders 1, 4, 8 and 16. The runtime compiles the code to suit
+the first matrices that a program factors, so the test began with four different sets of them.
+The median time of `CreatePivoted` changed by -4% to +4%. That of `Create` rose by 1% to 16%,
+which is 3 to 28 ns.
 
 ## Sparse right-hand sides
 
