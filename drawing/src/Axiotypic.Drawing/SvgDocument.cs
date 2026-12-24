@@ -37,20 +37,20 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         }
 
         // Many viewers show or read out only the description of the whole file, so it lists the texts too.
-        var texts = SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal);
+        var texts = SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal).ToArray();
         var description = string.Join('\n', options.Description is null ? texts : texts.Prepend(options.Description));
         if (description.Length > 0)
         {
             xml.WriteElementString("desc", Svg, description);
         }
 
-        WriteDefinitions();
+        WriteDefinitions(hasText: texts.Length > 0);
         WriteMarks(picture);
         xml.WriteEndElement();
         xml.WriteWhitespace("\n");
     }
 
-    private void WriteDefinitions()
+    private void WriteDefinitions(bool hasText)
     {
         if (plan.Symbols.Count == 0 && plan.Clips.Count == 0 && plan.Shared.Count == 0)
         {
@@ -58,6 +58,12 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         }
 
         xml.WriteStartElement("defs", Svg);
+        if (hasText && plan.Shared.Count > 0)
+        {
+            // Chromium offers the titles in here to a screen reader, as well as those of each copy on the page.
+            xml.WriteAttributeString("aria-hidden", "true");
+        }
+
         foreach (var symbol in plan.Symbols)
         {
             xml.WriteStartElement("path", Svg);

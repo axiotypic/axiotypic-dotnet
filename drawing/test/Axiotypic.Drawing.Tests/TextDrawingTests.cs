@@ -487,6 +487,72 @@ public class TextDrawingTests
     }
 
     [Fact]
+    public void TextsThatLookTheSameInTheFileAreDescribedOnce()
+    {
+        var picture = Build(builder =>
+        {
+            builder.DrawText(Line("a\u0001", DejaVuSans.Regular, 10, UnsupportedText.Replace), new(10, 20), Colors.Black);
+            builder.DrawText(Line("a\u0002", DejaVuSans.Regular, 10, UnsupportedText.Replace), new(10, 40), Colors.Black);
+        });
+
+        Assert.Equal("a\uFFFD", Parse(Write(picture)).Element(Svg("desc"))!.Value);
+    }
+
+    [Fact]
+    public void ALabelInTwoVersionsOfAPageKeepsItsTitleOnEachCopy()
+    {
+        // Both pages hold the same label, so the file defines its outlines once and refers to them.
+        var page = new PictureBuilder(s_page);
+        page.DrawText(Line("first", DejaVuSans.Regular, 10), new(10, 20), Colors.Black);
+        var before = page.Build();
+        page.DrawText(Line("second", DejaVuSans.Regular, 10), new(10, 40), Colors.Black);
+        var after = page.Build();
+
+        var root = Parse(Write(Build(builder =>
+        {
+            builder.DrawPicture(before, Affine2D.Identity);
+            builder.DrawPicture(after, Affine2D.Translation(100, 0));
+        })));
+
+        Assert.Equal(["first", "first", "second"], root.Descendants(Svg("title")).Select(title => title.Value));
+    }
+
+    [Fact]
+    public void TheDefinitionOfARepeatedTextIsHiddenFromScreenReaders()
+    {
+        var label = Build(builder => builder.DrawText(Line("a", DejaVuSans.Regular, 10), new(0, 0), Colors.Black));
+        var shape = Build(builder => builder.FillRectangle(new(0, 0, 5, 5), Colors.Red));
+
+        Assert.Equal("true", HiddenOf(Twice(label)));
+        Assert.Null(HiddenOf(label));
+        Assert.Null(HiddenOf(Twice(shape)));
+
+        static Picture Twice(Picture picture)
+        {
+            return Build(builder =>
+            {
+                builder.DrawPicture(picture, Affine2D.Translation(10, 20));
+                builder.DrawPicture(picture, Affine2D.Translation(10, 40));
+            });
+        }
+
+        static string? HiddenOf(Picture picture)
+        {
+            return Parse(Write(picture)).Element(Svg("defs"))!.Attribute("aria-hidden")?.Value;
+        }
+    }
+
+    [Fact]
+    public void ABaselineCanLieBetweenWholeUnits()
+    {
+        // The box of A in DejaVu Sans, at 0.01 units for each font unit.
+        var marks = Read(builder =>
+            builder.DrawText(Line("A", DejaVuSans.Regular, 20.48), new(5.25, 30.375), Colors.Black));
+
+        AssertBoxes([new Glyph(0, 0, 16, 1493, 1368, 1493).At(5.25, 30.375, 0.01)], marks);
+    }
+
+    [Fact]
     public void ADoubledPictureIsSearchedForTextOnce()
     {
         // Searching every copy would take 2 to the power 60 steps.
