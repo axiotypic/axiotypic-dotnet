@@ -177,23 +177,30 @@ public sealed class RegressionSpec
                 throw new OverflowException($"The predictor overflowed at row {i}.");
             }
 
-            if (link == Link.Logit)
+            result[i] = Mean(link, result[i]);
+            if (double.IsInfinity(result[i]))
             {
-                var tail = Math.Exp(-Math.Abs(result[i]));
-                result[i] = result[i] >= 0 ? 1 / (1 + tail) : tail / (1 + tail);
-            }
-            else if (link == Link.Log)
-            {
-                result[i] = Math.Exp(result[i]);
-                if (double.IsInfinity(result[i]))
-                {
-                    throw new OverflowException($"The expected count overflowed at row {i}.");
-                }
+                throw new OverflowException($"The expected count overflowed at row {i}.");
             }
         }
 
         return result;
     }
+
+    /// <summary>Applies the inverse link. An expected count can overflow to infinity.</summary>
+    internal static double Mean(Link link, double predictor)
+    {
+        if (link != Link.Logit)
+        {
+            return link == Link.Log ? Math.Exp(predictor) : predictor;
+        }
+
+        var tail = Math.Exp(-Math.Abs(predictor));
+        return (predictor < 0 ? tail : 1) / (1 + tail);
+    }
+
+    /// <summary>Gets the fixed contribution to the predictor of one row, or zero without an offset.</summary>
+    internal double OffsetAt(int row) => Offset is { } offset ? offset.Values[row] : 0;
 
     /// <summary>Checks schema identity and offset requirements for numeric and symbolic predictions.</summary>
     internal void ValidatePrediction(DesignMatrix rows, Offset? offset = null)

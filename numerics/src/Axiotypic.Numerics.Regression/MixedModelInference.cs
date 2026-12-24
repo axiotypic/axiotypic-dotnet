@@ -31,17 +31,7 @@ public sealed class MixedContrastEstimate
         Contrast = contrast;
         _inference = inference;
         _values = contrast.Evaluate(fit.Coefficients);
-        var n = contrast.RowCount;
-        _covariance = new double[checked(n * n)];
-        contrast.TransformCovariance(fit.Covariance, new TensorSpan<double>(_covariance, [n, n]));
-        for (var i = 0; i < n; i++)
-        {
-            for (var j = 0; j < i; j++)
-            {
-                var average = 0.5 * (_covariance[i * n + j] + _covariance[j * n + i]);
-                _covariance[i * n + j] = _covariance[j * n + i] = average;
-            }
-        }
+        _covariance = KenwardRogerInference.Transform(contrast, fit.Covariance);
     }
 
     /// <summary>Gets the labeled linear combinations in schema order.</summary>

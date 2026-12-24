@@ -34,6 +34,10 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
     }
 
+    // The part of the row log likelihood that LogKernel leaves out, because it does not depend on the mean.
+    internal static double LogConstant(Response response, int index) => response is PoissonResponse poisson
+        ? poisson.SaturatedLogLikelihood(index) : ((BinomialResponse)response).LogCombinations(index);
+
     // Sum y log(y/mu) + mu - y for successes and failures. Use the series around
     // equality to resolve small deviances and log probabilities for underflowed tails.
     private static double UnitDeviance(int y, int n, double probability, double logProbability)
@@ -245,7 +249,7 @@ internal sealed class CountSolver
                 var empirical = new double[_n];
                 for (var i = 0; i < _n; i++)
                 {
-                    empirical[i] = Math.Log(events.Counts[i] + 0.5) - OffsetAt(i);
+                    empirical[i] = Math.Log(events.Counts[i] + 0.5) - _spec.OffsetAt(i);
                 }
 
                 return Project(empirical);
@@ -258,7 +262,7 @@ internal sealed class CountSolver
             var total = 0.0;
             for (var i = 0; i < _n; i++)
             {
-                exposure += Math.Exp(OffsetAt(i) - largest);
+                exposure += Math.Exp(_spec.OffsetAt(i) - largest);
                 total += events.Counts[i];
             }
 
@@ -273,7 +277,7 @@ internal sealed class CountSolver
         for (var i = 0; i < _n; i++)
         {
             var y = counts.Successes[i];
-            initial[i] = Math.Log((y + 0.5) / (counts.Trials[i] - y + 0.5)) - OffsetAt(i);
+            initial[i] = Math.Log((y + 0.5) / (counts.Trials[i] - y + 0.5)) - _spec.OffsetAt(i);
         }
 
         return Project(initial);
@@ -291,7 +295,6 @@ internal sealed class CountSolver
         return beta;
     }
 
-    private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;
     private ReadOnlySpan<double> Row(int i) => _design.AsSpan(i * _p, _p);
 
     // Computes U times the coefficients one column at a time. From four columns, alternate
@@ -328,7 +331,7 @@ internal sealed class CountSolver
         for (var i = 0; i < _n; i++)
         {
             var x = Row(i);
-            var eta = _eta[i] + OffsetAt(i);
+            var eta = _eta[i] + _spec.OffsetAt(i);
             if (!double.IsFinite(eta))
             {
                 return double.PositiveInfinity;
@@ -468,8 +471,7 @@ internal sealed class CountSolver
         {
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = TensorPrimitives.Dot<double>(row, row);
-            logMass += _spec.Response is PoissonResponse events
-                ? events.SaturatedLogLikelihood(i) : ((BinomialResponse)_spec.Response).LogCombinations(i);
+            logMass += CountRow.LogConstant(_spec.Response, i);
         }
 
         return new CountSolution(iterations)
