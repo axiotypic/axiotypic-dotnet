@@ -191,45 +191,4 @@ public sealed class PosteriorTests
         Assert.True(double.IsNaN(only.RHat));
         Assert.True(double.IsNaN(only.EffectiveSampleSize));
     }
-
-    [Theory]
-    [InlineData(1e8)]
-    [InlineData(1e12)]
-    [InlineData(1e13)]
-    public void ASummaryOfDrawsFarFromZeroKeepsTheDigitsOfTheirMean(double offset)
-    {
-        // The draws are exact, and each of the 21 steps from zero to 20 occurs equally often.
-        const int draws = 10500;
-        var variable = new PosteriorVariable(4, draws, "x", 1, null, null, false);
-        var weights = new double[4 * draws];
-        for (var i = 0; i < weights.Length; i++)
-        {
-            var step = i * 8 % 21;
-            variable.Store(i / draws, i % draws, [offset + (100 + step) / 512.0], ParameterTransform.Identity);
-            weights[i] = (step + 1) / (231.0 * 2000);
-        }
-
-        var spacing = Math.BitIncrement(offset) - offset;
-        Assert.InRange(variable.Summary().Mean - (offset + 110 / 512.0), -spacing, spacing);
-
-        // Weights in proportion to step + 1 move the mean step from 10 to 3080 / 231.
-        var weighted = variable.WithEstimation(weights, false).Summary().Mean;
-        Assert.InRange(weighted - (offset + (100 + 3080 / 231.0) / 512), -spacing, spacing);
-    }
-
-    [Fact]
-    public void ASummaryKeepsAFiniteMeanWhenTheDeviationsOverflow()
-    {
-        var variable = new PosteriorVariable(1, 3, "x", 1, null, null, false);
-        double[] draws = [double.MaxValue, -double.MaxValue, -double.MaxValue];
-        for (var i = 0; i < draws.Length; i++)
-        {
-            variable.Store(0, i, [draws[i]], ParameterTransform.Identity);
-        }
-
-        const double expected = -double.MaxValue / 3;
-        Assert.Equal(1, variable.Summary().Mean / expected, 14);
-        var third = 1.0 / 3;
-        Assert.Equal(1, variable.WithEstimation([third, third, third], false).Summary().Mean / expected, 14);
-    }
 }

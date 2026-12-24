@@ -67,6 +67,11 @@ later run of the same kind of fit compared the two:
 | 1e13 | 20,000 | 0.18 | 4e-5 |
 | 1e13 | 40,000 | 0.19 | 6e-4 |
 
+The correction applies only when the mean is at least as large as the standard deviation. A smaller mean can come from
+large draws that cancel, and then the deviations round more than the plain sum does.
+[SummaryMeanTests](../bayesian/test/Axiotypic.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
+from the smallest `double` to the largest.
+
 What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
 1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `SpanPrimitives.Mean` keeps its documented
 order of addition and makes no second pass. `StandardDeviation` allows for the rounding of the mean itself.
