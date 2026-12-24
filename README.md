@@ -39,6 +39,32 @@ The [versioning policy](docs/versioning.md) says what a new version can change. 
 [`NuGet.config`](docs/versioning.md#use-the-feed) that takes only Axiotypic packages from this feed, so that no other
 package can come from it.
 
+## Use a package in a browser app
+
+If an app targets .NET 11 and runs in the browser, such as a Blazor WebAssembly app, add this property to the app's
+project file:
+
+```xml
+<PropertyGroup>
+  <UseMonoRuntime>false</UseMonoRuntime>
+</PropertyGroup>
+```
+
+**Without the property, an app that uses `Axiotypic.Numerics` does not build, and gives the error `AXNU0001`.** The same
+is true if another package brings in Numerics. .NET 11 runs these apps on the Mono runtime by default, and a fault there
+makes comparisons return wrong values. In a test app, every call to `series.GreaterThan(50)` on `double` values gave a
+wrong answer after the first 512 calls.
+
+**Version 0.21.0 does not stop the build.** An app that uses it without the property gets the wrong values, with no error.
+
+The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
+.NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
+
+CI runs small programs on CoreCLR in Node.js. They use the Learning, Measurements, Modeling, Numerics, Numerics.FSharp,
+Numerics.GaussianProcesses, Numerics.Regression and Observations packages. The other packages are not tested for the
+browser. Microsoft [planned an early preview](https://github.com/dotnet/runtime/issues/121511) of CoreCLR in the browser
+for .NET 11, so test your app well before you release it.
+
 ## Families
 
 Each directory holds a family of related libraries. Each link opens a guide. A library marked "in development" has no

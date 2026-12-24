@@ -40,7 +40,8 @@ public sealed partial class CompiledModel
         if (source.DensityId is null)
         {
             throw new InvalidOperationException("TrainingDataRequired. These draws come from a file, which does not keep the " +
-                "training data. Evaluate the log likelihood on the original fit.");
+                "training data. Evaluate the log likelihood on the original fit, and add it with WithLogLikelihoods before " +
+                "you save. Then get it from the reloaded draws with Posterior.LogLikelihood.");
         }
 
         if (source.DensityId != DensityId)
@@ -89,32 +90,42 @@ public sealed partial class CompiledModel
 public sealed partial class PointwiseLogLikelihood
 {
     private readonly double[] _values;
-    private readonly ObservedFactor _observed;
-    private readonly int[]? _groups;
+    private readonly ScoringTarget _target;
 
-    internal PointwiseLogLikelihood(Posterior source, ObservedFactor observed, double[] values, int[]? groups = null,
-        int[]? keys = null)
+    internal PointwiseLogLikelihood(Posterior source, ObservedFactor observed, double[] values)
     {
         Source = source;
-        _observed = observed;
+        Distribution = observed.Distribution;
         _values = values;
         // A marginalized Gaussian process is one correlated observation block.
-        _groups = groups ?? (observed.Terms.Process is null ? null : new int[observed.Data.Length]);
-        Units = Array.AsReadOnly(keys ?? Enumerable.Range(0, observed.Terms.Length).ToArray());
+        var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
+        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups);
+        IsGrouped = groups is not null;
+        Units = Array.AsReadOnly(Enumerable.Range(0, observed.Terms.Length).ToArray());
+    }
+
+    private PointwiseLogLikelihood(PointwiseLogLikelihood rows, double[] values, int[] groups, int[] keys)
+    {
+        Source = rows.Source;
+        Distribution = rows.Distribution;
+        _values = values;
+        _target = rows._target with { Groups = groups };
+        IsGrouped = true;
+        Units = Array.AsReadOnly(keys);
     }
 
     /// <summary>Gets the posterior, including its separate draw weights.</summary>
     public Posterior Source { get; }
     /// <summary>Gets the name supplied to Observe.</summary>
-    public string Name => _observed.Name;
+    public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
     /// Built-in likelihoods give Normal, Binomial, BetaBinomial, Poisson or GaussianProcess. Do not use the name to
     /// decide whether two models can be compared.
     /// </remarks>
-    public string Distribution => _observed.Distribution;
+    public string Distribution { get; }
     /// <summary>Gets whether each term is the logarithm of a probability or of a density.</summary>
-    public LikelihoodKind Kind => _observed.Kind;
+    public LikelihoodKind Kind => _target.Kind;
     /// <summary>Gets zero-based row numbers, or group keys in first-appearance order after grouping.</summary>
     public IReadOnlyList<int> Units { get; }
     /// <summary>Borrows the dense [chain, draw, unit] tensor, retaining a singleton unit axis.</summary>
@@ -130,7 +141,7 @@ public sealed partial class PointwiseLogLikelihood
     /// <summary>Sums rows within each group for joint deletion, for example all visits of a participant.</summary>
     public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
     {
-        if (_groups is not null || groups.Length != Units.Count)
+        if (IsGrouped || groups.Length != Units.Count)
         {
             throw new ArgumentException("Supply one group per original observation.", nameof(groups));
         }
@@ -164,6 +175,6 @@ public sealed partial class PointwiseLogLikelihood
         }
 
         // Compare the partition in first-appearance order and retain the original keys for display.
-        return new PointwiseLogLikelihood(Source, _observed, result, map, keys.ToArray());
+        return new PointwiseLogLikelihood(this, result, map, keys.ToArray());
     }
 }
