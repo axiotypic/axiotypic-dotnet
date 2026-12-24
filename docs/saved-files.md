@@ -567,10 +567,13 @@ the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
 **Checks.** The reader compares every size, position, name and range. It rejects a part that the kind does not use and
 a label that nothing uses. It also rejects a history that contradicts itself. Draws that moved, or that carry an
 earlier failed check, need `sources`. Updated draws with several chains need `sampler`, because draws from the prior
-have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or fail
-a check. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold
-NaN, because a later parameter has no value there. Any other draw must be finite. The reader does not check that
-`values` agree with `coordinates`.
+have one chain. The first update starts from the original draws, so nothing before it can add rows, select them or
+fail a check. Copies of one ancestor have the same row number, and copies of one row have the same source.
+`distinctAncestors` is the number of different row numbers. After a move, only its upper limit is checked. `threshold`
+must fit the number of sources. A transition ends with `divergence` exactly when its energy increase is above
+`maxEnergyIncrease`. `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus
+infinity can hold NaN, because a later parameter has no value there. Any other draw must be finite. The reader does
+not check that `values` agree with `coordinates`.
 
 **What the file leaves out:**
 
@@ -583,7 +586,8 @@ NaN, because a later parameter has no value there. Any other draw must be finite
 
 **Training data.** A file says `derived` if it holds the value of a latent curve at each training point, and `none`
 otherwise. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
-training row, leave it out with `Keep` before saving.
+training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
+of the model that makes them.
 
 **Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
 coefficients. That change adds fields, so it gets a new version.

@@ -1061,7 +1061,8 @@ give new rows the training center and scale even if a predictor is only in the v
 
 **Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
 anonymous, because group keys can be names. The library cannot check your own calculations. If one has a value for each
-training row, leave it out with `Keep` before you save.
+training row, leave it out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the
+model that you use for `SamplePrior`.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
 damaged or unknown file throws `FormatException` with a word for the reason. The
