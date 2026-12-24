@@ -24,13 +24,16 @@ public readonly record struct BacktestPrediction
     /// <summary>Gets the upper end of the range, or NaN if the method gave none.</summary>
     public double Upper { get; internal init; }
 
-    /// <summary>Gets what happened, or NaN if that is missing.</summary>
+    /// <summary>
+    /// Gets what happened, or NaN if that is missing. A total that is too large for a <see cref="double"/> is infinite,
+    /// and so is its error.
+    /// </summary>
     public double Outcome { get; internal init; }
 
     /// <summary>
     /// Gets the mean size of the change from one period to the next in the history. It is the error of repeating the last
     /// value one period ahead, and it uses nothing after the starting point. NaN if the history has no two neighbors that
-    /// are both known.
+    /// are both known, and infinite if it is too large for a <see cref="double"/>.
     /// </summary>
     public double PastChange { get; internal init; }
 

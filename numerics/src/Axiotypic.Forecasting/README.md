@@ -171,6 +171,10 @@ as the method, it ties with itself, so the answer is false.
 separate years, and the report says so. A small difference between two methods can be chance, and the better one here
 may not be better next year.
 
+**Use a new instance of a method that remembers.** The test gives a method only the past, but it cannot erase what the
+method saw before. If your own class keeps data from an earlier fit, and you fitted it to the whole series first, it
+already knows the outcomes and its score means nothing. The two simple forecasts remember nothing.
+
 Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have `Overall`,
 `Periods` and `Total`, and each of those lists its `Predictions`.
 
