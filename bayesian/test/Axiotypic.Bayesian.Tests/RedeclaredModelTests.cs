@@ -5,6 +5,7 @@ using Axiotypic.Modeling;
 using Axiotypic.Modeling.Formulas;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using static Axiotypic.Bayesian.SavedPosteriorTests;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;
@@ -44,11 +45,11 @@ public class RedeclaredModelTests
         {
             var again = declare();
             var loaded = Reload(draws);
-            AssertSameBits(model.Predict(draws, Token), again.Predict(loaded, Token));
-            AssertSameBits(model.Simulate(draws, 71, Token), again.Simulate(loaded, 71, Token));
+            AssertSameValues(model.Predict(draws, Token), again.Predict(loaded, Token));
+            AssertSameValues(model.Simulate(draws, 71, Token), again.Simulate(loaded, 71, Token));
 
             // Draws that come from reloaded draws still match the model.
-            AssertSameBits(model.Predict(draws.Reweight(_ => 0, cancellationToken: Token), Token),
+            AssertSameValues(model.Predict(draws.Reweight(_ => 0, cancellationToken: Token), Token),
                 again.Predict(loaded.Reweight(_ => 0, cancellationToken: Token), Token));
         }
     }
@@ -61,7 +62,7 @@ public class RedeclaredModelTests
         var weighted = fit.Reweight(draw => 0.1 * draw.Draw, cancellationToken: Token);
         foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
         {
-            AssertSameBits(model.PredictGaussianProcess("y", draws, [0.25, 3], seed: 5, cancellationToken: Token),
+            AssertSameValues(model.PredictGaussianProcess("y", draws, [0.25, 3], seed: 5, cancellationToken: Token),
                 Process().PredictGaussianProcess("y", Reload(draws), [0.25, 3], seed: 5, cancellationToken: Token));
         }
     }
@@ -206,7 +207,7 @@ public class RedeclaredModelTests
         var model = Declare(0.5);
         var fit = model.Sample(new NutsOptions(7) { Chains = 1, Warmup = 10, Draws = 5 }, cancellationToken: Token);
         var loaded = Reload(fit);
-        AssertSameBits(model.PredictGaussianProcess("y", fit, [0.25], cancellationToken: Token),
+        AssertSameValues(model.PredictGaussianProcess("y", fit, [0.25], cancellationToken: Token),
             Declare(0.5).PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
         AssertMismatch("log density", () => Declare(0.6).PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
 
@@ -324,7 +325,7 @@ public class RedeclaredModelTests
         var (again, otherBeta, otherEffects, _) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
         Extend(again, otherBeta, otherEffects);
         var predictions = again.Predict(Reload(fit), Token);
-        AssertSameBits(model.Predict(fit, Token), predictions);
+        AssertSameValues(model.Predict(fit, Token), predictions);
 
         // The new row is in school B, with an age of 3. The six ages have a mean of 2 and a sum of squares of 16.
         var encoded = 1 / Math.Sqrt(16.0 / 5);
@@ -353,8 +354,8 @@ public class RedeclaredModelTests
         foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
         {
             var loaded = Reload(draws);
-            AssertSameBits(model.PredictWithNewGroups(draws, 9, Token), Declare().PredictWithNewGroups(loaded, 9, Token));
-            AssertSameBits(model.Simulate(draws, 9, Token), Declare().Simulate(loaded, 9, Token));
+            AssertSameValues(model.PredictWithNewGroups(draws, 9, Token), Declare().PredictWithNewGroups(loaded, 9, Token));
+            AssertSameValues(model.Simulate(draws, 9, Token), Declare().Simulate(loaded, 9, Token));
         }
 
         static Model Declare()
@@ -450,7 +451,14 @@ public class RedeclaredModelTests
     public void ElementNamesInAnotherOrderFail()
     {
         var loaded = Reload(Fit(Sites(["Leeds", "York"])));
-        AssertSameBits(Sites(["Leeds", "York"]).Predict(loaded, Token), Sites(null).Predict(loaded, Token));
+        var expected = Sites(["Leeds", "York"]).Predict(loaded, Token);
+        var actual = Sites(null).Predict(loaded, Token);
+        foreach (var name in new[] { "double", "y" })
+        {
+            Assert.Equal(expected[name].Draws(0), actual[name].Draws(0));
+            Assert.Equal(expected[name].Draws(1), actual[name].Draws(1));
+        }
+
         AssertMismatch("elements of 'rate'", () => Sites(["York", "Leeds"]).Predict(loaded, Token));
         AssertMismatch("elements of 'rate'", () => Sites(["Leeds", "york"]).Predict(loaded, Token));
 
@@ -530,32 +538,10 @@ public class RedeclaredModelTests
     private static Posterior Fit(Model model) =>
         model.Sample(new NutsOptions(7) { Chains = 2, Warmup = 30, Draws = 20 }, cancellationToken: Token);
 
-    private static TDraws Reload<TDraws>(TDraws draws) where TDraws : ParameterDraws
-    {
-        using var stream = new MemoryStream();
-        draws.Save(stream);
-        stream.Position = 0;
-        return ParameterDraws.Load<TDraws>(stream);
-    }
-
     private static void AssertMismatch(string part, Action predict)
     {
         var message = Assert.Throws<ArgumentException>(predict).Message;
         Assert.StartsWith("The draws come from a file and do not match this model. ", message, StringComparison.Ordinal);
         Assert.Contains(part, message, StringComparison.Ordinal);
-    }
-
-    private static void AssertSameBits(Predictions expected, Predictions actual)
-    {
-        Assert.Equal(expected.Variables.Select(variable => variable.Name), actual.Variables.Select(variable => variable.Name));
-        Assert.Equal(expected.Weights().Select(BitConverter.DoubleToInt64Bits), actual.Weights().Select(BitConverter.DoubleToInt64Bits));
-        foreach (var (first, second) in expected.Variables.Zip(actual.Variables))
-        {
-            for (var element = 0; element < first.Length; element++)
-            {
-                Assert.Equal(first.Draws(element).Select(BitConverter.DoubleToInt64Bits),
-                    second.Draws(element).Select(BitConverter.DoubleToInt64Bits));
-            }
-        }
     }
 }

@@ -101,6 +101,13 @@ public sealed partial class PosteriorVariable
     /// <summary>Restores a variable from arrays in [chain, draw, element] order.</summary>
     internal PosteriorVariable(int chains, int draws, ParameterBlock block, bool derived, ReadOnlySpan<double> values,
         ReadOnlySpan<double> coordinates)
+        : this(draws, block, derived, Split(values, chains),
+            block.Transform == ParameterTransform.Identity ? null : Split(coordinates, chains))
+    {
+    }
+
+    /// <summary>Restores a variable from one array in [draw, element] order for each chain, and keeps the arrays.</summary>
+    internal PosteriorVariable(int draws, ParameterBlock block, bool derived, double[][] values, double[][]? coordinates)
     {
         Name = block.Name;
         Length = block.Length;
@@ -108,18 +115,15 @@ public sealed partial class PosteriorVariable
         Schema = block.Schema;
         IsDeterministic = derived;
         DrawsPerChain = draws;
-        _values = Split(values, chains);
-        if (block.Transform != ParameterTransform.Identity)
-        {
-            _positions = Split(coordinates, chains);
-            KeepsLogOdds = block.Transform == ParameterTransform.Logit;
-        }
+        _values = values;
+        _positions = coordinates;
+        KeepsLogOdds = block.Transform == ParameterTransform.Logit;
     }
 
-    internal double[] PackValues() => Pack(_values);
+    internal double[] PackValues() => Pack(_values, DrawsPerChain * Length);
 
     /// <summary>Copies the unconstrained coordinates. A chain with no live draw never stored any, so it has zeros.</summary>
-    internal double[] PackCoordinates() => Pack(_positions ?? new double[]?[Chains]);
+    internal double[] PackCoordinates() => Pack(_positions ?? new double[]?[Chains], DrawsPerChain * Length);
 
     private static double[][] Split(ReadOnlySpan<double> values, int chains)
     {
@@ -133,9 +137,9 @@ public sealed partial class PosteriorVariable
         return parts;
     }
 
-    private double[] Pack(double[]?[] parts)
+    /// <summary>Joins one array of the given size for each chain. A missing one gives zeros.</summary>
+    internal static double[] Pack(double[]?[] parts, int size)
     {
-        var size = DrawsPerChain * Length;
         var values = new double[parts.Length * size];
         for (var i = 0; i < parts.Length; i++)
         {

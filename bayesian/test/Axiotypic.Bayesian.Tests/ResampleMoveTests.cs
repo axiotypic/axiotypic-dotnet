@@ -150,6 +150,7 @@ public sealed class ResampleMoveTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void FailedWeightsRecoverTheGaussianEffectAndPopulationUnderTheJointTarget()
     {
         var token = TestContext.Current.CancellationToken;
