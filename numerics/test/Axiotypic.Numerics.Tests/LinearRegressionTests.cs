@@ -163,6 +163,75 @@ public sealed class LinearRegressionTests
     }
 
     [Fact]
+    public void DecimalsBesideIntegersBeyondADouble_KeepTheirDigits()
+    {
+        // A double merges or moves these decimals.
+        Check(Decimal128.Parse("100000000000000000000", CultureInfo.InvariantCulture), Decimal128.One, 1.0);
+        Check(
+            Decimal64.Parse("5000000000000.01", CultureInfo.InvariantCulture),
+            Decimal64.Parse("0.01", CultureInfo.InvariantCulture),
+            0.01);
+        Check(7922816251426433759354395.01m, 0.01m, 0.01);
+
+        static void Check<T>(T origin, T step, double unit)
+            where T : struct, INumber<T>
+        {
+            var h = BigInteger.One << 1100;
+            BigInteger[] far = [h, h + 1, h + 2, h + 4];
+            T[] near = [origin, origin + step, origin + step + step + step, origin + step + step];
+
+            // The sums of squares about the means are 35/4 and 5, and the sum of products is 9/2.
+            var fit = LinearRegression.Fit(far, near);
+            var swapped = LinearRegression.Fit(near, far);
+            var residual = Math.Sqrt((5.0 - (81.0 / 35.0)) / 2.0);
+            Assert.Equal(18.0 / 35.0, fit.Slope / unit, 1e-14);
+            Assert.Equal(0.9, swapped.Slope * unit, 1e-14);
+            Assert.Equal(residual, fit.ResidualStandardDeviation / unit, 1e-14);
+            Assert.Equal(residual / Math.Sqrt(8.75), fit.SlopeStandardError / unit, 1e-14);
+            Assert.Equal(4.5 / Math.Sqrt(43.75), fit.Correlation, 1e-14);
+            Assert.Equal(4.5 / Math.Sqrt(43.75), swapped.Correlation, 1e-14);
+        }
+    }
+
+    [Fact]
+    public void DifferentDecimals_ThatRoundToOneDouble_AreNotAConstantResponse()
+    {
+        Decimal64[] y = [
+            Decimal64.Parse("9007199254740992", CultureInfo.InvariantCulture),
+            Decimal64.Parse("9007199254740993", CultureInfo.InvariantCulture),
+        ];
+        Assert.Equal(double.CreateChecked(y[0]), double.CreateChecked(y[1]));
+
+        // NaN would say that the response has no spread.
+        Assert.False(double.IsNaN(LinearRegression.Fit([0, 1], y).Correlation));
+    }
+
+    [Fact]
+    public void IntegersOfTheCaller_NeedNoOtherConversion()
+    {
+        // The exact sums read these, and nothing needs a conversion from double.
+        OneWayInteger<BigInteger>[] x = [new(1), new(2), new(3), new(5)];
+        var fit = LinearRegression.Fit(x, new[] { 3.0, 5.0, 7.0, 11.0 });
+        Assert.Equal((2.0, 1.0, 0.0), (fit.Slope, fit.Intercept, fit.ResidualStandardDeviation));
+        fit = LinearRegression.Fit(x.AsSpan(0, 2), [3.0, 5.0]);
+        Assert.Equal((2.0, 1.0), (fit.Slope, fit.Intercept));
+        fit = LinearRegression.Fit(x, new[] { 2.0, 4.0, 6.0, 10.0 }, includeIntercept: false);
+        Assert.Equal((2.0, 0.0), (fit.Slope, fit.ResidualStandardDeviation));
+
+        // The exact sums cannot read these. A line through zero needs no other conversion.
+        OneWayInteger<double>[] near = [new(1), new(2), new(3), new(5)];
+        fit = LinearRegression.Fit(near, new[] { 2.0, 4.0, 6.0, 10.0 }, includeIntercept: false);
+        Assert.Equal(2.0, fit.Slope, 1e-14);
+
+        // Beyond the range of a double, that leaves the intercept undefined.
+        var h = BigInteger.One << 1100;
+        OneWayInteger<double>[] far = [new(h), new(h + 1), new(h + 2), new(h + 4)];
+        fit = LinearRegression.Fit(far, new[] { 0, 1, 3, 2 });
+        Assert.Equal(18.0 / 35.0, fit.Slope, 1e-14);
+        Assert.Equal(double.NaN, fit.Intercept);
+    }
+
+    [Fact]
     public void PerfectLine_InLargeNativeIntegers_MatchesTheFitInLong()
     {
         Assert.SkipUnless(Environment.Is64BitProcess, "A native integer holds these values only in a 64-bit process.");
@@ -463,6 +532,18 @@ public sealed class LinearRegressionTests
         Assert.Equal(Math.Sqrt(2.0 / 3), fit.ResidualStandardDeviation, 1e-15);
         Assert.Equal(1e-200 / Math.Sqrt(3), fit.SlopeStandardError, 1e-215);
         Assert.True(double.IsFinite(fit.Statistic));
+    }
+
+    [Fact]
+    public void LargeIntegerOrigins_KeepTheirLowDigitsInAScatteredFit()
+    {
+        // Near these origins, neighboring doubles are 256 apart. The slope is one, so the intercept is their difference.
+        const long X = (1L << 60) + 1;
+        const long Y = (1L << 60) + 200;
+        var fit = LinearRegression.Fit([X, X + 1, X + 2, X + 3], [Y + 1, Y, Y + 1, Y + 4]);
+        Assert.Equal(1.0, fit.Slope, 1e-15);
+        Assert.Equal(199.0, fit.Intercept, 1e-12);
+        Assert.Equal(Math.Sqrt(2.0), fit.ResidualStandardDeviation, 1e-14);
     }
 
     [Fact]

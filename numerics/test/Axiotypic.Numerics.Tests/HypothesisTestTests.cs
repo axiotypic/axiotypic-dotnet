@@ -272,6 +272,49 @@ public sealed class HypothesisTestTests
             Assert.Equal(expected.DegreesOfFreedom, two.DegreesOfFreedom, 1e-13);
             Assert.Equal((double.NaN, double.NaN, double.NaN), (two.Statistic, two.PValue, two.Estimate));
         }
+
+        // An estimate without a value has no interval, not even an infinite end of a one-sided one.
+        var oneSided = TTest.TwoSample(far, far, alternative: AlternativeHypothesis.Greater);
+        Assert.Equal(double.NaN, oneSided.Estimate);
+        Assert.Equal((double.NaN, double.NaN), oneSided.GetConfidenceInterval());
+    }
+
+    [Fact]
+    public void EqualValuesBeyondTheRangeOfADouble_AreFartherThanAnyMean()
+    {
+        var h = BigInteger.One << 1100;
+        BigInteger[] sample = [h, h, h];
+        BigInteger[] negative = [-h, -h, -h];
+
+        foreach (var mean in new[] { double.MinValue, -4.0, 0.0, 3.99, 4.0, double.MaxValue })
+        {
+            var above = TTest.OneSample(sample, mean);
+            var below = TTest.OneSample(negative, mean, AlternativeHypothesis.Less);
+            Assert.Equal((double.PositiveInfinity, 0.0), (above.Statistic, above.PValue));
+            Assert.Equal((double.NegativeInfinity, 0.0), (below.Statistic, below.PValue));
+        }
+
+        Assert.Equal(double.NegativeInfinity, TTest.OneSample(sample, double.PositiveInfinity).Statistic);
+        Assert.Equal(double.PositiveInfinity, TTest.OneSample(sample, double.NegativeInfinity).Statistic);
+        Assert.Equal(double.NaN, TTest.OneSample(sample, double.NaN).Statistic);
+    }
+
+    [Fact]
+    public void MeanWithinADouble_OfValuesBeyondIt_KeepsItsStatistic()
+    {
+        // Two to the power of 1024 is too large for a double. The mean of these is five eighths of it.
+        var unit = BigInteger.One << 1023;
+        var expected = TTest.OneSample([2, 1, 1, 1], 0.0);
+        var actual = TTest.OneSample([2 * unit, unit, unit, unit], 0.0);
+        Assert.Equal(5.0, actual.Statistic, 1e-14);
+        Assert.Equal(expected.PValue, actual.PValue, 1e-14);
+        Assert.Equal(Math.ScaleB(1.25, 1023), actual.Estimate);
+        Assert.Equal(Math.ScaleB(0.25, 1023), actual.StandardError, Math.ScaleB(1e-15, 1023));
+
+        // Only the upper end of the interval is too large.
+        var (lower, upper) = actual.GetConfidenceInterval();
+        Assert.Equal(expected.GetConfidenceInterval().Lower, Math.ScaleB(lower, -1023), 1e-14);
+        Assert.Equal(double.PositiveInfinity, upper);
     }
 
     [Fact]

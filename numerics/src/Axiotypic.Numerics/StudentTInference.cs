@@ -32,7 +32,7 @@ internal static class StudentTInference
 
     /// <summary>
     /// Gets the confidence interval of an estimate. For a one-sided alternative, one end is infinite. Both ends are NaN
-    /// if the standard error or the degrees of freedom are.
+    /// if the estimate, the standard error or the degrees of freedom are.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public static (double Lower, double Upper) GetConfidenceInterval(
@@ -43,7 +43,7 @@ internal static class StudentTInference
             throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
         }
 
-        if (double.IsNaN(standardError) || double.IsNaN(degreesOfFreedom))
+        if (double.IsNaN(estimate) || double.IsNaN(standardError) || double.IsNaN(degreesOfFreedom))
         {
             return (double.NaN, double.NaN);
         }

@@ -177,9 +177,9 @@ public sealed class SampleCenterTests
     }
 
     [Fact]
-    public void NarrowResults_OfWiderSamples_MatchTheDoubleOnes()
+    public void HalfResults_OfWiderSamples_AreComputedInDouble()
     {
-        // Every value is infinite in the result type.
+        // Every value is infinite in the result type, and none is in double.
         double[] x = Array.ConvertAll(s_offsets, v => 1e6 + v);
         double[] y = [1e7, 1e7 + 2, 1e7 + 1, 1e7 + 5, 1e7 + 9];
 
@@ -189,10 +189,14 @@ public sealed class SampleCenterTests
         Assert.Equal((Half)SpanPrimitives.Skewness<double>(x), SpanPrimitives.Skewness<double, Half>(x));
         Assert.Equal((Half)SpanPrimitives.Kurtosis<double>(x), SpanPrimitives.Kurtosis<double, Half>(x));
         Assert.Equal((Half)SpanPrimitives.Variance<double>(x), SpanPrimitives.Variance<double, Half>(x));
+    }
 
-        // Unlike Half, Decimal32 also does the arithmetic. It has seven digits.
-        x = Array.ConvertAll(s_offsets, v => Math.ScaleB(1024.0 + v, 315));
-        y = Array.ConvertAll(y, v => Math.ScaleB(v, 315));
+    [Fact]
+    public void Decimal32Results_OfWiderSamples_MatchTheDoubleOnes()
+    {
+        // Every value is infinite in the result type, which also does the arithmetic. It has seven digits.
+        double[] x = Array.ConvertAll(s_offsets, v => Math.ScaleB(1024.0 + v, 315));
+        double[] y = Array.ConvertAll([0, 2, 1, 5, 9], v => Math.ScaleB(1e7 + v, 315));
         Assert.True(Decimal32.IsPositiveInfinity(Decimal32.CreateChecked(x[0])));
         AssertNear(
             SpanPrimitives.PearsonCorrelation(x, y),

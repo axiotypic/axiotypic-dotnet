@@ -45,9 +45,14 @@ public static class TTest
         var deviation = variance.GetStandardDeviation(exponent);
         var (mean, rest) = GetMean(sample, scale, deviation == 0.0);
 
+        // The value tested is a double, so compare a sample without any spread with it in that type. Then only the sign
+        // of the distance matters. Scaling could overflow, and so could a sample mean that is infinite itself.
+        var distance = deviation != 0.0 ? Sum(mean * scale, -populationMean * scale, rest)
+            : double.IsFinite(populationMean) ? mean - populationMean
+            : -populationMean;
+
         return CreateResult(
-            // The value tested is a double, so compare a sample without any spread with it in that type.
-            Sum(mean * scale, -populationMean * scale, deviation == 0.0 ? 0.0 : rest),
+            distance,
             exponent,
             deviation / Math.Sqrt(sample.Length),
             exponent,
@@ -344,6 +349,16 @@ public static class TTest
         // Dividing by the count can round, so one value stands for a sample whose values are all the same.
         var values = isConstant ? span[..1] : span;
         var mean = SpanPrimitives.Mean<T, double>(values);
+
+        if (double.IsInfinity(mean) && !NumericsNumberHelper.ConvertsExactlyToDouble<T>())
+        {
+            // One value too large for a double makes this mean infinite, and the true mean can fit.
+            var center = new SampleCenter<T, double>(values);
+            var fitted = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin)
+                + double.ScaleB(center.MeanOffset, center.Exponent);
+            mean = double.IsFinite(fitted) ? fitted : mean;
+        }
+
         var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
 
         foreach (var item in values)
