@@ -7,11 +7,11 @@ namespace Axiotypic.Numerics;
 
 public static partial class ColumnStatistics
 {
-    // The partial correlations come from the inverse of the correlation matrix C: that of columns i and j is
-    // -P[i, j] / √(P[i, i] P[j, j]) with P = C⁻¹. Forming C would square the condition number and lose half the digits of
-    // columns that nearly determine each other. With Z = QR for the centered columns Z, scaled to length one, C = RᵀR and
-    // P = WWᵀ, where W is the inverse of R. So each result is minus the cosine of the angle between two rows of W, and the
-    // length of row i is one over the length of what is left of column i after a regression on the rest.
+    // The partial correlations come from the inverse of the correlation matrix C: that of columns i and j is -P[i, j]
+    // / √(P[i, i] P[j, j]) with P = C⁻¹. Forming C would square the condition number and lose half the digits of
+    // columns that nearly determine each other. With Z = QR for the centered columns Z, scaled to length one, C = RᵀR
+    // and P = WWᵀ, where W is the inverse of R. So each result is minus the cosine of the angle between two rows of
+    // W, and the length of row i is one over the length of what is left of column i after a regression on the rest.
     private static double[] GetPartialCorrelation(CenteredColumns table)
     {
         var count = table.Count;
@@ -42,9 +42,10 @@ public static partial class ColumnStatistics
 
         var qr = QrFactorization.Create(table.AsTensor(), pivotColumns: true);
 
-        // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size of the
-        // table, and that of the values with the number of columns that add up. In random tables of up to 100,000 rows, the
-        // two together stayed below the size in brackets. The factor leaves room for tables that do worse.
+        // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size
+        // of the table, and that of the values with the number of columns that add up. In random tables of up to
+        // 100,000 rows, the two together stayed below the size in brackets. The factor leaves room for tables that do
+        // worse.
         var tolerance = RoundingFactor * ((Epsilon * Math.Max(table.Length, count)) + (rounding * count));
         var basis = new Basis(qr, tolerance);
 
@@ -71,16 +72,17 @@ public static partial class ColumnStatistics
     /// The columns that the factorization chose first, which are independent, and the others in terms of them.
     /// </summary>
     /// <remarks>
-    /// A dependent column k is a sum of basis columns i, each times a weight. That gives one relation between the columns
-    /// for each k, with the weights for the basis columns, minus one for k and zero for the other dependent columns.
-    /// Together these are all the relations. Take the two numbers that each relation has for columns i and j:
+    /// A dependent column k is a sum of basis columns i, each times a weight. That gives one relation between the
+    /// columns for each k, with the weights for the basis columns, minus one for k and zero for the other dependent
+    /// columns. Together these are all the relations. Take the two numbers that each relation has for columns i and
+    /// j:
     /// <list type="bullet">
-    /// <item>If they are always zero, no relation involves i or j. The dependent columns then add nothing to allow for
-    /// that the basis does not have.</item>
-    /// <item>If those of i are always a fixed multiple of those of j, what is left of the two columns is equal up to that
-    /// multiple, and the correlation is -1 or 1.</item>
-    /// <item>Otherwise some sum of relations involves only one of the two. The other columns determine that one, and nothing
-    /// is left of it.</item>
+    /// <item>If they are always zero, no relation involves i or j. The dependent columns then add nothing to allow
+    /// for that the basis does not have.</item>
+    /// <item>If those of i are always a fixed multiple of those of j, what is left of the two columns is equal up to
+    /// that multiple, and the correlation is -1 or 1.</item>
+    /// <item>Otherwise some sum of relations involves only one of the two. The other columns determine that one, and
+    /// nothing is left of it.</item>
     /// </list>
     /// </remarks>
     private readonly ref struct Basis
@@ -88,8 +90,12 @@ public static partial class ColumnStatistics
         private readonly int _rank;
         private readonly int _dependentCount;
         private readonly double[] _correlations;
-        private readonly double[] _weights; // For each column, those of the relations, scaled to length one
-        private readonly double[] _errors; // How far rounding can turn each row of weights, or infinity for a row of zeros
+
+        // For each column, its weight in each relation, scaled to length one.
+        private readonly double[] _weights;
+
+        // How far rounding can turn each row of weights, or infinity for a row of zeros.
+        private readonly double[] _errors;
 
         public Basis(QrFactorization qr, double tolerance)
         {
@@ -145,7 +151,8 @@ public static partial class ColumnStatistics
             Normalize(_correlations, _rank);
         }
 
-        /// <summary>Gets the partial correlation of the columns at two different places in the order of the factorization.</summary>
+        /// <summary>Gets the partial correlation of the columns at two different places in the order of the
+        /// factorization.</summary>
         public double GetPartialCorrelation(int i, int j)
         {
             var (isFreeI, isFreeJ) = (IsFree(i), IsFree(j));

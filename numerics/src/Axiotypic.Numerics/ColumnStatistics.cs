@@ -9,33 +9,33 @@ namespace Axiotypic.Numerics;
 /// <summary>Measures how the columns of a table vary together, for every pair of columns at once.</summary>
 /// <remarks>
 /// <para>
-/// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series for
-/// each column. For p columns, each method returns the p by p values of a symmetric matrix, so the value for columns i
-/// and j is at index <c>i * p + j</c>, and also at <c>j * p + i</c>. All results are in double precision.
+/// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
+/// for each column. For p columns, each method returns the p by p values of a symmetric matrix, so the value for
+/// columns i and j is at index <c>i * p + j</c>, and also at <c>j * p + i</c>. All results are in double precision.
 /// </para>
 /// <para>
 /// The methods take a buffer of one double for each value in the table from
-/// <see cref="System.Buffers.ArrayPool{T}.Shared"/>, and so throw an <see cref="OverflowException"/> for a table of more
-/// than <see cref="int.MaxValue"/> values.
+/// <see cref="System.Buffers.ArrayPool{T}.Shared"/>, and so throw an <see cref="OverflowException"/> for a table of
+/// more than <see cref="int.MaxValue"/> values.
 /// </para>
 /// </remarks>
 public static partial class ColumnStatistics
 {
-    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. One
-    // overload takes a tensor and the other a list of series, so no call can match both.
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // One overload takes a tensor and the other a list of series, so no call can match both.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>
     /// Gets the sample covariance of every two columns. The diagonal holds the variance of each column.
     /// </summary>
     /// <remarks>
-    /// The divisor is one less than the number of rows. A missing or infinite value makes the row and the column of the
-    /// result for its own column NaN, and leaves the others as they are. A covariance too large for a
+    /// The divisor is one less than the number of rows. A missing or infinite value makes the row and the column of
+    /// the result for its own column NaN, and leaves the others as they are. A covariance too large for a
     /// <see cref="double"/> is infinite.
     /// </remarks>
     /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
-    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows or no
-    /// columns.</exception>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
+    /// or no columns.</exception>
     public static double[] CovarianceMatrix<T>(in ReadOnlyTensorSpan<T> observations)
         where T : struct, INumber<T>
     {
@@ -46,12 +46,18 @@ public static partial class ColumnStatistics
         return GetCovariance(table);
     }
 
-    /// <inheritdoc cref="CovarianceMatrix{T}(in ReadOnlyTensorSpan{T})"/>
+    /// <summary>
+    /// Gets the sample covariance of every two columns. The diagonal holds the variance of each column.
+    /// </summary>
+    /// <remarks>
+    /// The result is the same as that of <see cref="CovarianceMatrix{T}(in ReadOnlyTensorSpan{T})"/> for a table with
+    /// these columns, and a missing value or a constant column has the same effect.
+    /// </remarks>
     /// <param name="columns">The columns of the table, which all have the same length of at least two.</param>
     /// <exception cref="ArgumentNullException"><paramref name="columns"/> or one of them is
     /// <see langword="null"/>.</exception>
-    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer than
-    /// two values.</exception>
+    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer
+    /// than two values.</exception>
     public static double[] CovarianceMatrix<T>(IReadOnlyList<IReadOnlySeries<T>> columns)
         where T : struct, INumber<T>
     {
@@ -65,13 +71,13 @@ public static partial class ColumnStatistics
     /// <summary>Gets the correlation of every two columns.</summary>
     /// <remarks>
     /// Each value is from -1 to 1, and the diagonal is 1. If the values of a column are all the same, the row and the
-    /// column of the result for that column are NaN, including the diagonal. A missing value has the same effect. So does
-    /// an infinite one with <see cref="CorrelationMethod.Pearson"/>. The other results stay as they are.
+    /// column of the result for that column are NaN, including the diagonal. A missing value has the same effect. So
+    /// does an infinite one with <see cref="CorrelationMethod.Pearson"/>. The other results stay as they are.
     /// </remarks>
     /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
     /// <param name="method">The kind of correlation.</param>
-    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows or no
-    /// columns.</exception>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
+    /// or no columns.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
     public static double[] CorrelationMatrix<T>(
         in ReadOnlyTensorSpan<T> observations, CorrelationMethod method = CorrelationMethod.Pearson)
@@ -85,13 +91,18 @@ public static partial class ColumnStatistics
         return GetCorrelation(table);
     }
 
-    /// <inheritdoc cref="CorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/>
+    /// <summary>Gets the correlation of every two columns.</summary>
+    /// <remarks>
+    /// The result is the same as that of
+    /// <see cref="CorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/> for a table with these
+    /// columns, and a missing value or a constant column has the same effect.
+    /// </remarks>
     /// <param name="columns">The columns of the table, which all have the same length of at least two.</param>
     /// <param name="method">The kind of correlation.</param>
     /// <exception cref="ArgumentNullException"><paramref name="columns"/> or one of them is
     /// <see langword="null"/>.</exception>
-    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer than
-    /// two values.</exception>
+    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer
+    /// than two values.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
     public static double[] CorrelationMatrix<T>(
         IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method = CorrelationMethod.Pearson)
@@ -109,15 +120,15 @@ public static partial class ColumnStatistics
     /// <remarks>
     /// <para>
     /// This is the correlation of what is left of the two columns after a linear regression of each on all the other
-    /// columns, with an intercept. With <see cref="CorrelationMethod.Spearman"/>, ranks take the place of the values. To
-    /// allow for fewer columns, leave the others out of the table. Each value is from -1 to 1, and the diagonal is 1. With
-    /// two columns there is nothing to allow for, and the result is their correlation.
+    /// columns, with an intercept. With <see cref="CorrelationMethod.Spearman"/>, ranks take the place of the values.
+    /// To allow for fewer columns, leave the others out of the table. Each value is from -1 to 1, and the diagonal is
+    /// 1. With two columns there is nothing to allow for, and the result is their correlation.
     /// </para>
     /// <para>
     /// A result is NaN if the other columns determine one of the two, because nothing is left of it. This includes a
-    /// column whose values are all the same, for which the diagonal is NaN too. If the two columns determine each other
-    /// once the others are allowed for, the result is -1 or 1. A table needs more rows than columns. With as many rows as
-    /// columns, or fewer, columns determine each other whatever they measure.
+    /// column whose values are all the same, for which the diagonal is NaN too. If the two columns determine each
+    /// other once the others are allowed for, the result is -1 or 1. A table needs more rows than columns. With as
+    /// many rows as columns, or fewer, columns determine each other whatever they measure.
     /// </para>
     /// <para>
     /// Every result uses every column, so a single missing value makes them all NaN. So does an infinite one with
@@ -127,8 +138,8 @@ public static partial class ColumnStatistics
     /// </remarks>
     /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
     /// <param name="method">The kind of correlation.</param>
-    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows or no
-    /// columns.</exception>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
+    /// or no columns.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
     public static double[] PartialCorrelationMatrix<T>(
         in ReadOnlyTensorSpan<T> observations, CorrelationMethod method = CorrelationMethod.Pearson)
@@ -142,13 +153,18 @@ public static partial class ColumnStatistics
         return GetPartialCorrelation(table);
     }
 
-    /// <inheritdoc cref="PartialCorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/>
+    /// <summary>Gets the partial correlation of every two columns, which allows for all the other columns.</summary>
+    /// <remarks>
+    /// The result is the same as that of
+    /// <see cref="PartialCorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/> for a table with these
+    /// columns, and a missing value or a constant column has the same effect.
+    /// </remarks>
     /// <param name="columns">The columns of the table, which all have the same length of at least two.</param>
     /// <param name="method">The kind of correlation.</param>
     /// <exception cref="ArgumentNullException"><paramref name="columns"/> or one of them is
     /// <see langword="null"/>.</exception>
-    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer than
-    /// two values.</exception>
+    /// <exception cref="NumericsArgumentException">There are no columns, they differ in length, or they have fewer
+    /// than two values.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a named one.</exception>
     public static double[] PartialCorrelationMatrix<T>(
         IReadOnlyList<IReadOnlySeries<T>> columns, CorrelationMethod method = CorrelationMethod.Pearson)
@@ -258,8 +274,8 @@ public static partial class ColumnStatistics
     }
 
     /// <summary>
-    /// Holds how far each value lies from the mean of its column, divided by a power of two that brings the largest near
-    /// one. A column with a missing value holds NaN, and one whose values are all the same holds zeros.
+    /// Holds how far each value lies from the mean of its column, divided by a power of two that brings the largest
+    /// near one. A column with a missing value holds NaN, and one whose values are all the same holds zeros.
     /// </summary>
     private readonly ref struct CenteredColumns(Span<double> values, int length, int count)
     {
@@ -272,8 +288,8 @@ public static partial class ColumnStatistics
         public int[] Exponents { get; } = new int[count];
 
         /// <summary>
-        /// Gets how far the rounding of its values can move each column, as a multiple of the column's standard deviation.
-        /// It is zero for exact values.
+        /// Gets how far the rounding of its values can move each column, as a multiple of the column's standard
+        /// deviation. It is zero for exact values.
         /// </summary>
         public double[] Roundings { get; } = new double[count];
 
@@ -364,9 +380,9 @@ public static partial class ColumnStatistics
         }
 
         /// <summary>
-        /// Gets the distance from one to the next number that the type can hold, such as 2⁻⁵² for a <see cref="double"/>
-        /// and 2⁻²³ for a <see cref="float"/>. It is zero for whole-number types, and for types with more digits than a
-        /// <see cref="double"/>.
+        /// Gets the distance from one to the next number that the type can hold, such as 2⁻⁵² for a
+        /// <see cref="double"/> and 2⁻²³ for a <see cref="float"/>. It is zero for whole-number types, and for types
+        /// with more digits than a <see cref="double"/>.
         /// </summary>
         private static double GetStep<T>()
             where T : struct, INumber<T>

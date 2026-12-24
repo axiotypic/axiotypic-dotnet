@@ -129,10 +129,11 @@ public sealed class ColumnStatisticsTests
 
             for (var j = 0; j < columns.Length; j++)
             {
-                var (first, second, weight) = (random.Next(Math.Max(j, 1)), random.Next(Math.Max(j, 1)), random.Next(-2, 3));
+                var (first, second) = (random.Next(Math.Max(j, 1)), random.Next(Math.Max(j, 1)));
+                var weight = random.Next(-2, 3);
                 columns[j] =
                 [
-                    .. Enumerable.Range(0, rows).Select(row => j == 0 || trial % 3 == 0 || random.Next(4) > 0 == trial % 2 > 0
+                    .. Enumerable.Range(0, rows).Select(row => j == 0 || trial % 3 == 0 || random.Next(4) == 0
                         ? random.Next(-2, 3)
                         : columns[first][row] + (weight * columns[second][row]) + 1),
                 ];
@@ -471,15 +472,18 @@ public sealed class ColumnStatisticsTests
     [Fact]
     public void InvalidArguments_AreNamed()
     {
-        Assert.Throws<NumericsArgumentException>("observations", () => ColumnStatistics.CovarianceMatrix(CreateTable<double>([1], [2])));
         Assert.Throws<NumericsArgumentException>(
-            "observations", () => ColumnStatistics.CorrelationMatrix(new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [2, 0])));
+            "observations", () => ColumnStatistics.CovarianceMatrix(CreateTable<double>([1], [2])));
+        Assert.Throws<NumericsArgumentException>(
+            "observations",
+            () => ColumnStatistics.CorrelationMatrix(new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [2, 0])));
         Assert.Throws<NumericsArgumentException>(
             "observations", () => ColumnStatistics.PartialCorrelationMatrix(new ReadOnlyTensorSpan<double>([1, 2])));
         Assert.Throws<ArgumentOutOfRangeException>(
             "method", () => ColumnStatistics.CorrelationMatrix(CreateTable<double>([1, 2]), (CorrelationMethod)2));
         Assert.Throws<ArgumentOutOfRangeException>(
-            "method", () => ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([1, 2]), (CorrelationMethod)(-1)));
+            "method",
+            () => ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([1, 2]), (CorrelationMethod)(-1)));
 
         var series = Series.Create([1.0, 2.0]);
         Assert.Throws<ArgumentNullException>(
