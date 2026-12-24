@@ -20,6 +20,6 @@ public sealed class DefinitionConflictException : ArgumentException
     /// <summary>The zero-based index of the conflicting entry in the supplied definitions or additions.</summary>
     public int Index { get; }
 
-    /// <summary>The differences that prevented registration.</summary>
+    /// <summary>The differences that prevented registration. Category positions are those in the conflicting entry.</summary>
     public CompatibilityReport Report { get; }
 }

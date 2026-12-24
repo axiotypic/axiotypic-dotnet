@@ -149,7 +149,7 @@ at *q* = 2 to 0.408 at *q* = 3. Keep η explicit and review the prior when addin
 
 Follow the [correlation Cholesky transform](https://mc-stan.org/docs/reference-manual/transforms.html)
 with `t/2` in place of Stan's unconstrained coordinate. The factor of two keeps the
-[existing pair convention](bayesian-correlated-effects.md#implementation-and-checks) intact.
+[existing pair convention](bayesian-correlated-effects.md#the-transform-and-known-answers) intact.
 
 ```text
 for i = 0 .. q−1

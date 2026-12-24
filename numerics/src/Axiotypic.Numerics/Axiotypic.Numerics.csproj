@@ -18,12 +18,14 @@
   <ItemGroup>
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
-    <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. -->
+    <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. Measurements.Numerics
+         shares Selection and the rules for tables of categories. -->
     <InternalsVisibleTo Include="Axiotypic.Bayesian" />
     <InternalsVisibleTo Include="Axiotypic.Forecasting" />
     <InternalsVisibleTo Include="Axiotypic.Learning" />
     <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
     <InternalsVisibleTo Include="Axiotypic.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Modeling.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />

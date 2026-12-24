@@ -40,6 +40,8 @@ of the two scores instead.
 - the way that rows are grouped into units
 - whether the models give probabilities or densities
 
+It also refuses a score that was loaded from a file, because the file does not hold the observed values.
+
 ## Departures
 
 There is none in the calculation. The checks are an addition.

@@ -4,6 +4,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Axiotypic.Values.Generators.Tests;
 
@@ -141,6 +142,54 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         Assert.Equal(3, Invoke(converter, "ToStore", Invoke(converter, "FromStore", 3)));
     }
 
+    // The compiler reports CS0579 for the second attribute. The generator must not fail too and lose every converter.
+    [Theory]
+    [InlineData("int", false)]
+    [InlineData("short", false)]
+    [InlineData("int", true)]
+    [InlineData("short", true)]
+    public void A_repeated_attribute_does_not_break_other_converters(string secondStore, bool separateFiles)
+    {
+        var second = $"[EfCoreValueConverter<Level, {secondStore}>] public sealed partial class Repeated;";
+        var result = Run($$"""
+            [EfCoreValueConverter<Level, int>] public sealed partial class Repeated;
+            {{(separateFiles ? "" : second)}}
+            [EfCoreValueConverter<Level, int>] public sealed partial class Other;
+            """, includeEfCore: true, secondFile: separateFiles ? second : "");
+
+        AssertDiagnosticsCount(0, result.Diagnostics);
+        var generated = result.NewCompilation.SyntaxTrees
+            .Where(static tree => Path.GetFileName(tree.FilePath).StartsWith("Stored.Storage.", StringComparison.Ordinal))
+            .Select(static tree => tree.ToString())
+            .ToArray();
+        Assert.Equal(2, generated.Length);
+        _ = Assert.Single(generated, static source => source.Contains("partial class Other :", StringComparison.Ordinal));
+
+        // The first attribute decides the store type.
+        var repeated = Assert.Single(generated, static source => source.Contains("partial class Repeated :", StringComparison.Ordinal));
+        Assert.Contains("public static int ToStore(", repeated, StringComparison.Ordinal);
+
+        var error = Assert.Single(
+            result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken),
+            static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("CS0579", error.Id);
+    }
+
+    [Fact]
+    public void Containing_types_of_different_kinds_do_not_break_other_converters()
+    {
+        var result = Run("""
+            public partial class Outer { [EfCoreValueConverter<Level, int>] public sealed partial class Nested; }
+            public partial struct Outer { [EfCoreValueConverter<Level, int>] public sealed partial class Nested; }
+            [EfCoreValueConverter<Level, int>] public sealed partial class Other;
+            """, includeEfCore: true);
+
+        AssertDiagnosticsCount(0, result.Diagnostics);
+        var files = result.NewCompilation.SyntaxTrees.Select(static tree => Path.GetFileName(tree.FilePath)).ToArray();
+        Assert.Equal(2, files.Count(static file => file.StartsWith("Stored.Storage.Outer+Nested_", StringComparison.Ordinal)));
+        _ = Assert.Single(files, static file => file.StartsWith("Stored.Storage.Other_", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Documentation_can_name_a_value_type_nested_in_a_generic_type()
     {
@@ -217,9 +266,27 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         return assembly.GetType(converterName, throwOnError: true)!;
     }
 
-    private static SourceGenerationResult Run(string declaration, bool includeEfCore)
+    private static SourceGenerationResult Run(string declaration, bool includeEfCore, string secondFile = "")
     {
-        var source = ValueTypes + $$"""
+        var source = ValueTypes + InStorageNamespace(declaration);
+
+        if (includeEfCore)
+        {
+            source += Environment.NewLine + ValueConverterStandIn;
+        }
+
+        var compilation = CompilationHelper.CreateCompilation(source, CompilationHelper.ExpressionReferences);
+        if (!string.IsNullOrEmpty(secondFile))
+        {
+            compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(InStorageNamespace(secondFile)));
+        }
+
+        return CompilationHelper.RunAllSourceGenerators(compilation);
+    }
+
+    private static string InStorageNamespace(string declaration)
+    {
+        return $$"""
 
             namespace Stored.Storage
             {
@@ -228,14 +295,6 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
                 {{declaration}}
             }
             """;
-
-        if (includeEfCore)
-        {
-            source += Environment.NewLine + ValueConverterStandIn;
-        }
-
-        var compilation = CompilationHelper.CreateCompilation(source, CompilationHelper.ExpressionReferences);
-        return CompilationHelper.RunAllSourceGenerators(compilation);
     }
 
     private static void AssertExpressionsCallTheStaticMethods(Type converter)

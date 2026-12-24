@@ -73,7 +73,8 @@ def read_draws(path, *, max_bytes=MAX_FILE_BYTES):
     """Reads a file of saved draws and returns a DataTree with the group ``prior`` or ``posterior``.
 
     A fit also has the group ``sample_stats``. Resampled draws have the one sample dimension ``sample``. Raises
-    SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds weighted draws.
+    SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds draws with weights
+    or from an import.
     """
     with open(path, "rb") as file:
         # A pipe does not know its size, so count the bytes too.
@@ -183,6 +184,12 @@ def _read_format(manifest):
     if manifest["trainingData"] not in ("none", "derived", "rows"):
         raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
     kind = content.get("kind")
+    # Look for an import first. The advice for weighted draws would lead to another file that this script refuses.
+    if kind == "imported" or "import" in content:
+        raise SavedDrawsError(
+            "UnsupportedContent",
+            "This script does not read draws that began with an import from NetMC.",
+        )
     if kind == "updated":
         raise SavedDrawsError(
             "UnsupportedContent",
@@ -359,8 +366,11 @@ class _Posterior:
         _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"})
         name = _text(item["name"], where)
         length = _integer(item["length"], where, 1)
-        if len({"schema", "elementNames", "trainingRows"} & item.keys()) > 1:
-            raise SavedDrawsError("InvalidValue", f"{where} has two sources of labels.")
+        if item.get("trainingRows", True) is not True:
+            raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
+        # The rows of a curve can have names, but the elements of groups already have their keys.
+        if "schema" in item and {"elementNames", "trainingRows"} & item.keys():
+            raise SavedDrawsError("InvalidValue", f"{where} has groups and something else that describes its elements.")
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["keys"]
             if labels is None:
@@ -375,8 +385,6 @@ class _Posterior:
                 raise SavedDrawsError("RepeatedKey", f"{where} repeats an element name.")
             labels = _text_labels(names)
         else:
-            if item.get("trainingRows", True) is not True:
-                raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
             return _Dimension(name, length, None, None, (where,))
         if len(labels.values) != length:

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
 using System.Text;
@@ -652,6 +653,30 @@ public sealed class NetMCImportTests
         }
     }
 
+    // One long row of draws and many short rows of weights. An array for every weight that the first row implies would
+    // take 32 MB for the first file. For the second, its length does not fit in 32 bits.
+    [Theory]
+    [InlineData(1_000, 4_000)]
+    [InlineData(50_000, 50_000)]
+    public void AShortFileCannotAskForALongArray(int chains, int draws)
+    {
+        var bytes = ManyChains(chains, draws, weights: string.Join(',', Enumerable.Repeat("[0]", chains)));
+        var before = AllocationCounter.Start();
+        AssertWord("DimensionMismatch", () => Read(bytes));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60L * bytes.Length);
+    }
+
+    [Fact]
+    public void TheTimeToReadManyChainsIsInProportionToTheFile()
+    {
+        // Finding each chain from the start of the list takes a minute. Reading the list once takes less than a second.
+        const int Chains = 75_000;
+        var bytes = ManyChains(Chains, 1, weights: null);
+        var watch = Stopwatch.StartNew();
+        Assert.Equal(Chains, Read(bytes).Chains);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
     [Fact]
     public void ADamagedFileGivesNoOtherException()
     {
@@ -708,6 +733,22 @@ public sealed class NetMCImportTests
             }
         }
     });
+
+    /// <summary>Makes a file whose fit has one draw per chain. Only the first row of the variable has more.</summary>
+    private static byte[] ManyChains(int chains, int draws, string? weights)
+    {
+        const string Statistics = """
+            {"logDensity":[0],"acceptanceProbability":[1],"stepSize":[1],"treeDepth":[1],"leapfrogSteps":[1],"diverged":[false]}
+            """;
+        var text = $$"""
+            {"format":1,"seed":1,"updates":{{(weights is null ? 0 : 1)}},
+            "statistics":[{{string.Join(',', Enumerable.Repeat(Statistics, chains))}}],
+            "logWeights":{{(weights is null ? "null" : $"[{weights}]")}},
+            "variables":[{"name":"a","length":1,"chains":[
+            [{{string.Join(',', Enumerable.Repeat("0", draws))}}]{{string.Concat(Enumerable.Repeat(",[0]", chains - 1))}}]}]}
+            """;
+        return Encoding.UTF8.GetBytes(text);
+    }
 
     private static double[] Doubles(JsonNode values) => [.. values.AsArray().Select(value => (double)value!)];
 
