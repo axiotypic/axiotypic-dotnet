@@ -103,7 +103,9 @@ internal sealed class CurvePoints
         // One column per basis function, as Operation.Dot reads its matrix. The basis refuses an input outside the interval.
         var count = points.Count;
         _functions = new double[checked(count * basis.Count)];
-        basis.Evaluate(points.ToArray(), new TensorSpan<double>(_functions, [count, basis.Count], [1, count]));
+        // An axis of length one must have a stride of zero.
+        basis.Evaluate(points.ToArray(), new TensorSpan<double>(_functions, [count, basis.Count],
+            [count == 1 ? 0 : 1, basis.Count == 1 ? 0 : count]));
     }
 
     internal Dictionary<double, int> Index { get; } = [];

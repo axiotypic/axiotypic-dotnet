@@ -101,6 +101,7 @@ public sealed class ApproximateGaussianProcessTests
 
     // The parameters are fixed, so the exact answer has a formula and the curve is normal, with kurtosis 3.
     [Fact]
+    [Trait("Tier", "Slow")]
     public void WithFixedParametersThePosteriorAgreesWithTheExactProcess()
     {
         const int EffectiveDraws = 4000;
@@ -193,6 +194,24 @@ public sealed class ApproximateGaussianProcessTests
         Assert.Equal(2, curve.At([1, 3, 3, 1]).Left!.Length);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 3)]
+    [InlineData(2, 1)]
+    public void ACurveCanHaveOneInputOrOneFunction(int inputs, int count)
+    {
+        double[] points = [1.5, -2];
+        var model = new Model();
+        var curve = model.ApproximateGaussianProcess("trend", points.AsSpan(0, inputs), new HilbertSpaceBasis(Center, HalfWidth, count), 1.2, 0.49);
+        model.Deterministic("values", curve.Values);
+        var draw = model.SamplePrior(1, 9, Token).GetDraw(0, 0);
+        for (var i = 0; i < inputs; i++)
+        {
+            var expected = Enumerable.Range(0, count).Sum(j => Weight(j, 1.2, 0.7) * draw["trend.z", j] * Wave(j, points[i]));
+            AssertClose(expected, draw["values", i], 1e-12);
+        }
+    }
+
     [Fact]
     public void AnInputOutsideTheIntervalIsRefused()
     {
@@ -282,7 +301,13 @@ public sealed class ApproximateGaussianProcessTests
         expected.Deterministic("values",
             expected.Scope("group").ApproximateGaussianProcess("trend", [2.0, 0, 2, 1], Basis(), 1, 2).Values);
         var draws = scoped.SamplePrior(5, 3, Token);
-        Assert.Equal(Basis().Count, draws["group.trend.coefficients"].Length);
+        foreach (var name in new[] { "group.trend.z", "group.trend.coefficients" })
+        {
+            var dimension = draws[name].Dimension!;
+            Assert.Same(curve.Basis, dimension.Basis);
+            Assert.Equal((Count, GaussianProcessKernel.SquaredExponential), (dimension.Length, dimension.Kernel));
+        }
+
         for (var i = 0; i < days.Length; i++)
         {
             Assert.Equal(expected.SamplePrior(5, 3, Token)["values"].Draws(i), draws["values"].Draws(i));

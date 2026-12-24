@@ -102,6 +102,26 @@ let cures (doses: Expr) (counts: BinomialResponse) =
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
+## Smooth curves
+
+`approximateGaussianProcess` declares a smooth curve for any likelihood. The basis gives the interval and the number of
+functions.
+
+```fsharp
+open Axiotypic.Numerics.GaussianProcesses
+
+let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+let curve =
+    bayes {
+        let! length = logNormal "length" (log 4.) 0.25
+        let! sd = halfNormal "sd" 1.
+        let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
+        do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
+    }
+```
+
+See [how to choose the basis](../Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions).
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,
