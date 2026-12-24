@@ -400,6 +400,15 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
 
+With an intercept, `FitGaussian` also gives `RankDeficient` if another column is constant apart from rounding. An
+example is a total of shares that is 1 in some rows and 0.9999999999999999 in others. The limit is a range of
+8 × 2.2e−16 times the largest absolute value in the column. A time stamp in milliseconds that varies within one minute is
+far above it. The check misses two cases:
+
+- A total of about 50 or more shares can collect more rounding than this and still fit.
+- It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
+  milliseconds and in seconds, can still fit with coefficients that have no meaning.
+
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
