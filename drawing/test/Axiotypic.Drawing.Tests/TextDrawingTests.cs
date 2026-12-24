@@ -186,20 +186,41 @@ public class TextDrawingTests
     [Fact]
     public void ThreadsShareTheShapesOfAFont()
     {
-        var face = LoadNoto();
-        var pictures = new Picture[16];
-
-        _ = Parallel.For(0, pictures.Length, i =>
-            pictures[i] = Build(builder => builder.DrawText(Line("abcdefgh", face, 10 + i), new(0, 20), Colors.Black)));
-        var root = Parse(Write(Build(builder =>
+        // The threads start each round together, with a font whose shapes nobody has asked for yet. One round can pass by
+        // luck if the threads happen to take turns.
+        const string Letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const int Rounds = 40;
+        var lines = new TextLine[Rounds];
+        for (var round = 0; round < Rounds; round++)
         {
-            foreach (var picture in pictures)
-            {
-                builder.DrawPicture(picture, Affine2D.Identity);
-            }
-        })));
+            lines[round] = Line(Letters, LoadNoto(), 10);
+        }
 
-        Assert.Equal(8, Definitions(root).Length);
+        Picture[][] pictures = [new Picture[Rounds], new Picture[Rounds], new Picture[Rounds], new Picture[Rounds]];
+        using var start = new Barrier(pictures.Length);
+        var threads = pictures.Select(own => new Thread(() =>
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                start.SignalAndWait();
+                own[round] = Build(builder => builder.DrawText(lines[round], new(0, 20), Colors.Black));
+            }
+        })).ToList();
+        threads.ForEach(thread => thread.Start());
+        threads.ForEach(thread => thread.Join());
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var root = Parse(Write(Build(builder =>
+            {
+                foreach (var own in pictures)
+                {
+                    builder.DrawPicture(own[round], Affine2D.Identity);
+                }
+            })));
+
+            Assert.Equal(Letters.Length, Definitions(root).Length);
+        }
     }
 
     [Fact]
