@@ -19,8 +19,8 @@ public class SourceTests
         const string Expected = """
             figure
             panel panel-1
-              x: linear from 0 to 10, "dose"
-              y: linear from -7 to 22, "response"
+              x: linear from 0 to 10, "dose" from a column
+              y: linear from -7 to 22, "response" from a column
               layer layer-1: points
                 source: the caller's rows
                 rows 0 to 2
@@ -72,6 +72,33 @@ public class SourceTests
 
         Assert.Equal([0, 1, 10], source.Column<double>("dose").Values);
         Assert.Throws<ArgumentException>("name", () => source.Column<double>("late"));
+    }
+
+    [Fact]
+    public void ARenamedColumnKeepsTheNameThatItWasFoundBy()
+    {
+        var frame = MakeFrame();
+        var source = Source.FromFrame(frame);
+
+        (frame[0].Name, frame[1].Name) = ("response", "dose");
+        var (dose, response) = (source.Column<double>("dose"), source.Column<double>("response"));
+
+        Assert.Equal([0, 1, 10], dose.Values);
+        Assert.Equal(("dose", "response"), (dose.Name, response.Name));
+        var panel = Assert.Single(Figure.Single(Plot.Points(dose, response)).Prepare().Panels);
+        Assert.Equal(("dose", "response"), (panel.X.Title, panel.Y.Title));
+    }
+
+    [Fact]
+    public void AnotherFrameThatRenamesASeriesDoesNotRenameTheColumn()
+    {
+        var frame = MakeFrame();
+        var source = Source.FromFrame(frame);
+
+        _ = new DataFrame { ["amount"] = frame["dose"] };
+
+        Assert.Equal("dose", source.Column<double>("dose").Name);
+        Assert.Throws<ArgumentException>("name", () => source.Column<double>("amount"));
     }
 
     [Fact]

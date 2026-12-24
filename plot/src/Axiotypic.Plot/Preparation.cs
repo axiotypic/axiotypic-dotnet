@@ -238,7 +238,11 @@ internal sealed class ScalePreparation(
 
     public PreparedScale Finish()
     {
-        return new(ScaleKind.Linear, axis?.Title ?? (_hasSeveralNames ? null : _columnName), _limits ?? FindLimits());
+        var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
+        return new(ScaleKind.Linear, axis?.Title ?? columnTitle, _limits ?? FindLimits())
+        {
+            HasColumnTitle = columnTitle is not null,
+        };
     }
 
     // An axis with no title takes the name of its columns. If their names differ, no single name describes the axis. A column

@@ -247,8 +247,10 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   from the size of the style, so the font makes no difference yet.
 - **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. An axis has 2 to 11 of them. Each one is calculated
   without rounding, so every platform gets the same ticks.
-- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. If two labels still
-  do not fit, or a title is too long for the page, it reports `NotEnoughSpace` for each one.
+- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
+  when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
+  reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
+  is not.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -391,12 +393,15 @@ let figure = Plot.pointsColumns dose response |> Figure.single
 Nothing is converted. Ask by position, as in `columns.Column<double>(0)` or `Source.columnAt<float> 0 columns`, when columns
 share a name or have none.
 
+A `DataFrame` gives a column with no name its position as a name. The axis then gets a title such as "0", so set a title
+of your own.
+
 `FromFrame` copies no values. A source copies a column the first time that you ask for it, and returns the same copy after
 that. A value that changes before the first call shows in the figure, and one that changes after it does not. Ask for every
 column that you need before you change the frame.
 
 If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
-one hides the name.
+one hides the name. A name that is too long for the page is an error, as any title is.
 
 ## Take a column from a tensor
 

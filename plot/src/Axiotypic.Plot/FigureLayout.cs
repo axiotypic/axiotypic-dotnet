@@ -9,8 +9,15 @@ namespace Axiotypic.Plot;
 
 /// <summary>Chooses the ticks and the margins of a prepared figure, then draws it. It never sees the figure itself.</summary>
 /// <remarks>
-/// Working inward from an edge of the page, there is a title, then the tick labels, then the plot area. The titles and the
-/// tick labels each have a strip of their own, so they cannot overlap. Only neighboring tick labels can.
+/// <para>
+/// Working inward from an edge of the page, there is a title, then the tick labels, then the plot area. A title has a strip of
+/// its own. The labels of the vertical axis end above those of the horizontal axis. Only neighboring labels can then overlap.
+/// </para>
+/// <para>
+/// <b>The rule.</b> A page is refused only when no step for one axis and no step for the other fit together, among those that
+/// give at least two ticks. A label counts for the room that it really takes: one that is well inside the plot area needs none
+/// beside it. A larger page can therefore never be refused when a smaller one is not.
+/// </para>
 /// </remarks>
 internal sealed class FigureLayout
 {
@@ -22,6 +29,10 @@ internal sealed class FigureLayout
     private const int MaxAttempts = 3;
     private const int MaxIntervals = 10;
     private const int MinIntervals = 4;
+
+    // Lengths that differ by less than this are equal. It is far more than rounding can add on a page that anyone can see, and far
+    // less than anyone can see.
+    private const double Slack = 1e-6;
 
     // The room for each interval at first, as a multiple of the height of a line.
     private const double LinesPerInterval = 4;
@@ -65,56 +76,95 @@ internal sealed class FigureLayout
         return faults.IsEmpty ? layout.Draw(margins) : null;
     }
 
-    /// <summary>Settles the vertical axis first. Its labels are all one line high, so the horizontal axis cannot change it.</summary>
     private Margins ChooseMargins()
     {
-        // The label of a tick at the end of the vertical axis reaches half a line past the plot area.
-        var overhang = _panel.Y.Domain is null ? 0 : _lineHeight / 2;
-        var top = Padding + _titleStrip + overhang;
-        var xLabelOffset = Math.Max(TickLength + Gap, overhang);
-        var bottom = Padding + _xTitleStrip + (_panel.X.Domain is null ? overhang : xLabelOffset + _lineHeight);
-        var height = _size.Height - top - bottom;
-        var y = Fit(_panel.Y.Domain, height, ticks => new(ticks, 0, height, RoomY(ticks)), RoomY);
+        // The labels of the vertical axis are all one line high, so its ticks can be settled first.
+        var hasX = _panel.X.Domain is not null;
+        var top = Padding + _titleStrip;
+        var bottom = _size.Height - Padding - _xTitleStrip - (hasX ? _lineHeight : 0);
+        var below = hasX ? TickLength + Gap : 0;
+        var y = Fit(
+            _panel.Y.Domain,
+            bottom - below - top,
+            FitY,
+            domain => Ticks.ListSparse(domain).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
 
-        var yLabels = y.Ticks.IsEmpty ? 0 : y.Ticks.Max(tick => _text.Measure(tick.Label)) + Gap + TickLength;
-        var left = Padding + _yTitleStrip + yLabels;
-        var x = Fit(_panel.X.Domain, _size.Width - Padding - left, ticks => FitX(ticks, left), ticks => WidthFor(ticks, left));
-        return new(top, xLabelOffset, x, y);
-    }
+        var right = _size.Width - Padding;
+        var first = Padding + _yTitleStrip;
+        var x = Fit(
+            _panel.X.Domain,
+            right - StartX(y),
+            ticks => FitX(ticks, StartX(y)),
+            domain =>
+            {
+                var ticks = ChooseLeastX(domain, StartX(y));
+                if (!(NeedX(ticks, StartX(y)) <= right + Slack))
+                {
+                    // Shorter labels on the vertical axis leave more room beside them.
+                    y = FindNarrowest(y);
+                    ticks = ChooseLeastX(domain, StartX(y));
+                }
 
-    /// <summary>Finds the widest plot area that leaves room beside it for the ends of the labels below it.</summary>
-    private AxisFit FitX(ImmutableArray<Tick> ticks, double left)
-    {
-        if (ticks.IsEmpty)
+                return ticks;
+            });
+
+        // A low label of the vertical axis can reach past the plot area. The horizontal labels go below it.
+        var reach = y.Ticks.IsEmpty ? 0 : (_lineHeight / 2) - (y.Ticks[0].Fraction * y.Length);
+        return new(Math.Max(TickLength + Gap, reach), x, y);
+
+        AxisFit FitY(ImmutableArray<Tick> ticks)
         {
-            return new(ticks, left, _size.Width - Padding - left, RoomX(ticks));
+            var (start, length) = Stretch(HalvesY(ticks), top, top, bottom, below);
+            return new(ticks, start, length, RoomY(ticks));
         }
 
-        // Keep every label off the edge of the page. A label at a share f of the plot area ends at left + f × width + half of
-        // its own length.
-        left = StartX(ticks, left);
-        var room = _size.Width - Padding - left;
-        var width = room;
-        foreach (var tick in ticks.Where(tick => tick.Fraction > 0))
+        AxisFit FitX(ImmutableArray<Tick> ticks, double left)
         {
-            width = Math.Min(width, (room - (_text.Measure(tick.Label) / 2)) / tick.Fraction);
+            var (start, length) = Stretch(HalvesX(ticks), first, left, right, 0);
+            return new(ticks, start, length, RoomX(ticks));
         }
 
-        return new(ticks, left, width, RoomX(ticks));
+        double StartX(AxisFit axis)
+        {
+            return first + (axis.Ticks.IsEmpty ? 0 : WidthY(axis.Ticks) + Gap + TickLength);
+        }
+
+        double NeedX(ImmutableArray<Tick> ticks, double left)
+        {
+            return PageFor(HalvesX(ticks), RoomX(ticks), first, left, 0);
+        }
+
+        ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain, double left)
+        {
+            // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
+            return Ticks.ListSparse(domain).MinBy(ticks => NeedX(ticks, left));
+        }
+
+        // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
+        AxisFit FindNarrowest(AxisFit axis)
+        {
+            return _panel.Y.Domain is not { } domain
+                ? axis
+                : Ticks.ListSparse(domain).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
+                    .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
+        }
     }
 
-    /// <summary>Finds how wide the page must be for some ticks, apart from the margin on the right. It is how FitX turns out.</summary>
-    private double WidthFor(ImmutableArray<Tick> ticks, double left)
+    private double WidthY(ImmutableArray<Tick> ticks)
     {
-        var room = RoomX(ticks);
-        return StartX(ticks, left)
-            + Math.Max(room, ticks.Max(tick => (room * tick.Fraction) + (_text.Measure(tick.Label) / 2)));
+        return ticks.Max(tick => _text.Measure(tick.Label));
     }
 
-    /// <summary>Keeps the first label out of the strip of the vertical title, wherever its tick is.</summary>
-    private double StartX(ImmutableArray<Tick> ticks, double left)
+    /// <summary>Lists how far along the axis each label is, from the left, with half of its length.</summary>
+    private (double Share, double Half)[] HalvesX(ImmutableArray<Tick> ticks)
     {
-        return Math.Max(left, Padding + _yTitleStrip + (_text.Measure(ticks[0].Label) / 2));
+        return [.. ticks.Select(tick => (tick.Fraction, _text.Measure(tick.Label) / 2))];
+    }
+
+    /// <summary>Lists how far along the axis each label is, from the top, with half of its height.</summary>
+    private (double Share, double Half)[] HalvesY(ImmutableArray<Tick> ticks)
+    {
+        return [.. ticks.Select(tick => (1 - tick.Fraction, _lineHeight / 2))];
     }
 
     private double RoomX(ImmutableArray<Tick> ticks)
@@ -128,16 +178,16 @@ internal sealed class FigureLayout
         return Room(ticks, _ => _lineHeight, 0);
     }
 
-    /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third needs the least room.</summary>
+    /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third is the last resort.</summary>
     /// <param name="domain">The limits, or null for an axis with no ticks.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
-    /// <param name="measure">Finds how much of the page some ticks need, without a layout.</param>
+    /// <param name="chooseLast">Finds the ticks that need the smallest page, without a layout.</param>
     private AxisFit Fit(
         PreparedDomain? domain,
         double length,
         Func<ImmutableArray<Tick>, AxisFit> arrange,
-        Func<ImmutableArray<Tick>, double> measure)
+        Func<PreparedDomain, ImmutableArray<Tick>> chooseLast)
     {
         if (domain is null)
         {
@@ -154,8 +204,61 @@ internal sealed class FigureLayout
             fit = arrange(Ticks.Choose(domain, intervals));
         }
 
-        // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-        return fit.Fits ? fit : arrange(Ticks.ListSparse(domain).MinBy(measure));
+        return fit.Fits ? fit : arrange(chooseLast(domain));
+    }
+
+    /// <summary>Finds the longest axis that leaves every label its room, and where it starts.</summary>
+    /// <remarks>
+    /// A label at a share s of an axis that starts at a and has the length n reaches from a + sn − h to a + sn + h. That must lie
+    /// between two fixed places, and so must the axis. Each pair of these conditions, one for each side, leaves no a when n is too
+    /// long, and the result is the smallest of those lengths. It is negative when there is no room at all.
+    /// </remarks>
+    /// <param name="labels">The share and the half length of each label.</param>
+    /// <param name="first">Where a label can start.</param>
+    /// <param name="start">Where the axis can start. It is not before <paramref name="first"/>.</param>
+    /// <param name="end">Where a label must end.</param>
+    /// <param name="after">How far before that the axis must end.</param>
+    private static (double Start, double Length) Stretch(
+        (double Share, double Half)[] labels, double first, double start, double end, double after)
+    {
+        var length = end - after - start;
+        foreach (var (share, half) in labels)
+        {
+            Limit(end - start - half, share);
+            Limit(end - after - first - half, 1 - share);
+            foreach (var (otherShare, otherHalf) in labels)
+            {
+                if (otherShare > share)
+                {
+                    Limit(end - first - half - otherHalf, otherShare - share);
+                }
+            }
+        }
+
+        return (FindStart(labels, first, start, length), length);
+
+        // The product of the length and the share can be at most this room. A share of zero sets no limit, and needs none. Labels that
+        // keep their distance and fit in pairs also fit one at a time.
+        void Limit(double room, double share)
+        {
+            length = share > 0 ? Math.Min(length, room / share) : length;
+        }
+    }
+
+    /// <summary>Finds where an axis of some length must start, so that no label starts too soon.</summary>
+    private static double FindStart((double Share, double Half)[] labels, double first, double start, double length)
+    {
+        return labels.Select(label => first + label.Half - (label.Share * length)).Append(start).Max();
+    }
+
+    /// <summary>
+    /// Finds the smallest value of the end in <see cref="Stretch"/> for which an axis can have a length. A longer axis never needs a
+    /// smaller page, because the labels are already far enough apart at this length.
+    /// </summary>
+    private static double PageFor((double Share, double Half)[] labels, double length, double first, double start, double after)
+    {
+        return FindStart(labels, first, start, length)
+            + labels.Select(label => (label.Share * length) + label.Half).Append(length + after).Max();
     }
 
     /// <summary>Finds the shortest axis on which the labels do not touch. It is at least 1 unit long.</summary>
@@ -175,20 +278,24 @@ internal sealed class FigureLayout
     {
         // Check everything, so that one fault does not hide another.
         var faults = ImmutableArray.CreateBuilder<PlotDiagnostic>();
-        CheckTitle("title of the figure", _title, null, "width", TitleRow.Length);
-        CheckTitle($"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, "x", "width", XTitleRow.Length);
-        CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, "y", "height", YTitleColumn.Length);
+        CheckTitle("title of the figure", _title, false, null, "width", TitleRow.Length);
+        CheckTitle($"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, _panel.X.HasColumnTitle, "x", "width", XTitleRow.Length);
+        CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _panel.Y.HasColumnTitle, "y", "height", YTitleColumn.Length);
         CheckAxis("x", "width", margins.X);
         CheckAxis("y", "height", margins.Y);
         return faults.DrainToImmutable();
 
-        void CheckTitle(string name, string? title, string? channel, string direction, double room)
+        void CheckTitle(string name, string? title, bool isColumnName, string? channel, string direction, double room)
         {
             // Written so that NaN, which huge text can give, does not fit.
             if (!string.IsNullOrWhiteSpace(title) && !(_text.Measure(title) <= room))
             {
+                // The caller may not know where such a title comes from, or that it can go.
+                var advice = isColumnName
+                    ? $" The title is the name of a column. Replace it with {nameof(Axis)}.{nameof(Axis.WithTitle)}, or hide it with an empty title."
+                    : "";
                 Report(
-                    channel, $"The {name}, '{Preparation.Shorten(title)}',", _text.Measure(title), direction, room);
+                    channel, $"The {name}, '{Preparation.Shorten(title)}',", _text.Measure(title), direction, room, advice);
             }
         }
 
@@ -201,14 +308,14 @@ internal sealed class FigureLayout
             }
         }
 
-        void Report(string? channel, string subject, double need, string what, double room)
+        void Report(string? channel, string subject, double need, string what, double room, string advice = "")
         {
             // Round away from each other, so that the message never shows room for what does not fit.
             faults.Add(new(
                 PlotDiagnosticCode.NotEnoughSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text."),
+                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
                 channel is null ? null : _panel.Key,
                 null,
                 channel));
@@ -226,14 +333,14 @@ internal sealed class FigureLayout
 
     private PlotLayout Draw(Margins margins)
     {
-        var area = new RectD(margins.X.Start, margins.Top, margins.X.Length, margins.Y.Length);
-        var x = _panel.X.Domain is { } xDomain ? new PlotScale(xDomain, area.X, area.Width) : null;
-        var y = _panel.Y.Domain is { } yDomain ? new PlotScale(yDomain, area.Bottom, -area.Height) : null;
+        var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
+        var x = _panel.X.Domain is { } xDomain ? new PlotScale(xDomain, area.X, area.Right) : null;
+        var y = _panel.Y.Domain is { } yDomain ? new PlotScale(yDomain, area.Bottom, area.Y) : null;
         var picture = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength);
-        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area));
+        return new(picture, [new(_panel.Key, area, x, y)], PlaceLabels(margins, area, x, y));
     }
 
-    private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area)
+    private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {
         var labels = ImmutableArray.CreateBuilder<PlacedLabel>();
         if (_titleStrip > 0)
@@ -262,13 +369,13 @@ internal sealed class FigureLayout
 
         foreach (var tick in margins.X.Ticks)
         {
-            var center = area.X + (tick.Fraction * area.Width);
+            var center = x!.PositionAt(tick.Fraction);
             AddLevel(LabelRole.XTick, tick.Label, center - (_text.Measure(tick.Label) / 2), area.Bottom + margins.XLabelOffset);
         }
 
         foreach (var tick in margins.Y.Ticks)
         {
-            var center = area.Bottom - (tick.Fraction * area.Height);
+            var center = y!.PositionAt(tick.Fraction);
             AddLevel(
                 LabelRole.YTick, tick.Label, area.X - TickLength - Gap - _text.Measure(tick.Label), center - (_lineHeight / 2));
         }
@@ -290,14 +397,14 @@ internal sealed class FigureLayout
 
     /// <summary>One axis with its ticks.</summary>
     /// <param name="Ticks">The ticks, or none when the axis has no limits.</param>
-    /// <param name="Start">The left end of a horizontal axis. A vertical axis does not use it.</param>
+    /// <param name="Start">The left end of a horizontal axis, or the top of a vertical one.</param>
     /// <param name="Length">The length of the axis on the page. It is negative when the margins are too large.</param>
     /// <param name="Room">The length that the labels need.</param>
     private sealed record AxisFit(ImmutableArray<Tick> Ticks, double Start, double Length, double Room)
     {
         // Written so that NaN, which huge text can give, does not fit.
-        public bool Fits => Length >= Room;
+        public bool Fits => Length + Slack >= Room;
     }
 
-    private sealed record Margins(double Top, double XLabelOffset, AxisFit X, AxisFit Y);
+    private sealed record Margins(double XLabelOffset, AxisFit X, AxisFit Y);
 }

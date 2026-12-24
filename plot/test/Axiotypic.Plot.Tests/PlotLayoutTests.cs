@@ -22,9 +22,10 @@ public class PlotLayoutTests
     /// <summary>
     /// The page is as large as a plot area of 300 by 200 needs. Beside it are a margin of 8, a title of 10 + 4, two digits of
     /// 6 and a gap and a tick of 4 + 5, which makes 43. On the right are half of "10" and a margin, 6 + 8. Above it are the
-    /// margin, a title and half a label, 8 + 14 + 5. Below it are a tick and a gap, a label, a title and the margin, 9 + 10 + 14 + 8.
+    /// margin and a title, 8 + 14. The highest label is low enough to need nothing there. Below it are a tick and a gap, a label, a
+    /// title and the margin, 9 + 10 + 14 + 8.
     /// </summary>
-    private static readonly SizeD _page = new(357, 268);
+    private static readonly SizeD _page = new(357, 263);
 
     [Fact]
     public void ThePointAtOneSitsThirtyUnitsIntoAPlotAreaOfThreeHundred()
@@ -33,37 +34,37 @@ public class PlotLayoutTests
 
         var panel = Assert.Single(layout.Panels);
         Assert.Equal("panel-1", panel.Key);
-        AssertEqual(new(43, 27, 300, 200), panel.PlotArea);
+        AssertEqual(new(43, 22, 300, 200), panel.PlotArea);
         Assert.Equal(30, panel.X!.ToPosition(1) - panel.PlotArea.X, Tolerance);
 
         // The first observation is at 10, which is 17 of 29 units above the lowest value.
-        Assert.Equal(227 - (200 * 17 / 29.0), panel.Y!.ToPosition(10.0), Tolerance);
+        Assert.Equal(222 - (200 * 17 / 29.0), panel.Y!.ToPosition(10.0), Tolerance);
 
         // The drawing agrees with the transforms.
         var points = SvgFile.Read(layout.Picture).Points;
         Assert.Equal([43, 73, 343], points.Select(point => point.X));
-        Assert.Equal([109.759, 227, 27], points.Select(point => point.Y));
+        Assert.Equal([104.759, 222, 22], points.Select(point => point.Y));
     }
 
     [Fact]
     public void TheWholePageMatchesItsExpectedFile()
     {
         // This also checks that the bytes are the same on every platform that runs the tests. The line starts at (0, 1) and
-        // ends at (10, 21), so it goes from 227 − 200 × 8 / 29 to 227 − 200 × 28 / 29.
+        // ends at (10, 21), so it goes from 222 − 200 × 8 / 29 to 222 − 200 × 28 / 29.
         const string expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="357" height="268" viewBox="0 0 357 268">
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="357" height="263" viewBox="0 0 357 263">
               <defs>
                 <path id="symbol1" d="M3 0C3 0.796 2.684 1.559 2.121 2.121C1.559 2.684 0.796 3 0 3C-0.796 3 -1.559 2.684 -2.121 2.121C-2.684 1.559 -3 0.796 -3 0C-3 -0.796 -2.684 -1.559 -2.121 -2.121C-1.559 -2.684 -0.796 -3 0 -3C0.796 -3 1.559 -2.684 2.121 -2.121C2.684 -1.559 3 -0.796 3 0Z" />
               </defs>
-              <path d="M0 0L357 0L357 268L0 268Z" fill="#ffffff" />
-              <path d="M43 27L43 227L343 227M43 227L43 232M103 227L103 232M163 227L163 232M223 227L223 232M283 227L283 232M343 227L343 232M43 178.724L38 178.724M43 109.759L38 109.759M43 40.793L38 40.793" fill="none" stroke="#000000" stroke-width="1" />
+              <path d="M0 0L357 0L357 263L0 263Z" fill="#ffffff" />
+              <path d="M43 22L43 222L343 222M43 222L43 227M103 222L103 227M163 222L163 227M223 222L223 227M283 222L283 227M343 222L343 227M43 173.724L38 173.724M43 104.759L38 104.759M43 35.793L38 35.793" fill="none" stroke="#000000" stroke-width="1" />
               <g fill="#0072b2">
-                <use xlink:href="#symbol1" x="43" y="109.759" />
-                <use xlink:href="#symbol1" x="73" y="227" />
-                <use xlink:href="#symbol1" x="343" y="27" />
+                <use xlink:href="#symbol1" x="43" y="104.759" />
+                <use xlink:href="#symbol1" x="73" y="222" />
+                <use xlink:href="#symbol1" x="343" y="22" />
               </g>
-              <path d="M43 171.828L343 33.897" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M43 166.828L343 28.897" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
 
             """;
@@ -98,16 +99,16 @@ public class PlotLayoutTests
         Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(layout, LabelRole.XTick));
         Assert.Equal(["0", "10", "20"], Labels(layout, LabelRole.YTick));
 
-        // Each title is centered on the plot area, whose center is (193, 127).
+        // Each title is centered on the plot area, whose center is (193, 122).
         AssertLabel(layout, "Response by dose", new(193 - 48, 8, 96, 10), new(145, 16));
-        AssertLabel(layout, "Dose", new(193 - 12, 250, 24, 10), new(181, 258));
+        AssertLabel(layout, "Dose", new(193 - 12, 245, 24, 10), new(181, 253));
 
         // This one reads upward, so its baseline starts at the bottom.
-        AssertLabel(layout, "Response", new(8, 127 - 24, 10, 48), new(16, 151));
+        AssertLabel(layout, "Response", new(8, 122 - 24, 10, 48), new(16, 146));
 
         // The tick at 2 is a fifth of the way along. The one at 20 is 27 of 29 units up.
-        AssertLabel(layout, "2", new(103 - 3, 236, 6, 10), new(100, 244));
-        AssertLabel(layout, "20", new(43 - 9 - 12, 227 - (200 * 27 / 29.0) - 5, 12, 10), new(22, 227 - (200 * 27 / 29.0) + 3));
+        AssertLabel(layout, "2", new(103 - 3, 231, 6, 10), new(100, 239));
+        AssertLabel(layout, "20", new(43 - 9 - 12, 222 - (200 * 27 / 29.0) - 5, 12, 10), new(22, 222 - (200 * 27 / 29.0) + 3));
     }
 
     [Fact]
@@ -147,23 +148,6 @@ public class PlotLayoutTests
         }
 
         Assert.True(fitted > 500, $"Only {fitted} pages had room.");
-
-        static void CheckLabels(PlotLayout layout, SizeD page)
-        {
-            var boxes = layout.Labels.Select(label => label.Box).Append(layout.Panels[0].PlotArea).ToArray();
-            for (var i = 0; i < boxes.Length; i++)
-            {
-                var box = boxes[i];
-                Assert.True(box.X > 7.999 && box.Y > 7.999 && box.Right < page.Width - 7.999 && box.Bottom < page.Height - 7.999);
-                for (var j = 0; j < i; j++)
-                {
-                    var (x, y) = (
-                        Math.Min(box.Right, boxes[j].Right) - Math.Max(box.X, boxes[j].X),
-                        Math.Min(box.Bottom, boxes[j].Bottom) - Math.Max(box.Y, boxes[j].Y));
-                    Assert.False(x > 0.001 && y > 0.001, $"Boxes {j} and {i} overlap on a page of {page}.");
-                }
-            }
-        }
     }
 
     [Fact]
@@ -228,72 +212,319 @@ public class PlotLayoutTests
     }
 
     [Fact]
-    public void ANarrowPageIsRefusedOnlyWhenNoStepFits()
+    public void ATallerPageIsNotRefusedForItsLongerLabels()
     {
-        // Limits like these give labels of many lengths. What each step needs is found with decimals, apart from the code under
-        // test.
-        var random = new Philox(126);
-        var (fitted, refused) = (0, 0);
-        for (var i = 0; i < 1500; i++)
-        {
-            var start = Pick(-200, 200) / 10m;
-            var end = start + (Pick(1, 1500) / 100m);
-            var width = Pick(45, 160);
-            var isDrawn = FigureLayout.Create(
-                Figure.Single(Plot.Points([start, end], [0, 5])).Prepare(), new(width, 300), _text, out _) is not null;
-            decimal[] steps = [0.001m, 0.002m, 0.0025m, 0.005m, 0.01m, 0.02m, 0.025m, 0.05m, 0.1m, 0.2m, 0.25m, 0.5m, 1, 2, 2.5m, 5, 10];
+        // A tall page has room for a step of 0.5 on the vertical axis. Those labels leave too little beside them.
+        var prepared = Figure.Single(Plot.Points([0, 10], [0, 5])).Prepare();
+        var style = new TextStyle(DejaVuSans.Regular, 12);
 
-            var spare = steps.Max(step => FindSpare(start, end, step, width));
-            if (Math.Abs(spare) < 0.000001m)
+        for (var height = 100; height < 2000; height += 20)
+        {
+            Assert.True(prepared.TryLayout(new(65, height), style, out _, out _), $"A page {height} high was refused.");
+        }
+
+        // When the longer labels do fit, the axis keeps them.
+        Assert.True(prepared.TryLayout(new(640, 640), style, out var wide, out _));
+        Assert.Contains("0.5", Labels(wide, LabelRole.YTick));
+    }
+
+    [Fact]
+    public void AVerticalAxisGivesUpItsLongLabelsOnlyWhenItMust()
+    {
+        // The labels with a decimal are 12 units longer. Beside them, the labels 0 and 10 need 14 units, with 6 + 8 on the right.
+        var figure = Figure.Single(Plot.Points([0, 10], [0, 5]));
+        const int width = 8 + 18 + 9 + 14 + 6 + 8;
+
+        var kept = Layout(figure, new(width, 700));
+        Assert.Equal(["0", "10"], Labels(kept, LabelRole.XTick));
+        Assert.Equal(11, Labels(kept, LabelRole.YTick).Count());
+
+        // It then has as many of the short labels as it can.
+        var shortened = Layout(figure, new(width - 1, 700));
+        Assert.Equal(["0", "10"], Labels(shortened, LabelRole.XTick));
+        Assert.Equal(["0", "1", "2", "3", "4", "5"], Labels(shortened, LabelRole.YTick));
+    }
+
+    [Theory]
+    [InlineData("35.625", "47.705", "100015", "100024.45", 6, 8, 2, true, 117, 84.967)] // shorter labels, but too many for the height
+    [InlineData("100010", "100013.92", "-30.375", "-18.405", 12, 40, 10, false, 253.72, 1190)] // the best step changes with the room
+    public void ThePagesThatWereHardestToFitAreDrawn(
+        string xStart, string xEnd, string yStart, string yEnd, double advance, double ascent, double descent, bool hasTitle, double width, double height)
+    {
+        var y = hasTitle ? Axis.Linear().WithTitle("T") : Axis.Linear();
+        var panel = Plot.Points([Number(xStart), Number(xEnd)], [Number(yStart), Number(yEnd)]).WithY(y);
+        var page = new SizeD(width, height);
+
+        var layout = FigureLayout.Create(
+            Figure.Single(panel).Prepare(), page, new FixedTextMeasurer(advance, ascent, descent), out var faults);
+
+        Assert.Empty(faults.Select(fault => fault.Message));
+        CheckLabels(layout!, page);
+
+        static decimal Number(string text)
+        {
+            return decimal.Parse(text, CultureInfo.InvariantCulture);
+        }
+    }
+
+    [Fact]
+    public void AFirstLabelInsideThePlotAreaNeedsNoRoomBesideIt()
+    {
+        // The ticks are at a quarter and at three quarters, so half of a label fits before the first one and after the last.
+        var prepared = Figure.Single(Plot.Points([100005, 100025], [0, 5])).Prepare();
+
+        Assert.True(prepared.TryLayout(new(144, 360), new(DejaVuSans.Regular, 12), out var layout, out _));
+        Assert.Equal(["100010", "100020"], Labels(layout, LabelRole.XTick));
+        CheckLabels(layout, new(144, 360));
+    }
+
+    [Fact]
+    public void ALowPageNeedsNoRoomForLabelsThatAreNotThere()
+    {
+        // As for the horizontal axis, but upright. Lines are 50 high, and the labels are at a quarter and at three quarters.
+        var text = new FixedTextMeasurer(6, 40, 10);
+        var prepared = Figure.Single(Plot.Points([0, 5], [5, 25])).Prepare();
+
+        // The two labels need 100 units. Below them are a tick and a gap, a label and the margin, and above them only the margin.
+        var layout = FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 8), text, out _);
+        Assert.NotNull(layout);
+        Assert.Equal(["10", "20"], Labels(layout, LabelRole.YTick));
+        AssertEqual(new(29, 8, layout.Panels[0].PlotArea.Width, 100), layout.Panels[0].PlotArea);
+        Assert.Null(FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 7), text, out _));
+    }
+
+    [Theory]
+    [InlineData(640, 480)]
+    [InlineData(640, 1e18)]
+    [InlineData(1e18, 640)]
+    [InlineData(333.3, 777.7)]
+    public void TheLimitsAreExactlyAtTheEdges(double width, double height)
+    {
+        var layout = Figure.Single(Plot.Points([0, 1], [0, 1])).Prepare().Layout(new(width, height), new(DejaVuSans.Regular, 12));
+        var (area, x, y) = (layout.Panels[0].PlotArea, layout.Panels[0].X!, layout.Panels[0].Y!);
+
+        Assert.Equal((area.X, area.Right), (x.ToPosition(0), x.ToPosition(1)));
+        Assert.Equal((area.Bottom, area.Y), (y.ToPosition(0), y.ToPosition(1)));
+
+        // A label at the top reaches half a line above the edge, and is still on the page.
+        Assert.All(layout.Labels, label => Assert.True(label.Box.X >= 7.999 && label.Box.Y >= 7.999, $"{label}"));
+        // The ticks at the two ends of the vertical axis are painted there too.
+        var painted = SvgFile.Write(layout.Picture);
+        Assert.Contains(
+            string.Create(CultureInfo.InvariantCulture, $"M{area.X:0.###} {area.Y:0.###}L{area.X - 5:0.###} {area.Y:0.###}"),
+            painted,
+            StringComparison.Ordinal);
+        if (width < 1000 && height < 1000)
+        {
+            // The file has three decimals.
+            Assert.Equal([area.Bottom, area.Y], SvgFile.Read(layout.Picture).Points.Select(point => point.Y), (a, b) => Math.Abs(a - b) < 0.001);
+        }
+    }
+
+    [Fact]
+    public void AValueJustOutsideTheLimitsCanHaveAPositionOnTheEdge()
+    {
+        var layout = Layout(
+            Figure.Single(Plot.Points([-double.Epsilon, 0.5], [0, 1]).WithX(Axis.Linear(new Range<int>(0, 1)))), new(640, 480));
+
+        Assert.Equal(layout.Panels[0].PlotArea.X, layout.Panels[0].X!.ToPosition(-double.Epsilon));
+        Assert.Single(SvgFile.Read(layout.Picture).Points);
+    }
+
+    [Fact]
+    public void APageIsRefusedOnlyWhenNoPairOfStepsFits()
+    {
+        TextMeasurer[] measurers = [_text, new FixedTextMeasurer(12, 40, 10), new FixedTextMeasurer(3, 2, 1), new FixedTextMeasurer(9, 9, 3)];
+        var random = new Philox(317);
+        var edges = 0;
+        for (var i = 0; i < 500; i++)
+        {
+            var text = measurers[i % measurers.Length];
+            var (x, y) = (PickLimits(), PickLimits());
+            var line = (decimal)(text.Ascent + text.Descent);
+            var scale = Math.Max(1, line / 10);
+            var (width, height) = (Pick(60, 400) * scale, Pick(60, 400) * scale);
+            var (title, xTitle, yTitle) = (Pick(0, 3) == 0, Pick(0, 3) == 0, Pick(0, 3) == 0);
+            var figure = MakeFigure();
+            var isDrawn = Try(width, height);
+
+            if (!isDrawn)
             {
-                // It fits exactly, so rounding decides.
+                Assert.False(FindPair(width, height, -0.01m), Describe(width, height));
                 continue;
             }
 
-            Assert.True(
-                spare > 0 == isDrawn,
-                string.Create(CultureInfo.InvariantCulture, $"A page {width} wide for {start} to {end} is drawn: {isDrawn}."));
-            _ = isDrawn ? fitted++ : refused++;
+            // Take each side in until the page is refused. Just before that, some pair of steps must fit, and just after it, none.
+            // A pair with less than a hundredth of a unit to spare does not count, because rounding decides those.
+            var (narrow, low) = (Shrink(width, side => Try(side, height)), Shrink(height, side => Try(width, side)));
+            Assert.True(FindPair(narrow + 0.1m, height, 0.01m), Describe(narrow + 0.1m, height));
+            Assert.False(FindPair(narrow, height, -0.01m), Describe(narrow, height));
+            Assert.True(FindPair(width, low + 0.1m, 0.01m), Describe(width, low + 0.1m));
+            Assert.False(FindPair(width, low, -0.01m), Describe(width, low));
+
+            // A larger page also fits.
+            Assert.True(Try(narrow + 0.1m, height + (Pick(1, 400) * scale)), Describe(narrow, height));
+            Assert.True(Try(width + (Pick(1, 400) * scale), low + 0.1m), Describe(width, low));
+            edges++;
+
+            string Describe(decimal pageWidth, decimal pageHeight)
+            {
+                return string.Create(
+                    CultureInfo.InvariantCulture, $"Case {i}: x {x}, y {y}, page {pageWidth} by {pageHeight}, lines {line} high, titles {title} {xTitle} {yTitle}.");
+            }
+
+            PreparedFigure MakeFigure()
+            {
+                var panel = Plot.Points([x.Start, x.End], [y.Start, y.End]);
+                panel = xTitle ? panel.WithX(Axis.Linear().WithTitle("T")) : panel;
+                var single = Figure.Single(yTitle ? panel.WithY(Axis.Linear().WithTitle("T")) : panel);
+                return (title ? single.WithTitle("T") : single).Prepare();
+            }
+
+            bool Try(decimal pageWidth, decimal pageHeight)
+            {
+                var page = new SizeD((double)pageWidth, (double)pageHeight);
+                var layout = FigureLayout.Create(figure, page, text, out _);
+                if (layout is not null)
+                {
+                    CheckLabels(layout, page);
+                }
+
+                return layout is not null;
+            }
+
+            // Tries every step for each axis. The slack is added to the room for each axis.
+            bool FindPair(decimal pageWidth, decimal pageHeight, decimal slack)
+            {
+                var strip = line + 4;
+                var top = 8 + (title ? strip : 0);
+                var bottom = pageHeight - 8 - (xTitle ? strip : 0) - line;
+                var rows = ListLabels(y).Where(labels => FitsInside(
+                    [.. labels.Select(label => (1 - label.Share, line / 2))], line, top, top, bottom + slack, 9));
+                var left = 8 + (yTitle ? strip : 0);
+                return rows.Select(labels => labels.Max(label => label.Length)).Distinct().ToArray().Any(longest =>
+                    ListLabels(x).Any(labels =>
+                    {
+                        (decimal Share, decimal Half)[] halves = [.. labels.Select(label => (label.Share, label.Length * (decimal)text.Measure("0") / 2))];
+                        var needed = halves.Skip(1).Zip(halves).Max(pair => pair.First.Half + pair.Second.Half) + (line / 2);
+                        return FitsInside(halves, needed, left, left + (longest * (decimal)text.Measure("0")) + 9, pageWidth - 8 + slack, 0);
+                    }));
+            }
         }
 
-        Assert.True(fitted > 300 && refused > 300, $"{fitted} pages had room and {refused} had none.");
+        Assert.True(edges > 350, $"Only {edges} pages had room.");
+
+        // Finds a length that is refused although 0.1 more is not.
+        static decimal Shrink(decimal largest, Func<decimal, bool> fits)
+        {
+            var refused = 0m;
+            while (largest - refused > 0.1m)
+            {
+                var middle = (largest + refused) / 2;
+                (refused, largest) = fits(middle) ? (refused, middle) : (middle, largest);
+            }
+
+            return refused;
+        }
 
         int Pick(int first, int end)
         {
             return first + (int)(random.NextDouble() * (end - first));
         }
 
-        // Says how much more room the labels have than they need. The plot area starts after the strip of 23, or after a margin of
-        // 8 and half of the first label.
-        static decimal FindSpare(decimal start, decimal end, decimal step, int page)
+        (decimal Start, decimal End) PickLimits()
         {
-            var values = Enumerable.Range(0, 31).Select(i => (Math.Ceiling(start / step) + i) * step).TakeWhile(value => value <= end).ToArray();
-            if (values.Length is < 2 or > 30)
+            // Some of the numbers are long, as a year or a count can be.
+            var start = Pick(0, 3) switch
             {
-                // A label needs at least 11 units, so 30 of them never fit on 160.
-                return decimal.MinValue;
-            }
+                0 => Pick(-200, 200) / 10m,
+                1 => 100_000 + Pick(0, 50),
+                _ => Pick(-100, 100) * 0.375m,
+            };
+            return (start, start + (Pick(1, 1500) / (Pick(0, 2) == 0 ? 100m : 10m)));
+        }
+    }
 
-            var format = step.ToString(CultureInfo.InvariantCulture).Split('.') is [_, var decimals] ? $"F{decimals.Length}" : "F0";
-            var halves = values.Select(value => (value == 0 ? 0 : value).ToString(format, CultureInfo.InvariantCulture).Length * 3m).ToArray();
-            var room = page - 8 - Math.Max(23, 8 + halves[0]);
-            var width = values.Zip(halves).Where(tick => tick.First > start)
-                .Min(tick => (room - tick.Second) * (end - start) / (tick.First - start));
-            width = Math.Min(width, room);
-            return halves.Skip(1).Zip(halves).Min(pair => (step / (end - start) * width) - pair.First - pair.Second - 5);
+    /// <summary>Lists the labels that each step gives, as a share of the axis and a number of characters.</summary>
+    private static IEnumerable<(decimal Share, int Length)[]> ListLabels((decimal Start, decimal End) limits)
+    {
+        var width = limits.End - limits.Start;
+        foreach (var power in new[] { 0.001m, 0.01m, 0.1m, 1, 10, 100, 1000 })
+        {
+            foreach (var digits in new[] { 1, 2, 2.5m, 5 })
+            {
+                var step = digits * power;
+                if (width / step is > 40 or < 1)
+                {
+                    continue;
+                }
+
+                // A step such as 0.250 has three decimals here, and its labels have two.
+                var decimals = step.ToString("0.#####", CultureInfo.InvariantCulture).Split('.') is [_, var fraction] ? fraction.Length : 0;
+                var first = Math.Ceiling(limits.Start / step);
+                var values = Enumerable.Range(0, 42).Select(i => (first + i) * step).Where(value => value <= limits.End).ToArray();
+                if (values.Length >= 2)
+                {
+                    yield return [.. values.Select(value => (
+                        (value - limits.Start) / width,
+                        (value == 0 ? 0 : value).ToString($"F{decimals}", CultureInfo.InvariantCulture).Length))];
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Says whether an axis of any length has room for its labels. It tries many lengths and, for each, the places where the axis
+    /// could start.
+    /// </summary>
+    private static bool FitsInside(
+        (decimal Share, decimal Half)[] labels, decimal apart, decimal first, decimal start, decimal end, decimal after)
+    {
+        // The labels are the same distance apart, in either order.
+        var shortest = Math.Max(1, apart / Math.Abs(labels[1].Share - labels[0].Share));
+        var longest = end - after - start;
+        for (var i = 0; i <= 20; i++)
+        {
+            var length = shortest + ((longest - shortest) * i / 20);
+            var from = labels.Max(label => first + label.Half - (label.Share * length));
+            var to = labels.Min(label => end - label.Half - (label.Share * length));
+            if (longest >= shortest && Math.Max(from, start) <= Math.Min(to, end - after - length))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Checks that every label is on the page and that no two of them overlap each other or the plot area.</summary>
+    private static void CheckLabels(PlotLayout layout, SizeD page)
+    {
+        var boxes = layout.Labels.Select(label => label.Box).Append(layout.Panels[0].PlotArea).ToArray();
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            var box = boxes[i];
+            Assert.True(box.X > 7.999 && box.Y > 7.999 && box.Right < page.Width - 7.999 && box.Bottom < page.Height - 7.999);
+            for (var j = 0; j < i; j++)
+            {
+                var (x, y) = (
+                    Math.Min(box.Right, boxes[j].Right) - Math.Max(box.X, boxes[j].X),
+                    Math.Min(box.Bottom, boxes[j].Bottom) - Math.Max(box.Y, boxes[j].Y));
+                Assert.False(x > 0.001 && y > 0.001, $"Boxes {j} and {i} overlap on a page of {page}.");
+            }
         }
     }
 
     [Fact]
     public void EachIntervalStartsWithFourLinesOfRoomAndThereAreAtMostTen()
     {
-        // The margins take 8 + 5 above and 9 + 10 + 8 below. A line is 10 high, so 200 units have room for five intervals.
+        // The margins take 8 above and 9 + 10 + 8 below. A line is 10 high, so 200 units have room for five intervals.
         var figure = Figure.Single(Plot.Points([0, 11], [0, 10]));
-        Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 240)), LabelRole.YTick));
-        Assert.Equal(["0.0", "2.5", "5.0", "7.5", "10.0"], Labels(Layout(figure, new(2000, 239)), LabelRole.YTick));
+        Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 235)), LabelRole.YTick));
+        Assert.Equal(["0.0", "2.5", "5.0", "7.5", "10.0"], Labels(Layout(figure, new(2000, 234)), LabelRole.YTick));
 
         // Eleven intervals of 1 would fit easily on the other axis.
-        Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 240)), LabelRole.XTick));
+        Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 235)), LabelRole.XTick));
     }
 
     [Fact]
@@ -334,6 +565,39 @@ public class PlotLayoutTests
             faults.Select(fault => fault.Message));
     }
 
+    [Fact]
+    public void ALongColumnNameSaysWhereTheTitleComesFrom()
+    {
+        var name = new string('n', 50);
+        var values = Column.FromSeries(new Series<int>([0, 10]).WithName(name));
+        var panel = Plot.Points(values, values);
+
+        // The name is 300 units long. The page leaves 200 − 16 − 14 across and 100 − 16 down.
+        const string cause = "Use a larger page or smaller text.";
+        const string advice =
+            " The title is the name of a column. Replace it with Axis.WithTitle, or hide it with an empty title.";
+        string[] expected =
+        [
+            $"The title of the x axis of panel 'panel-1', '{name}', needs 300 units of width, but the page of 200 by 100 leaves 170. {cause}",
+            $"The title of the y axis of panel 'panel-1', '{name}', needs 300 units of height, but the page of 200 by 100 leaves 84. {cause}",
+        ];
+        Assert.Equal([expected[0] + advice, expected[1] + advice], Messages(panel));
+
+        // A title of the caller's own needs no such advice, even when it is the same text.
+        var titled = Axis.Linear().WithTitle(name);
+        Assert.Equal([expected[0], expected[1] + advice], Messages(panel.WithX(titled)));
+        Assert.Equal([expected[0] + advice, expected[1]], Messages(panel.WithY(titled)));
+
+        // The way out that the message gives.
+        var empty = Axis.Linear().WithTitle("");
+        Assert.NotNull(Layout(Figure.Single(panel.WithX(empty).WithY(empty)), new(200, 100)));
+
+        static string[] Messages(Panel panel)
+        {
+            return [.. Fail(Figure.Single(panel), new(200, 100)).Select(fault => fault.Message)];
+        }
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(0, 1000)]
@@ -363,10 +627,15 @@ public class PlotLayoutTests
         var prepared = Fit().Prepare();
 
         // Drawing adds the width of a pen, so it cannot draw on the largest page of all.
-        Assert.NotNull(FigureLayout.Create(prepared, new(1e300, 1e300), _text, out _));
+        var largest = FigureLayout.Create(prepared, new(1e300, 1e300), _text, out _);
+        Assert.NotNull(largest);
+
+        // The highest value is 22 units from the top, however far away the bottom is.
+        Assert.Equal(22, largest.Panels[0].PlotArea.Y);
+        Assert.Equal(22, largest.Panels[0].Y!.ToPosition(22));
         Assert.Throws<OverflowException>(() => FigureLayout.Create(prepared, new(double.MaxValue, double.MaxValue), _text, out _));
 
-        // Its labels have thousands of digits.
+        // The labels have thousands of digits.
         var huge = Figure.Single(Plot.Points([BigInteger.Pow(10, 5000), BigInteger.Pow(10, 5000) + 1], [0, 1]));
         Assert.Equal("x", Assert.Single(Fail(huge, _page)).Channel);
         Assert.Null(FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1e308, 1e308, 1e308), out var faults));
@@ -573,9 +842,9 @@ public class PlotLayoutTests
         var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10)).Panels[0].PlotArea;
         var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20)).Panels[0].PlotArea;
 
-        // At a size of 10 a line is 11.7 high. The strip for the figure's title and half a label are 8 + 15.7 + 5.85.
-        Assert.Equal(29.55, small.Y, Tolerance);
-        Assert.Equal(47.1, large.Y, Tolerance);
+        // At a size of 10 a line is 11.7 high. The strip for the figure's title is 8 + 15.7, and no label is near the top.
+        Assert.Equal(23.7, small.Y, Tolerance);
+        Assert.Equal(35.4, large.Y, Tolerance);
         Assert.True(large.X > small.X && large.Right < small.Right && large.Bottom < small.Bottom);
     }
 
