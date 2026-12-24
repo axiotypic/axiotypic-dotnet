@@ -12,8 +12,10 @@ namespace Axiotypic.Numerics.Regression;
 /// <remarks>Version 1 holds fixed-effect fits. Mixed-effects fits need more fields, and so a new version.</remarks>
 internal static class FitFormat
 {
-    // Powers of two for units. Those of a double lie between -1074 and 1023, and a norm can go a little further.
-    private const int LargestExponent = 2048;
+    // The units of the predictors and the response are powers of two within the range of a double. A residual is a
+    // double in the units of the response, so the exponent of its norm can be the sum of two such powers.
+    private const int SmallestExponent = -1074;
+    private const int LargestExponent = 1023;
 
     private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 1,
         SavedElementType.Float64, SavedElementType.Int32);
@@ -162,9 +164,9 @@ internal static class FitFormat
         var p = fit.Rank;
         if (fit is CountFit { State: var count })
         {
-            WriteArray("coefficients", count.Coefficients, p);
-            WriteArray("covariance", count.Covariance, p, p);
-            WriteArray("covarianceFactor", count.Factor, p, p);
+            WriteArray<double>("coefficients", count.Coefficients, p);
+            WriteArray<double>("covariance", count.Covariance, p, p);
+            WriteArray<double>("covarianceFactor", count.Factor, p, p);
             return;
         }
 
@@ -172,8 +174,8 @@ internal static class FitFormat
         SavedJson.WriteNumber(json, "residualVariance", gaussian.ResidualVariance);
         SavedJson.WriteFiniteNumber(json, "residualNorm", gaussian.ResidualNorm.Value);
         json.WriteNumber("residualExponent", gaussian.ResidualNorm.Exponent);
-        WriteArray("coefficients", gaussian.Coefficients, p);
-        WriteArray("covariance", gaussian.Covariance, p, p);
+        WriteArray<double>("coefficients", gaussian.Coefficients, p);
+        WriteArray<double>("covariance", gaussian.Covariance, p, p);
         if (gaussian.Slopes is not { } slopes)
         {
             return;
@@ -183,29 +185,29 @@ internal static class FitFormat
         json.WriteStartObject("solver");
         SavedJson.WriteFiniteNumber(json, "responseOrigin", estimates.ResponseOrigin);
         json.WriteNumber("responseExponent", estimates.ResponseExponent);
-        WriteArray("weights", estimates.Weights, p);
+        WriteArray<double>("weights", estimates.Weights, p);
         if (estimates.SmallWeights is { } small)
         {
-            WriteArray("smallWeights", small, p);
+            WriteArray<double>("smallWeights", small, p);
         }
 
-        WriteArray("origins", slopes.Predictor.Origins, p);
-        WriteArray("exponents", slopes.Predictor.Exponents, p);
+        WriteArray<double>("origins", slopes.Predictor.Origins, p);
+        WriteArray<int>("exponents", slopes.Predictor.Exponents, p);
         SavedJson.WriteNumber(json, "rSquared", slopes.RSquared);
         if (gaussian.DegreesOfFreedom > 0)
         {
             SavedJson.WriteNumber(json, "fStatistic", slopes.FStatistic);
-            WriteArray("covarianceFactor", slopes.Factor, p, p);
-            WriteArray("standardErrors", slopes.StandardErrors, p);
-            WriteArray("statistics", slopes.Statistics, p);
+            WriteArray<double>("covarianceFactor", slopes.Factor, p, p);
+            WriteArray<double>("standardErrors", slopes.StandardErrors, p);
+            WriteArray<double>("statistics", slopes.Statistics, p);
         }
 
         json.WriteEndObject();
 
-        void WriteArray<T>(string name, T[] values, params ReadOnlySpan<int> shape) where T : unmanaged
+        void WriteArray<T>(string name, ReadOnlyMemory<T> values, params ReadOnlySpan<int> shape) where T : unmanaged
         {
             SavedJson.WriteReference(json, name, name);
-            arrays.Add(SavedArray.Create<T>(name, values, shape));
+            arrays.Add(SavedArray.Create(name, values, shape));
         }
     }
 
@@ -226,7 +228,7 @@ internal static class FitFormat
         var p = schema.ColumnCount;
         var freedom = CheckDegreesOfFreedom(content, summary, p);
         var normField = content.Required("residualNorm");
-        var norm = new Scaled(normField.FiniteNumber(), ReadExponent(content.Required("residualExponent")));
+        var norm = new Scaled(normField.FiniteNumber(), ReadExponent(content.Required("residualExponent"), terms: 2));
         var exact = norm.Value == 0;
         if (exact ? norm.Exponent != 0 : norm.Value is not (>= 1 and < 2))
         {
@@ -280,11 +282,11 @@ internal static class FitFormat
         var small = solver.Optional("smallWeights");
         var estimates = new LeastSquares.Estimates(Finite(file, content.Required("coefficients"), p),
             Finite(file, solver.Required("weights"), p), small is { } field ? Finite(file, field, p) : null,
-            solver.Required("responseOrigin").FiniteNumber(), ReadExponent(solver.Required("responseExponent")));
+            solver.Required("responseOrigin").FiniteNumber(), ReadExponent(solver.Required("responseExponent"), terms: 1));
         var origins = Finite(file, solver.Required("origins"), p);
         var exponentsField = solver.Required("exponents");
         var exponents = file.Values<int>(exponentsField, p).ToArray();
-        if (exponents.AsSpan().ContainsAnyExceptInRange(-LargestExponent, LargestExponent))
+        if (exponents.AsSpan().ContainsAnyExceptInRange(SmallestExponent, LargestExponent))
         {
             throw SavedFileError.Load(SavedFileError.LimitExceeded, $"An exponent at {exponentsField.Path} is out of range.");
         }
@@ -307,7 +309,7 @@ internal static class FitFormat
         {
             var missing = new double[p];
             Array.Fill(missing, double.NaN);
-            return new GaussianSlopes(predictor, [], missing, missing, rSquared, double.NaN);
+            return new GaussianSlopes(predictor, default, missing, missing, rSquared, double.NaN);
         }
 
         var statistic = solver.Required("fStatistic").Number();
@@ -341,9 +343,13 @@ internal static class FitFormat
                 $"The observations less the columns do not give the number at {field.Path}.");
     }
 
-    private static int ReadExponent(SavedField field) =>
-        field.Integer<int>() is >= -LargestExponent and <= LargestExponent and var exponent ? exponent
+    /// <summary>Reads an exponent that is the sum of a number of powers of two, each within the range of a double.</summary>
+    private static int ReadExponent(SavedField field, int terms)
+    {
+        var exponent = field.Integer<int>();
+        return exponent >= terms * SmallestExponent && exponent <= terms * LargestExponent ? exponent
             : throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The exponent at {field.Path} is out of range.");
+    }
 
     private static double[] Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
     {

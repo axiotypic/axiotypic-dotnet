@@ -389,7 +389,7 @@ Only a successful fit has a file, so there is no field for its outcome. The fiel
 | `coefficients` and `covariance` | In the column order of the schema |
 | `covarianceFactor` | Logistic and Poisson only. A matrix F with F Fᵀ equal to the covariance. Tests and intervals use it. |
 | `residualVariance` | Gaussian only. NaN with no degrees of freedom. |
-| `residualNorm` and `residualExponent` | Gaussian only. The square root of the sum of squared residuals is the first times two to the power of the second. |
+| `residualNorm` and `residualExponent` | Gaussian only. The square root of the sum of squared residuals is the first times two to the power of the second, which is from -2148 to 2046. The norm is zero, or from 1 up to 2. |
 | `solver` | Gaussian only. Absent if the intercept is the only column. |
 
 A Gaussian fit predicts from scaled numbers, because the rounded coefficients can lose digits. The fields of `solver`
@@ -417,11 +417,12 @@ not saved. Everything else in the file is still calculated from the rows:
   training response in the same way, less its offset. Do not share a Gaussian file if no single value may be known.
 - With no degrees of freedom, the predictors and the coefficients give the responses back.
 
-**Checks.** The covariance must be symmetric and must match its factor. The reader allows a relative difference of 1e-9
-for rounding, measured against the product of the two standard errors. An entry of the covariance can be infinite, or
-NaN off the diagonal, only if that product is too large for a `float64`. For a Gaussian fit, `deviance` and
-`residualVariance` must be exactly what the residual norm gives. The reader does not check that the weights,
-coefficients, standard errors and statistics agree with each other.
+**Checks.** The covariance must be symmetric and must match its factor. The reader allows a relative difference of
+1e-9 for rounding, measured against the product of the two standard errors. Below the normal range of a `float64` it
+also allows one of the smallest steps for each column. A variance can be infinite only if a `float64` cannot hold it.
+Any other entry can be infinite or NaN only if a sum of the sizes of its terms is too large for one. For a Gaussian
+fit, `deviance` and `residualVariance` must be exactly what the residual norm gives. The reader does not check that
+the weights, coefficients, standard errors and statistics agree with each other.
 
 **Loading.** `GeneralizedLinearModel.Load<TFit>` fails with `UnsupportedContent` if the file holds another type of fit.
 `GeneralizedLinearModel.Load<RegressionFit>` accepts any of them.

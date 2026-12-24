@@ -52,11 +52,16 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     }
 
     // The state that predictions and ApplyCovarianceFactor read, for saving. The factor is empty for a saturated fit.
+    // These are views of the arrays, which nothing changes after the constructor.
     internal MultipleLinearRegressionPredictor Predictor => _predictor;
 
-    internal ReadOnlySpan<double> CovarianceFactor => _factor;
+    internal ReadOnlyMemory<double> CovarianceFactor => _factor;
 
-    internal ReadOnlySpan<double> Statistics => _statistics;
+    internal ReadOnlyMemory<double> CovarianceMemory => _covariance;
+
+    internal ReadOnlyMemory<double> StandardErrorMemory => _standardErrors;
+
+    internal ReadOnlyMemory<double> StatisticMemory => _statistics;
 
     /// <summary>Whether the first coefficient is a fitted intercept.</summary>
     public bool HasIntercept => _predictor.HasIntercept;
@@ -166,7 +171,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     // A saved regression has the same state without the observations. Every span and array has one entry per
     // coefficient, except the factor, which has one row per coefficient.
     internal static void ApplyCovarianceFactor(ReadOnlySpan<double> weights, Span<double> destination,
-        double[] factor, double[] origins, int[] exponents, Scaled sigma, bool hasIntercept)
+        ReadOnlySpan<double> factor, double[] origins, int[] exponents, Scaled sigma, bool hasIntercept)
     {
         var rank = weights.Length;
         Span<Scaled> scaled = rank <= 128 ? stackalloc Scaled[rank] : new Scaled[rank];

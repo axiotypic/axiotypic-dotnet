@@ -30,7 +30,7 @@ public sealed partial class GaussianFit : RegressionFit
     internal GaussianFit(FitSummary summary, GaussianState state) : base(summary)
     {
         State = state;
-        Coefficients = Schema.BindCoefficients(state.Coefficients);
+        Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
     }
 
     // The solution has one value for each training row. Only comparisons with another fit need it.
@@ -61,7 +61,7 @@ public sealed partial class GaussianFit : RegressionFit
     internal bool IsExact => double.IsNegativeInfinity(LogResidualNorm);
 
     /// <summary>Gets the coefficient covariance in schema order, all NaN for a saturated model.</summary>
-    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance, [Rank, Rank]);
+    public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance.Span, [Rank, Rank]);
 
     /// <summary>Gets R² for the adjusted response, uncentered without an intercept. Undefined for constant data.</summary>
     public double RSquared => State.Slopes is { } slopes ? slopes.RSquared : IsExact ? double.NaN : 0;

@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -122,8 +123,11 @@ public sealed class SavedFitTests
 
     [Theory]
     [InlineData("gaussian")]
+    [InlineData("perfect")] // Without the rows, the lack of variance is not the first problem to report.
+    [InlineData("saturated")]
     [InlineData("binomial")]
     [InlineData("poisson")]
+    [InlineData("saturated poisson")]
     public void WhatNeedsTheTrainingRowsFailsWithANamedError(string example)
     {
         var fit = FitExamples.All[example]();
@@ -302,6 +306,98 @@ public sealed class SavedFitTests
         }
 
         AssertWord(word, Wrap(content, arrays));
+    }
+
+    [Theory]
+    [InlineData(1e154)] // The variance is 1e308, which a double holds.
+    [InlineData(1.3e154)]
+    [InlineData(1e-154)]
+    [InlineData(1e-160)] // The variance is below the normal range.
+    public void ACovarianceNearTheEndsOfTheRangeMustMatchItsFactor(double error)
+    {
+        var variance = error * error;
+        Assert.True(double.IsFinite(variance) && variance > 0);
+        Assert.Equal(variance, Load<PoissonFit>(File(variance)).Covariance[0, 0]);
+        AssertWord("InvalidValue", File(1));
+        AssertWord("InvalidValue", File(0));
+        AssertWord("InvalidValue", File(variance * 1.01));
+        AssertWord("InvalidValue", File(double.PositiveInfinity));
+        AssertWord("InvalidValue", File(variance, error * 1e-6)); // The factor gives zero for the pair.
+        AssertWord("InvalidValue", File(variance, double.NaN));
+
+        byte[] File(double saved, double pair = 0)
+        {
+            var arrays = CountArrays();
+            arrays["covarianceFactor"] = (new[] { error, 0, 0, 1 }, [2, 2]);
+            arrays["covariance"] = (new[] { saved, pair, pair, 1 }, [2, 2]);
+            return Wrap(VersionOneCount, arrays);
+        }
+    }
+
+    [Fact]
+    public void ASmallRowIsCheckedAsStrictlyBesideALargeOne()
+    {
+        const double Small = 1e-320;
+        const double Large = 1e150;
+        _ = Load<PoissonFit>(File(Small * Large));
+        AssertWord("InvalidValue", File(Small * Large * 1.001));
+
+        static byte[] File(double pair)
+        {
+            var arrays = CountArrays();
+            arrays["covarianceFactor"] = (new[] { Small, 0, Large, 1 }, [2, 2]);
+            arrays["covariance"] = (new[] { 0, pair, pair, Large * Large }, [2, 2]);
+            return Wrap(VersionOneCount, arrays);
+        }
+    }
+
+    [Fact]
+    public void ACovarianceIsInfiniteOnlyWhereADoubleCannotHoldIt()
+    {
+        // The first variance is 2e400. The factor gives 1e350 - 1e350 for the pair, so a direct sum is not a number.
+        double[] factor = [1e200, 1e200, 1e150, -1e150];
+        const double Infinity = double.PositiveInfinity;
+        Assert.Equal(1e200 * Math.Sqrt(2), Load<PoissonFit>(File(Infinity, double.NaN, 2e300)).GetCoefficientTest(0).StandardError, 1e186);
+        _ = Load<PoissonFit>(File(Infinity, 0, 2e300));
+        AssertWord("InvalidValue", File(double.NaN, double.NaN, 2e300));
+        AssertWord("InvalidValue", File(double.NegativeInfinity, double.NaN, 2e300));
+        AssertWord("InvalidValue", File(double.MaxValue, double.NaN, 2e300));
+        AssertWord("InvalidValue", File(Infinity, 1e300, Infinity));
+        AssertWord("InvalidValue", File(Infinity, double.NaN, 1e300));
+
+        byte[] File(double first, double pair, double second)
+        {
+            var arrays = CountArrays();
+            arrays["covarianceFactor"] = (factor, [2, 2]);
+            arrays["covariance"] = (new[] { first, pair, pair, second }, [2, 2]);
+            return Wrap(VersionOneCount, arrays);
+        }
+    }
+
+    [Theory]
+    [InlineData("\"residualExponent\":2", "\"residualExponent\":-2149")]
+    [InlineData("\"residualExponent\":2", "\"residualExponent\":2047")]
+    public void AResidualNormOutsideTheRangeOfAFitFails(string old, string replacement) =>
+        AssertWord("LimitExceeded", Wrap(Replace(VersionOneGaussian, old, replacement), GaussianArrays()));
+
+    [Fact]
+    public void AFitDoesNotCopyTheMatricesOfItsSolver()
+    {
+        // The identity and a row of zeros, so the solver itself allocates little else for each fit.
+        const int Columns = 128;
+        var builder = new DesignMatrixBuilder();
+        for (var j = 0; j < Columns; j++)
+        {
+            var column = new double[Columns + 1];
+            column[j] = 1;
+            builder.Continuous(FormattableString.Invariant($"x{j}"), column);
+        }
+
+        var spec = new RegressionSpec(builder.Build(), Response.Gaussian([.. Enumerable.Repeat(1d, Columns + 1)]), Link.Identity);
+        var solver = AllocationCounter.Allocated(() => MultipleLinearRegression.Fit(spec.Design.AsTensorSpan(),
+            ((GaussianResponse)spec.Response).Values, includeIntercept: false));
+        var fit = AllocationCounter.Allocated(() => GeneralizedLinearModel.FitGaussian(spec));
+        Assert.InRange(fit - solver, 0, Columns * Columns * sizeof(double) / 8);
     }
 
     [Fact]

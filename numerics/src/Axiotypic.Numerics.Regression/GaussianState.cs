@@ -4,15 +4,18 @@
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>The part of a least-squares solution that predictions and inference use. It has no value for each row.</summary>
-/// <remarks>A fit in memory and a fit from a file both read this state, so they give the same bits.</remarks>
+/// <remarks>
+/// A fit in memory and a fit from a file both read this state, so they give the same bits. A fit in memory shares the
+/// arrays of its solution, because each matrix can be large. Nothing changes them after the solve.
+/// </remarks>
 /// <param name="Observations">The number of training rows.</param>
 /// <param name="ResidualNorm">The normalized residual norm, which can lie outside the range of a double.</param>
 /// <param name="Coefficients">The rounded estimates in schema order.</param>
 /// <param name="Covariance">The coefficient covariance, all NaN for a saturated fit.</param>
 /// <param name="LogLikelihood">The maximized log likelihood, infinite for a perfect fit.</param>
 /// <param name="Slopes">The solver's state, or null for a design with only an intercept.</param>
-internal sealed record GaussianState(int Observations, Scaled ResidualNorm, double[] Coefficients, double[] Covariance,
-    double LogLikelihood, GaussianSlopes? Slopes)
+internal sealed record GaussianState(int Observations, Scaled ResidualNorm, ReadOnlyMemory<double> Coefficients,
+    ReadOnlyMemory<double> Covariance, double LogLikelihood, GaussianSlopes? Slopes)
 {
     public int DegreesOfFreedom => Observations - Coefficients.Length;
 
@@ -33,19 +36,16 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, doub
         var norm = solution.ScaledResidualNorm;
         var n = solution.ObservationCount;
         var logLikelihood = -0.5 * n * (Math.Log(2 * Math.PI) + 1 + 2 * LogOf(norm) - Math.Log(n));
-        var state = new GaussianState(n, norm, solution.Coefficients.ToArray(), [], logLikelihood, null);
-        if (solution is not MultipleLinearRegressionResult model)
+        if (solution is MultipleLinearRegressionResult model)
         {
-            var error = state.InterceptStandardError;
-            return state with { Covariance = [error * error] };
+            return new GaussianState(n, norm, model.CoefficientMemory, model.CovarianceMemory, logLikelihood,
+                new GaussianSlopes(model.Predictor, model.CovarianceFactor, model.StandardErrorMemory,
+                    model.StatisticMemory, model.RSquared, model.FStatistic));
         }
 
-        return state with
-        {
-            Covariance = model.Covariance.ToArray(),
-            Slopes = new GaussianSlopes(model.Predictor, model.CovarianceFactor.ToArray(),
-                model.StandardErrors.ToArray(), model.Statistics.ToArray(), model.RSquared, model.FStatistic),
-        };
+        var state = new GaussianState(n, norm, solution.CoefficientMemory, default, logLikelihood, null);
+        var error = state.InterceptStandardError;
+        return state with { Covariance = new[] { error * error } };
     }
 
     private static double LogOf(Scaled norm) => Math.Log(norm.Value) + norm.Exponent * Math.Log(2);
@@ -58,5 +58,5 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, doub
 /// <param name="Statistics">The t statistic of each coefficient against zero.</param>
 /// <param name="RSquared">The coefficient of determination.</param>
 /// <param name="FStatistic">The joint F statistic of all slopes.</param>
-internal sealed record GaussianSlopes(MultipleLinearRegressionPredictor Predictor, double[] Factor,
-    double[] StandardErrors, double[] Statistics, double RSquared, double FStatistic);
+internal sealed record GaussianSlopes(MultipleLinearRegressionPredictor Predictor, ReadOnlyMemory<double> Factor,
+    ReadOnlyMemory<double> StandardErrors, ReadOnlyMemory<double> Statistics, double RSquared, double FStatistic);

@@ -27,7 +27,7 @@ public sealed partial class GaussianFit
         if (State.Slopes is { } slopes)
         {
             var model = slopes.Predictor;
-            MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, factor, slopes.Factor, model.Origins,
+            MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, factor, slopes.Factor.Span, model.Origins,
                 model.Exponents, Sigma, model.HasIntercept);
         }
         else
@@ -42,33 +42,36 @@ public sealed partial class GaussianFit
 
     // Repeats the solver's own formula for its covariance. ApplyFactor rounds each term before it adds them, so its
     // intercept can differ from the covariance when predictors nearly coincide.
-    private protected override void CopyFactorRow(int index, Span<double> row)
+    private protected override int CopyFactorRow(int index, Span<double> row)
     {
         if (State.Slopes is not { } slopes)
         {
             row[0] = State.InterceptStandardError;
-            return;
+            return 0;
         }
 
         var p = row.Length;
         var model = slopes.Predictor;
+        var factor = slopes.Factor.Span;
         var (sigma, exponent) = Sigma;
         var column = new double[p];
         for (var j = 0; j < p; j++)
         {
-            var value = slopes.Factor[index * p + j];
+            var value = factor[index * p + j];
             if (index == 0 && model.HasIntercept)
             {
                 for (var k = 0; k < p; k++)
                 {
-                    column[k] = slopes.Factor[k * p + j];
+                    column[k] = factor[k * p + j];
                 }
 
                 value = LeastSquares.Difference(value, model.Origins, column);
             }
 
-            row[j] = Math.ScaleB(value * sigma, exponent - model.Exponents[index]);
+            row[j] = value * sigma;
         }
+
+        return exponent - model.Exponents[index];
     }
 
     /// <summary>Tests one coefficient against zero in the fitted schema's column order.</summary>
@@ -81,11 +84,11 @@ public sealed partial class GaussianFit
         }
 
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Rank, nameof(index));
-        var statistic = slopes.Statistics[index];
+        var statistic = slopes.Statistics.Span[index];
         return new TTestResult
         {
             Estimate = Coefficients[index],
-            StandardError = slopes.StandardErrors[index],
+            StandardError = slopes.StandardErrors.Span[index],
             DegreesOfFreedom = DegreesOfFreedom,
             Alternative = AlternativeHypothesis.TwoSided,
             Statistic = statistic,
@@ -129,6 +132,9 @@ public sealed partial class GaussianFit
     public FTestResult CompareNested(GaussianFit reduced)
     {
         ArgumentNullException.ThrowIfNull(reduced);
+        // Without the rows no comparison is possible, whatever the variance is.
+        reduced.RequireTrainingData();
+        RequireTrainingData();
         RequireFTest();
         var omitted = CheckNested(reduced);
 
