@@ -3,9 +3,15 @@
 `Sequence` accepts `IEnumerable<T>` inputs, `SpanPrimitives` accepts spans and tensor spans, and `SeriesPrimitives`
 accepts series.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because comparisons such as `GreaterThan` can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 `SpanPrimitives` provides statistics, checked sums and element-wise equality by operator. It writes
-to a caller's span or returns a value. Median, quantiles, `Describe` and Spearman correlation rent scratch buffers,
-and mode builds a frequency table. For element-wise math over spans, call `TensorPrimitives` directly.
+to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every correlation
+except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a table of
+groups. For element-wise math over spans, call `TensorPrimitives` directly.
 
 `SeriesPrimitives` adds the series forms of those statistics, and element-wise operations that
 allocate a new series for the result, carry the name across and drop categories and value labels.
@@ -132,10 +138,97 @@ count NaN.
 
 ## Correlation
 
-`PearsonCorrelation` measures how close pairs lie to a straight line, and `SpearmanCorrelation` how
-consistently one value rises with the other. Equal values share the mean of their ranks. Both need at least
-two pairs. A missing value on either side, or a side whose values are all the same, gives NaN. To correlate
-two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
+Each of these methods measures how strongly two variables go together. Choose one by the question you have.
+
+| Question | Method | Range |
+| --- | --- | --- |
+| How close do the pairs lie to a straight line? | `PearsonCorrelation` | -1 to 1 |
+| How consistently does one number rise with the other? | `SpearmanCorrelation` or `KendallCorrelation` | -1 to 1 |
+| Are two numbers connected in any way, such as by a curve that falls and then rises? | `DistanceCorrelation` | 0 to 1 |
+| How strong is a connection of any kind, in samples of different sizes? | `BiasCorrectedSquaredDistanceCorrelation` | -1 to 1 |
+| How much does a number depend on the group it belongs to? | `CorrelationRatio` | 0 to 1 |
+| How much does a number depend on a yes or no answer? | `PearsonCorrelation`, with 1 for yes and 0 for no | -1 to 1 |
+
+```csharp
+using Axiotypic.Numerics;
+
+double[] hours = [1, 2, 2, 3];
+double[] scores = [1, 3, 2, 4];
+var kendall = SpanPrimitives.KendallCorrelation(hours, scores); // 0.913
+
+// The curve y = x² falls and then rises.
+double[] x = [-1, 0, 1];
+double[] y = [1, 0, 1];
+var line = SpanPrimitives.PearsonCorrelation(x, y);  // 0
+var any = SpanPrimitives.DistanceCorrelation(x, y);  // 0.562
+
+string[] classes = ["a", "a", "b", "b"];
+double[] marks = [1, 2, 3, 4];
+var ratio = SpanPrimitives.CorrelationRatio(classes, marks); // 0.894
+
+// Yes or no, as 1 or 0. Statistics books call this the point-biserial correlation.
+double[] passed = [0, 0, 1, 1];
+var pointBiserial = SpanPrimitives.PearsonCorrelation(passed, marks); // 0.894
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let hours = Series.Create [| 1.0; 2.0; 2.0; 3.0 |]
+let scores = Series.Create [| 1.0; 3.0; 2.0; 4.0 |]
+let kendall = hours.KendallCorrelation<float> scores // 0.913
+
+let x = Series.Create [| -1.0; 0.0; 1.0 |]
+let y = Series.Create [| 1.0; 0.0; 1.0 |]
+let any = x.DistanceCorrelation<float> y // 0.562
+
+let classes = Series.Create [| "a"; "a"; "b"; "b" |]
+let marks = Series.Create [| 1.0; 2.0; 3.0; 4.0 |]
+let ratio = classes.CorrelationRatio<string, float> marks // 0.894
+```
+
+All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
+a side whose numbers are all the same. The bias-corrected one also gives NaN if all but the smallest and the largest
+are the same, as in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which
+use only the order. The groups of a correlation ratio are labels, even if they are written as numbers, so only a
+missing one gives NaN. To correlate two element types, name them and the result:
+`ages.PearsonCorrelation<int, double, double>(scores)`.
+
+**Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
+where equal values share the mean of their ranks. Kendall compares every two pairs, and takes the share that agree on
+the order less the share that disagree. This is the form called tau-b, which allows for equal values.
+
+**Distance correlation.** It asks whether pairs that are far apart in x are also far apart in y. It has no sign, so it
+does not say whether y rises or falls. In a small sample it is well above zero even for unrelated numbers. For 20
+pairs of unrelated normal numbers it averages about 0.37. The bias-corrected form estimates its square, and averages
+about zero for unrelated numbers in a sample of any size. That estimate can fall below zero by chance. Twice as many
+pairs take four times as long. `DistanceMetric.Correlation` is something else: one minus the Pearson correlation.
+
+**Correlation ratio.** This is η. Its square is the share of the variation in the numbers that lies between the means
+of the groups. The groups come first and the numbers second, and exchanging them gives a different answer. It has no
+sign, and with few numbers in each group it is well above zero even for unrelated ones. For two groups it is the size
+of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
+group. A set that ignores case makes one group of "A" and "a".
+
+**P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
+numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman and
+Kendall correlations. For the distance correlations and the correlation ratio, only a large result shows a
+connection, so pass `AlternativeHypothesis.Greater`.
+
+If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
+distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
+correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded numbers, so two
+that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that close, so do not
+keep fewer digits.
+
+```csharp
+double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
+double[] effect = [1, 2, 2, 3, 5, 4, 6, 6];
+var test = PermutationTest.Pairings(dose, effect,
+    (a, b) => Math.Round(Math.Pow(SpanPrimitives.DistanceCorrelation(a, b), 2), 13),
+    iterations: 50_000, rng: new Philox(1), alternative: AlternativeHypothesis.Greater);
+// The statistic is 0.916, the square of 0.957. The p-value is 0.0016, from all 40,320 orders of the effects.
+```
 
 ## Pairwise distances and hierarchical clustering
 
@@ -580,6 +673,11 @@ A missing or infinite value gives a p-value of NaN. With no sample spread, a non
 tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
 direction. If the difference is zero too, both the statistic and p-value are NaN.
 
+`Paired` and `TwoSample` keep the small differences between large integers and decimals. If both samples have the same
+type, their values can even be too large for a `double`, such as those of a `BigInteger`. The differences between them
+must fit in one. If samples of two types hold integers of more than 25 digits that are close together, convert one
+sample to the type of the other first.
+
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
@@ -828,7 +926,8 @@ the elements in the order the set lists its categories. It skips missing element
 explicitly lists the missing value. Even if a comparer treats NaN as equal to zero, NaN has no rank
 and does not count toward zero. Counts and copies preserve the comparers of the built-in hash,
 frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
-`Median`, `Quantile` and the other numeric statistics ignore categories.
+`Median`, `Quantile` and the other numeric statistics ignore categories. The one exception is `CorrelationRatio`. It
+uses the categories of the groups, and ignores those of the numbers.
 
 ### Custom category equality
 

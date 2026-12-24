@@ -4,6 +4,7 @@
     <Project Path="bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj" />
+    <Project Path="bayesian/benchmarks/Axiotypic.Bayesian.Benchmarks/Axiotypic.Bayesian.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Collections/">
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
@@ -23,7 +24,9 @@
   </Folder>
   <Folder Name="/Cosmos/">
     <Project Path="cosmos/src/Axiotypic.Cosmos.ChangeFeed/Axiotypic.Cosmos.ChangeFeed.csproj" />
+    <Project Path="cosmos/src/Axiotypic.Cosmos.SessionTokens/Axiotypic.Cosmos.SessionTokens.csproj" />
     <Project Path="cosmos/test/Axiotypic.Cosmos.ChangeFeed.Tests/Axiotypic.Cosmos.ChangeFeed.Tests.csproj" />
+    <Project Path="cosmos/test/Axiotypic.Cosmos.SessionTokens.Tests/Axiotypic.Cosmos.SessionTokens.Tests.csproj" />
   </Folder>
   <Folder Name="/Drawing/">
     <Project Path="drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />

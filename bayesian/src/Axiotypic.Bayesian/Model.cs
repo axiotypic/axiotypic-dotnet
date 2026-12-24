@@ -238,6 +238,27 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
         likelihood.Validate(_owner, counts.Count);
+        CheckComplete(counts);
+        var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
+        AddCounts("BetaBinomial", likelihood.LogTerms(counts), counts, outcome);
+    }
+
+    /// <summary>Copies counts and adds their independent binomial log likelihoods, with every constant.</summary>
+    /// <remarks>
+    /// With the logit of a logistic regression this gives the same density as the overload that takes a
+    /// <see cref="RegressionSpec"/>. One count is one observation whatever its number of trials.
+    /// </remarks>
+    public void Observe(string name, Binomial likelihood, BinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(likelihood);
+        ArgumentNullException.ThrowIfNull(counts);
+        likelihood.Validate(_owner, counts.Count);
+        CheckComplete(counts);
+        AddBinomial(name, likelihood, counts);
+    }
+
+    private static void CheckComplete(BinomialResponse counts)
+    {
         for (var i = 0; i < counts.Count; i++)
         {
             if (counts.MissingSuccesses[i] || counts.MissingTrials[i])
@@ -245,13 +266,18 @@ public sealed partial class Model
                 throw new ArgumentException($"Missing count at row {i}.", nameof(counts));
             }
         }
+    }
 
-        var terms = likelihood.LogTerms(counts);
+    private void AddBinomial(string name, Binomial likelihood, BinomialResponse counts) =>
+        AddCounts("Binomial", likelihood.LogTerms(counts), counts,
+            OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray()));
+
+    private void AddCounts(string distribution, Expr terms, BinomialResponse counts, OutcomeSpec outcome)
+    {
+        Reserve(outcome.Name);
         var hits = Array.ConvertAll(counts.Successes.ToArray(), x => (double)x);
-        var trials = counts.Trials.ToArray();
-        Reserve(name);
-        _outcomes.Add(OutcomeSpec.Counts(name, likelihood, trials));
-        _observations.Add(new(name, "BetaBinomial", LikelihoodKind.Probability, terms, hits, trials));
+        _outcomes.Add(outcome);
+        _observations.Add(new(outcome.Name, distribution, LikelihoodKind.Probability, terms, hits, outcome.Trials));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -312,24 +338,7 @@ public sealed partial class Model
             return;
         }
 
-        var counts = (BinomialResponse)spec.Response;
-        var hits = new double[counts.Count];
-        var failures = new double[counts.Count];
-        var constants = new double[counts.Count];
-        for (var i = 0; i < counts.Count; i++)
-        {
-            hits[i] = counts.Successes[i];
-            failures[i] = counts.Trials[i] - counts.Successes[i];
-            constants[i] = counts.LogCombinations(i);
-        }
-
-        var logMass = Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(eta)
-            + Expr.Constant(failures) * Functions.Log1mLogistic(eta);
-        Reserve(name);
-        var trials = counts.Trials.ToArray();
-        _outcomes.Add(new(name, counts.Count, Functions.Logistic(eta), null, trials));
-        _observations.Add(new(name, "Binomial", LikelihoodKind.Probability, logMass, hits, trials));
-        AddFactor(Functions.Sum(logMass));
+        AddBinomial(name, Binomial.FromLogit(eta), (BinomialResponse)spec.Response);
     }
 
     /// <summary>Adds a regression likelihood with optional hand-built deviations. Only Gaussian data use a scale.</summary>
@@ -471,4 +480,7 @@ internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dime
 {
     /// <summary>Gets the local design column that a group effect multiplies, or null for any other output.</summary>
     internal DesignColumn? EffectColumn { get; init; }
+
+    /// <summary>Gets whether this is a latent curve. A calculation can share the dimension of a curve and is not one.</summary>
+    internal bool IsCurve { get; init; }
 }

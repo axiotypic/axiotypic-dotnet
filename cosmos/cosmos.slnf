@@ -3,7 +3,9 @@
     "path": "../Axiotypic.slnx",
     "projects": [
       "cosmos/src/Axiotypic.Cosmos.ChangeFeed/Axiotypic.Cosmos.ChangeFeed.csproj",
-      "cosmos/test/Axiotypic.Cosmos.ChangeFeed.Tests/Axiotypic.Cosmos.ChangeFeed.Tests.csproj"
+      "cosmos/src/Axiotypic.Cosmos.SessionTokens/Axiotypic.Cosmos.SessionTokens.csproj",
+      "cosmos/test/Axiotypic.Cosmos.ChangeFeed.Tests/Axiotypic.Cosmos.ChangeFeed.Tests.csproj",
+      "cosmos/test/Axiotypic.Cosmos.SessionTokens.Tests/Axiotypic.Cosmos.SessionTokens.Tests.csproj"
     ]
   }
 }

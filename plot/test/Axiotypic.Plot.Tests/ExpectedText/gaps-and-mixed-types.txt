@@ -1,0 +1,20 @@
+figure
+panel panel-1
+  x: linear from 1 to 9007199254740993
+  y: linear from 0.5 to 79228162514264337593543950335
+  layer gaps: line
+    source: the caller's rows
+    rows 0 to 0
+    rows 3 to 4
+    x (Int64): 1, 2, 3, 9007199254740992, 9007199254740993
+    y (Double): 0.5, missing, missing, 2, 3
+  layer large: points
+    source: the caller's rows
+    rows 0 to 0
+    x (NaInt<Int32>): 7, missing
+    y (Decimal, named "price"): 79228162514264337593543950335, 1.50
+  layer empty: points
+    source: the caller's rows
+    no rows
+    x (Double):
+    y (Double):

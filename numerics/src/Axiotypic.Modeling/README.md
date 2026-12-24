@@ -9,6 +9,11 @@ You can [save a schema](#save-and-load-a-schema) and load it in a later run. Reg
 which includes its schema. A mixed-effects fit cannot be saved yet. To use one in a later run, keep the training data
 and fit the model again.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Build a design
 
 ```csharp

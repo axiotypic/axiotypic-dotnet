@@ -132,8 +132,8 @@ which now accompany the original-scale diagnostics.
    interval and coefficient order with its draws, so that an update or a saved file can rebuild it. Publish the
    old-to-new API guide with the candidate package.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
-   expressions in Bayesian. Close one gap with NetMC. Its binomial likelihood accepts any probability
-   expression, where ours needs a `RegressionSpec`.
+   expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
+   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
 
    NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw
    from them. `AddLogDensity` and `AddLogLikelihood` already cover the density here, so the switch does not wait for

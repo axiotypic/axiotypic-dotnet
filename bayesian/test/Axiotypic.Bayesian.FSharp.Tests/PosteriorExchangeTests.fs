@@ -49,8 +49,16 @@ let private results (draws: ParameterDraws) =
     batch.Outcome("next", Normal(batch.Fitted first, 1.), 1)
     Array.concat [ bits draws; bits updated; bits (updated.Resample()); bits (batch.Simulate(updated, 71UL)) ]
 
-/// New rows for the schools, in another order and without one of them.
-let private predictSchools (draws: ParameterDraws) =
+let private scores (draws: Posterior) =
+    let score = draws.LogLikelihood("y").Loo()
+    Array.append (BitConverter.GetBytes score.Elpd) (BitConverter.GetBytes score.EffectiveParameters)
+
+let private predictCurve (model: Model) (draws: ParameterDraws) =
+    let query = ReadOnlySpan [| 0.25; 3. |]
+    Array.append (results draws) (bits (model.PredictGaussianProcess("y", draws, query, seed = Nullable 5UL)))
+
+/// The training rows from the model, then new rows in another order and without one of the schools.
+let private predictSchools (model: Model) (draws: ParameterDraws) =
     let schema = nonNull draws["beta"].Schema
     let rows = DataFrame()
     rows.Add(Series.Create([| 2.; -1.; 0.5 |], name = "age"))
@@ -68,15 +76,10 @@ let private predictSchools (draws: ParameterDraws) =
         + slope * designColumn varying (nonNull effect.EffectColumn)
 
     batch.Deterministic("eta", eta) |> ignore
-    bits (batch.Predict draws)
+    Array.concat [ bits (model.Predict draws); bits (model.Simulate(draws, 71UL)); bits (batch.Predict draws) ]
 
-let private fit (model: Model) = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
-
-let private saveAll folder =
-    let save name (results: ParameterDraws -> byte array) (draws: ParameterDraws) =
-        using (File.Create(Path.Combine(folder, name + ".posterior"))) draws.Save
-        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), results draws)
-
+/// The reader declares each model again. It shares no objects with the one that made the draws.
+let private declareProcess () =
     let model = Model()
 
     model.ObserveGaussianProcess(
@@ -88,23 +91,9 @@ let private saveAll folder =
         model.HalfNormal("noise", 0.5)
     )
 
-    let processFit = fit model
-    save "process" results processFit
-    save "prior" results (model.SamplePrior(30, 4UL))
+    model
 
-    // One draw has no weight, so it has no value for the new parameter.
-    let weighted =
-        processFit.Reweight(fun draw ->
-            if draw.Chain = 0 && draw.Draw = 0 then Double.NegativeInfinity else draw["length"])
-
-    let batch = weighted.BeginUpdate()
-    batch.RetainAll()
-    let added = batch.Parameter("added", Normal(Expr.FromDouble 0., batch.Fitted "length"))
-    batch.Observe("z", Normal(added, 1.), [| 0.3 |])
-    let updated = batch.Update 2
-    save "weighted" results updated
-    save "moved" results (batch.ResampleAndMove(updated, 1, 0.2))
-
+let private declareSchools () =
     let age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 
     let school =
@@ -120,16 +109,42 @@ let private saveAll folder =
 
     let prior = GaussianGroupPrior.Correlated([| HalfNormal 1.; HalfNormal 0.5 |], CorrelationPrior.Lkj 2.)
 
-    let hierarchical =
-        build (
-            bayes {
-                let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
-                let! effects = groupEffects "school" spec.Varying[0] prior
-                do! observeMixed "successes" spec beta [| effects |]
-            }
-        )
+    build (
+        bayes {
+            let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+            let! effects = groupEffects "school" spec.Varying[0] prior
+            do! observeMixed "successes" spec beta [| effects |]
+        }
+    )
 
-    save "hierarchical" predictSchools (fit hierarchical)
+let private fit (model: Model) = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
+
+let private saveAll folder =
+    let save name (results: 'Draws -> byte array) (draws: 'Draws :> ParameterDraws) =
+        using (File.Create(Path.Combine(folder, name + ".posterior"))) draws.Save
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), results draws)
+
+    let model = declareProcess ()
+    let processFit = fit model
+    save "process" (predictCurve model) processFit
+    save "scored" scores (processFit.WithLogLikelihoods(model.LogLikelihood(processFit, "y")))
+    save "prior" results (model.SamplePrior(30, 4UL))
+
+    // One draw has no weight, so it has no value for the new parameter.
+    let weighted =
+        processFit.Reweight(fun draw ->
+            if draw.Chain = 0 && draw.Draw = 0 then Double.NegativeInfinity else draw["length"])
+
+    let batch = weighted.BeginUpdate()
+    batch.RetainAll()
+    let added = batch.Parameter("added", Normal(Expr.FromDouble 0., batch.Fitted "length"))
+    batch.Observe("z", Normal(added, 1.), [| 0.3 |])
+    let updated = batch.Update 2
+    save "weighted" results updated
+    save "moved" results (batch.ResampleAndMove(updated, 1, 0.2))
+
+    let schools = declareSchools ()
+    save "hierarchical" (predictSchools schools) (fit schools)
 
 let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
     use file = File.OpenRead(Path.Combine(folder, name + ".posterior"))
@@ -140,18 +155,19 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(10, Directory.GetFiles(folder).Length))
+        Assert.Equal(12, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
     inFolder (fun folder ->
         if (sharedFolder ()).IsNone then saveAll folder
 
-        check<Posterior> folder "process" results
+        check<Posterior> folder "process" (predictCurve (declareProcess ()))
+        check<Posterior> folder "scored" scores
         check<PriorDraws> folder "prior" results
         check<UpdatedPosterior> folder "weighted" results
         check<ResampledPosterior> folder "moved" results
-        check<Posterior> folder "hierarchical" predictSchools)
+        check<Posterior> folder "hierarchical" (predictSchools (declareSchools ())))
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

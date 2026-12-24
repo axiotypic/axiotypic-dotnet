@@ -85,6 +85,23 @@ See the core README for the
 [mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
 [beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
 
+## Binomial counts with any probability
+
+`observe` takes the probability of a count from a regression specification. `observeBinomial` takes it from any
+expression. Pass the log odds if you have them, because they stay accurate near 0 and 1.
+
+```fsharp
+let cures (doses: Expr) (counts: BinomialResponse) =
+    bayes {
+        let! middle = parameter "middle" (Normal(2., 1.))
+        let! slope = logNormal "slope" 0. 0.5
+        do! observeBinomial "cured" (Binomial.FromLogit(slope * (doses - middle))) counts
+    }
+```
+
+Use `Binomial.FromProbability` for a probability. The core README explains the
+[limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
 ## Varying intercepts and slopes
 
 Given a binomial or Poisson specification with one correlated intercept and slope,
@@ -126,5 +143,23 @@ let load (path: string) =
     ParameterDraws.Load<Posterior> file
 ```
 
+To use LOO or WAIC after a reload, [save the log
+likelihoods](../Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic) with the draws. The file then has values
+that can reveal the responses:
+
+```fsharp
+let saveScored path (model: Model) (fit: Posterior) =
+    save path (fit.WithLogLikelihoods(model.LogLikelihood(fit, "y")))
+
+let score path = (load path).LogLikelihood("y").Loo()
+```
+
 Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to
-[predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws).
+[predict without the model](../Axiotypic.Bayesian/README.md#save-and-reload-draws). Or build the model again and use it
+with the reloaded draws. It must match the file:
+
+```fsharp
+let predict (build: unit -> Model) (loaded: Posterior) =
+    let model = build ()
+    model.PredictGaussianProcess("y", loaded, ReadOnlySpan [| 0.25; 3. |], seed = Nullable 5UL)
+```
