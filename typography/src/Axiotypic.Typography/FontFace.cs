@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Typography.Internal.Fonts;
+using Axiotypic.Typography.Internal.Shaping;
 
 namespace Axiotypic.Typography;
 
@@ -21,6 +22,8 @@ public sealed class FontFace
 
     // The table can end with glyphs that have a side bearing of their own and share the last advance width.
     private readonly int _advanceCount;
+
+    private readonly Lazy<FaceShapingFont> _shapingFont;
 
     private FontFace(byte[] data, FontLimits limits)
     {
@@ -52,6 +55,7 @@ public sealed class FontFace
         _tables.Read("hmtx").Require((4 * _advanceCount) + (2 * (GlyphCount - _advanceCount)));
         _characters = new CharacterMap(_tables, GlyphCount);
         _outlines = new OutlineReader(_tables, limits, GlyphCount, _advanceCount);
+        _shapingFont = new(() => new FaceShapingFont(this));
     }
 
     /// <summary>The size of the font's design grid. Divide a length in font units by it to get a share of the em size.</summary>
@@ -68,6 +72,12 @@ public sealed class FontFace
 
     /// <summary>The space that the font suggests between two lines, in font units.</summary>
     internal int LineGap { get; }
+
+    /// <summary>
+    /// The font as the shaper reads it. The first use reads the layout tables, so a font with a damaged one still loads.
+    /// </summary>
+    /// <exception cref="TypographyException">A layout table is damaged or of an unsupported version.</exception>
+    internal FaceShapingFont ShapingFont => _shapingFont.Value;
 
     /// <summary>Reads a font from the current position of a stream to its end.</summary>
     /// <remarks>

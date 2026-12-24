@@ -13,6 +13,11 @@ public sealed class TypographyException : Exception
         Diagnostics = [diagnostic];
     }
 
+    internal TypographyException(ImmutableArray<TextDiagnostic> diagnostics) : base(diagnostics[0].Message)
+    {
+        Diagnostics = diagnostics;
+    }
+
     /// <summary>The problems, of which there is at least one.</summary>
     public ImmutableArray<TextDiagnostic> Diagnostics { get; }
 }

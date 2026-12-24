@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.SharpAstro.IO;
 
 namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
@@ -71,10 +72,10 @@ internal sealed class ClassDef
     // queried per glyph, where a materialized array indexes faster than re-reading bytes).
 
     /// <summary>Class of <paramref name="glyphId"/> in the ClassDef at <paramref name="offset"/>
-    /// within <paramref name="table"/> (0 = unlisted / malformed). Zero-allocation.</summary>
+    /// within <paramref name="table"/> (0 = unlisted, or no table). Zero-allocation.</summary>
     public static int ClassOf(ReadOnlySpan<byte> table, int offset, uint glyphId)
     {
-        if (offset <= 0 || offset + 4 > table.Length)
+        if (offset == 0)
         {
             return 0;
         }
@@ -85,11 +86,6 @@ internal sealed class ClassDef
             var startGlyph = ReadU16(table, offset + 2);
             var count = ReadU16(table, offset + 4);
             var arr = offset + 6;
-            if (arr + count * 2 > table.Length)
-            {
-                return 0;
-            }
-
             var idx = (long)glyphId - startGlyph;
             return (ulong)idx < (ulong)count ? ReadU16(table, arr + (int)idx * 2) : 0;
         }
@@ -97,11 +93,6 @@ internal sealed class ClassDef
         {
             var rangeCount = ReadU16(table, offset + 2);
             var arr = offset + 4;
-            if (arr + rangeCount * 6 > table.Length)
-            {
-                return 0;
-            }
-
             int lo = 0, hi = rangeCount - 1;
             while (lo <= hi)
             {
@@ -115,40 +106,31 @@ internal sealed class ClassDef
             }
             return 0;
         }
-        return 0;
+
+        throw LayoutException.Unsupported($"has glyph classes in format {format}");
     }
 
     private static ushort ReadU16(ReadOnlySpan<byte> b, int offset)
-        => (ushort)((b[offset] << 8) | b[offset + 1]);
+        => BigEndianReader.ReadUInt16At(b, offset);
 
     /// <summary>
     /// Parse a ClassDef at <paramref name="offset"/> within <paramref name="table"/>
-    /// (subtable-relative offset, per spec). Malformed data yields <see cref="Empty"/>.
+    /// (subtable-relative offset, per spec). A zero offset yields <see cref="Empty"/>.
     /// </summary>
     public static ClassDef Parse(ReadOnlySpan<byte> table, int offset)
     {
-        if (offset <= 0 || offset + 4 > table.Length)
+        if (offset == 0)
         {
             return Empty;
         }
 
-        var r = new BigEndianReader(table[offset..]);
+        var r = new BigEndianReader(BigEndianReader.From(table, offset));
         var format = r.ReadUInt16();
 
         if (format == 1)
         {
-            if (r.Remaining < 4)
-            {
-                return Empty;
-            }
-
             var startGlyph = r.ReadUInt16();
             var count = r.ReadUInt16();
-            if (r.Remaining < count * 2)
-            {
-                return Empty;
-            }
-
             var classes = new ushort[count];
             for (var i = 0; i < count; i++)
             {
@@ -161,11 +143,6 @@ internal sealed class ClassDef
         if (format == 2)
         {
             var rangeCount = r.ReadUInt16();
-            if (r.Remaining < rangeCount * 6)
-            {
-                return Empty;
-            }
-
             var ranges = new (ushort, ushort, ushort)[rangeCount];
             for (var i = 0; i < rangeCount; i++)
             {
@@ -175,6 +152,6 @@ internal sealed class ClassDef
             return new ClassDef(ranges);
         }
 
-        return Empty;
+        throw LayoutException.Unsupported($"has glyph classes in format {format}");
     }
 }

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Planning;
 using Axiotypic.Typography.Internal.Shaping;
 
@@ -40,6 +41,9 @@ internal sealed class LookupRunner
     /// <summary>The font whose GDEF/metrics the appliers read.</summary>
     public ShapingFont Font => _font;
 
+    /// <summary>The table whose lookups this runs.</summary>
+    public LayoutTable Table => _table;
+
     /// <summary>Run the planned lookups over the whole buffer, in lookup-index order.</summary>
     public void Run(ImmutableArray<ShapePlan.PlannedLookup> planned, ShapeBuffer buffer)
     {
@@ -51,47 +55,59 @@ internal sealed class LookupRunner
 
         foreach (var p in planned)
         {
-            if (p.LookupIndex >= _table.Lookups.Length)
+            var lookup = _table.Lookups[p.LookupIndex];
+            if (lookup.Problem is { } problem)
             {
-                continue;
+                throw problem.In(Describe(lookup));
             }
 
-            var lookup = _table.Lookups[p.LookupIndex];
             if (lookup.Subtables.Length == 0)
             {
                 continue;
             }
 
-            if (_isSubstitution && lookup.Type == GsubReverseChainType)
+            try
             {
-                RunReverse(lookup, p.Mask, buffer);
-                continue;
+                RunAlong(lookup, p.Mask, buffer);
             }
-
-            // Hoist the (immutable) per-lookup digest into a local — one struct copy per lookup, not
-            // per position. The digest check reads the live glyph, so it stays correct as GSUB
-            // substitutions rewrite the buffer under the loop.
-            var digest = lookup.Digest;
-            for (var i = 0; i < buffer.Length;)
+            catch (LayoutException exception)
             {
-                // Digest before Skips: a cheap 3-word membership test that rejects most positions
-                // (their glyph isn't in any subtable's coverage), skipping the GDEF class lookup in
-                // Skips and the coverage binary search in ApplyLookup for those.
-                if ((buffer.MasksMutable[i] & p.Mask) == 0
-                    || !digest.MayContain(buffer.GlyphsMutable[i])
-                    || Skips(lookup, buffer, i))
-                {
-                    i++;
-                    continue;
-                }
-                if (!ApplyLookup(lookup, buffer, ref i, depth: 0))
-                {
-                    i++;
-                }
+                throw exception.In(Describe(lookup));
             }
         }
 
         buffer.CloseGap();
+    }
+
+    private void RunAlong(Lookup lookup, ushort mask, ShapeBuffer buffer)
+    {
+        if (_isSubstitution && lookup.Type == GsubReverseChainType)
+        {
+            RunReverse(lookup, mask, buffer);
+            return;
+        }
+
+        // Hoist the (immutable) per-lookup digest into a local — one struct copy per lookup, not
+        // per position. The digest check reads the live glyph, so it stays correct as GSUB
+        // substitutions rewrite the buffer under the loop.
+        var digest = lookup.Digest;
+        for (var i = 0; i < buffer.Length;)
+        {
+            // Digest before Skips: a cheap 3-word membership test that rejects most positions
+            // (their glyph isn't in any subtable's coverage), skipping the GDEF class lookup in
+            // Skips and the coverage binary search in ApplyLookup for those.
+            if ((buffer.MasksMutable[i] & mask) == 0
+                || !digest.MayContain(buffer.GlyphsMutable[i])
+                || Skips(lookup, buffer, i))
+            {
+                i++;
+                continue;
+            }
+            if (!ApplyLookup(lookup, buffer, ref i, depth: 0))
+            {
+                i++;
+            }
+        }
     }
 
     // Reverse chaining single subst walks end→start; each match substitutes in place
@@ -119,19 +135,27 @@ internal sealed class LookupRunner
     }
 
     /// <summary>Apply a lookup's subtables at position <paramref name="i"/> (first match wins),
-    /// advancing <paramref name="i"/> past the output on success.</summary>
+    /// advancing <paramref name="i"/> past the output on success. False means no match.</summary>
+    /// <exception cref="TypographyException">The lookup is damaged or unsupported.</exception>
     public bool ApplyLookup(Lookup lookup, ShapeBuffer buffer, ref int i, int depth)
     {
-        foreach (var subtable in lookup.Subtables)
+        try
         {
-            if (_isSubstitution
-                ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth)
-                : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth))
+            foreach (var subtable in lookup.Subtables)
             {
-                return true;
+                if (_isSubstitution
+                    ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth)
+                    : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth))
+                {
+                    return true;
+                }
             }
+            return false;
         }
-        return false;
+        catch (LayoutException problem)
+        {
+            throw problem.In(Describe(lookup));
+        }
     }
 
     /// <summary>
@@ -140,15 +164,21 @@ internal sealed class LookupRunner
     /// or shrink. The feature mask isn't re-checked (the enclosing context already decided to
     /// run), but lookupFlag skipping inside the nested lookup still applies.
     /// </summary>
-    /// <exception cref="InvalidDataException">The font nests or runs more lookups than the limits allow.</exception>
+    /// <exception cref="LayoutException">The font has no lookup at the index, or it is damaged or unsupported.</exception>
+    /// <exception cref="TypographyException">The font nests or runs more lookups than the limits allow.</exception>
     public bool ApplyNested(int lookupIndex, ShapeBuffer buffer, int position, int depth)
     {
         if ((uint)lookupIndex >= (uint)_table.Lookups.Length)
         {
-            return false;
+            throw LayoutException.Damaged($"runs lookup {lookupIndex}, which the table does not have");
         }
 
         var lookup = _table.Lookups[lookupIndex];
+        if (lookup.Problem is { } problem)
+        {
+            throw problem.In(Describe(lookup));
+        }
+
         if (lookup.Subtables.Length == 0 || (uint)position >= (uint)buffer.Length)
         {
             return false;
@@ -156,13 +186,15 @@ internal sealed class LookupRunner
 
         if (depth >= MaxNestingDepth)
         {
-            throw new InvalidDataException($"The font nests lookups more than {MaxNestingDepth} deep.");
+            throw FontError.TooLarge($"The font nests lookups more than {MaxNestingDepth} deep.");
         }
 
         buffer.CountNestedLookup();
         var i = position;
         return ApplyLookup(lookup, buffer, ref i, depth + 1);
     }
+
+    private string Describe(Lookup lookup) => $"Lookup {lookup.Index} in table '{_table.Name}'";
 
     private bool Skips(Lookup lookup, ShapeBuffer buffer, int i)
         => lookup.Flags.SkipsGlyph(_font.Gdef, buffer.GlyphsMutable[i],

@@ -18,6 +18,12 @@ internal static class FontError
         return new(new TextDiagnostic(TextDiagnosticCode.UnsupportedFont, "The font is damaged. " + reason));
     }
 
+    /// <summary>The font is intact, but one of its layout tables asks for an operation that the library does not have.</summary>
+    public static TypographyException UnsupportedLookup(string reason)
+    {
+        return new(new TextDiagnostic(TextDiagnosticCode.UnsupportedLookup, reason));
+    }
+
     /// <summary>The font asks for more than a limit allows.</summary>
     public static TypographyException TooLarge(string reason)
     {
