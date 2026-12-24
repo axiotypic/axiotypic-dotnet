@@ -1,1 +1,26 @@
 #nullable enable
+Axiotypic.Globalization.EntityFrameworkCore.CountryCode3ToStringConverter
+Axiotypic.Globalization.EntityFrameworkCore.CountryCode3ToStringConverter.CountryCode3ToStringConverter() -> void
+Axiotypic.Globalization.EntityFrameworkCore.CountryCodeToStringConverter
+Axiotypic.Globalization.EntityFrameworkCore.CountryCodeToStringConverter.CountryCodeToStringConverter() -> void
+Axiotypic.Globalization.EntityFrameworkCore.CurrencyCodeToStringConverter
+Axiotypic.Globalization.EntityFrameworkCore.CurrencyCodeToStringConverter.CurrencyCodeToStringConverter() -> void
+Axiotypic.Globalization.EntityFrameworkCore.LanguageCode2ToStringConverter
+Axiotypic.Globalization.EntityFrameworkCore.LanguageCode2ToStringConverter.LanguageCode2ToStringConverter() -> void
+Axiotypic.Globalization.EntityFrameworkCore.LanguageTagToStringConverter
+Axiotypic.Globalization.EntityFrameworkCore.LanguageTagToStringConverter.LanguageTagToStringConverter() -> void
+static Axiotypic.Globalization.EntityFrameworkCore.CountryCode3ToStringConverter.FromStore(string! value) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.EntityFrameworkCore.CountryCode3ToStringConverter.ToStore(Axiotypic.Globalization.CountryCode3 value) -> string!
+static Axiotypic.Globalization.EntityFrameworkCore.CountryCodeToStringConverter.FromStore(string! value) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.EntityFrameworkCore.CountryCodeToStringConverter.ToStore(Axiotypic.Globalization.CountryCode value) -> string!
+static Axiotypic.Globalization.EntityFrameworkCore.CurrencyCodeToStringConverter.FromStore(string! value) -> Axiotypic.Globalization.CurrencyCode
+static Axiotypic.Globalization.EntityFrameworkCore.CurrencyCodeToStringConverter.ToStore(Axiotypic.Globalization.CurrencyCode value) -> string!
+static Axiotypic.Globalization.EntityFrameworkCore.LanguageCode2ToStringConverter.FromStore(string! value) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.EntityFrameworkCore.LanguageCode2ToStringConverter.ToStore(Axiotypic.Globalization.LanguageCode2 value) -> string!
+static Axiotypic.Globalization.EntityFrameworkCore.LanguageTagToStringConverter.FromStore(string! value) -> Axiotypic.Globalization.LanguageTag
+static Axiotypic.Globalization.EntityFrameworkCore.LanguageTagToStringConverter.ToStore(Axiotypic.Globalization.LanguageTag value) -> string!
+static readonly Axiotypic.Globalization.EntityFrameworkCore.CountryCode3ToStringConverter.Default -> Axiotypic.Globalization.EntityFrameworkCore.CountryCode3ToStringConverter!
+static readonly Axiotypic.Globalization.EntityFrameworkCore.CountryCodeToStringConverter.Default -> Axiotypic.Globalization.EntityFrameworkCore.CountryCodeToStringConverter!
+static readonly Axiotypic.Globalization.EntityFrameworkCore.CurrencyCodeToStringConverter.Default -> Axiotypic.Globalization.EntityFrameworkCore.CurrencyCodeToStringConverter!
+static readonly Axiotypic.Globalization.EntityFrameworkCore.LanguageCode2ToStringConverter.Default -> Axiotypic.Globalization.EntityFrameworkCore.LanguageCode2ToStringConverter!
+static readonly Axiotypic.Globalization.EntityFrameworkCore.LanguageTagToStringConverter.Default -> Axiotypic.Globalization.EntityFrameworkCore.LanguageTagToStringConverter!

@@ -39,7 +39,9 @@ public static class Validation
     /// must support concurrent calls. Each fit uses one worker. A failed fold aborts the run with its own
     /// exception. If several folds fail, the exception comes from the first of them in fold order,
     /// whatever the number of workers. A failure takes precedence over a cancellation. If the run is canceled as
-    /// well, the exception comes from the first fold, in fold order, that failed before the run stopped.
+    /// well, the exception comes from the first fold, in fold order, that failed before the run stopped. With multiple
+    /// workers, an <see cref="OperationCanceledException"/> from a fold after the run is canceled counts as part of that
+    /// cancellation and not as a failure.
     /// </remarks>
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, KFoldSplit split, RegressionMetric metric, FitOptions? options = null,

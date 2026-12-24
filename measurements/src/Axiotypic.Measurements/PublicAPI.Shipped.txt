@@ -1,11 +1,11 @@
 #nullable enable
-Axiotypic.Measurements.CatalogueJson
-Axiotypic.Measurements.CatalogueJsonLimits
-Axiotypic.Measurements.CatalogueJsonLimits.CatalogueJsonLimits(int maxBytes, int maxDepth, int maxDefinitions, int maxCategories) -> void
-Axiotypic.Measurements.CatalogueJsonLimits.MaxBytes.get -> int
-Axiotypic.Measurements.CatalogueJsonLimits.MaxCategories.get -> int
-Axiotypic.Measurements.CatalogueJsonLimits.MaxDefinitions.get -> int
-Axiotypic.Measurements.CatalogueJsonLimits.MaxDepth.get -> int
+Axiotypic.Measurements.CatalogJson
+Axiotypic.Measurements.CatalogJsonLimits
+Axiotypic.Measurements.CatalogJsonLimits.CatalogJsonLimits(int maxBytes, int maxDepth, int maxDefinitions, int maxCategories) -> void
+Axiotypic.Measurements.CatalogJsonLimits.MaxBytes.get -> int
+Axiotypic.Measurements.CatalogJsonLimits.MaxCategories.get -> int
+Axiotypic.Measurements.CatalogJsonLimits.MaxDefinitions.get -> int
+Axiotypic.Measurements.CatalogJsonLimits.MaxDepth.get -> int
 Axiotypic.Measurements.Category<T>
 Axiotypic.Measurements.Category<T>.Category(string! key, T code, string! label) -> void
 Axiotypic.Measurements.Category<T>.Code.get -> T
@@ -98,12 +98,12 @@ Axiotypic.Measurements.ValidationIssue.Path.get -> string!
 Axiotypic.Measurements.ValidationIssue.Path.init -> void
 Axiotypic.Measurements.ValidationIssue.ValidationIssue(string! Code, string! Path, string! Message, Axiotypic.Measurements.DefinitionId? DefinitionId = null) -> void
 Axiotypic.Measurements.Variable
-Axiotypic.Measurements.VariableCatalogue
-Axiotypic.Measurements.VariableCatalogue.Definitions.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Measurements.IVariableDefinition!>!
-Axiotypic.Measurements.VariableCatalogue.Resolve<T>(Axiotypic.Measurements.DefinitionId id) -> Axiotypic.Measurements.VariableDefinition<T>!
-Axiotypic.Measurements.VariableCatalogue.TryGetDefinition(Axiotypic.Measurements.DefinitionId id, out Axiotypic.Measurements.IVariableDefinition? definition) -> bool
-Axiotypic.Measurements.VariableCatalogue.TryResolve<T>(Axiotypic.Measurements.DefinitionId id, out Axiotypic.Measurements.VariableDefinition<T>? value, out Axiotypic.Measurements.ValidationIssue? issue) -> bool
-Axiotypic.Measurements.VariableCatalogue.WithDefinitions(params Axiotypic.Measurements.IVariableDefinition![]! additions) -> Axiotypic.Measurements.VariableCatalogue!
+Axiotypic.Measurements.VariableCatalog
+Axiotypic.Measurements.VariableCatalog.Definitions.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Measurements.IVariableDefinition!>!
+Axiotypic.Measurements.VariableCatalog.Resolve<T>(Axiotypic.Measurements.DefinitionId id) -> Axiotypic.Measurements.VariableDefinition<T>!
+Axiotypic.Measurements.VariableCatalog.TryGetDefinition(Axiotypic.Measurements.DefinitionId id, out Axiotypic.Measurements.IVariableDefinition? definition) -> bool
+Axiotypic.Measurements.VariableCatalog.TryResolve<T>(Axiotypic.Measurements.DefinitionId id, out Axiotypic.Measurements.VariableDefinition<T>? value, out Axiotypic.Measurements.ValidationIssue? issue) -> bool
+Axiotypic.Measurements.VariableCatalog.WithDefinitions(params Axiotypic.Measurements.IVariableDefinition![]! additions) -> Axiotypic.Measurements.VariableCatalog!
 Axiotypic.Measurements.VariableDefinition<T>
 Axiotypic.Measurements.VariableDefinition<T>.DescribeDomain() -> Axiotypic.Measurements.DomainDescription!
 Axiotypic.Measurements.VariableDefinition<T>.Domain.get -> Axiotypic.Measurements.IValueDomain<T>!
@@ -138,18 +138,18 @@ override Axiotypic.Measurements.ValidationIssue.ToString() -> string!
 override Axiotypic.Measurements.VariableMetadata.Equals(object? obj) -> bool
 override Axiotypic.Measurements.VariableMetadata.GetHashCode() -> int
 override Axiotypic.Measurements.VariableMetadata.ToString() -> string!
-static Axiotypic.Measurements.CatalogueJson.CheckPortable(Axiotypic.Measurements.IVariableDefinition! definition) -> void
-static Axiotypic.Measurements.CatalogueJson.CheckPortable(Axiotypic.Measurements.VariableCatalogue! catalogue) -> void
-static Axiotypic.Measurements.CatalogueJson.Read(System.IO.Stream! source, Axiotypic.Measurements.CatalogueJsonLimits! limits) -> Axiotypic.Measurements.VariableCatalogue!
-static Axiotypic.Measurements.CatalogueJson.ReadDefinitions(System.Text.Json.JsonElement element, int maxDefinitions, int maxCategories) -> Axiotypic.Measurements.VariableCatalogue!
-static Axiotypic.Measurements.CatalogueJson.Write(System.IO.Stream! destination, Axiotypic.Measurements.VariableCatalogue! catalogue) -> void
-static Axiotypic.Measurements.CatalogueJson.WriteDefinitions(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Measurements.VariableCatalogue! catalogue) -> void
+static Axiotypic.Measurements.CatalogJson.CheckPortable(Axiotypic.Measurements.IVariableDefinition! definition) -> void
+static Axiotypic.Measurements.CatalogJson.CheckPortable(Axiotypic.Measurements.VariableCatalog! catalog) -> void
+static Axiotypic.Measurements.CatalogJson.Read(System.IO.Stream! source, Axiotypic.Measurements.CatalogJsonLimits! limits) -> Axiotypic.Measurements.VariableCatalog!
+static Axiotypic.Measurements.CatalogJson.ReadDefinitions(System.Text.Json.JsonElement element, int maxDefinitions, int maxCategories) -> Axiotypic.Measurements.VariableCatalog!
+static Axiotypic.Measurements.CatalogJson.Write(System.IO.Stream! destination, Axiotypic.Measurements.VariableCatalog! catalog) -> void
+static Axiotypic.Measurements.CatalogJson.WriteDefinitions(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Measurements.VariableCatalog! catalog) -> void
 static Axiotypic.Measurements.CategoryDescription.operator !=(Axiotypic.Measurements.CategoryDescription? left, Axiotypic.Measurements.CategoryDescription? right) -> bool
 static Axiotypic.Measurements.CategoryDescription.operator ==(Axiotypic.Measurements.CategoryDescription? left, Axiotypic.Measurements.CategoryDescription? right) -> bool
 static Axiotypic.Measurements.DefinitionCompatibility.Compare(Axiotypic.Measurements.IVariableDefinition! left, Axiotypic.Measurements.IVariableDefinition! right) -> Axiotypic.Measurements.CompatibilityReport!
 static Axiotypic.Measurements.DefinitionId.operator !=(Axiotypic.Measurements.DefinitionId left, Axiotypic.Measurements.DefinitionId right) -> bool
 static Axiotypic.Measurements.DefinitionId.operator ==(Axiotypic.Measurements.DefinitionId left, Axiotypic.Measurements.DefinitionId right) -> bool
-static Axiotypic.Measurements.ScaleRules.CanAnalyseAs(Axiotypic.Measurements.MeasurementScale declared, Axiotypic.Measurements.MeasurementScale requested) -> bool
+static Axiotypic.Measurements.ScaleRules.CanAnalyzeAs(Axiotypic.Measurements.MeasurementScale declared, Axiotypic.Measurements.MeasurementScale requested) -> bool
 static Axiotypic.Measurements.ScaleRules.HasFixedReference(Axiotypic.Measurements.MeasurementScale scale) -> bool
 static Axiotypic.Measurements.ScaleRules.SupportsDifferences(Axiotypic.Measurements.MeasurementScale scale) -> bool
 static Axiotypic.Measurements.ScaleRules.SupportsOrder(Axiotypic.Measurements.MeasurementScale scale) -> bool
@@ -161,7 +161,7 @@ static Axiotypic.Measurements.Variable.Categorical<T>(Axiotypic.Measurements.Def
 static Axiotypic.Measurements.Variable.Custom<T>(Axiotypic.Measurements.DefinitionId id, Axiotypic.Measurements.MeasurementScale scale, Axiotypic.Measurements.IValueDomain<T>! domain, Axiotypic.Measurements.VariableMetadata? metadata = null) -> Axiotypic.Measurements.VariableDefinition<T>!
 static Axiotypic.Measurements.Variable.Numeric<T>(Axiotypic.Measurements.DefinitionId id, Axiotypic.Measurements.MeasurementScale scale, Axiotypic.Measurements.NumericDomain<T>! domain, Axiotypic.Measurements.VariableMetadata? metadata = null) -> Axiotypic.Measurements.VariableDefinition<T>!
 static Axiotypic.Measurements.Variable.Quantity(Axiotypic.Measurements.DefinitionId id, Axiotypic.Measurements.MeasurementScale scale, Axiotypic.Values.Units.UnitDefinition! storageUnit, Axiotypic.Measurements.NumericDomain<decimal>! domain, Axiotypic.Measurements.VariableMetadata? metadata = null) -> Axiotypic.Measurements.VariableDefinition<decimal>!
-static Axiotypic.Measurements.VariableCatalogue.Create(params Axiotypic.Measurements.IVariableDefinition![]! definitions) -> Axiotypic.Measurements.VariableCatalogue!
+static Axiotypic.Measurements.VariableCatalog.Create(params Axiotypic.Measurements.IVariableDefinition![]! definitions) -> Axiotypic.Measurements.VariableCatalog!
 static Axiotypic.Measurements.VariableMetadata.operator !=(Axiotypic.Measurements.VariableMetadata? left, Axiotypic.Measurements.VariableMetadata? right) -> bool
 static Axiotypic.Measurements.VariableMetadata.operator ==(Axiotypic.Measurements.VariableMetadata? left, Axiotypic.Measurements.VariableMetadata? right) -> bool
 ~override Axiotypic.Measurements.DefinitionId.Equals(object obj) -> bool
