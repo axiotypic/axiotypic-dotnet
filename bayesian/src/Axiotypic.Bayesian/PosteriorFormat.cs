@@ -467,6 +467,7 @@ internal static partial class PosteriorFormat
             json.WriteString("format", NetMC);
             json.WriteNumber("version", NetMCFormat.Version);
             json.WriteNumber("updates", import.UpdateCount);
+            json.WriteNumber("moves", import.MoveCount);
             json.WriteNumber("originalDraws", import.Draws);
             int[] shape = [import.Chains, import.Draws];
             WriteArray<double>("logDensity", "import.logDensity", [.. records.Select(record => record.LogDensity)], shape);
