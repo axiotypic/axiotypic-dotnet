@@ -55,9 +55,10 @@ let counts =
 
 ## Priors
 
-`parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
-`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
-fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
+`parameter` takes any continuous distribution and declares one value. The core README lists [the
+distributions](../Axiotypic.Bayesian/README.md#choose-a-prior), such as `Normal`, `HalfCauchy` and `Beta`. `parameterOn`
+declares one value per element of a named dimension, and `parameterBy` one per fitted group. Each input of a distribution
+is a float or an expression, so a model can estimate it.
 
 ```fsharp
 let spreads =
@@ -97,6 +98,22 @@ let passes (counts: BinomialResponse) =
 See the core README for the
 [mean and variance](../Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors) of each prior and for the
 [beta-binomial](../Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial) distribution.
+
+## Data with a few extreme values
+
+A `StudentT` likelihood lets a few values lie far from the rest without pulling the center toward them.
+
+```fsharp
+let robust (values: float array) =
+    bayes {
+        let! level = parameter "level" (Normal(0., 10.))
+        let! spread = parameter "spread" (HalfCauchy 5.)
+        do! observeValues "y" (StudentT(4., level, spread)) values
+    }
+```
+
+See the core README for the
+[degrees of freedom and the scale](../Axiotypic.Bayesian/README.md#use-distributions-with-heavy-tails).
 
 ## Binomial counts with any probability
 

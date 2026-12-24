@@ -86,6 +86,36 @@ these symbols:
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 
+## Student t
+
+`student_t.py` writes `student_t.json`, which [`StudentTReferenceTests`](../StudentTReferenceTests.cs) reads. It uses the
+functions, the packages and the `16 × ε` of `distributions.py`. Run it in the same way:
+
+```shell
+uv run --locked student_t.py
+```
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `studentT` | Density, and derivatives for the degrees of freedom, the location and the scale | Degrees of freedom from 1e-300 to 1e300, and values from 1e-200 to 1e300 |
+| `halfStudentT` | Density of the logarithm, and derivatives for the degrees of freedom, the scale and the logarithm | The same degrees of freedom, and logarithms from -1000 to 1000 |
+| `halfStudentTData` | Density of an observed value, and derivatives for the degrees of freedom and the scale | Values of 0, and of the smallest and the largest `double` |
+| `halfStudentTMean` | Mean for a scale of 1 | Degrees of freedom from 1 + 2⁻⁵² to 1e300 |
+
+`ν` is the degrees of freedom, `s` is the scale and `z` is the distance from the location over `s`. `L` is
+`ln(1 + z² / ν)`, and `q` is `z² / (ν + z²)`. `G` is the derivative of the log density at zero for `ν`. `t` is
+`|ln x| + |ln s|`, the size of the rounding in `ln z` where the input is the logarithm of a value `x`. It is zero for an
+observed value.
+
+| Result | Scale |
+| --- | --- |
+| Value | `1 + \|ln min(ν, 1)\| + \|ln s\| + (ν + 1) L / 2 + (ν + 1) q (1 + t)`, plus `t` |
+| Derivative for `ν` | `(L - q) / 2 + q / (2 ν) + G + (q² + q (1 - q) / ν) t` |
+| Derivative for the location | Its own size |
+| Derivative for `s` | `(1 + (ν + 1) q (1 + 2 (1 - q) t)) / s` |
+| Derivative for the logarithm | `1 + (ν + 1) q (1 + 2 (1 - q) t)` |
+| Mean | Its own size |
+
 ## Chain diagnostics from R
 
 `chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and

@@ -260,8 +260,9 @@ public sealed partial class Model
 
     /// <summary>Copies observations and adds their independent log likelihoods, with every constant.</summary>
     /// <remarks>
-    /// Each value must be one that the distribution can give. A <see cref="HalfNormal"/> value is 0 or more, a
-    /// <see cref="LogNormal"/> value is more than 0, and a <see cref="Beta"/> value is more than 0 and less than 1.
+    /// Each value must be one that the distribution can give. A <see cref="HalfNormal"/>, <see cref="HalfStudentT"/> or
+    /// <see cref="HalfCauchy"/> value is 0 or more, a <see cref="LogNormal"/> value is more than 0, and a
+    /// <see cref="Beta"/> value is more than 0 and less than 1.
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed)

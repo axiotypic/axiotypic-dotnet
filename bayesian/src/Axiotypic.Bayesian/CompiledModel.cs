@@ -457,6 +457,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                 case Operation.BinomialOfLog:
                     BinomialKernels.LogProbability(node.Data, x, isLog: true, output);
                     return;
+                case Operation.RowFunction:
+                    node.Function!.Evaluate(node, first, x, y, output);
+                    return;
                 default:
                     throw new InvalidOperationException("Unknown graph operation.");
             }
@@ -600,6 +603,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     return;
                 case Operation.Divide:
                     DivideReverse(upstream, output, dx, dy, x, y, sameOperand: ReferenceEquals(node.Left, node.Right));
+                    return;
+                case Operation.RowFunction:
+                    node.Function!.AddDerivatives(node, first, upstream, x, y, dx, dy);
                     return;
             }
 

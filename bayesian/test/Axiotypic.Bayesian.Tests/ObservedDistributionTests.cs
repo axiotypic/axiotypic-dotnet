@@ -14,7 +14,10 @@ public sealed class ObservedDistributionTests
     // The first input of each distribution, relative to a parameter.
     private static readonly double[] s_factors = [0.5, 1, 2, 3];
 
-    public static TheoryData<string> Names => ["Normal", "HalfNormal", "LogNormal", "Beta"];
+    // With 9 degrees of freedom, the moments that the tests need exist and the density needs no gamma function.
+    private const double Freedom = 9;
+
+    public static TheoryData<string> Names => ["Normal", "HalfNormal", "LogNormal", "Beta", "StudentT", "HalfStudentT"];
 
     [Theory]
     [MemberData(nameof(Names))]
@@ -128,7 +131,8 @@ public sealed class ObservedDistributionTests
             Assert.Equal(Moments(name, inputs[i]).Mean, means[i], 12);
             // Observations come before outcomes in the stream.
             _ = s_observed.Sum(_ => Draw(name, inputs[i], rng));
-            Assert.Equal(Draw(name, inputs[i], rng), simulated[i], 12);
+            var expected = Draw(name, inputs[i], rng);
+            Assert.Equal(expected, simulated[i], 1e-12 * Math.Max(1, Math.Abs(expected)));
         }
     }
 
@@ -136,13 +140,14 @@ public sealed class ObservedDistributionTests
     [InlineData("HalfNormal")]
     [InlineData("LogNormal")]
     [InlineData("Beta")]
+    [InlineData("HalfStudentT")]
     public void AValueThatTheDistributionCannotGiveIsRefused(string name)
     {
         // Each list has the values nearest to a limit on both sides.
         double[] inside, outside;
         (inside, outside) = name switch
         {
-            "HalfNormal" => ([0, -0.0, double.Epsilon, 1, 1e150], [-double.Epsilon, -1]),
+            "HalfNormal" or "HalfStudentT" => ([0, -0.0, double.Epsilon, 1, 1e150], [-double.Epsilon, -1]),
             "LogNormal" => ([double.Epsilon, 1, double.MaxValue], [0, -0.0, -double.Epsilon, -1]),
             _ => (new[] { double.Epsilon, 0.5, double.BitDecrement(1) },
                 new[] { 0, -0.0, 1, -double.Epsilon, double.BitIncrement(1), 2 }),
@@ -293,6 +298,8 @@ public sealed class ObservedDistributionTests
         "Normal" => new Normal(0.3, input),
         "HalfNormal" => new HalfNormal(input),
         "LogNormal" => new LogNormal(0.3, input),
+        "StudentT" => new StudentT(Freedom, 0.3, input),
+        "HalfStudentT" => new HalfStudentT(Freedom, input),
         _ => new Beta(input, Second),
     };
 
@@ -302,8 +309,13 @@ public sealed class ObservedDistributionTests
         double Gaussian(double x, double mean) =>
             (-0.5 * Math.Log(2 * Math.PI)) - Math.Log(input) - ((x - mean) * (x - mean) / (2 * input * input));
 
+        double Student(double x) =>
+            Math.Log(128 / (105 * Math.PI)) - Math.Log(input) - (5 * Math.Log(1 + (x * x / (Freedom * input * input))));
+
         return name switch
         {
+            "StudentT" => Student(y - 0.3),
+            "HalfStudentT" => Math.Log(2) + Student(y),
             "Normal" => Gaussian(y, 0.3),
             "HalfNormal" => Math.Log(2) + Gaussian(y, 0),
             "LogNormal" => Gaussian(Math.Log(y), 0.3) - Math.Log(y),
@@ -319,12 +331,19 @@ public sealed class ObservedDistributionTests
             return (0.3, input * input, 3 * Math.Pow(input, 4));
         }
 
+        if (name == "StudentT")
+        {
+            return (0.3, Freedom / 7 * input * input, 3 * Freedom * Freedom / 35 * Math.Pow(input, 4));
+        }
+
         var raw = new double[5];
         for (var k = 0; k <= 4; k++)
         {
             raw[k] = name switch
             {
                 "HalfNormal" => Math.Pow(input, k) * new[] { 1, Math.Sqrt(2 / Math.PI), 1, 2 * Math.Sqrt(2 / Math.PI), 3 }[k],
+                "HalfStudentT" => Math.Pow(input, k)
+                    * new[] { 1, 288 / (105 * Math.PI), Freedom / 7, 864 / (105 * Math.PI), 3 * Freedom * Freedom / 35 }[k],
                 "LogNormal" => Math.Exp((0.3 * k) + (0.5 * k * k * input * input)),
                 _ => k == 0 ? 1 : raw[k - 1] * (input + k - 1) / (input + Second + k - 1),
             };
@@ -347,6 +366,8 @@ public sealed class ObservedDistributionTests
         var z = NormalDistribution.Standard.Sample(rng);
         return name switch
         {
+            "StudentT" => 0.3 + (input * StudentTTests.Next(z, Freedom, rng)),
+            "HalfStudentT" => input * Math.Abs(StudentTTests.Next(z, Freedom, rng)),
             "Normal" => 0.3 + (input * z),
             "HalfNormal" => Math.Abs(input * z),
             _ => Math.Exp(0.3 + (input * z)),
