@@ -37,7 +37,7 @@ public class TicksTests
         for (var power = 0; power <= 22; power++)
         {
             // A double holds these powers exactly.
-            var limit = double.Parse($"1e{power}", CultureInfo.InvariantCulture);
+            var limit = double.Parse(string.Create(CultureInfo.InvariantCulture, $"1e{power}"), CultureInfo.InvariantCulture);
             AssertSteps(ExactNumber.FromDouble(limit), power - 1, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
             AssertSteps(ExactNumber.FromDouble(Math.BitDecrement(limit)), power - 1, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
             AssertSteps(ExactNumber.FromDouble(Math.BitIncrement(limit)), power - 1, [0, 2, 4, 6, 8, 10]);
@@ -46,7 +46,7 @@ public class TicksTests
         // No double equals another power of ten, so each lies just above or just below.
         for (var power = -322; power <= 308; power++)
         {
-            var limit = ExactNumber.FromDouble(double.Parse($"1e{power}", CultureInfo.InvariantCulture));
+            var limit = ExactNumber.FromDouble(double.Parse(string.Create(CultureInfo.InvariantCulture, $"1e{power}"), CultureInfo.InvariantCulture));
             var side = limit.CompareTo(ExactNumber.PowerOfTen(power));
             if (power is >= 0 and <= 22)
             {

@@ -377,7 +377,7 @@ let replaced = [ for item in layout.Diagnostics -> item.Label ] // Dose שלום
   label such as -1.0 stops the layout. Leave out `WithCulture` to use the invariant culture, or set another separator
   and sign on a copy of the culture. A style with replacement draws the figure, but shows boxes in those labels.
 - **What replacement cannot fix.** A line break, a problem with the style and a damaged font stop the layout with either
-  style.
+  style. A problem with the style can hide one with the text, which then shows once the style is right.
 - **A page that is also too small.** Both problems are reported, with the labels first. The room for such a label is
   that of its replacement.
 - **Text size.** A size below about 1e-150 or above about 1e150 is an `ArgumentException`.
