@@ -16,6 +16,9 @@ if (notifications.AnyErrors())
 }
 ```
 
+`ToString` and `ToDiagnosticString` do not escape messages. If a message can hold text from outside your program,
+escape its control characters before you write it to a terminal or a log. Otherwise, one message can look like several.
+
 A `DiagnosticCode` is three or four uppercase ASCII letters followed by six to eight ASCII digits.
 Use `DiagnosticCode.TryParse` for input you do not control. Equality checks with strings accept invalid
 text, but conversions and ordering comparisons require a valid code. Call `ToString` to get its text.
@@ -29,6 +32,9 @@ text, but conversions and ordering comparisons require a valid code. Call `ToStr
 Reading a notification requires a valid `code`, a `level` and a non-empty `message`. A level can be a
 case-insensitive name or the corresponding integer from 0 to 5. Missing or invalid values cause a
 `JsonException`.
+
+If your `JsonSerializerOptions` hold a converter for all enums, such as `JsonStringEnumConverter`, it replaces the one
+for levels. A level is then written as that converter writes it, for example as `Error`.
 
 Codes and levels use their own converters, so generated JSON schemas and OpenAPI documents leave their types
 open. In ASP.NET Core, add

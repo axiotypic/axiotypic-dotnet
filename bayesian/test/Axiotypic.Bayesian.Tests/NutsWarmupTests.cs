@@ -183,7 +183,9 @@ public sealed class NutsWarmupTests
             var v = b - GaussianExample.PosteriorMean[1];
             var prediction = a + (2 * b);
             return [a, b, u * u, v * v, u * v, prediction, Math.Pow(prediction - GaussianExample.MeanAtTwo, 2)];
-        }, [2.25, 1, 0.25, 1.0 / 3, 0, GaussianExample.MeanAtTwo, GaussianExample.MeanVarianceAtTwo]);
+        }, [2.25, 1, 0.25, 1.0 / 3, 0, GaussianExample.MeanAtTwo, GaussianExample.MeanVarianceAtTwo],
+        [0.25, 1.0 / 3, 2 * 0.25 * 0.25, 2.0 / 9, 0.25 / 3, GaussianExample.MeanVarianceAtTwo,
+            2 * GaussianExample.MeanVarianceAtTwo * GaussianExample.MeanVarianceAtTwo]);
     }
 
     [Fact]
@@ -197,15 +199,14 @@ public sealed class NutsWarmupTests
         {
             var p = 1 / (1 + Math.Exp(-state.Position[0]));
             return [p, p * p];
-        }, [0.4, 0.2]);
+        }, [0.4, 0.2], [0.04, (1.0 / 14) - 0.04]);
     }
 
-    private static void CheckMoments(LeapfrogState start, Func<LeapfrogState, double[]> evaluate, double[] expected)
+    private static void CheckMoments(LeapfrogState start, Func<LeapfrogState, double[]> evaluate, double[] expected,
+        double[] variances)
     {
-        // Independent chain averages account for within-chain dependence, including warm-up variability.
         const int Chains = 32, Draws = 1000;
-        var sums = new double[expected.Length];
-        var squares = new double[expected.Length];
+        var averages = new double[Chains][];
         for (var chain = 0; chain < Chains; chain++)
         {
             var rng = InferenceStreams.Create(412, InferenceOperation.Fit, 0, chain);
@@ -225,19 +226,25 @@ public sealed class NutsWarmupTests
                 }
             }
 
-            for (var j = 0; j < block.Length; j++)
-            {
-                sums[j] += block[j];
-                squares[j] += block[j] * block[j];
-            }
+            averages[chain] = block;
         }
 
-        for (var j = 0; j < sums.Length; j++)
+        for (var j = 0; j < expected.Length; j++)
         {
-            var mean = sums[j] / Chains;
-            var standardError = Math.Sqrt((squares[j] / Chains - (mean * mean)) / (Chains - 1));
-            Assert.InRange(Math.Abs(mean - expected[j]), 0, 6 * standardError);
+            CheckMean([.. averages.Select(block => block[j])], Draws, expected[j], variances[j]);
         }
+    }
+
+    /// <summary>Compares the averages of independent chains with an exact mean.</summary>
+    /// <remarks>
+    /// The averages include the dependence within each chain. Chains that disagree would widen their own limit, so their
+    /// standard error must also be no larger than that of a tenth as many independent draws.
+    /// </remarks>
+    internal static void CheckMean(double[] averages, int draws, double expected, double variance)
+    {
+        var standardError = SpanPrimitives.StandardDeviation<double>(averages) / Math.Sqrt(averages.Length);
+        Assert.InRange(standardError, 0, Math.Sqrt(variance / (0.1 * averages.Length * draws)));
+        Assert.InRange(Math.Abs(averages.Average() - expected), 0, 6 * standardError);
     }
 
     private sealed class Flat(double boundary = double.PositiveInfinity) : ILogDensity

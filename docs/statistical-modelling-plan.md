@@ -34,8 +34,8 @@ Bayesian and its F# companion have no package yet.
 | --- | --- | --- |
 | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, [saved schemas](../numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema), coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, offsets, contrasts, reductions, group indexes and [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group) | None |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, pairs bootstrap intervals and [saved Gaussian, logistic and Poisson fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit) | Estimable subsets of aliased designs and saved mixed-effects fits |
-| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors), a [beta-binomial likelihood](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial), [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO and WAIC | Further priors and likelihoods, approximate curves, saved draws and the [NetMC migration](#netmc-migration) |
-| [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | [Checks against packed assemblies](bayesian-fsharp-api.md#further-checks-for-the-companion) |
+| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors), a [beta-binomial likelihood](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial), [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO, WAIC and [saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) | Further priors and likelihoods, approximate curves and the [NetMC migration](#netmc-migration) |
+| [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C# and a test project | Compile the examples and call a model from C# against the packed assemblies |
 
 - An aliased design fails as a whole. Reporting its estimable subset needs an explicit rank tolerance and a
   statement of which contrasts are estimable.
@@ -120,12 +120,12 @@ which now accompany the original-scale diagnostics.
 
 ### Remaining Bayesian work
 
-1. **Persistence and updates.** Import the baseline files and save draws. Verify
-   [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on imported draws
-   before migrating saved analyses. Report sampler, update and estimate diagnostics separately. Never attach original
-   trajectories to new rows. When the weights fail and the update adds parameters, NetMC resamples and moves by
-   itself. It tunes the step size, learns the scale of each new parameter and keeps the chains apart, so its moved
-   draws still have R-hat.
+1. **Persistence and updates.** Verify
+   [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on [imported
+   draws](../bayesian/src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc) before migrating saved analyses.
+   Report sampler, update and estimate diagnostics separately. Never attach original trajectories to new rows. When
+   the weights fail and the update adds parameters, NetMC resamples and moves by itself. It tunes the step size, learns
+   the scale of each new parameter and keeps the chains apart, so its moved draws still have R-hat.
 
    `ResampleAndMove` stays a separate call, as [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/51) on
    24 December 2026, because moves can take much longer than the update. It will tune itself in sweeps before the
@@ -141,8 +141,7 @@ which now accompany the original-scale diagnostics.
    - A saved file records whether the chains were kept apart. Settle this before the first release.
 
    R-hat does not replace the other checks. It can miss a poor step size that divergences and the number of distinct
-   parents show. The importer must also keep the chains of the moved files apart and report R-hat, to preserve the
-   warning in the ten-move file.
+   parents show.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and
    beta-binomial models, custom densities and the Hilbert space Gaussian process approximation. Convert
    QuickStart and GrowthCurve. Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group),
@@ -182,8 +181,7 @@ which now accompany the original-scale diagnostics.
   Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and
   a stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs
   to fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping
-  version. [Version one](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) uses IDs 1 through 5
-  respectively, plus 6 for global resampling and 7 for prediction on an update graph.
+  version. [Version one](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) lists the operation IDs.
   [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs)
   check the mapping.
   Expect matching distributions across generators. Require repeatability within the same recorded scheme

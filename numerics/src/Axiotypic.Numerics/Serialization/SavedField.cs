@@ -138,6 +138,23 @@ internal readonly struct SavedField(JsonElement value, SavedPath path, int index
         return Value.GetArrayLength();
     }
 
+    /// <summary>Reads each item of an array, in time that is in proportion to its length.</summary>
+    public T[] Items<T>(Func<SavedField, T> read)
+    {
+        var items = new T[Count()];
+
+        // Make the place once. At would make it again for each item of an array that is itself an item.
+        var place = Place;
+        var position = 0;
+        foreach (var item in Value.EnumerateArray())
+        {
+            items[position] = read(new SavedField(item, place, position));
+            position++;
+        }
+
+        return items;
+    }
+
     public string Text()
     {
         CheckKind(JsonValueKind.String, "text");

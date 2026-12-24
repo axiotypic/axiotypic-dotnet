@@ -248,7 +248,8 @@ public sealed class NumericInputTests
         double[] x = [0, 1, 2, 3];
         var fit = GaussianProcess.Condition(x, x, 1, 1, 0.1);
         // One array holds the means and one the covariances with the training inputs. Optimized code can need less.
-        Assert.InRange(Allocated(() => fit.Predict(x)), 1, 2 * Allocated(() => new double[x.Length]));
+        var array = AllocationCounter.Allocated(() => new double[x.Length]);
+        Assert.InRange(AllocationCounter.Allocated(() => fit.Predict(x)), 1, 2 * array);
     }
 
     [Fact]
@@ -282,7 +283,8 @@ public sealed class NumericInputTests
         // The runtime can compile a method again between two calls, and the new code can allocate a little less or more.
         // A copy of this query takes 3,200 bytes, far more than that.
         void AssertNoCopy(Func<object> direct, Func<object> generic) =>
-            Assert.InRange(Allocated(generic) - Allocated(direct), long.MinValue, query.Length * sizeof(double) / 2);
+            Assert.InRange(AllocationCounter.Allocated(generic) - AllocationCounter.Allocated(direct), long.MinValue,
+                query.Length * sizeof(double) / 2);
     }
 
     [Fact]
@@ -290,20 +292,6 @@ public sealed class NumericInputTests
     {
         BigInteger[] ends = [new(double.MaxValue), new(double.MinValue)];
         Assert.Equal([double.MaxValue, double.MinValue], Expr.Constant(ends).Data!);
-    }
-
-    // The smallest of several runs leaves out what the first ones allocate.
-    private static long Allocated(Func<object> call)
-    {
-        var least = long.MaxValue;
-        for (var i = 0; i < 10; i++)
-        {
-            var before = AllocationCounter.Start();
-            call();
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-
-        return least;
     }
 
     private static void AssertSame(GaussianProcessPrediction expected, GaussianProcessPrediction actual)
