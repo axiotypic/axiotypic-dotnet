@@ -180,6 +180,8 @@ it.
 
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
   and the version gives a clearer error.
+- **`axiotypic.posterior` can change before its first stable release.** Version 1 can change in place until then. A file
+  from an earlier build may not load, and the error may name a field and not the version.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
