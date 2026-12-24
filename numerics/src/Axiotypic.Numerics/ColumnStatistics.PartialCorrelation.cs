@@ -32,8 +32,9 @@ public static partial class ColumnStatistics
 
             // What the factorization leaves of a dependent column has two sources. Its own rounding grows with the size
             // of the table. That of the values is independent from one to the next, so it grows with the square root of
-            // the number of columns that add up. In random tables of up to 100,000 rows or 30 columns that add up, no more
-            // than 1.4 times the size in brackets was left. The factor leaves room for tables that do worse.
+            // the number of columns that add up. In random tables of up to 100,000 rows, or with up to 30 columns that
+            // add up, no more than 1.4 times the size in brackets was left. The factor leaves room for tables that do
+            // worse.
             var error = RoundingFactor
                 * ((Epsilon * Math.Max(table.Length, count)) + (table.Roundings[i] * Math.Sqrt(count)));
 

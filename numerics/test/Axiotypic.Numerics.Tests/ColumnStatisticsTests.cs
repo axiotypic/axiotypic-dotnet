@@ -233,8 +233,8 @@ public sealed class ColumnStatisticsTests
     [Fact]
     public void PartialCorrelation_OfManyTimestamps_KeepsASmallDifference()
     {
-        // Seconds since 1970, over about a second. A tolerance that multiplied the size of these values by the number of
-        // rows would take the two columns for copies.
+        // Seconds since 1970, over about a second. A tolerance that multiplied the size of these values by the number
+        // of rows would take the two columns for copies.
         var random = new Random(27);
         var first = Enumerable.Range(0, 5_000).Select(_ => 1.7e9 + random.NextDouble()).ToArray();
         var second = first.Select(v => v + (0.002 * random.NextDouble())).ToArray();
@@ -318,8 +318,8 @@ public sealed class ColumnStatisticsTests
     [Fact]
     public void PartialCorrelation_OfManyColumnsOfANarrowType_IsClose()
     {
-        // Columns that have nothing to do with each other, in types that hold two or three digits. The values are from 1 to
-        // 2, so that their rounding is large beside the differences between them.
+        // Columns that have nothing to do with each other, in types that hold two or three digits. The values are from
+        // 1 to 2, so that their rounding is large beside the differences between them.
         var random = new Random(31);
         var columns = Enumerable.Range(0, 40)
             .Select(_ => Enumerable.Range(0, 300).Select(_ => 1.0 + random.NextDouble()).ToArray())
@@ -341,8 +341,9 @@ public sealed class ColumnStatisticsTests
     [Fact]
     public void PartialCorrelation_OfUnrelatedColumns_IsNeverOne()
     {
-        // Two other columns differ from a third pair by a trace of a and of b. As the trace gets smaller, it changes from
-        // a relation that determines a and b, which gives NaN, to rounding, which leaves their own weak correlation.
+        // Two other columns differ from a third pair by a trace of a and of b. As the trace gets smaller, it changes
+        // from a relation that determines a and b, which gives NaN, to rounding, which leaves their own weak
+        // correlation.
         var random = new Random(32);
         var (undefined, numbers) = (0, 0);
 
@@ -499,7 +500,8 @@ public sealed class ColumnStatisticsTests
         Assert.Equal([7.0], GetValues(ColumnStatistics.CovarianceMatrix(table)));
         Assert.Equal([1.0], GetValues(ColumnStatistics.CorrelationMatrix(table)));
         Assert.Equal([1.0], GetValues(ColumnStatistics.PartialCorrelationMatrix(table)));
-        Assert.Equal([double.NaN], GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([2, 2, 2]))));
+        Assert.Equal(
+            [double.NaN], GetValues(ColumnStatistics.PartialCorrelationMatrix(CreateTable<double>([2, 2, 2]))));
     }
 
     [Fact]
