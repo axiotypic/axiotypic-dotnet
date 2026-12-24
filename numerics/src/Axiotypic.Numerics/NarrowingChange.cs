@@ -41,6 +41,24 @@ internal static class NarrowingChange
     }
 
     /// <summary>
+    /// Divides the change from one value to another by the earlier one, in whole numbers. The values can be outside the
+    /// range of a <see cref="double"/>. They must be finite, the earlier one not zero, and
+    /// <see cref="ExactUnits{T}.IsExact"/> true.
+    /// </summary>
+    public static TResult DivideExact<T, TResult>(T value, T earlier)
+        where T : struct, INumberBase<T>
+        where TResult : struct, INumberBase<TResult>
+    {
+        var units = new ExactUnits<T>([value, earlier]);
+        var from = units.Count(earlier);
+        var difference = units.Count(value) - from;
+
+        return TResult.CreateChecked(NumericsNumberHelper.IsNarrowerThanDouble<TResult>()
+            ? DivideToOdd(difference, from)
+            : ExactUnits.Divide(from.Sign * difference, BigInteger.Abs(from)));
+    }
+
+    /// <summary>
     /// Divides, and sets the last bit of a quotient that is not exact. Such a value is never halfway between two values
     /// of a narrower type, so rounding it again gives the same result as rounding the exact quotient.
     /// </summary>

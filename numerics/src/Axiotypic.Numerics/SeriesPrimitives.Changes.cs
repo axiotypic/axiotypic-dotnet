@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -92,6 +93,12 @@ public static partial class SeriesPrimitives
     /// is zero too. From a negative value it has the opposite sign to the difference, so a rise from -10 to 5 is -1.5.
     /// From an infinite value to a finite one, it is -1.
     /// <para>
+    /// The values can be outside the range of a <see cref="double"/>, as those of <see cref="Decimal128"/> and
+    /// <see cref="BigInteger"/> can. A number type of the caller's own that holds fractions or does not convert to
+    /// <see cref="BigInteger"/> is the exception. If one of its values, or the difference of two, is outside the normal
+    /// range of a <see cref="double"/>, the result can be wrong or NaN.
+    /// </para>
+    /// <para>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
     /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
     /// </para>
@@ -103,31 +110,82 @@ public static partial class SeriesPrimitives
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         // Adding zero turns the negative zero of an unchanged negative value into zero, and changes nothing else.
-        return NumericsNumberHelper.IsNarrowerThanDouble<TResult>()
-            ? CompareRows<T, TResult>(
-                series,
-                rows,
-                static (value, earlier) => NarrowingChange.Round<T, TResult>(Divide<double>(value, earlier), value, earlier, isRatio: true) + TResult.Zero)
-            : CompareRows<T, TResult>(
-                series, rows, static (value, earlier) => Divide<TResult>(value, earlier) + TResult.Zero);
+        return CompareRows<T, TResult>(
+            series, rows, static (value, earlier) => DivideChange<T, TResult>(value, earlier) + TResult.Zero);
+    }
 
-        static TNumber Divide<TNumber>(T value, T earlier)
-            where TNumber : struct, IFloatingPointIeee754<TNumber>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static TResult DivideChange<T, TResult>(T value, T earlier)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        var from = NumericsNumberHelper.ConvertInputChecked<T, double>(earlier);
+        var difference = Subtract<T, double>(value, earlier);
+
+        // A decimal zero can carry a minus sign that it does not show, as -1m + 1m does.
+        if (typeof(T) == typeof(decimal) && from == 0)
         {
-            var from = NumericsNumberHelper.ConvertInputChecked<T, TNumber>(earlier);
-            var difference = Subtract<T, TNumber>(value, earlier);
+            from = 0;
+        }
 
-            // A decimal zero can carry a minus sign that it does not show, as -1m + 1m does.
-            if (typeof(T) == typeof(decimal) && TNumber.IsZero(from))
-            {
-                from = TNumber.Zero;
-            }
+        // A number outside the normal range of a double becomes infinite or zero there, or loses digits.
+        if (!NumericsNumberHelper.StaysInTheRangeOfDouble<T>()
+            && !(double.IsNormal(from) && double.IsNormal(difference))
+            && TryDivideOutsideTheRangeOfDouble(value, earlier, from, difference, out TResult result))
+        {
+            return result;
+        }
 
-            // The difference can be infinite where the ratio is not: when two large values of opposite sign overflow, or
-            // when only the earlier value is infinite.
-            return TNumber.IsInfinity(difference)
-                ? (NumericsNumberHelper.ConvertInputChecked<T, TNumber>(value) / from) - TNumber.One
-                : difference / from;
+        // The difference can be infinite where the ratio is not: when two large values of opposite sign overflow, or
+        // when only the earlier value is infinite.
+        var change = double.IsInfinity(difference)
+            ? (NumericsNumberHelper.ConvertInputChecked<T, double>(value) / from) - 1
+            : difference / from;
+        return NarrowingChange.Round<T, TResult>(change, value, earlier, isRatio: true);
+    }
+
+    /// <summary>
+    /// Divides the change by the earlier value if converting them to <see cref="double"/> did harm. Apart from missing
+    /// values, only a type of the caller's own that cannot be read exactly is then left to the caller.
+    /// </summary>
+    private static bool TryDivideOutsideTheRangeOfDouble<T, TResult>(
+        T value, T earlier, double from, double difference, out TResult result)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        result = default;
+
+        // Two equal values have no difference, and that of two values inside the range can still overflow.
+        if (double.IsNaN(from)
+            || double.IsNaN(difference)
+            || (double.IsNormal(from)
+                && (value == earlier
+                    || (double.IsInfinity(difference)
+                        && double.IsFinite(NumericsNumberHelper.ConvertInputChecked<T, double>(value))))))
+        {
+            return false;
+        }
+
+        if (!T.IsFinite(value) || !T.IsFinite(earlier) || T.IsZero(earlier))
+        {
+            // Only the sign of a finite value matters here, so 1 or -1 can stand for it.
+            result = DivideChange<double, TResult>(ReplaceFinite(value), ReplaceFinite(earlier));
+            return true;
+        }
+
+        if (!ExactUnits<T>.IsExact)
+        {
+            return false;
+        }
+
+        result = NarrowingChange.DivideExact<T, TResult>(value, earlier);
+        return true;
+
+        static double ReplaceFinite(T number)
+        {
+            return !T.IsFinite(number) || T.IsZero(number) ? NumericsNumberHelper.ConvertInputChecked<T, double>(number)
+                : T.IsNegative(number) ? -1
+                : 1;
         }
     }
 
