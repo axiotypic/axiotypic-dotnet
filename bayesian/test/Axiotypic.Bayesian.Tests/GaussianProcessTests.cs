@@ -103,6 +103,43 @@ public sealed class GaussianProcessTests
         Assert.Equal(prior["f"].Draws(0), prior["selected"].Draws(2));
     }
 
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void GradientsOfALongCurveMatchFiniteDifferences(GaussianProcessKernel kernel)
+    {
+        // Rows of 16 or more values use vector instructions. Twenty points give rows on both sides of that length.
+        const int Points = 20;
+        var x = Enumerable.Range(0, Points).Select(i => 0.11 * i).ToArray();
+        var y = x.Select(Math.Sin).ToArray();
+        var marginal = new Model();
+        marginal.ObserveGaussianProcess("y", x, y, Functions.Exp(marginal.Parameter("logLength")),
+            Functions.Exp(marginal.Parameter("logVariance")), marginal.Parameter("noise"), marginal.Parameter("mean"), kernel);
+        GraphTests.CheckGradient(marginal.Compile(), [Math.Log(0.8), Math.Log(1.4), 0.15, 0.3], 2e-7);
+
+        // Points further apart keep the covariance of a curve without noise away from a singular matrix.
+        x = [.. Enumerable.Range(0, Points).Select(i => (double)i)];
+        var latent = new Model();
+        var curve = latent.GaussianProcess("f", x, latent.Parameter("length", new HalfNormal(1)),
+            latent.Parameter("variance", new HalfNormal(2)), kernel, jitter: 1e-6);
+        latent.Observe("y", new Normal(curve.At(x), 0.6), y);
+        double[] point = [-0.1, 0.2, .. x.Select(Math.Cos)];
+        GraphTests.CheckGradient(latent.Compile(), point, 2e-7);
+    }
+
+    [Fact]
+    public void RepeatedPointsShareADrawOnALongCurve()
+    {
+        // A row of 20 values uses vector instructions. The second half repeats the points of the first.
+        double[] query = [.. Enumerable.Range(0, 20).Select(i => 0.5 * (i % 10))];
+        var draw = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5).PredictJointLatent(query).Sample(new Philox(81));
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(draw[i], draw[i + 10], 1e-9);
+        }
+    }
+
     [Fact]
     public void JointDrawsPreserveCovarianceAndNoiselessInterpolation()
     {
