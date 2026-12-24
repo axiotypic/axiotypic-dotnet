@@ -1,0 +1,403 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace Axiotypic.Numerics;
+
+public sealed class SeriesChangesTests
+{
+    private const double Missing = double.NaN;
+
+    [Fact]
+    public void Changes_KeepTheLengthAndName()
+    {
+        var series = Series.Create([10.0, 11, 22], "income");
+
+        AssertSeries([Missing, 10, 11], series.Lag(1));
+        AssertSeries([Missing, Missing, 10], series.Lag(2));
+        AssertSeries([Missing, 1, 11], series.Difference(1));
+        AssertSeries([Missing, 0.1, 1], series.RelativeChange(1));
+        AssertSeries([Missing, Missing, Missing], series.Lag(3));
+        AssertSeries([Missing, Missing, Missing], series.Difference(int.MaxValue));
+
+        static void AssertSeries(double[] expected, Series<double> actual)
+        {
+            Assert.Equal("income", actual.Name);
+            Assert.Equal(expected, actual.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Changes_AcrossAMissingValue_AreMissing()
+    {
+        var series = Series.Create([10, 20, Missing, 40]);
+
+        Assert.Equal([Missing, 10, 20, Missing], series.Lag(1).ToArray());
+        Assert.Equal([Missing, 10, Missing, Missing], series.Difference(1).ToArray());
+        Assert.Equal([Missing, 1, Missing, Missing], series.RelativeChange(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_AfterACompleteCalendar_DoNotCompareAprilWithFebruary()
+    {
+        DateTime[] dates = [new(2024, 1, 10), new(2024, 2, 20), new(2024, 4, 3)];
+        var months = Resampler.Resample<double>(
+            dates,
+            [10, 20, 40],
+            ResamplingFrequency.Monthly,
+            ResamplingMethod.Sum,
+            new() { EmptyPeriods = EmptyPeriods.Missing });
+
+        var change = months.GetRequiredNamedSeriesWithElementType<double>("value").Difference(1);
+
+        Assert.Equal([Missing, 10, Missing, Missing], change.ToArray());
+    }
+
+    [Fact]
+    public void Changes_OfAnEmptySeries_AreEmpty()
+    {
+        Assert.Empty(Series.Create(Array.Empty<decimal>()).Lag(1).ToArray());
+        Assert.Empty(Series.Create(Array.Empty<int>()).Difference(1).ToArray());
+        Assert.Empty(Series.Create(Array.Empty<double>()).RelativeChange(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_ToATypeWithoutAMissingValue_Throw()
+    {
+        var decimals = Series.Create([1m, 2m]);
+        var integers = Series.Create([1, 2]);
+
+        var error = Assert.Throws<OverflowException>(() => decimals.Lag(1));
+        Assert.Equal(
+            "The first row of a lag or change has no value, and Decimal cannot represent a missing one. Use a type that can, such as double or NaInt<T>.",
+            error.Message);
+        _ = Assert.Throws<OverflowException>(() => decimals.Difference(1));
+        _ = Assert.Throws<OverflowException>(() => integers.Lag(1));
+        _ = Assert.Throws<OverflowException>(() => integers.Difference(5));
+        _ = Assert.Throws<OverflowException>(() => Series.Create([1.0, 2]).Lag<double, int>(1));
+    }
+
+    [Fact]
+    public void Changes_ToAnotherType_HoldTheMissingValue()
+    {
+        var decimals = Series.Create([10m, 11m]);
+        var integers = Series.Create([5, 3]);
+
+        Assert.Equal([Missing, 10], decimals.Lag<decimal, double>(1).ToArray());
+        Assert.Equal([Missing, 1], decimals.Difference<decimal, double>(1).ToArray());
+        Assert.Equal([Missing, 0.1], decimals.RelativeChange<decimal, double>(1).ToArray());
+        Assert.Equal([NaInt<int>.Na, 5], integers.Lag<int, NaInt<int>>(1).ToArray());
+        Assert.Equal([NaInt<int>.Na, -2], integers.Difference<int, NaInt<int>>(1).ToArray());
+        Assert.Equal([Missing, -0.4], integers.RelativeChange<int, double>(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_OfNaInt_PropagateNa()
+    {
+        var na = NaInt<int>.Na;
+        var series = Series.Create(new NaInt<int>[] { 5, na, 3, 9 });
+
+        Assert.Equal([na, 5, na, 3], series.Lag(1).ToArray());
+        Assert.Equal([na, na, na, 6], series.Difference(1).ToArray());
+        Assert.Equal([Missing, Missing, Missing, 2], series.RelativeChange<NaInt<int>, double>(1).ToArray());
+    }
+
+    [Fact]
+    public void Difference_ThatDoesNotFit_Throws()
+    {
+        _ = Assert.Throws<OverflowException>(() => Series.Create(new NaInt<uint>[] { 5, 3 }).Difference(1));
+        Assert.Equal(
+            [Missing, -2], Series.Create(new uint[] { 5, 3 }).Difference<uint, double>(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_KeepTheDifferenceOfLargeIntegersAndDecimals()
+    {
+        // Neighbors above 2⁵³ convert to the same double.
+        long[] integers = [(1L << 60) + 1, (1L << 60) + 2, 1L << 60];
+        decimal[] decimals = [1e20m, 1e20m + 1];
+
+        Assert.Equal([Missing, 1, -2], Series.Create(integers).Difference<long, double>(1).ToArray());
+        Assert.Equal([Missing, 1], Series.Create(decimals).Difference<decimal, double>(1).ToArray());
+        Assert.Equal(Math.ScaleB(1, -60), Series.Create(integers).RelativeChange<long, double>(1)[1]);
+        Assert.Equal(1e-20, Series.Create(decimals).RelativeChange<decimal, double>(1)[1]);
+    }
+
+    [Fact]
+    public void RelativeChange_FromZeroOrANegativeValue_FollowsTheDefinition()
+    {
+        var series = Series.Create([-10.0, 5, 0, 0, 3, 0, -3]);
+
+        Assert.Equal(
+            [Missing, -1.5, -1, Missing, double.PositiveInfinity, -1, double.NegativeInfinity],
+            series.RelativeChange(1).ToArray());
+    }
+
+    [Fact]
+    public void RelativeChange_OfExtremeOrInfiniteValues_DoesNotOverflow()
+    {
+        var series = Series.Create([-1.5e308, 1.5e308, double.PositiveInfinity]);
+
+        Assert.Equal([Missing, -2, double.PositiveInfinity], series.RelativeChange(1).ToArray());
+    }
+
+    [Fact]
+    public void RelativeChange_FromAnInfiniteValue_IsMinusOne()
+    {
+        var series = Series.Create([double.PositiveInfinity, 5, double.NegativeInfinity, 0, 5, 10]);
+
+        Assert.Equal(
+            [Missing, -1, double.NegativeInfinity, -1, double.PositiveInfinity, 1], series.RelativeChange(1).ToArray());
+        Assert.Equal(-1, series.RelativeChange(1).RelativeChange(1)[5]);
+    }
+
+    [Fact]
+    public void RelativeChange_FromADecimalZeroWithAHiddenSign_HasTheSignOfTheChange()
+    {
+        // A refund and then the same charge. The compiler would give a constant sum no sign.
+        decimal[] amounts = [-10.50m, 10.50m];
+        var zero = amounts.Sum();
+        Assert.True(decimal.IsNegative(zero));
+
+        var change = Series.Create([zero, 5m, zero, -5m, zero, 0m]).RelativeChange<decimal, double>(1);
+
+        Assert.Equal(
+            [Missing, double.PositiveInfinity, -1, double.NegativeInfinity, -1, Missing], change.ToArray());
+    }
+
+    [Fact]
+    public void Changes_WithoutAChange_HaveNoMinusSign()
+    {
+        AssertPositiveZero(Series.Create([-5.0, -5]).RelativeChange(1)[1]);
+        AssertPositiveZero(Series.Create([-5, -5]).RelativeChange<int, double>(1)[1]);
+        AssertPositiveZero(Series.Create([-5m, -5m]).Difference<decimal, double>(1)[1]);
+        AssertPositiveZero(Series.Create([5.0m, 5.00m]).Difference<decimal, double>(1)[1]);
+        AssertPositiveZero(Series.Create([5.0m, 5.00m]).RelativeChange<decimal, double>(1)[1]);
+
+        // The change is too small for Half, so it becomes zero in the last step.
+        AssertPositiveZero((double)Series.Create([1, 1 - 1e-9]).RelativeChange<double, Half>(1)[1]);
+
+        static void AssertPositiveZero(double value)
+        {
+            Assert.Equal(BitConverter.DoubleToInt64Bits(0.0), BitConverter.DoubleToInt64Bits(value));
+        }
+    }
+
+    [Fact]
+    public void Changes_InvolvingANarrowType_RoundOnce()
+    {
+        // The values are more than a factor of two apart, or differ in sign, so a subtraction in the narrow type rounds.
+        Assert.Equal([float.NaN, 6], Series.Create([0.1f, 0.7f]).RelativeChange(1).ToArray());
+        Assert.Equal((Half)(-8), Series.Create([(Half)(-0.1), (Half)0.7]).RelativeChange(1)[1]);
+        Assert.Equal(99_999_999, Series.Create([1f, 1e8f]).Difference<float, double>(1)[1]);
+        Assert.Equal(4095, Series.Create([(Half)1, (Half)4096]).Difference<Half, double>(1)[1]);
+        Assert.Equal(16_777_218, Series.Create([-1, 16_777_217]).Difference<int, float>(1)[1]);
+        Assert.Equal(1, Series.Create([16_777_216, 16_777_217]).Difference<int, float>(1)[1]);
+    }
+
+    [Theory]
+    // Half of Half.Epsilon is 2⁻²⁵, and 65520 is halfway from Half.MaxValue to the next power of two.
+    [InlineData("1", "1.0000000298023223876953125001", 5.9604644775390625e-8)]
+    [InlineData("1", "1.0000000298023223876953125", 0.0)]
+    [InlineData("1", "1.0000000298023223876953124999", 0.0)]
+    [InlineData("1", "65520.999999999999", 65504.0)]
+    [InlineData("1", "65521", double.PositiveInfinity)]
+    [InlineData("1", "-65518.999999999999", -65504.0)]
+    [InlineData("-1", "0.00048828125000000000001", 1.0009765625)]
+    [InlineData("-1", "0.00048828125", 1.0)]
+    public void Changes_NextToAHalfwayPoint_RoundTheExactChangeOnce(string earlier, string later, double expected)
+    {
+        var series = Series.Create(
+            [decimal.Parse(earlier, CultureInfo.InvariantCulture), decimal.Parse(later, CultureInfo.InvariantCulture)]);
+
+        // The earlier value is 1 or -1, so the relative change is the difference or its negative.
+        Assert.Equal((Half)expected, series.Difference<decimal, Half>(1)[1]);
+        Assert.Equal((Half)(expected * (double)series[0]), series.RelativeChange<decimal, Half>(1)[1]);
+        Assert.Equal((Half)expected, (Half)series.Difference<decimal, NaFloat<Half>>(1)[1]);
+    }
+
+    [Fact]
+    public void Changes_OfLargeIntegersNextToAHalfwayPoint_RoundOnce()
+    {
+        // Floats near 2⁶¹ are 2³⁸ apart. One more than halfway between two of them rounds up.
+        const long Halfway = (1L << 61) + (1L << 37);
+        const float Above = (1L << 61) + (1L << 38);
+
+        Assert.Equal(Above, Series.Create([0L, Halfway + 1]).Difference<long, float>(1)[1]);
+        Assert.Equal(1L << 61, Series.Create([0L, Halfway]).Difference<long, float>(1)[1]);
+        Assert.Equal(Above, Series.Create([-1L, Halfway]).Difference<long, float>(1)[1]);
+        Assert.Equal(-Above, Series.Create([Halfway, -1L]).Difference<long, float>(1)[1]);
+        Assert.Equal(Above, Series.Create([1L, Halfway + 2]).RelativeChange<long, float>(1)[1]);
+        Assert.Equal(-Above, Series.Create(new NaInt<Int128>[] { (Int128)Halfway + 1, Int128.Zero }).Difference<NaInt<Int128>, float>(1)[1]);
+    }
+
+    [Fact]
+    public void RelativeChange_OfDoublesNextToAHalfwayPoint_RoundsOnce()
+    {
+        // The change is 1 + 2⁻²⁴ + 2⁻⁷⁰, which a double rounds to halfway between two floats.
+        var series = Series.Create([-1.0, Math.ScaleB(1, -24) + Math.ScaleB(1, -70)]);
+
+        Assert.Equal(float.BitIncrement(1), series.Difference<double, float>(1)[1]);
+        Assert.Equal(-float.BitIncrement(1), series.RelativeChange<double, float>(1)[1]);
+    }
+
+    [Fact]
+    public void Changes_ToATypeWithoutAMissingValue_ThrowBeforeAllocatingTheResult()
+    {
+        var series = Series.Create(new decimal[100_000]);
+
+        // The result would take 1.6 MB. The exception and its message take far less.
+        AssertAllocatesLittle(() => series.Lag(1));
+        AssertAllocatesLittle(() => series.Difference(1));
+
+        static void AssertAllocatesLittle(Func<object> change)
+        {
+            _ = Assert.Throws<OverflowException>(change);
+            var start = AllocationCounter.Start();
+            _ = Assert.Throws<OverflowException>(change);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - start, 0, 200_000);
+        }
+    }
+
+    [Fact]
+    public void Changes_BetweenLargeValuesOfOppositeSign_DoNotWrap()
+    {
+        var integers = Series.Create([-2_000_000_000, 2_000_000_000, -2_000_000_000]);
+        var longs = Series.Create([-(1L << 62), 1L << 62]);
+        var decimals = Series.Create([decimal.MinValue, decimal.MaxValue]);
+
+        Assert.Equal([Missing, 4e9, -4e9], integers.Difference<int, double>(1).ToArray());
+        Assert.Equal([Missing, -2, -2], integers.RelativeChange<int, double>(1).ToArray());
+        Assert.Equal([Missing, Math.ScaleB(1, 63)], longs.Difference<long, double>(1).ToArray());
+        Assert.Equal([Missing, -2], decimals.RelativeChange<decimal, double>(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_ToAnIntegerType_DropTheFractionOfEachValueFirst()
+    {
+        var series = Series.Create([10.95m, 11.05m]);
+
+        Assert.Equal([NaInt<int>.Na, 10], series.Lag<decimal, NaInt<int>>(1).ToArray());
+        Assert.Equal([NaInt<int>.Na, 1], series.Difference<decimal, NaInt<int>>(1).ToArray());
+    }
+
+    [Fact]
+    public void Changes_OutsideTheRangeOfAFloatingPointResult_AreInfinite()
+    {
+        var series = Series.Create([1e300, 1.0]);
+
+        Assert.Equal([float.NaN, float.PositiveInfinity], series.Lag<double, float>(1).ToArray());
+        Assert.Equal([float.NaN, float.NegativeInfinity], series.Difference<double, float>(1).ToArray());
+        _ = Assert.Throws<OverflowException>(() => series.Lag<double, NaInt<int>>(1));
+    }
+
+    [Fact]
+    public void ResultType_ThatASeriesCannotHold_ThrowsArgumentException()
+    {
+        var x = Series.Create([1.0, 2]);
+
+        // Without an early check, the first three would report a missing value that the type cannot hold.
+        _ = Assert.Throws<ArgumentException>(() => x.Lag<double, BigInteger>(1));
+        _ = Assert.Throws<ArgumentException>(() => x.Difference<double, BigInteger>(1));
+        _ = Assert.Throws<ArgumentException>(() => x.RelativeChange<double, Decimal128>(1));
+        _ = Assert.Throws<ArgumentException>(() => x.RollingVariance<double, NFloat>(2));
+        _ = Assert.Throws<ArgumentException>(() => x.RollingCorrelation<double, double, NFloat>(x, 2));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Changes_WithoutAPositiveNumberOfRows_Throw(int rows)
+    {
+        var series = Series.Create([1.0, 2]);
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(rows), () => series.Lag(rows));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(rows), () => series.Difference(rows));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(rows), () => series.RelativeChange(rows));
+    }
+
+    // -------- Rolling statistics --------
+
+    [Fact]
+    public void Rolling_KeepsTheLengthAndName()
+    {
+        var x = Series.Create([1.0, 2, 4, 8], "x");
+        var y = Series.Create([-1.0, -2, -4, -8], "y");
+
+        var variance = x.RollingVariance(2);
+        var correlation = x.RollingCorrelation(y, 2);
+
+        Assert.Equal("x", variance.Name);
+        Assert.Equal("x", correlation.Name);
+        Assert.Equal([Missing, 0.5, 2, 8], variance.ToArray());
+        Assert.Equal([Missing, -1, -1, -1], correlation.ToArray());
+        Assert.All(x.RollingVariance(5).ToArray(), v => Assert.True(double.IsNaN(v)));
+        Assert.All(x.RollingCorrelation(y, int.MaxValue).ToArray(), v => Assert.True(double.IsNaN(v)));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(40)]
+    public void Rolling_EqualsTheStatisticOfEachWindow(int window)
+    {
+        double[] x = [.. Enumerable.Range(0, 40).Select(i => 100 + (10 * Math.Sin(i)))];
+        double[] y = [.. Enumerable.Range(0, 40).Select(i => i + (5 * Math.Cos(3 * i)))];
+
+        var variance = Series.Create(x).RollingVariance(window);
+        var correlation = Series.Create(x).RollingCorrelation(Series.Create(y), window);
+
+        for (var row = window - 1; row < x.Length; row++)
+        {
+            var rows = (row - window + 1)..(row + 1);
+            Assert.Equal(SpanPrimitives.Variance<double>(x.AsSpan(rows)), variance[row]);
+            Assert.Equal(SpanPrimitives.PearsonCorrelation<double>(x.AsSpan(rows), y.AsSpan(rows)), correlation[row]);
+        }
+    }
+
+    [Fact]
+    public void Rolling_AfterALargeValueLeaves_HasNoErrorLeft()
+    {
+        var x = Series.Create([1e17, 1, 2, 3, 4]);
+
+        Assert.Equal([1, 1], x.RollingVariance(3).ToArray()[3..]);
+        Assert.Equal([1.0, 1.0], x.RollingCorrelation(x, 3).ToArray()[3..]);
+    }
+
+    [Fact]
+    public void Rolling_WithAMissingInfiniteOrConstantWindow_FollowsTheWholeSampleRules()
+    {
+        var x = Series.Create([1, Missing, 2, 2, 5, double.PositiveInfinity, 1, 3]);
+        var y = Series.Create([1.0, 2, 3, 4, 5, 6, 7, 8]);
+
+        Assert.Equal([Missing, Missing, Missing, 0, 4.5, Missing, Missing, 2], x.RollingVariance(2).ToArray());
+        Assert.Equal([Missing, Missing, Missing, Missing, 1, Missing, Missing, 1], x.RollingCorrelation(y, 2).ToArray());
+    }
+
+    [Fact]
+    public void Rolling_OfOtherTypes_TakesAResultType()
+    {
+        var decimals = Series.Create([1m, 2m, 4m]);
+        var integers = Series.Create(new NaInt<int>[] { 3, 2, NaInt<int>.Na });
+
+        Assert.Equal([Missing, 0.5, 2], decimals.RollingVariance<decimal, double>(2).ToArray());
+        Assert.Equal([Missing, 0.5, Missing], integers.RollingVariance<NaInt<int>, double>(2).ToArray());
+        Assert.Equal(
+            [Missing, -1, Missing], decimals.RollingCorrelation<decimal, NaInt<int>, double>(integers, 2).ToArray());
+    }
+
+    [Fact]
+    public void Rolling_WithInvalidArguments_Throws()
+    {
+        var x = Series.Create([1.0, 2, 3]);
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>("window", () => x.RollingVariance(1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("window", () => x.RollingCorrelation(x, 0));
+        _ = Assert.Throws<NumericsArgumentException>(() => x.RollingCorrelation(Series.Create([1.0, 2]), 2));
+        _ = Assert.Throws<ArgumentNullException>("series", () => ((Series<double>)null!).Lag(1));
+        _ = Assert.Throws<ArgumentNullException>("series", () => ((Series<double>)null!).RollingVariance(2));
+        _ = Assert.Throws<ArgumentNullException>("y", () => x.RollingCorrelation(null!, 2));
+    }
+}

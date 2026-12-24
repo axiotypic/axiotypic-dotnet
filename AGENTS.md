@@ -8,7 +8,9 @@ identifier, and never commit a secret.
   [fast tests](CONTRIBUTING.md#run-the-fast-tests-while-you-work) of a family, and mark a test that is slow or needs a
   server or another program.
 - **Allocation tests:** to assert that code allocates nothing, start the measurement with `AllocationCounter.Start()`
-  from `eng/test`. A background garbage collection can change a count that starts any other way.
+  from `eng/test`. A background garbage collection can change a count that starts any other way. If the code rents from
+  `ArrayPool<T>.Shared`, use `AllocationCounter.Allocated` instead. It takes the median of several counts, because a
+  parallel test can change any one of them.
 - **Spelling and lint:** use US English in documentation, comments and names. Run `pnpm install`, then `pnpm lint`,
   for F# formatting, Markdown, Python, R, YAML and PowerShell. Add a correct word to `cspell.config.yaml` rather than
   reword to avoid it.

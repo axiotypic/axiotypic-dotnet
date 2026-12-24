@@ -120,6 +120,7 @@ public abstract partial class ParameterDraws : DrawSet
         Parameters = parameters;
         MoveCount = checked((source?.MoveCount ?? 0) + moves);
         Lineage = source?.Lineage;
+        Sampler = source?.Sampler;
         // A new conditional parameter makes a new joint proposal. An ordinary reweight
         // or a variable selection keeps the identity of each existing row.
         RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
@@ -136,6 +137,9 @@ public abstract partial class ParameterDraws : DrawSet
         return Lineage?.Groups[particle] ?? particle;
     }
 
+    /// <summary>Gets the settings and transitions of the original NUTS run, or null for draws that began with the prior.</summary>
+    public SamplerDiagnostics? Sampler { get; private protected init; }
+
     /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>
     public int MoveCount { get; }
 
@@ -149,6 +153,8 @@ public sealed class PriorDraws : ParameterDraws
 {
     internal PriorDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters)
         : base(seed, variables, parameters) { }
+
+    internal PriorDraws(SavedDraws saved) : base(saved) { }
 }
 
 /// <summary>Conditional means or replicated observations in their source's joint draw order.</summary>
