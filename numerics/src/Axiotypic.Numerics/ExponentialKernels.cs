@@ -70,6 +70,9 @@ internal static class ExponentialKernels
 
     private static void ExpWithExtremes(ReadOnlySpan<double> x, Span<double> destination)
     {
+        // Refuse a short destination before writing to it.
+        destination = destination[..x.Length];
+
         // The destination may be the input, so keep the extreme values.
         Span<double> scratch = stackalloc double[Math.Min(x.Length, Chunk)];
         while (!x.IsEmpty)
@@ -93,6 +96,8 @@ internal static class ExponentialKernels
 
     private static void SigmoidWithExtremes(ReadOnlySpan<double> x, Span<double> destination)
     {
+        // As for Exp. A longer destination keeps the values after the results.
+        destination = destination[..x.Length];
         CopyOrdinary(x, destination);
         TensorPrimitives.Sigmoid(destination, destination);
         for (var i = NextExtreme(x, 0); i < x.Length; i = NextExtreme(x, i + 1))
