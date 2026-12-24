@@ -162,6 +162,7 @@ words:
   - fftfreq
   - fftshift
   - filip
+  - findroot
   - finfo
   - fixef
   - fontconfig
@@ -171,6 +172,7 @@ words:
   - ftol
   - funcs
   - fval
+  - gammainc
   - Garbow
   - gdef
   - gelman
