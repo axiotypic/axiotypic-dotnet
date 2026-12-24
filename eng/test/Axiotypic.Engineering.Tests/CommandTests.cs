@@ -31,6 +31,15 @@ public sealed class CommandTests : IDisposable
         Assert.Equal(isPackable, Command.IsPackable(TemporaryDirectory.Source, project));
     }
 
+    /// <summary>No machine starts dotnet within a millisecond.</summary>
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void StopsAProgramAtTheLimit()
+    {
+        Assert.Throws<TimeoutException>(
+            () => Command.Capture(_directory.Path, TimeSpan.FromMilliseconds(1), "dotnet", "--info"));
+    }
+
     /// <summary>One command holds the feed's token, so no package from nuget.org can be part of its build.</summary>
     [Fact]
     public void RestoresNoPackagesForTheProjectThatHoldsTheToken()

@@ -10,9 +10,11 @@ namespace Axiotypic.Engineering;
 /// <summary>A form in which to publish and run a consumer.</summary>
 /// <param name="Name">The name to show for it.</param>
 /// <param name="Options">The MSBuild options that make this form.</param>
-/// <param name="Run">Runs a consumer, given the checkout, the directory of its published files and its name.</param>
+/// <param name="Run">
+/// Runs a consumer, given the checkout, the directory of its published files, its name and how long it can run.
+/// </param>
 internal sealed record PublishedForm(
-    string Name, string[] Options, Func<Checkout, string, string, ProcessTextOutput> Run);
+    string Name, string[] Options, Func<Checkout, string, string, TimeSpan, ProcessTextOutput> Run);
 
 /// <summary>A check that a consumer prints the same in each of some forms.</summary>
 /// <param name="Setting">The contract setting that lists the consumers to check.</param>
@@ -45,9 +47,14 @@ internal sealed record FormCheck(
         ]);
 
     /// <summary>
-    /// Compares with a trimmed program for the browser. UseMonoRuntime selects the CoreCLR runtime, because .NET 12 removes
-    /// the default of the .NET 11 SDK, Mono. PackageConsumer.props reads IsBrowserConsumer.
+    /// Compares with a trimmed program for the browser. PackageConsumer.props reads IsBrowserConsumer.
     /// </summary>
+    /// <remarks>
+    /// UseMonoRuntime selects the CoreCLR runtime, because .NET 12 removes the default of the .NET 11 SDK, Mono.
+    /// WasmBuildNative keeps the runtime that the SDK supplies. If the wasm-tools workload is installed, the SDK would
+    /// build another one. UseSystemResourceKeys keeps the text of .NET's own messages, as the other forms do. The browser
+    /// SDK would replace it with short keys.
+    /// </remarks>
     public static FormCheck Browser { get; } = new(
         "browserConsumers",
         settings => settings.BrowserConsumers,
@@ -59,6 +66,8 @@ internal sealed record FormCheck(
                     "-p:IsBrowserConsumer=true",
                     "-p:RuntimeIdentifier=browser-wasm",
                     "-p:UseMonoRuntime=false",
+                    "-p:WasmBuildNative=false",
+                    "-p:UseSystemResourceKeys=false",
                     "-p:PublishTrimmed=true",
                     "-p:PublishAot=false",
                     "-p:CompressionEnabled=false",
@@ -66,18 +75,18 @@ internal sealed record FormCheck(
                 RunInNode),
         ]);
 
-    private static ProcessTextOutput RunProgram(Checkout checkout, string output, string consumer)
+    private static ProcessTextOutput RunProgram(Checkout checkout, string output, string consumer, TimeSpan limit)
     {
-        return Command.Capture(checkout.Root, PackageConsumers.FindProgram(output, consumer));
+        return Command.Capture(checkout.Root, limit, PackageConsumers.FindProgram(output, consumer));
     }
 
-    private static ProcessTextOutput RunInNode(Checkout checkout, string output, string consumer)
+    private static ProcessTextOutput RunInNode(Checkout checkout, string output, string consumer, TimeSpan limit)
     {
         var script = checkout.PathTo("eng", "packages", "RunBrowserConsumer.mjs");
         var runtime = new Uri(Path.Combine(output, "wwwroot", "_framework", "dotnet.js")).AbsoluteUri;
         try
         {
-            return Command.Capture(checkout.Root, "node", script, runtime);
+            return Command.Capture(checkout.Root, limit, "node", script, runtime);
         }
         catch (Win32Exception exception)
         {

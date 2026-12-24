@@ -13,15 +13,16 @@
     <!-- FSharp.Core and each F# program tell the trimmer to remove F# metadata under every name that a compiler has used,
          so it always warns that it cannot find some of them (IL2040). That says nothing about the code. Keep the warning
          visible without failing every consumer that uses FSharp.Core, in either language. This setting cannot tell which
-         resource is absent, so check-trimming reads the warnings and fails for any other. -->
+         resource is absent, so check-trimming and check-browser read the warnings and fail for any other. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2040</WarningsNotAsErrors>
     <Nullable>enable</Nullable>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
   </PropertyGroup>
 
   <!-- check-browser sets this property to publish a consumer for the browser without a second project. It adds the browser
-       SDK to the one that the project names, in the same order as a project that names the browser SDK itself. The
-       RuntimeIdentifier cannot stand in for the property, because that SDK removes it when it reads the project again. -->
+       SDK to the one that the project names. The order of the imports differs a little from a project that names the browser
+       SDK itself, but the published program is the same. The RuntimeIdentifier cannot stand in for the property, because
+       that SDK removes it when it reads the project again. -->
   <PropertyGroup Condition=" '$(IsBrowserConsumer)' == 'true' ">
     <CustomAfterMicrosoftCommonProps>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.WebAssembly/Sdk/Sdk.props</CustomAfterMicrosoftCommonProps>
     <AfterMicrosoftNETSdkTargets>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.WebAssembly/Sdk/Sdk.targets</AfterMicrosoftNETSdkTargets>

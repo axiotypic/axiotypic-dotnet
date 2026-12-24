@@ -126,7 +126,7 @@ your platform, and runs all three. Native AOT needs a
 fails if:
 
 - the trimmer or the Native AOT compiler gives a warning
-- a program exits with another code than 0
+- a program exits with another code than 0, or runs for more than five minutes
 - a program prints something else than the ordinary one, or the ordinary one prints nothing
 
 So a listed consumer must print its results, and nothing that changes from run to run, such as a time or a process number.
@@ -155,8 +155,9 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-browser measurements
 
 The command builds the packages. It publishes each listed consumer as an ordinary program for your platform and as a
 trimmed program for the browser, and runs both. The second one runs in [Node.js](https://nodejs.org), so the check needs
-no browser. It needs a Node.js version that [package.json](../../package.json) allows, and no .NET workload. The check
-fails for the same reasons as the one above.
+no browser and no .NET workload. Use Node.js 22.19 or later in version 22, 24.15 or later in version 24, or any version
+from 25. The others lack a part of WebAssembly exception handling that the runtime needs. The check fails for the same
+reasons as the one above.
 
 The program for the browser uses the CoreCLR runtime. An application must choose it too, with this property in its
 project:
@@ -168,11 +169,22 @@ project:
 Without the property, the .NET 11 SDK chooses the Mono runtime, which these checks do not cover. .NET 12 removes Mono
 for the browser.
 
+An application also gets short keys in place of .NET's own exception messages, unless it sets `UseSystemResourceKeys` to
+`false`. The check sets it, so that a consumer can print a message.
+
 A consumer for the browser needs some care:
 
 - It has no files beside it. Embed an exchange file in the program, as the
   [widgets consumer](samples/widgets/test/PackageConsumers/Labels.Tests/Labels.Tests.csproj) does.
-- It has one thread. Code that starts a thread, or blocks to wait for one, throws `PlatformNotSupportedException`.
+- It has one thread. Code that starts a thread, or blocks on a `Task`, a `Monitor` or a `SemaphoreSlim`, throws
+  `PlatformNotSupportedException`. In C#, some of these calls do not compile (CA1416) unless `OperatingSystem.IsBrowser()`
+  guards them. A `WaitHandle`, such as a `ManualResetEvent`, does not throw. It can wait forever.
+- It must report a failure with an exception, or with the value that `Main` returns. The browser runtime ignores
+  `Environment.ExitCode`, so the check would pass.
+- If its `Main` is async and throws, the check cannot show the inner exceptions. Write them to `Console.Error` first.
+- Its output must end with a newline. The browser runtime drops a last line that has none.
+- Its culture, its time zone and the last digits of `Math` functions can differ from those of the ordinary program. Print
+  with `CultureInfo.InvariantCulture`, do not print local time, and round calculated numbers.
 - If its project sets `RuntimeIdentifier`, it must do so only when the property is empty. The browser SDK sets its own.
 
 The check has two limits. Node.js has no web page, so it cannot test code that uses one. And in .NET 11, CoreCLR reports

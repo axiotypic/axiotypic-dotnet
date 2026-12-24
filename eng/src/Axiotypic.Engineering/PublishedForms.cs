@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -43,6 +44,11 @@ internal sealed partial class PublishedForms(
         "-p:CopyOutputSymbolsToPublishDirectory=false",
     ];
 
+    /// <summary>
+    /// How long each program can run. The consumers take seconds, but a wait for another thread never ends in the browser.
+    /// </summary>
+    private static readonly TimeSpan s_limit = TimeSpan.FromMinutes(5);
+
     private readonly PackageConsumers _consumers = new(checkout, contract, work, fixtures);
 
     /// <summary>Publishes and compares each consumer that the family lists for the check.</summary>
@@ -64,7 +70,8 @@ internal sealed partial class PublishedForms(
             throw new CheckFailedException($"{consumer} must print its results, so that its forms can be compared.");
         }
 
-        if (output != expected)
+        // On Windows an ordinary program ends each line with \r\n. A program for the browser ends it with \n everywhere.
+        if (UseLineFeeds(output) != UseLineFeeds(expected))
         {
             throw new CheckFailedException(
                 $"{consumer} ({form}) printed:\n{output}\n{FormCheck.Ordinary} printed:\n{expected}");
@@ -115,7 +122,7 @@ internal sealed partial class PublishedForms(
             var output = _consumers.Publish(
                 consumer, directory, [.. s_options, .. options, "-fl", $"-flp:LogFile={log};WarningsOnly;Encoding=UTF-8"]);
             CheckWarnings(consumer, form, File.ReadLines(log));
-            var result = run(checkout, output, consumer);
+            var result = RunInTime(consumer, form, () => run(checkout, output, consumer, s_limit));
             if (result.ExitStatus.ExitCode != 0)
             {
                 throw new CheckFailedException(
@@ -132,6 +139,24 @@ internal sealed partial class PublishedForms(
 
         Console.WriteLine(expected);
         return new(consumer, sizes);
+    }
+
+    private static ProcessTextOutput RunInTime(string consumer, string form, Func<ProcessTextOutput> run)
+    {
+        try
+        {
+            return run();
+        }
+        catch (TimeoutException exception)
+        {
+            throw new CheckFailedException($"{consumer} ({form}) did not end within {s_limit}.", exception);
+        }
+    }
+
+    // Leave any other \r alone, because the program wrote it.
+    private static string UseLineFeeds(string text)
+    {
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
     // Such as 'FSharpSignatureInfo.FSharp.Core' to remove in assembly 'FSharp.Core'.

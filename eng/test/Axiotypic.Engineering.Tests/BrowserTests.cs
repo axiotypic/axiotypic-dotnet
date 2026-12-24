@@ -41,10 +41,42 @@ public sealed class BrowserTests : IDisposable
             "Labels checked: 2",
             "| Consumer | Ordinary | Browser |");
 
-        // The restore gets only the runtime that the program uses. Mono would add its own package.
-        var runtime = Assert.Single(
-            _checkout.Match("artifacts", "widgets", "*", "forms", "cache", "microsoft.netcore.app.runtime.*browser-wasm"));
-        Assert.Equal("microsoft.netcore.app.runtime.browser-wasm", Path.GetFileName(runtime));
+        // Mono would add its own package. The one for CoreCLR is absent if the wasm-tools workload supplies the runtime.
+        Assert.NotEmpty(_checkout.Match("artifacts", "widgets", "*", "forms", "cache", "microsoft.net.sdk.webassembly.pack"));
+        Assert.Empty(_checkout.Match("artifacts", "widgets", "*", "forms", "cache", "microsoft.netcore.app.runtime.mono.*"));
+    }
+
+    /// <summary>
+    /// The browser SDK would shorten the message. Node.js alone would wait for the timer, and would end the second program
+    /// with exit code 13.
+    /// </summary>
+    [Theory(
+        Skip = PackageValidationTests.Reason,
+        SkipType = typeof(PackageValidationTests),
+        SkipUnless = nameof(PackageValidationTests.IsEnabled))]
+    [InlineData(
+        """
+        Console.WriteLine(new ArgumentException("The count is wrong.", "count").Message);
+        Ticker.Timer = new System.Threading.Timer(_ => { }, null, 1000, 1000);
+
+        internal static class Ticker
+        {
+            public static System.Threading.Timer? Timer { get; set; }
+        }
+        """,
+        "The count is wrong. (Parameter 'count')")]
+    [InlineData(
+        """
+        await System.Threading.Tasks.Task.Yield();
+        Environment.Exit(0);
+        """,
+        "Labels checked: 2")]
+    public async Task EndsLikeAnOrdinaryProgram(string code, string expected)
+    {
+        SampleRepository.AddToLabels(_checkout, code);
+
+        await PackageValidationTests.CheckAsync(
+            _checkout, Command, "widgets", exitCode: 0, "Passed Labels.Tests (Browser, ", expected);
     }
 
     [Fact(

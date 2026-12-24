@@ -31,7 +31,8 @@ A separate F# build must reject seconds passed to the minutes binding with FS000
 
 The consumers read the version 1 exchange files in [`test/Fixtures`](../test/Fixtures), from this checkout and from the
 baseline release. Recording.Tests is trimmed, so a run with `--offline` needs the runtime and trimming packages for your
-platform in the NuGet cache.
+platform in the NuGet cache. The second command also needs the packages for Native AOT, and the third the runtime and
+build tasks for the browser.
 
 ## Maintain the contract
 

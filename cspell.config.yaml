@@ -5,7 +5,7 @@ language: en-US
 enableGlobDot: true
 useGitignore: true
 files:
-  - '**/*.{md,py,r,R,rmd,Rmd,qmd,yml,yaml,ps1,psm1,psd1}'
+  - '**/*.{md,py,r,R,rmd,Rmd,qmd,yml,yaml,ps1,psm1,psd1,mjs}'
   # Scripts in C#, and their tests.
   - 'docs/plotting-contracts/*.cs'
   - 'eng/**/*.cs'
@@ -411,6 +411,7 @@ words:
   - wampler
   - warmups
   - warnaserror
+  - webassembly
   - weibull
   - wilk
   - winkler
