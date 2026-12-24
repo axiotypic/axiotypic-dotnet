@@ -1,0 +1,580 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Axiotypic.Typography.Internal.Unicode;
+using static Axiotypic.Typography.Tests.LayoutFont;
+
+namespace Axiotypic.Typography.Tests;
+
+/// <summary>
+/// Checks whole lines. Most use an em size equal to the units per em of the font, so that lengths are whole font units
+/// and need no tolerance.
+/// </summary>
+/// <remarks>
+/// The expected glyphs and advances of the real fonts are from HarfBuzz 15.0.0, through uharfbuzz 0.57.0. The expected
+/// ink is the union of the bounds that fontTools 4.60.1 gives for the glyphs, moved to those positions.
+/// </remarks>
+public class TextLayoutTests
+{
+    private static readonly FontFace s_noto = TestFont.Load("NotoSans-Regular.ttf");
+    private static readonly FontFace s_dejaVu = TestFont.Load("DejaVuSans.ttf");
+    private static readonly TextStyle s_style = new(s_noto, 1000);
+    private static readonly TextStyle s_replacing = new(s_noto, 1000) { UnsupportedText = UnsupportedText.Replace };
+
+    // The F# tests have the same expected values.
+    [Fact]
+    public void AKernedLineWithALigatureMatchesHarfBuzz()
+    {
+        TextRange[] ranges = [new(0, 1), new(1, 1), new(2, 1), new(3, 1), new(4, 3), new(7, 1), new(8, 1)];
+
+        var noto = TextLayout.SingleLine("AV office", s_style);
+        AssertGlyphs(noto, [(36, 599), (57, 600), (3, 260), (82, 605), (1654, 946), (70, 480), (72, 564)], ranges);
+        Assert.Equal((4054, 1069, 293), (noto.Advance, noto.Ascent, noto.Descent));
+        Assert.Equal(new TextBounds(0, -765, 4003, 10), noto.InkBounds);
+
+        var dejaVu = TextLayout.SingleLine("AV office", new(s_dejaVu, 2048));
+        AssertGlyphs(dejaVu, [(36, 1270), (57, 1401), (3, 651), (82, 1253), (5041, 1980), (70, 1126), (72, 1260)], ranges);
+        Assert.Equal((8941, 1901, 483), (dejaVu.Advance, dejaVu.Ascent, dejaVu.Descent));
+        Assert.Equal(new TextBounds(16, -1556, 8832, 29), dejaVu.InkBounds);
+    }
+
+    [Fact]
+    public void ALineKeepsItsTextItsFontAndItsSize()
+    {
+        var line = TextLayout.SingleLine("AV office", s_style);
+
+        Assert.Equal("AV office", line.Text);
+        Assert.Empty(line.Diagnostics);
+        var run = Assert.Single(line.Runs);
+        Assert.Same(s_noto, run.Face);
+        Assert.Equal(1000, run.Size);
+    }
+
+    [Fact]
+    public void EveryLengthFollowsTheSize()
+    {
+        // A size of 16 is 0.016 of the lengths above.
+        var line = TextLayout.SingleLine("AV office", new(s_noto, 16));
+
+        Assert.Equal(0.016 * 4054, line.Advance, 12);
+        Assert.Equal(0.016 * 1069, line.Ascent, 12);
+        Assert.Equal(0.016 * 293, line.Descent, 12);
+        Assert.Equal(0.016 * -765, line.InkBounds!.Value.Top, 12);
+        Assert.Equal(0.016 * 4003, line.InkBounds.Value.Right, 12);
+        Assert.Equal(0.016 * (599 + 600), line.Runs[0].Glyphs[2].OriginX, 12);
+        Assert.Equal(16, line.Runs[0].Size);
+    }
+
+    [Fact]
+    public void InkCanLieOutsideThePenPositions()
+    {
+        var line = TextLayout.SingleLine("jgf", s_style);
+
+        Assert.Equal(1217, line.Advance);
+        Assert.Equal(new TextBounds(-55, -765, 1260, 240), line.InkBounds);
+    }
+
+    [Fact]
+    public void AMarkIsPlacedByItsOffset()
+    {
+        var line = TextLayout.SingleLine("l\u0302", s_style);
+
+        // Both glyphs show the letter and its mark. The mark has no width, and it sets the left, top and right edges.
+        AssertGlyphs(line, [(79, 258), (2665, 0)], [new(0, 2), new(0, 2)]);
+        Assert.Equal(new PositionedGlyph(2665, 258, 0, -131, -224, 0), line.Runs[0].Glyphs[1]);
+        Assert.Equal(new TextBounds(-40, -990, 298, 0), line.InkBounds);
+    }
+
+    [Fact]
+    public void TheFixtureOfTheDesignHasItsPublishedBounds()
+    {
+        // docs/typography.md gives this glyph, its placement at (40, 60) and the results.
+        var file = new TrueTypeFile(
+            [], TrueTypeFile.Simple([(-50, -200, true), (550, -200, true), (550, 700, true), (-50, 700, true)]));
+        file.Tables["hmtx"] = TrueTypeFile.Words(500, 0, 650, -50);
+        var line = TextLayout.SingleLine("A", new(file.Load(), 20));
+
+        Assert.Equal(53, 40 + line.Advance, 12);
+        var ink = line.InkBounds!.Value;
+        Assert.Equal(39, 40 + ink.Left, 12);
+        Assert.Equal(46, 60 + ink.Top, 12);
+        Assert.Equal(51, 40 + ink.Right, 12);
+        Assert.Equal(64, 60 + ink.Bottom, 12);
+    }
+
+    [Fact]
+    public void ACurveIsMeasuredWhereItTurnsAndNotAtItsControlPoints()
+    {
+        // Halfway along, each curve is halfway from its ends to its control point. The third contour is only a point.
+        var file = new TrueTypeFile([], TrueTypeFile.Simple(
+            [(0, 0, true), (50, 200, false), (100, 0, true)],
+            [(0, 0, true), (-100, -50, false), (0, -100, true)],
+            [(900, 900, true)]));
+        var line = TextLayout.SingleLine("A", new(file.Load(), 1000));
+
+        Assert.Equal(new TextBounds(-50, -100, 100, 100), line.InkBounds);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ALineThatPaintsNothingHasNoInk(int spaces)
+    {
+        var line = TextLayout.SingleLine(new(' ', spaces), s_style);
+
+        Assert.Null(line.InkBounds);
+        Assert.Equal((260 * spaces, 1069, 293), (line.Advance, line.Ascent, line.Descent));
+        Assert.Equal(spaces, line.Runs.Sum(run => run.Glyphs.Length));
+        Assert.Equal(spaces == 0, line.Runs.IsEmpty);
+    }
+
+    [Fact]
+    public void SpacesAfterAWordChangeTheAdvanceAndNotTheInk()
+    {
+        var word = TextLayout.SingleLine("office", s_style);
+        var spaced = TextLayout.SingleLine("office  ", s_style);
+
+        Assert.Equal(word.Advance + (2 * 260), spaced.Advance);
+        Assert.Equal(word.InkBounds, spaced.InkBounds);
+    }
+
+    [Fact]
+    public void EachScriptHasARunThatStartsWhereTheLastOneEnds()
+    {
+        var line = TextLayout.SingleLine("A\u03B1\u0416", s_style); // Aα and a Cyrillic letter
+
+        Assert.Equal([1, 1, 1], line.Runs.Select(run => run.Glyphs.Length));
+        Assert.Equal([0, 639, 639 + 623], line.Runs.Select(run => run.Glyphs[0].OriginX));
+        Assert.Equal([new(0, 1), new(1, 1), new(2, 1)], line.Runs.SelectMany(run => run.TextRanges));
+        Assert.Equal(639 + 623 + 854, line.Advance);
+        Assert.Equal(new TextBounds(0, -717, 639 + 623 + 852, 10), line.InkBounds);
+    }
+
+    [Fact]
+    public void RoundingErrorsDoNotAddUpAlongTheRuns()
+    {
+        // A third is not exact. With 1000 runs, a sum of scaled advances is wrong in its last digits.
+        var style = new TextStyle(s_noto, 10.0 / 3);
+        var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat("A\u03B1", 500)), style);
+
+        Assert.Equal(1000, line.Runs.Length);
+        Assert.Equal(10.0 / 3 / 1000 * (500 * (639 + 623)), line.Advance);
+        Assert.NotEqual(line.Advance, line.Runs.Aggregate(0.0, (pen, run) => pen + run.Glyphs[0].Advance));
+    }
+
+    [Theory]
+    [InlineData("\u05E9\u05DC\u05D5\u05DD", "Hebr", 0, 4)]
+    [InlineData("\u0633\u0644\u0627\u0645", "Arab", 0, 4)]
+    [InlineData("\u0915\u094D\u0937\u093F", "Deva", 0, 4)]
+    [InlineData("Height \u05E9\u05DC\u05D5\u05DD cm", "Hebr", 7, 5)] // A space has the script of the text before it.
+    [InlineData("a\u0643b", "Arab", 1, 1)]
+    [InlineData("\u4E2D", "Hani", 0, 1)]
+    public void AScriptThatTheLibraryLacksStopsTheLine(string text, string script, int start, int length)
+    {
+        // DejaVu Sans has glyphs for Hebrew and Arabic, so a missing glyph is not the reason.
+        foreach (var face in new[]
+        {
+            s_dejaVu, s_noto, TestFont.Load("NotoSansHebrew-Regular.ttf"), TestFont.Load("NotoSansArabic-Regular.ttf"),
+            TestFont.Load("NotoSansDevanagari-Regular.ttf"),
+        })
+        {
+            var diagnostic = AssertFails(TextDiagnosticCode.UnsupportedScript, start, length, text, new(face, 12))
+                .First(diagnostic => diagnostic.Code == TextDiagnosticCode.UnsupportedScript);
+
+            Assert.Equal(script, diagnostic.Script);
+            Assert.Same(face, Assert.Single(diagnostic.Faces));
+        }
+    }
+
+    [Theory]
+    [InlineData("a\u200Fb", 1, 1)] // The right-to-left mark
+    [InlineData("a\u202Eb", 1, 1)] // An override, which would turn the b around
+    [InlineData("a\u2067b", 1, 1)] // An isolate
+    [InlineData("a \u202Bb", 2, 1)] // An embedding
+    [InlineData("\u061F", 0, 1)] // The Arabic question mark, which several scripts share
+    public void TextFromRightToLeftStopsTheLine(string text, int start, int length)
+    {
+        var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.UnsupportedScript, start, length, text, new(s_dejaVu, 12)));
+
+        Assert.Same(s_dejaVu, Assert.Single(diagnostic.Faces));
+    }
+
+    [Theory]
+    [InlineData('a', false)]
+    [InlineData('1', false)]
+    [InlineData('(', false)]
+    [InlineData('\u200E', false)]
+    [InlineData('\u202A', false)]
+    [InlineData('\u2066', false)]
+    [InlineData('\u2068', false)]
+    [InlineData('\u05D0', true)]
+    [InlineData('\u0627', true)]
+    [InlineData('\u0661', true)]
+    [InlineData('\u200F', true)]
+    [InlineData('\u202B', true)]
+    [InlineData('\u202E', true)]
+    [InlineData('\u2067', true)]
+    public void OnlySomeCharactersCanTurnALine(char character, bool expected)
+    {
+        Assert.Equal(expected, UnicodeLookup.IsRightToLeft(character));
+    }
+
+    [Theory]
+    [InlineData("A\U0001F600B", 1, 2, "U+1F600")]
+    [InlineData("\u221212.5", 0, 1, "U+2212")] // This font has no minus sign.
+    [InlineData("ab\u2211\u0301c", 2, 2, "U+2211")] // A sum sign with an accent is one unit.
+    [InlineData("a\tb", 1, 1, "U+0009")]
+    [InlineData("a\u007F", 1, 1, "U+007F")]
+    [InlineData("a\0", 1, 1, "U+0000")] // This font maps it to a glyph.
+    [InlineData("A\u00ADV", 1, 1, "U+00AD")] // It draws a hyphen,
+    [InlineData("12\u206034", 2, 1, "U+2060")] // and gives the word joiner a width.
+    public void ACharacterThatTheFontCannotShowStopsTheLine(string text, int start, int length, string name)
+    {
+        var diagnostic = Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, start, length, text, s_style));
+
+        Assert.Contains(name, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Null(diagnostic.Script);
+        Assert.Same(s_noto, Assert.Single(diagnostic.Faces));
+    }
+
+    [Fact]
+    public void AnInvisibleCharacterMayHaveAGlyphThatAddsNothing()
+    {
+        var line = TextLayout.SingleLine("12\u200B34", new(s_dejaVu, 2048));
+
+        Assert.Equal(TextLayout.SingleLine("1234", new(s_dejaVu, 2048)).Advance, line.Advance);
+        Assert.Equal(new TextRange(2, 1), line.Runs[0].TextRanges[2]);
+    }
+
+    [Theory]
+    [InlineData("a\nb", 1, 1)]
+    [InlineData("a\r\nb", 1, 2)]
+    [InlineData("a\r", 1, 1)]
+    [InlineData("\vb", 0, 1)]
+    [InlineData("a\fb", 1, 1)]
+    [InlineData("a\u0085b", 1, 1)]
+    [InlineData("a\u2028b", 1, 1)]
+    [InlineData("a\u2029b", 1, 1)]
+    public void ALineBreakStopsTheLineWhateverTheStyle(string text, int start, int length)
+    {
+        foreach (var style in new[] { s_style, s_replacing })
+        {
+            Assert.Empty(Assert.Single(AssertFails(TextDiagnosticCode.LineBreak, start, length, text, style)).Faces);
+        }
+    }
+
+    [Fact]
+    public void EveryProblemOfOneKindIsReported()
+    {
+        AssertProblems("\n\r\n\n\ra", (TextDiagnosticCode.LineBreak, 0, 1), (TextDiagnosticCode.LineBreak, 1, 2),
+            (TextDiagnosticCode.LineBreak, 3, 1), (TextDiagnosticCode.LineBreak, 4, 1));
+
+        // Two halves in the wrong order, and one at the end.
+        AssertProblems("\uDC00\uD800a\U0001F600\uD83D", (TextDiagnosticCode.InvalidText, 0, 1),
+            (TextDiagnosticCode.InvalidText, 1, 1), (TextDiagnosticCode.InvalidText, 5, 1));
+
+        AssertProblems("\u2211a\u05D0\u05D1b\t", (TextDiagnosticCode.MissingGlyph, 0, 1),
+            (TextDiagnosticCode.UnsupportedScript, 2, 2), (TextDiagnosticCode.MissingGlyph, 5, 1));
+
+        static void AssertProblems(string text, params (TextDiagnosticCode, int, int)[] expected)
+        {
+            Assert.False(TextLayout.TrySingleLine(text, s_style, out var line, out var diagnostics));
+            Assert.Null(line);
+            Assert.Equal(expected, Summaries(diagnostics));
+        }
+    }
+
+    [Fact]
+    public void AReplacementShowsTheMissingGlyphAndIsListed()
+    {
+        var line = TextLayout.SingleLine("A\U0001F600B", s_replacing);
+
+        AssertGlyphs(line, [(36, 639), (0, 600), (37, 650)], [new(0, 1), new(1, 2), new(3, 1)]);
+        Assert.Equal(1889, line.Advance);
+        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 2)], Summaries(line.Diagnostics));
+
+        // It counts as ink: the box starts at 94 and ends at 505.
+        Assert.Equal(new TextBounds(94, -714, 505, 0), TextLayout.SingleLine("\u2212", s_replacing).InkBounds);
+    }
+
+    [Fact]
+    public void AScriptIsReplacedByOneBoxForEachLetter()
+    {
+        // The first Hebrew letter has a mark. DejaVu Sans has glyphs for all of these.
+        var style = new TextStyle(s_dejaVu, 2048) { UnsupportedText = UnsupportedText.Replace };
+        var line = TextLayout.SingleLine("A\u05E9\u05C1\u05DC\u05D5B", style);
+
+        AssertGlyphs(
+            line,
+            [(36, 1401), (0, 1229), (0, 1229), (0, 1229), (37, 1405)],
+            [new(0, 1), new(1, 2), new(3, 1), new(4, 1), new(5, 1)]);
+        var diagnostic = Assert.Single(line.Diagnostics);
+        Assert.Equal(("Hebr", 1, 4), (diagnostic.Script, diagnostic.Start, diagnostic.Length));
+    }
+
+    [Fact]
+    public void ReplacedTextDoesNotChangeTheShapingAroundIt()
+    {
+        // Each part between two boxes is shaped as one text, with its kerning and its ligature.
+        var line = TextLayout.SingleLine("AV\tAV\toffice", s_replacing);
+
+        AssertGlyphs(
+            line,
+            [(36, 599), (57, 600), (0, 600), (36, 599), (57, 600), (0, 600), (82, 605), (1654, 946), (70, 480), (72, 564)],
+            [
+                new(0, 1), new(1, 1), new(2, 1), new(3, 1), new(4, 1), new(5, 1), new(6, 1), new(7, 3), new(10, 1), new(11, 1),
+            ]);
+        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 2, 1), (TextDiagnosticCode.MissingGlyph, 5, 1)], Summaries(line.Diagnostics));
+    }
+
+    [Fact]
+    public void AReplacementKeepsTextThatIsNotValid()
+    {
+        const string Text = "a\uD800\u0301b\uDC00";
+        var line = TextLayout.SingleLine(Text, s_replacing);
+
+        // The mark belongs to the character before it. This font has U+FFFD, which must not appear.
+        Assert.Equal(Text, line.Text);
+        Assert.Equal([68, 0, 69, 0], line.Runs[0].Glyphs.Select(glyph => glyph.GlyphId));
+        Assert.Equal([(TextDiagnosticCode.InvalidText, 1, 2), (TextDiagnosticCode.InvalidText, 4, 1)], Summaries(line.Diagnostics));
+
+        // The same character is fine when the caller typed it.
+        Assert.Equal(1000, TextLayout.SingleLine("\uFFFD", s_style).Advance);
+    }
+
+    [Fact]
+    public void AMissingGlyphThatALayoutRuleGivesIsNoticed()
+    {
+        // The rule turns A into glyph 0.
+        var file = Create(500, 400, 400);
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("liga", 0)], Replace(1, 0));
+        var face = file.Load();
+
+        Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, 1, 1, "BAB", new(face, 1000)));
+        var both = AssertFails(TextDiagnosticCode.MissingGlyph, 1, 1, "BA\tB", new(face, 1000));
+        Assert.Equal([1, 2], both.Select(diagnostic => diagnostic.Start));
+
+        var line = TextLayout.SingleLine("BAB", new(face, 1000) { UnsupportedText = UnsupportedText.Replace });
+        AssertGlyphs(line, [(2, 400), (0, 500), (2, 400)], [new(0, 1), new(1, 1), new(2, 1)]);
+        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 1)], Summaries(line.Diagnostics));
+    }
+
+    [Fact]
+    public void AStyleThatCannotBeFollowedStopsTheLineEvenWithReplacement()
+    {
+        foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
+        {
+            _ = AssertFails(TextDiagnosticCode.UnsupportedLanguage, 0, 3, "abc", new(s_noto, 12) { Language = "zz", UnsupportedText = unsupported });
+            _ = AssertFails(
+                TextDiagnosticCode.UnsupportedFeature, 0, 2, "12", new(s_dejaVu, 12) { Features = [new("tnum")], UnsupportedText = unsupported });
+        }
+    }
+
+    [Fact]
+    public void ALanguageAndFeaturesReachTheShaper()
+    {
+        var plain = TextLayout.SingleLine("office", s_style);
+        var apart = TextLayout.SingleLine("office", new(s_noto, 1000) { Features = [new("liga", 0)] });
+
+        Assert.Equal(4, plain.Runs[0].Glyphs.Length);
+        Assert.Equal(6, apart.Runs[0].Glyphs.Length);
+
+        // Serbian has its own form of this letter.
+        var russian = TextLayout.SingleLine("\u0431", new(s_noto, 1000) { Language = "ru" });
+        var serbian = TextLayout.SingleLine("\u0431", new(s_noto, 1000) { Language = "sr" });
+        Assert.NotEqual(russian.Runs[0].Glyphs[0].GlyphId, serbian.Runs[0].Glyphs[0].GlyphId);
+    }
+
+    [Fact]
+    public void ADamagedGlyphStopsOnlyTheLinesThatUseIt()
+    {
+        var file = new TrueTypeFile([], TrueTypeFile.Words(0, 0), []);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'B', 1))));
+        var style = new TextStyle(file.Load(), 1000);
+
+        Assert.Equal(500, TextLayout.SingleLine("B", style).Advance);
+        _ = AssertFails(TextDiagnosticCode.UnsupportedFont, 0, 0, "BA", style);
+    }
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(1e308)]
+    [InlineData(1e-308)]
+    [InlineData(double.Epsilon)]
+    public void ASizeThatDoubleCannotHoldStopsTheLine(double size)
+    {
+        // The first two give an advance of more than 1.8e308. The others give font units with few digits, or none.
+        _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 9, "AV office", new(s_noto, size) { UnsupportedText = UnsupportedText.Replace });
+    }
+
+    [Theory]
+    [InlineData(1e300)]
+    [InlineData(1e-300)]
+    public void AnExtremeSizeKeepsItsDigits(double size)
+    {
+        var line = TextLayout.SingleLine("AV office", new(s_noto, size));
+
+        Assert.Equal(4.054, line.Advance / size, 12);
+        Assert.Equal(4.003, line.InkBounds!.Value.Right / size, 12);
+        Assert.Equal(-0.765, line.InkBounds.Value.Top / size, 12);
+    }
+
+    [Fact]
+    public void BothMethodsReportTheSame()
+    {
+        Assert.False(TextLayout.TrySingleLine("a\tb\u05D0", s_style, out _, out var expected));
+        var exception = Assert.Throws<TypographyException>(() => TextLayout.SingleLine("a\tb\u05D0", s_style));
+
+        Assert.Equal(2, expected.Length);
+        Assert.Equal(Summaries(expected), Summaries(exception.Diagnostics));
+        Assert.Equal(expected[0].Message, exception.Message);
+
+        Assert.True(TextLayout.TrySingleLine("a\tb", s_replacing, out var line, out var replaced));
+        Assert.Equal(3, line.Runs[0].Glyphs.Length);
+        Assert.Equal(line.Diagnostics, replaced);
+        Assert.Single(replaced);
+    }
+
+    [Fact]
+    public void ATextAndAStyleAreRequired()
+    {
+        Assert.Equal("text", Assert.Throws<ArgumentNullException>(() => TextLayout.SingleLine(null!, s_style)).ParamName);
+        Assert.Equal("style", Assert.Throws<ArgumentNullException>(() => TextLayout.SingleLine("", null!)).ParamName);
+        Assert.Throws<ArgumentNullException>(() => TextLayout.TrySingleLine(null!, s_style, out _, out _));
+        Assert.Throws<ArgumentNullException>(() => TextLayout.TrySingleLine("", null!, out _, out _));
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ALongTextTakesLinearTime()
+    {
+        // Quadratic work on these would take minutes: many runs, many replacements, many halves, and one long run.
+        const int Count = 50_000;
+        foreach (var part in new[] { "a\u03B1", "a\t", "a\uD800", "ab", "\u05D0\u05B8", "a\u0301" })
+        {
+            var line = TextLayout.SingleLine(string.Concat(Enumerable.Repeat(part, Count)), s_replacing);
+
+            Assert.Equal(2 * Count, line.Text.Length);
+            AssertCovers(line);
+        }
+    }
+
+    [Fact]
+    public void AnyTextGivesAWholeLineOrAReason()
+    {
+        string[] alphabet =
+        [
+            "a", "V", "f", "i", "1", " ", ".", "\u00E9", "\u0301", "\u0323", "\u03B1", "\u0436", "\u2212", "\u05D0", "\u0627", "\u0915",
+            "\u093F", "\t", "\u00AD", "\u200C", "\u200D", "\u200F", "\uFE0F", "\uD83D", "\uDE00", "\U0001F600", "\uFFFD", "(", ")", "\n",
+        ];
+        var random = new GeneratedNumbers(111);
+        var lines = 0;
+        for (var round = 0; round < 3_000; round++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(9)).Select(_ => alphabet[random.Next(alphabet.Length)]));
+            var hasBreak = text.Contains('\n', StringComparison.Ordinal);
+            foreach (var face in new[] { s_noto, s_dejaVu })
+            {
+                var isLine = TextLayout.TrySingleLine(text, new(face, 1000), out var line, out var problems);
+                Assert.Equal(!isLine, line is null);
+                Assert.Equal(!isLine, problems.Length > 0);
+                Assert.All(problems, problem => Assert.InRange(problem.Length, 1, text.Length - problem.Start));
+
+                var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+                Assert.Equal(!hasBreak, TextLayout.TrySingleLine(text, replacing, out var replaced, out _));
+                if (replaced is null)
+                {
+                    continue;
+                }
+
+                // The boxes are exactly the ranges that the line lists.
+                AssertCovers(replaced);
+                var boxes = replaced.Runs.SelectMany(run => run.Glyphs.Zip(run.TextRanges)).Where(pair => pair.First.GlyphId == 0);
+                Assert.Equal(
+                    replaced.Diagnostics.SelectMany(problem => Enumerable.Range(problem.Start, problem.Length)),
+                    boxes.SelectMany(pair => Enumerable.Range(pair.Second.Start, pair.Second.Length)));
+                Assert.Equal(isLine, replaced.Diagnostics.IsEmpty);
+                if (line is not null)
+                {
+                    lines++;
+                    AssertSame(line, replaced);
+                }
+            }
+        }
+
+        Assert.InRange(lines, 500, 5_500); // Both outcomes are common.
+    }
+
+    [Fact]
+    public void ManyThreadsCanSetLinesWithANewFontAtOnce()
+    {
+        var style = new TextStyle(TestFont.LoadNew("NotoSans-Regular.ttf"), 1000);
+        var expected = TextLayout.SingleLine("AV office", s_style);
+
+        Parallel.For(0, 200, _ => AssertSame(expected, TextLayout.SingleLine("AV office", style)));
+    }
+
+    // The ranges cover the text from end to end, the glyphs meet, and the advance ends at the last one.
+    private static void AssertCovers(TextLine line)
+    {
+        var end = 0;
+        double pen = 0;
+        foreach (var run in line.Runs)
+        {
+            Assert.Equal(run.Glyphs.Length, run.TextRanges.Length);
+            var previous = default(TextRange);
+            for (var i = 0; i < run.Glyphs.Length; i++)
+            {
+                Assert.Equal(pen, run.Glyphs[i].OriginX, 6);
+                pen = run.Glyphs[i].OriginX + run.Glyphs[i].Advance;
+                if (run.TextRanges[i] != previous)
+                {
+                    previous = run.TextRanges[i];
+                    Assert.Equal(end, previous.Start);
+                    end += previous.Length;
+                }
+            }
+        }
+
+        Assert.Equal(line.Text.Length, end);
+        Assert.Equal(pen, line.Advance, 6);
+    }
+
+    private static void AssertSame(TextLine expected, TextLine actual)
+    {
+        Assert.Equal(expected.Runs.SelectMany(run => run.Glyphs), actual.Runs.SelectMany(run => run.Glyphs));
+        Assert.Equal(expected.Runs.SelectMany(run => run.TextRanges), actual.Runs.SelectMany(run => run.TextRanges));
+        Assert.Equal((expected.Advance, expected.InkBounds), (actual.Advance, actual.InkBounds));
+    }
+
+    private static void AssertGlyphs(TextLine line, (int GlyphId, double Advance)[] glyphs, TextRange[] ranges)
+    {
+        Assert.Equal(glyphs, line.Runs.SelectMany(run => run.Glyphs).Select(glyph => (glyph.GlyphId, glyph.Advance)));
+        Assert.Equal(ranges, line.Runs.SelectMany(run => run.TextRanges));
+
+        // Each glyph starts where the one before it ends.
+        double pen = 0;
+        foreach (var glyph in line.Runs.SelectMany(run => run.Glyphs))
+        {
+            Assert.Equal((pen, 0), (glyph.OriginX, glyph.OriginY));
+            pen += glyph.Advance;
+        }
+
+        Assert.Equal(pen, line.Advance);
+    }
+
+    private static ImmutableArray<TextDiagnostic> AssertFails(TextDiagnosticCode code, int start, int length, string text, TextStyle style)
+    {
+        Assert.False(TextLayout.TrySingleLine(text, style, out var line, out var diagnostics));
+        Assert.Null(line);
+        Assert.Contains((code, start, length), Summaries(diagnostics));
+        return diagnostics;
+    }
+
+    private static IEnumerable<(TextDiagnosticCode Code, int Start, int Length)> Summaries(ImmutableArray<TextDiagnostic> diagnostics)
+    {
+        return diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Start, diagnostic.Length));
+    }
+}

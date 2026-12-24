@@ -67,6 +67,21 @@ internal static class UnicodeLookup
     }
 
     /// <summary>
+    /// Gets whether a character can turn a part of a line from right to left. If none does, UAX #9 keeps the order of a
+    /// line that starts at the left. See https://www.unicode.org/reports/tr9/.
+    /// </summary>
+    public static bool IsRightToLeft(uint scalar)
+    {
+        return UnicodeProperties.GetBidiClass(checked((int)scalar)) is
+            UnicodeBidirectionalCategory.RightToLeft or
+            UnicodeBidirectionalCategory.RightToLeftArabic or
+            UnicodeBidirectionalCategory.ArabicNumber or
+            UnicodeBidirectionalCategory.RightToLeftEmbedding or
+            UnicodeBidirectionalCategory.RightToLeftOverride or
+            UnicodeBidirectionalCategory.RightToLeftIsolate;
+    }
+
+    /// <summary>
     /// Gets whether a character normally draws nothing, such as a joiner or a variation selector. A face often has no
     /// glyph for one.
     /// </summary>

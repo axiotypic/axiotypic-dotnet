@@ -1,0 +1,78 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Typography.Internal.Layout;
+
+/// <summary>The edges of painted shapes, in font units with y pointing up.</summary>
+internal readonly record struct Ink(double Left, double Bottom, double Right, double Top)
+{
+    /// <summary>Gets the edges of a glyph, or no value if it paints nothing.</summary>
+    public static Ink? Of(GlyphOutline outline)
+    {
+        Ink? ink = null;
+        var contour = default(Ink);
+        double x = 0;
+        double y = 0;
+        foreach (var segment in outline.Segments)
+        {
+            switch (segment.Kind)
+            {
+                case OutlineSegmentKind.Move:
+                    contour = new(segment.X, segment.Y, segment.X, segment.Y);
+                    break;
+                case OutlineSegmentKind.Line:
+                    contour = contour.With(segment.X, segment.Y);
+                    break;
+                case OutlineSegmentKind.Quadratic:
+                    // The control point is not painted, so find where the curve turns back.
+                    contour = contour.With(segment.X, segment.Y)
+                        .With(Turn(x, segment.Control1X, segment.X), Turn(y, segment.Control1Y, segment.Y));
+                    break;
+                case OutlineSegmentKind.Close:
+                    // Some fonts mark a position with a contour of one point, which has no area to fill.
+                    if (contour.Left < contour.Right && contour.Bottom < contour.Top)
+                    {
+                        ink = contour.Union(ink);
+                    }
+
+                    break;
+                default:
+                    throw new InvalidOperationException($"A TrueType outline has no {segment.Kind}.");
+            }
+
+            (x, y) = (segment.X, segment.Y);
+        }
+
+        return ink;
+    }
+
+    /// <summary>Gets the edges around this ink and another.</summary>
+    public Ink Union(Ink? other)
+    {
+        return other is { } ink ? With(ink.Left, ink.Bottom).With(ink.Right, ink.Top) : this;
+    }
+
+    /// <summary>Gets the edges after a move.</summary>
+    public Ink Move(double x, double y)
+    {
+        return new(Left + x, Bottom + y, Right + x, Top + y);
+    }
+
+    private Ink With(double x, double y)
+    {
+        return new(Math.Min(Left, x), Math.Min(Bottom, y), Math.Max(Right, x), Math.Max(Top, y));
+    }
+
+    // The furthest coordinate of a quadratic curve between its ends, or its end if the ends are the furthest. The
+    // derivative is zero where t = (start - control) / (start - 2 * control + end).
+    private static double Turn(double start, double control, double end)
+    {
+        if (control >= Math.Min(start, end) && control <= Math.Max(start, end))
+        {
+            return end;
+        }
+
+        var t = (start - control) / (start - (2 * control) + end);
+        return ((1 - t) * (1 - t) * start) + (2 * t * (1 - t) * control) + (t * t * end);
+    }
+}

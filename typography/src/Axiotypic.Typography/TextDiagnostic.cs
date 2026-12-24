@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using Axiotypic.Typography.Internal.Unicode;
 
 namespace Axiotypic.Typography;
@@ -14,12 +15,18 @@ public sealed class TextDiagnostic
         Message = message;
     }
 
-    /// <summary>Makes a diagnostic for a run of the text.</summary>
-    internal TextDiagnostic(TextDiagnosticCode code, string message, ScriptRun run)
+    /// <summary>Makes a diagnostic for a part of the text.</summary>
+    internal TextDiagnostic(TextDiagnosticCode code, string message, SourceRange source)
         : this(code, message)
     {
-        Start = run.Source.Start;
-        Length = run.Source.Length;
+        Start = source.Start;
+        Length = source.Length;
+    }
+
+    /// <summary>Makes a diagnostic for a run of the text.</summary>
+    internal TextDiagnostic(TextDiagnosticCode code, string message, ScriptRun run)
+        : this(code, message, run.Source)
+    {
         Script = run.Script;
     }
 
@@ -39,4 +46,9 @@ public sealed class TextDiagnostic
 
     /// <summary>The ISO 15924 code of the script, such as <c>Hebr</c>, where one applies.</summary>
     public string? Script { get; }
+
+    /// <summary>
+    /// The fonts that layout tried, in order, for a script or a character that it cannot set. Empty for any other problem.
+    /// </summary>
+    public ImmutableArray<FontFace> Faces { get; internal init; } = [];
 }
