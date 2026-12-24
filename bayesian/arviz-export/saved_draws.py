@@ -1,0 +1,599 @@
+"""Opens a file of draws that Axiotypic.Bayesian saved as the DataTree that ArviZ uses.
+
+docs/saved-files.md describes the file. The file is untrusted: every size, position and name is checked before use,
+and nothing in it can name a type or run code.
+"""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+import warnings
+from pathlib import Path
+from typing import NamedTuple
+
+import numpy as np
+import xarray as xr
+
+# The default limits in docs/saved-files.md.
+MAX_FILE_BYTES = 1 << 30
+MAX_HEADER_BYTES = 2 << 20
+MAX_MANIFEST_BYTES = 16 << 20
+MAX_ARRAYS = 4096
+MAX_NESTING = 16
+
+HASH_BYTES = 32
+ELEMENT_BYTES = {
+    "BOOL": 1, "U8": 1, "I8": 1, "U16": 2, "I16": 2, "F16": 2,
+    "U32": 4, "I32": 4, "F32": 4, "U64": 8, "I64": 8, "F64": 8,
+}  # fmt: skip
+# The three types that axiotypic.posterior uses.
+NUMPY_TYPES = {"F64": np.dtype("<f8"), "I32": np.dtype("<i4"), "U8": np.dtype("u1")}
+INTEGER_KEYS = {f"{sign}int{bits}": np.dtype(f"{sign}int{bits}") for sign in ("", "u") for bits in (8, 16, 32, 64)}
+
+COMMON_FIELDS = {
+    "format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount", "parameters", "variables",
+}  # fmt: skip
+# For each kind, the parts that it must have and the parts that it can have.
+PARTS = {
+    "prior": (set(), set()),
+    "posterior": ({"sampler"}, {"logLikelihoods"}),
+    "resampled": ({"update", "weightCheck", "resampling", "sources"}, {"sampler", "moves", "rowIds"}),
+}
+SAMPLER_SETTINGS = {"method", "warmup", "adaptMass", "targetAcceptance", "maxDepth", "maxEnergyIncrease"}
+TERMINATIONS = {"turning", "divergence", "maximumDepth"}
+
+
+class SavedDrawsError(ValueError):
+    """The file is damaged, unknown or not suitable for ArviZ.
+
+    The message starts with a word from the list in docs/saved-files.md.
+    """
+
+    def __init__(self, word, message):
+        super().__init__(f"{word}. {message}")
+
+
+def read_draws(path, *, max_bytes=MAX_FILE_BYTES):
+    """Reads a file of saved draws and returns a DataTree with the group ``prior`` or ``posterior``.
+
+    A fit also has the group ``sample_stats``. Resampled draws have the one sample dimension ``sample``. Raises
+    SavedDrawsError for a file that is damaged, that has an unknown format or version, or that holds weighted draws.
+    """
+    with open(path, "rb") as file:
+        if os.fstat(file.fileno()).st_size > max_bytes:
+            raise SavedDrawsError("LimitExceeded", f"The file has more than {max_bytes} bytes.")
+        data = file.read()
+    arrays, manifest = _read_layout(data)
+    content, training_data = _read_format(manifest)
+    return _Posterior(data, arrays, content, training_data).tree()
+
+
+def write_netcdf(tree, path):
+    """Writes the tree as netCDF. A failure leaves any earlier file at the path as it was."""
+    path = Path(path)
+    for group in tree.children.values():
+        for name, variable in group.variables.items():
+            texts = [name, *variable.attrs.values()]
+            if variable.dtype.kind in "OU":
+                texts.extend(variable.values.flat)
+            if any(isinstance(text, str) and "\0" in text for text in texts):
+                raise ValueError(f"netCDF cannot hold the null character in the names or labels of {name!r}.")
+
+    # Without this, xarray declares NaN as the mark for a missing value. The file has no missing values.
+    encoding = {
+        f"/{key}": {name: {"_FillValue": None} for name in group.variables if group[name].dtype.kind == "f"}
+        for key, group in tree.children.items()
+    }
+    with tempfile.TemporaryDirectory(dir=path.absolute().parent) as directory:
+        temporary = Path(directory) / "draws.nc"
+        tree.to_netcdf(temporary, engine="h5netcdf", encoding=encoding)
+        os.replace(temporary, path)
+
+
+def _read_layout(data):
+    """Checks the checksum and the layout. Returns the type, shape and start of each array, and the manifest's bytes."""
+    # The hash is always the last 32 bytes, so this check trusts nothing in the file.
+    end = len(data) - HASH_BYTES
+    if end < 8 or hashlib.sha256(memoryview(data)[:end]).digest() != data[end:]:
+        raise SavedDrawsError(
+            "Damaged",
+            "The checksum does not match. The file has changed since it was saved, or Axiotypic did not save it.",
+        )
+
+    length = int.from_bytes(data[:8], "little")
+    if length > MAX_HEADER_BYTES:
+        raise SavedDrawsError("LimitExceeded", f"The header has more than {MAX_HEADER_BYTES} bytes.")
+    start = 8 + length
+    if start > end or length % 8 != 0:
+        raise SavedDrawsError("InvalidLayout", "The length of the header is wrong.")
+    header = _parse(data[8:start], "header")
+    layout = header.pop("__metadata__", None)
+    if not isinstance(layout, dict) or "axiotypic" not in layout:
+        raise SavedDrawsError("UnknownFormat", "The header does not say that Axiotypic saved this file.")
+    if layout != {"axiotypic": "1"}:
+        raise SavedDrawsError("UnknownVersion", "This script reads version 1 of the file layout.")
+    if len(header) > MAX_ARRAYS:
+        raise SavedDrawsError("LimitExceeded", f"The file has more than {MAX_ARRAYS} arrays.")
+
+    arrays = {}
+    position = 0
+    for name, entry in header.items():
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", name):
+            raise SavedDrawsError("InvalidLayout", f"The name of array {len(arrays)} is not allowed.")
+        _fields(entry, f"array {name}", {"dtype", "shape", "data_offsets"})
+        dtype, shape, offsets = entry["dtype"], entry["shape"], entry["data_offsets"]
+        if not isinstance(dtype, str) or dtype not in ELEMENT_BYTES:
+            raise SavedDrawsError("UnknownType", f"The type of array {name} is unknown.")
+        if not isinstance(shape, list) or not 1 <= len(shape) <= 8 or not all(_is_integer(size, 1) for size in shape):
+            raise SavedDrawsError("InvalidLayout", f"The shape of array {name} is wrong.")
+        # Python integers do not overflow.
+        stop = position + math.prod(shape) * ELEMENT_BYTES[dtype]
+        if not isinstance(offsets, list) or not all(map(_is_integer, offsets)) or offsets != [position, stop]:
+            raise SavedDrawsError("InvalidLayout", f"The position of array {name} is wrong.")
+        arrays[name] = (dtype, tuple(shape), start + position)
+        position = stop
+    if start + position != len(data):
+        raise SavedDrawsError("InvalidLayout", "The arrays do not fill the file.")
+
+    names = list(arrays)
+    if len(names) < 2 or names[0] != "manifest" or names[-1] != "sha256":
+        raise SavedDrawsError("InvalidLayout", "The first array must be the manifest and the last one the checksum.")
+    dtype, shape, first = arrays.pop("manifest")
+    if dtype != "U8" or len(shape) != 1 or shape[0] % 8 != 0 or arrays.pop("sha256")[:2] != ("U8", (HASH_BYTES,)):
+        raise SavedDrawsError("InvalidLayout", "The manifest or the checksum has a wrong type or size.")
+    if shape[0] > MAX_MANIFEST_BYTES:
+        raise SavedDrawsError("LimitExceeded", f"The manifest has more than {MAX_MANIFEST_BYTES} bytes.")
+    return arrays, data[first : first + shape[0]]
+
+
+def _read_format(manifest):
+    """Parses the manifest, and checks the name and the version of the format before any other field of the content."""
+    manifest = _parse(manifest, "manifest")
+    _fields(manifest, "the manifest", {"trainingData", "content"})
+    content = manifest["content"]
+    _check_format(content, "axiotypic.posterior")
+    if manifest["trainingData"] not in ("none", "derived", "rows"):
+        raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
+    kind = content.get("kind")
+    if kind == "updated":
+        raise SavedDrawsError(
+            "UnsupportedContent",
+            "These draws have weights, and ArviZ would ignore them, so every summary would be wrong. "
+            "In .NET, call Resample() on the draws, save the result and open that file.",
+        )
+    if not isinstance(kind, str) or kind not in PARTS:
+        raise SavedDrawsError("UnknownType", "The kind of draws is unknown.")
+    required, optional = PARTS[kind]
+    _fields(content, "content", COMMON_FIELDS | required, {"schemas", "dimensions"} | optional)
+    return content, manifest["trainingData"]
+
+
+def _check_format(value, name):
+    if not isinstance(value, dict) or value.get("format") != name:
+        saved = value.get("format") if isinstance(value, dict) else None
+        raise SavedDrawsError("UnknownFormat", f"Expected the format {name}, and the file has {_shorten(saved)}.")
+    if not _is_integer(value.get("version")) or value["version"] != 1:
+        saved = _shorten(value.get("version"))
+        raise SavedDrawsError("UnknownVersion", f"This script reads version 1 of {name}, and the file has {saved}.")
+
+
+class _Dimension(NamedTuple):
+    name: str
+    length: int
+    # None stands for the positions 0, 1 and so on. The length is not yet checked against an array, so do not make them.
+    labels: np.ndarray | None
+    # Variables whose dimensions have equal identities share one dimension in the tree.
+    identity: tuple
+
+
+class _Posterior:
+    """The content of an axiotypic.posterior file, after the check of its format and version."""
+
+    def __init__(self, data, arrays, content, training_data):
+        self._data = data
+        self._arrays = arrays
+        self._content = content
+        self._kind = content["kind"]
+        self._chains = _integer(content["chains"], "chains", 1)
+        self._draws = _integer(content["draws"], "draws", 1)
+        if self._kind == "resampled":
+            # These draws are in no order. ArviZ gives an error for R-hat if there is no chain dimension.
+            self._sample = {"sample": self._chains * self._draws}
+        else:
+            self._sample = {"chain": self._chains, "draw": self._draws}
+        self._check_references()
+        self._schemas = [self._schema(item, i) for i, item in enumerate(_items(content, "schemas"))]
+        self._dimensions = [self._dimension(item, i) for i, item in enumerate(_items(content, "dimensions"))]
+        self._attributes = {
+            "inference_library": "Axiotypic.Bayesian",
+            "kind": self._kind,
+            # As text, because a seed can be too large for a signed integer.
+            "seed": str(_integer(content["seed"], "seed")),
+            "training_data": training_data,
+        }
+
+    def tree(self):
+        groups = {"prior" if self._kind == "prior" else "posterior": self._variables()}
+        if self._kind == "posterior":
+            groups["sample_stats"] = self._sample_stats()
+        return xr.DataTree.from_dict(groups)
+
+    def _variables(self):
+        parameters = [self._parameter(item, i) for i, item in enumerate(_items(self._content, "parameters"))]
+        variables = [self._variable(item, i, parameters) for i, item in enumerate(_items(self._content, "variables"))]
+        if not variables:
+            raise SavedDrawsError("InvalidValue", "The file has no variables.")
+        names = [variable["name"] for variable in variables]
+        if len(set(names)) != len(names):
+            raise SavedDrawsError("RepeatedKey", "Two variables have the same name.")
+
+        # A dataset has one list of names for its variables and its dimensions. Name the variables first.
+        taken = set(self._sample)
+        for variable in variables:
+            variable["new_name"] = _free_name(variable["name"], taken, names)
+            if variable["new_name"] != variable["name"]:
+                message = f"The variable {variable['name']!r} has the name {variable['new_name']!r} in the tree."
+                warnings.warn(message, stacklevel=4)
+
+        reserved = {variable["dimension"].name for variable in variables if variable["dimension"]}
+        dimensions = {}
+        coordinates = self._sample_coordinates()
+        data = {}
+        for variable in variables:
+            axes = tuple(self._sample)
+            shape = tuple(self._sample.values())
+            if variable["dimension"]:
+                name, length, labels, identity = variable["dimension"]
+                if identity not in dimensions:
+                    dimensions[identity] = _free_name(name, taken, reserved)
+                    coordinates[dimensions[identity]] = np.arange(length) if labels is None else labels
+                axes += (dimensions[identity],)
+                shape += (length,)
+            attributes = {}
+            if variable["new_name"] != variable["name"]:
+                attributes["saved_name"] = variable["name"]
+            if variable["column"] is not None:
+                attributes["design_column"] = variable["column"]
+            data[variable["new_name"]] = (axes, variable["values"].reshape(shape), attributes)
+        return xr.Dataset(data, coordinates, self._attributes)
+
+    def _parameter(self, item, index):
+        where = f"parameters[{index}]"
+        _fields(item, where, {"name", "length", "transform"}, {"dimension", "schema"})
+        if item["transform"] not in ("identity", "log", "logit"):
+            raise SavedDrawsError("UnknownType", f"The transform of {where} is unknown.")
+        dimension = self._dimension_of(item, where)
+        if "schema" in item:
+            columns = _at(self._schemas, item["schema"], where)["columns"]
+            if len(columns) != item["length"]:
+                raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
+            dimension = _labeled(dimension.name if dimension else "coefficient", _text_labels(columns))
+        return {"name": _text(item["name"], where), "dimension": dimension, "length": item["length"],
+                "column": None, "has_coordinates": item["transform"] != "identity"}  # fmt: skip
+
+    def _variable(self, item, index, parameters):
+        where = f"variables[{index}]"
+        if isinstance(item, dict) and "parameter" in item:
+            _fields(item, where, {"parameter", "values"}, {"coordinates"})
+            variable = dict(_at(parameters, item["parameter"], where))
+            if ("coordinates" in item) != variable["has_coordinates"]:
+                raise SavedDrawsError("InvalidValue", f"{where} and its transform disagree on coordinates.")
+        else:
+            _fields(item, where, {"name", "length", "values"}, {"dimension", "schema", "column"})
+            variable = {"name": _text(item["name"], where), "dimension": self._dimension_of(item, where),
+                        "length": item["length"], "column": None}  # fmt: skip
+            if ("schema" in item) != ("column" in item):
+                raise SavedDrawsError("MissingField", f"{where} needs both a schema and a column, or neither.")
+            if "schema" in item:
+                variable["column"] = _at(_at(self._schemas, item["schema"], where)["columns"], item["column"], where)
+        shape = (self._chains, self._draws, variable["length"])
+        variable["values"] = self._finite(item["values"], shape, where)
+        return variable
+
+    def _dimension_of(self, item, where):
+        """Returns the dimension of an item, or None for a single value."""
+        length = _integer(item["length"], where, 1)
+        if "dimension" in item:
+            dimension = _at(self._dimensions, item["dimension"], where)
+            if dimension.length != length:
+                raise SavedDrawsError("DimensionMismatch", f"{where} and its dimension have different lengths.")
+            return dimension
+        if length == 1:
+            return None
+        # The name that ArviZ gives to a dimension without one.
+        return _Dimension(f"{_text(item['name'], where)}_dim_0", length, None, (where,))
+
+    def _dimension(self, item, index):
+        where = f"dimensions[{index}]"
+        _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"})
+        name = _text(item["name"], where)
+        length = _integer(item["length"], where, 1)
+        if len({"schema", "elementNames", "trainingRows"} & item.keys()) > 1:
+            raise SavedDrawsError("InvalidValue", f"{where} has two sources of labels.")
+        if "schema" in item:
+            labels = _at(self._schemas, item["schema"], where)["keys"]
+            if labels is None:
+                raise SavedDrawsError("InvalidReference", f"The schema of {where} has no groups.")
+        elif "elementNames" in item:
+            names = item["elementNames"]
+            if not isinstance(names, list) or not all(isinstance(text, str) for text in names):
+                raise SavedDrawsError("InvalidValue", f"The element names of {where} are not a list of text.")
+            if len(set(names)) != len(names):
+                raise SavedDrawsError("RepeatedKey", f"{where} repeats an element name.")
+            labels = _text_labels(names)
+        else:
+            if item.get("trainingRows", True) is not True:
+                raise SavedDrawsError("InvalidValue", f"trainingRows in {where} can only be true.")
+            # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
+            return _Dimension(name, length, None, (where,))
+        if len(labels) != length:
+            raise SavedDrawsError("DimensionMismatch", f"The number of labels of {where} is not its length.")
+        return _labeled(name, labels)
+
+    def _schema(self, item, index):
+        """Reads the column names and the group keys of a design schema. Nothing else in it is used."""
+        where = f"schemas[{index}]"
+        _check_format(item, "axiotypic.design-schema")
+        required = {"format", "version", "intercept", "inputs", "terms", "columns"}
+        _fields(item, where, required, {"groups", "designs", "varying"})
+        columns = item["columns"]
+        if not isinstance(columns, list) or not all(isinstance(text, str) for text in columns):
+            raise SavedDrawsError("InvalidValue", f"The columns of {where} are not a list of text.")
+        keys = None
+        if "groups" in item:
+            groups = _items(item, "groups")
+            if len(groups) != 1 or columns:
+                raise SavedDrawsError("InvalidValue", f"{where} must hold either columns or one set of groups.")
+            keys = _keys(groups[0], f"{where}.groups[0]")
+        return {"columns": columns, "keys": keys}
+
+    def _sample_stats(self):
+        sampler = self._content["sampler"]
+        records = {"logDensity", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination"}
+        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize", "energy"})
+        if sampler["method"] != "nuts":
+            raise SavedDrawsError("UnknownType", "The sampling method is unknown.")
+        words = sampler["terminations"]
+        if not isinstance(words, list) or not all(isinstance(word, str) and word in TERMINATIONS for word in words):
+            raise SavedDrawsError("UnknownType", "A reason to stop a transition is unknown.")
+        if len(set(words)) != len(words):
+            raise SavedDrawsError("RepeatedKey", "A reason to stop a transition is repeated.")
+
+        shape = (self._chains, self._draws)
+        codes = self._array(sampler["termination"], "U8", shape, "sampler.termination")
+        if codes.max() >= len(words):
+            raise SavedDrawsError("InvalidValue", "sampler.termination has a value with no meaning.")
+        data = {
+            "lp": self._finite(sampler["logDensity"], shape, "sampler.logDensity"),
+            "acceptance_rate": self._finite(sampler["meanAcceptance"], shape, "sampler.meanAcceptance"),
+            "tree_depth": self._array(sampler["depth"], "I32", shape, "sampler.depth"),
+            "n_steps": self._array(sampler["leapfrogSteps"], "I32", shape, "sampler.leapfrogSteps"),
+            "diverging": np.array([word == "divergence" for word in words])[codes],
+        }
+        if "energy" in sampler:
+            data["energy"] = self._finite(sampler["energy"], shape, "sampler.energy")
+        axes = tuple(self._sample)
+        data = {name: (axes, values) for name, values in data.items()}
+        return xr.Dataset(data, self._sample_coordinates(), self._attributes)
+
+    def _sample_coordinates(self):
+        # Call this only after some array has shown that the file has this many draws.
+        return {name: np.arange(size) for name, size in self._sample.items()}
+
+    def _check_references(self):
+        """Checks that the content uses each array exactly once."""
+        used = []
+        waiting = [self._content]
+        while waiting:
+            node = waiting.pop()
+            if isinstance(node, dict):
+                if "array" in node:
+                    used.append(node["array"] if len(node) == 1 and isinstance(node["array"], str) else None)
+                waiting.extend(node.values())
+            elif isinstance(node, list):
+                waiting.extend(node)
+        if len(used) != len(self._arrays) or set(used) != self._arrays.keys():
+            raise SavedDrawsError("InvalidReference", "The content must use each array exactly once.")
+
+    def _array(self, reference, dtype, shape, where):
+        if not isinstance(reference, dict) or "array" not in reference:
+            raise SavedDrawsError("InvalidReference", f"{where} does not refer to an array.")
+        actual, saved_shape, start = self._arrays[reference["array"]]
+        if actual != dtype:
+            raise SavedDrawsError("InvalidValue", f"The array of {where} has the type {actual}, not {dtype}.")
+        if saved_shape != shape:
+            raise SavedDrawsError("DimensionMismatch", f"The array of {where} should have the shape {shape}.")
+        values = np.frombuffer(self._data, NUMPY_TYPES[dtype], math.prod(shape), start).reshape(shape)
+        # A copy in the byte order of this machine, so that the caller can change it.
+        return values.astype(NUMPY_TYPES[dtype].newbyteorder("="))
+
+    def _finite(self, reference, shape, where):
+        values = self._array(reference, "F64", shape, where)
+        if not np.isfinite(values).all():
+            raise SavedDrawsError("InvalidValue", f"The array of {where} holds NaN or infinity.")
+        return values
+
+
+def _keys(group, where):
+    _fields(group, where, {"name", "type", "comparer", "keys"})
+    kind, keys = group["type"], group["keys"]
+    if not isinstance(kind, str) or not isinstance(keys, list):
+        raise SavedDrawsError("InvalidValue", f"{where} needs a type and a list of keys.")
+    base = kind.removeprefix("na_")
+    if base == "string":
+        comparers = ("ordinal",) if kind == "na_string" else ("ordinal", "ordinalIgnoreCase")
+        valid = all(isinstance(key, str) for key in keys)
+    elif base == "bool":
+        comparers = ("default",)
+        valid = all(isinstance(key, bool) for key in keys)
+    elif base in INTEGER_KEYS:
+        comparers = ("default",)
+        limits = np.iinfo(INTEGER_KEYS[base])
+        valid = all(_is_integer(key, limits.min) and key <= limits.max for key in keys)
+    else:
+        raise SavedDrawsError("UnknownType", f"The type of the keys of {where} is unknown.")
+    if group["comparer"] not in comparers:
+        raise SavedDrawsError("UnsupportedComparer", f"The comparer of {where} does not fit the type of its keys.")
+    if not valid:
+        raise SavedDrawsError("InvalidValue", f"A key of {where} does not have the type of the group.")
+    if len(set(keys)) != len(keys):
+        raise SavedDrawsError("RepeatedKey", f"{where} repeats a key.")
+    if base == "string":
+        return _text_labels(keys)
+    return np.array(keys, dtype=bool if base == "bool" else INTEGER_KEYS[base])
+
+
+def _text_labels(texts):
+    # An array of fixed-width text would drop null characters at the end, and one long label would widen them all.
+    labels = np.empty(len(texts), dtype=object)
+    labels[:] = texts
+    return labels
+
+
+def _labeled(name, labels):
+    # Dimensions with the same name and labels are one dimension. The kind keeps the text "1" apart from the number 1.
+    return _Dimension(name, len(labels), labels, (name, labels.dtype.kind, tuple(labels.tolist())))
+
+
+def _free_name(name, taken, reserved):
+    """Returns the name, or the first of name_2, name_3 and so on that is free, and marks it as taken.
+
+    A tree cannot hold a slash or a null character in a name, and netCDF cannot hold the name ".". A reserved name is
+    free only for the item that has it in the file.
+    """
+    clean = "_" if name == "." else name.replace("/", "_").replace("\0", "_")
+    candidate = clean
+    number = 1
+    while candidate in taken or (candidate != name and candidate in reserved):
+        number += 1
+        candidate = f"{clean}_{number}"
+    taken.add(candidate)
+    return candidate
+
+
+def _parse(data, part):
+    """Parses strict JSON whose top level is an object."""
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise SavedDrawsError("RepeatedField", f"The {part} repeats a field.")
+        return result
+
+    def number(text):
+        value = float(text)
+        if not math.isfinite(value):
+            raise SavedDrawsError("InvalidValue", f"The {part} has a number that is too large.")
+        return value
+
+    def constant(text):
+        raise SavedDrawsError("InvalidJson", f"The {part} is not valid JSON.")
+
+    try:
+        value = json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_float=number, parse_constant=constant)
+    except SavedDrawsError:
+        raise
+    except UnicodeDecodeError as error:
+        raise SavedDrawsError("InvalidText", f"The {part} is not valid UTF-8.") from error
+    except (ValueError, RecursionError) as error:
+        # Besides bad syntax, this covers an integer with thousands of digits and very deep nesting.
+        raise SavedDrawsError("InvalidJson", f"The {part} is not valid JSON.") from error
+    if not isinstance(value, dict):
+        raise SavedDrawsError("InvalidJson", f"The {part} is not a JSON object.")
+
+    waiting = [(value, 1)]
+    while waiting:
+        node, depth = waiting.pop()
+        if isinstance(node, (dict, list)):
+            if depth > MAX_NESTING:
+                raise SavedDrawsError("LimitExceeded", f"The {part} has more than {MAX_NESTING} levels.")
+            waiting.extend((child, depth + 1) for child in node)
+            if isinstance(node, dict):
+                waiting.extend((child, depth + 1) for child in node.values())
+        elif node is None:
+            raise SavedDrawsError("MissingField", f"The {part} has a null value.")
+        elif isinstance(node, str) and not _is_unicode(node):
+            raise SavedDrawsError("InvalidText", f"The {part} has half of a Unicode character.")
+    return value
+
+
+def _is_unicode(text):
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _fields(value, where, required, optional=frozenset()):
+    if not isinstance(value, dict):
+        raise SavedDrawsError("InvalidValue", f"{where} is not a JSON object.")
+    if missing := required - value.keys():
+        raise SavedDrawsError("MissingField", f"{where} has no field {min(missing)}.")
+    if unknown := value.keys() - required - optional:
+        raise SavedDrawsError("UnknownField", f"{where} has the unknown field {_shorten(min(unknown))}.")
+
+
+def _items(value, name):
+    items = value.get(name, [])
+    if not isinstance(items, list):
+        raise SavedDrawsError("InvalidValue", f"{name} is not a list.")
+    return items
+
+
+def _at(items, index, where):
+    if not _is_integer(index) or index >= len(items):
+        raise SavedDrawsError("InvalidReference", f"{where} refers to an item that does not exist.")
+    return items[index]
+
+
+def _is_integer(value, minimum=0):
+    # In Python, True is also an integer.
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def _integer(value, where, minimum=0):
+    if not _is_integer(value, minimum) or value >= 1 << 64:
+        raise SavedDrawsError("InvalidValue", f"{where} needs a whole number from {minimum} to 2^64 - 1.")
+    return value
+
+
+def _text(value, where):
+    if not isinstance(value, str) or not value.strip():
+        raise SavedDrawsError("InvalidText", f"{where} needs a name.")
+    return value
+
+
+def _shorten(value):
+    # repr escapes control characters, which could change a terminal.
+    text = repr(value) if isinstance(value, (str, int, float)) else "no such value"
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Opens a file of draws that Axiotypic.Bayesian saved.")
+    parser.add_argument("draws", type=Path, help="the file of saved draws")
+    parser.add_argument("--netcdf", type=Path, metavar="FILE", help="write the tree here, and replace any file")
+    arguments = parser.parse_args()
+    try:
+        tree = read_draws(arguments.draws)
+        if arguments.netcdf:
+            if arguments.netcdf.exists() and arguments.netcdf.samefile(arguments.draws):
+                raise ValueError("The netCDF file would replace the saved draws.")
+            write_netcdf(tree, arguments.netcdf)
+    except (OSError, ValueError) as error:
+        sys.exit(f"error: {error}")
+    for name, group in tree.children.items():
+        print(name)
+        for variable in group.data_vars:
+            sizes = ", ".join(f"{str(size)!r}: {length}" for size, length in group[variable].sizes.items())
+            print(f"  {str(variable)!r} ({sizes})")
+
+
+if __name__ == "__main__":
+    main()
