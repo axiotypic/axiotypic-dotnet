@@ -80,6 +80,7 @@ internal sealed class CurvePoints
 {
     private readonly int[] _rows;
     private readonly double[] _functions;
+    private readonly double[] _unique;
 
     internal CurvePoints(HilbertSpaceBasis basis, ReadOnlySpan<double> inputs)
     {
@@ -103,6 +104,7 @@ internal sealed class CurvePoints
         // One column per basis function, as Operation.Dot reads its matrix. The basis refuses an input outside the interval.
         var count = points.Count;
         _functions = new double[checked(count * basis.Count)];
+        _unique = count == _rows.Length ? [] : new double[count];
         // An axis of length one must have a stride of zero.
         basis.Evaluate(points.ToArray(), new TensorSpan<double>(_functions, [count, basis.Count],
             [count == 1 ? 0 : 1, basis.Count == 1 ? 0 : count]));
@@ -112,6 +114,23 @@ internal sealed class CurvePoints
 
     internal Expr Evaluate(Expr coefficients) =>
         new(Operation.Dot, Index.Count, coefficients, data: _functions);
+
+    // Writes one value per row, with the same bits as the graph.
+    internal void Evaluate(ReadOnlySpan<double> coefficients, Span<double> values)
+    {
+        var count = Index.Count;
+        if (count == _rows.Length)
+        {
+            VectorKernels.MultiplyByColumns(_functions, count, coefficients, values);
+            return;
+        }
+
+        VectorKernels.MultiplyByColumns(_functions, count, coefficients, _unique);
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            values[i] = _unique[_rows[i]];
+        }
+    }
 
     // Without repeats the points are the rows, and a long likelihood can then evaluate the curve in blocks.
     internal Expr ToRows(Expr unique) => Index.Count == _rows.Length ? unique : Functions.Gather(unique, _rows);
