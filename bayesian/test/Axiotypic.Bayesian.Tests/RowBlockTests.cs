@@ -245,6 +245,21 @@ public sealed class RowBlockTests
         Assert.Equal(blocks, model.Compile().WorkspaceLength != whole);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PoissonCountsRunInBlocks(bool isLog)
+    {
+        const int Rows = 5000;
+        // Smaller counts with a log rate use the formula of a regression, whose operations are tested above.
+        var counts = Response.Poisson([.. Enumerable.Repeat(20_000, Rows)]);
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(Sum((isLog ? PoissonLikelihood.FromLogRate(x) : PoissonLikelihood.FromRate(x)).LogTerms(counts)));
+        // The whole graph would hold every row and its derivative. A block holds 1,024 rows.
+        Assert.True(model.Compile().WorkspaceLength < 2 * Rows);
+    }
+
     // The kernel of a new operation can need all its rows. It must say that it takes a range before blocks use it.
     [Fact]
     public void AnOperationThatBlocksDoNotKnowRunsAsAWhole()

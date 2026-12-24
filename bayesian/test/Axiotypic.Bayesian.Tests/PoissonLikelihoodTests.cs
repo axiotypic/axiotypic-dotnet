@@ -108,6 +108,20 @@ public sealed class PoissonLikelihoodTests
         GraphTests.CheckGradient(model.Compile(), point);
     }
 
+    [Fact]
+    public void TheGradientFollowsTheUseOfEachLogProbability()
+    {
+        // An observation adds up the log probabilities. Another calculation can give each one its own weight.
+        var model = new Model();
+        var rate = Functions.Exp(model.Parameter("a")) + 1;
+        var logRate = Math.Log(20_000) + (0.01 * model.Parameter("b"));
+        var weights = Expr.Constant([0.5, -2, 3]);
+        model.AddLogDensity(Functions.Sum(weights * PoissonLikelihood.FromRate(rate).LogTerms(Response.Poisson([0, 2, 5]))));
+        model.AddLogDensity(Functions.Sum(
+            weights * PoissonLikelihood.FromLogRate(logRate).LogTerms(Response.Poisson([20_000, 19_950, 20_100]))));
+        GraphTests.CheckGradient(model.Compile(), [0.3, -0.4]);
+    }
+
     [Theory]
     [InlineData(0, 0, 0, -1)]
     [InlineData(0, 5e-324, -5e-324, -1)]
