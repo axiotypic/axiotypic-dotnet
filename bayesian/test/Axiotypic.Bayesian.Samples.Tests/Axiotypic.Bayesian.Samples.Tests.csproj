@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The tests start the samples as programs, so build them but do not reference them. -->
+    <ProjectReference Include="../../samples/Axiotypic.Bayesian.Samples.QuickStart/Axiotypic.Bayesian.Samples.QuickStart.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Axiotypic.Bayesian.Samples.QuickStart.FSharp.fsproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
