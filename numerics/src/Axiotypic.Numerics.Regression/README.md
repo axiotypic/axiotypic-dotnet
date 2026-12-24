@@ -82,6 +82,7 @@ precision when predictors have large origins.
 ## Test coefficients and terms
 
 The classical tests and intervals assume independent Gaussian errors with common variance.
+If yours are not, [choose other standard errors](#choose-standard-errors).
 A contrast acts on the coefficients alone. An offset difference must be added separately
 when comparing response means.
 
@@ -114,6 +115,91 @@ var comparison = fit.CompareNested(reduced);
 The solver retains residual and predictor scales through likelihoods, tests and intervals.
 `ResidualStandardDeviation` and marginal standard errors can remain finite when squaring them
 produces infinity or zero in double precision. Read these errors directly for inference.
+
+## Choose standard errors
+
+A standard error says how far an estimate may be from the truth. The usual one assumes that every row is independent and
+has the variance that the model gives it. If that is wrong, the estimate can still be good, but its interval is often
+too short, and a test then finds effects that are not there. `WithErrors` keeps the estimates and replaces their
+errors.
+
+| Your rows | Method | Name in the results |
+| --- | --- | --- |
+| Independent, with equal variance | None. Use the fit itself | |
+| Independent, but some vary more than others, such as large customers | `ErrorMethod.UnequalVariance()` | `HC3` |
+| In groups that share something, such as visits by one patient or pupils of one school | `ErrorMethod.Groups(keys)` | `Groups` |
+
+```csharp
+var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
+var scores = Series.Create([-2d, 1, 3, 6, 14, 2, -4, 9, 11, -9], name: "score");
+var schools = Series.Create(["A", "A", "B", "B", "C", "C", "D", "D", "E", "E"], name: "school");
+var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages)).GetFitOrThrow();
+
+var robust = line.WithErrors(ErrorMethod.UnequalVariance());
+var ageTest = robust.GetCoefficientTest(1);
+var (low, high) = ageTest.GetConfidenceInterval(level: 0.95);
+var method = ageTest.Method;                                      // "HC3"
+
+var bySchool = line.WithErrors(ErrorMethod.Groups(schools));
+var table = bySchool.ToDataFrame();                               // its "method" column says "Groups"
+```
+
+```fsharp
+let robust = line.WithErrors(ErrorMethod.UnequalVariance())
+let struct (low, high) = robust.GetCoefficientTest(1).GetConfidenceInterval(level = 0.95)
+let table = line.WithErrors(ErrorMethod.Groups schools).ToDataFrame()
+```
+
+The result also has `Covariance`, `Estimate`, `TTest` and `WaldTest`, and `GetConfidenceIntervals` for the means of a
+Gaussian fit. It takes the errors and the degrees of freedom from one method, so the two cannot be mixed. The fit itself
+never changes its errors. There are no prediction intervals, because these methods do not say how much a new row varies.
+
+A committed [simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RobustErrorSimulationTests.cs)
+counts how often a 95% interval holds the true slope, in 10,000 sets of data:
+
+| Data | Usual errors | Chosen method |
+| --- | ---: | ---: |
+| 50 rows whose standard deviation grows with the square of the predictor | 88% | 94% with `HC3` |
+| 40 groups of 10 rows, with a correlation of 0.5 in a group | 60% | 93% with `Groups` |
+| 6 groups of 10 rows, with the same correlation | 56% | 84% with `Groups` |
+
+### Unequal variance
+
+- **Variants.** A fit pulls itself toward each row, so residuals are smaller than the errors behind them. The pull is the
+  leverage of the row, `h`. `HC0` does not correct for it. `HC1` multiplies each square by n / (n − p), for p
+  coefficients. `HC2` divides each square by 1 − h, and `HC3` by (1 − h)².
+- **Default.** `HC3` gives the widest intervals of the four, which is the safer mistake with few rows. It is also the
+  default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). Stata's `vce(robust)` is `HC1`. With
+  many rows and no large leverage, all four agree.
+- **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
+  zero, so they throw `InvalidOperationException` and name the row. `HC0` and `HC1` still give a number, but the row adds
+  nothing to it, so do not trust the error of a coefficient that depends on this row alone.
+- **Reference.** Tests use a t distribution with n − p degrees of freedom for a Gaussian fit, and a normal distribution
+  for a logistic or Poisson fit.
+
+### Groups of rows
+
+- **Correction.** For G groups and n rows, the variance is multiplied by G / (G − 1), and for a Gaussian fit by
+  (n − 1) / (n − p) as well. Both are the defaults of `vcovCL` in sandwich, and Stata uses the same factors.
+- **Degrees of freedom.** Tests use a t distribution with G − 1 degrees of freedom, or n − p if that is fewer. A joint
+  test uses an F distribution with the same number. Stata also uses G − 1 for `regress`, but a normal distribution for
+  `logit` and `poisson`. In R, `coeftest` uses n − p or a normal distribution unless you pass `df`. Both give shorter
+  intervals than ours with few groups.
+- **Few groups.** The intervals are still too short, as the table shows for six groups. Groups of very different sizes
+  make it worse. Read `DegreesOfFreedom` to see how many groups there were.
+- **A category that one group has.** If one school alone had a treatment, its rows cannot show how much schools vary.
+  An error that rests on it alone is refused. The difference from the other schools still has an error, but it is
+  far too small.
+- **Limits.** One group is refused. A joint test needs more groups than restrictions.
+
+These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has no
+row weights. It never drops a dependent column, so a fit that exists has an error for every coefficient.
+Mixed-effects fits have [methods of their own](#small-sample-inference).
+
+R's sandwich agrees with each variant and with groups, for Gaussian, logistic and Poisson fits, with an
+offset and without an intercept. The
+[script and the values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+are in the repository.
 
 ## Fit logistic regression
 
@@ -446,7 +532,7 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
-| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
+| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 

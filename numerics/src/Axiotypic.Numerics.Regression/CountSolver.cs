@@ -228,6 +228,26 @@ internal sealed class CountSolver
         return new NotConverged(maxIterations);
     }
 
+    /// <summary>
+    /// Repeats the last factorization of a fit, and gives its orthonormal rows. The covariance factor of the fit maps
+    /// linear functions to the same coordinates.
+    /// </summary>
+    internal static double[] GetWeightedBasis(RegressionSpec spec, ReadOnlySpan<CountRow> rows)
+    {
+        var solver = new CountSolver(spec);
+        var design = solver.TryFactor(solver._design)?.GetU();
+        for (var i = 0; design is not null && i < rows.Length; i++)
+        {
+            for (var j = 0; j < solver._p; j++)
+            {
+                solver._weighted[i * solver._p + j] = design[i * solver._p + j] * rows[i].RootWeight;
+            }
+        }
+
+        return (design is null ? null : solver.TryFactor(solver._weighted))?.GetU()
+            ?? throw new InvalidOperationException("The weighted design could not be factored again.");
+    }
+
     private double[] Initial()
     {
         if (_spec.Response is PoissonResponse events)

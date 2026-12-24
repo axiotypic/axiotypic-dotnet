@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -82,7 +83,44 @@ public abstract class RegressionFit
         return new ContrastEstimate(contrast, this);
     }
 
-    private void ValidateContrast(Contrast contrast)
+    /// <summary>Returns a view of this fit whose standard errors, tests and intervals use another method.</summary>
+    /// <remarks>
+    /// The estimates do not change, and neither does this fit. Every result of the view names the method. Each call
+    /// reads the training rows again, so keep the view if you need several results.
+    /// </remarks>
+    /// <param name="method">The method. The rows that it describes must be the training rows, in the same order.</param>
+    /// <exception cref="ArgumentException">The method describes another number of rows.</exception>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows. Or the
+    /// method cannot be used with this fit, and the message gives the reason.</exception>
+    public RobustInference WithErrors(ErrorMethod method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        RequireTrainingData();
+        if (method.RowCount is int rows && rows != ObservationCount)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"The method describes {rows} rows, and the fit has {ObservationCount}."), nameof(method));
+        }
+
+        return new RobustInference(this, method);
+    }
+
+    /// <summary>Writes what the robust methods need of each training row.</summary>
+    /// <param name="basis">Receives one row for each observation. The columns are orthonormal.</param>
+    /// <param name="residuals">Receives the residuals in units of their estimated standard deviation.</param>
+    /// <remarks>
+    /// Let f be the factor that <see cref="EstimateRow"/> writes for a linear function, and u a row of the basis. The
+    /// observation adds f·u times its residual to the error of the estimate, to first order.
+    /// </remarks>
+    private protected abstract void ReadScores(Span<double> basis, Span<double> residuals);
+
+    internal void GetScores(Span<double> basis, Span<double> residuals)
+    {
+        RequireInference();
+        ReadScores(basis, residuals);
+    }
+
+    internal void ValidateContrast(Contrast contrast)
     {
         RequireInference();
         if (contrast.Schema != Schema)
@@ -96,22 +134,37 @@ public abstract class RegressionFit
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
     {
-        var contrast = hypothesis.Contrast;
-        var count = contrast.RowCount;
-        ValidateContrast(contrast);
-        if (count > Rank)
+        ValidateContrast(hypothesis.Contrast);
+        if (hypothesis.Contrast.RowCount > Rank)
         {
             throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
         }
 
+        return WaldStatistic(hypothesis, Rank, EstimateRow, Rank * (double.BitIncrement(1) - 1)) ??
+            throw new ArgumentException("The joint test requires independent contrast rows.", nameof(hypothesis));
+    }
+
+    /// <summary>Estimates a linear function and writes a vector whose length is its standard error.</summary>
+    internal delegate double RowEstimator(ReadOnlySpan<double> weights, Span<double> factor);
+
+    /// <summary>Gets the Wald sum of squares for a covariance B Bᵀ, whose rows L B the estimator writes.</summary>
+    /// <param name="hypothesis">The restrictions, no more of them than the width.</param>
+    /// <param name="width">The number of columns of B.</param>
+    /// <param name="estimate">Gives each estimate and its row of L B.</param>
+    /// <param name="tolerance">The smallest independent part of a row, relative to the largest.</param>
+    /// <returns>The statistic, or null if the rows of L B are dependent.</returns>
+    internal static double? WaldStatistic(LinearHypothesis hypothesis, int width, RowEstimator estimate, double tolerance)
+    {
         // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by
         // the same standard error. QR on the transpose checks rank without forming L V Lᵀ.
-        var factors = new double[checked(count * Rank)];
+        var contrast = hypothesis.Contrast;
+        var count = contrast.RowCount;
+        var factors = new double[checked(count * width)];
         var difference = new double[count];
         for (var i = 0; i < count; i++)
         {
-            var row = factors.AsSpan(i * Rank, Rank);
-            var value = EstimateRow(contrast.RowSpan(i), row);
+            var row = factors.AsSpan(i * width, width);
+            var value = estimate(contrast.RowSpan(i), row);
             var error = 0.0;
             foreach (var element in row)
             {
@@ -132,10 +185,10 @@ public abstract class RegressionFit
             return difference[0] * difference[0];
         }
 
-        var transpose = new ReadOnlyTensorSpan<double>(factors, [Rank, count], [1, Rank]);
+        var transpose = new ReadOnlyTensorSpan<double>(factors, [width, count], [1, width]);
         var qr = QrFactorization.Create(transpose, pivotColumns: true);
         var r = qr.GetR();
-        var threshold = Math.Abs(r[0]) * Rank * (double.BitIncrement(1) - 1);
+        var threshold = Math.Abs(r[0]) * tolerance;
         // (L B)ᵀ P = Q R. Solve Rᵀ z = Pᵀ difference. The Wald sum of squares is zᵀ z.
         var z = new double[count];
         for (var i = 0; i < count; i++)
@@ -143,7 +196,7 @@ public abstract class RegressionFit
             var diagonal = r[i * count + i];
             if (Math.Abs(diagonal) <= threshold)
             {
-                throw new ArgumentException("The joint test requires independent contrast rows.", nameof(hypothesis));
+                return null;
             }
 
             var rhs = difference[qr.ColumnPermutation[i]];

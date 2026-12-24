@@ -1,4 +1,56 @@
 #nullable enable
+Axiotypic.Numerics.Regression.ErrorMethod
+Axiotypic.Numerics.Regression.ErrorMethod.Name.get -> string!
+Axiotypic.Numerics.Regression.LeverageCorrection
+Axiotypic.Numerics.Regression.LeverageCorrection.HC0 = 0 -> Axiotypic.Numerics.Regression.LeverageCorrection
+Axiotypic.Numerics.Regression.LeverageCorrection.HC1 = 1 -> Axiotypic.Numerics.Regression.LeverageCorrection
+Axiotypic.Numerics.Regression.LeverageCorrection.HC2 = 2 -> Axiotypic.Numerics.Regression.LeverageCorrection
+Axiotypic.Numerics.Regression.LeverageCorrection.HC3 = 3 -> Axiotypic.Numerics.Regression.LeverageCorrection
 Axiotypic.Numerics.Regression.RegressionFit.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Numerics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
+Axiotypic.Numerics.Regression.RegressionFit.WithErrors(Axiotypic.Numerics.Regression.ErrorMethod! method) -> Axiotypic.Numerics.Regression.RobustInference!
+Axiotypic.Numerics.Regression.RobustInference
+Axiotypic.Numerics.Regression.RobustInference.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Numerics.Regression.RobustInference.DegreesOfFreedom.get -> int?
+Axiotypic.Numerics.Regression.RobustInference.Estimate(Axiotypic.Modeling.Contrast! contrast) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Regression.RobustTest!>!
+Axiotypic.Numerics.Regression.RobustInference.GetCoefficientTest(int index) -> Axiotypic.Numerics.Regression.RobustTest!
+Axiotypic.Numerics.Regression.RobustInference.GetConfidenceIntervals(Axiotypic.Modeling.DesignMatrix! rows, Axiotypic.Modeling.Offset? offset = null, double level = 0.95) -> Axiotypic.Numerics.Regression.FittedInterval[]!
+Axiotypic.Numerics.Regression.RobustInference.Method.get -> Axiotypic.Numerics.Regression.ErrorMethod!
+Axiotypic.Numerics.Regression.RobustInference.ToDataFrame(double level = 0.95) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+Axiotypic.Numerics.Regression.RobustInference.TTest(Axiotypic.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Numerics.Regression.RobustTest!
+Axiotypic.Numerics.Regression.RobustInference.WaldTest(Axiotypic.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Numerics.Regression.RobustWaldTest!
+Axiotypic.Numerics.Regression.RobustTest
+Axiotypic.Numerics.Regression.RobustTest.<Clone>$() -> Axiotypic.Numerics.Regression.RobustTest!
+Axiotypic.Numerics.Regression.RobustTest.DegreesOfFreedom.get -> int?
+Axiotypic.Numerics.Regression.RobustTest.Equals(Axiotypic.Numerics.Regression.RobustTest? other) -> bool
+Axiotypic.Numerics.Regression.RobustTest.Estimate.get -> double
+Axiotypic.Numerics.Regression.RobustTest.GetConfidenceInterval(double level = 0.95) -> (double Lower, double Upper)
+Axiotypic.Numerics.Regression.RobustTest.Label.get -> string!
+Axiotypic.Numerics.Regression.RobustTest.Method.get -> string!
+Axiotypic.Numerics.Regression.RobustTest.PValue.get -> double
+Axiotypic.Numerics.Regression.RobustTest.StandardError.get -> double
+Axiotypic.Numerics.Regression.RobustTest.Statistic.get -> double
+Axiotypic.Numerics.Regression.RobustWaldTest
+Axiotypic.Numerics.Regression.RobustWaldTest.<Clone>$() -> Axiotypic.Numerics.Regression.RobustWaldTest!
+Axiotypic.Numerics.Regression.RobustWaldTest.DenominatorDegreesOfFreedom.get -> int?
+Axiotypic.Numerics.Regression.RobustWaldTest.Equals(Axiotypic.Numerics.Regression.RobustWaldTest? other) -> bool
+Axiotypic.Numerics.Regression.RobustWaldTest.Method.get -> string!
+Axiotypic.Numerics.Regression.RobustWaldTest.NumeratorDegreesOfFreedom.get -> int
+Axiotypic.Numerics.Regression.RobustWaldTest.PValue.get -> double
+Axiotypic.Numerics.Regression.RobustWaldTest.Scaling.get -> double
+Axiotypic.Numerics.Regression.RobustWaldTest.Statistic.get -> double
+override Axiotypic.Numerics.Regression.ErrorMethod.ToString() -> string!
+override Axiotypic.Numerics.Regression.RobustTest.Equals(object? obj) -> bool
+override Axiotypic.Numerics.Regression.RobustTest.GetHashCode() -> int
+override Axiotypic.Numerics.Regression.RobustTest.ToString() -> string!
+override Axiotypic.Numerics.Regression.RobustWaldTest.Equals(object? obj) -> bool
+override Axiotypic.Numerics.Regression.RobustWaldTest.GetHashCode() -> int
+override Axiotypic.Numerics.Regression.RobustWaldTest.ToString() -> string!
+static Axiotypic.Numerics.Regression.ErrorMethod.Groups(Axiotypic.Modeling.GroupIndex! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
+static Axiotypic.Numerics.Regression.ErrorMethod.Groups<T>(Axiotypic.Numerics.IReadOnlySeries<T>! groups) -> Axiotypic.Numerics.Regression.ErrorMethod!
+static Axiotypic.Numerics.Regression.ErrorMethod.UnequalVariance(Axiotypic.Numerics.Regression.LeverageCorrection correction = Axiotypic.Numerics.Regression.LeverageCorrection.HC3) -> Axiotypic.Numerics.Regression.ErrorMethod!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Load<TFit>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> TFit!
+static Axiotypic.Numerics.Regression.RobustTest.operator !=(Axiotypic.Numerics.Regression.RobustTest? left, Axiotypic.Numerics.Regression.RobustTest? right) -> bool
+static Axiotypic.Numerics.Regression.RobustTest.operator ==(Axiotypic.Numerics.Regression.RobustTest? left, Axiotypic.Numerics.Regression.RobustTest? right) -> bool
+static Axiotypic.Numerics.Regression.RobustWaldTest.operator !=(Axiotypic.Numerics.Regression.RobustWaldTest? left, Axiotypic.Numerics.Regression.RobustWaldTest? right) -> bool
+static Axiotypic.Numerics.Regression.RobustWaldTest.operator ==(Axiotypic.Numerics.Regression.RobustWaldTest? left, Axiotypic.Numerics.Regression.RobustWaldTest? right) -> bool

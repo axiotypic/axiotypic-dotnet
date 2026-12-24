@@ -36,6 +36,33 @@ public sealed partial class GaussianFit
         }
     }
 
+    private protected override void ReadScores(Span<double> basis, Span<double> residuals)
+    {
+        if (IsExact)
+        {
+            throw new InvalidOperationException("Every residual is zero, so no method can estimate an error from them.");
+        }
+
+        var design = Specification.Design;
+        var sigma = Sigma;
+        for (var i = 0; i < residuals.Length; i++)
+        {
+            residuals[i] = new Scaled(Solution.Residuals[i], 0).Ratio(sigma);
+            var row = basis.Slice(i * Rank, Rank);
+            if (State.Slopes is { } slopes)
+            {
+                // With a residual standard deviation of one, the covariance factor gives the rows of Q.
+                var model = slopes.Predictor;
+                MultipleLinearRegressionResult.ApplyCovarianceFactor(design.RowSpan(i), row, slopes.Factor.Span,
+                    model.Origins, model.Exponents, new Scaled(1, 0), model.HasIntercept);
+            }
+            else
+            {
+                row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
+            }
+        }
+    }
+
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
     private Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);

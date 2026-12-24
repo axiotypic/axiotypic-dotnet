@@ -15,6 +15,7 @@ internal sealed class ModelReference
 {
     private static readonly JsonElement s_linear = Cases("linear_models.json");
     private static readonly JsonElement s_mixed = Cases("mixed_models.json");
+    private static readonly JsonElement s_robust = Cases("robust_errors.json");
 
     private readonly string _name;
     private readonly JsonElement _case;
@@ -30,6 +31,15 @@ internal sealed class ModelReference
 
     /// <summary>Finds a result of lme4, lmerTest or pbkrtest, which <c>mixed_models.R</c> writes.</summary>
     internal static ModelReference Mixed(string name) => new(s_mixed, name);
+
+    /// <summary>Finds a result of sandwich, which <c>robust_errors.R</c> writes.</summary>
+    internal static ModelReference Robust(string name) => new(s_robust, name);
+
+    /// <summary>Gets the names of every case that <c>robust_errors.R</c> writes, in order.</summary>
+    internal static string[] RobustNames() =>
+        [.. s_robust.EnumerateArray().Select(item => item.GetProperty("name").GetString()!)];
+
+    internal double[] Vector(string path) => ReferenceFile.Doubles(Field(path));
 
     internal double Number(string path) => Field(path).GetDouble();
 
