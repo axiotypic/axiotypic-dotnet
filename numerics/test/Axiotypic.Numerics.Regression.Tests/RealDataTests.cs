@@ -15,8 +15,8 @@ namespace Axiotypic.Numerics.Regression;
 public sealed class RealDataTests
 {
     // The unit is the standard error for a coefficient or a standard error, and the size of the value for the deviance
-    // and the log likelihood. glm agrees with a fit to 50 digits within 5.1e-14 of these units, and real_data.R allows
-    // 5e-13 between platforms.
+    // and the log likelihood. glm agreed with a fit to 50 digits within 5.1e-14 of these units when this was set, and
+    // real_data.R allows 5e-13 between platforms.
     private const double Tolerance = 5e-12;
 
     private static readonly JsonElement s_cases = ReferenceFile.Load("real_data.json").GetProperty("cases");
@@ -90,6 +90,8 @@ public sealed class RealDataTests
 
         void Check(string result, double expected, double actual, double unit)
         {
+            // The unit comes from the file. A negative one would let any difference pass.
+            Assert.True(double.IsFinite(unit) && unit > 0, $"{name}, {result}: the unit is {unit:R}.");
             var difference = Math.Abs(actual - expected) / unit;
             Assert.True(difference <= Tolerance, $"{name}, {result}: R gives {expected:R}, got {actual:R}. "
                 + $"The difference is {difference:E1} units, and the tolerance is {Tolerance:E1}.");
