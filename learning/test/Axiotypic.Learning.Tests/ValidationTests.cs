@@ -129,6 +129,15 @@ public sealed class ValidationTests
     }
 
     [Fact]
+    public void AnOptionsExpressionWithoutATypeNameSelectsTheOptions()
+    {
+        // This call does not compile if no overload has priority.
+        var report = Validation.CrossValidate(Regressors.Mean(), Column([0, 1, 2]), [0, 1, 2], Splits.KFold(3),
+            new() { Seed = 42 });
+        Assert.Equal(42UL, report.Seed);
+    }
+
+    [Fact]
     public void ShuffledStridedRowsRemainAlignedWithTargets()
     {
         // The two columns are x and x² with a padding element between them. The target is 5 + 2x − x².

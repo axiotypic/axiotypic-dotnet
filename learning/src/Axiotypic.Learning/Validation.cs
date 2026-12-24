@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 namespace Axiotypic.Learning;
@@ -16,6 +17,8 @@ public static class Validation
         => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError);
 
     /// <summary>Runs K-fold cross-validation with root mean squared error and the specified fit options.</summary>
+    // C# can also read new() as a CancellationToken. The priority makes CrossValidate(..., new() { Seed = 42 }) compile.
+    [OverloadResolutionPriority(1)]
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, KFoldSplit split, FitOptions? options)
         where TModel : IRegressionModel

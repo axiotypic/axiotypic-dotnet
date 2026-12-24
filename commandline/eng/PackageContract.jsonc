@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.20.0",
+  "baseline": "v0.21.0",
 
   "releaseOrder": ["Axiotypic.CommandLine", "Axiotypic.Processes"],
 

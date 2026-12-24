@@ -23,7 +23,7 @@ ignoreRegExpList:
   - /\bAX[A-Z]{2}\d+\b/g
 overrides:
   # Code and link targets keep the spelling of the APIs and files they name.
-  - filename: '**/*.md'
+  - filename: '**/*.{md,qmd}'
     # British spellings that the US dictionary accepts.
     flagWords:
       - analyse->analyze
@@ -50,6 +50,11 @@ overrides:
       - /^\s*```[\s\S]*?^\s*```/gm
       - /`[^`\n]+`/g
       - /\]\([^)\s]+\)/g
+  # Mathematics, and the attributes of figures and tables.
+  - filename: '**/*.qmd'
+    ignoreRegExpList:
+      - /\$[^$\n]+\$/g
+      - /\{[#.\w][^}\n]*\}/g
 words:
   - alef
   - Alefeld
@@ -78,12 +83,14 @@ words:
   - bobyqa
   - bogacki
   - brentq
+  - broyden
   - bvls
   - byref
   - cdist
   - Chandrupatla
   - chisquare
   - chwirut
+  - citeproc
   - cityblock
   - cnotin
   - codebook
@@ -94,6 +101,7 @@ words:
   - configfile
   - corrcoef
   - crossref
+  - csljson
   - cutoff
   - cval
   - DACFX
@@ -107,6 +115,7 @@ words:
   - derivs
   - diag
   - docfx
+  - dois
   - dormand
   - doublings
   - drit
@@ -160,6 +169,7 @@ words:
   - glmer
   - gmean
   - golay
+  - goldfarb
   - gpos
   - gsub
   - gtol
@@ -179,6 +189,7 @@ words:
   - iend
   - ifft
   - ifftshift
+  - ILGPU
   - indelvi
   - inspectable
   - interp
@@ -227,6 +238,7 @@ words:
   - lstsq
   - marquardt
   - Marsaglia
+  - mathml
   - matérn
   - mavro
   - maxclust
@@ -358,6 +370,7 @@ words:
   - sfnt
   - shadda
   - shampine
+  - shanno
   - shellcheck
   - significands
   - skia
@@ -373,6 +386,7 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - strang
   - subinterval
   - subintervals
   - submodel
@@ -429,6 +443,7 @@ words:
   - wwwroot
   - xatol
   - xoshiro
+  - xrefmap
   - xtol
   - ybar
   - zenodo

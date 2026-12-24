@@ -158,8 +158,9 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
    k-means, a tree and grouped validation. D + E add [GP parameter fitting](gaussian-processes.md#learning-parameters).
    G continues on its own compatibility criteria. Share the derivative engine only after equivalence.
 4. **Expansion.** Prioritize forests and boosting, sparse input, VFE, then minibatch SVGP, larger neural
-   models and wider exchange coverage using measured accuracy, throughput and memory. Revisit GPU work
-   after profiling these jobs and specifying device transfer and precision tests.
+   models and wider exchange coverage using measured accuracy, throughput and memory. Revisit
+   [GPU work](machine-learning-execution.md#gpu-execution) after profiling these jobs and specifying
+   device transfer and precision tests.
 
 With three teams, group B/C/I, A/D and E/F/G. Start H as a short compatibility investigation with
 the first team, then separate the two adapters as capacity allows. With fewer people, finish the
