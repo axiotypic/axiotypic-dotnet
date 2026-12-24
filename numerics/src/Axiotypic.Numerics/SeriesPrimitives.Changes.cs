@@ -103,18 +103,17 @@ public static partial class SeriesPrimitives
     /// <para>
     /// The values can be outside the range of a <see cref="double"/>, as those of <see cref="Decimal128"/> and
     /// <see cref="BigInteger"/> can. A number type of the caller's own must always convert to <see cref="double"/>. If it
-    /// holds fractions, or does not convert to <see cref="BigInteger"/> as well, its values and the differences between
-    /// them must also be in the normal range of a <see cref="double"/>. Otherwise the result can be wrong or NaN.
+    /// holds fractions, or does not convert to <see cref="BigInteger"/> as well, its finite values and the differences
+    /// between them must also be zero or in the normal range of a <see cref="double"/>. Otherwise the result can be wrong
+    /// or NaN.
     /// </para>
     /// <para>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
     /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
     /// </para>
     /// <para>
-    /// A <see cref="float"/> or <see cref="Half"/> result is the exact change, rounded once, if both values are in the
-    /// normal range of a <see cref="double"/>. The exception is the same as for
-    /// <see cref="Difference{T, TResult}(IReadOnlySeries{T}, int)"/>. The difference between two such values must be in
-    /// that range too, or be zero.
+    /// A <see cref="float"/> or <see cref="Half"/> result is the exact change, rounded once. The exception is the same as
+    /// for <see cref="Difference{T, TResult}(IReadOnlySeries{T}, int)"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is less than one.</exception>

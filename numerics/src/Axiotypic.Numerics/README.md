@@ -932,16 +932,16 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 - **Percentage changes.** `RelativeChange` gives a fraction, so 0.1 is a rise of 10%. A change from zero is infinite, or
   NaN if both values are zero. A change from an infinite value to a finite one is -1. A change to or from a missing
   value is missing, and no gap is filled. The values can be outside the range of a `double`, as those of `Decimal128`
-  and `BigInteger` can. Your own number type must always convert to `double`. For values outside that range, it must also
-  hold only whole numbers and convert to `BigInteger`.
+  and `BigInteger` can. Your own number type must always convert to `double`. If it holds fractions, or does not convert
+  to `BigInteger` as well, its finite values and the differences between them must be zero or in the normal range of a
+  `double`.
 - **`decimal` and plain integers.** They cannot hold the missing first values, so a lag or a difference throws
   `OverflowException`. Name a result type that can: `double` for `decimal`, and `double` or `NaInt<int>` for integers. An
   integer result drops the fraction of each value first, so the change from 10.95 to 11.05 would be 1. A relative change
   needs a floating-point result.
 - **`float` and `Half` results.** A difference or relative change is rounded once, from its exact value. The exception
   is a number type of your own that holds fractions or does not convert to `BigInteger`. Its change can be rounded to
-  `double` first, so the result can be one unit in the last place away. A relative change also needs values in the
-  normal range of a `double`. For the exception, the difference must be in that range too, or be zero.
+  `double` first, so the result can be one unit in the last place away.
 - **F#.** Name the type of the values, as above, so that the compiler can choose between the two forms of a method.
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
