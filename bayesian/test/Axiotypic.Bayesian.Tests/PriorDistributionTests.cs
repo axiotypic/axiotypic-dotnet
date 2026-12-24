@@ -128,12 +128,14 @@ public sealed class PriorDistributionTests
     {
         foreach (var bad in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0, -1 })
         {
+            Assert.Throws<ArgumentOutOfRangeException>("sd", () => new Normal(0, bad));
             Assert.Throws<ArgumentOutOfRangeException>("scale", () => new HalfNormal(bad));
             Assert.Throws<ArgumentOutOfRangeException>("logSd", () => new LogNormal(0, bad));
             Assert.Throws<ArgumentOutOfRangeException>("alpha", () => new Beta(bad, 1));
             Assert.Throws<ArgumentOutOfRangeException>("beta", () => new Beta(1, bad));
         }
 
+        Assert.Throws<ArgumentOutOfRangeException>("mean", () => new Normal(double.NaN, 1));
         Assert.Throws<ArgumentOutOfRangeException>("logMean", () => new LogNormal(double.NaN, 1));
         Assert.Throws<ArgumentNullException>("prior", () => new Model().Parameter("x", (RealDistribution)null!));
     }
@@ -157,21 +159,64 @@ public sealed class PriorDistributionTests
         model.Parameter("input", new HalfNormal(1));
         var batch = model.SamplePrior(4, 1, token).BeginUpdate();
         var foreign = Create(name, new Model().Parameter("input", new HalfNormal(1)));
-        foreach (var declare in new Action[]
+        foreach (var (parameter, declare) in new (string, Action)[]
         {
-            () => model.Parameter("x", foreign),
-            () => model.Observe("x", foreign, [0.5]),
-            () => model.Outcome("x", foreign, 1),
-            () => model.Scope("part").Parameter("x", foreign),
-            () => batch.Parameter("x", foreign),
-            () => batch.Observe("x", foreign, [0.5]),
+            ("prior", () => model.Parameter("x", foreign)),
+            ("likelihood", () => model.Observe("x", foreign, [0.5])),
+            ("distribution", () => model.Outcome("x", foreign, 1)),
+            ("prior", () => model.Scope("part").Parameter("x", foreign)),
+            ("prior", () => batch.Parameter("x", foreign)),
+            ("likelihood", () => batch.Observe("x", foreign, [0.5])),
         })
         {
-            var error = Assert.Throws<ArgumentException>(declare);
-            Assert.Equal("The distribution refers to another model.", error.Message);
+            var error = Assert.Throws<ArgumentException>(parameter, declare);
+            Assert.StartsWith("The distribution refers to another model.", error.Message, StringComparison.Ordinal);
         }
 
         Assert.Equal(["input"], model.Compile().Parameters.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void AWrongInputNamesTheArgumentOfTheCaller()
+    {
+        var first = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
+        var second = GroupIndex.Create(Series.Create(["c", "d", "d"], name: "class"), ["c", "d"]);
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([1d, 2, 3]), Link.Identity);
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var bySchool = model.Parameter("bySchool", new HalfNormal(1), Dimension.ForGroups(first));
+        var other = new Model();
+        var foreign = other.Parameter("sd", new HalfNormal(1));
+        var foreignBeta = other.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var pair = Expr.Constant([1, 2]);
+        var counts = Response.Binomial([1, 2, 3], 5);
+
+        Assert.Throws<ArgumentException>("prior", () => model.Parameter("x", new HalfNormal(pair)));
+        Assert.Throws<ArgumentException>("prior",
+            () => model.Parameter("x", new HalfNormal(bySchool), Dimension.ForGroups(second)));
+        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new HalfNormal(pair), [1d, 2, 3]));
+        Assert.Throws<ArgumentException>("distribution", () => model.Outcome("x", new HalfNormal(pair), 3));
+        foreach (var bad in new[] { foreign, pair })
+        {
+            Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new BetaBinomial(bad, 1), counts));
+            Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", BinomialLikelihood.FromLogit(bad), counts));
+            Assert.Throws<ArgumentException>("distribution", () => model.Outcome("x", new BetaBinomial(bad, 1), [5, 5, 5]));
+            Assert.Throws<ArgumentException>("distribution",
+                () => model.Outcome("x", BinomialLikelihood.FromLogit(bad), [5, 5, 5]));
+
+            // A regression builds its own distribution, which the caller never sees.
+            Assert.Throws<ArgumentException>("standardDeviation", () => model.Observe("x", spec, beta, standardDeviation: bad));
+            Assert.Throws<ArgumentException>("standardDeviation", () => model.Observe("x", design, beta, [1, 2, 3], bad));
+            Assert.Throws<ArgumentException>("standardDeviation",
+                () => model.Outcome("x", spec, design, beta, standardDeviation: bad));
+        }
+
+        Assert.Throws<ArgumentException>("coefficients", () => model.Observe("x", spec, foreignBeta, standardDeviation: 1));
+        Assert.Throws<ArgumentException>("coefficients", () => model.Observe("x", design, foreignBeta, [1, 2, 3], 1));
+        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation",
+            () => model.Outcome("x", spec, design, beta, standardDeviation: 0));
+        model.Observe("x", spec, beta, standardDeviation: 1);
     }
 
     [Theory]
@@ -210,7 +255,7 @@ public sealed class PriorDistributionTests
         foreach (var bad in new[] { foreign, Expr.Constant([1, 2]) })
         {
             var prior = GaussianGroupPrior.Diagonal(new HalfNormal(size), new HalfNormal(bad));
-            Assert.Throws<ArgumentException>(() => model.GroupEffects("s", spec.Varying[0], prior));
+            Assert.Throws<ArgumentException>("prior", () => model.GroupEffects("s", spec.Varying[0], prior));
             Assert.Equal(["size"], model.Compile().Parameters.Select(p => p.Name));
         }
 

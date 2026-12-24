@@ -157,7 +157,7 @@ public sealed class Normal : RealDistribution
     private readonly Expr _sd;
 
     /// <summary>Specifies a fixed mean and positive standard deviation.</summary>
-    public Normal(double mean, double sd) : this(Expr.Constant(mean), Expr.Constant(sd))
+    public Normal(double mean, double sd) : this(DistributionInputs.Constant(mean, nameof(mean)), DistributionInputs.Constant(sd, nameof(sd)))
     {
     }
 
@@ -229,7 +229,7 @@ public sealed partial class Model
     private Expr DeclarePrior(string name, RealDistribution prior, Dimension? dimension, DesignSchema? schema)
     {
         ArgumentNullException.ThrowIfNull(prior);
-        prior.Validate(_owner, dimension?.Length ?? 1, dimension);
+        prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
         var transform = TransformOf(prior.Support);
         var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
         var values = transform switch
@@ -267,7 +267,7 @@ public sealed partial class Model
     public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed)
     {
         ArgumentNullException.ThrowIfNull(likelihood);
-        likelihood.Validate(_owner, observed.Length);
+        likelihood.Validate(_owner, observed.Length, nameof(likelihood));
         var data = Expr.Constant(observed, nameof(observed));
         likelihood.CheckObserved(data.Data!, nameof(observed));
         var terms = likelihood.ObservedTerms(data);
@@ -296,7 +296,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count);
+        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         CheckComplete(counts);
         var outcome = OutcomeSpec.Counts(name, likelihood, counts.Trials.ToArray());
         AddCounts(likelihood, likelihood.LogTerms(counts), counts, outcome);
@@ -311,7 +311,7 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(likelihood);
         ArgumentNullException.ThrowIfNull(counts);
-        likelihood.Validate(_owner, counts.Count);
+        likelihood.Validate(_owner, counts.Count, nameof(likelihood));
         CheckComplete(counts);
         AddBinomial(name, likelihood, counts);
     }
@@ -430,7 +430,16 @@ public sealed partial class Model
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
         var mean = spec.PredictMean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
 
-        Observe(name, new Normal(mean, standardDeviation), response.Values);
+        Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
+    }
+
+    // Checks the inputs of a Gaussian regression here, so that an error names what the caller passed.
+    private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
+    {
+        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
+        DistributionInputs.Validate(_owner, rows, null, "coefficients", mean);
+        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), mean, standardDeviation);
+        return new Normal(mean, standardDeviation);
     }
 
     /// <summary>Adds a Gaussian likelihood using a design and coefficients from the same schema.</summary>
@@ -444,7 +453,7 @@ public sealed partial class Model
         }
 
         DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        Observe(name, new Normal(Functions.Dot(design, coefficients), standardDeviation), observed);
+        Observe(name, RegressionResponse(Functions.Dot(design, coefficients), standardDeviation, design.RowCount), observed);
     }
 
     /// <summary>Adds one scalar log factor. Use <see cref="Functions.Sum"/> for vector contributions.</summary>
