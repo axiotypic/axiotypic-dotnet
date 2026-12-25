@@ -69,7 +69,7 @@ public sealed partial class CompiledModel
             throw Mismatch($"'{name}' has another dimension in the file.");
         }
 
-        // No file holds a basis, so these draws came from a model without the curve, or lost its interval.
+        // A saved parameter has no basis interval to compare with the model's.
         if (dimension?.Basis is not null && saved?.Basis is null)
         {
             throw Mismatch($"'{name}' belongs to an approximate curve in the model, and the file has no interval for it.");
@@ -131,8 +131,8 @@ public sealed partial class CompiledModel
             token.ThrowIfCancellationRequested();
             var (chain, draw) = Math.DivRem(row, source.Draws);
 
-            // An excluded draw can have no values.
-            if (source.SkipPrediction(chain, draw, true))
+            // Only an excluded draw can have no values. A finite log weight can regain mass in a later update.
+            if (source.IsExcluded(chain, draw))
             {
                 continue;
             }
@@ -254,8 +254,8 @@ public sealed partial class CompiledModel
             }
             else if (step.Node.Process is { } process)
             {
-                // An error E in the covariance K changes the log density by half of trace(K^-1 E) - a'Ea, where a = K^-1 r
-                // for the residuals r.
+                // For residuals r and a = K^-1 r, a perturbation E of K changes the log density to first order
+                // by (a'Ea - trace(K^-1 E)) / 2. Bound the two terms separately.
                 var lower = Factor(step, workspace);
                 var weights = workspace.Slice(step.Start - process.Inputs.Length, process.Inputs.Length).ToArray();
 

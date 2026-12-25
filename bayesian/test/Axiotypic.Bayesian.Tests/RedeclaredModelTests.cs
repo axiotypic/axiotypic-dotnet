@@ -90,6 +90,16 @@ public class RedeclaredModelTests
     }
 
     [Fact]
+    public void AFiniteTotalCannotHideAnInvalidStepAfterReload()
+    {
+        var loaded = Reload(Fit(Process()));
+        var changed = Process();
+        // A reciprocal maps the overflowing exponential back to zero, leaving the final sum unchanged.
+        changed.AddLogDensity(1 / Functions.Exp(1000));
+        AssertMismatch("log density", () => changed.PredictGaussianProcess("y", loaded, [0.25], cancellationToken: Token));
+    }
+
+    [Fact]
     public void ALatentCurveWithOtherPointsFails()
     {
         var loaded = Reload(Fit(Curve()));
@@ -97,7 +107,7 @@ public class RedeclaredModelTests
         AssertMismatch("curve 'curve'", () => Curve(kernel: GaussianProcessKernel.Matern52).Predict(loaded, Token));
         AssertMismatch("omit 'curve'", () => Curve().Predict(loaded.Keep("length", "curve.z"), Token));
 
-        // The first draw has no weight, so the check skips it.
+        // The first draw is permanently excluded, so the check skips it.
         var weighted = Reload(Fit(Curve()).Reweight(draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0,
             cancellationToken: Token));
         _ = Curve().Predict(weighted, Token);
@@ -124,6 +134,12 @@ public class RedeclaredModelTests
                     var loaded = Reload(fit);
                     _ = predict(declare(inputs), loaded);
                     AssertMismatch("in the file", () => predict(declare(moved), loaded));
+
+                    // An unseeded prediction still uses a draw whose weight rounded to zero.
+                    var weighted = Reload(fit.Reweight(draw => draw.Draw == 2 ? -2000 : 0, smooth: false, cancellationToken: Token));
+                    Assert.Equal(0, weighted.Weights()[2]);
+                    _ = predict(declare(inputs), weighted);
+                    AssertMismatch("in the file", () => predict(declare(moved), weighted));
                     return;
                 }
             }
