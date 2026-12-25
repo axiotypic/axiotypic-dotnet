@@ -161,16 +161,29 @@ public sealed partial class UpdatedPosterior : ParameterDraws
 
 // Only positive weights reach this accumulator. Track whether the event covers the whole
 // support, since even the exact sum of the rounded weights can be less than one.
-internal struct EventMass
+internal struct EventMass(int draws)
 {
+    // Skip exact zeros for rare events. After draws / 32 matches, adding a masked weight
+    // avoids branching on every predicate result for common events.
+    private int _matchesUntilSwitch = draws / 32;
     private CompensatedSum _mass;
     private bool _missed;
 
     internal void Add(double weight, bool included)
     {
-        // Multiplication by zero or one is exact and avoids branching on an unpredictable predicate.
         _missed |= !included;
-        _mass.Add(weight * (included ? 1 : 0));
+        if (_matchesUntilSwitch > 0)
+        {
+            if (included)
+            {
+                _mass.Add(weight);
+                _matchesUntilSwitch--;
+            }
+        }
+        else
+        {
+            _mass.Add(weight * (included ? 1 : 0));
+        }
     }
 
     internal readonly double Probability => _missed ? Math.Min(_mass.Value, 1) : 1;

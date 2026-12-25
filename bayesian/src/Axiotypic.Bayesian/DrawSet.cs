@@ -82,7 +82,7 @@ public closed class DrawSet
         var weights = Importance?.Normalized;
         var chains = Chains;
         var draws = Draws;
-        var mass = new EventMass();
+        var mass = new EventMass(weights?.Length ?? 0);
         long count = 0;
         for (var c = 0; c < chains; c++)
         {

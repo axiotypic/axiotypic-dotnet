@@ -170,6 +170,8 @@ public sealed partial class PosteriorVariable
         return new(_values[chain], [DrawsPerChain, Length]);
     }
 
+    internal ReadOnlySpan<double> Row(int chain, int draw) => _values[chain].AsSpan(draw * Length, Length);
+
     /// <summary>Copies every element to [chain, draw, element], including strided destinations.</summary>
     public void CopyDrawsTo(TensorSpan<double> destination)
     {
@@ -299,30 +301,44 @@ public sealed partial class PosteriorVariable
     {
         ArgumentNullException.ThrowIfNull(predicate);
         CheckElement(element);
-        var weights = _weights;
-        var mass = new EventMass();
-        long count = 0;
-        for (var c = 0; c < Chains; c++)
+        if (_weights is not null)
         {
-            var chain = _values[c];
+            return WeightedProbability(predicate, element, _weights);
+        }
+
+        long count = 0;
+        foreach (var chain in _values)
+        {
             for (var d = 0; d < DrawsPerChain; d++)
             {
-                if (weights is null)
-                {
-                    count += predicate(chain[d * Length + element]) ? 1 : 0;
-                }
-                else
-                {
-                    var weight = weights[c * DrawsPerChain + d];
-                    if (weight > 0)
-                    {
-                        mass.Add(weight, predicate(chain[d * Length + element]));
-                    }
-                }
+                count += predicate(chain[d * Length + element]) ? 1 : 0;
             }
         }
 
-        return weights is null ? count / ((double)Chains * DrawsPerChain) : mass.Probability;
+        return count / ((double)Chains * DrawsPerChain);
+    }
+
+    private double WeightedProbability(Func<double, bool> predicate, int element, ReadOnlySpan<double> weights)
+    {
+        var mass = new EventMass(weights.Length);
+        foreach (var chain in _values)
+        {
+            var rows = weights[..DrawsPerChain];
+            var index = element;
+            foreach (var weight in rows)
+            {
+                if (weight > 0)
+                {
+                    mass.Add(weight, predicate(chain[index]));
+                }
+
+                index += Length;
+            }
+
+            weights = weights[rows.Length..];
+        }
+
+        return mass.Probability;
     }
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>

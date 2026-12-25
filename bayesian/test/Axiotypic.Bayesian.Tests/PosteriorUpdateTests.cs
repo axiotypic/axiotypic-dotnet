@@ -99,6 +99,52 @@ public sealed class PosteriorUpdateTests
     }
 
     [Fact]
+    public void WeightedEventsVisitEachPositiveWeightOnceInDrawOrder()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1), new Dimension("pair", 2));
+        var fit = model.Sample(new NutsOptions(17) { Chains = 2, Warmup = 20, Draws = 128 }, cancellationToken: token);
+        var draws = fit.Reweight(d => d.Draw % 2 == 0 ? 0 : double.NegativeInfinity,
+            smooth: false, cancellationToken: token);
+        var expected = fit["x"].Draws(1).Where((_, i) => i % 2 == 0).ToArray();
+        foreach (var hits in new[] { 0, 1, 7, 8, 9, 100, 128 })
+        {
+            var visited = new List<double>();
+            var probability = draws["x"].Probability(Match, 1);
+            Assert.Equal(expected, visited);
+            Assert.Equal(hits / 128.0, probability);
+            visited.Clear();
+            Assert.Equal(probability, draws.Probability(d => Match(d["x", 1])));
+            Assert.Equal(expected, visited);
+
+            bool Match(double value)
+            {
+                visited.Add(value);
+                return visited.Count <= hits;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(128)]
+    [InlineData(512)]
+    public void EventMassPreservesSmallWeightsAcrossTheSwitch(int draws)
+    {
+        // Each small match is an eighth of a step at 0.5. Together they contribute one step.
+        var mass = new EventMass(draws);
+        mass.Add(0.5, true);
+        for (var i = 0; i < 8; i++)
+        {
+            mass.Add(Math.ScaleB(1, -56), true);
+        }
+
+        mass.Add(1 - Math.BitIncrement(0.5), false);
+        Assert.Equal(Math.BitIncrement(0.5), mass.Probability);
+    }
+
+    [Fact]
     public void SummaryAndQuantileKeepTheOriginalDrawWeights()
     {
         var token = TestContext.Current.CancellationToken;
