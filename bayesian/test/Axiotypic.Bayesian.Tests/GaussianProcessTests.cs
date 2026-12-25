@@ -566,6 +566,73 @@ public sealed class GaussianProcessTests
     }
 
     [Fact]
+    public void RepeatedTrainingRowsHaveThePrecisionOfTheirAverage()
+    {
+        // Five independent measurements of the same value are equivalent to one with variance d / 5.
+        // The point at 100 is independent. At 1 the correlation with the repeated point is one half.
+        const double D = 1e-12;
+        var fit = GaussianProcess.Condition([100, 0, 0, -0.0, 0, 0], new double[6], Scale, 1, D / 4, jitter: 3 * D / 4);
+        double[] query = [1, 0, 100, -0.0, 1];
+        var latent = fit.PredictJointLatent(query);
+        var observed = fit.PredictJointObservations(query);
+        var expected = D / (5 + D);
+        Assert.Equal(expected, latent.Variance[1], 2e-14 * expected);
+        Assert.Equal(expected + D / 4, observed.Variance[3], 2e-14 * expected);
+        Assert.Equal(expected / 2, latent.Covariance[0, 1], 2e-14 * expected);
+        Assert.Equal(latent.Covariance[0, 1], observed.Covariance[3, 4]);
+        Assert.Equal(latent.Variance[1], observed.Covariance[1, 3]);
+        Assert.Equal(latent.Variance.ToArray(), fit.PredictLatent(query).Variance.ToArray());
+        Assert.Equal(observed.Variance.ToArray(), fit.PredictObservations(query).Variance.ToArray());
+    }
+
+    [Fact]
+    public void SmallNoisePreservesCovarianceBetweenDistinctTrainingPoints()
+    {
+        // For a two-point kernel with variance V, correlation 1/2 and noise 1, the posterior covariance
+        // is (V / 2) / ((V + 1)^2 - V^2 / 4). Here V + 1 rounds to V.
+        var variance = Math.ScaleB(1, 100);
+        var fit = GaussianProcess.Condition([0, 1], [0, 0], Scale, variance, 1);
+        double[] query = [1, 0, 1];
+        var joint = fit.PredictJointLatent(query);
+        var expected = (2.0 / 3) / variance;
+        Assert.Equal(expected, joint.Covariance[0, 1], 2e-14 * expected);
+        Assert.Equal(joint.Covariance[0, 1], joint.Covariance[1, 2]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(query).Variance.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1e-14)]
+    [InlineData(1e-12)]
+    [InlineData(4e-12)]
+    public void IdenticalKernelColumnsHaveTheSameCovariance(double noise)
+    {
+        // The correlation rounds to 1. The two training rows therefore measure the same latent
+        // value, with posterior precision 1 + 2 / d. The factor loses digits in its second pivot.
+        double[] inputs = [0, 1e-15];
+        var fit = GaussianProcess.Condition(inputs, [0, 0], 1, 1, noise);
+        var joint = fit.PredictJointLatent(inputs);
+        var expected = noise / (2 + noise);
+        Assert.Equal(expected, joint.Variance[0], 2e-14 * expected);
+        Assert.Equal(joint.Variance[0], joint.Variance[1]);
+        Assert.Equal(joint.Variance[0], joint.Covariance[0, 1]);
+        Assert.Equal(joint.Covariance[0, 1], fit.PredictJointObservations(inputs).Covariance[0, 1]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(inputs).Variance.ToArray());
+    }
+
+    [Fact]
+    public void UnitCorrelationDoesNotMakeDifferentColumnsInterchangeable()
+    {
+        // The first two points have correlation one after rounding, but the second is
+        // closer to the third. Their covariances with that point must remain distinct.
+        double[] inputs = [0, 1e-9, 1];
+        var fit = GaussianProcess.Condition(inputs, new double[3], 1, 1, 0.25);
+        Assert.Equal(1, fit.Covariance.Evaluate(inputs[0], inputs[1]));
+        var joint = fit.PredictJointLatent(inputs);
+        Assert.True(joint.Covariance[1, 2] > joint.Covariance[0, 2]);
+        Assert.Equal(joint.Variance.ToArray(), fit.PredictLatent(inputs).Variance.ToArray());
+    }
+
+    [Fact]
     public void AHighlyUncertainQueryCannotSuppressNoiseAtAnotherPoint()
     {
         // The distant point is independent of the training point and has variance 10^15. At the training

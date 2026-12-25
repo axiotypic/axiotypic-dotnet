@@ -147,19 +147,14 @@ public sealed class ConditionedGaussianProcess
         var known = new bool[joint ? q : 0];
         var columns = new double[joint ? checked(n * q) : n];
         var rounding = n * (Math.BitIncrement(1.0) - 1) * Covariance.Variance;
+        var baseTolerance = 32 * rounding;
         var jointTolerance = 0.0;
         var adjustment = NoiseVariance + Jitter;
-        int[]? training = null;
-        var useWeights = adjustment > 0 && adjustment < Covariance.Variance;
-        if (joint && useWeights)
-        {
-            training = new int[q];
-            for (var i = 0; i < q; i++)
-            {
-                training[i] = _inputs.AsSpan().IndexOf(query[i]);
-            }
-        }
+        var root = Math.Sqrt(adjustment);
+        var useTraining = adjustment > 0 && adjustment < Covariance.Variance;
+        var training = joint && useTraining ? new int[q] : null;
 
+        bool[]? matching = null;
         double[]? weights = null;
         var clamped = 0;
         for (var i = 0; i < q; i++)
@@ -167,41 +162,54 @@ public sealed class ConditionedGaussianProcess
             var column = columns.AsSpan(joint ? i * n : 0, n);
             var mean = queryMean.IsEmpty ? _mean : queryMean[queryMean.Length == 1 ? 0 : i];
             means[i] = MeanAt(query[i], mean, column);
-            GaussianProcessFactor.SolveLower(_lower, column, column);
-            var variance = Covariance.Variance - TensorPrimitives.Dot<double>(column, column);
-            var tolerance = 32 * rounding;
-            var row = useWeights ? training?[i] ?? _inputs.AsSpan().IndexOf(query[i]) : -1;
-            if (joint || row >= 0 || variance < -tolerance)
+            var row = useTraining ? _inputs.AsSpan().IndexOf(query[i]) : -1;
+            var share = 1.0;
+            bool[]? group = null;
+            double variance;
+            if (row >= 0)
+            {
+                // With A = K + dI = LL' and b averaging all rows at this input, k = Ab - db.
+                // Store u = sqrt(d) L^-1 b. The variance d (b'b - u'u) avoids subtracting two
+                // numbers close to the kernel variance, even when V + d rounds to V.
+                if (column.Count(Covariance.Variance) > 1)
+                {
+                    group = matching ??= new bool[n];
+                    (row, share) = MatchingRows(query[i], column, group);
+                }
+
+                SolveTrainingColumn(row, group, root * share, column);
+                var weight = share - TensorPrimitives.Dot<double>(column[row..], column[row..]);
+                variance = adjustment * weight;
+                // At most n measurements of this value contribute precision n / d. If cancellation
+                // violates that bound, evaluate the equivalent sqrt(d) u' L^-1 k directly.
+                if (weight < 1 / (n + adjustment / Covariance.Variance))
+                {
+                    weights ??= new double[n];
+                    FillCross(query[i], weights);
+                    GaussianProcessFactor.SolveLower(_lower, weights, weights);
+                    variance = root * TensorPrimitives.Dot<double>(column, weights);
+                }
+            }
+            else
+            {
+                GaussianProcessFactor.SolveLower(_lower, column, column);
+                variance = Covariance.Variance - TensorPrimitives.Dot<double>(column, column);
+            }
+
+            var tolerance = baseTolerance;
+            if (joint || variance < -tolerance)
             {
                 // The conditional covariance is a Schur complement. A perturbation E to
                 // the joint kernel contributes [-w, 1]' E [-w, 1] to first order, where
-                // w = K^-1 k. Bound it using the actual interpolation weights at this query.
+                // w = A^-1 k. Bound it using the actual interpolation weights at this query.
                 weights ??= new double[n];
                 column.CopyTo(weights);
                 GaussianProcessFactor.SolveTranspose(_lower, weights);
-
-                // At a training point the subtraction above can lose the entire variance. With A = K + dI and
-                // w = A^-1 k, the conditional covariances with all training points are k - K w = d w.
-                if (row >= 0)
-                {
-                    variance = adjustment * weights[row];
-                }
-
-                if (matrix is not null && training is not null)
-                {
-                    // Keep the entries for later queries while this column's weights are available.
-                    for (var j = i + 1; j < q; j++)
-                    {
-                        if (training[j] >= 0)
-                        {
-                            matrix[j * q + i] = adjustment * weights[training[j]];
-                        }
-                    }
-                }
-
                 var sensitivity = 1.0;
-                foreach (var weight in weights)
+                for (var j = 0; j < n; j++)
                 {
+                    // For a training column w = b - sqrt(d) L^-T u.
+                    var weight = row < 0 ? weights[j] : (j == row || group?[j] == true ? share : 0) - root * weights[j];
                     sensitivity += Math.Abs(weight);
                 }
 
@@ -232,7 +240,7 @@ public sealed class ConditionedGaussianProcess
 
             if (joint)
             {
-                // Noise makes the reported variance positive, so test the latent variance before adding it.
+                // Independent observation noise never contributes to an off-diagonal covariance.
                 known[i] = variance == 0;
             }
 
@@ -244,12 +252,17 @@ public sealed class ConditionedGaussianProcess
 
             if (matrix is not null)
             {
+                if (training is not null)
+                {
+                    training[i] = row;
+                }
+
                 matrix[i * q + i] = variances[i];
                 for (var j = 0; j < i; j++)
                 {
-                    var otherRow = training?[j] ?? -1;
                     double value;
-                    if (query[i] == query[j])
+                    var other = training?[j] ?? -1;
+                    if (query[i] == query[j] || (row >= 0 && row == other))
                     {
                         value = variance;
                     }
@@ -257,20 +270,14 @@ public sealed class ConditionedGaussianProcess
                     {
                         value = 0;
                     }
-                    // When both points are in the training data, always use the same row of K. The
-                    // two transpose solves can round differently, and repeated queries must agree.
-                    else if (row >= 0 && (otherRow < 0 || row < otherRow))
-                    {
-                        value = matrix[i * q + j];
-                    }
-                    else if (otherRow >= 0)
-                    {
-                        value = adjustment * weights![otherRow];
-                    }
                     else
                     {
-                        value = Covariance.Evaluate(query[i], query[j]) -
-                            TensorPrimitives.Dot<double>(column, columns.AsSpan(j * n, n));
+                        // Distinct training points have disjoint b vectors. The mixed case pairs
+                        // one training column u with an ordinary column L^-1 k.
+                        var dot = TensorPrimitives.Dot<double>(column, columns.AsSpan(j * n, n));
+                        value = row >= 0 && other >= 0 ? -adjustment * dot
+                            : row >= 0 || other >= 0 ? root * dot
+                            : Covariance.Evaluate(query[i], query[j]) - dot;
                     }
 
                     matrix[i * q + j] = matrix[j * q + i] = value;
@@ -281,13 +288,52 @@ public sealed class ConditionedGaussianProcess
         return new GaussianProcessPrediction(means, variances, matrix, clamped, jointTolerance);
     }
 
-    private double MeanAt(double input, double mean, Span<double> cross)
+    private (int First, double Share) MatchingRows(double input, ReadOnlySpan<double> cross, Span<bool> group)
+    {
+        // Nearby inputs can have correlation one after rounding. Average their rows only
+        // if the entire kernel columns agree, so K b still equals the query column.
+        for (var i = 0; i < group.Length; i++)
+        {
+            group[i] = _inputs[i] == input;
+            if (!group[i] && cross[i] == Covariance.Variance)
+            {
+                var j = 0;
+                while (j < cross.Length && Covariance.Evaluate(_inputs[i], _inputs[j]) == cross[j])
+                {
+                    j++;
+                }
+
+                group[i] = j == cross.Length;
+            }
+        }
+
+        return (group.IndexOf(true), 1.0 / group.Count(true));
+    }
+
+    private void SolveTrainingColumn(int row, bool[]? group, double entry, Span<double> column)
+    {
+        // The first nonzero of b is at row, so only the trailing triangle needs a solve.
+        var n = _inputs.Length;
+        column[..row].Clear();
+        for (var i = row; i < n; i++)
+        {
+            var right = i == row || group?[i] == true ? entry : 0;
+            var product = TensorPrimitives.Dot<double>(_lower.AsSpan(i * n + row, i - row), column[row..i]);
+            column[i] = (right - product) / _lower[i * n + i];
+        }
+    }
+
+    private void FillCross(double input, Span<double> cross)
     {
         for (var i = 0; i < _inputs.Length; i++)
         {
             cross[i] = Covariance.Evaluate(input, _inputs[i]);
         }
+    }
 
+    private double MeanAt(double input, double mean, Span<double> cross)
+    {
+        FillCross(input, cross);
         var prediction = mean + TensorPrimitives.Dot<double>(cross, _alpha);
         return double.IsFinite(prediction) ? prediction : throw new OverflowException("The predictive mean is not finite.");
     }
