@@ -52,6 +52,8 @@ public closed class DrawSet
     /// <summary>Gets a named variable using ordinal matching.</summary>
     public PosteriorVariable this[string name] => _lookup[name];
 
+    internal PosteriorVariable? FindVariable(string name) => _lookup.GetValueOrDefault(name);
+
     private protected PosteriorVariable[] Select(string[] names)
     {
         ArgumentNullException.ThrowIfNull(names);

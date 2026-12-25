@@ -99,7 +99,7 @@ public sealed partial class CompiledModel
                 continue;
             }
 
-            var saved = source.Variables.FirstOrDefault(variable => variable.Name == output.Name)
+            var saved = source.FindVariable(output.Name)
                 ?? throw Mismatch($"The draws omit '{output.Name}', which shows whether they fit this model.");
             CheckSavedDimension(output.Name, output.Dimension, saved.Dimension);
             if (output.IsCurve)

@@ -216,7 +216,7 @@ public sealed partial class CompiledModel
                 continue;
             }
 
-            var variable = source.Variables.FirstOrDefault(v => v.Name == name);
+            var variable = source.FindVariable(name);
             if (variable is null || origin is not null && variable.Origin != origin)
             {
                 throw new ArgumentException($"Retain '{name}' for prediction.", nameof(source));
@@ -258,7 +258,7 @@ public sealed partial class CompiledModel
                 throw new ArgumentException($"Use draws of '{block.Name}' from this model.", nameof(source));
             }
 
-            inputs[i] = source.Variables.FirstOrDefault(v => v.Name == block.Name)
+            inputs[i] = source.FindVariable(block.Name)
                 ?? throw new ArgumentException($"The draws omit '{block.Name}'.", nameof(source));
         }
 
