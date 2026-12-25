@@ -458,14 +458,34 @@ internal sealed class CountSolver
             var slack = tolerance * Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
             var binomial = _spec.Response as BinomialResponse;
             var y = binomial is null ? ((PoissonResponse)_spec.Response).Counts[i] : binomial.Successes[i];
-            if ((y > 0 && _change[i] < -slack) ||
-                ((binomial is null || y < binomial.Trials[i]) && _change[i] > slack))
+            var opposes = (y > 0 && _change[i] < -slack) ||
+                ((binomial is null || y < binomial.Trials[i]) && _change[i] > slack);
+            if (opposes && Math.Abs(_change[i]) > slack + StorageError(i, direction))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    // A value such as 2000.1 is stored rounded. This can move an observation that lies on the boundary of a separating
+    // direction to the wrong side of it. Returns the most that rounding each value by one unit in its last place, or up
+    // to two, changes the linear predictor. Whole numbers up to 2^53 are stored exactly.
+    private double StorageError(int row, ReadOnlySpan<double> direction)
+    {
+        var values = _spec.Design.RowSpan(row);
+        var error = 0.0;
+        for (var j = 0; j < _p; j++)
+        {
+            if (Math.Abs(values[j]) > 1L << 53 || values[j] != Math.Floor(values[j]))
+            {
+                var change = TensorPrimitives.Dot(_rotation.AsSpan(j * _p, _p), direction);
+                error += Math.Abs(values[j] / _scale[j] * change);
+            }
+        }
+
+        return DoubleConstants.MachineEpsilon * error;
     }
 
     private FitResult<CountSolution> Finish(double[] rotated, int iterations, double deviance, double logMass)

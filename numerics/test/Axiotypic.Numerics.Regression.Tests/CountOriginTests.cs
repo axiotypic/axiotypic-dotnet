@@ -129,6 +129,22 @@ public sealed class CountOriginTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(2000)]
+    [InlineData(1e5)]
+    public void RoundingInStoredDecimalsDoesNotHideSeparation(double origin)
+    {
+        // The first four points lie on the line that separates the others, until their tenths are stored rounded.
+        int[] x = [4, 1, 8, 7, 5, 8, 4, 3];
+        int[] w = [5, 8, 1, 2, 8, 5, 3, 7];
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", x.Select(value => origin + value / 10.0).ToArray())
+            .Continuous("w", w.Select(value => origin + value / 10.0).ToArray()).Build();
+        Assert.IsType<Separated>(Fit(design, Response.Bernoulli([0, 1, 0, 1, 1, 1, 0, 1])).Value);
+    }
+
+    [Theory]
     [InlineData(1e6)]
     [InlineData(1e8)]
     public void ALargeOriginDoesNotHideOrInventSeparation(double origin)
@@ -195,6 +211,7 @@ public sealed class CountOriginTests
     [Theory]
     [InlineData(100)]
     [InlineData(2000)]
+    [InlineData(2000.5)]
     [InlineData(1e8)]
     public void TranslatingARelatedPredictorDoesNotInventSeparation(double origin)
     {
