@@ -277,8 +277,8 @@ public sealed class SavitzkyGolay
         }
 
         destination = destination[..values.Length];
-        var inPlace = values.Overlaps(destination, out var offset);
-        if (inPlace && offset != 0)
+        var inPlace = values == destination;
+        if (!inPlace && values.Overlaps(destination))
         {
             throw new NumericsArgumentException("Supply separate storage or filter in place.", nameof(destination));
         }
