@@ -4,6 +4,7 @@
     <RootNamespace>Axiotypic.Forecasting</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj" />
