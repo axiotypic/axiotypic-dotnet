@@ -139,16 +139,17 @@ decimals, SciPy can miss ties and give a smaller p-value. The allowance suits va
   whole numbers.
 - If both samples of an association have an outlier more than about 10,000 times the smallest step,
   most pairings differ only slightly. The test can count different statistics as ties, and the
-  p-value is then too large. For example, take a correlation of n pairs, one of which has an outlier
-  of about 10,000,000 times the smallest step in both samples. The one-sided p-value is then about
-  1/n, however strong the association between the other values. That is the chance that a random
-  pairing keeps the outliers together.
+  p-value is then too large. For example, let both samples be 0, 1, 2, 3, 4 and 10,000,000, and test
+  for a positive correlation. Only one of the 720 pairings, the observed one, has a correlation that
+  high. The test counts all 120 pairings that keep the outliers together, so the p-value is 1/6
+  instead of 1/720. If the other values are further apart, the test counts fewer pairings.
 
 To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the
 third, use a larger unit, so that the numbers are smaller. To avoid the last, test integers with a
-statistic that is a whole number itself, because the test does not count different whole numbers as
-ties. For example, the sum of products of integers gives the same p-value as their Pearson
-correlation.
+statistic that is a whole number below about 4e13. The test does not count different whole numbers of
+that size as ties. For example, use the sum of products of the integers, which orders the pairings as
+their Pearson correlation does. If the sum is larger, subtract the observed sum in the callback, in
+integer arithmetic.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...

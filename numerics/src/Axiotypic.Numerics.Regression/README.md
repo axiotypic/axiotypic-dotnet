@@ -485,11 +485,14 @@ exact p-value is 0.083, but the test gives 0.042. If x is 0, 0.4, 0.8 and 1.2 in
 
 The permutation test can also treat different statistics as ties, if a predictor and the response both have an outlier
 more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too large.
-The effect depends on the response:
+The effect depends on the response and on the other values:
 
-- **Counts:** if the outliers are in the same row and about 10,000,000 times the smallest step, the p-value is about 1/n
-  for n rows, however strong the association between the other values.
-- **Gaussian:** the p-value is too large only if the outliers are in different rows. It is then more than 1/n in any case.
+- **Counts:** for example, let x and the Poisson counts both be 0, 1, 2, 3, 4 and 10,000,000. The exact p-value is
+  1/720. The test counts all 120 orders that keep the outliers together, and gives 1/6. If the other values are further
+  apart, the test counts fewer orders.
+- **Gaussian:** the effect is most common if the outliers are in different rows, but it can also occur if they are in
+  the same row. For example, let x be 0, 1, 2 and 10,000,000, and y be 0, 1, 300,000 and 10,000,000. The exact p-value
+  is 1/24, but the test gives 2/24.
 
 ## Estimate contrasts of an aliased design
 

@@ -26,7 +26,7 @@ namespace Axiotypic.Numerics;
 /// <para>
 /// If both samples of an association have an extreme outlier, most pairings differ only slightly. The test can then
 /// count different statistics as ties, and the p-value is too large. Test integers with a statistic that is a whole
-/// number itself, such as the sum of products.
+/// number below about 4e13, such as the sum of products.
 /// </para>
 /// </remarks>
 public static partial class PermutationTest
