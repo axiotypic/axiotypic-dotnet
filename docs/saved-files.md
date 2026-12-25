@@ -424,6 +424,10 @@ hold them. One entry of each array belongs to each column:
 | `covarianceFactor` | A square root of the covariance in the scaled units, before the residual variance is applied |
 | `standardErrors` and `statistics` | The standard error and the t statistic of each coefficient |
 
+A Gaussian fit refuses its tests [if rounding could change
+them](../numerics/src/Axiotypic.Numerics.Regression/README.md#when-rounding-could-change-a-test). It decides that from
+`weights`, `smallWeights`, `covarianceFactor` and the residual norm, so a loaded fit makes the same decision.
+
 With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
 `statistics` are absent.
 

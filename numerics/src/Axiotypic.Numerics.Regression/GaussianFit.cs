@@ -11,11 +11,15 @@ public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
     private readonly double[]? _restored;
+    private readonly Lazy<RoundingError> _rounding;
+    private readonly Lazy<RoundingError> _roundingLimit;
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
         _solution = solution;
         State = GaussianState.From(solution);
+        _rounding = new(MeasureRounding);
+        _roundingLimit = new(LimitRounding);
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
         if (spec.Offset is { } offset)
         {
@@ -30,6 +34,8 @@ public sealed partial class GaussianFit : RegressionFit
     internal GaussianFit(FitSummary summary, GaussianState state) : base(summary)
     {
         State = state;
+        _rounding = new(MeasureRounding);
+        _roundingLimit = new(LimitRounding);
         Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
     }
 
@@ -70,8 +76,25 @@ public sealed partial class GaussianFit : RegressionFit
     public override double LogLikelihood => State.LogLikelihood;
 
     /// <summary>Gets the joint test of all slopes against zero. Absent for exact fits or without slopes or residual degrees of freedom.</summary>
-    public FTestResult? OverallTest => State.Slopes is { } slopes && HasResidualVariance && !IsExact
-        ? FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length) : null;
+    /// <remarks>
+    /// It can have a result for a fit that <see cref="WaldTest"/> refuses because of rounding. The statistic is then so large
+    /// that the p-value is negligible or nearly right. The statistic itself can be too small.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Rounding could change the p-value.</exception>
+    public FTestResult? OverallTest
+    {
+        get
+        {
+            if (State.Slopes is not { } slopes || !HasResidualVariance || IsExact)
+            {
+                return null;
+            }
+
+            var test = FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length);
+            return IsReliable(test, _roundingLimit.Value) || IsReliable(test, _rounding.Value) ? test
+                : throw new InvalidOperationException(LostGaussianDigits);
+        }
+    }
 
     /// <summary>Predicts new means using the training schema. Supply fresh offsets for an offset model.</summary>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)

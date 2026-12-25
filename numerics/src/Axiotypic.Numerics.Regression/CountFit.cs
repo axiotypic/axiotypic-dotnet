@@ -133,6 +133,43 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor) =>
         _factor.EstimateRow(weights, factor);
 
+    internal override double[] EstimateAgain(Contrast? contrast)
+    {
+        var coefficients = Coefficients.AsReadOnlySpan();
+        var estimates = contrast is null ? coefficients.ToArray() : contrast.Evaluate(Coefficients);
+        for (var i = 0; i < estimates.Length; i++)
+        {
+            if (contrast is null)
+            {
+                estimates[i] += UnitRoundoff * Math.Abs(estimates[i]);
+                continue;
+            }
+
+            var row = contrast.RowSpan(i);
+            for (var j = 0; j < row.Length; j++)
+            {
+                estimates[i] += UnitRoundoff * Math.Abs(row[j] * coefficients[j]);
+            }
+        }
+
+        return estimates;
+    }
+
+    internal override double GetRoundingNoise(ReadOnlySpan<double> weights)
+    {
+        // A count has no rounding, but its linear predictor does. That is seldom more than 32 from zero. The length of the
+        // factor is the standard error if the weighted linear predictors have a standard deviation of one.
+        var length = 0.0;
+        foreach (var row in Rows)
+        {
+            length = double.Hypot(length, row.RootWeight);
+        }
+
+        var factor = new double[Rank];
+        _factor.GetRow(weights, factor);
+        return UnitRoundoff / Math.Sqrt(3) * 32 * length / Math.Sqrt(ObservationCount) * RobustInference.Length(factor);
+    }
+
     private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
         Span<double> leverage)
     {
