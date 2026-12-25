@@ -168,9 +168,8 @@ need no second pass to recover underflow. The dense case uses a vector of ones.
 | Dense | 39.48 µs | 0.205 µs | 0 B |
 | Sparse | 38.70 µs | 0.356 µs | 0 B |
 
-Before the solver skipped the redundant scans, the sparse case took about 2.5 times as
-long as the dense case. Neither input exercises the allocating recovery path for rows
-with overflowing or subnormal numerators.
+Neither input exercises the allocating recovery path for rows with overflowing or
+subnormal numerators.
 
 ## Reproduce
 

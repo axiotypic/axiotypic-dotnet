@@ -443,35 +443,44 @@ public sealed class MatrixProductTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
     [InlineData(3)]
+    [InlineData(7)]
     [InlineData(8)]
     [InlineData(19)]
     public void VectorProductsAgreeForEitherStorageOrder(int columns)
     {
-        // Read one matrix by its adjacent rows, and its transpose by adjacent columns.
+        // Read one matrix by its adjacent rows, its transpose by adjacent columns, and a copy with padding
+        // between all entries.
         const int Rows = 6;
         var pitch = columns + 1;
         var data = new double[Rows * pitch];
         Array.Fill(data, double.NaN);
+        var spread = new double[3 * data.Length];
+        Array.Fill(spread, double.NaN);
         double[] weights = [2, -1, 0, 3, 1, -2];
         var expected = new double[columns];
         for (var i = 0; i < Rows; i++)
         {
             for (var j = 0; j < columns; j++)
             {
-                data[i * pitch + j] = 2 * i * i - 3 * j;
+                data[i * pitch + j] = spread[3 * (i * pitch + j)] = 2 * i * i - 3 * j;
                 expected[j] += weights[i] * data[i * pitch + j];
             }
         }
 
-        var matrix = new ReadOnlyTensorSpan<double>(data, [Rows, columns], [pitch, 1]);
-        var transposed = new ReadOnlyTensorSpan<double>(data, [columns, Rows], [1, pitch]);
+        var matrix = new ReadOnlyTensorSpan<double>(data, [Rows, columns], [pitch, columns == 1 ? 0 : 1]);
+        var transposed = new ReadOnlyTensorSpan<double>(data, [columns, Rows], [columns == 1 ? 0 : 1, pitch]);
+        var padded = new ReadOnlyTensorSpan<double>(spread, [Rows, columns], [3 * pitch, columns == 1 ? 0 : 3]);
         foreach (var beta in new[] { 0.0, -2.0 })
         {
             var x = Enumerable.Range(0, columns + 1).Select(j => (double)j).ToArray();
             var y = x.ToArray();
+            var z = x.ToArray();
             Matrix.MultiplyVector(matrix, weights, x, 3, beta, transpose: true);
             Matrix.MultiplyVector(transposed, weights, y, 3, beta);
+            Matrix.MultiplyVector(padded, weights, z, 3, beta, transpose: true);
             for (var j = 0; j < columns; j++)
             {
                 Assert.Equal(3 * expected[j] + beta * j, x[j]);
@@ -480,6 +489,7 @@ public sealed class MatrixProductTests
             // The element after the result is unused.
             Assert.Equal(columns, x[columns]);
             Assert.Equal(x, y);
+            Assert.Equal(x, z);
         }
     }
 

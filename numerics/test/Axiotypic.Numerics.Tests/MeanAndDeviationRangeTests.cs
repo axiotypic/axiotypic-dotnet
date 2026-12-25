@@ -83,6 +83,73 @@ public sealed class MeanAndDeviationRangeTests
         Assert.Equal(150.2f, (float)SpanPrimitives.Mean<NaFloat<float>>(missing), 1e-5f);
     }
 
+    [Fact]
+    public void Statistics_OfDecimal32_DoNotOverflowOrStopGrowing()
+    {
+        // Seven digits are not enough for a running total of so many values.
+        var value = Decimal32.Parse("1.234567", CultureInfo.InvariantCulture);
+        var values = Enumerable.Repeat(value, 100_000).ToArray();
+        var missing = Array.ConvertAll(values, v => (NaFloat<Decimal32>)v);
+
+        Assert.Equal(value, SpanPrimitives.Mean<Decimal32>(values));
+        Assert.Equal(value, Sequence.Mean(Stream(values)));
+        Assert.Equal(new NaFloat<Decimal32>(value), SpanPrimitives.Mean<NaFloat<Decimal32>>(missing));
+        Assert.Equal(value, SpanPrimitives.HarmonicMean<Decimal32>(values));
+        Assert.Equal(value, Sequence.HarmonicMean(Stream(values)));
+        Assert.Equal(value, SpanPrimitives.GeometricMean<Decimal32>(values));
+        Assert.Equal(value, Sequence.GeometricMean(Stream(values)));
+        Assert.Equal(Decimal32.Zero, SpanPrimitives.StandardDeviation<Decimal32>(values));
+        Assert.Equal(Decimal32.Zero, SpanPrimitives.PopulationVariance<Decimal32>(values));
+
+        Assert.Equal(
+            Decimal32.MaxValue, SpanPrimitives.Mean<Decimal32>([Decimal32.MaxValue, Decimal32.MaxValue]));
+    }
+
+    [Fact]
+    public void Mean_OfDecimals_AsDecimal32_KeepsWhatIsLeftWhenLargeValuesCancel()
+    {
+        // A double cannot hold 1E30, so the sum of the first three would not be zero.
+        string[] text = ["1E30", "2E30", "-3E30", "4"];
+        Check(Decimal32.One, text, v => Decimal32.Parse(v, CultureInfo.InvariantCulture));
+        Check(Decimal32.One, text, v => Decimal64.Parse(v, CultureInfo.InvariantCulture));
+        Check(Decimal32.One, text, v => Decimal128.Parse(v, CultureInfo.InvariantCulture));
+        Check(Decimal32.One, text, v => (NaFloat<Decimal32>)Decimal32.Parse(v, CultureInfo.InvariantCulture));
+
+        // These are outside the range of a double, or have more digits than one.
+        Check(Decimal32.One, ["1E6000", "-1E6000", "2", "2"], v => Decimal128.Parse(v, CultureInfo.InvariantCulture));
+        Check(Decimal32.One, ["9007199254740993", "-9007199254740992", "1", "2"], v => long.Parse(v, CultureInfo.InvariantCulture));
+        Check(
+            Decimal32.One,
+            ["9007199254740993.1", "-9007199254740992.1", "1", "2"],
+            v => decimal.Parse(v, CultureInfo.InvariantCulture));
+        Check(
+            Decimal32.One,
+            ["9007199254740993", "-9007199254740992", "1", "2"],
+            v => (NaInt<long>)long.Parse(v, CultureInfo.InvariantCulture));
+
+        // A missing value and an infinite one still decide the result.
+        Check(Decimal32.NaN, ["1E30", "NaN"], v => Decimal32.Parse(v, CultureInfo.InvariantCulture));
+        Check(Decimal32.PositiveInfinity, ["1E6000", "1"], v => Decimal128.Parse(v, CultureInfo.InvariantCulture));
+
+        static void Check<T>(Decimal32 expected, string[] text, Converter<string, T> parse)
+            where T : struct, INumber<T>
+        {
+            var values = Array.ConvertAll(text, parse);
+            Assert.Equal(expected, SpanPrimitives.Mean<T, Decimal32>(values));
+            Assert.Equal(expected, Sequence.Mean<T, Decimal32>(Stream(values)));
+            Assert.Equal((NaFloat<Decimal32>)expected, SpanPrimitives.Mean<T, NaFloat<Decimal32>>(values));
+            Assert.Equal(expected, SpanPrimitives.Describe<T, Decimal32>(values).Mean);
+        }
+    }
+
+    [Fact]
+    public void Mean_OfMissingIntegers_AsDecimal32_IsMissing()
+    {
+        NaInt<long>[] values = [1, NaInt<long>.Na, 3];
+        Assert.True(Decimal32.IsNaN(SpanPrimitives.Mean<NaInt<long>, Decimal32>(values)));
+        Assert.True(Decimal32.IsNaN(Sequence.Mean<NaInt<long>, Decimal32>(Stream(values))));
+    }
+
     [Theory]
     [InlineData(1e200)]
     [InlineData(1e-200)]

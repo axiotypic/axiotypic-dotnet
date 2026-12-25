@@ -17,6 +17,7 @@ internal sealed class SparseMixedSystem : MixedSystem
         _lower = matrix;
         var logs = 0.0;
         var rounding = 0.0;
+        var buffer = new int[Order];
         for (var j = 0; j < Order; j++)
         {
             var first = pattern.Start(j);
@@ -34,13 +35,18 @@ internal sealed class SparseMixedSystem : MixedSystem
             var total = logs + increment;
             rounding = (total - logs) - increment;
             logs = total;
-            for (var k = first + 1; k < end; k++)
+            for (var i = first + 1; i < end; i++)
             {
-                matrix[k] /= diagonal;
-                for (var i = first + 1; i <= k; i++)
+                matrix[i] /= diagonal;
+            }
+
+            for (var i = first + 1; i < end; i++)
+            {
+                var positions = pattern.Locate(i, end, buffer);
+                for (var k = 0; k < positions.Length; k++)
                 {
-                    var index = pattern.Position(pattern.Row(k), pattern.Row(i));
-                    matrix[index] = Math.FusedMultiplyAdd(-matrix[i], matrix[k], matrix[index]);
+                    ref var target = ref matrix[positions[k]];
+                    target = Math.FusedMultiplyAdd(-matrix[i], matrix[i + k], target);
                 }
             }
         }
@@ -100,25 +106,39 @@ internal sealed class SparseMixedSystem : MixedSystem
     // Takahashi equations, see Zammit-Mangion & Rougier (2018), A sparse linear
     // algebra algorithm for fast computation of prediction variances. For S = (LL')^-1,
     // L' S = L^-1. Solve for off-diagonals first, then the diagonal. Elimination
-    // made each column's later neighbors a clique, so every S entry needed is stored.
+    // made each column's later neighbors a clique, so every S entry needed is stored. Each
+    // stored entry stands for two, because S is symmetric.
     private double[] SelectedInverse()
     {
         var inverse = new double[_lower.Length];
+        var buffer = new int[Order];
         for (var j = Order - 1; j >= 0; j--)
         {
             var first = _pattern.Start(j);
             var end = _pattern.End(j);
-            for (var k = end - 1; k >= first; k--)
+            var diagonal = _lower[first];
+            for (var i = first + 1; i < end; i++)
             {
-                var sum = k == first ? 1 / _lower[first] : 0.0;
-                for (var i = first + 1; i < end; i++)
+                var positions = _pattern.Locate(i, end, buffer);
+                var sum = Math.FusedMultiplyAdd(-_lower[i], inverse[positions[0]], inverse[i]);
+                for (var k = 1; k < positions.Length; k++)
                 {
-                    var index = _pattern.Position(_pattern.Row(i), _pattern.Row(k));
-                    sum = Math.FusedMultiplyAdd(-_lower[i], inverse[index], sum);
+                    var value = inverse[positions[k]];
+                    inverse[i + k] = Math.FusedMultiplyAdd(-_lower[i], value, inverse[i + k]);
+                    sum = Math.FusedMultiplyAdd(-_lower[i + k], value, sum);
                 }
 
-                inverse[k] = sum / _lower[first];
+                inverse[i] = sum;
             }
+
+            var corner = 1 / diagonal;
+            for (var i = first + 1; i < end; i++)
+            {
+                inverse[i] /= diagonal;
+                corner = Math.FusedMultiplyAdd(-_lower[i], inverse[i], corner);
+            }
+
+            inverse[first] = corner / diagonal;
         }
 
         return inverse;
@@ -153,18 +173,24 @@ internal sealed class SparseMixedSystem : MixedSystem
     internal double[] DifferentiateInverse(double[] change)
     {
         _inverse ??= SelectedInverse();
+        var buffer = new int[Order];
         for (var j = 0; j < Order; j++)
         {
             var first = _pattern.Start(j);
             var end = _pattern.End(j);
             var diagonal = _lower[first];
             change[first] /= 2 * diagonal;
-            for (var k = first + 1; k < end; k++)
+            for (var i = first + 1; i < end; i++)
             {
-                change[k] = (change[k] - _lower[k] * change[first]) / diagonal;
-                for (var i = first + 1; i <= k; i++)
+                change[i] = (change[i] - _lower[i] * change[first]) / diagonal;
+            }
+
+            for (var i = first + 1; i < end; i++)
+            {
+                var positions = _pattern.Locate(i, end, buffer);
+                for (var k = 0; k < positions.Length; k++)
                 {
-                    change[_pattern.Position(_pattern.Row(k), _pattern.Row(i))] -= change[i] * _lower[k] + _lower[i] * change[k];
+                    change[positions[k]] -= change[i] * _lower[i + k] + _lower[i] * change[i + k];
                 }
             }
         }
@@ -175,22 +201,33 @@ internal sealed class SparseMixedSystem : MixedSystem
             var first = _pattern.Start(j);
             var end = _pattern.End(j);
             var diagonal = _lower[first];
-            for (var k = end - 1; k >= first; k--)
+            for (var i = first + 1; i < end; i++)
             {
-                var sum = -change[first] * _inverse[k];
-                if (k == first)
-                {
-                    sum -= change[first] / diagonal / diagonal;
-                }
-
-                for (var i = first + 1; i < end; i++)
-                {
-                    var index = _pattern.Position(_pattern.Row(i), _pattern.Row(k));
-                    sum -= change[i] * _inverse[index] + _lower[i] * result[index];
-                }
-
-                result[k] = sum / diagonal;
+                result[i] = -change[first] * _inverse[i];
             }
+
+            for (var i = first + 1; i < end; i++)
+            {
+                var positions = _pattern.Locate(i, end, buffer);
+                var sum = result[i] - (change[i] * _inverse[positions[0]] + _lower[i] * result[positions[0]]);
+                for (var k = 1; k < positions.Length; k++)
+                {
+                    var index = positions[k];
+                    result[i + k] -= change[i] * _inverse[index] + _lower[i] * result[index];
+                    sum -= change[i + k] * _inverse[index] + _lower[i + k] * result[index];
+                }
+
+                result[i] = sum;
+            }
+
+            var corner = -change[first] * _inverse[first] - change[first] / diagonal / diagonal;
+            for (var i = first + 1; i < end; i++)
+            {
+                result[i] /= diagonal;
+                corner -= change[i] * _inverse[i] + _lower[i] * result[i];
+            }
+
+            result[first] = corner / diagonal;
         }
 
         return result;

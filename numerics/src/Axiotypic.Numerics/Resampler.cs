@@ -39,8 +39,8 @@ public static class Resampler
     /// <param name="method">The method to use for resampling the series.</param>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <exception cref="NotSupportedException">The frequency or method is not a named one.</exception>
-    /// <exception cref="OverflowException">A sum of decimals or the sum for an integer mean overflows, or a sum reaches
-    /// the value that marks NA.</exception>
+    /// <exception cref="OverflowException">A sum of integers or decimals overflows, also one for a mean, or reaches the
+    /// value that marks NA.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTimeOffset}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     /// <remarks>
     /// Converts each input to UTC before grouping. Period starts have zero offset.
@@ -66,7 +66,7 @@ public static class Resampler
     /// <exception cref="ArgumentOutOfRangeException">The first month of the year is outside 1 to 12.</exception>
     /// <exception cref="NotSupportedException">The frequency, method or choice for empty periods is not a named one.</exception>
     /// <exception cref="OverflowException">A period has no observations, its value should be missing, and
-    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of decimals or the sum for an integer mean overflows, or a sum
+    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of integers or decimals overflows, also one for a mean, or
     /// reaches the value that marks NA.</exception>
     /// <returns>The frame that the overload without options gives, with a <see cref="CompleteSeriesName"/> series of type
     /// <see cref="ReadOnlySeries{Boolean}"/> as well if <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
@@ -93,8 +93,8 @@ public static class Resampler
     /// <param name="method">The method to use for resampling the series.</param>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <exception cref="NotSupportedException">The frequency or method is not a named one.</exception>
-    /// <exception cref="OverflowException">A sum of decimals or the sum for an integer mean overflows, or a sum reaches
-    /// the value that marks NA.</exception>
+    /// <exception cref="OverflowException">A sum of integers or decimals overflows, also one for a mean, or reaches the
+    /// value that marks NA.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTime64}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTime64> dates,
@@ -117,7 +117,7 @@ public static class Resampler
     /// <exception cref="ArgumentOutOfRangeException">The first month of the year is outside 1 to 12.</exception>
     /// <exception cref="NotSupportedException">The frequency, method or choice for empty periods is not a named one.</exception>
     /// <exception cref="OverflowException">A period has no observations, its value should be missing, and
-    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of decimals or the sum for an integer mean overflows, or a sum
+    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of integers or decimals overflows, also one for a mean, or
     /// reaches the value that marks NA.</exception>
     /// <returns>The frame that the overload without options gives, with a <see cref="CompleteSeriesName"/> series of type
     /// <see cref="ReadOnlySeries{Boolean}"/> as well if <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
@@ -152,8 +152,8 @@ public static class Resampler
     /// <param name="method">The method to use for resampling the series.</param>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is unsupported, the spans differ in length, or dates are out of order.</exception>
     /// <exception cref="NotSupportedException">The frequency or method is not a named one.</exception>
-    /// <exception cref="OverflowException">A sum of decimals or the sum for an integer mean overflows, or a sum reaches
-    /// the value that marks NA.</exception>
+    /// <exception cref="OverflowException">A sum of integers or decimals overflows, also one for a mean, or reaches the
+    /// value that marks NA.</exception>
     /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTime}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
     public static ReadOnlyDataFrame Resample<T>(
         ReadOnlySpan<DateTime> dates,
@@ -176,7 +176,7 @@ public static class Resampler
     /// <exception cref="ArgumentOutOfRangeException">The first month of the year is outside 1 to 12.</exception>
     /// <exception cref="NotSupportedException">The frequency, method or choice for empty periods is not a named one.</exception>
     /// <exception cref="OverflowException">A period has no observations, its value should be missing, and
-    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of decimals or the sum for an integer mean overflows, or a sum
+    /// <typeparamref name="T"/> has no NaN or NA. Or a sum of integers or decimals overflows, also one for a mean, or
     /// reaches the value that marks NA.</exception>
     /// <returns>The frame that the overload without options gives, with a <see cref="CompleteSeriesName"/> series of type
     /// <see cref="ReadOnlySeries{Boolean}"/> as well if <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
@@ -266,6 +266,8 @@ public static class Resampler
                 ResamplingMethod.Max => ElementwiseKernels.Max(span),
                 ResamplingMethod.First => span[0],
                 ResamplingMethod.Last => span[^1],
+                // The kernel wraps integers around, so check them.
+                ResamplingMethod.Sum when NumericsNumberHelper.IsIntegerType<TValue>() => SpanPrimitives.SumChecked(span),
                 ResamplingMethod.Sum => ElementwiseKernels.Sum(span),
                 _ => throw new NotSupportedException($"Unsupported method: {method}"),
             });

@@ -916,6 +916,7 @@ public sealed partial class MixedModelTests
     // solver then follows the gradient, so they fail only without both. Check new seeds on Linux
     // without SIMD too, because results round differently there. Seed 1428 once failed there.
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(Family.Poisson, 709)]
     [InlineData(Family.Poisson, 1428)]
     [InlineData(Family.Binomial, 162)]

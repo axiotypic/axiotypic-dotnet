@@ -346,6 +346,18 @@ public sealed class ContingencyTableTests
     }
 
     [Theory]
+    [InlineData(3e10, 3e19)]
+    [InlineData(3e19, 3e10)]
+    public void Tetrachoric_WhereTheSearchTriesATinyCorrelation_IsExact(double upperRight, double lowerLeft)
+    {
+        // The slope of the likelihood is far steeper at 0.46, the first correlation above zero to be tried, than at
+        // zero. The search then tries one of about 1e-9. The expected value is from mpmath.
+        var table = Matrix.Create<double>([1e30, upperRight, lowerLeft, 1], 2, 2);
+
+        Assert.Equal(0.0017053135092988807, ContingencyTableStatistics.TetrachoricCorrelation(table), Tolerance);
+    }
+
+    [Theory]
     [InlineData(1_000)]
     [InlineData(1_000_000_000)]
     [InlineData(1_000_000_000_000_000)]

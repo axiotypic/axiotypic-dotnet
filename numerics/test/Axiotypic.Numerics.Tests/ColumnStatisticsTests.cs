@@ -141,6 +141,7 @@ public sealed class ColumnStatisticsTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void PartialCorrelation_MatchesTheExactAnswer_ForAnyDependence()
     {
         // Small whole numbers, so that columns often determine each other. Some tables have fewer rows than columns.
@@ -616,6 +617,20 @@ public sealed class ColumnStatisticsTests
         AssertClose(ColumnStatistics.CovarianceMatrix(dense), ColumnStatistics.CovarianceMatrix(series), 0.0);
         AssertClose(ColumnStatistics.CorrelationMatrix(dense), ColumnStatistics.CorrelationMatrix(series), 0.0);
         Assert.Equal(expected, GetValues(ColumnStatistics.PartialCorrelationMatrix(series)));
+    }
+
+    [Fact]
+    public void Matrices_OfMoreThan46340Columns_Overflow()
+    {
+        // 46,341 is the first number whose square is more than int.MaxValue.
+        const int Columns = 46_341;
+        var values = new byte[2 * Columns];
+
+        Assert.Throws<OverflowException>(() => ColumnStatistics.CovarianceMatrix(Table()));
+        Assert.Throws<OverflowException>(() => ColumnStatistics.CorrelationMatrix(Table()));
+        Assert.Throws<OverflowException>(() => ColumnStatistics.PartialCorrelationMatrix(Table()));
+
+        ReadOnlyTensorSpan<byte> Table() => new(values, [2, Columns]);
     }
 
     [Fact]

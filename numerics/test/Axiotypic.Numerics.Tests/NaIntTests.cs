@@ -237,7 +237,9 @@ public class NaIntTests
     [Fact]
     public void Equals_WithSameValues_ReturnsTrue()
     {
-        Assert.Equal(int.MaxValue - 1, (int)NaInt<int>.MaxValue);
+        NaInt<int> a = 42;
+        NaInt<int> b = 42;
+        Assert.True(a.Equals(b));
     }
 
     [Fact]
@@ -266,7 +268,7 @@ public class NaIntTests
     }
 
     [Fact]
-    public void EqualityOperator_WithSameValues_ReturnsFalse()
+    public void EqualityOperator_WithSameValues_ReturnsTrue()
     {
         NaInt<int> a = 42;
         NaInt<int> b = 42;

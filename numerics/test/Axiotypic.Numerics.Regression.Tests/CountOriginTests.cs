@@ -113,6 +113,134 @@ public sealed class CountOriginTests
         Assert.IsType<Separated>(Fit(design, Response.Binomial(events, 4)).Value);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    [InlineData(1e5)]
+    [InlineData(1e8)]
+    public void TranslationPreservesSeparation(double origin)
+    {
+        // A value between 11 and 12 separates the outcomes of group 1. Those of group 0 overlap.
+        double[] offsets = [2, 4, 12, 18, 8, 7, 11, 9, 8, 1];
+        int[] groups = [0, 1, 1, 0, 0, 0, 1, 0, 0, 1];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", offsets.Select(x => origin + x).ToArray())
+            .Categorical("g", groups, [0, 1]).Interaction("x", "g").Build();
+        Assert.IsType<Separated>(Fit(design, Response.Bernoulli([0, 0, 1, 1, 0, 1, 0, 0, 0, 0])).Value);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(2000)]
+    [InlineData(1e5)]
+    public void RoundingInStoredDecimalsDoesNotHideSeparation(double origin)
+    {
+        // The first four points lie on the line that separates the others, until their tenths are stored rounded.
+        int[] x = [4, 1, 8, 7, 5, 8, 4, 3];
+        int[] w = [5, 8, 1, 2, 8, 5, 3, 7];
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", x.Select(value => origin + value / 10.0).ToArray())
+            .Continuous("w", w.Select(value => origin + value / 10.0).ToArray()).Build();
+        Assert.IsType<Separated>(Fit(design, Response.Bernoulli([0, 1, 0, 1, 1, 1, 0, 1])).Value);
+    }
+
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e8)]
+    public void ALargeOriginDoesNotHideOrInventSeparation(double origin)
+    {
+        var separated = 0;
+        for (ulong seed = 0; seed < 300; seed++)
+        {
+            var expected = FitYearByGroup(seed, 0) is Separated;
+            Assert.True(expected == FitYearByGroup(seed, origin) is Separated, $"Seed {seed}, separated: {expected}");
+            separated += expected ? 1 : 0;
+        }
+
+        Assert.InRange(separated, 50, 250);
+
+        static object? FitYearByGroup(ulong seed, double first)
+        {
+            var random = new Pcg64Dxsm(seed);
+            var years = new double[10 + (int)(20 * random.NextDouble())];
+            var groups = new int[years.Length];
+            var outcomes = new int[years.Length];
+            for (var i = 0; i < years.Length; i++)
+            {
+                years[i] = first + (int)(20 * random.NextDouble());
+                groups[i] = i % 2;
+                outcomes[i] = random.NextDouble() < 0.35 ? 1 : 0;
+            }
+
+            var design = new DesignMatrixBuilder().Intercept().Continuous("x", years)
+                .Categorical("g", groups, [0, 1]).Interaction("x", "g").Build();
+            return Fit(design, Response.Bernoulli(outcomes)).Value;
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e8)]
+    public void OneWeakOpposingRowKeepsTheMaximumFinite(double origin)
+    {
+        var fit = FitWithOpposingRow(origin, -1e-6).GetFitOrThrow();
+        Assert.Equal(0.503660761622904294, fit.Coefficients[1], 1e-7);
+        Assert.Equal(17.394713987674233, fit.Coefficients[2], 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e6)]
+    public void AVeryWeakOpposingRowIsNotSeparation(double origin)
+    {
+        // Rounding decides whether the steps become small enough to converge, so only the reason is certain.
+        Assert.IsNotType<Separated>(FitWithOpposingRow(origin, -1e-8).Value);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    [InlineData(1e8)]
+    public void TranslatingAnUnrelatedPredictorDoesNotInventSeparation(double origin)
+    {
+        var fit = FitWeaklyOpposedSplit(origin, 0).GetFitOrThrow();
+        // By symmetry only this slope b is not zero, and 1 / (1 + exp(b)) is close to 2^30 * 2^-34 / 2 = 1/32.
+        Assert.Equal(Math.Log(31), fit.Coefficients[1], 1e-8);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(2000)]
+    [InlineData(2000.5)]
+    [InlineData(1e8)]
+    public void TranslatingARelatedPredictorDoesNotInventSeparation(double origin)
+    {
+        // With so many trials, rounding decides whether the steps become small enough to converge.
+        Assert.IsNotType<Separated>(FitWeaklyOpposedSplit(origin, 0.125).Value);
+        Assert.IsNotType<Separated>(FitWeaklyOpposedSplit(origin, 0.5).Value);
+        Assert.IsNotType<Separated>(FitWeaklyOpposedSplit(origin, 1).Value);
+    }
+
+    // The slope of x splits the first two rows. The other two oppose it weakly, but with many trials.
+    private static FitResult<RegressionFit> FitWeaklyOpposedSplit(double origin, double shared)
+    {
+        const int Trials = 1 << 30;
+        var weak = Math.ScaleB(1.0, -34);
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", [1 - shared, -1 - shared, shared - weak, shared + weak])
+            .Continuous("z", [origin - 1, origin - 1, origin + 1, origin + 1]).Build();
+        return Fit(design, Response.Binomial([1, 0, Trials, 0], [1, 1, Trials, Trials]));
+    }
+
+    // Every outcome with a positive w is one, and only the last row keeps the coefficient of w finite.
+    private static FitResult<RegressionFit> FitWithOpposingRow(double origin, double opposing)
+    {
+        var x = Enumerable.Range(0, 12).Select(i => origin + i % 6).ToArray();
+        double[] w = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, opposing];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("w", w).Build();
+        return Fit(design, Response.Bernoulli([0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1]));
+    }
+
     private static double[] Shifted(double origin) =>
         Enumerable.Range(-3, s_counts.Length).Select(value => origin + value).ToArray();
 

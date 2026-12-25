@@ -14,7 +14,8 @@ uv run --locked statistical_resampling.py
 
 To move to newer Python packages, edit `pyproject.toml`, run `uv lock`, and then run every script in the table.
 uv installs the Python version and the packages that the project names. With nothing changed, a script should leave
-its files as they were.
+its files as they were, apart from the last digits, and the signs of singular vectors and eigenvectors, on another
+platform. Do not commit those differences.
 
 Commit `uv.lock` and the JSON files with the change, and check any value that moved. Numerics follows
 NumPy's random streams, so review a change to `random_sequences.json` separately. It affects reproducibility.

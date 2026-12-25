@@ -99,12 +99,13 @@ public static class Backtest
             totals[m] = new BacktestPrediction[origins];
         }
 
+        var changes = History.MeanAbsoluteChanges(values, firstLength, origins);
         for (var origin = 0; origin < origins; origin++)
         {
             var length = firstLength + origin;
             var history = values.AsSpan(0, length);
             var outcomes = values.AsSpan(length, horizon);
-            var change = History.MeanAbsoluteChange(history);
+            var change = changes[origin];
 
             // NaN if any of them is missing.
             var outcomeOfTotal = History.Sum(outcomes);

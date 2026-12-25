@@ -69,6 +69,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// Creates a read-only series wrapping <paramref name="values"/>, with
     /// optional name, category set and value-label collection.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public static ReadOnlySeries<T> Create<T>(
         ReadOnlyMemory<T> values,
         string? name = null,
@@ -91,6 +93,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// the values with <see cref="Create{T}(ReadOnlySpan{T})"/> to keep them fixed.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public static ReadOnlySeries<T> Create<T>(
         T[] values,
         string? name = null,
@@ -109,6 +113,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     }
 
     /// <summary>Copies a rank-one tensor into a new read-only series in logical order.</summary>
+    /// <exception cref="NumericsArgumentException"><paramref name="values"/> does not have rank one, or an element is
+    /// neither in <paramref name="categories"/> nor missing.</exception>
     [OverloadResolutionPriority(-1)]
     public static ReadOnlySeries<T> Create<T>(
         ReadOnlyTensorSpan<T> values,
@@ -123,6 +129,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     }
 
     /// <summary>Copies a rank-one tensor into a new read-only series in logical order.</summary>
+    /// <exception cref="NumericsArgumentException"><paramref name="values"/> does not have rank one, or an element is
+    /// neither in <paramref name="categories"/> nor missing.</exception>
     [OverloadResolutionPriority(-1)]
     public static ReadOnlySeries<T> Create<T>(
         TensorSpan<T> values,
@@ -152,6 +160,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// Creates a read-only series by copying <paramref name="values"/> into a
     /// fresh array, with optional name, category set and value-label collection.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public static ReadOnlySeries<T> Create<T>(
         ReadOnlySpan<T> values,
         string? name = null,
@@ -171,6 +181,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// Creates a read-only series of the given <paramref name="length"/> with
     /// every element initialized to <paramref name="scalar"/>.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public static ReadOnlySeries<T> Create<T>(
         int length,
         T scalar,
@@ -188,6 +200,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// Creates a read-only series of the given <paramref name="length"/>
     /// initialized to <see cref="INumberBase{TSelf}.Zero"/>.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public static ReadOnlySeries<T> CreateZeroes<T>(
         int length,
         string? name = null,
@@ -202,6 +216,8 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries
     /// Creates a read-only series of the given <paramref name="length"/>
     /// initialized to <see cref="INumberBase{TSelf}.One"/>.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public static ReadOnlySeries<T> CreateOnes<T>(
         int length,
         string? name = null,

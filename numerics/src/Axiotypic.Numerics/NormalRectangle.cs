@@ -102,7 +102,13 @@ internal readonly record struct NormalRectangle(double LowX, double HighX, doubl
             var step = link.Spread * 2.0 * StepLimit / (change + Math.Sqrt((change * change) + (2.0 * StepLimit)));
             var next = start + (sign * step);
 
-            // The step can also be too small to change the start.
+            // The step can also be too small to change the start. If the range has no end, the start is then so far out
+            // that nothing is left to add.
+            if (next == start && double.IsInfinity(end))
+            {
+                break;
+            }
+
             if (Math.Abs(end - start) <= step || next == start)
             {
                 next = end;

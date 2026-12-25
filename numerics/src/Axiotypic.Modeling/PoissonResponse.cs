@@ -25,11 +25,8 @@ public sealed class PoissonResponse : Response
 {
     private readonly Counts _observations;
 
-    internal PoissonResponse(Counts counts) : base(Family.Poisson, counts.Values.Length, counts.Name)
-    {
-        ArgumentOutOfRangeException.ThrowIfZero(Count);
+    internal PoissonResponse(Counts counts) : base(Family.Poisson, counts.Values.Length, counts.Name) =>
         _observations = counts;
-    }
 
     /// <summary>Gets event counts in row order. Consult Missing before using an entry.</summary>
     public ReadOnlySpan<int> Counts => _observations.Values;
