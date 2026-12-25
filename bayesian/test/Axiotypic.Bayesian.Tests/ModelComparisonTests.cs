@@ -77,6 +77,24 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    public void GroupingRetainsSmallLogDensitiesWhenOtherTermsCancel()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 2, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var small = Math.ScaleB(1, -48);
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            [512, 4, small, -512, -512, -1, -small, 512], 4, null);
+
+        var joint = rows.ByGroup([7, 3, 7, 7]).AsTensorSpan();
+        Assert.Equal(small, joint[0, 0, 0]);
+        Assert.Equal(-small, joint[0, 1, 0]);
+        Assert.Equal(4, joint[0, 0, 1]);
+        Assert.Equal(-1, joint[0, 1, 1]);
+    }
+
+    [Fact]
     public void PoissonUsesLogMeansAtUnderflowAndRetainsLogFactorials()
     {
         var token = TestContext.Current.CancellationToken;

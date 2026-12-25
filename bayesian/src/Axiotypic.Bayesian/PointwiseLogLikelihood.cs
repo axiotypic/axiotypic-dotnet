@@ -151,21 +151,32 @@ public sealed partial class PointwiseLogLikelihood
         {
             if (lookup.TryAdd(groups[i], keys.Count))
             {
+                map[i] = keys.Count;
                 keys.Add(groups[i]);
             }
-
-            map[i] = lookup[groups[i]];
+            else
+            {
+                map[i] = lookup[groups[i]];
+            }
         }
 
         var draws = Source.Chains * Source.Draws;
         var result = new double[draws * keys.Count];
+        // Positive and negative log densities can cancel within a group.
+        var sums = new CompensatedSum[keys.Count];
         for (var d = 0; d < draws; d++)
         {
+            var totals = result.AsSpan(d * keys.Count, keys.Count);
             for (var i = 0; i < map.Length; i++)
             {
-                ref var value = ref result[d * keys.Count + map[i]];
-                value += _values[d * map.Length + i];
-                if (!double.IsFinite(value))
+                sums[map[i]].Add(_values[d * map.Length + i]);
+            }
+
+            for (var i = 0; i < totals.Length; i++)
+            {
+                totals[i] = sums[i].Value;
+                sums[i] = default;
+                if (!double.IsFinite(totals[i]))
                 {
                     throw new OverflowException("The joint log likelihood overflowed.");
                 }
