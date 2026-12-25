@@ -65,7 +65,9 @@ public sealed class ExponentialKernelsTests
             var x = new double[length];
             x[^1] = extreme;
             Assert.Equal(Math.Exp(extreme), Series.Create(x).Exp()[^1]);
-            Assert.Equal(1 / (1 + Math.Exp(-extreme)), Series.Create(x).Sigmoid()[^1]);
+            // In the negative tail, 1 + exp(x) rounds to 1. The reciprocal form can overflow.
+            var expected = extreme < 0 ? Math.Exp(extreme) : 1 / (1 + Math.Exp(-extreme));
+            Assert.Equal(expected, Series.Create(x).Sigmoid()[^1]);
 
             if (extreme < 0 && length > 1)
             {
@@ -73,6 +75,20 @@ public sealed class ExponentialKernelsTests
                 Assert.Equal(Math.Exp(extreme) / (length - 1), Series.Create(x).SoftMax()[^1]);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(300)]
+    public void SigmoidPreservesSubnormalProbabilities(int length)
+    {
+        var singles = new float[length];
+        singles[^1] = -90;
+        Assert.Equal((float)Math.Exp(-90), Series.Create(singles).Sigmoid()[^1]);
+
+        var doubles = new double[length];
+        doubles[^1] = -720;
+        Assert.Equal(Math.Exp(-720), Series.Create(doubles).Sigmoid()[^1]);
     }
 
     [Fact]
