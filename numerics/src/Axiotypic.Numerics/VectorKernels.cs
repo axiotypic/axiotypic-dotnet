@@ -42,6 +42,13 @@ internal static class VectorKernels
     /// </remarks>
     public static double MaxAbs(ReadOnlySpan<double> values)
     {
+        // On a processor with four doubles per vector, reducing four running maxima costs more than it saves
+        // for the short columns of a small QR factorization.
+        if (Vector<double>.Count == 4 && values.Length is > 0 and < 32)
+        {
+            return Math.Abs(TensorPrimitives.MaxMagnitude(values));
+        }
+
         // Vector.Max and Math.Max both return NaN if either value is NaN.
         var largest = 0.0;
         if (Vector.IsHardwareAccelerated)
