@@ -59,6 +59,39 @@ public sealed class NutsTrajectoryTests
     }
 
     [Fact]
+    public void ALargeConstantInTheLogDensityCannotHideAnEnergyIncrease()
+    {
+        // With h = 1, (q, p) goes from (0, 4) to (4, 2). The log density falls by 8 and kinetic energy
+        // falls by 6. Both changes are exact, but adding 2^55 to each Hamiltonian rounds them to the same value.
+        var model = new Model();
+        var x = model.Parameter("x");
+        model.AddLogDensity(-0.5 * x * x - Math.ScaleB(1, 55));
+        var integrator = new LeapfrogIntegrator(model.Compile());
+        var start = integrator.CreateState([0], [4]);
+        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Build(start, new Sequence(0, 0.5));
+        Assert.Equal(2, result.MaximumEnergyIncrease);
+        Assert.Equal(Math.Exp(-2), result.MeanAcceptance);
+        Assert.Equal(0, result.State.Position[0]);
+    }
+
+    [Fact]
+    public void OppositeLogDensitiesCanGiveAFiniteEnergyIncrease()
+    {
+        // The step takes (0, 2^512) to (2^512, 0). The log density drops by 2^1024, which overflows,
+        // but the kinetic energy drops by half that much.
+        var offset = Math.ScaleB(1, 1023);
+        var model = new Model();
+        var x = model.Parameter("x");
+        var halfSquare = 0.5 * x * x;
+        model.AddLogDensity(offset - halfSquare - halfSquare);
+        var integrator = new LeapfrogIntegrator(model.Compile());
+        var start = integrator.CreateState([0], [Math.ScaleB(1, 512)]);
+        var result = new NutsTrajectory(integrator, 1).Build(start, new Sequence(0));
+        Assert.Equal(NutsTermination.Divergence, result.Termination);
+        Assert.Equal(offset, result.MaximumEnergyIncrease);
+    }
+
+    [Fact]
     public void AFullTurnKeepsTheCompletedDoubling()
     {
         var integrator = Oscillator();

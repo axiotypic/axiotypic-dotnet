@@ -229,6 +229,16 @@ public sealed class LeapfrogState
     /// <summary>Gets kinetic energy minus log density.</summary>
     public double Hamiltonian { get; private set; }
 
+    // A large constant in the log density can hide the change in kinetic energy if we subtract the two
+    // rounded Hamiltonians. Use the totals only if subtracting opposite log densities overflows.
+    internal double EnergyChange(double initialKineticEnergy, double initialLogDensity)
+    {
+        var change = LogDensity - initialLogDensity;
+        return double.IsFinite(change)
+            ? (KineticEnergy - initialKineticEnergy) - change
+            : Hamiltonian - (initialKineticEnergy - initialLogDensity);
+    }
+
     /// <summary>Copies the current state for an independent trajectory without reevaluating the target.</summary>
     public LeapfrogState Copy()
     {

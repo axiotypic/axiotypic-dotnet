@@ -144,7 +144,9 @@ public sealed class NutsTrajectory
     private sealed class Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
     {
         private readonly Stack<LeapfrogState> _available = new();
-        private readonly double _initialEnergy = start.Hamiltonian;
+        // The starting state itself can be recycled after a doubling.
+        private readonly double _initialKineticEnergy = start.KineticEnergy;
+        private readonly double _initialLogDensity = start.LogDensity;
         private int _steps;
         private double _acceptance;
         private double _increase;
@@ -245,7 +247,7 @@ public sealed class NutsTrajectory
             var size = forward ? settings.StepSize : -settings.StepSize;
             cancellationToken.ThrowIfCancellationRequested();
             var error = settings.Integrator.TryStep(next, size)
-                ? next.Hamiltonian - _initialEnergy : double.PositiveInfinity;
+                ? next.EnergyChange(_initialKineticEnergy, _initialLogDensity) : double.PositiveInfinity;
             if (!double.IsFinite(error))
             {
                 _increase = double.PositiveInfinity;

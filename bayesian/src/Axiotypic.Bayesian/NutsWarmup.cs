@@ -135,7 +135,7 @@ public static class NutsWarmup
             cancellationToken.ThrowIfCancellationRequested();
             start.CopyTo(trial);
             var error = start.Integrator.TryStep(trial, step)
-                ? trial.Hamiltonian - start.Hamiltonian : double.PositiveInfinity;
+                ? trial.EnergyChange(start.KineticEnergy, start.LogDensity) : double.PositiveInfinity;
             var finite = double.IsFinite(error);
             var accepted = finite && error < Math.Log(2);
             if (increasing is null)
