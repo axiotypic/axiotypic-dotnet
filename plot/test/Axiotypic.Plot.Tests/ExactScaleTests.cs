@@ -227,6 +227,41 @@ public class ExactScaleTests
         Assert.Equal(decimal.MaxValue, (largest + ExactNumber.FromDecimal(0.4m)).ToDecimal());
     }
 
+    [Theory]
+    [InlineData("0", "7.9228162514264337593543950335")]
+    [InlineData("0.5", "7.9228162514264337593543950335")]
+    [InlineData("2.4", "7.9228162514264337593543950335")]
+    [InlineData("2.5", "7.922816251426433759354395034")]
+    [InlineData("2.6", "7.922816251426433759354395034")]
+    [InlineData("5", "7.922816251426433759354395034")]
+    public void ADecimalIsTheNearestOneWhereTheDigitsRunOut(string pastTheLast, string expected)
+    {
+        // The first value is the largest with 28 decimals, because its digits fill 96 bits. The next decimal is 5 of its last digit away.
+        var unit = ExactNumber.PowerOfTen(-28);
+        var past = ExactNumber.FromDecimal(decimal.Parse(pastTheLast, CultureInfo.InvariantCulture));
+        var number = ExactNumber.FromDecimal(7.9228162514264337593543950335m) + (past * unit);
+        var nearest = decimal.Parse(expected, CultureInfo.InvariantCulture);
+
+        Assert.Equal(nearest, number.ToDecimal());
+        Assert.Equal(-nearest, (ExactNumber.FromInteger(0) - number).ToDecimal());
+    }
+
+    [Fact]
+    public void APositionGivesTheNearerOfTwoNeighboringDecimals()
+    {
+        // No decimal is between these two.
+        const decimal first = 7.9228162514264337593543950335m;
+        const decimal second = 7.922816251426433759354395034m;
+        var domain = new PreparedDomain(ExactNumber.FromDecimal(first), ExactNumber.FromDecimal(second));
+
+        Assert.All([new PlotScale(domain, 0, 100), new PlotScale(domain, 100, 0)], scale =>
+        {
+            var (start, end) = (scale.ToPosition(first), scale.ToPosition(second));
+            Assert.Equal(first, scale.ToValue<decimal>(start + ((end - start) / 4)));
+            Assert.Equal(second, scale.ToValue<decimal>(end - ((end - start) / 4)));
+        });
+    }
+
     [Fact]
     public void AReversedAxisRunsFromItsLargestValue()
     {
@@ -489,6 +524,14 @@ public class ExactScaleTests
         var sums = Enumerable.Range(0, 11).Select(_ => (Sum: sum, Next: sum += 0.1).Sum).ToArray();
         var quotients = Enumerable.Range(0, 11).Select(i => i / 10.0).ToArray();
         Assert.Contains("have the values 0.30000000000000004 and 0.3 in the y channel", Losses([.. sums, .. quotients]), StringComparison.Ordinal);
+
+        // A smooth curve with two sides that should be equal. A sine and a bell curve do the same, but their last digits depend on
+        // the platform. These need only products and sums.
+        var curve = Enumerable.Range(0, 201).Select(i => -5 + (0.05 * i)).Select(x => x * x).ToArray();
+        Assert.StartsWith(
+            "Rows 99 and 101 of layer 'layer-1' have the values 0.0024999999999999823 and 0.002500000000000071 in the y channel.",
+            Losses(curve),
+            StringComparison.Ordinal);
 
         // The file rounds positions to three decimals. Values that share a point only there are not reported.
         Assert.Empty(Layout(Plot.Points([0, 1, 2], [0, 1e-9, 1]), _page).Diagnostics);

@@ -46,8 +46,8 @@ public sealed class PlotScale
     /// <para>
     /// The value can have another number type than the axis or the data. How far it is along the axis is calculated without
     /// rounding, then rounded to a double, and so is the position. Two values that are very close can therefore share a
-    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. The two limits are exactly at the two
-    /// ends of <see cref="PanelLayout.PlotArea"/>.
+    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. It does not check rows outside the
+    /// limits. The two limits are exactly at the two ends of <see cref="PanelLayout.PlotArea"/>.
     /// </para>
     /// <para>
     /// A value outside the limits has a position outside the plot area, or on its edge when it is so close to the limit that the

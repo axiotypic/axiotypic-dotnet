@@ -16,6 +16,9 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
     private const int SignificandBits = 53;
     private const int MinExponent = -1074;
 
+    // The digits of decimal.MaxValue, which fill 96 bits.
+    private static readonly BigInteger _largestDigits = (BigInteger.One << 96) - 1;
+
     private readonly BigInteger _numerator;
     private readonly BigInteger _denominator;
 
@@ -153,15 +156,23 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         // the bits allow.
         for (var scale = 28; ; scale--)
         {
-            var digits = Divide(BigInteger.Abs(_numerator) * BigInteger.Pow(10, scale), _denominator);
-            if (digits.GetBitLength() > 96)
+            var scaled = BigInteger.Abs(_numerator) * BigInteger.Pow(10, scale);
+            var digits = Divide(scaled, _denominator);
+            if (digits > _largestDigits)
             {
                 if (scale == 0)
                 {
                     throw new OverflowException("The number is too large for a Decimal.");
                 }
 
-                continue;
+                // The largest digits end in a 5, so the next number that a larger unit can write is 5 further on. A number less than
+                // halfway there is still nearest to the largest digits. A tie goes to the other one, which is even.
+                if (scaled << 1 >= ((_largestDigits << 1) + 5) * _denominator)
+                {
+                    continue;
+                }
+
+                digits = _largestDigits;
             }
 
             while (scale > 0 && (digits % 10).IsZero)

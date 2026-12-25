@@ -319,9 +319,12 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) (TextStyle(DejaVuSans.Reg
 - **Values that share a position.** A position is a `double`. If two values of a layer differ by far less than the axis
   is long, such as 0 and 1e-30 on an axis from 0 to 1, they can get one position. The figure is still drawn, and
   `PlotLayout.Diagnostics` has one `PrecisionLoss` for each channel of a layer. It names the first two such rows and
-  their values. **Rounding noise in ordinary data can cause it**, such as residuals of 0 and 5.6e-17, or a running sum
-  of 0.1 beside 0.3. It does not mean that the figure is wrong. To find real problems, test the code of each diagnostic
-  and not whether the list is empty.
+  their values. It does not check rows outside the limits.
+- **A report on an ordinary figure.** Rounding noise in the data is enough to cause a `PrecisionLoss`, and most smooth
+  curves have some. A sine from 0 to 4π with 201 points should have the same height at many pairs of points, but the
+  last digits of the two values differ, so about 40 positions are shared. The same happens with residuals of 0 and
+  5.6e-17, or a running sum of 0.1 beside 0.3. It does not mean that the figure is wrong. To find real problems, test
+  the code of each diagnostic and not whether the list is empty.
 - **Values that share a point in the file.** SVG has three decimals, so many more values look the same there. Nothing
   reports that.
 - **Outside the plot area.** A position there gives a value outside the limits.
