@@ -11,6 +11,8 @@ internal static class BetaKernels
 {
     internal static double CountTerm(double successes, double failures) => BetaDensity.CountTerm(successes, failures);
 
+    internal static double ValueTerm(double value) => BetaDensity.ValueTerm(value);
+
     internal static void LogGamma(ReadOnlySpan<double> x, Span<double> output)
     {
         for (var i = 0; i < output.Length; i++)
@@ -80,6 +82,48 @@ internal static class BetaKernels
         }
     }
 
+    /// <summary>Writes the log density of each value between 0 and 1.</summary>
+    internal static void LogDataDensity(ReadOnlySpan<double> data, ReadOnlySpan<double> dataTerms,
+        ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta, Span<double> output)
+    {
+        var shapes = new ShapeReader(alpha, beta);
+        var term = 0.0;
+        for (var i = 0; i < output.Length; i++)
+        {
+            if (!shapes.Read(i, out var a, out var b))
+            {
+                output[i] = double.NaN;
+                continue;
+            }
+
+            if (i == 0 || shapes.Vary)
+            {
+                term = BetaDensity.ShapeTerm(a, b);
+            }
+
+            output[i] = BetaDensity.LogAtValue(data[i], a, b, dataTerms[i], term);
+        }
+    }
+
+    /// <summary>Adds the derivatives of <see cref="LogDataDensity"/>. An empty target needs none.</summary>
+    internal static void AccumulateDataDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> data,
+        ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta, Span<double> alphaTarget, Span<double> betaTarget)
+    {
+        var shapes = new ShapeReader(alpha, beta);
+        var remainders = default((double, double, double));
+        for (var i = 0; i < upstream.Length; i++)
+        {
+            shapes.Read(i, out var a, out var b);
+            if (i == 0 || shapes.Vary)
+            {
+                remainders = BetaDensity.DigammaRemainders(a, b);
+            }
+
+            var (first, second) = BetaDensity.ValueGradient(data[i], a, b, remainders);
+            AccumulateShapes(i, upstream[i], first, second, alpha, beta, alphaTarget, betaTarget);
+        }
+    }
+
     /// <summary>Writes the log probability of each count.</summary>
     internal static void LogProbability(ReadOnlySpan<double> successes, ReadOnlySpan<double> failures,
         ReadOnlySpan<double> countTerms, ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta, Span<double> output)
@@ -119,16 +163,22 @@ internal static class BetaKernels
             }
 
             var (first, second) = BetaDensity.CountGradient(successes[i], failures[i], a, b, remainders);
-            // Both targets are the same storage when one expression supplies both shapes.
-            if (!alphaTarget.IsEmpty)
-            {
-                alphaTarget[alpha.Length == 1 ? 0 : i] += upstream[i] * first;
-            }
+            AccumulateShapes(i, upstream[i], first, second, alpha, beta, alphaTarget, betaTarget);
+        }
+    }
 
-            if (!betaTarget.IsEmpty)
-            {
-                betaTarget[beta.Length == 1 ? 0 : i] += upstream[i] * second;
-            }
+    // Both targets are the same storage when one expression supplies both shapes.
+    private static void AccumulateShapes(int row, double upstream, double first, double second, ReadOnlySpan<double> alpha,
+        ReadOnlySpan<double> beta, Span<double> alphaTarget, Span<double> betaTarget)
+    {
+        if (!alphaTarget.IsEmpty)
+        {
+            alphaTarget[alpha.Length == 1 ? 0 : row] += upstream * first;
+        }
+
+        if (!betaTarget.IsEmpty)
+        {
+            betaTarget[beta.Length == 1 ? 0 : row] += upstream * second;
         }
     }
 

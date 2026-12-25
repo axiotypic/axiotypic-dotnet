@@ -162,8 +162,11 @@ public sealed class PriorDistributionTests
         foreach (var (parameter, declare) in new (string, Action)[]
         {
             ("prior", () => model.Parameter("x", foreign)),
+            ("likelihood", () => model.Observe("x", foreign, [0.5])),
+            ("distribution", () => model.Outcome("x", foreign, 1)),
             ("prior", () => model.Scope("part").Parameter("x", foreign)),
             ("prior", () => batch.Parameter("x", foreign)),
+            ("likelihood", () => batch.Observe("x", foreign, [0.5])),
         })
         {
             var error = Assert.Throws<ArgumentException>(parameter, declare);
@@ -192,8 +195,8 @@ public sealed class PriorDistributionTests
         Assert.Throws<ArgumentException>("prior", () => model.Parameter("x", new HalfNormal(pair)));
         Assert.Throws<ArgumentException>("prior",
             () => model.Parameter("x", new HalfNormal(bySchool), Dimension.ForGroups(second)));
-        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new Normal(0, pair), [1d, 2, 3]));
-        Assert.Throws<ArgumentException>("distribution", () => model.Outcome("x", new Normal(0, pair), 3));
+        Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new HalfNormal(pair), [1d, 2, 3]));
+        Assert.Throws<ArgumentException>("distribution", () => model.Outcome("x", new HalfNormal(pair), 3));
         foreach (var bad in new[] { foreign, pair })
         {
             Assert.Throws<ArgumentException>("likelihood", () => model.Observe("x", new BetaBinomial(bad, 1), counts));
@@ -227,9 +230,11 @@ public sealed class PriorDistributionTests
             var actual = new Model();
             actual.Parameter("one", shared);
             actual.Parameter("several", shared, dimension);
+            actual.Observe("y", shared, [0.2, 0.6]);
             var expected = new Model();
             expected.Parameter("one", Create(name, 2.5));
             expected.Parameter("several", Create(name, 2.5), dimension);
+            expected.Observe("y", Create(name, 2.5), [0.2, 0.6]);
             var gradient = new double[4];
             var expectedGradient = new double[4];
             Assert.Equal(expected.Compile().Evaluate(point, expectedGradient), actual.Compile().Evaluate(point, gradient));

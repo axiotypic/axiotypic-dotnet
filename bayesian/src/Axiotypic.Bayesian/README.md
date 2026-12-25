@@ -76,7 +76,7 @@ name of the argument. The failed call adds nothing to the model.
 
 These calls accept other types:
 
-- `Observe` with a `Normal` likelihood on `Model`, `ModelScope` and `UpdateModel`
+- `Observe` with a continuous distribution on `Model`, `ModelScope` and `UpdateModel`
 - `Expr.Constant` with a vector
 - `GaussianProcess`, `ObserveGaussianProcess` and `PredictGaussianProcess` on `Model`
 - `ApproximateGaussianProcess` on `Model` and `ModelScope`, and `At` on the curve that it returns
@@ -646,11 +646,62 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
   in `Functions.ByRow(groups, Functions.Log(1 - p))`. The logarithm of a value that was already looked up can be
   infinite.
 - `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
-  `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
-  `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+  `(1 - p) * k`, so the fit leaves out those values of p, and an update throws. If your data or prior favor values that
+  close to 1, write `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
+
+## Fit continuous data
+
+`Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
+such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. `Outcome` declares new rows.
+
+```csharp
+var clicks = new Model();
+var center = clicks.Parameter("center", new Beta(2, 2));
+var strength = clicks.Parameter("strength", new LogNormal(2, 1));
+var shares = new Beta(center * strength, (1 - center) * strength);
+clicks.Observe("share", shares, [0.12, 0.31, 0.22, 0.18]);
+clicks.Outcome("next", shares, count: 2);
+```
+
+```fsharp
+let clicks =
+    bayes {
+        let! center = parameter "center" (Beta(2., 2.))
+        let! strength = parameter "strength" (LogNormal(2., 1.))
+        let shares = Beta(center * strength, (Expr.FromDouble 1. - center) * strength)
+        do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
+    }
+    |> build
+```
+
+Each value must be one that the distribution can give. Any other value throws `ArgumentException`, and the model does not
+change. The message gives the index of a finite value.
+
+| Distribution | Accepts | At the limits |
+| --- | --- | --- |
+| `Normal` | Any finite value | |
+| `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
+| `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
+| `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
+
+- **Shares of exactly 0 or 1.** These are often counts, such as 0 clicks from 40 views. Fit the counts with
+  [a binomial](#fit-counts-with-any-probability) or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial). A
+  value that was rounded to 0 is a different problem. Moving it to a small number such as 0.001 can change the fit, so
+  try more than one number.
+- Each log density includes every constant, and is a density of the value itself, not of its logarithm or log odds. You
+  can therefore [compare](#compare-predictive-accuracy) different distributions of the same values, such as a `Normal`
+  and a `LogNormal`.
+- Each input has one value for all rows or one per row. If an expression gives a scale or a shape that is not positive,
+  a fit rejects the position. An update, `Predict` and `Simulate` throw `ArithmeticException`, even if only one draw has
+  such a value. An input of `1 - p` [can round to 0](#use-log-normal-and-beta-priors) for a beta value p.
+- `Predict` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a large
+  μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
+  prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
+  `Simulate`, which fails only if a simulated value overflows.
+- A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
 
 ## Fit counts with any probability
 
@@ -1182,9 +1233,10 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
   prevents direct prior sampling because the sampler cannot infer a generative law from a density.
 - `Predict` returns deterministic calculations and the conditional mean of each response on its
   observed scale. For binomial and beta-binomial data this is trials times mean probability. Use `spec.PredictMean(beta)`
-  in a named deterministic calculation for the probability per trial.
+  in a named deterministic calculation for the probability per trial. A half-normal, log-normal or beta response has the
+  mean of [its distribution](#fit-continuous-data).
 - `Simulate` draws each response once per joint draw. Gaussian process responses preserve the
-  joint covariance. Ordinary Gaussian outcomes add independent observation errors.
+  joint covariance. Other continuous outcomes are independent between rows, given the parameters.
   Binomial and beta-binomial outcomes use their own trial counts and Poisson outcomes use their
   exposure-adjusted means. Count generation uses Numerics' `NextBinomial` and `NextPoisson`.
   An invalid scale, non-finite predictor or unrepresentable count stops simulation.
@@ -1216,7 +1268,8 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
 Supply fresh offsets or log exposures if training used them. For Gaussian regression supply the scale
-and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects.
+and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects. `Outcome` takes any other
+continuous distribution in the same way.
 
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.
@@ -1249,7 +1302,7 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` supports Gaussian, grouped binomial, beta-binomial and Poisson observations. Use
+- `Observe` supports any continuous distribution, and grouped binomial, beta-binomial and Poisson counts. Use
   `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic expressions
   appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates.
@@ -1783,7 +1836,7 @@ one unit of this response is held out. Check that they do not leak that unit's o
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order.
 `CopyTo(destination)` accepts a writable view of that shape, including strided storage.
 The tensor needs eight bytes per value. The posterior's equal weights remain separate in
-`Source`. One Gaussian value, one Poisson count or one entire binomial or beta-binomial count is one observation.
+`Source`. One continuous value, one Poisson count or one entire binomial or beta-binomial count is one observation.
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`.
 This sums the log likelihoods within each draw before scoring. Group keys follow first appearance.
 
@@ -1836,8 +1889,9 @@ half-normal or log-normal element takes one normal value. A beta element takes o
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
 is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
-uniform values for every try, and one more for its sign after the accepted try. A beta-binomial outcome takes a beta draw
-and then a binomial count for each row.
+uniform values for every try, and one more for its sign after the accepted try. A row of a continuous outcome takes the
+same values as an element of that prior. A beta-binomial outcome takes a beta draw and then a binomial count for each
+row.
 
 `ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
 which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
