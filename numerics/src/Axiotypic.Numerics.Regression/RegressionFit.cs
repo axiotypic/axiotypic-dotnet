@@ -150,7 +150,7 @@ public abstract class RegressionFit
         CheckContrast(hypothesis.Contrast, nameof(hypothesis));
         if (hypothesis.Contrast.RowCount > Rank)
         {
-            throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
+            throw new ArgumentException("There are more restrictions than independent columns in the design.", nameof(hypothesis));
         }
 
         return WaldStatistic(hypothesis, Rank, EstimateRow, Rank * (double.BitIncrement(1) - 1)) ??

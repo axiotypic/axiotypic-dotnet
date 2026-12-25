@@ -193,10 +193,16 @@ public sealed class DesignRank
     }
 
     /// <summary>Writes the contrast on the columns of the reduced specification, or refuses the first row that is not estimable.</summary>
+    /// <param name="contrast">The contrast.</param>
+    /// <param name="schema">The schema of the reduced specification.</param>
+    /// <param name="parameter">The parameter through which the caller of the public member gave the contrast.</param>
+    /// <param name="target">The target of each row, which must stay in range when it has the scale of its row. It is empty
+    /// if there are none.</param>
     /// <returns>The new contrast, and the power of two that multiplies each of its rows to give the original.</returns>
-    internal (Contrast Contrast, int[] Exponents) Reduce(Contrast contrast, DesignSchema schema)
+    internal (Contrast Contrast, int[] Exponents) Reduce(Contrast contrast, DesignSchema schema,
+        string parameter = "contrast", ReadOnlySpan<double> target = default)
     {
-        CheckSchema(contrast);
+        CheckSchema(contrast, parameter);
         var exponents = new int[contrast.RowCount];
         if (_combinations.Length == 0)
         {
@@ -211,14 +217,22 @@ public sealed class DesignRank
             var conflict = FindConflict(contrast, i);
             if (conflict >= 0)
             {
+                var reason = _combinations.Any(item => item.Column == conflict && item.Size == 0)
+                    ? "is zero in every row" : "is a combination of other columns";
                 throw new ArgumentException($"The contrast '{contrast.Labels[i]}' is not estimable, because the column " +
-                    $"'{Schema.Columns[conflict].DisplayName}' is a combination of other columns.", nameof(contrast));
+                    $"'{Schema.Columns[conflict].DisplayName}' {reason}.", parameter);
             }
 
             // The reduced columns are scaled, so scale their entries to match. Only a row that would then come close to the
-            // limits of a double needs a power of two of its own.
+            // limits of a double needs a power of two of its own. A row of zeros has none.
             var largest = LargestExponent(row, _independent);
-            exponents[i] = Math.Abs(largest) > 900 ? largest : 0;
+            exponents[i] = Math.Abs(largest) > 900 && row.IndexOfAnyExcept(0d) >= 0 ? largest : 0;
+            if (!target.IsEmpty && target[i] != 0)
+            {
+                // A target can be far larger than the entries. Then leave the entries small, so that it stays below 2^1001.
+                exponents[i] = Math.Max(exponents[i], Math.ILogB(target[i]) - 1000);
+            }
+
             for (var k = 0; k < weights.Length; k++)
             {
                 var j = _independent[k];
@@ -265,12 +279,12 @@ public sealed class DesignRank
         return new RegressionSpec(reduced, spec.Response, spec.Link, spec.Offset);
     }
 
-    private void CheckSchema(Contrast contrast)
+    private void CheckSchema(Contrast contrast, string parameter = "contrast")
     {
-        ArgumentNullException.ThrowIfNull(contrast);
+        ArgumentNullException.ThrowIfNull(contrast, parameter);
         if (contrast.Schema != Schema)
         {
-            throw new ArgumentException("Use a contrast from the schema of the design.", nameof(contrast));
+            throw new ArgumentException("Use a contrast from the schema of the design.", parameter);
         }
     }
 

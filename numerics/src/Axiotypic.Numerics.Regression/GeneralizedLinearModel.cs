@@ -36,17 +36,24 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a design whose columns can be combinations of each other, to estimate the contrasts that have one value.</summary>
     /// <remarks>
     /// <para>
-    /// The fit uses the independent columns that <see cref="DesignRank.Find"/> reports. If every column is independent, its
-    /// estimates are those of <see cref="Fit"/>. Count models use the default iteration limit and tolerance.
+    /// The other methods refuse such a design, unless rounding hides the combination. Then they can return coefficients that
+    /// have no meaning. This fit has no coefficients. It uses the independent columns that <see cref="DesignRank.Find"/>
+    /// reports. If every column is independent, its estimates are those of <see cref="Fit"/>.
     /// </para>
     /// <para>
     /// The result is <see cref="RankDeficient"/> if every column is zero, or if the solver refuses the independent columns.
     /// The limit of the solver grows with the number of rows. With n rows it can refuse columns that differ by less than
-    /// about n × 2e-16 of their size.
+    /// about n × 2e-16 of their size. The fit keeps the first independent columns, so it can succeed if you add the columns
+    /// in another order.
+    /// </para>
+    /// <para>
+    /// Count models use the default iteration limit and tolerance. To change them, build the design without the columns in
+    /// <see cref="DesignRank.AliasedColumns"/>, and call <see cref="FitBinomial"/> or <see cref="FitPoisson"/>.
     /// </para>
     /// </remarks>
     /// <param name="spec">The specification, without varying coefficients.</param>
     /// <param name="rankTolerance">The tolerance for the columns and the contrasts. See <see cref="DesignRank.Find"/>.</param>
+    /// <exception cref="ArgumentException">The specification has varying coefficients.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1.</exception>
     public static FitResult<EstimableFit> FitEstimable(RegressionSpec spec,
         double rankTolerance = DesignRank.DefaultTolerance)

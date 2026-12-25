@@ -21,6 +21,10 @@ public sealed class EstimableFit
     /// <summary>Gets the specification supplied to the fit, with every column.</summary>
     public RegressionSpec Specification { get; }
     /// <summary>Gets the rank, the columns that are combinations of others, and the tolerance used.</summary>
+    /// <remarks>
+    /// Its <see cref="DesignRank.IsEstimable(Contrast)"/> says which contrasts the data can estimate. In a Gaussian fit,
+    /// <see cref="Estimate"/> and <see cref="WaldTest"/> also need more rows than <see cref="DesignRank.Rank"/>.
+    /// </remarks>
     public DesignRank DesignRank { get; }
     /// <summary>Gets the number of observations less the rank.</summary>
     public int DegreesOfFreedom => _fit.DegreesOfFreedom;
@@ -29,6 +33,7 @@ public sealed class EstimableFit
     /// <exception cref="ArgumentException">The contrast belongs to another schema, or a row is not estimable. The message
     /// names the row.</exception>
     /// <exception cref="InvalidOperationException">A Gaussian fit has no residual degrees of freedom.</exception>
+    /// <exception cref="OverflowException">An estimate is outside the range of a double.</exception>
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
@@ -37,14 +42,14 @@ public sealed class EstimableFit
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
-    /// <exception cref="ArgumentException">The hypothesis belongs to another schema, its rows are dependent, or a row is not
-    /// estimable. The message names a row that is not estimable.</exception>
+    /// <exception cref="ArgumentException">The hypothesis belongs to another schema, its rows are dependent, or a row is zero
+    /// or not estimable. The message names a row that is not estimable.</exception>
     /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance.</exception>
     public WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
-        var (reduced, exponents) = DesignRank.Reduce(hypothesis.Contrast, _fit.Schema);
         var target = hypothesis.Target.ToArray();
+        var (reduced, exponents) = DesignRank.Reduce(hypothesis.Contrast, _fit.Schema, nameof(hypothesis), target);
         for (var i = 0; i < target.Length; i++)
         {
             target[i] = Math.ScaleB(target[i], -exponents[i]);
