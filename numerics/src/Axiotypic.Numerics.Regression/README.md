@@ -995,8 +995,10 @@ covariance overflows, the fit returns `NotConverged`.
 
 It does the same when rounding error in nearly collinear predictors could dominate a standard error.
 With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
-deficient. You need not center a year or a timestamp before adding its square. Higher powers can
-lose their information to rounding when you compute them, so center the predictor first.
+deficient. You need not center a year before adding its square. Center a timestamp first if the values cover less
+than about a day, because its square has more digits than a `double` can hold. In tests with Unix times that covered
+11 minutes, the F statistic of a linear model was wrong by up to 19%, and a mixed model could fail to converge. Higher
+powers can also lose their information to rounding when you compute them, so center the predictor first.
 
 Large group effects alone do not prevent a fit. In tests, models with one varying intercept converged
 with residuals 1e-8 times as large as the group effects.
