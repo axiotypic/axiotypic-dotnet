@@ -212,8 +212,9 @@ the cause. Choose jitter in variance units relative to the kernel variance.
 
 `ClampedVariances` counts negative prediction variances rounded to zero within the
 estimated roundoff bound. This bound accounts for amplification by the interpolation
-weights. Larger negative variances fail. Joint sampling uses the predictive covariance
-scale to decide when the remaining positive pivots are negligible.
+weights. Larger negative variances fail. Joint sampling compares each remaining positive pivot
+with the original predictive variance at that query. A point far from the training data can
+have much more uncertainty than a nearby point.
 
 See [the conditioning equations](../../../docs/gaussian-processes.md#exact-conditioning),
 [Murray's Cholesky derivatives](https://arxiv.org/abs/1602.07527) and
@@ -640,11 +641,10 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
 - σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
   name is reserved. If an expression gives a value that is not positive, the density rejects that position. A prior
   draw or an update throws `ArithmeticException`.
-- A beta value very close to 0 or 1 can round to 0 or 1 in the draws. The model keeps the log odds, so
-  `Functions.Log(p)` and `Functions.Log(1 - p)` stay finite if `p` is the beta value itself. An update keeps them too,
-  so `p` can be `batch.Fitted("rate")`. To use one value per group, take the logarithm before you look up the rows, as
-  in `Functions.ByRow(groups, Functions.Log(1 - p))`. The logarithm of a value that was already looked up can be
-  infinite.
+- A beta draw can round to 0 or 1. The model keeps the log odds, so `Functions.Log(p)` and `Functions.Log(1 - p)`
+  stay finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm
+  before or after a lookup with `Functions.Gather` or `Functions.ByRow`. For example, use
+  `Functions.Log(1 - Functions.ByRow(groups, p))` for the log probability of failure in each row.
 - `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
   `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
   `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
@@ -823,12 +823,15 @@ var integrator = new LeapfrogIntegrator(target, [0.25, 1.0 / 3]);
 var start = integrator.CreateState([1, 2], [0.5, -1]);
 var endpoint = start.Copy();
 bool advanced = integrator.TryStep(endpoint, stepSize: 0.05);
-double energyChange = endpoint.Hamiltonian - start.Hamiltonian;
+double energyChange = (endpoint.KineticEnergy - start.KineticEnergy) - (endpoint.LogDensity - start.LogDensity);
 ```
 
 For position q, momentum p and inverse mass W, the Hamiltonian is ½ pᵀ W p − log π(q).
 The gradient is that of the log density. The momentum updates therefore add half the signed step
 times this gradient. Position advances by the full step times W p using the intermediate momentum.
+Compute the two changes separately. A large constant in the log density can hide a change in kinetic
+energy when the two Hamiltonians round to the same value. In a custom target, omit constants large
+enough to hide changes in the log density itself.
 
 - `CreateState` copies the coordinates and evaluates the initial density and gradient once.
   Inverse masses must be finite and positive. Position, momentum and inverse mass have the target's
@@ -1053,7 +1056,7 @@ var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 [ChainDiagnostics](ChainDiagnostics.cs) takes one scalar quantity across chains.
 A single chain's `[draw, element]` view has a different meaning. The methods accept
 strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize` also accept
-equal-length arrays. Summaries use sample standard deviation, linearly interpolated
+equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated
 equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting
@@ -1071,8 +1074,10 @@ starts. Check divergences, depth limits and several parameters together.
 
 [Rank diagnostics](RankDiagnostics.cs) follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
 Use `EvaluateRanks` for all three together, or request each by name. They also appear
-on each unweighted chain summary. Weighted draws and resampled particles report `NaN`
-for all three. The Monte Carlo standard error of the mean continues to use mean ESS.
+on each unweighted chain summary. Weighted draws and particles resampled across chains report
+`NaN` for all three. [Imported draws that moved](#import-a-fit-from-netmc) can still have
+rank-normalized R-hat because their chains stayed separate. The Monte Carlo standard error
+of the mean uses mean ESS.
 
 - `RankNormalizedRHat` takes the larger split R-hat from normal scores of the draws
   and of absolute deviations from the pooled median. Folding helps detect differences
@@ -1417,7 +1422,8 @@ draws alone omit those weights, so export the matching weights for external calc
 
 ## Save and reload draws
 
-Save any draws to a stream, and load them later in C# or F#. The type argument says which kind of draws to expect.
+Save draws to a stream and load them later in C# or F#. The type argument says which kind of draws to expect.
+For an [approximate curve](#save-a-model-with-an-approximate-curve), first leave out the basis variables.
 
 ```csharp
 using (var file = File.Create("schools.axiotypic"))
@@ -1476,7 +1482,8 @@ check that it matches the file.
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
 - the element names of a parameter, or their order, if both the model and the file have names
-- the values of a latent curve, which the model calculates again for every draw
+- the values of a latent curve, which the model calculates again for every draw except those permanently
+  excluded by a log weight of minus infinity
 
 These methods do not compare the element names of a calculation, because the model calculates its values again. If a
 calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
