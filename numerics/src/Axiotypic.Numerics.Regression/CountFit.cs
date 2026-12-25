@@ -160,9 +160,11 @@ public abstract class CountFit : RegressionFit
     {
         var p = Rank;
         var lengths = new Scaled[p];
+        var factor = new double[p];
         for (var j = 0; j < p; j++)
         {
-            lengths[j] = GetLength(State.Factor.AsSpan(j * p, p));
+            CopyFactorRow(j, factor);
+            lengths[j] = GetLength(factor);
         }
 
         var weights = new Scaled[p];
