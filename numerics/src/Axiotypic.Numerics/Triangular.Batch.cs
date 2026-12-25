@@ -144,6 +144,13 @@ public static partial class Triangular
             SubtractStrip(rows[column..], width, entries, sums[column..]);
         }
 
+        // Sixteen right-hand sides fill only half a strip with 256-bit vectors. Keep their sums together too.
+        if (column <= width - 4 * Vector<double>.Count)
+        {
+            SubtractFourVectors(rows[column..], width, entries, sums[column..]);
+            column += 4 * Vector<double>.Count;
+        }
+
         for (; column <= width - Vector<double>.Count; column += Vector<double>.Count)
         {
             var sum = new Vector<double>(sums[column..]);
@@ -166,6 +173,31 @@ public static partial class Triangular
 
             sums[column] = sum;
         }
+    }
+
+    private static void SubtractFourVectors(ReadOnlySpan<double> rows, int width, ReadOnlySpan<double> entries,
+        Span<double> sums)
+    {
+        var count = Vector<double>.Count;
+        sums = sums[..(4 * count)];
+        var sum0 = new Vector<double>(sums);
+        var sum1 = new Vector<double>(sums[count..]);
+        var sum2 = new Vector<double>(sums[(2 * count)..]);
+        var sum3 = new Vector<double>(sums[(3 * count)..]);
+        for (var j = 0; j < entries.Length; j++)
+        {
+            var row = rows.Slice(j * width, 4 * count);
+            var factor = new Vector<double>(-entries[j]);
+            sum0 = Vector.FusedMultiplyAdd(new Vector<double>(row), factor, sum0);
+            sum1 = Vector.FusedMultiplyAdd(new Vector<double>(row[count..]), factor, sum1);
+            sum2 = Vector.FusedMultiplyAdd(new Vector<double>(row[(2 * count)..]), factor, sum2);
+            sum3 = Vector.FusedMultiplyAdd(new Vector<double>(row[(3 * count)..]), factor, sum3);
+        }
+
+        sum0.CopyTo(sums);
+        sum1.CopyTo(sums[count..]);
+        sum2.CopyTo(sums[(2 * count)..]);
+        sum3.CopyTo(sums[(3 * count)..]);
     }
 
     private static void SubtractStrip(ReadOnlySpan<double> rows, int width, ReadOnlySpan<double> entries,
