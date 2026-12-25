@@ -121,7 +121,8 @@ let checkDensity name (groups: GroupIndex) (model: Model) q =
 
 let named (keys: string array) = Series.Create(keys, name = "school")
 
-// The documented position: the coefficients, the log of each scale and the standard deviations of A, B and C.
+// The documented position: the two coefficients, then for each term the log of its scale and the standard normal
+// deviations of A, B and C.
 let documented = [| 0.25; 0.5; log 0.5; 1.; -1.; 0.; log 0.25; -1.; 0.; 1. |]
 let other = [| -0.4; 0.9; 0.2; 0.3; 0.8; -1.1; -0.6; 0.5; -0.2; 0.7 |]
 
@@ -175,7 +176,10 @@ for name, candidate in
         "an F# model with a C# component", build fromCSharp
     ] do
     for q in [ documented; other ] do
-        same (name + ", log density and gradient") (evaluate model q) (evaluate candidate q)
+        let density, gradient = evaluate model q
+        let candidateDensity, candidateGradient = evaluate candidate q
+        same (name + ", log density") density candidateDensity
+        sameList (name + ", gradient") (List.ofArray gradient) candidateGradient
 
     passed name
 
