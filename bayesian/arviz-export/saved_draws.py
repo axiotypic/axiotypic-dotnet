@@ -418,8 +418,10 @@ class _Posterior:
         required = {"format", "version", "intercept", "inputs", "terms", "columns"}
         _fields(item, where, required, {"groups", "designs", "varying"})
         columns = item["columns"]
-        if not isinstance(columns, list) or not all(isinstance(text, str) for text in columns):
+        if not isinstance(columns, list):
             raise SavedDrawsError("InvalidValue", f"The columns of {where} are not a list of text.")
+        for column in columns:
+            _text(column, where)
         keys = group = None
         if "groups" in item:
             groups = _items(item, "groups")

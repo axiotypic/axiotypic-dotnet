@@ -671,6 +671,7 @@ def remove_energy(content):
         ("hierarchical", set_field("schemas", 1, "groups", 0, "name", value="class"), "DimensionMismatch"),
         ("prior", set_field("schemas", 0, "version", value=2), "UnknownVersion"),
         ("prior", set_field("schemas", 0, "columns", value=["one"]), "DimensionMismatch"),
+        ("prior", set_field("schemas", 0, "columns", 0, value=" "), "InvalidText"),
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),
