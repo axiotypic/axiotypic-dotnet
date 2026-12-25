@@ -126,13 +126,19 @@ public sealed class ElementOrderTests
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
         var counts = Response.Binomial([1, 2, 3], 5);
         double[] y = [1, 2, 3];
+        double[] shares = [0.2, 0.3, 0.4];
 
         foreach (var (parameter, inputs, declare) in new (string, string, Action<Expr, Expr>)[]
         {
             ("likelihood", "'mean' and 'sd'", (a, b) => model.Observe("y", new Normal(a, b), y)),
             ("likelihood", "'mean' and 'sd'", (a, b) => model.Scope("part").Observe("y", new Normal(a, b), y)),
+            ("likelihood", "'logMean' and 'logSd'", (a, b) => model.Observe("amounts", new LogNormal(a, b), y)),
+            ("likelihood", "'alpha' and 'beta'", (a, b) => model.Observe("shares", new Beta(a, b), shares)),
+            ("likelihood", "'alpha' and 'beta'", (a, b) => model.Scope("part").Observe("shares", new Beta(a, b), shares)),
             ("likelihood", "'alpha' and 'beta'", (a, b) => model.Observe("counts", new BetaBinomial(a, b), counts)),
             ("distribution", "'mean' and 'sd'", (a, b) => model.Outcome("next", new Normal(a, b), 3)),
+            ("distribution", "'logMean' and 'logSd'", (a, b) => model.Outcome("next amounts", new LogNormal(a, b), 3)),
+            ("distribution", "'alpha' and 'beta'", (a, b) => model.Outcome("next shares", new Beta(a, b), 3)),
             ("distribution", "'alpha' and 'beta'", (a, b) => model.Outcome("more", new BetaBinomial(a, b), [5, 5, 5])),
             ("standardDeviation", "'mean' and 'standardDeviation'",
                 (a, b) => model.Observe("rows", spec, beta, standardDeviation: b, additionalPredictor: a)),
@@ -143,6 +149,8 @@ public sealed class ElementOrderTests
         }
 
         Check("likelihood", "'mean' and 'sd'", (a, b) => batch.Observe("y", new Normal(a, b), y), oldFirst, oldSecond);
+        Check("likelihood", "'alpha' and 'beta'", (a, b) => batch.Observe("shares", new Beta(a, b), shares), oldFirst, oldSecond);
+        Check("distribution", "'logMean' and 'logSd'", (a, b) => batch.Outcome("amounts", new LogNormal(a, b), 3), oldFirst, oldSecond);
 
         // Arithmetic pairs by position, and no distribution compares the parts of one input.
         model.Observe("sum", new Normal(first + second, 1), y);

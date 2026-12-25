@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
@@ -155,7 +156,7 @@ public sealed class RobustInference
     {
         ArgumentNullException.ThrowIfNull(contrast);
         _fit.CheckContrast(contrast, nameof(contrast));
-        return Array.AsReadOnly(Enumerable.Range(0, contrast.RowCount).Select(row => Test(contrast, row, 0)).ToArray());
+        return Enumerable.Range(0, contrast.RowCount).Select(row => Test(contrast, row, 0)).ToImmutableArray();
     }
 
     /// <summary>Tests one linear restriction against the value that it gives.</summary>
@@ -243,13 +244,10 @@ public sealed class RobustInference
             throw new InvalidOperationException("Intervals for means need a Gaussian fit.");
         }
 
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var means = _fit.PredictMean(rows, offset);
-        var critical = MarginalEstimate.Reference(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
+        var critical = StudentTInference.GetCentralQuantile(MarginalEstimate.Reference(DegreesOfFreedom), level);
         return Array.ConvertAll(Enumerable.Range(0, means.Length).ToArray(), i =>
         {
             if (double.IsNaN(means[i]))
@@ -258,8 +256,8 @@ public sealed class RobustInference
             }
 
             var (_, error, _) = EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
-            return new FittedInterval(means[i], Math.FusedMultiplyAdd(-critical, error, means[i]),
-                Math.FusedMultiplyAdd(critical, error, means[i]));
+            var (lower, upper) = StudentTInference.GetCentralInterval(means[i], error, critical);
+            return new FittedInterval(means[i], lower, upper);
         });
     }
 

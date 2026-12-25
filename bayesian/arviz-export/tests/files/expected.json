@@ -4434,27 +4434,27 @@
       "beta": {
         "length": 2,
         "column": null,
-        "sha256": "fbbe5611b97db35398d67f2a5bf145cb5af07d522015f85e46fb8b1467b813c5",
+        "sha256": "a095dc95922467cd1571e75bc280533941af0bdaef71a1d488fef0f4d65ee235",
         "summary": {
           "beta[Intercept]": {
-            "mean": 0.7168946484993765,
-            "standardDeviation": 0.4351523971669003,
-            "lower": -0.3333882078855772,
-            "upper": 1.256141861134028,
-            "splitRHat": "NaN",
+            "mean": 0.8109669026906333,
+            "standardDeviation": 0.3727459348931366,
+            "lower": 0.11294171767189302,
+            "upper": 1.3509417617180322,
+            "splitRHat": 1.0911898428916664,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 1.059417914255436,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           },
           "beta[x]": {
-            "mean": 0.1556729172156749,
-            "standardDeviation": 0.3710321645859014,
-            "lower": -0.612859306143838,
-            "upper": 0.7094763537891343,
-            "splitRHat": "NaN",
+            "mean": 0.16611183124468115,
+            "standardDeviation": 0.23901707337020262,
+            "lower": -0.2441653319299213,
+            "upper": 0.5781346109456277,
+            "splitRHat": 0.9922843684645741,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 0.9907225540206686,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           }
@@ -4463,16 +4463,16 @@
       "scale": {
         "length": 1,
         "column": null,
-        "sha256": "f5205fd47cf82ef7cf34f23960c828a2ab7c279d6b4274bca86aab2a8d6d4e9a",
+        "sha256": "efe6b381e280667d47223a5a4137f7cbec28be2ee9c27b8c2fc3d4202b70462b",
         "summary": {
           "scale": {
-            "mean": 0.755312972778152,
-            "standardDeviation": 0.4227158023284486,
-            "lower": 0.2803372995782701,
-            "upper": 1.2966744542907906,
-            "splitRHat": "NaN",
+            "mean": 0.6894175642741434,
+            "standardDeviation": 0.29553142774306,
+            "lower": 0.2928885357032227,
+            "upper": 1.3419818954662632,
+            "splitRHat": 0.9855643675101279,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 0.9889941934074145,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           }
@@ -4481,27 +4481,27 @@
       "rate": {
         "length": 2,
         "column": null,
-        "sha256": "eafb609ecf3966b58c2304be5df78d2f6eb30ac84da18b59e7034a1f05670bf2",
+        "sha256": "ccf64e85cd44dd837b4b5f6a0f71ea131bf43ed61e5014cfc26be63a5ebcfe00",
         "summary": {
           "rate[Leeds]": {
-            "mean": 0.3487731313279265,
-            "standardDeviation": 0.2164159119953575,
-            "lower": 0.04064720711410948,
-            "upper": 0.719851601188513,
-            "splitRHat": "NaN",
+            "mean": 0.410463705300229,
+            "standardDeviation": 0.15836140022221123,
+            "lower": 0.16805484743688937,
+            "upper": 0.6716473932109607,
+            "splitRHat": 0.9988793519389834,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 1.009474741863975,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           },
           "rate[Köln]": {
-            "mean": 0.36672236678287556,
-            "standardDeviation": 0.18944996901582373,
-            "lower": 0.14149443009074236,
-            "upper": 0.7236054375874215,
-            "splitRHat": "NaN",
+            "mean": 0.3761981335033339,
+            "standardDeviation": 0.19170327125341832,
+            "lower": 0.12919009290351005,
+            "upper": 0.7650190039615944,
+            "splitRHat": 0.971453034197268,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 0.97527781596287,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           }
@@ -4510,27 +4510,27 @@
       "double": {
         "length": 2,
         "column": null,
-        "sha256": "429d559abe0180fb88d983ce61e62afc2f748fe1cf7e9ecc5c35f3d13859b317",
+        "sha256": "ae54abb03f0dc01861fd531b831ac9fd85d332d52f9da36587b4ff22b3717717",
         "summary": {
           "double[0]": {
-            "mean": 1.433789296998753,
-            "standardDeviation": 0.8703047943338006,
-            "lower": -0.6667764157711544,
-            "upper": 2.512283722268056,
-            "splitRHat": "NaN",
+            "mean": 1.6219338053812666,
+            "standardDeviation": 0.7454918697862732,
+            "lower": 0.22588343534378605,
+            "upper": 2.7018835234360643,
+            "splitRHat": 1.0911898428916664,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 1.059417914255436,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           },
           "double[1]": {
-            "mean": 0.3113458344313498,
-            "standardDeviation": 0.7420643291718028,
-            "lower": -1.225718612287676,
-            "upper": 1.4189527075782686,
-            "splitRHat": "NaN",
+            "mean": 0.3322236624893623,
+            "standardDeviation": 0.47803414674040523,
+            "lower": -0.4883306638598426,
+            "upper": 1.1562692218912554,
+            "splitRHat": 0.9922843684645741,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 0.9907225540206686,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           }
@@ -4539,16 +4539,146 @@
       "added": {
         "length": 1,
         "column": null,
-        "sha256": "2531511e97643106c57afd890e460cc3f304c01015a82ffc701ebeab69f46971",
+        "sha256": "7b5d7a96d55c2091ba265d7111b503c3eaf46678ba15f77955f62709ae1e8b40",
         "summary": {
           "added": {
-            "mean": 0.1210225632058062,
-            "standardDeviation": 0.6347432779381602,
-            "lower": -0.7335962716633706,
-            "upper": 1.1791509697814377,
-            "splitRHat": "NaN",
+            "mean": 0.204680459082794,
+            "standardDeviation": 0.7389755876536857,
+            "lower": -0.7943635970123809,
+            "upper": 1.3254412110524783,
+            "splitRHat": 0.975663611849768,
             "meanEss": "NaN",
-            "rankRHat": "NaN",
+            "rankRHat": 0.9824946996435165,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          }
+        }
+      }
+    }
+  },
+  "tuned": {
+    "chains": 2,
+    "draws": 30,
+    "seed": "7",
+    "variables": {
+      "beta": {
+        "length": 2,
+        "column": null,
+        "sha256": "de40ef3bcb73078b597197dd440e2b32af47f31613f898055dc1f6276e538d79",
+        "summary": {
+          "beta[Intercept]": {
+            "mean": 0.8344388253641984,
+            "standardDeviation": 0.3536666232405873,
+            "lower": 0.28637667363769104,
+            "upper": 1.378863196162124,
+            "splitRHat": 1.155509694178534,
+            "meanEss": "NaN",
+            "rankRHat": 1.1234742467020808,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          },
+          "beta[x]": {
+            "mean": 0.19910577574754562,
+            "standardDeviation": 0.27306116728555707,
+            "lower": -0.2668590661059396,
+            "upper": 0.6133287184939066,
+            "splitRHat": 0.9811351861572094,
+            "meanEss": "NaN",
+            "rankRHat": 0.9856608348553606,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          }
+        }
+      },
+      "scale": {
+        "length": 1,
+        "column": null,
+        "sha256": "9934e0f7834107d0d4e66fd2923ededc42715d3c0691cf31c980a41b2ff675c6",
+        "summary": {
+          "scale": {
+            "mean": 0.7713238720529081,
+            "standardDeviation": 0.3312316800285222,
+            "lower": 0.36662069750415566,
+            "upper": 1.4557916392732626,
+            "splitRHat": 0.9946077704954492,
+            "meanEss": "NaN",
+            "rankRHat": 1.002187886584449,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          }
+        }
+      },
+      "rate": {
+        "length": 2,
+        "column": null,
+        "sha256": "f4e5455a9e8f9387601812066f4d704c1dbf829d4220385ddd8a197028b2e52e",
+        "summary": {
+          "rate[Leeds]": {
+            "mean": 0.40393914973618544,
+            "standardDeviation": 0.15566544831605772,
+            "lower": 0.172964106209506,
+            "upper": 0.6452602921552951,
+            "splitRHat": 0.9969165650573091,
+            "meanEss": "NaN",
+            "rankRHat": 1.079047210296733,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          },
+          "rate[Köln]": {
+            "mean": 0.36353980034901484,
+            "standardDeviation": 0.17793693045647618,
+            "lower": 0.13275091739948405,
+            "upper": 0.6816826353538031,
+            "splitRHat": 0.9700544488756235,
+            "meanEss": "NaN",
+            "rankRHat": 1.095120763697978,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          }
+        }
+      },
+      "double": {
+        "length": 2,
+        "column": null,
+        "sha256": "230fb9a5bc5753b00776ad4804ba74f248c3706b2ec10b29279101e497ab351c",
+        "summary": {
+          "double[0]": {
+            "mean": 1.6688776507283969,
+            "standardDeviation": 0.7073332464811746,
+            "lower": 0.5727533472753821,
+            "upper": 2.757726392324248,
+            "splitRHat": 1.155509694178534,
+            "meanEss": "NaN",
+            "rankRHat": 1.1234742467020808,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          },
+          "double[1]": {
+            "mean": 0.39821155149509124,
+            "standardDeviation": 0.5461223345711141,
+            "lower": -0.5337181322118792,
+            "upper": 1.2266574369878132,
+            "splitRHat": 0.9811351861572094,
+            "meanEss": "NaN",
+            "rankRHat": 0.9856608348553606,
+            "bulkEss": "NaN",
+            "tailEss": "NaN"
+          }
+        }
+      },
+      "added": {
+        "length": 1,
+        "column": null,
+        "sha256": "e4ab693417506680a18f80dd34b51d82cb45ed191ba7f9684c4ff75f2b14e021",
+        "summary": {
+          "added": {
+            "mean": 0.2946564643538092,
+            "standardDeviation": 0.7621856416372862,
+            "lower": -1.0631166523586775,
+            "upper": 1.344519573311045,
+            "splitRHat": 1.0265599516716881,
+            "meanEss": "NaN",
+            "rankRHat": 1.0373897624965707,
             "bulkEss": "NaN",
             "tailEss": "NaN"
           }

@@ -110,14 +110,7 @@ public sealed partial class PosteriorVariable
         var destination = _values[chain].AsSpan(draw * Length, Length);
         for (var i = 0; i < Length; i++)
         {
-            var value = transform switch
-            {
-                ParameterTransform.Log => Math.Exp(values[i]),
-                // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
-                ParameterTransform.Logit when double.IsFinite(values[i]) => Logistic(values[i]),
-                ParameterTransform.Logit => double.NaN,
-                _ => values[i],
-            };
+            var value = FromCoordinate(values[i], transform);
             if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value == 0))
             {
                 throw new ArithmeticException($"Invalid '{Name}' at chain {chain}, draw {draw}, element {i}.");
@@ -126,6 +119,15 @@ public sealed partial class PosteriorVariable
             destination[i] = value;
         }
     }
+
+    internal static double FromCoordinate(double coordinate, ParameterTransform transform) => transform switch
+    {
+        ParameterTransform.Log => Math.Exp(coordinate),
+        // A value can round to 0 or 1. The logit still tells draws apart, so only a logit out of range fails.
+        ParameterTransform.Logit when double.IsFinite(coordinate) => Logistic(coordinate),
+        ParameterTransform.Logit => double.NaN,
+        _ => coordinate,
+    };
 
     // The raw log weight is permanently negative infinity. No new value exists at this index.
     internal void MarkExcluded(int chain, int draw)
@@ -355,7 +357,7 @@ public sealed partial class PosteriorVariable
     /// <remarks>
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
     /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
-    /// only for imported draws that moved in more than one chain, because those chains stayed apart.
+    /// only if there are several chains and each one selected from its own draws.
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
 

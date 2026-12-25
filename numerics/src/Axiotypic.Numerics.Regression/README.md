@@ -130,9 +130,14 @@ coefficient by up to an eighth of one standard deviation. The groups can then se
 because of rounding.
 
 A Gaussian fit therefore calculates how far rounding of its coefficients could move the fitted values. If that is
-more than 0.01 residual standard deviations, its tests and intervals throw `InvalidOperationException`. In a test
-that it accepts, rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by
+more than 0.01 residual standard deviations, it stores the lost digits of each coefficient as a second number.
+Predictions, residuals, tests and intervals use both. `Coefficients` still has one `double` for each. In a test that
+the fit accepts, rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by
 at most about 1%.
+
+A second number does not help if the model fits the response exactly, with a coefficient that is not a `double`. For
+example, each response is a third of its predictor. All of the residuals are then rounding, and the tests and
+intervals throw `InvalidOperationException`.
 
 The fit also checks the columns of its design, whatever the response is. If one column is almost a combination of the
 others, rounding changes the standard errors themselves. The rounding error of a `double` is at most about 1.1e-16 of
@@ -142,23 +147,28 @@ predictor is more than about 3e13 times its standard deviation. Unix times in se
 
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
-repeat each other, their terms can cancel even with an intercept, so keep only one of them. If only the response is
-far from zero, subtract an origin from it. A model that fits almost exactly gives the same error, because its
-residuals are mostly rounding.
+repeat each other, keep only one of them. A model with only an intercept has no second number, so if the response is
+far from zero, subtract an origin from it.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
   near 1.
-- `CompareNested` and `RegressionPermutationTest` check both fits.
+- `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
+  larger one, so it can refuse a smaller model that fits far worse.
+- `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
+  coefficient, so it refuses a fit that needs two. The exception is a statistic so large that rounding cannot change
+  which permutations exceed it.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one.
+  If an observed fit needs a second number, a simulated response could not hold the trend and the noise. The test then
+  simulates only the noise, because the trend of the smaller model does not change F.
 - `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
   do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
   above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
 - `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
-  coefficients. It calculates the estimates of each refit again, with nearly all of the rounding taken out. It throws
-  if that changes the estimate, its standard error or a limit by more than 0.01 standard errors. A single coefficient
-  has no terms that cancel, so it stays accurate for a much steeper trend.
+  coefficients, one number for each. It calculates the estimates of each refit again, with nearly all of the rounding
+  taken out. It throws if that changes the estimate, its standard error or a limit by more than 0.01 standard errors.
+  A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend.
 - A loaded fit gives the same result as the original, because the [saved
   file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
 
@@ -173,8 +183,8 @@ These are not checked:
   fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
   the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
   digits, rounding can change that count and move the limits.
-- **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. Rounding can make
-  the residual standard deviation too large.
+- **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
+  refused, rounding can make the residual standard deviation too large.
 
 ## Choose standard errors
 

@@ -37,7 +37,11 @@ optional declaration. Symbolic expressions belong to one graph.
 is created. Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating
 the program if subsequent builds should see the same values. Sampling is always explicit.
 
-`observeValues` takes an array of floats. Use `observeNumeric` for an array of another number type, such as `int` or
+`observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution can
+give. For example, a `Beta` value is more than 0 and less than 1. See the
+[limits of each distribution](../Axiotypic.Bayesian/README.md#fit-continuous-data).
+
+Use `observeNumeric` for an array of another number type, such as `int` or
 `decimal`. It converts each value to a float when the program is built, which can round. See
 [other number types](../Axiotypic.Bayesian/README.md#pass-other-number-types).
 
@@ -74,7 +78,7 @@ shows the group keys. See
 - Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
   takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
 - To choose between two kinds of prior, give the type of the result:
-  `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
+  `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
 
 ## Log-normal and beta priors

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -59,8 +60,8 @@ public sealed class DesignRank
         _independent = independent;
         _combinations = combinations;
         _triangle = triangle;
-        IndependentColumns = Array.AsReadOnly(Array.ConvertAll(independent, j => schema.Columns[j]));
-        AliasedColumns = Array.AsReadOnly(Array.ConvertAll(combinations, item => schema.Columns[item.Column]));
+        IndependentColumns = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(independent, j => schema.Columns[j]));
+        AliasedColumns = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(combinations, item => schema.Columns[item.Column]));
     }
 
     /// <summary>Gets the schema of the design.</summary>

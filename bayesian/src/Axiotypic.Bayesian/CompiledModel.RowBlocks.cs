@@ -339,7 +339,8 @@ public sealed partial class CompiledModel
         {
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
-            Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.BetaBinomial or Operation.BinomialOfLogit => true,
+            Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
+            Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp => true,
             // The right operand holds both shapes. Only a pair of single values is the same for every block.
             Operation.BetaLogit => node.Right!.Length == 2,
@@ -355,7 +356,7 @@ public sealed partial class CompiledModel
             Operation.BinomialOfLogit => 16,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
-                or Operation.BetaBinomial => 64,
+                or Operation.BetaData or Operation.BetaBinomial => 64,
             _ => 1,
         };
 

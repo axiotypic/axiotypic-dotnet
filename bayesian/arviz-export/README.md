@@ -103,8 +103,9 @@ energy increase of each transition, or the checks of an update.
 
 ## Resampled draws
 
-These draws are in no order, so R-hat and the effective sample size mean nothing for them. The tree gives them the one
-dimension `sample`. In ArviZ 1.4.0:
+The draws of a chain are in no order, so the effective sample size means nothing for them. The tree gives them the one
+dimension `sample`. It therefore has no R-hat, even if each chain moved only its own draws. .NET gives R-hat for those
+draws. In ArviZ 1.4.0:
 
 - `az.summary(tree)`, `az.rhat(tree)`, `az.ess(tree)` and `az.mcse(tree)` give an error.
 - `az.summary(tree, kind="stats", sample_dims="sample")` gives means and intervals.

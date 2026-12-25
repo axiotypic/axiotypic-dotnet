@@ -568,6 +568,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     var split = node.Right!.Left!.Length;
                     BetaKernels.LogDensity(x, y[..split], y[split..], output);
                     return;
+                case Operation.BetaData:
+                    BetaKernels.LogDataDensity(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
+                        x, y, output);
+                    return;
                 case Operation.BetaBinomial:
                     BetaKernels.LogProbability(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         Rows(node, 2, first, output.Length), x, y, output);
@@ -728,6 +732,9 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     var split = node.Right!.Left!.Length;
                     BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], dx,
                         rightActive ? dy[..split] : default, rightActive ? dy[split..] : default);
+                    return;
+                case Operation.BetaData:
+                    BetaKernels.AccumulateDataDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, y, dx, dy);
                     return;
                 case Operation.BetaBinomial:
                     BetaKernels.AccumulateProbabilityDerivatives(upstream, Rows(node, 0, first, upstream.Length),

@@ -148,6 +148,9 @@ Positions outside the sample take its smallest or largest value. They are not ex
 repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
 integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
 
+`SpanPrimitives.Quantiles` writes results in the order of the probabilities. The destination may overlap
+the sample or the probabilities. A shifted overlap with the probabilities needs a temporary copy.
+
 ## Skewness, kurtosis and Describe
 
 `Skewness` and `Kurtosis` are the sample forms, as `Variance` is. They need at least three and four values.
@@ -436,7 +439,7 @@ are (0,1), (0,2), (0,3), (1,2), (1,3), (2,3). To reuse a buffer, pass a span of 
 `Distances.CondensedLength(n)` doubles as the second argument. `Distances.Cross(x, y, destination)`
 writes an m-by-n row-major matrix for m rows of x and n rows of y. `ToSquare` expands condensed
 distances into a row-major matrix with a zero diagonal. `ToCondensed` checks symmetry and the
-diagonal as it writes the upper triangle. The distance and matrix reduction APIs reject overlap
+diagonal before writing the upper triangle. The distance and matrix reduction APIs reject overlap
 between output and input elements before writing. Output can use padding between input rows.
 
 `Fit` takes at least two rows. `FromDistances` works on a copy of precomputed distances. All
@@ -760,8 +763,8 @@ case. Otherwise it samples assignments with replacement and includes the observa
 in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
 
 To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
-for any number of workers. The statistic then runs on several threads at the same time, so it must not change anything
-that the calls share.
+for any number of workers if the statistic is deterministic. Calls can run concurrently, so the statistic must
+be safe to call from several threads.
 
 ```csharp
 var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),
@@ -1016,7 +1019,7 @@ zero first.
 
 ## Hypothesis tests
 
-`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of any number type, and calculate in `double`.
+`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
 `Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
 
 | Method | SciPy name | Question |
@@ -1053,6 +1056,9 @@ The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` test
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
+When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
+preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
+and column totals. Other types may need extra storage proportional to the number of cells.
 
 ## Simple linear regression
 
@@ -1127,6 +1133,12 @@ An estimated intercept comes first in `Coefficients`, `StandardErrors` and the r
 index zero selects the first slope, and R² uses uncentered sums of squares. The model reports
 `RSquared`, `AdjustedRSquared`, `ResidualStandardDeviation`, `FStatistic` and `FProbability`.
 The F test considers all slopes jointly. Each two-sided t test considers one coefficient.
+
+If rounding could change the tests, `GetCoefficientTest` and `ApplyCovarianceFactor` throw `InvalidOperationException`,
+and the F statistic and its p-value are NaN. The columns of the design then nearly depend on each other, or the model fits
+the response exactly. A steep trend over a predictor far from zero, such as Unix time, keeps its tests, because the
+solver stores each coefficient as two numbers if one loses too many digits.
+[Least squares](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) has the details.
 
 The QR solver and regression require a nonempty finite design with full numerical column rank and at least
 as many observations as coefficients. A saturated regression gives NaN for standard errors,
@@ -1434,8 +1446,11 @@ A data frame stores its columns in `col`. A collection stores its frames in `fra
 optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
 preserve unnamed columns, including inside a collection.
 
-A categorical series stores its category set in `cat`, with the `d` data-type tag, the `l` length and the `v`
-values. An ordered set also has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
+A series stores its values in `vec` and its categories, if any, in `cat`. Both objects have a data-type tag
+`d`, a length `l` and an array of values `v`. Readers require `d` before `v` and accept `l` before or after
+`v` or omitted. Only `cat` accepts `ord`.
+
+An ordered set has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
 set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
 as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
 they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
@@ -1485,7 +1500,8 @@ the same rules, as a coordinate or as a property of another type: a value is a n
 `NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a
 nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
 tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
-and writes them as UTC, so convert a local time first.
+and writes them as UTC, so convert a local time first. For a `DateTimeOffset` it keeps the instant and writes
+it with an offset of zero.
 
 A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
 different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use

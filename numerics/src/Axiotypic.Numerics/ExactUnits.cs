@@ -66,13 +66,15 @@ internal static class ExactUnits
     /// </summary>
     public static double Divide(BigInteger numerator, BigInteger denominator, bool squareRoot = false)
     {
-        if (!squareRoot)
+        // A scaled quotient rounds once on conversion to double. If restoring the exponent can make
+        // it subnormal, round directly at subnormal spacing to avoid a second rounding.
+        if (!squareRoot && denominator.GetBitLength() - BigInteger.Abs(numerator).GetBitLength() >= 1022)
         {
             return RoundOnce(numerator, denominator, 1.0);
         }
 
         var (value, exponent) = DivideScaled(numerator, denominator);
-        return Math.ScaleB(Math.Sqrt(value), exponent / 2);
+        return squareRoot ? Math.ScaleB(Math.Sqrt(value), exponent / 2) : Math.ScaleB(value, exponent);
     }
 
     /// <summary>

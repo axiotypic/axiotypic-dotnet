@@ -135,7 +135,7 @@ public static class MovingAverage
 
     private static void Validate(ReadOnlySpan<double> values, Span<double> destination, int count)
     {
-        if (destination.Length < count || (values.Overlaps(destination[..count], out var offset) && offset != 0))
+        if (destination.Length < count || SpanViews.OverlapsAtOffset(values, destination[..count]))
         {
             throw new NumericsArgumentException("Supply space for every average, separately or in place.",
                 nameof(destination));

@@ -76,8 +76,8 @@ public static partial class Bootstrap
     /// <see cref="Mean{T}(ReadOnlySpan{T}, int, ulong, int, CancellationToken)"/> for the same seed.
     /// With more than one worker, the statistic runs on several threads at the same time, so it must not
     /// change anything that the calls share. The return value is recorded even when nonfinite.
-    /// If the statistic throws, later replicates do not start, and the exception from the earliest replicate
-    /// that fails propagates.
+    /// If the statistic throws, the exception from the lowest-numbered replicate that failed propagates.
+    /// Other workers may already have started later replicates.
     /// </remarks>
     /// <param name="sample">The observations, which are copied once.</param>
     /// <param name="statistic">The statistic. It receives as many observations as the sample has.</param>

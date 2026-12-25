@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -32,9 +34,9 @@ public sealed class PairsBootstrap
     {
         Seed = seed;
         Labels = labels;
-        Intervals = Array.AsReadOnly(intervals);
-        Replicates = Array.AsReadOnly(replicates);
-        Jackknife = Array.AsReadOnly(jackknife);
+        Intervals = ImmutableCollectionsMarshal.AsImmutableArray(intervals);
+        Replicates = ImmutableCollectionsMarshal.AsImmutableArray(replicates);
+        Jackknife = ImmutableCollectionsMarshal.AsImmutableArray(jackknife);
         Failed = replicates.Count(item => !item.Succeeded);
         FailedJackknife = jackknife.Count(item => !item.Succeeded);
     }
@@ -105,7 +107,7 @@ public sealed class PairsBootstrap
 
         var estimates = Evaluate(fit, contrast);
         var estimatesAgain = fit.EstimateAgain(contrast);
-        var labels = contrast?.Labels ?? Array.AsReadOnly(fit.Schema.Columns.Select(c => c.DisplayName).ToArray());
+        var labels = contrast?.Labels ?? fit.Schema.Columns.Select(c => c.DisplayName).ToImmutableArray();
         var samples = new PairsBootstrapReplicate[replicates];
         var jackknife = new PairsBootstrapReplicate[bca ? n : 0];
         var samplesAgain = new double[]?[samples.Length];
@@ -229,7 +231,9 @@ public sealed class PairsBootstrap
         FitStatus? status = null;
         try
         {
-            var fit = GeneralizedLinearModel.Fit(spec.SelectRows(indices));
+            // The coefficients keep one number each, whether or not the fit to all the rows has a correction. The interval
+            // is refused if that matters.
+            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false);
             status = fit.Status;
             return fit.Value is RegressionFit refit
                 ? (new(status, Evaluate(refit, contrast)), refit.EstimateAgain(contrast)) : (new(status, null), null);

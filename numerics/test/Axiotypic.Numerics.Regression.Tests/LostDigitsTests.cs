@@ -18,38 +18,78 @@ public sealed class LostDigitsTests
     private const double Middle = Origin + 20;
 
     [Theory]
-    [InlineData(5e3)]
-    [InlineData(1e6)]
-    [InlineData(1e9)]
-    [InlineData(1e14)]
-    public void EveryTestOfASteepSlopeIsRefused(double slope)
+    [InlineData(5e3, 3.530652645198729, 1.6807393220681266, 3.2662744455032615, 32302486367.335842)]
+    [InlineData(1e6, 3.530652642146712, 1.6807393215192092, 3.2662744434975566, 1292088142966789.5)]
+    [InlineData(1e9, 3.5306520875985608, 1.6807388255287632, 3.2662734598511727, 1.292087639372845e21)]
+    [InlineData(1e14, 3.401309689682073, 1.6175499246839713, double.NaN, double.NaN)]
+    public void EveryTestOfASteepSlopeIsNearTheExactOne(double slope, double joint, double single, double robust, double nested)
     {
-        // From about 1e8, the three stored means are often the same number, and rounding makes the residuals longer. The
-        // tests must not take that for a large variance.
+        // A coefficient stored as one double moves the fitted values by up to 2e7 residual standard deviations here. The
+        // solver keeps the lost digits. It stops within 1/1600 of a residual standard deviation, so 0.01 is a wide limit.
         var design = Groups(Origin);
         var fit = Fit(design, Steep(slope));
         var difference = Differences(fit.Schema);
         var one = Contrast.Linear(fit.Schema, [-1, 1, 0, 0]);
         var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("group"))).GetFitOrThrow();
-        IsRefused(() => fit.WaldTest(difference.EqualTo()));
-        IsRefused(() => fit.TTest(one.EqualTo()));
-        IsRefused(() => fit.Estimate(one));
-        IsRefused(() => fit.GetCoefficientTest(0));
-        IsRefused(() => fit.GetConfidenceIntervals(design));
-        IsRefused(() => fit.GetPredictionIntervals(design));
-        IsRefused(() => fit.CompareNested(reduced));
-        IsRefused(() => fit.WithErrors(ErrorMethod.UnequalVariance()));
-        IsRefused(() => fit.WithErrors(ErrorMethod.Groups(Series.Create(Enumerable.Range(0, Count).Select(i => i / 5).ToArray()))));
-        IsRefused(() => ParametricBootstrapTest.Compare(reduced, fit, 10, 1, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(joint, fit.WaldTest(difference.EqualTo()).Statistic, 0.01);
+        Assert.Equal(single, fit.TTest(one.EqualTo()).Statistic, 0.01);
+        if (double.IsNaN(nested))
+        {
+            // The residuals of the reduced fit are about 1e15 times those of the full one, and so is their rounding.
+            IsRefused(() => fit.CompareNested(reduced));
+            IsRefused(Bootstrap);
+        }
+        else
+        {
+            Assert.Equal(1, fit.CompareNested(reduced).Statistic / nested, 1e-5);
+            Assert.Equal(1, Bootstrap().Statistic / nested, 1e-5);
+        }
 
-        // A saved fit has no rows, and makes the same decision.
+        // The same rows with a time that starts at zero have the same intervals, and need no correction.
+        var start = Groups(0);
+        var near = Fit(start, Steep(slope));
+        var spacing = 2 * (Math.BitIncrement(slope * Count) - slope * Count);
+        AssertNear(near.GetConfidenceIntervals(start), fit.GetConfidenceIntervals(design));
+        AssertNear(near.GetPredictionIntervals(start), fit.GetPredictionIntervals(design));
+
+        // At the steepest slope the responses themselves are rounded to a multiple of 1/2. Robust errors are then refused
+        // wherever the time starts.
+        foreach (var robustFit in new[] { fit, near })
+        {
+            var errors = robustFit.WithErrors(ErrorMethod.UnequalVariance());
+            var hypothesis = Differences(robustFit.Schema).EqualTo();
+            if (double.IsNaN(robust))
+            {
+                Assert.Throws<InvalidOperationException>(() => errors.WaldTest(hypothesis));
+            }
+            else
+            {
+                Assert.Equal(robust, errors.WaldTest(hypothesis).Statistic, 0.01);
+            }
+        }
+
+        // A saved fit has no rows, but it has both parts of each weight.
         var loaded = Reload(fit);
-        IsRefused(() => loaded.WaldTest(Differences(loaded.Schema).EqualTo()));
-        IsRefused(() => loaded.GetConfidenceIntervals(design));
+        Assert.Equal(fit.WaldTest(difference.EqualTo()), loaded.WaldTest(Differences(loaded.Schema).EqualTo()));
+        double[] middle = [1, 0, 0, Middle];
+        Assert.Equal(fit.TTest(Contrast.Linear(fit.Schema, middle).EqualTo()),
+            loaded.TTest(Contrast.Linear(loaded.Schema, middle).EqualTo()));
 
         var estimable = GeneralizedLinearModel.FitEstimable(fit.Specification).GetFitOrThrow();
-        IsRefused(() => estimable.Estimate(one));
-        IsRefused(() => estimable.WaldTest(difference.EqualTo()));
+        Assert.Equal(joint, estimable.WaldTest(difference.EqualTo()).Statistic, 0.01);
+
+        ParametricBootstrapTest Bootstrap() =>
+            ParametricBootstrapTest.Compare(reduced, fit, 10, 1, cancellationToken: TestContext.Current.CancellationToken);
+
+        void AssertNear(FittedInterval[] expected, FittedInterval[] actual)
+        {
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(expected[i].Mean, actual[i].Mean, 0.01 + spacing);
+                Assert.Equal(expected[i].Lower, actual[i].Lower, 0.01 + spacing);
+                Assert.Equal(expected[i].Upper, actual[i].Upper, 0.01 + spacing);
+            }
+        }
     }
 
     [Theory]
@@ -228,6 +268,54 @@ public sealed class LostDigitsTests
         }
     }
 
+    [Theory]
+    [InlineData(PermutationScheme.ExchangeableResponses, 1e4)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 1e6)]
+    [InlineData(PermutationScheme.ExchangeableResponses, 1e8)]
+    [InlineData(PermutationScheme.FreedmanLane, 1e4)]
+    [InlineData(PermutationScheme.FreedmanLane, 1e6)]
+    [InlineData(PermutationScheme.FreedmanLane, 1e8)]
+    public void APermutationTestCountsTheOriginalOrder(PermutationScheme scheme, double slope)
+    {
+        // The slope is the term that is tested, so the statistic is very large and the test accepts more rounding. The fit has
+        // a second number for each coefficient, but the permutations do not. The original order must still tie with itself.
+        const int Rows = 6;
+        var design = new DesignMatrixBuilder().Continuous("constant", [1, 1, 1, 1, 1, 1])
+            .Continuous("t", Enumerable.Range(0, Rows).Select(i => Origin + i).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(Steep(slope).AsSpan(0, Rows)), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("t"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 720, 5, scheme: scheme,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Of the 720 orders, only the original and its reverse follow a line this closely. Rounding can separate those two.
+        Assert.True(test.IsExact);
+        Assert.Equal(test.Statistic, test.Statistics[0]);
+        Assert.InRange(test.PValue, 1.0 / 720, 2.0 / 720);
+    }
+
+    [Fact]
+    public void APermutationTestChecksTheFitsThatItRepeats()
+    {
+        // The larger model fits almost exactly. With a second number for each coefficient, F is infinite. The permutations have no
+        // second number, and with these times their rounding gives an F of about 1389 for the original order.
+        double[] y = [4.0000039999999996e-15, 1000001, 2000002, 3000005.000002, 4000004, 5000005];
+        var test = Compare(0);
+        Assert.True(test.Statistic > 1e29);
+        Assert.Equal(1.0 / 720, test.PValue);
+        IsRefused(() => Compare(1_000_000_009));
+
+        RegressionPermutationTest Compare(double origin)
+        {
+            var design = new DesignMatrixBuilder().Continuous("constant", [1, 1, 1, 1, 1, 1])
+                .Continuous("t", Enumerable.Range(0, 6).Select(i => origin + i).ToArray())
+                .Continuous("fourth", [0, 0, 0, 1, 0, 0]).Build();
+            var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("fourth"))).GetFitOrThrow();
+            return RegressionPermutationTest.Compare(small, spec, 720, 5, scheme: PermutationScheme.FreedmanLane,
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public void AParametricBootstrapChecksOnlyTheObservedFits()
     {
@@ -246,6 +334,77 @@ public sealed class LostDigitsTests
             var reduced = GeneralizedLinearModel.FitGaussian(full.Specification.Without(rows.Schema.Term("extra"))).GetFitOrThrow();
             return ParametricBootstrapTest.Compare(reduced, full, 199, 3, cancellationToken: TestContext.Current.CancellationToken);
         }
+    }
+
+    [Fact]
+    public void AParametricBootstrapOfASteepSlopeHasTheRightStatistics()
+    {
+        // The observed fits need a second number for each coefficient. The simulated ones do not, because they have no slope.
+        var extra = Enumerable.Range(0, Count).Select(i => i * 0.5698402909980532 % 1).ToArray();
+        var expected = Compare(0);
+        var actual = Compare(Origin);
+        Assert.Equal(0, actual.Failed);
+        Assert.Equal(expected.PValue, actual.PValue);
+        for (var i = 0; i < expected.Replicates.Count; i++)
+        {
+            Assert.Equal(expected.Replicates[i].Statistic, actual.Replicates[i].Statistic, 0.01);
+        }
+
+        ParametricBootstrapTest Compare(double origin)
+        {
+            var full = Fit(Groups(origin, extra: extra), Steep(1e6));
+            var reduced = GeneralizedLinearModel.FitGaussian(full.Specification.Without(full.Schema.Term("extra"))).GetFitOrThrow();
+            Assert.Equal(origin != 0, full.IsCorrected);
+            return ParametricBootstrapTest.Compare(reduced, full, 199, 3, cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AParametricBootstrapDoesNotDependOnALargeTermOfBothModels(double offset)
+    {
+        // The responses are whole numbers of about 2⁵², so every one is exact. But the means of the smaller model are not whole.
+        // A simulated response of that size would round them to 1 and 2, which puts part of z into the null model.
+        const int Rows = 256;
+        var z = Enumerable.Range(0, Rows).Select(i => i < Rows / 2 ? 0.0 : 1).ToArray();
+        var design = new DesignMatrixBuilder().Continuous("x", z.Select(value => 1 + value / 2).ToArray()).Continuous("z", z).Build();
+        var expected = Compare(0);
+        var actual = Compare(Math.ScaleB(1, 52));
+        Assert.Equal(9.76923076923077, actual.Statistic, 1e-9);
+        Assert.Equal(0, actual.Failed);
+        Assert.Equal(expected.PValue, actual.PValue);
+        for (var i = 0; i < expected.Replicates.Count; i++)
+        {
+            Assert.Equal(expected.Replicates[i].Statistic, actual.Replicates[i].Statistic, 1e-9);
+        }
+
+        ParametricBootstrapTest Compare(double slope)
+        {
+            var y = z.Select((value, i) => slope * (1 + value / 2) + 1 + value + (i % 2 == 0 ? 1 : -1) + offset * value).ToArray();
+            var full = Fit(design, y, z.Select(value => offset * value).ToArray());
+            var reduced = GeneralizedLinearModel.FitGaussian(full.Specification.Without(design.Schema.Term("z"))).GetFitOrThrow();
+            return ParametricBootstrapTest.Compare(reduced, full, 199, 3, cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
+    // The exact values come from rational arithmetic in Python on the same doubles.
+    [Theory]
+    [InlineData(1e4, 1.964694401673948, 0.1423997286358427)]
+    [InlineData(1e5, 1.924461567267203, 0.14546956330506214)]
+    [InlineData(3e5, 1.9226459871173074, 0.1461997637721371)]
+    [InlineData(1e6, 1.3566341589514674, 0.1848831059299847)]
+    public void SubtractingAnOffsetLosesNoDigits(double slope, double statistic, double deviation)
+    {
+        // The response minus the offset is not a double. The rounding is up to 0.7 of a residual standard deviation.
+        var part = Enumerable.Range(0, Count).Select(i => i * 0.5698402909980532 % 1).ToArray();
+        var offset = Enumerable.Range(0, Count).Select(i => 0.1 * (i * 0.7548776662466927 % 1)).ToArray();
+        var y = offset.Select((value, i) => slope * (Origin + i) + value + 0.5 * (i * 0.41421356237309503 % 1)).ToArray();
+        var time = Enumerable.Range(0, Count).Select(i => Origin + i).ToArray();
+        var fit = Fit(new DesignMatrixBuilder().Continuous("t", time).Continuous("part", part).Build(), y, offset);
+        Assert.Equal(deviation, fit.ResidualStandardDeviation, 1e-6);
+        Assert.Equal(statistic, fit.GetCoefficientTest(1).Statistic, 0.001);
+        Assert.Equal(statistic, Reload(fit).GetCoefficientTest(1).Statistic, 0.001);
     }
 
     [Theory]
@@ -298,6 +457,28 @@ public sealed class LostDigitsTests
 
         // The solver subtracts an origin if there is an intercept.
         Assert.Equal(1, Bootstrap(Fit(Groups(Origin, intercept: true), Steep(1e12)), null)[3].StandardError / trend, 0.01);
+    }
+
+    [Fact]
+    public void APairsBootstrapCorrectsNoRefit()
+    {
+        // The fit is just below the limit, at 0.00999. Without one of its rows, some fits have smaller residuals and are above.
+        // Their coefficients must keep the bits that they have without a correction, so that right intervals keep theirs.
+        var design = Groups(Origin);
+        var fit = Fit(design, Steep(3.49e3));
+        Assert.False(fit.IsCorrected);
+        var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 2, 1, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var corrected = 0;
+        for (var i = 0; i < Count; i++)
+        {
+            var spec = fit.Specification.SelectRows(Enumerable.Range(0, Count).Where(row => row != i).ToArray());
+            corrected += GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow().IsCorrected ? 1 : 0;
+            var plain = LeastSquares.Solve<double, double>(spec.Design.AsTensorSpan(), ((GaussianResponse)spec.Response).Values);
+            Assert.Equal(plain.Coefficients.ToArray(), bootstrap.Jackknife[i].Estimates!);
+        }
+
+        Assert.InRange(corrected, 1, Count - 1);
     }
 
     [Fact]
@@ -409,19 +590,28 @@ public sealed class LostDigitsTests
     }
 
     [Fact]
-    public void PredictorsThatNearlyRepeatEachOtherAreRefused()
+    public void PredictorsThatNearlyRepeatEachOtherKeepTheirTests()
     {
-        // An origin does not help here. The two terms are about 1e15 times the noise, and cancel even with an intercept.
+        // The two terms are about 1e15 times the noise, and cancel even with an intercept. The condition number of the design
+        // is about 1e12, which allows a relative error of about 1e-4.
         var noise = Steep(0);
         var first = Enumerable.Range(0, Count).Select(i => (double)i).ToArray();
         var second = first.Select((x, i) => x + 1e-10 * (i * 0.5698402909980532 % 1)).ToArray();
         var y = noise.Select((value, i) => 1e14 * (second[i] - first[i]) + value).ToArray();
         var both = new DesignMatrixBuilder().Intercept().Continuous("first", first).Continuous("second", second).Build();
         var fit = Fit(both, y);
-        var error = Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(1));
+        Assert.Equal(-0.46982991357495596, fit.GetCoefficientTest(0).Statistic, 1e-3);
+        Assert.Equal(1, fit.GetCoefficientTest(1).Statistic / -14665.481404445361, 1e-3);
+        Assert.Equal(1, fit.GetCoefficientTest(1).StandardError / 6818981404.061769, 1e-3);
+
+        // The rank check already rejects closer columns if there are more rows.
+        var close = first.Select((x, i) => x + 1e-13 * (i * 0.5698402909980532 % 1)).ToArray();
+        both = new DesignMatrixBuilder().Intercept().Continuous("first", first.AsSpan(0, 8)).Continuous("second", close.AsSpan(0, 8)).Build();
+        var refused = Fit(both, noise[..8]);
+        var error = Assert.Throws<InvalidOperationException>(() => refused.GetCoefficientTest(1));
         Assert.Contains("nearly repeat each other, keep only one", error.Message, StringComparison.Ordinal);
 
-        var one = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(both.Schema.Term("second"))).GetFitOrThrow();
+        var one = GeneralizedLinearModel.FitGaussian(refused.Specification.Without(both.Schema.Term("second"))).GetFitOrThrow();
         Assert.True(one.GetCoefficientTest(1).StandardError > 0);
     }
 
@@ -535,6 +725,7 @@ public sealed class LostDigitsTests
         return GeneralizedLinearModel.Load<GaussianFit>(stream);
     }
 
-    private static GaussianFit Fit(DesignMatrix design, double[] y) =>
-        GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+    private static GaussianFit Fit(DesignMatrix design, double[] y, double[]? offset = null) =>
+        GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity,
+            offset is null ? null : Offset.Fixed(offset))).GetFitOrThrow();
 }

@@ -222,6 +222,10 @@ internal static partial class PosteriorFormat
             if (draws.Lineage is { } lineage)
             {
                 WriteArray<int>("sources", "sources", lineage.Groups, [draws.Chains, lineage.Groups.Length / draws.Chains]);
+                if (draws.Order == RowOrder.SelectedWithinChains)
+                {
+                    json.WriteBoolean("separateChains", true);
+                }
             }
 
             if (draws.RowIds is { } rows)
@@ -548,6 +552,26 @@ internal static partial class PosteriorFormat
             json.WriteNumber("distinctParents", moves.DistinctParents);
             json.WriteNumber("rejectedStarts", moves.RejectedStarts);
             SavedJson.WriteFiniteNumber(json, "rejectedMass", moves.RejectedMass);
+            if (moves.Tuning is { } tuning)
+            {
+                WriteTuning(tuning);
+            }
+
+            json.WriteEndObject();
+        }
+
+        private void WriteTuning(MoveTuning tuning)
+        {
+            json.WriteStartObject("tuning");
+            json.WriteBoolean("succeeded", tuning.Succeeded);
+            json.WriteNumber("transitions", tuning.Transitions);
+            json.WriteNumber("divergences", tuning.Divergences);
+            SavedJson.WriteFiniteNumber(json, "meanAcceptance", tuning.MeanAcceptance);
+            json.WriteNumber("distinctStarts", tuning.DistinctStarts);
+            json.WriteNumber("newParameters", tuning.Scales.DistinctBy(scale => scale.Parameter).Count());
+
+            // One array for all of them, because a file has a limit on the number of arrays.
+            WriteArray<double>("scales", "moves.scales", [.. tuning.Scales.Select(scale => scale.Value)], [tuning.Scales.Count]);
             json.WriteEndObject();
         }
 

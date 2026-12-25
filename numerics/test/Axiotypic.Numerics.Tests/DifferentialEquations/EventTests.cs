@@ -5,6 +5,17 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class EventTests
 {
+    [Fact]
+    public void ACallerCannotClearTheRecordedEvents()
+    {
+        var options = new OdeOptions { Events = [new((t, _) => t - 1)] };
+        var result = Ode.Solve((_, _) => 1, 0, 0, 2, options);
+        Assert.Single(result.Events);
+        var list = Assert.IsAssignableFrom<System.Collections.IList>(result.Events);
+        Assert.Same(list, list.SyncRoot);
+        Assert.Throws<NotSupportedException>(list.Clear);
+    }
+
     [Theory]
     [InlineData(OdeMethod.Midpoint)]
     [InlineData(OdeMethod.RK4)]

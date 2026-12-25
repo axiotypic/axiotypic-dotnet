@@ -49,7 +49,7 @@ COMMON_FIELDS = {
 PARTS = {
     "prior": (set(), set()),
     "posterior": ({"sampler"}, {"logLikelihoods"}),
-    "resampled": ({"update", "weightCheck", "resampling", "sources"}, {"sampler", "moves", "rowIds"}),
+    "resampled": ({"update", "weightCheck", "resampling", "sources"}, {"sampler", "moves", "rowIds", "separateChains"}),
 }
 SAMPLER_SETTINGS = {"method", "warmup", "adaptMass", "targetAcceptance", "maxDepth", "maxEnergyIncrease"}
 # Names with a meaning in ArviZ or xarray. A variable or dimension with one of them would disappear or cause an error:
@@ -243,7 +243,10 @@ class _Posterior:
         if self._kind == "prior" and self._chains != 1:
             raise SavedDrawsError("InvalidValue", "Draws from the prior have one chain.")
         if self._kind == "resampled":
-            # These draws are in no order. ArviZ gives an error for R-hat if there is no chain dimension.
+            # The draws of a chain are in no order, so ArviZ would give a wrong effective sample size. It gives an error
+            # if there is no chain dimension. This also leaves out R-hat for a file with separateChains.
+            if not isinstance(content.get("separateChains", False), bool):
+                raise SavedDrawsError("InvalidValue", "separateChains is not true or false.")
             self._sample = {"sample": self._chains * self._draws}
         else:
             self._sample = {"chain": self._chains, "draw": self._draws}

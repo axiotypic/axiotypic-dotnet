@@ -48,13 +48,13 @@ module ModelProgram =
     val parameterBy: name: string -> groups: GroupIndex -> prior: RealDistribution -> Step<Expr>
     /// Record a derived expression on each draw and return it.
     val deterministic: name: string -> value: Expr -> Step<Expr>
-    /// Register a Gaussian likelihood for a snapshot of an array.
-    val observeValues: name: string -> likelihood: Normal -> observed: float array -> Step<unit>
+    /// Register a likelihood with any continuous distribution for a snapshot of an array.
+    val observeValues: name: string -> likelihood: RealDistribution -> observed: float array -> Step<unit>
 
-    /// Register a Gaussian likelihood for a snapshot of an array of any number type.
+    /// Register a likelihood with any continuous distribution for a snapshot of an array of any number type.
     /// The values become floats, which can round, for example a large int64 or a decimal.
     val observeNumeric:
-        name: string -> likelihood: Normal -> observed: 'T array -> Step<unit>
+        name: string -> likelihood: RealDistribution -> observed: 'T array -> Step<unit>
             when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> INumberBase<'T>
 
     /// Register a beta-binomial likelihood for counts of successes and trials.

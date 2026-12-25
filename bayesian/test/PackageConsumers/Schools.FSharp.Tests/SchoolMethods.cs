@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System;
+using System.IO;
 using Axiotypic.Bayesian;
 using Axiotypic.Modeling;
 
@@ -43,6 +44,12 @@ public static class Methods
     public static Posterior Fit(Model model, NutsOptions options)
     {
         return model.Sample(options);
+    }
+
+    /// <summary>Loads a fit that the caller saved.</summary>
+    public static Posterior Load(Stream file)
+    {
+        return ParameterDraws.Load<Posterior>(file);
     }
 
     /// <summary>Builds the school model with a component from the caller, as docs/bayesian-csharp-api.md does.</summary>

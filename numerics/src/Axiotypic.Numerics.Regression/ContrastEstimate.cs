@@ -23,8 +23,8 @@ public readonly record struct MarginalEstimate(double Estimate, double StandardE
     {
         StudentTInference.ValidateLevel(level);
 
-        var critical = Reference(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
-        return (Math.FusedMultiplyAdd(-critical, StandardError, Estimate), Math.FusedMultiplyAdd(critical, StandardError, Estimate));
+        var critical = StudentTInference.GetCentralQuantile(Reference(DegreesOfFreedom), level);
+        return StudentTInference.GetCentralInterval(Estimate, StandardError, critical);
     }
 
     /// <summary>Gets the difference between an estimate and a target, in standard errors.</summary>
@@ -36,7 +36,7 @@ public readonly record struct MarginalEstimate(double Estimate, double StandardE
     }
 
     internal static ContinuousDistribution Reference(int? df)
-        => df is int degrees ? new StudentTDistribution(degrees) : new NormalDistribution(0, 1);
+        => df is int degrees ? new StudentTDistribution(degrees) : NormalDistribution.Standard;
 }
 
 /// <summary>Linear estimates with their joint covariance and marginal two-sided tests against zero.</summary>

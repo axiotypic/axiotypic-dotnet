@@ -1,14 +1,17 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Checks the school model of docs/bayesian-fsharp-api.md, and passes models and components between F# and C#.
+// Checks the school model of docs/bayesian-fsharp-api.md, passes models and components between F# and C#, and saves and
+// loads a fit.
 
 open System
 open System.Collections.Generic
 open System.Globalization
+open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
+open Axiotypic.Modeling.Formulas
 open Axiotypic.Numerics
 open SchoolMethods
 open SchoolModel
@@ -60,6 +63,34 @@ let rejects name argument (attempt: unit -> 'T) =
     | None -> failwith (name + ": expected an ArgumentException.")
 
     passed name
+
+/// Both must have the same variables and the same draws, bit for bit.
+let sameDraws name (expected: DrawSet) (actual: DrawSet) =
+    sameList (name + ", variables") [ for v in expected.Variables -> v.Name ] [ for v in actual.Variables -> v.Name ]
+    let bits (values: float array) = Array.map BitConverter.DoubleToInt64Bits values
+
+    for variable in expected.Variables do
+        let other = actual[variable.Name]
+        same (name + ", length of " + variable.Name) variable.Length other.Length
+
+        for element in 0 .. variable.Length - 1 do
+            if bits (variable.Draws element) <> bits (other.Draws element) then
+                failwith (name + ": element " + string element + " of " + variable.Name + " has other draws.")
+
+/// The schools that the draws keep with an effect.
+let schoolsOf (effect: PosteriorVariable) =
+    match effect.Dimension with
+    | null -> failwith (effect.Name + ": the dimension is missing.")
+    | dimension ->
+        match dimension.Groups with
+        | :? GroupIndex<string> as groups -> groups
+        | _ -> failwith (effect.Name + ": the school keys are missing.")
+
+let checkLabels name (effect: PosteriorVariable) =
+    let keys = [ "A"; "B"; "C" ]
+    sameList (name + ", keys of " + effect.Name) keys (schoolsOf effect).Keys
+    let labels = [ for key in keys -> effect.Name + "[" + key + "]" ]
+    sameList (name + ", labels of " + effect.Name) labels (effect.Summaries() |> Seq.map _.Name)
 
 let evaluate (model: Model) (position: float array) =
     let target = model.Compile()
@@ -201,21 +232,16 @@ sameList
 
 for term in [ "intercept"; "slope" ] do
     let effect = posterior["school." + term + ".effect"]
-
-    match effect.Dimension with
-    | null -> failwith (effect.Name + ": the dimension is missing.")
-    | dimension ->
-        match dimension.Groups with
-        | :? GroupIndex<string> as groups -> sameList (effect.Name + ", keys") [ "A"; "B"; "C" ] groups.Keys
-        | _ -> failwith (effect.Name + ": the school keys are missing.")
-
-    let names = [ for key in [ "A"; "B"; "C" ] -> effect.Name + "[" + key + "]" ]
-    sameList (effect.Name + ", labels") names (effect.Summaries() |> Seq.map _.Name)
+    checkLabels "a fit from C#" effect
 
     for group in 0..2 do
         let scale = posterior["school." + term + ".scale"].Draws()
         let deviation = posterior["school." + term + ".z"].Draws group
-        nearAll (names[group] + ", draw") tolerance (Array.map2 (*) scale deviation) (effect.Draws group)
+        nearAll
+            (effect.Name + " " + string group + ", draw")
+            tolerance
+            (Array.map2 (*) scale deviation)
+            (effect.Draws group)
 
 passed "labels of a fit from C#"
 
@@ -242,24 +268,15 @@ for row in 0..5 do
 
 passed "means of the likelihood"
 
-let repeated = Methods.Fit(build hierarchical, options)
-
-for variable in posterior.Variables do
-    for element in 0 .. variable.Length - 1 do
-        sameList
-            (variable.Name + ", second fit")
-            (List.ofArray (variable.Draws element))
-            (repeated[variable.Name].Draws element)
-
+sameDraws "a second fit" posterior (Methods.Fit(build hierarchical, options))
 passed "a second fit with the same seed"
 
 // Other groups. The independent calculation takes the codes and the number of groups, and nothing else changes.
-let ignoringCase =
+let mixedCase =
     let keys = SortedSet<string>([| "A"; "B"; "C" |], StringComparer.OrdinalIgnoreCase)
-
     Series.Create([| "b"; "A"; "c"; "B"; "C"; "a" |], name = "school", categories = CategorySet.Create keys)
-    |> GroupIndex.Create
 
+let ignoringCase = GroupIndex.Create mixedCase
 sameList "codes without case" [ 1; 0; 2; 1; 2; 0 ] (ignoringCase.Codes.ToArray())
 sameList "mapped codes without case" [ 2; 1 ] (ignoringCase.Map(ReadOnlySpan<string> [| "c"; "b" |]).Codes.ToArray())
 checkDensity "keys that ignore case" ignoringCase (schoolModel ignoringCase) other
@@ -332,3 +349,112 @@ for enabled in [ true; false ] do
     same "recorded variables" (if enabled then 2 else 1) draws.Variables.Count
 
 passed "examples of the guide"
+
+// A saved fit keeps the draws and the ordered school keys. F# saves this one and C# loads it.
+let save (draws: ParameterDraws) =
+    use file = new MemoryStream()
+    draws.Save file
+    file.ToArray()
+
+let loaded =
+    use file = new MemoryStream(save posterior)
+    Methods.Load file
+
+sameDraws "a reloaded fit" posterior loaded
+
+for term in [ "intercept"; "slope" ] do
+    checkLabels "a reloaded fit" loaded["school." + term + ".effect"]
+
+let savedSchools = schoolsOf loaded["school.intercept.effect"]
+rejects "an unknown key after a reload" "values" (fun () -> savedSchools.Map(ReadOnlySpan<string> [| "D" |]))
+rejects "a missing key after a reload" "values" (fun () -> savedSchools.Map(ReadOnlySpan<string> [| "A"; missing |]))
+passed "draws and labels after a reload"
+
+// New rows without the model, as the guide describes. Each row must use the saved effects of its own school.
+let newKeys = [| "C"; "A"; "C" |]
+let newAges = [| 2.; -1.; 0.5 |]
+let newRows = DataFrame()
+newRows.Add(Series.Create(newAges, name = "age10"))
+let newDesign = (nonNull loaded["beta"].Schema).Transform newRows
+let rowSchools = savedSchools.Map(ReadOnlySpan<string> newKeys)
+let next = loaded.BeginUpdate()
+
+let eta =
+    Functions.Dot(newDesign, next.FittedCoefficients "beta")
+    + byRow rowSchools (next.Fitted "school.intercept.effect")
+    + designColumn newDesign newDesign.Schema.Columns[1] * byRow rowSchools (next.Fitted "school.slope.effect")
+
+next.Deterministic("eta", eta) |> ignore
+let predicted = (next.Predict loaded)["eta"]
+same "new rows" newKeys.Length predicted.Length
+
+for row in 0 .. newKeys.Length - 1 do
+    // The expected values come from the draws before the save, by the position of the school in the guide.
+    let code = Array.IndexOf([| "A"; "B"; "C" |], newKeys[row])
+    let interceptEffect = posterior["school.intercept.effect"].Draws code
+    let slopeEffect = posterior["school.slope.effect"].Draws code
+
+    let expected =
+        Array.init commonIntercept.Length (fun draw ->
+            commonIntercept[draw] + interceptEffect[draw] + newAges[row] * (commonSlope[draw] + slopeEffect[draw]))
+
+    nearAll ("log odds of new row " + string row + ", draw") tolerance expected (predicted.Draws row)
+
+passed "new rows after a reload"
+
+// Another program declares the model again, so this one shares no data, design or groups with the fitted model. The file
+// accepts it only with the same schools in the same order.
+let declareAgain (keys: string array) =
+    let counts = Series.Create(Array.copy hits, name = "successes")
+    let trials = Series.Create(Array.create 6 10, name = "trials")
+    let age = Series.Create(Array.copy ages, name = "age10")
+    let terms = SeriesFormula.Intercept + SeriesFormula.Effect age
+    let spec = SeriesFormula.Binomial(counts, trials).On(terms, Link.Logit)
+    let groups = GroupIndex.Create(named (Array.copy rowKeys), keys)
+
+    bayes {
+        let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+        let! delta = scope "school" (schoolEffects groups (designColumn spec.Design spec.Design.Schema.Columns[1]))
+        do! observeWithEffects "successes" spec beta delta
+    }
+    |> build
+
+let again = declareAgain [| "A"; "B"; "C" |]
+sameDraws "means after a reload" (model.Predict posterior) (again.Predict loaded)
+sameDraws "simulated counts after a reload" (model.Simulate(posterior, 5UL)) (again.Simulate(loaded, 5UL))
+passed "the model declared again"
+
+for name, keys in
+    [
+        "reordered schools after a reload", [| "C"; "A"; "B" |]
+        "another school after a reload", [| "A"; "B"; "C"; "D" |]
+    ] do
+    let error =
+        try
+            (declareAgain keys).Predict loaded |> ignore
+            "no error"
+        with :? ArgumentException as error ->
+            error.Message
+
+    // The deviations of the first term are the first parameter with a value for each school.
+    if not (error.Contains("'school.intercept.z'", StringComparison.Ordinal)) then
+        failwith (name + ": expected an error about the schools, found " + error)
+
+    passed name
+
+// A file also keeps the comparer of the keys, and an order that is not alphabetical. F# saves and loads this one.
+let reloadedMixedCase =
+    let groups = GroupIndex.Create(mixedCase, [| "C"; "A"; "B" |])
+    let options = NutsOptions(1UL, Chains = 2, Warmup = 30, Draws = 20)
+    use file = new MemoryStream(save (Methods.Fit(schoolModel groups, options)))
+    ParameterDraws.Load<Posterior> file
+
+let mixedCaseSchools = schoolsOf reloadedMixedCase["school.slope.effect"]
+sameList "keys in their own order after a reload" [ "C"; "A"; "B" ] mixedCaseSchools.Keys
+
+sameList
+    "mapped codes without case after a reload"
+    [ 0; 2 ]
+    (mixedCaseSchools.Map(ReadOnlySpan<string> [| "c"; "b" |]).Codes.ToArray())
+
+passed "key order and keys that ignore case after a reload"

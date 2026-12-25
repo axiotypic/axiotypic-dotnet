@@ -30,6 +30,7 @@ public sealed class SavedPosteriorTests
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
         ["latentProcess"] = () => Fit(LatentProcess()),
+        ["tuned"] = Tuned,
         ["weighted"] = () => Weighted(Fit(Mixed())),
         ["weightedPrior"] = () => Weighted(Mixed().SamplePrior(60, 11, Token)),
         ["emptyChain"] = () => Expand(Fit(Mixed()).Reweight(draw => draw.Chain == 0 ? double.NegativeInfinity : 0,
@@ -65,7 +66,17 @@ public sealed class SavedPosteriorTests
         var (loadedBatch, actual) = Expand(loaded, "next");
         AssertSame(expected, actual);
         AssertSame(expected.Resample(cancellationToken: Token), actual.Resample(cancellationToken: Token));
-        AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
+        if (name == "emptyChain")
+        {
+            // Moves need a start in every chain, before a reload and after it.
+            Assert.Equal(Assert.Throws<InvalidOperationException>(() => Move((batch, expected))).Message,
+                Assert.Throws<InvalidOperationException>(() => Move((loadedBatch, actual))).Message);
+        }
+        else
+        {
+            AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
+        }
+
         AssertSameValues(batch.Predict(expected, Token), loadedBatch.Predict(actual, Token));
         AssertSameValues(batch.Simulate(expected, 71, Token), loadedBatch.Simulate(actual, 71, Token));
 
@@ -185,6 +196,170 @@ public sealed class SavedPosteriorTests
         Assert.Equal(["rawLogWeights", "normalized"], Names("weights"));
 
         string[] Names(string part) => [.. content[part]!.AsObject().Select(field => field.Key)];
+    }
+
+    [Fact]
+    public void ATunedFileHasOneArrayOfScalesForTheLastParameters()
+    {
+        var moved = Tuned();
+        var (manifest, arrays) = Parts(Save(moved));
+        var tuning = manifest["content"]!["moves"]!["tuning"]!.AsObject();
+        Assert.Equal(["succeeded", "transitions", "divergences", "meanAcceptance", "distinctStarts", "newParameters", "scales"],
+            tuning.Select(field => field.Key));
+        var names = manifest["content"]!["parameters"]!.AsArray().Select(item => (string)item!["name"]!).ToArray();
+        Assert.Equal(["added.width", "added.share", "added"], names[^(int)tuning["newParameters"]!..]);
+
+        // A file has a limit on arrays, so the scales take one, whatever the number of parameters.
+        var name = Assert.Single(arrays.Keys, key => key.StartsWith("moves.", StringComparison.Ordinal));
+        Assert.Equal(name, (string)tuning["scales"]!["array"]!);
+        var scales = moved.MoveDiagnostics!.Tuning!.Scales;
+        Assert.Equal([scales.Count], arrays[name].Shape);
+        for (var i = 0; i < scales.Count; i++)
+        {
+            Assert.Equal(scales[i].Value, BinaryPrimitives.ReadDoubleLittleEndian(arrays[name].Bytes.AsSpan(8 * i)));
+        }
+    }
+
+    [Fact]
+    public void TunedMovesSurviveAReload()
+    {
+        var moved = Tuned();
+        AssertSame(moved, Reload(moved));
+        var kept = moved.Keep("added");
+        AssertSame(kept, Reload(kept));
+
+        // The scales follow the elements of a parameter that has several.
+        var batch = Fit(Mixed()).BeginUpdate();
+        batch.Parameter("vector", new Normal(0, 1), new Dimension("part", 3));
+        batch.Parameter("scalar", new HalfNormal(1));
+        var wide = batch.ResampleAndMove(batch.Update(cancellationToken: Token), 1, cancellationToken: Token);
+        Assert.Equal([("vector", 0), ("vector", 1), ("vector", 2), ("scalar", 0)],
+            Reload(wide).MoveDiagnostics!.Tuning!.Scales.Select(scale => (scale.Parameter, scale.Element)));
+        AssertSame(wide, Reload(wide));
+    }
+
+    [Fact]
+    public void SeparateChainsStaySeparateAfterAReload()
+    {
+        var moved = Tuned();
+        Assert.True(moved.HasSeparateChains);
+        var loaded = Reload(moved);
+        Assert.True(loaded.HasSeparateChains);
+        Assert.Equal(moved["added"].Summary(), loaded["added"].Summary());
+        Assert.True(double.IsFinite(loaded["added"].Summary().RHat));
+
+        // The next update moves the chains apart again, so it needs the same fact from the file.
+        var (first, second) = (Again(moved), Again(loaded));
+        Assert.True(second.HasSeparateChains);
+        AssertSame(first, second);
+        AssertSame(Weighted(moved), Reload(Weighted(moved)));
+        Assert.True(Reload(Move(Expand(Fit(Mixed())))).HasSeparateChains);
+        var pooled = Reload(Weighted(Fit(Mixed())).Resample(5, Token));
+        Assert.False(pooled.HasSeparateChains);
+        Assert.Contains("Resample", pooled.RHatUnavailableReason, StringComparison.Ordinal);
+
+        // Earlier builds selected across all chains and wrote no such field.
+        var earlier = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, _) =>
+            manifest["content"]!.AsObject().Remove("separateChains"))());
+        Assert.False(earlier.HasSeparateChains);
+        Assert.True(double.IsNaN(earlier["added"].Summary().RHat));
+
+        static ResampledPosterior Again(ParameterDraws draws)
+        {
+            var (batch, updated) = Expand(draws, "again");
+            return batch.ResampleAndMove(updated, 1, cancellationToken: Token);
+        }
+    }
+
+    // The sources give the fitted rows after the last swap, so only the ancestors show where a draw started.
+    [Fact]
+    public void AStartInAnotherChainContradictsSeparateChains()
+    {
+        var moved = Tuned();
+        Assert.Equal((20, 80), (moved.Draws, moved.UpdateDiagnostics.OutputDraws));
+        AssertNotSeparate(Save(moved), SwapStarts);
+
+        // Earlier builds selected across all chains and wrote no such field.
+        var earlier = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, arrays) =>
+        {
+            SwapStarts(manifest, arrays);
+            manifest["content"]!.AsObject().Remove("separateChains");
+        })());
+        Assert.False(earlier.HasSeparateChains);
+        Assert.Equal((moved.Ancestors[20], moved.Ancestors[0]), (earlier.Ancestors[0], earlier.Ancestors[20]));
+
+        static void SwapStarts(JsonObject manifest, Dictionary<string, FileArray> arrays)
+        {
+            var ancestors = arrays["resampling.ancestors"].Bytes;
+            var (first, second) = (ancestors[..4], ancestors[80..84]);
+            second.CopyTo(ancestors, 0);
+            first.CopyTo(ancestors, 80);
+        }
+    }
+
+    // With equal weights, a selection from one pool copies no draw. The sources of the chains then stay apart, and only
+    // the row numbers or the count of moves show that selection.
+    [Fact]
+    public void ASelectionFromOnePoolContradictsSeparateChains()
+    {
+        var imported = NetMCImportTests.Import("moved");
+        ParameterDraws[] histories =
+        [
+            Equal(Pool(Fit(Mixed()))),
+            Expand(Pool(Fit(Mixed()))).Updated,
+            Equal(Pool(Tuned())),
+            Equal(Pool(imported)),
+            Expand(Pool(imported)).Updated,
+        ];
+        Assert.All(histories, draws =>
+        {
+            AssertSame(draws, Reload(draws));
+            AssertNotSeparate(Save(draws), (manifest, _) => manifest["content"]!["separateChains"] = true);
+        });
+
+        // Moves after the import keep its chains apart.
+        var moved = Equal(Move(Expand(imported)));
+        Assert.True((bool)Parts(Save(moved)).Manifest["content"]!["separateChains"]!);
+        AssertSame(moved, Reload(moved));
+
+        static UpdatedPosterior Equal(ParameterDraws draws) => draws.Reweight(_ => 0, cancellationToken: Token);
+        static ResampledPosterior Pool(ParameterDraws draws) => Equal(draws).Resample(5, Token);
+    }
+
+    private static void AssertNotSeparate(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
+    {
+        var error = Assert.Throws<FormatException>(Change(bytes, change));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("separateChains", error.Message, StringComparison.Ordinal);
+    }
+
+    // NetMC selects inside each chain, so the chains of an import share no draws.
+    [Theory]
+    [InlineData("imported")]
+    [InlineData("importedWeights")]
+    public void ImportedChainsStaySeparateInTunedMoves(string name)
+    {
+        var (batch, updated) = Expand(s_examples[name](), "next");
+        var moved = batch.ResampleAndMove(updated, 1, cancellationToken: Token);
+        Assert.True(moved.HasSeparateChains);
+        Assert.Equal(["next.width", "next.share", "next"], moved.MoveDiagnostics!.Tuning!.Scales.Select(scale => scale.Parameter));
+        AssertSame(moved, Reload(moved));
+    }
+
+    [Fact]
+    public void AFailedTuningKeepsTheFailedWeightCheckAfterAReload()
+    {
+        var batch = FailedCheck().BeginUpdate();
+        batch.Parameter("added", new Normal(0, 1));
+        var moved = batch.ResampleAndMove(batch.Update(cancellationToken: Token), 1, cancellationToken: Token);
+        Assert.True(moved.UpdateDiagnostics.RefitRecommended);
+        foreach (var succeeded in (bool[])[true, false])
+        {
+            var loaded = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, _) =>
+                manifest["content"]!["moves"]!["tuning"]!["succeeded"] = succeeded)());
+            Assert.Equal(succeeded, loaded.MoveDiagnostics!.Tuning!.Succeeded);
+            Assert.Equal(!succeeded, loaded.Reweight(_ => 0, cancellationToken: Token).UpdateDiagnostics.EarlierWeightFailure);
+        }
     }
 
     [Fact]
@@ -891,6 +1066,20 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "InvalidValue", "", "moveCount", "1")]
     [InlineData("resampled", "InvalidValue", "resampling", "distinctAncestors", "1")]
     [InlineData("moved", "MissingField", "", "moves", null)]
+    [InlineData("tuned", "MissingField", "moves.tuning", "succeeded", null)]
+    [InlineData("resampled", "InvalidValue", "", "separateChains", "true")]
+    [InlineData("tuned", "InvalidValue", "", "separateChains", "1")]
+    [InlineData("expanded", "MissingField", "", "separateChains", "true")]
+    [InlineData("posterior", "InvalidValue", "", "separateChains", "true")]
+    [InlineData("tuned", "UnknownField", "moves.tuning", "other", "1")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "divergences", "801")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "meanAcceptance", "1.5")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "distinctStarts", "0")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "distinctStarts", "9")]
+    [InlineData("tuned", "MissingField", "moves.tuning", "newParameters", null)]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "newParameters", "0")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "newParameters", "99")]
+    [InlineData("tuned", "DimensionMismatch", "moves.tuning", "newParameters", "2")]
     [InlineData("imported", "MissingField", "", "import", null)]
     [InlineData("imported", "InvalidValue", "", "kind", "\"posterior\"")]
     [InlineData("imported", "InvalidValue", "", "parameters", "[{\"name\":\"p\",\"length\":1,\"transform\":\"identity\"}]")]
@@ -1062,7 +1251,7 @@ public sealed class SavedPosteriorTests
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
         var random = new Philox(20261223);
-        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles",
+        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "tuned", "weightedParticles",
             "importedWeights", "importedAndMoved", "importedMoves", "importedMovesAndMoved" })
         {
             var bytes = Save(s_examples[name]());
@@ -1190,6 +1379,12 @@ public sealed class SavedPosteriorTests
 
     internal static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
         step.Batch.ResampleAndMove(step.Updated, 2, 0.2, cancellationToken: Token);
+
+    private static ResampledPosterior Tuned()
+    {
+        var step = Expand(Weighted(Fit(Mixed())));
+        return step.Batch.ResampleAndMove(step.Updated, 2, cancellationToken: Token);
+    }
 
     private static Predictions PredictFrom(ParameterDraws draws)
     {
