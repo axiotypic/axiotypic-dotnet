@@ -362,6 +362,16 @@ public class LikePatternTests
         }
     }
 
+    [Fact]
+    public void IsMatch_IgnoringCase_FindsTheFirstMatchAfterRepeatedFalseStarts()
+    {
+        var pattern = new LikePattern("*e?x*y*");
+        var prefix = new string('E', 1000);
+
+        Assert.True(pattern.IsMatch(prefix + "XY", StringComparison.OrdinalIgnoreCase));
+        Assert.False(pattern.IsMatch(prefix + "YX", StringComparison.OrdinalIgnoreCase));
+    }
+
     // Upper or lower case takes the Kelvin sign, the long s and the dotless i to ASCII in Unicode, but an ordinal
     // comparison does not. The Deseret letters U+10400 and U+10428 differ only by case as whole surrogate pairs.
     [Theory]

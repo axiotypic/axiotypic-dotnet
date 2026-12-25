@@ -445,6 +445,13 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
         var last = value.Length - segmentLength;
         var candidate = start;
 
+        // A short segment often matches immediately, before a search could pay for itself.
+        if (comparison == StringComparison.OrdinalIgnoreCase && segmentLength == 1 && start <= last
+            && MatchesAt(pattern, segmentStart, segmentEnd, value, start, comparison))
+        {
+            return start;
+        }
+
         if (comparison == StringComparison.Ordinal
             || (comparison == StringComparison.OrdinalIgnoreCase && last - start + 1 >= MinPositionsForIgnoreCaseSearch))
         {
@@ -478,9 +485,13 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
                     }
 
                     candidate++;
-                }
 
-                return -1;
+                    // A literal that keeps matching without the rest of the segment saves no comparisons.
+                    if (comparison == StringComparison.OrdinalIgnoreCase && found == 0 && candidate - start > 1)
+                    {
+                        break;
+                    }
+                }
             }
         }
 
