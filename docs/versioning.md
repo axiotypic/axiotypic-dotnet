@@ -39,9 +39,22 @@ helps to tell a breaking change from an addition.
 means a new feature, `fix` and `perf` mean a fix, and `!` after the type or a `BREAKING CHANGE:` footer means a
 breaking change. The most significant commit since the last release decides the next version.
 
-Before 1.0.0 the APIs are still settling, so a breaking change only increments MINOR. It is still marked and
-described in the release notes. Only the latest release is supported. Fixes go into the next release, and there are
-no maintenance branches.
+Only the latest release is supported. Fixes go into the next release, and there are no maintenance branches.
+
+### Breaking changes before 1.0.0
+
+The APIs are still settling, so until 1.0.0 a breaking change is acceptable. Document each one, so that callers know
+what to change:
+
+- Put `!` after the type in the commit message and in the pull request's title.
+- Add a `BREAKING CHANGE:` footer to the commit message. Say what stops working and how to update the code.
+- Say the same in the pull request, under "Public API changes".
+- Describe it in the [release notes](#publish-a-release).
+
+Saved files keep a stronger promise at any version: a newer library
+[reads every version that a stable release has written](saved-files.md#versions).
+
+From 1.0.0, a breaking change waits for the next MAJOR version.
 
 ## Pre-releases
 
