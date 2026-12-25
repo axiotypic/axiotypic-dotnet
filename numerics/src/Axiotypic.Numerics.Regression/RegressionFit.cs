@@ -149,10 +149,8 @@ public abstract class RegressionFit
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
     {
-        var contrast = hypothesis.Contrast;
-        var count = contrast.RowCount;
-        CheckContrast(contrast);
-        if (count > Rank)
+        CheckContrast(hypothesis.Contrast);
+        if (hypothesis.Contrast.RowCount > Rank)
         {
             throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
         }
@@ -160,11 +158,12 @@ public abstract class RegressionFit
         // The terms of a row can be far larger than its standard error, for example if a predictor is a year, and the
         // rounding is relative to the terms. In units of its terms, one limit holds for every row. A separate limit for each
         // row would not work, because a row with little rounding can depend on rows with much more.
+        var count = hypothesis.Contrast.RowCount;
         double[] sizes = [];
         if (count > 1)
         {
             sizes = new double[count];
-            MeasureTerms(contrast, sizes);
+            MeasureTerms(hypothesis.Contrast, sizes);
         }
 
         return WaldStatistic(hypothesis, Rank, EstimateRow, count * Rank * (double.BitIncrement(1) - 1), sizes) ??
