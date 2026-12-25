@@ -200,11 +200,9 @@ public static partial class LevenbergMarquardt
                     return SolverStatus.EvaluationLimit;
                 }
 
-                // A parameter that no residual has depended on yet has no scale. With any other, its value could
-                // exceed the size of the rest by so much that every step would look negligible.
                 for (var i = 0; i < point.Length; i++)
                 {
-                    _work[i] = _scales[i] == 0 ? 0 : ProductRatio(point[i], _scales[i], norm);
+                    _work[i] = ProductRatio(point[i], _scales[i], norm);
                 }
 
                 var size = DenseMatrix.Norm(_work);
