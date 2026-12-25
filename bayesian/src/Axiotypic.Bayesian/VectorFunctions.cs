@@ -139,7 +139,7 @@ internal static class VectorFunctions
     }
 
     // Writes exp(−|x|), which never overflows.
-    private static void Tail(ReadOnlySpan<double> x, Span<double> destination)
+    internal static void Tail(ReadOnlySpan<double> x, Span<double> destination)
     {
         TensorPrimitives.CopySign(x, -1.0, destination);
         ExponentialKernels.Exp(destination, destination);

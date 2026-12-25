@@ -297,6 +297,27 @@ public sealed class BinomialLikelihoodTests
     }
 
     [Fact]
+    public void LargeCountsKeepBothLogitTailsAcrossRowBlocks()
+    {
+        const int Rows = 4101;
+        const int Count = 1_000_000;
+        var model = new Model();
+        var x = model.Parameter("x");
+        var logits = x * Expr.Constant(Enumerable.Range(0, Rows).Select(i => i % 2 == 0 ? 1.0 : -1.0).ToArray());
+        var hits = Enumerable.Range(0, Rows).Select(i => i % 2 == 0 ? Count : 0).ToArray();
+        model.Observe("rows", BinomialLikelihood.FromProbability(Functions.Logistic(logits)), Response.Binomial(hits, Count));
+        model.Observe("shared", BinomialLikelihood.FromLogit(x), Response.Binomial([Count, Count], Count));
+
+        // At 750 each unscaled tail rounds to zero. The next term of the series is negligible
+        // even after scaling. Allow one subnormal step per count term and one for the total.
+        var expected = Math.Exp(Math.Log((Rows + 2.0) * Count) - 750);
+        var tolerance = (Rows + 3) * double.Epsilon;
+        var actual = Evaluate(model, [750]);
+        Assert.Equal(-expected, actual[0], tolerance);
+        Assert.Equal(expected, actual[1], tolerance);
+    }
+
+    [Fact]
     public void ManyFailuresKeepTheSmallLogProbabilityAndItsDerivative()
     {
         const int TrialsPerRow = 1_000_000;

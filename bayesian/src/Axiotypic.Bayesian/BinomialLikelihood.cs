@@ -56,31 +56,23 @@ public sealed class BinomialLikelihood : CountDistribution
     internal Expr LogTerms(BinomialResponse counts)
     {
         var rows = counts.Count;
-        var hits = new double[rows];
-        var failures = new double[rows];
-        var constants = new double[rows];
+        var data = new double[checked(3 * rows)];
         for (var i = 0; i < rows; i++)
         {
-            hits[i] = counts.Successes[i];
-            failures[i] = counts.Trials[i] - counts.Successes[i];
-            constants[i] = counts.LogCombinations(i);
+            data[i] = counts.Successes[i];
+            data[rows + i] = counts.Trials[i] - counts.Successes[i];
+            data[2 * rows + i] = counts.LogCombinations(i);
         }
 
-        if (_logit is null)
-        {
-            double[] data = [.. hits, .. failures, .. constants];
-            return _logProbability is null
-                ? new Expr(Operation.Binomial, rows, Probability, data: data)
-                : new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data);
-        }
-
-        return Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(_logit)
-            + Expr.Constant(failures) * Functions.Log1mLogistic(_logit);
+        return _logit is not null ? new Expr(Operation.BinomialOfLogit, rows, _logit, data: data)
+            : _logProbability is not null ? new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data)
+            : new Expr(Operation.Binomial, rows, Probability, data: data);
     }
 }
 
 /// <summary>
-/// Evaluates binomial counts from a probability or its logarithm. The data hold successes, failures and count terms.
+/// Evaluates binomial counts from a probability, its logarithm or the log odds.
+/// The data hold successes, failures and count terms.
 /// </summary>
 /// <remarks>A probability outside the range 0 to 1 gives NaN and so rejects the position.</remarks>
 internal static class BinomialKernels
@@ -90,6 +82,73 @@ internal static class BinomialKernels
     private const double SmallLogProbability = -700;
 
     internal static bool IsProbability(double p) => p is >= 0 and <= 1;
+
+    // Both log probabilities subtract log(1 + exp(-|x|)). Compute it once, using the
+    // output as scratch. A common logit needs just one exponential and logarithm.
+    internal static void LogitTerms(ReadOnlySpan<double> logits, ReadOnlySpan<double> hits,
+        ReadOnlySpan<double> failures, ReadOnlySpan<double> constants, Span<double> output)
+    {
+        var terms = output[..logits.Length];
+        VectorFunctions.Tail(logits, terms);
+        VectorFunctions.LogOnePlus(terms, terms);
+        var common = terms[0];
+        for (var i = 0; i < output.Length; i++)
+        {
+            var x = logits[logits.Length == 1 ? 0 : i];
+            var sum = logits.Length == 1 ? common : terms[i];
+            output[i] = x < SmallLogProbability && hits[i] == 0 ? SmallFailureTerm(x, failures[i], 1)
+                : -x < SmallLogProbability && failures[i] == 0 ? SmallFailureTerm(-x, hits[i], 1)
+                : constants[i] + hits[i] * (Math.Min(x, 0) - sum) + failures[i] * (Math.Min(-x, 0) - sum);
+        }
+    }
+
+    internal static void AccumulateLogitDerivatives(ReadOnlySpan<double> logits, ReadOnlySpan<double> hits,
+        ReadOnlySpan<double> failures, ReadOnlySpan<double> upstream, Span<double> target)
+    {
+        if (logits.Length == 1)
+        {
+            // Add counts before multiplying by a possibly tiny probability.
+            double successes = 0, misses = 0;
+            for (var i = 0; i < upstream.Length; i++)
+            {
+                successes += upstream[i] * hits[i];
+                misses += upstream[i] * failures[i];
+            }
+
+            target[0] += LogitSlope(logits[0], Math.Exp(-Math.Abs(logits[0])), successes, misses);
+            return;
+        }
+
+        Span<double> tail = stackalloc double[Math.Min(256, logits.Length)];
+        for (var start = 0; start < logits.Length; start += tail.Length)
+        {
+            var length = Math.Min(tail.Length, logits.Length - start);
+            VectorFunctions.Tail(logits.Slice(start, length), tail[..length]);
+            for (var j = 0; j < length; j++)
+            {
+                var i = start + j;
+                target[i] += upstream[i] * LogitSlope(logits[i], tail[j], hits[i], failures[i]);
+            }
+        }
+    }
+
+    // h (1 - p) - f p. Evaluate each probability directly as in the reverse pass of LogLogistic.
+    private static double LogitSlope(double x, double tail, double hits, double failures)
+    {
+        if (x < SmallLogProbability && hits == 0)
+        {
+            return SmallFailureTerm(x, failures, 1);
+        }
+
+        if (-x < SmallLogProbability && failures == 0)
+        {
+            return -SmallFailureTerm(-x, hits, 1);
+        }
+
+        var smaller = tail / (1 + tail);
+        var larger = 1 / (1 + tail);
+        return x > 0 ? hits * smaller - failures * larger : hits * larger - failures * smaller;
+    }
 
     internal static void LogProbability(ReadOnlySpan<double> data, ReadOnlySpan<double> input, bool isLog,
         Span<double> output)
