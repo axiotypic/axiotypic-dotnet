@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Modeling;
@@ -18,7 +19,7 @@ public sealed class DesignMatrix
         Schema = schema;
         RowCount = rows;
         _values = values;
-        Missing = missing.AsReadOnly();
+        Missing = missing.ToImmutableArray();
     }
 
     /// <summary>Gets the training schema shared by matrices produced from it.</summary>

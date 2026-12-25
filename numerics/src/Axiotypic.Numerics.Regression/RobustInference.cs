@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
@@ -155,7 +156,7 @@ public sealed class RobustInference
     {
         ArgumentNullException.ThrowIfNull(contrast);
         _fit.CheckContrast(contrast, nameof(contrast));
-        return Array.AsReadOnly(Enumerable.Range(0, contrast.RowCount).Select(row => Test(contrast, row, 0)).ToArray());
+        return Enumerable.Range(0, contrast.RowCount).Select(row => Test(contrast, row, 0)).ToImmutableArray();
     }
 
     /// <summary>Tests one linear restriction against the value that it gives.</summary>

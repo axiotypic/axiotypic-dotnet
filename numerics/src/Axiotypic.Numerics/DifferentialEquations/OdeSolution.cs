@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Numerics.DifferentialEquations;
 
@@ -72,7 +73,8 @@ public sealed class OdeSolution
         Evaluations = evaluations;
         LastErrorNorm = lastErrorNorm;
         _history = history;
-        Events = tracker is null ? [] : tracker.Occurrences.AsReadOnly();
+        // The solve has finished. Transfer the list without exposing it through ICollection.SyncRoot.
+        Events = tracker is null ? [] : ReadOnlyListCollection.CreateUnsafe(tracker.Occurrences);
     }
 
     /// <summary>Initial time.</summary>
