@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -168,10 +170,68 @@ public sealed partial class PointwiseLogLikelihood
 
         var draws = Source.Chains * Source.Draws;
         var result = new double[draws * keys.Count];
-        // Positive and negative log densities can cancel within a group.
-        Span<CompensatedSum> sums = keys.Count <= 64 ? stackalloc CompensatedSum[keys.Count] : new CompensatedSum[keys.Count];
-        sums.Clear();
+
+        var processed = 0;
+        if (keys.Count >= map.Length - keys.Count && TrySumPairs(map, keys.Count, draws, result))
+        {
+            processed = draws;
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            // Each lane sums one draw in observation order.
+            processed = Vector256.IsHardwareAccelerated
+                ? SumBatches<Vector256<double>, Lanes256>(map, keys.Count, draws, result)
+                : SumBatches<Vector128<double>, Lanes128>(map, keys.Count, draws, result);
+        }
+
+        // TwoSum can overflow when reconstructing a large addend even if the sum is finite.
+        // Retry with the magnitude-ordered scalar formula before reporting an overflow.
+        if (!VectorKernels.AllFinite(result.AsSpan(0, processed * keys.Count)))
+        {
+            processed = 0;
+        }
+
+        if (processed < draws)
+        {
+            SumRemaining(map, keys.Count, processed, draws, result);
+        }
+
+        // Compare the partition in first-appearance order and retain the original keys for display.
+        return new PointwiseLogLikelihood(this, result, map, keys.ToArray());
+    }
+
+    private bool TrySumPairs(int[] map, int groups, int draws, double[] result)
+    {
+        // Count in the first output row. The compensated path overwrites it if any group has a third term.
+        var counts = result.AsSpan(0, groups);
+        foreach (var group in map)
+        {
+            if (++counts[group] > 2)
+            {
+                return false;
+            }
+        }
+
+        counts.Clear();
+        // A single addition already gives the correctly rounded sum of two terms.
         for (var d = 0; d < draws; d++)
+        {
+            var terms = _values.AsSpan(d * map.Length, map.Length);
+            var totals = result.AsSpan(d * groups, groups);
+            for (var i = 0; i < map.Length; i++)
+            {
+                totals[map[i]] += terms[i];
+            }
+        }
+
+        return true;
+    }
+
+    private void SumRemaining(int[] map, int groups, int first, int draws, double[] result)
+    {
+        Span<CompensatedSum> sums = groups <= 64 ? stackalloc CompensatedSum[groups] : new CompensatedSum[groups];
+        sums.Clear();
+        for (var d = first; d < draws; d++)
         {
             var terms = _values.AsSpan(d * map.Length, map.Length);
             for (var i = 0; i < map.Length; i++)
@@ -190,8 +250,63 @@ public sealed partial class PointwiseLogLikelihood
                 }
             }
         }
+    }
 
-        // Compare the partition in first-appearance order and retain the original keys for display.
-        return new PointwiseLogLikelihood(this, result, map, keys.ToArray());
+    private int SumBatches<TVector, TLanes>(int[] map, int groups, int draws, Span<double> result)
+        where TVector : unmanaged where TLanes : IDoubleLanes<TVector>
+    {
+        if (draws < TLanes.Count)
+        {
+            return 0;
+        }
+
+        // Bound stack use to 4 KiB regardless of the number of groups.
+        if (groups <= 64)
+        {
+            return SumBatches<TVector, TLanes>(map, draws, result, stackalloc (TVector, TVector)[groups]);
+        }
+
+        var pool = ArrayPool<(TVector, TVector)>.Shared;
+        var buffer = pool.Rent(groups);
+        try
+        {
+            return SumBatches<TVector, TLanes>(map, draws, result, buffer.AsSpan(0, groups));
+        }
+        finally
+        {
+            pool.Return(buffer);
+        }
+    }
+
+    private int SumBatches<TVector, TLanes>(int[] map, int draws, Span<double> result,
+        Span<(TVector Sum, TVector Lost)> sums)
+        where TVector : unmanaged where TLanes : IDoubleLanes<TVector>
+    {
+        var groups = sums.Length;
+        Span<double> totals = stackalloc double[TLanes.Count];
+        sums.Clear();
+        var d = 0;
+        for (; d <= draws - TLanes.Count; d += TLanes.Count)
+        {
+            var values = _values.AsSpan(d * map.Length, TLanes.Count * map.Length);
+            for (var i = 0; i < map.Length; i++)
+            {
+                ref var group = ref sums[map[i]];
+                var term = TLanes.Gather(values, i, map.Length);
+                CompensatedLanes.Add<TVector, TLanes>(ref group.Sum, ref group.Lost, term);
+            }
+
+            for (var i = 0; i < groups; i++)
+            {
+                TLanes.Store(TLanes.Add(sums[i].Sum, sums[i].Lost), totals);
+                sums[i] = default;
+                for (var j = 0; j < TLanes.Count; j++)
+                {
+                    result[(d + j) * groups + i] = totals[j];
+                }
+            }
+        }
+
+        return d;
     }
 }

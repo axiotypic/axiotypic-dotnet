@@ -92,6 +92,21 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    public void PairsAndSingletonsKeepTheirKeysAndDrawOrder()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 2, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            [1, 2, 3, 4, -1, 10, 20, 30, 40, 50], 5, null);
+
+        var grouped = rows.ByGroup([-1, 9, 9, 4, -1]);
+        Assert.Equal([-1, 9, 4], grouped.Units);
+        Assert.Equal([0, 5, 4, 60, 50, 40], grouped.Values);
+    }
+
+    [Fact]
     public void GroupingRetainsSmallLogDensitiesWhenOtherTermsCancel()
     {
         var model = new Model();
@@ -107,6 +122,51 @@ public sealed class ModelComparisonTests
         Assert.Equal(-small, joint[0, 1, 0]);
         Assert.Equal(4, joint[0, 0, 1]);
         Assert.Equal(-1, joint[0, 1, 1]);
+    }
+
+    [Fact]
+    public void AFiniteGroupCanHaveAnOverflowingIntermediateInTwoSum()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 5, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        // Adding -1.5 units in the last place to MaxValue rounds up. Subtracting that addend then overflows.
+        var first = -Math.ScaleB(3, 970);
+        var values = Enumerable.Repeat(new[] { first, double.MaxValue, -double.MaxValue }, fit.Draws)
+            .SelectMany(row => row).ToArray();
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, 3, null);
+        Assert.All(rows.ByGroup([0, 0, 0]).Values, value => Assert.Equal(first, value));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(64)]
+    [InlineData(65)]
+    public void GroupingPreservesSmallTermsAcrossDrawsAndChains(int groups)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 3, Draws = 5, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var keys = Enumerable.Range(0, groups).ToArray();
+        var labels = keys.SelectMany(i => new[] { i, i }).Concat(keys).ToArray();
+        var values = new double[labels.Length * fit.Chains * fit.Draws];
+        for (var d = 0; d < fit.Chains * fit.Draws; d++)
+        {
+            var offset = d * labels.Length;
+            for (var i = 0; i < groups; i++)
+            {
+                values[offset + 2 * i] = 1e30;
+                values[offset + 2 * i + 1] = d * groups + i + 1;
+                values[offset + 2 * groups + i] = -1e30;
+            }
+        }
+
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, labels.Length, null);
+        var grouped = rows.ByGroup(labels);
+        Assert.Equal(Enumerable.Range(1, groups * fit.Chains * fit.Draws).Select(i => (double)i), grouped.Values);
     }
 
     [Fact]

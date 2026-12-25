@@ -96,8 +96,8 @@ internal static class CompensatedLanes
     /// <summary>
     /// Adds a value in each lane as <see cref="FloatingPointSummation{T}"/> does with Kahan–Babuška–Neumaier
     /// compensation, but with the branch-free TwoSum error. Both formulas give the exact rounding error, which is
-    /// unique, and give zero as +0. The steps differ only when an operation overflows. The sum then stays nonfinite
-    /// either way, but it can be NaN here where the scalar step keeps an infinity.
+    /// unique, and give zero as +0. Reconstructing an addend near the largest double can overflow even if the
+    /// sum is finite. Callers that accept such inputs must retry a nonfinite result with the scalar or exact path.
     /// </summary>
     public static void Add<TVector, TLanes>(ref TVector sum, ref TVector correction, TVector value)
         where TVector : struct where TLanes : IDoubleLanes<TVector>
