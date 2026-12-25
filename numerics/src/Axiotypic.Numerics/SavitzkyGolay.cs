@@ -503,7 +503,7 @@ public sealed class SavitzkyGolay
             var x = window[i];
             var y = sign * window[window.Length - 1 - i];
             var pair = x + y;
-            var error = Math.Abs(x) >= Math.Abs(y) ? (x - pair) + y : (y - pair) + x;
+            var error = FloatingPointSummation<double>.RoundingError(x, y, pair);
             var product = _weights[i] * pair;
             sum.Add(product);
             sum.Add(Math.FusedMultiplyAdd(_weights[i], pair, -product));
