@@ -227,7 +227,10 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
 
     /// <summary>What a Gaussian fit says if its movement is more than <see cref="LargestMovement"/>.</summary>
     internal const string LostDigits = "The fitted values add up from terms that are so much larger than the residuals " +
-        "that rounding could change the tests. " + OriginAdvice;
+        "that rounding could change the tests. " + OriginAdvice + RepeatAdvice;
+
+    /// <summary>What to do if large terms cancel because two predictors are nearly the same.</summary>
+    internal const string RepeatAdvice = " If two predictors nearly repeat each other, keep only one.";
 
     /// <summary>How far rounding in the coefficients may move the fitted values before the tests are refused.</summary>
     /// <remarks>

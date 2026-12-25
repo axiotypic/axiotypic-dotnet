@@ -120,8 +120,7 @@ public sealed class RegressionPermutationTest
             if (double.IsFinite(observed))
             {
                 // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
-                var root = Math.Sqrt(observed * (large.Rank - small.Rank));
-                GaussianFit.RequireDigits(large.GetMovement(small) / Math.Max(1, root));
+                large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
             }
 
             evaluate = new GaussianPermutations(small, full, residuals).Evaluate;

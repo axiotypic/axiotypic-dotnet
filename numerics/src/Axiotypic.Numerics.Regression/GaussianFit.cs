@@ -11,7 +11,7 @@ public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
     private readonly double[]? _restored;
-    private readonly Lazy<double> _movement;
+    private readonly Lazy<(double Rounding, double Remainder)> _movement;
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {

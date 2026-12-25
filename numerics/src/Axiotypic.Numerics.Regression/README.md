@@ -135,15 +135,18 @@ that it accepts, rounding changes an estimate by at most about 0.01 of its stand
 at most about 1%.
 
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
-model again. With an intercept, the solver subtracts origins itself, so this error is rare. If only the response is
+model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
+repeat each other, their terms can cancel even with an intercept, so keep only one of them. If only the response is
 far from zero, subtract an origin from it. A model that fits almost exactly gives the same error, because its
 residuals are mostly rounding.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
   near 1.
-- `CompareNested` and `RegressionPermutationTest` check both fits. `PairsBootstrap` adds up rounded coefficients, so
-  it checks each contrast on its own, even if the model has an intercept.
+- `CompareNested` and `RegressionPermutationTest` check both fits.
+- `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
+  coefficients. A single coefficient has no terms that cancel, and stays accurate for a much steeper trend. Its
+  interval is refused only if the error that the solver leaves is too large.
 - A loaded fit gives the same result as the original, because the [saved
   file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
 
@@ -157,6 +160,9 @@ These are not checked:
 - **A target far from zero.** If a target is more than about 1e14 standard errors from zero, then the target, the
   estimate and the responses all have rounding of about 0.01 standard errors or more. Subtract an origin from the
   response to test it.
+- **The last digits of one coefficient in `PairsBootstrap`.** If a coefficient is more than about 1e14 times its
+  standard error, its interval is only a few `double` values wide. The limits are right to about the distance between
+  two of those values, but the standard error is not.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. Rounding can make
   the residual standard deviation too large.
 

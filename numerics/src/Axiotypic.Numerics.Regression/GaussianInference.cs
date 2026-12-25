@@ -15,9 +15,9 @@ public readonly record struct FittedInterval(double Mean, double Lower, double U
 
 public sealed partial class GaussianFit
 {
-    // A predictor is the usual cause. The last sentences are for a fit without one.
-    private const string LostGaussianDigits = LostDigits + " If no predictor is far from zero, subtract an origin from the " +
-        "response. If the response is not far from zero either, the model fits it almost exactly.";
+    // The predictors are the usual cause. The last sentences are for a fit in which they are not.
+    private const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
+        "If the response is not far from zero either, the model fits it almost exactly.";
 
     /// <summary>Gets how far rounding in the coefficients could move the fitted values, in residual standard deviations.</summary>
     /// <remarks>
@@ -26,23 +26,45 @@ public sealed partial class GaussianFit
     /// a large movement. If the residuals are mostly rounding, the result is at least the square root of the residual degrees
     /// of freedom.
     /// </remarks>
-    internal double Movement => _movement.Value;
+    internal double Movement => _movement.Value.Rounding;
 
-    /// <summary>Gets how far rounding could move the difference from a nested fit, whose own movement has other units.</summary>
-    internal double GetMovement(GaussianFit reduced) => Movement + reduced.Movement * reduced.Sigma.Ratio(Sigma);
+    /// <summary>Gets how far the rest of the solver's error could move any estimate, in its standard errors.</summary>
+    /// <remarks>
+    /// The error of the first solution moves the fitted values by about <see cref="Movement"/>. The solver corrects it once,
+    /// and leaves a part of about 2⁻⁵³ times the condition number of the design. Then it rounds each coefficient, which this
+    /// does not include. The largest error in simulations was three times that part of the movement, so this is four times.
+    /// </remarks>
+    internal double Remainder => _movement.Value.Remainder;
 
-    private double MeasureMovement()
+    /// <summary>Gets a number that <see cref="Movement"/> cannot exceed, in far less time.</summary>
+    internal double MovementLimit
+    {
+        get
+        {
+            if (IsExact || State.Slopes is not { } slopes)
+            {
+                return Movement;
+            }
+
+            // The solver divides each predictor by a power of two that leaves no value of two or more.
+            var lengths = new Scaled[Rank];
+            Array.Fill(lengths, new Scaled(2 * Math.Sqrt(ObservationCount), 0));
+            return Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff;
+        }
+    }
+
+    private (double Rounding, double Remainder) MeasureMovement()
     {
         if (IsExact)
         {
             // The rounded coefficients give every response exactly, so they are the least-squares solution.
-            return 0;
+            return (0, 0);
         }
 
         if (State.Slopes is not { } slopes)
         {
             // The design is a column of ones.
-            return Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff;
+            return (Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff, 0);
         }
 
         // Rounding the weight w_j moves the fitted values by at most 2⁻⁵³ |w_j| times the length of column j of the design
@@ -53,7 +75,7 @@ public sealed partial class GaussianFit
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return double.PositiveInfinity;
+            return (double.PositiveInfinity, double.PositiveInfinity);
         }
 
         var inverse = new double[checked(p * p)];
@@ -63,14 +85,6 @@ public sealed partial class GaussianFit
         }
 
         factor.SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
-
-        // If a few responses are more than 2⁹⁰⁰ times as large as others, the solver finds a second set of weights for those
-        // below one. A rounded weight of the first set would leave residuals of about 2⁻⁵³ or more. Far smaller residuals
-        // show that the first set has no rounding.
-        var estimates = slopes.Predictor.Estimates;
-        var first = State.ResidualNorm.Normalize().Exponent < -Scaled.SplitExponent && estimates.SmallWeights is not null
-            ? 0 : 1;
-        var weights = new Scaled[p];
         var lengths = new Scaled[p];
         for (var j = 0; j < p; j++)
         {
@@ -81,11 +95,29 @@ public sealed partial class GaussianFit
             }
 
             lengths[j] = norm.Length;
+        }
+
+        var movement = Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff;
+        var condition = TensorPrimitives.Norm<double>(inverse) * TensorPrimitives.Norm(slopes.Factor.Span);
+        return (movement, 4 * movement * condition * UnitRoundoff);
+    }
+
+    private Scaled[] GetSolverWeights(GaussianSlopes slopes)
+    {
+        // If a few responses are more than 2⁹⁰⁰ times as large as others, the solver finds a second set of weights for those
+        // below one. A rounded weight of the first set would leave residuals of about 2⁻⁵³ or more. Far smaller residuals
+        // show that the first set has no rounding.
+        var estimates = slopes.Predictor.Estimates;
+        var first = State.ResidualNorm.Normalize().Exponent < -Scaled.SplitExponent && estimates.SmallWeights is not null
+            ? 0 : 1;
+        var weights = new Scaled[Rank];
+        for (var j = 0; j < weights.Length; j++)
+        {
             weights[j] = new Scaled(first * estimates.Weights[j], estimates.ResponseExponent)
                 .AddSmall(estimates.SmallWeights?[j] ?? 0);
         }
 
-        return Scaled.SumOfMagnitudes(weights, lengths).Ratio(Sigma) * UnitRoundoff;
+        return weights;
     }
 
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
@@ -286,7 +318,7 @@ public sealed partial class GaussianFit
         RequireFTest();
         var omitted = CheckNested(reduced);
 
-        RequireDigits(GetMovement(reduced));
+        RequireDigits(reduced);
 
         // Orthogonal projections give RSS(reduced) - RSS(full) = ||e(reduced) - e(full)||².
         // Accumulate the norm directly to avoid subtracting nearly equal sums of squares.
@@ -358,14 +390,23 @@ public sealed partial class GaussianFit
             throw new InvalidOperationException("Variance-based inference requires residual degrees of freedom.");
         }
 
-        RequireDigits(Movement);
+        RequireDigits();
     }
 
-    internal static void RequireDigits(double movement)
+    /// <summary>Refuses a test that rounding could change.</summary>
+    /// <param name="reduced">A nested fit, if the test compares it with this one.</param>
+    /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
+    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
     {
-        if (!(movement <= LargestMovement))
+        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
+        var largest = LargestMovement * Math.Max(1, statistic);
+        if (!(Add(MovementLimit, reduced?.MovementLimit) <= largest) &&
+            !(Add(Movement, reduced?.Movement) <= largest))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
+
+        // The movement of the nested fit has other units.
+        double Add(double own, double? nested) => reduced is null ? own : own + nested!.Value * reduced.Sigma.Ratio(Sigma);
     }
 }

@@ -208,16 +208,92 @@ public sealed class LostDigitsTests
         Assert.Equal(expected.Lower, interval.Lower, 0.01 * expected.StandardError);
         Assert.Equal(expected.Upper, interval.Upper, 0.01 * expected.StandardError);
 
-        // One coefficient has no terms that cancel.
-        Assert.True(Interval(1e14, Origin, null).StandardError > 0);
-
-        BootstrapResult Interval(double slope, double origin, double[]? weights)
+        BootstrapResult Interval(double slope, double origin, double[] weights)
         {
             var fit = Fit(Groups(origin, intercept), Steep(slope));
-            return PairsBootstrap.ConfidenceIntervals(fit, 99, 8,
-                weights is null ? null : Contrast.Linear(fit.Schema, weights),
-                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+            return Bootstrap(fit, Contrast.Linear(fit.Schema, weights))[0];
         }
+    }
+
+    [Fact]
+    public void APairsBootstrapOfOneCoefficientAllowsForTheSolver()
+    {
+        // One coefficient has no terms that cancel, so rounding it does not matter here. But without an intercept the
+        // columns nearly repeat each other, and the solver leaves a larger error. From a slope of about 1e12, it changes
+        // the standard error by several percent.
+        foreach (var slope in new[] { 1e12, 1e13, 1e14 })
+        {
+            var refused = Fit(Groups(Origin), Steep(slope));
+            IsRefused(() => Bootstrap(refused, null));
+            IsRefused(() => Bootstrap(refused, Contrast.Linear(refused.Schema, [0, 0, 0, 1])));
+        }
+
+        // The columns are closer to each other if the time is further from zero.
+        IsRefused(() => Bootstrap(Fit(Groups(1000 * Origin), Steep(1e9)), null));
+
+        // Without a trend and an origin, the resampled rows have the same standard errors.
+        var near = Fit(Groups(0), Steep(0));
+        var mean = Bootstrap(near, Contrast.Linear(near.Schema, [1, 0, 0, -Origin]))[0].StandardError;
+        var trend = Bootstrap(near, null)[3].StandardError;
+        foreach (var slope in new[] { 1, 1e6, 1e9 })
+        {
+            var intervals = Bootstrap(Fit(Groups(Origin), Steep(slope)), null);
+            Assert.Equal(1, intervals[0].StandardError / mean, 0.001);
+            Assert.Equal(1, intervals[3].StandardError / trend, 0.001);
+        }
+
+        // The solver subtracts an origin if there is an intercept.
+        Assert.Equal(1, Bootstrap(Fit(Groups(Origin, intercept: true), Steep(1e12)), null)[3].StandardError / trend, 0.01);
+    }
+
+    [Fact]
+    public void PredictorsThatNearlyRepeatEachOtherAreRefused()
+    {
+        // An origin does not help here. The two terms are about 1e15 times the noise, and cancel even with an intercept.
+        var noise = Steep(0);
+        var first = Enumerable.Range(0, Count).Select(i => (double)i).ToArray();
+        var second = first.Select((x, i) => x + 1e-10 * (i * 0.5698402909980532 % 1)).ToArray();
+        var y = noise.Select((value, i) => 1e14 * (second[i] - first[i]) + value).ToArray();
+        var both = new DesignMatrixBuilder().Intercept().Continuous("first", first).Continuous("second", second).Build();
+        var fit = Fit(both, y);
+        var error = Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(1));
+        Assert.Contains("nearly repeat each other, keep only one", error.Message, StringComparison.Ordinal);
+
+        var one = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(both.Schema.Term("second"))).GetFitOrThrow();
+        Assert.True(one.GetCoefficientTest(1).StandardError > 0);
+    }
+
+    [Fact]
+    public void TheQuickLimitIsNeverBelowTheMovement()
+    {
+        // The limit settles most fits without the inverse of a matrix, so it must not accept a fit that the movement refuses.
+        var settled = 0;
+        var decided = 0;
+        foreach (var design in new[]
+        {
+            Groups(0), Groups(Origin), Groups(Origin, intercept: true), Groups(-Origin, last: 1e4), Lines(Origin), Lines(0),
+        })
+        {
+            for (var slope = 1e-3; slope < 1e15; slope *= 3)
+            {
+                var fit = Fit(design, Steep(slope));
+                Assert.True(fit.MovementLimit >= fit.Movement);
+                settled += fit.MovementLimit <= RegressionFit.LargestMovement ? 1 : 0;
+                decided += fit.MovementLimit > RegressionFit.LargestMovement && fit.Movement <= RegressionFit.LargestMovement ? 1 : 0;
+                if (fit.Movement <= RegressionFit.LargestMovement)
+                {
+                    Assert.True(double.IsFinite(fit.GetCoefficientTest(0).Statistic));
+                }
+                else
+                {
+                    IsRefused(() => fit.GetCoefficientTest(0));
+                }
+            }
+        }
+
+        // Both ways to accept a fit occur.
+        Assert.True(settled > 0);
+        Assert.True(decided > 0);
     }
 
     [Fact]
@@ -231,6 +307,9 @@ public sealed class LostDigitsTests
         Assert.Equal(2.4, interval.Lower, 1e-13);
         Assert.Equal(2.4, interval.Upper, 1e-13);
     }
+
+    private static IReadOnlyList<BootstrapResult> Bootstrap(GaussianFit fit, Contrast? contrast) =>
+        PairsBootstrap.ConfidenceIntervals(fit, 99, 8, contrast, cancellationToken: TestContext.Current.CancellationToken).Intervals;
 
     private static void IsRefused(Func<object?> test)
     {

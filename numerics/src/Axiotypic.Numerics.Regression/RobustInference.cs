@@ -331,7 +331,7 @@ public sealed class RobustInference
 
     private InvalidOperationException LostDigits(string what) => new($"Rounding could change {what} with {Method.Name} " +
         "errors. The fitted values add up from terms that are far larger than the residuals that those errors depend on. " +
-        RegressionFit.OriginAdvice);
+        RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
 
     // A vector as long as the estimate and its error can move, if rounding moves the fitted values by one residual standard
     // deviation. The first part is for the estimate, and the second is for the error.
