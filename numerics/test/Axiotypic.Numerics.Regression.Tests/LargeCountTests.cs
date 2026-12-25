@@ -49,6 +49,29 @@ public sealed class LargeCountTests
     }
 
     [Fact]
+    public void ALargeScoreDoesNotHideAStepThatOvershoots()
+    {
+        // The design cannot move the mean of the first row, but its score is about 1000. The first full step adds about
+        // 100 to the log mean of another row, and raises the deviance by only about 2e-11.
+        var design = new DesignMatrixBuilder().Continuous("x", [0, 100, -100, -1]).Build();
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson([1001000, 0, 0, 0]), Link.Log,
+            Offset.Fixed([Math.Log(1e6), -125, -125, -80]))).GetFitOrThrow();
+        // The root of the score equation, from mpmath with 60 significant digits.
+        Assert.Equal(0.39994881003972187, fit.Coefficients[0], 1e-11);
+    }
+
+    [Fact]
+    public void AStepThatOvershootsIsShortenedNearTheLargestDeviance()
+    {
+        // The deviance is about 1.6e308, and the scores add up to 0.8e308. The largest double is 1.8e308.
+        var design = new DesignMatrixBuilder().Continuous("x", [0, 1, -1, -0.1]).Build();
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson([0, 1, 0, 0]), Link.Log,
+            Offset.Fixed([709, -700, -700, -2.59]))).GetFitOrThrow();
+        // The other rows move the root of the score equation away from 700 by less than 1e-32.
+        Assert.Equal(700, fit.Coefficients[0], 1e-10);
+    }
+
+    [Fact]
     public void AGroupWithoutEventsIsStillSeparated()
     {
         var rows = Enumerable.Range(0, 12).ToArray();

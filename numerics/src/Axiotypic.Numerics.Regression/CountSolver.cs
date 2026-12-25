@@ -196,8 +196,14 @@ internal sealed class CountSolver
             }
 
             // An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large
-            // counts this exceeds the rounding of the deviance itself, so the allowance covers both.
-            var allowance = 1e-13 * Math.Max(1, deviance + scores);
+            // counts this exceeds the rounding of the deviance itself, so allow for it too if the step is small. A weight
+            // changes by a factor of at most exp(|d|) when its linear predictor changes by d, so a full step with no |d|
+            // above 1 cannot raise the exact deviance. A larger step can, and a large score must not hide that.
+            var allowance = 1e-13 * Math.Max(1, deviance);
+            if (largest <= 1)
+            {
+                allowance += 1e-13 * scores;
+            }
 
             // Backtrack on the deviance. A shortened step cannot establish convergence.
             var step = 1.0;
