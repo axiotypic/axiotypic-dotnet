@@ -72,6 +72,12 @@ public abstract class RegressionFit
     /// <summary>Gets the row of one coefficient in a square root of the covariance.</summary>
     /// <returns>The power of two that multiplies the row, which keeps its entries in range.</returns>
     private protected abstract int CopyFactorRow(int index, Span<double> row);
+
+    /// <summary>Measures the terms that <see cref="EstimateRow"/> adds to make the factor of each contrast row.</summary>
+    /// <param name="contrast">At least two rows from the schema of this fit.</param>
+    /// <param name="sizes">Receives the sum of the lengths of the terms for each row. Rounding in the factor is relative to
+    /// this sum, and not to the length of the factor.</param>
+    private protected abstract void MeasureTerms(Contrast contrast, Span<double> sizes);
     private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
@@ -94,6 +100,10 @@ public abstract class RegressionFit
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
+    /// <exception cref="ArgumentException">The hypothesis belongs to another schema, or its rows are dependent. Independent
+    /// rows are also refused if rounding hides that they are. To avoid that, subtract an origin from a predictor that is far
+    /// from zero, such as a year.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance.</exception>
     public abstract WaldTestResult WaldTest(LinearHypothesis hypothesis);
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
@@ -106,10 +116,16 @@ public abstract class RegressionFit
             throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
         }
 
-        // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by
-        // the same standard error. QR on the transpose checks rank without forming L V Lᵀ.
+        // Let B Bᵀ = V. Divide each row of L B and the corresponding difference by the size of the terms in that row.
+        // QR on the transpose checks rank without forming L V Lᵀ.
         var factors = new double[checked(count * Rank)];
         var difference = new double[count];
+        var sizes = new double[count];
+        if (count > 1)
+        {
+            MeasureTerms(contrast, sizes);
+        }
+
         for (var i = 0; i < count; i++)
         {
             var row = factors.AsSpan(i * Rank, Rank);
@@ -120,13 +136,15 @@ public abstract class RegressionFit
                 error = double.Hypot(error, element);
             }
 
-            if (!(error > 0) || !double.IsFinite(error))
+            // The terms of a row are never smaller than their sum, so a finite size gives a finite error.
+            var size = count > 1 ? sizes[i] : error;
+            if (!(error > 0) || !double.IsFinite(size))
             {
                 throw new ArgumentException("Each restriction needs a finite, positive standard error.", nameof(hypothesis));
             }
 
-            difference[i] = (value - hypothesis.Target[i]) / error;
-            TensorPrimitives.Divide<double>(row, error, row);
+            difference[i] = (value - hypothesis.Target[i]) / size;
+            TensorPrimitives.Divide<double>(row, size, row);
         }
 
         if (count == 1)
@@ -137,7 +155,10 @@ public abstract class RegressionFit
         var transpose = new ReadOnlyTensorSpan<double>(factors, [Rank, count], [1, Rank]);
         var qr = QrFactorization.Create(transpose, pivotColumns: true);
         var r = qr.GetR();
-        var threshold = Math.Abs(r[0]) * Rank * (double.BitIncrement(1) - 1);
+        // The terms of a row can be far larger than its standard error, for example if a predictor is a year, and the
+        // rounding is relative to the terms. Each row is now in units of its terms, so one limit holds for every row. A
+        // separate limit for each row would not work, because a row with little rounding can depend on rows with much more.
+        var threshold = count * Rank * (double.BitIncrement(1) - 1);
         // (L B)ᵀ P = Q R. Solve Rᵀ z = Pᵀ difference. The Wald sum of squares is zᵀ z.
         var z = new double[count];
         for (var i = 0; i < count; i++)
@@ -145,7 +166,9 @@ public abstract class RegressionFit
             var diagonal = r[i * count + i];
             if (Math.Abs(diagonal) <= threshold)
             {
-                throw new ArgumentException("The joint test requires independent contrast rows.", nameof(hypothesis));
+                throw new ArgumentException("The joint test requires independent contrast rows. If these rows are " +
+                    "independent, rounding hides that they are. Subtract an origin from each predictor that is far from " +
+                    "zero, such as a year, and fit the model again.", nameof(hypothesis));
             }
 
             var rhs = difference[qr.ColumnPermutation[i]];

@@ -142,6 +142,26 @@ public abstract class CountFit : RegressionFit
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
+    private protected override void MeasureTerms(Contrast contrast, Span<double> sizes)
+    {
+        sizes.Clear();
+        var row = new double[Rank];
+        for (var j = 0; j < row.Length; j++)
+        {
+            CopyFactorRow(j, row);
+            var length = 0.0;
+            foreach (var element in row)
+            {
+                length = double.Hypot(length, element);
+            }
+
+            for (var i = 0; i < sizes.Length; i++)
+            {
+                sizes[i] += Math.Abs(contrast.RowSpan(i)[j]) * length;
+            }
+        }
+    }
+
     private protected override int CopyFactorRow(int index, Span<double> row)
     {
         State.Factor.AsSpan(index * row.Length, row.Length).CopyTo(row);

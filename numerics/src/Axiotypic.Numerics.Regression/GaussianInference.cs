@@ -36,6 +36,44 @@ public sealed partial class GaussianFit
         }
     }
 
+    private protected override void MeasureTerms(Contrast contrast, Span<double> sizes)
+    {
+        // Two restrictions need two columns, so there are slopes.
+        var slopes = State.Slopes!;
+        var model = slopes.Predictor;
+        var p = Rank;
+        var lengths = new double[p];
+        for (var j = 0; j < p; j++)
+        {
+            foreach (var element in slopes.Factor.Span.Slice(j * p, p))
+            {
+                lengths[j] = double.Hypot(lengths[j], element);
+            }
+        }
+
+        var scaled = new Scaled[p];
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            // ApplyFactor moves the weights to the origins of the predictors, which makes the terms and their rounding
+            // small. But the caller rounded each weight before that move, so the size of the terms before it counts too.
+            // The limit in WaldStatistic allows p roundings for each contrast row. The weights need only one, so divide by p.
+            var weights = contrast.RowSpan(i);
+            sizes[i] = Sum(weights, model.HasIntercept) + Sum(weights, false) / p;
+        }
+
+        double Sum(ReadOnlySpan<double> weights, bool move)
+        {
+            MultipleLinearRegressionResult.ScaleWeights(weights, scaled, model.Origins, model.Exponents, Sigma, move);
+            var sum = 0.0;
+            for (var j = 0; j < p; j++)
+            {
+                sum += Math.Abs(new Scaled(scaled[j].Value * lengths[j], scaled[j].Exponent).Restore());
+            }
+
+            return sum;
+        }
+    }
+
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
     private Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
