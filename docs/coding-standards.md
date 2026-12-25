@@ -73,7 +73,8 @@ This applies to text, JSON, files and messages that a caller may have received f
 - **Keep F# libraries thin.** They call the C# library and return its types. Their signature files hold the public API
   and its documentation.
 
-The [versioning policy](versioning.md#version-numbers) says which changes are breaking.
+The [versioning policy](versioning.md#version-numbers) says which changes are breaking. Until 1.0.0 they are acceptable,
+but [document each one](versioning.md#breaking-changes-before-100).
 
 ### Performance
 

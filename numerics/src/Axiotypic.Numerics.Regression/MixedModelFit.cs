@@ -132,7 +132,7 @@ public sealed partial class MixedModelFit
             {
                 GaussianResponse g => g.Values[i],
                 BinomialResponse b => (double)b.Successes[i] / b.Trials[i],
-                _ => ((PoissonResponse)spec.Response).Counts[i],
+                PoissonResponse p => p.Counts[i],
             };
             _residuals[i] = observed - _fitted[i];
         }
