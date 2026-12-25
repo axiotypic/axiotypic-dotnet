@@ -11,13 +11,15 @@ public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
     private readonly double[]? _restored;
-    private readonly Lazy<(double Rounding, double Remainder)> _movement;
+    private readonly Lazy<RoundingError> _rounding;
+    private readonly Lazy<RoundingError> _roundingLimit;
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
         _solution = solution;
         State = GaussianState.From(solution);
-        _movement = new(MeasureMovement);
+        _rounding = new(MeasureRounding);
+        _roundingLimit = new(LimitRounding);
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
         if (spec.Offset is { } offset)
         {
@@ -32,7 +34,8 @@ public sealed partial class GaussianFit : RegressionFit
     internal GaussianFit(FitSummary summary, GaussianState state) : base(summary)
     {
         State = state;
-        _movement = new(MeasureMovement);
+        _rounding = new(MeasureRounding);
+        _roundingLimit = new(LimitRounding);
         Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
     }
 
@@ -74,13 +77,24 @@ public sealed partial class GaussianFit : RegressionFit
 
     /// <summary>Gets the joint test of all slopes against zero. Absent for exact fits or without slopes or residual degrees of freedom.</summary>
     /// <remarks>
-    /// Unlike the other tests, it has no error for a fit that <see cref="WaldTest"/> refuses because of rounding. The
-    /// statistic of such a fit is very large. Rounding can make it too small, and the p-value is then very small all the same.
+    /// It can have a result for a fit that <see cref="WaldTest"/> refuses because of rounding. The statistic is then so large
+    /// that the p-value is negligible or nearly right. The statistic itself can be too small.
     /// </remarks>
-    public FTestResult? OverallTest => State.Slopes is { } slopes && HasResidualVariance && !IsExact
-        // Rounding moves the fitted values by about 2⁻⁵³ times the condition number of the design, relative to their own
-        // length. It matters next to the residuals only if the fitted values are far longer than they are.
-        ? FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length) : null;
+    /// <exception cref="InvalidOperationException">Rounding could change the p-value.</exception>
+    public FTestResult? OverallTest
+    {
+        get
+        {
+            if (State.Slopes is not { } slopes || !HasResidualVariance || IsExact)
+            {
+                return null;
+            }
+
+            var test = FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length);
+            return IsReliable(test, _roundingLimit.Value) || IsReliable(test, _rounding.Value) ? test
+                : throw new InvalidOperationException(LostGaussianDigits);
+        }
+    }
 
     /// <summary>Predicts new means using the training schema. Supply fresh offsets for an offset model.</summary>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)

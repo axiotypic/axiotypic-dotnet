@@ -24,6 +24,9 @@ public sealed class PairsBootstrapReplicate
 /// <summary>Marginal confidence intervals from resampling independent observation rows with replacement.</summary>
 public sealed class PairsBootstrap
 {
+    // A replicate keeps its value if rounding moved it by less than this part of the standard error.
+    private const double SmallestMovement = RegressionFit.LargestMovement / 10;
+
     private PairsBootstrap(ulong seed, IReadOnlyList<string> labels, BootstrapResult[] intervals,
         PairsBootstrapReplicate[] replicates, PairsBootstrapReplicate[] jackknife)
     {
@@ -101,9 +104,12 @@ public sealed class PairsBootstrap
         }
 
         var estimates = Evaluate(fit, contrast);
+        var estimatesAgain = fit.EstimateAgain(contrast);
         var labels = contrast?.Labels ?? Array.AsReadOnly(fit.Schema.Columns.Select(c => c.DisplayName).ToArray());
         var samples = new PairsBootstrapReplicate[replicates];
         var jackknife = new PairsBootstrapReplicate[bca ? n : 0];
+        var samplesAgain = new double[]?[samples.Length];
+        var jackknifeAgain = new double[]?[jackknife.Length];
         Parallel.For(0, samples.Length, options, i =>
         {
             // PAIR occupies a separate Philox seed domain from parametric bootstrap and Bayesian sampling.
@@ -114,7 +120,7 @@ public sealed class PairsBootstrap
                 indices[j] = rng.NextInt32(n);
             }
 
-            samples[i] = Refit(spec, indices, contrast);
+            (samples[i], samplesAgain[i]) = Refit(spec, indices, contrast);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
@@ -125,7 +131,7 @@ public sealed class PairsBootstrap
                 indices[j] = j < omitted ? j : j + 1;
             }
 
-            jackknife[omitted] = Refit(spec, indices, contrast);
+            (jackknife[omitted], jackknifeAgain[omitted]) = Refit(spec, indices, contrast);
         });
 
         var intervals = new BootstrapResult[estimates.Length];
@@ -138,7 +144,22 @@ public sealed class PairsBootstrap
             CopyColumn(jackknife, j, deleted);
             intervals[j] = Bootstrap.ConfidenceIntervalFromReplicates(estimates[j], column,
                 level, method, alternative, deleted);
-            RequireDigits(fit, contrast, j, labels[j], intervals[j]);
+
+            // Rounding of the last digits must not separate estimates that are equal, because BCa counts those below the
+            // reported one. So a replicate that hardly moved keeps its value.
+            var error = intervals[j].StandardError;
+            var spacing = 4 * RegressionFit.UnitRoundoff * Math.Abs(estimates[j]);
+            var estimate = estimates.AsSpan(j, 1).ToArray();
+            var changed = ReplaceRounded(estimate, [estimatesAgain], j, error, spacing) |
+                ReplaceRounded(column, samplesAgain, j, error, spacing) |
+                (bca && ReplaceRounded(deleted, jackknifeAgain, j, SpanPrimitives.StandardDeviation(deleted), spacing));
+            if (changed && !IsNear(intervals[j], Bootstrap.ConfidenceIntervalFromReplicates(estimate[0], column, level,
+                method, alternative, deleted), spacing, fit, contrast, j))
+            {
+                throw new InvalidOperationException($"Rounding could change the interval of '{labels[j]}', because the fit " +
+                    "adds up terms that are far larger than its standard error. " + RegressionFit.OriginAdvice +
+                    RegressionFit.RepeatAdvice);
+            }
         }
 
         return new PairsBootstrap(seed, labels, intervals, samples, jackknife);
@@ -155,12 +176,37 @@ public sealed class PairsBootstrap
     private static double[] Evaluate(RegressionFit fit, Contrast? contrast) =>
         contrast is null ? fit.Coefficients.AsReadOnlySpan().ToArray() : contrast.Evaluate(fit.Coefficients);
 
-    // Refuses an interval that the rounding in each refit could change. Failed replicates give a standard error of NaN,
-    // which passes.
-    private static void RequireDigits(RegressionFit fit, Contrast? contrast, int row, string label, BootstrapResult interval)
+    // Replaces each estimate that differs too much with other rounding. A failed refit gives NaN, which stays.
+    private static bool ReplaceRounded(Span<double> estimates, double[]?[] again, int row, double error, double spacing)
     {
-        var coefficients = fit.Coefficients.AsReadOnlySpan();
-        var weights = new double[coefficients.Length];
+        var changed = false;
+        for (var i = 0; i < estimates.Length; i++)
+        {
+            if (again[i] is { } other &&
+                Math.Abs(other[row] - estimates[i]) > SmallestMovement * error + spacing)
+            {
+                estimates[i] = other[row];
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool IsNear(BootstrapResult reported, BootstrapResult other, double spacing, RegressionFit fit,
+        Contrast? contrast, int row)
+    {
+        var difference = Math.Max(
+            Math.Max(GetDifference(reported.Estimate, other.Estimate), GetDifference(reported.StandardError, other.StandardError)),
+            Math.Max(GetDifference(reported.Lower, other.Lower), GetDifference(reported.Upper, other.Upper)));
+        if (difference <= RegressionFit.LargestMovement * other.StandardError + spacing)
+        {
+            return true;
+        }
+
+        // If the model fits almost exactly, the responses have no noise except their own rounding, and the interval has no
+        // other width. Then allow what a change of a few last digits in every response could do.
+        var weights = new double[fit.Rank];
         if (contrast is null)
         {
             weights[row] = 1;
@@ -170,46 +216,27 @@ public sealed class PairsBootstrap
             contrast.RowSpan(row).CopyTo(weights);
         }
 
-        // A contrast adds up rounded coefficients, and their rounding stays when large terms cancel.
-        var rounding = 0.0;
-        for (var j = 0; j < weights.Length; j++)
-        {
-            rounding += Math.Abs(weights[j] * coefficients[j]) * RegressionFit.UnitRoundoff;
-        }
+        var noise = fit.GetRoundingNoise(weights);
+        return other.StandardError <= noise && difference <= 8 * Math.Sqrt(fit.ObservationCount) * noise + spacing;
 
-        // The solver leaves another error in the coefficients of a Gaussian fit if its columns nearly repeat each other.
-        var remainder = 0.0;
-        if (fit is GaussianFit { Remainder: > 0 } gaussian)
-        {
-            var factor = new double[weights.Length];
-            _ = gaussian.EstimateRow(weights, factor);
-            remainder = gaussian.Remainder * RobustInference.Length(factor);
-        }
-
-        // An interval cannot be finer than the spacing of doubles near its estimate. If the model fits almost exactly, that
-        // is all the width it has. So count only an error that is larger than the spacing. Terms that cancel must also lose
-        // two digits.
-        var spacing = RegressionFit.UnitRoundoff * Math.Abs(interval.Estimate);
-        var error = (rounding * RegressionFit.LargestMovement > spacing ? rounding : 0) + (remainder > spacing ? remainder : 0);
-        if (error > RegressionFit.LargestMovement * interval.StandardError)
-        {
-            throw new InvalidOperationException($"Rounding could change the interval of '{label}', because the fit adds up " +
-                "terms that are far larger than its standard error. " + RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
-        }
+        // Limits can be infinite or NaN.
+        static double GetDifference(double a, double b) => a.Equals(b) ? 0 : Math.Abs(a - b);
     }
 
-    private static PairsBootstrapReplicate Refit(RegressionSpec spec, ReadOnlySpan<int> indices, Contrast? contrast)
+    private static (PairsBootstrapReplicate Replicate, double[]? Again) Refit(RegressionSpec spec, ReadOnlySpan<int> indices,
+        Contrast? contrast)
     {
         FitStatus? status = null;
         try
         {
             var fit = GeneralizedLinearModel.Fit(spec.SelectRows(indices));
             status = fit.Status;
-            return new(status, fit.Value is RegressionFit refit ? Evaluate(refit, contrast) : null);
+            return fit.Value is RegressionFit refit
+                ? (new(status, Evaluate(refit, contrast)), refit.EstimateAgain(contrast)) : (new(status, null), null);
         }
         catch (ArithmeticException)
         {
-            return new(status, null);
+            return (new(status, null), null);
         }
     }
 }

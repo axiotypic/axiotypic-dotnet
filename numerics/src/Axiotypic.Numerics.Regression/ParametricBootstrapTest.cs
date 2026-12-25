@@ -73,7 +73,8 @@ public sealed partial class ParametricBootstrapTest
             CancellationToken = cancellationToken,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        var observed = CompareStatistic(reduced, full);
+        var observed = reduced is GaussianFit small && full is GaussianFit large
+            ? large.CompareNested(small).Statistic : CompareStatistic(reduced, full);
         if (!double.IsFinite(observed) || (reduced is GaussianFit gaussian &&
             (!(gaussian.ResidualStandardDeviation > 0) || !double.IsFinite(gaussian.ResidualStandardDeviation))))
         {
@@ -97,7 +98,7 @@ public sealed partial class ParametricBootstrapTest
 
     private static double CompareStatistic(RegressionFit reduced, RegressionFit full) =>
         reduced is GaussianFit small && full is GaussianFit large
-            ? large.CompareNested(small).Statistic
+            ? large.CompareSimulated(small).Statistic
             : LikelihoodRatioTest.Compare(reduced, full).Statistic;
 
     private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng)

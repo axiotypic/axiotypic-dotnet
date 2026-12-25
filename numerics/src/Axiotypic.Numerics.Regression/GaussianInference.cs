@@ -19,52 +19,60 @@ public sealed partial class GaussianFit
     private const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
         "If the response is not far from zero either, the model fits it almost exactly.";
 
-    /// <summary>Gets how far rounding in the coefficients could move the fitted values, in residual standard deviations.</summary>
-    /// <remarks>
-    /// In these units, the length of the movement limits the change in any estimate, in its standard errors. The solver
-    /// calculates the residuals from the rounded coefficients, so rounding also makes the residuals longer. That cannot hide
-    /// a large movement. If the residuals are mostly rounding, the result is at least the square root of the residual degrees
-    /// of freedom.
-    /// </remarks>
-    internal double Movement => _movement.Value.Rounding;
+    private const string DependentColumns = "The columns of the design nearly depend on each other, so rounding could change " +
+        "the standard errors. " + OriginAdvice + RepeatAdvice;
 
-    /// <summary>Gets how far the rest of the solver's error could move any estimate, in its standard errors.</summary>
-    /// <remarks>
-    /// The error of the first solution moves the fitted values by about <see cref="Movement"/>. The solver corrects it once,
-    /// and leaves a part of about 2⁻⁵³ times the condition number of the design. Then it rounds each coefficient, which this
-    /// does not include. The largest error in simulations was three times that part of the movement, so this is four times.
-    /// </remarks>
-    internal double Remainder => _movement.Value.Remainder;
+    // An overall test with a smaller p-value than this rejects at any level in use.
+    private const double NegligiblePValue = 1e-10;
 
-    /// <summary>Gets a number that <see cref="Movement"/> cannot exceed, in far less time.</summary>
-    internal double MovementLimit
+    /// <summary>How rounding in the solver could change a fit.</summary>
+    /// <param name="Movement">
+    /// How far rounding in the coefficients could move the fitted values, in residual standard deviations. In these units, the
+    /// length of the movement limits the change in any estimate, in its standard errors. The solver calculates the residuals
+    /// from the rounded coefficients, so rounding also makes the residuals longer. That cannot hide a large movement. If the
+    /// residuals are mostly rounding, the movement is at least the square root of the residual degrees of freedom.
+    /// </param>
+    /// <param name="Factor">
+    /// The part of a standard error that rounding in the covariance factor could change. It does not depend on the response.
+    /// This is 2⁻⁵³ times the condition number of the design. In simulations the change was at most that.
+    /// </param>
+    internal readonly record struct RoundingError(double Movement, double Factor);
+
+    internal double Movement => _rounding.Value.Movement;
+
+    /// <summary>Gets how rounding could change the fit.</summary>
+    internal RoundingError Rounding => _rounding.Value;
+
+    /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
+    internal RoundingError RoundingLimit => _roundingLimit.Value;
+
+    private RoundingError LimitRounding()
     {
-        get
+        if (IsExact || State.Slopes is not { } slopes)
         {
-            if (IsExact || State.Slopes is not { } slopes)
-            {
-                return Movement;
-            }
-
-            // The solver divides each predictor by a power of two that leaves no value of two or more.
-            var lengths = new Scaled[Rank];
-            Array.Fill(lengths, new Scaled(2 * Math.Sqrt(ObservationCount), 0));
-            return Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff;
+            return Rounding;
         }
+
+        // The solver divides each predictor by a power of two that leaves no value of two or more.
+        var longest = 2 * Math.Sqrt(ObservationCount);
+        var lengths = new Scaled[Rank];
+        Array.Fill(lengths, new Scaled(longest, 0));
+        return new(Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff,
+            TensorPrimitives.Norm(slopes.Factor.Span) * longest * Math.Sqrt(Rank) * UnitRoundoff);
     }
 
-    private (double Rounding, double Remainder) MeasureMovement()
+    private RoundingError MeasureRounding()
     {
         if (IsExact)
         {
             // The rounded coefficients give every response exactly, so they are the least-squares solution.
-            return (0, 0);
+            return default;
         }
 
         if (State.Slopes is not { } slopes)
         {
             // The design is a column of ones.
-            return (Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff, 0);
+            return new(Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff, 0);
         }
 
         // Rounding the weight w_j moves the fitted values by at most 2⁻⁵³ |w_j| times the length of column j of the design
@@ -75,7 +83,7 @@ public sealed partial class GaussianFit
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return (double.PositiveInfinity, double.PositiveInfinity);
+            return new(double.PositiveInfinity, double.PositiveInfinity);
         }
 
         var inverse = new double[checked(p * p)];
@@ -97,9 +105,176 @@ public sealed partial class GaussianFit
             lengths[j] = norm.Length;
         }
 
-        var movement = Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff;
-        var condition = TensorPrimitives.Norm<double>(inverse) * TensorPrimitives.Norm(slopes.Factor.Span);
-        return (movement, 4 * movement * condition * UnitRoundoff);
+        return new(Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff,
+            TensorPrimitives.Norm<double>(inverse) * TensorPrimitives.Norm(slopes.Factor.Span) * UnitRoundoff);
+    }
+
+    /// <summary>Gets whether rounding leaves the p-value of the overall test nearly right, or negligible.</summary>
+    private bool IsReliable(FTestResult test, RoundingError rounding)
+    {
+        // The solver corrects its first solution once. In simulations, the error that is left was at most three times this
+        // part of the first error, which comes from the coefficients and from the residuals.
+        double freedom = DegreesOfFreedom;
+        var movement = rounding.Movement +
+            4 * rounding.Factor * (rounding.Movement + rounding.Factor * Math.Sqrt(freedom));
+        if (movement <= LargestMovement)
+        {
+            return true;
+        }
+
+        // The movement can change the length of the fitted values either way, but it can only make the residuals longer.
+        var restrictions = test.NumeratorDegreesOfFreedom;
+        var length = Math.Sqrt(test.Statistic * restrictions);
+        var shortest = Math.Max(0, length - movement);
+        var largest = FTest(shortest * shortest / restrictions, restrictions).PValue;
+        if (largest <= NegligiblePValue)
+        {
+            return true;
+        }
+
+        var residual = 1 - movement * movement / freedom;
+        var longest = length + movement;
+        var smallest = residual > 0 ? FTest(longest * longest / restrictions / residual, restrictions).PValue : 0;
+        return largest - smallest <= LargestMovement * test.PValue;
+    }
+
+    internal override double[] EstimateAgain(Contrast? contrast)
+    {
+        var p = Rank;
+        var step = GetNextStep();
+        var unit = new double[p];
+        var scaled = new Scaled[p];
+        var estimates = new double[contrast?.RowCount ?? p];
+        for (var i = 0; i < estimates.Length; i++)
+        {
+            Array.Clear(unit);
+            unit[contrast is null ? i : 0] = 1;
+            var weights = contrast is null ? unit : contrast.RowSpan(i);
+            if (State.Slopes?.Predictor is not { } model)
+            {
+                estimates[i] = weights[0] * (Coefficients[0] + step[0] * ResidualStandardDeviation);
+                continue;
+            }
+
+            MultipleLinearRegressionResult.ScaleWeights(weights, scaled, model.Origins, model.Exponents, Sigma,
+                model.HasIntercept);
+            var correction = 0.0;
+            for (var j = 0; j < p; j++)
+            {
+                correction += new Scaled(scaled[j].Value * step[j], scaled[j].Exponent).Restore();
+            }
+
+            estimates[i] = Evaluate(model, weights) + correction;
+        }
+
+        return estimates;
+    }
+
+    // What one more correction would add to the weights of the solver, in residual standard deviations. The solution is
+    // exact if the columns of the design are orthogonal to the residuals, so this shows what rounding did to the weights.
+    private double[] GetNextStep()
+    {
+        var p = Rank;
+        var step = new double[p];
+        if (IsExact || !HasResidualVariance)
+        {
+            // Without residual degrees of freedom there is no factor.
+            return step;
+        }
+
+        var sigma = Sigma;
+        var residuals = Solution.Residuals;
+        if (State.Slopes is not { } slopes)
+        {
+            foreach (var residual in residuals)
+            {
+                step[0] += new Scaled(residual, 0).Ratio(sigma) / ObservationCount;
+            }
+
+            return step;
+        }
+
+        var design = Specification.Design;
+        var (origins, exponents) = (slopes.Predictor.Origins, slopes.Predictor.Exponents);
+        var gradient = new double[p];
+        for (var i = 0; i < residuals.Length; i++)
+        {
+            var residual = new Scaled(residuals[i], 0).Ratio(sigma);
+            var row = design.RowSpan(i);
+            for (var j = 0; j < p; j++)
+            {
+                gradient[j] += (Math.ScaleB(row[j], -exponents[j]) - origins[j]) * residual;
+            }
+        }
+
+        // For the scaled design A and the covariance factor F, the inverse of Aᵀ A is F Fᵀ.
+        var factor = slopes.Factor.Span;
+        var projected = new double[p];
+        for (var j = 0; j < p; j++)
+        {
+            TensorPrimitives.MultiplyAdd(factor.Slice(j * p, p), gradient[j], projected, projected);
+        }
+
+        for (var j = 0; j < p; j++)
+        {
+            step[j] = TensorPrimitives.Dot(factor.Slice(j * p, p), projected);
+        }
+
+        return step;
+    }
+
+    internal override double GetRoundingNoise(ReadOnlySpan<double> weights)
+    {
+        if (!HasResidualVariance)
+        {
+            return 0;
+        }
+
+        // The estimate is a weighted sum of the responses. For the scaled design A, the covariance factor F, and f = l F for
+        // the contrast l, the weights are A F f.
+        var p = Rank;
+        var fitted = Solution.FittedValues;
+        var noise = 0.0;
+        if (State.Slopes is not { } slopes)
+        {
+            foreach (var value in fitted)
+            {
+                noise = double.Hypot(noise, weights[0] / ObservationCount * value);
+            }
+        }
+        else
+        {
+            var model = slopes.Predictor;
+            var factor = new double[p];
+            MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, factor, slopes.Factor.Span, model.Origins,
+                model.Exponents, new Scaled(1, 0), model.HasIntercept);
+            var combined = new double[p];
+            for (var j = 0; j < p; j++)
+            {
+                combined[j] = TensorPrimitives.Dot(slopes.Factor.Span.Slice(j * p, p), factor);
+            }
+
+            for (var i = 0; i < fitted.Length; i++)
+            {
+                noise = double.Hypot(noise, ScaledDot(i, combined, model) * fitted[i]);
+            }
+        }
+
+        // Rounding errors of up to e in size have a standard deviation of about e / √3.
+        return UnitRoundoff / Math.Sqrt(3) * noise;
+    }
+
+    // Multiplies a row of the design that the solver used by a vector.
+    private double ScaledDot(int row, ReadOnlySpan<double> vector, MultipleLinearRegressionPredictor model)
+    {
+        var values = Specification.Design.RowSpan(row);
+        var sum = 0.0;
+        for (var j = 0; j < vector.Length; j++)
+        {
+            sum += (Math.ScaleB(values[j], -model.Exponents[j]) - model.Origins[j]) * vector[j];
+        }
+
+        return sum;
     }
 
     private Scaled[] GetSolverWeights(GaussianSlopes slopes)
@@ -123,10 +298,12 @@ public sealed partial class GaussianFit
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
         ApplyFactor(weights, factor);
-        var estimate = State.Slopes?.Predictor is not { } model ? weights[0] * Coefficients[0]
-            : model.HasIntercept ? model.Evaluate(weights[1..], weights[0]) : model.Evaluate(weights, 0);
+        var estimate = State.Slopes?.Predictor is { } model ? Evaluate(model, weights) : weights[0] * Coefficients[0];
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
+
+    private static double Evaluate(MultipleLinearRegressionPredictor model, ReadOnlySpan<double> weights) =>
+        model.HasIntercept ? model.Evaluate(weights[1..], weights[0]) : model.Evaluate(weights, 0);
 
     private void ApplyFactor(ReadOnlySpan<double> weights, Span<double> factor)
     {
@@ -317,9 +494,24 @@ public sealed partial class GaussianFit
         RequireTrainingData();
         RequireFTest();
         var omitted = CheckNested(reduced);
-
         RequireDigits(reduced);
+        return Compare(reduced, omitted);
+    }
 
+    /// <summary>Makes the same comparison without a check for rounding.</summary>
+    /// <remarks>
+    /// Use this for simulated responses, after a check of the observed fits. They have the same terms and the same noise, so
+    /// rounding moves their statistics as little as the observed one. A few with small residuals would not pass the check, and
+    /// without them there is no p-value.
+    /// </remarks>
+    internal FTestResult CompareSimulated(GaussianFit reduced)
+    {
+        RequireResidualVariance();
+        return Compare(reduced, CheckNested(reduced));
+    }
+
+    private FTestResult Compare(GaussianFit reduced, int omitted)
+    {
         // Orthogonal projections give RSS(reduced) - RSS(full) = ||e(reduced) - e(full)||².
         // Accumulate the norm directly to avoid subtracting nearly equal sums of squares.
         var ratio = Solution.RelativeResidualDifference(reduced.Solution);
@@ -377,17 +569,32 @@ public sealed partial class GaussianFit
     private void RequireFTest()
     {
         RequireInference();
+        RequireResidualVariance();
+    }
+
+    private void RequireResidualVariance()
+    {
+        RequireDegreesOfFreedom();
         if (IsExact)
         {
             throw new InvalidOperationException("An F test requires positive residual variance.");
         }
     }
 
-    private protected override void RequireInference()
+    private void RequireDegreesOfFreedom()
     {
         if (DegreesOfFreedom == 0)
         {
             throw new InvalidOperationException("Variance-based inference requires residual degrees of freedom.");
+        }
+    }
+
+    private protected override void RequireInference()
+    {
+        RequireDegreesOfFreedom();
+        if (!(RoundingLimit.Factor <= LargestMovement) && !(Rounding.Factor <= LargestMovement))
+        {
+            throw new InvalidOperationException(DependentColumns);
         }
 
         RequireDigits();
@@ -400,7 +607,7 @@ public sealed partial class GaussianFit
     {
         // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
         var largest = LargestMovement * Math.Max(1, statistic);
-        if (!(Add(MovementLimit, reduced?.MovementLimit) <= largest) &&
+        if (!(Add(RoundingLimit.Movement, reduced?.RoundingLimit.Movement) <= largest) &&
             !(Add(Movement, reduced?.Movement) <= largest))
         {
             throw new InvalidOperationException(LostGaussianDigits);

@@ -134,6 +134,12 @@ more than 0.01 residual standard deviations, its tests and intervals throw `Inva
 that it accepts, rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by
 at most about 1%.
 
+The fit also checks the columns of its design, whatever the response is. If one column is almost a combination of the
+others, rounding changes the standard errors themselves. The rounding error of a `double` is at most about 1.1e-16 of
+its value, and the condition number of the design says how much the solver can magnify it. The tests throw the same
+exception if the two multiplied together are more than 0.01. Without an intercept, that happens if the mean of a
+predictor is more than about 3e13 times its standard deviation. Unix times in seconds are far below this.
+
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
 repeat each other, their terms can cancel even with an intercept, so keep only one of them. If only the response is
@@ -144,25 +150,29 @@ residuals are mostly rounding.
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
   near 1.
 - `CompareNested` and `RegressionPermutationTest` check both fits.
+- `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
+  and the same noise, so rounding changes their statistics as little as the observed one.
+- `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
+  do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
+  above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
 - `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
-  coefficients. A single coefficient has no terms that cancel, and stays accurate for a much steeper trend. Its
-  interval is refused only if the error that the solver leaves is too large.
+  coefficients. It calculates the estimates of each refit again, with nearly all of the rounding taken out. It throws
+  if that changes the estimate, its standard error or a limit by more than 0.01 standard errors. A single coefficient
+  has no terms that cancel, so it stays accurate for a much steeper trend.
 - A loaded fit gives the same result as the original, because the [saved
   file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
 
 These are not checked:
 
-- **`OverallTest`.** It compares the residuals with the fitted values as a whole, and not with a difference of large
-  terms. Rounding matters only if the fitted values are far larger than the residuals. The statistic is then very
-  large. It can be too small, but the p-value is very small all the same.
 - **Logistic and Poisson fits.** A count is below 2³¹, which limits the terms. In tests with counts up to 1.5
   billion, rounding changed a statistic by less than 0.005.
 - **A target far from zero.** If a target is more than about 1e14 standard errors from zero, then the target, the
   estimate and the responses all have rounding of about 0.01 standard errors or more. Subtract an origin from the
   response to test it.
-- **The last digits of one coefficient in `PairsBootstrap`.** If a coefficient is more than about 1e14 times its
-  standard error, its interval is only a few `double` values wide. The limits are right to about the distance between
-  two of those values, but the standard error is not.
+- **The last digits in `PairsBootstrap`.** If an estimate is more than about 1e14 times its standard error, or the model
+  fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
+  the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
+  digits, rounding can change that count and move the limits.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. Rounding can make
   the residual standard deviation too large.
 

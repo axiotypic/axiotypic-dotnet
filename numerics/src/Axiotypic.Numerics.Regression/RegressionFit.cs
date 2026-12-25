@@ -74,6 +74,16 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
 
     internal abstract double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor);
 
+    /// <summary>Estimates each coefficient, or each row of a contrast, with other rounding.</summary>
+    /// <remarks>
+    /// Compare the results with the reported estimates to see what rounding did. A Gaussian fit takes nearly all of it out. A
+    /// count fit adds the most that it could be.
+    /// </remarks>
+    internal abstract double[] EstimateAgain(Contrast? contrast);
+
+    /// <summary>Gets the standard error that an estimate would have if the only noise were the rounding of the responses.</summary>
+    internal abstract double GetRoundingNoise(ReadOnlySpan<double> weights);
+
     /// <summary>Gets the row of one coefficient in a square root of the covariance.</summary>
     /// <returns>The power of two that multiplies the row, which keeps its entries in range.</returns>
     private protected abstract int CopyFactorRow(int index, Span<double> row);
