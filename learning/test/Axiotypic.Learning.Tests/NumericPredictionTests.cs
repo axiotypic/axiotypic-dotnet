@@ -238,6 +238,18 @@ public sealed class NumericPredictionTests
         Assert.Equal([1, BitConverter.DoubleToInt64Bits(1.5), BitConverter.DoubleToInt64Bits(1.5), 3], spaced);
     }
 
+    // The features fit in a span of longs, but their bytes do not fit in a span of bytes.
+    [Fact(Explicit = true)]
+    [Trait("Tier", "Slow")]
+    public void OverlapIsReportedEvenWhenTheFeaturesOccupyTwoGiB()
+    {
+        Assert.SkipUnless(Environment.Is64BitProcess, "The test needs a two GiB array.");
+        const int Rows = 1 << 27;
+        var shared = new long[2 * Rows];
+        Assert.Throws<ArgumentException>("destination",
+            () => Score(new Recorder(), shared, [Rows, 2], [2, 1], AsDoubles(shared.AsSpan(0, Rows))));
+    }
+
     [Fact]
     public void GenericCodeDoesNotCopyDoubleFeatures()
     {
