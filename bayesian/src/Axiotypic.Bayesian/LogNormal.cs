@@ -40,7 +40,7 @@ public sealed class LogNormal : RealDistribution
     internal override string Name => "LogNormal";
     internal override Support Support => Support.Positive;
     internal override string Range => "more than 0";
-    internal override Expr Mean => Functions.Exp(_logMean + (0.5 * (_logSd * _logSd)));
+    internal override Expr Mean => Functions.Exp(_logMean + ((0.5 * _logSd) * _logSd));
     internal override string InputName => "scale";
 
     // The density of x has a factor 1 / x, and the change of variables d exp(u) / du = exp(u) cancels it.

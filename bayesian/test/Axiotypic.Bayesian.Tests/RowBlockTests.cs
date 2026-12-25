@@ -75,6 +75,9 @@ public sealed class RowBlockTests
     [InlineData("log-normal data")]
     [InlineData("beta data, common shapes")]
     [InlineData("beta data, one shape by row")]
+    [InlineData("beta data, one expression for both shapes")]
+    [InlineData("beta data, fixed first shape")]
+    [InlineData("beta data, fixed second shape")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
     {
@@ -108,6 +111,9 @@ public sealed class RowBlockTests
                 "log-normal data" => new LogNormal(row, Exp(a)).ObservedTerms(shares),
                 "beta data, common shapes" => new Beta(Exp(a), 2).ObservedTerms(shares),
                 "beta data, one shape by row" => new Beta(positive, Exp(a)).ObservedTerms(shares),
+                "beta data, one expression for both shapes" => new Beta(positive, positive).ObservedTerms(shares),
+                "beta data, fixed first shape" => new Beta(2, positive).ObservedTerms(shares),
+                "beta data, fixed second shape" => new Beta(positive, 2).ObservedTerms(shares),
                 _ => 1 - (data * data),
             };
             return [Sum(terms), Sum(-0.5 * (row * row))];

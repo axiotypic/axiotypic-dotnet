@@ -193,7 +193,8 @@ public sealed class Normal : RealDistribution
     internal Expr LogTerms(Expr values)
     {
         var z = (values - _mean) / _sd;
-        return (-0.5 * (z * z)) - Functions.Log(_sd) - (0.5 * Math.Log(2 * Math.PI));
+        // Halve before squaring, because a density that fits can have a square that overflows.
+        return ((-0.5 * z) * z) - Functions.Log(_sd) - (0.5 * Math.Log(2 * Math.PI));
     }
 }
 
@@ -279,7 +280,7 @@ public sealed partial class Model
         var terms = likelihood.ObservedTerms(data);
         Reserve(name);
         _outcomes.Add(new(name, observed.Length, likelihood.Mean, null, Distribution: likelihood));
-        _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null));
+        _observations.Add(new(name, likelihood.Name, LikelihoodKind.Density, terms, data.Data!, null, Likelihood: likelihood));
         AddFactor(Functions.Sum(terms));
     }
 

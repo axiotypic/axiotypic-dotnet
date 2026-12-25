@@ -153,6 +153,10 @@ public sealed partial class UpdateModel
     /// When adding parameters, draw <paramref name="drawsEach"/> independent conditional proposals per
     /// source draw. Without new parameters, use each source draw once. Priors cancel against proposals.
     /// </remarks>
+    /// <exception cref="ArithmeticException">
+    /// In a draw that still has weight, a log likelihood is not a number or is plus infinity, or a continuous distribution
+    /// has an input that it does not accept, such as a scale that rounded to zero.
+    /// </exception>
     public UpdatedPosterior Update(int drawsEach = 1, ulong? seed = null, bool smooth = true,
         CancellationToken cancellationToken = default)
     {
@@ -171,7 +175,7 @@ public sealed partial class UpdateModel
 
 internal sealed record UpdatePlan(int CoordinateCount, (PosteriorVariable Variable, int Offset)[] Inputs,
     PosteriorVariable[] Retained, ParameterBlock[] Parameters, ParameterPrior[] Priors, NamedOutput[] Outputs, Expr[] Evidence,
-    OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
+    ObservedFactor[] Continuous, OutcomeSpec[] Outcomes, Expr? Target, object DensityId);
 
 public sealed partial class Model
 {
@@ -192,7 +196,8 @@ public sealed partial class Model
 
     internal UpdatePlan PrepareUpdate((PosteriorVariable, int)[] inputs, PosteriorVariable[] retained, List<Expr> custom)
         => new(_count, inputs, retained, [.. _parameters], [.. _priors], [.. _outputs],
-            [.. _observations.Select(o => Functions.Sum(o.Terms)), .. custom], [.. _outcomes], _target, _densityId);
+            [.. _observations.Select(o => Functions.Sum(o.Terms)), .. custom],
+            [.. _observations.Where(o => o.Likelihood is not null)], [.. _outcomes], _target, _densityId);
 }
 
 public sealed partial class CompiledModel
@@ -228,7 +233,10 @@ public sealed partial class CompiledModel
         AllocateOutputs(plan.Outputs, variables, outputStart, source.Chains, draws);
 
         // Only the new likelihoods enter the ratio. Shared subexpressions are evaluated once per proposal.
-        var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence).ToArray();
+        // The inputs of each continuous likelihood come last. They are already part of the evidence.
+        var roots = plan.Outputs.Select(o => o.Expression).Concat(plan.Evidence)
+            .Concat(plan.Continuous.SelectMany(o => o.Likelihood!.Inputs)).ToArray();
+        var firstInput = plan.Outputs.Length + plan.Evidence.Length;
         var steps = CompileSteps(roots, out var length, out _, out var offsets);
         var workspace = new double[laws.Aggregate(length, (size, law) => Math.Max(size, law.Size))];
         var position = new double[plan.CoordinateCount];
@@ -269,9 +277,16 @@ public sealed partial class CompiledModel
                 }
 
                 var increment = 0.0;
-                for (var i = plan.Outputs.Length; i < offsets.Length; i++)
+                for (var i = plan.Outputs.Length; i < firstInput; i++)
                 {
                     increment += workspace[offsets[i]];
+                }
+
+                // Minus infinity rules a draw out for good. A scale that rounded to zero gives it too, but says nothing
+                // about the draw. An input that the distribution refuses never gives a finite density.
+                if (!double.IsFinite(increment))
+                {
+                    CheckInputs(plan.Continuous, workspace, offsets.AsSpan(firstInput), c, d);
                 }
 
                 raw[c * draws + d] = source.Accumulate(c, parent, increment);

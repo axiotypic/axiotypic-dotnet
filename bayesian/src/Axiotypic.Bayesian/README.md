@@ -646,8 +646,8 @@ var rates = clinics.Parameter("rate", new Beta(mean * concentration, (1 - mean) 
   in `Functions.ByRow(groups, Functions.Log(1 - p))`. The logarithm of a value that was already looked up can be
   infinite.
 - `1 - p` rounds to 0 where the log odds of p are above about 36.7. The density then rejects a shape such as
-  `(1 - p) * k`, so the fit leaves out those values of p. If your data or prior favor values that close to 1, write
-  `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
+  `(1 - p) * k`, so the fit leaves out those values of p, and an update throws. If your data or prior favor values that
+  close to 1, write `Functions.Exp(Functions.Log(1 - p))` in place of `1 - p`. This works for log odds up to about 745.
 - A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
@@ -695,7 +695,8 @@ change. The message gives the index of a finite value.
   can therefore [compare](#compare-predictive-accuracy) different distributions of the same values, such as a `Normal`
   and a `LogNormal`.
 - Each input has one value for all rows or one per row. If an expression gives a scale or a shape that is not positive,
-  a fit rejects the position. An update, `Predict` and `Simulate` throw `ArithmeticException`.
+  a fit rejects the position. An update, `Predict` and `Simulate` throw `ArithmeticException`, even if only one draw has
+  such a value. An input of `1 - p` [can round to 0](#use-log-normal-and-beta-priors) for a beta value p.
 - `Predict` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a large
   μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
   prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
@@ -1202,7 +1203,7 @@ blocks with whole vectors. These always run as a whole:
 
 - a Gaussian process
 - a binomial likelihood of a probability that is not [converted to log odds](#fit-counts-with-any-probability)
-- a beta prior or beta data with one shape per element
+- a beta prior with one shape per element
 - a vector of rows that two sums use, before the blocks of each sum read it
 
 The two-span call rents private workspace. It and the call below run on the calling thread.

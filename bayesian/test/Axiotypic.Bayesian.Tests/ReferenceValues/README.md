@@ -48,7 +48,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
 | `halfNormalData` | Density of an observed value, and the derivative for the scale | Values of 0, of the smallest and the largest `double`, and up to 30 scales |
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
-| `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 1e15 |
+| `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 
 The beta and log-normal densities include the change of variables from the value to its coordinate. For observed values
 it is the change back, from the coordinate to the value. The JSON holds the log of that term as `jacobian`. The tests
@@ -74,8 +74,8 @@ these symbols:
 - For the binomial, `p` is the probability, `q` is `1 - p`, and `k`, `m` and `n` are as above. `C` is the log of the
   number of ways to choose `k` of `n`.
 - For the log-normal, `z` is `(ln x - μ) / σ`. For the half-normal, `s` is its scale and `z` is `x / s`.
-- For an observed value, `v` is its logarithm or, for the beta, its log odds. A `double` holds `v` with a relative
-  error, and the terms with `v` allow for it.
+- For a log-normal observed value, `v` is its logarithm. A `double` holds `v` with a relative error, and the terms with
+  `v` allow for it. A beta observed value has no such term, because the density comes from the value itself.
 
 | Result | Scale |
 | --- | --- |
@@ -94,8 +94,8 @@ these symbols:
 | Half-normal value, derivative for `s` | `(1 + z²) / s` |
 | Log-normal value | `1 + \|ln σ\| + z² + \|v\| + \|z v\| / σ` |
 | Log-normal value, derivatives | `(\|z\| + \|v\| / σ) / σ` for `μ`, `(1 + z² + 2 \|z v\| / σ) / σ` for `σ` |
-| Beta value | The beta scale, plus `e \|v\| + \|ln x\| + \|ln y\|` |
-| Beta value, derivatives | The beta scale, plus `y \|v\|` for `α` or `x \|v\|` for `β` |
+| Beta value | The beta scale with a `t` of zero, plus `\|ln x\| + \|ln y\|` |
+| Beta value, derivatives | The beta scales with a `t` of zero |
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 

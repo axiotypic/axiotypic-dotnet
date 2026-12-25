@@ -307,6 +307,48 @@ public sealed partial class CompiledModel
         }
     }
 
+    // Throws if a continuous likelihood has an input that is not finite, or that it does not accept. The offsets locate
+    // the inputs of all the likelihoods in turn.
+    private static void CheckInputs(ObservedFactor[] likelihoods, ReadOnlySpan<double> workspace, ReadOnlySpan<int> offsets,
+        int chain, int draw)
+    {
+        foreach (var observed in likelihoods)
+        {
+            var distribution = observed.Likelihood!;
+            var inputs = new double[distribution.Inputs.Length];
+            for (var j = 0; j < inputs.Length; j++)
+            {
+                if (!VectorKernels.AllFinite(workspace.Slice(offsets[j], distribution.Inputs[j].Length)))
+                {
+                    throw new ArithmeticException($"Invalid '{observed.Name}' at chain {chain}, draw {draw}.");
+                }
+            }
+
+            for (var row = 0; row < observed.Data.Length; row++)
+            {
+                ReadInputs(distribution, observed.Name, workspace, offsets, inputs, chain, draw, row);
+            }
+
+            offsets = offsets[inputs.Length..];
+        }
+    }
+
+    // Copies the finite inputs of one row, and throws if the distribution does not accept them.
+    private static void ReadInputs(RealDistribution distribution, string name, ReadOnlySpan<double> workspace,
+        ReadOnlySpan<int> offsets, Span<double> inputs, int chain, int draw, int row)
+    {
+        for (var j = 0; j < inputs.Length; j++)
+        {
+            inputs[j] = workspace[offsets[j] + (distribution.Inputs[j].Length == 1 ? 0 : row)];
+        }
+
+        if (!distribution.Accepts(inputs))
+        {
+            throw new ArithmeticException(
+                $"Invalid {distribution.InputName} for '{name}' at chain {chain}, draw {draw}, row {row}.");
+        }
+    }
+
     private readonly record struct PriorSampler(Law? Law, double[]? Partials)
     {
         internal int Size => Law?.Size ?? 0;
@@ -481,17 +523,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                for (var j = 0; j < _inputs.Length; j++)
-                {
-                    _inputs[j] = workspace[_offsets[j] + (distribution.Inputs[j].Length == 1 ? 0 : i)];
-                }
-
-                if (!distribution.Accepts(_inputs))
-                {
-                    throw new ArithmeticException(
-                        $"Invalid {distribution.InputName} for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
-                }
-
+                ReadInputs(distribution, _spec.Name, workspace, _offsets, _inputs, chain, draw, i);
                 values[i] = rng is null ? workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : i)]
                     : distribution.Draw(_inputs, rng);
             }
