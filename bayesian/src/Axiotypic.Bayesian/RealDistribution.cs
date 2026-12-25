@@ -12,11 +12,22 @@ namespace Axiotypic.Bayesian;
 /// <see cref="Model.Observe(string, RealDistribution, ReadOnlySpan{double})"/> or
 /// <see cref="Model.Outcome(string, RealDistribution, int)"/>. Each input of a distribution is one value for all
 /// elements, or one value for each element. An input can depend on parameters that are already declared.
+/// <para>
+/// Elements pair by position. If two inputs have the same element names in different orders, or an input and the new
+/// parameter do, the declaration throws <see cref="ArgumentException"/>. Group keys count as names. To change the order
+/// of an input, use <see cref="Functions.Gather"/>.
+/// </para>
 /// </remarks>
 public abstract class RealDistribution
 {
+    private readonly (string Name, Expr Value)[] _named;
+
     // Only this library derives from the type for now, so the members below can still change.
-    private protected RealDistribution(params Expr[] inputs) => Inputs = inputs;
+    private protected RealDistribution(params (string Name, Expr Value)[] inputs)
+    {
+        _named = inputs;
+        Inputs = Array.ConvertAll(inputs, input => input.Value);
+    }
 
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>
     internal Expr[] Inputs { get; }
@@ -55,7 +66,7 @@ public abstract class RealDistribution
     internal abstract double Draw(ReadOnlySpan<double> inputs, IRandomSource rng);
 
     internal void Validate(object owner, int count, string parameter, Dimension? dimension = null) =>
-        DistributionInputs.Validate(owner, count, dimension, parameter, Inputs);
+        DistributionInputs.Validate(owner, count, dimension, parameter, _named);
 
     internal void CheckObserved(double[] values, string parameter)
     {

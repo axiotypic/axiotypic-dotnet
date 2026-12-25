@@ -27,7 +27,7 @@ public sealed class Beta : RealDistribution
     /// <summary>Specifies two positive shapes that can depend on other parameters.</summary>
     /// <param name="alpha">The first shape α. Raising it raises the values.</param>
     /// <param name="beta">The second shape β. Raising it lowers the values.</param>
-    public Beta(Expr alpha, Expr beta) : base(alpha, beta)
+    public Beta(Expr alpha, Expr beta) : base((nameof(alpha), alpha), (nameof(beta), beta))
     {
         DistributionInputs.CheckPositive(alpha, nameof(alpha));
         DistributionInputs.CheckPositive(beta, nameof(beta));

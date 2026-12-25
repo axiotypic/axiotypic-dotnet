@@ -28,7 +28,7 @@ public sealed class LogNormal : RealDistribution
     /// <summary>Specifies a mean and standard deviation of the logarithm that can depend on other parameters.</summary>
     /// <param name="logMean">The mean μ of the logarithm.</param>
     /// <param name="logSd">The standard deviation σ of the logarithm.</param>
-    public LogNormal(Expr logMean, Expr logSd) : base(logMean, logSd)
+    public LogNormal(Expr logMean, Expr logSd) : base((nameof(logMean), logMean), (nameof(logSd), logSd))
     {
         ArgumentNullException.ThrowIfNull(logMean);
         DistributionInputs.CheckPositive(logSd, nameof(logSd));

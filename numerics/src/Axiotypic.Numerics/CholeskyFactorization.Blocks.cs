@@ -35,7 +35,7 @@ public sealed partial class CholeskyFactorization
                     rows, width, start, -1.0, 1.0);
             }
 
-            FactorRows(matrix, order, start, width, checkSymmetry: false);
+            FactorRows(matrix, order, start, start, start + width, checkSymmetry: false);
             for (var first = start + width; first < order; first += SolveWidth)
             {
                 SolveRows(matrix, order, start, width, first, Math.Min(SolveWidth, order - first), scratch.Values);
