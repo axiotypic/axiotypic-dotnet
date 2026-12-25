@@ -132,11 +132,19 @@ public static class ChiSquaredTest
 
         var statistic = 0.0;
         var smallest = double.PositiveInfinity;
+        var isInteger64 = typeof(T) == typeof(long) || typeof(T) == typeof(ulong);
+        var observedSum = 0.0;
 
         for (var i = 0; i < observed.Length; i++)
         {
             var count = GetCount(observed[i]);
             var expectation = GetCount(expected[i]);
+            if (isInteger64)
+            {
+                // The sum cannot overflow. Add from left to right as SpanPrimitives.Mean does.
+                observedSum += count;
+            }
+
             // A large integer can round to its expectation even when the two differ.
             var distance = !NumericsNumberHelper.ConvertsExactlyToDouble<T>() && count >= WholeNumberLimit
                 && double.IsFinite(count) && double.IsFinite(expectation) && ExactUnits<T>.IsExact
@@ -150,8 +158,8 @@ public static class ChiSquaredTest
             smallest = Math.Min(smallest, expectation);
         }
 
-        // The totals can be too large for a double, and the means cannot.
-        var meanObserved = SpanPrimitives.Mean<T, double>(observed);
+        // Other totals can be too large for a double, and the means cannot.
+        var meanObserved = isInteger64 ? observedSum / observed.Length : SpanPrimitives.Mean<T, double>(observed);
         var meanExpected = SpanPrimitives.Mean<double>(expected);
 
         if (Math.Abs(meanObserved - meanExpected) > TotalTolerance * Math.Min(meanObserved, meanExpected))
@@ -162,15 +170,24 @@ public static class ChiSquaredTest
         return CreateResult(statistic, observed.Length - 1 - estimatedParameters, smallest);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static double LargeCountDifference<T>(T observed, double expected) where T : struct, INumber<T>
     {
         // Two nonnegative 64-bit integers differ by at most ulong.MaxValue. Subtract before converting.
-        if ((typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
-            && expected < (double)ulong.MaxValue && double.IsInteger(expected))
+        if (typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
         {
             var count = ulong.CreateChecked(observed);
-            var other = (ulong)expected;
-            return count >= other ? count - other : -(double)(other - count);
+            if (expected < (double)ulong.MaxValue && double.IsInteger(expected))
+            {
+                var other = (ulong)expected;
+                return count >= other ? count - other : -(double)(other - count);
+            }
+
+            // ulong.MaxValue rounds up to 2^64. The count is positive, so the difference still fits.
+            if (expected == (double)ulong.MaxValue)
+            {
+                return -(double)(ulong.MaxValue - count + 1);
+            }
         }
 
         return ExactUnits.Subtract(observed, expected, 1.0);
@@ -461,6 +478,7 @@ public static class ChiSquaredTest
         return NumericsNumberHelper.ConvertInputChecked<T, double>(item);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void ValidateCount<T>(T item)
         where T : struct, INumber<T>
     {

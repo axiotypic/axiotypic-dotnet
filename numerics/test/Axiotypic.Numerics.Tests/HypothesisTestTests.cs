@@ -830,6 +830,11 @@ public sealed class HypothesisTestTests
             ChiSquaredTest.GoodnessOfFit<long>(observed.AsSpan(0, 2), expected.AsSpan(0, 2)));
         var many = AllocationCounter.Allocated(() => ChiSquaredTest.GoodnessOfFit(observed, expected));
         Assert.Equal(few, many);
+
+        // The nearest double to ulong.MaxValue is one greater.
+        var unsigned = Enumerable.Repeat(ulong.MaxValue, observed.Length).ToArray();
+        Array.Fill(expected, Math.ScaleB(1, 64));
+        Assert.Equal(few, AllocationCounter.Allocated(() => ChiSquaredTest.GoodnessOfFit(unsigned, expected)));
     }
 
     [Theory]
