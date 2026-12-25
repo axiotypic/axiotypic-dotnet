@@ -72,42 +72,35 @@ public sealed partial class GaussianFit
         double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
     }
 
-    private protected override void MeasureTerms(Contrast contrast, Span<double> sizes)
+    private protected override void MeasureTerms(Contrast contrast, Span<Scaled> sizes)
     {
         // Two restrictions need two columns, so there are slopes.
         var slopes = State.Slopes!;
         var model = slopes.Predictor;
         var p = Rank;
-        var lengths = new double[p];
+
+        // ApplyFactor moves the weights to the origins of the predictors, which makes the terms and their rounding small.
+        // But the caller rounded each weight before that move, so the size of the terms before it counts too. The limit in
+        // WaldStatistic allows p roundings for each contrast row. The weights need only one, so divide by p. The first half
+        // of each array is for the terms after the move, and the second half is for the terms before it.
+        var lengths = new Scaled[2 * p];
         for (var j = 0; j < p; j++)
         {
-            foreach (var element in slopes.Factor.Span.Slice(j * p, p))
-            {
-                lengths[j] = double.Hypot(lengths[j], element);
-            }
+            var length = GetLength(slopes.Factor.Span.Slice(j * p, p));
+            lengths[j] = length;
+            lengths[p + j] = new Scaled(length.Value / p, length.Exponent);
         }
 
-        var scaled = new Scaled[p];
+        var weights = new Scaled[2 * p];
         for (var i = 0; i < sizes.Length; i++)
         {
-            // ApplyFactor moves the weights to the origins of the predictors, which makes the terms and their rounding
-            // small. But the caller rounded each weight before that move, so the size of the terms before it counts too.
-            // The limit in WaldStatistic allows p roundings for each contrast row. The weights need only one, so divide by p.
-            var weights = contrast.RowSpan(i);
-            sizes[i] = Sum(weights, model.HasIntercept) + Sum(weights, false) / p;
+            Scale(contrast.RowSpan(i), weights.AsSpan(0, p), model.HasIntercept);
+            Scale(contrast.RowSpan(i), weights.AsSpan(p), false);
+            sizes[i] = Scaled.SumOfMagnitudes(weights, lengths);
         }
 
-        double Sum(ReadOnlySpan<double> weights, bool move)
-        {
-            MultipleLinearRegressionResult.ScaleWeights(weights, scaled, model.Origins, model.Exponents, Sigma, move);
-            var sum = 0.0;
-            for (var j = 0; j < p; j++)
-            {
-                sum += Math.Abs(new Scaled(scaled[j].Value * lengths[j], scaled[j].Exponent).Restore());
-            }
-
-            return sum;
-        }
+        void Scale(ReadOnlySpan<double> row, Span<Scaled> scaled, bool move) =>
+            MultipleLinearRegressionResult.ScaleWeights(row, scaled, model.Origins, model.Exponents, Sigma, move);
     }
 
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.

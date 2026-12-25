@@ -33,6 +33,28 @@ internal readonly record struct Scaled(double Value, int Exponent)
         return Math.ScaleB(a.Value / b.Value, a.Exponent - b.Exponent);
     }
 
+    /// <summary>Adds the magnitudes of the products of two sequences of any size.</summary>
+    public static Scaled SumOfMagnitudes(ReadOnlySpan<Scaled> x, ReadOnlySpan<Scaled> y)
+    {
+        var sum = default(Scaled);
+        for (var i = 0; i < x.Length; i++)
+        {
+            Scaled a = x[i].Normalize(), b = y[i].Normalize();
+            var product = new Scaled(Math.Abs(a.Value * b.Value), a.Exponent + b.Exponent);
+            if (sum.Value == 0)
+            {
+                sum = product;
+            }
+            else if (product.Value != 0)
+            {
+                var exponent = Math.Max(sum.Exponent, product.Exponent);
+                sum = new Scaled(sum.Restore(-exponent) + product.Restore(-exponent), exponent);
+            }
+        }
+
+        return sum;
+    }
+
     /// <summary>Adds a value that has been multiplied by two to the power of <see cref="SplitExponent"/>.</summary>
     public Scaled AddSmall(double small)
     {

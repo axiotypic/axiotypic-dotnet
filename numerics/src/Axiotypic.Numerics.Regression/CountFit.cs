@@ -156,23 +156,25 @@ public abstract class CountFit : RegressionFit
         }
     }
 
-    private protected override void MeasureTerms(Contrast contrast, Span<double> sizes)
+    private protected override void MeasureTerms(Contrast contrast, Span<Scaled> sizes)
     {
-        sizes.Clear();
-        var row = new double[Rank];
-        for (var j = 0; j < row.Length; j++)
+        var p = Rank;
+        var lengths = new Scaled[p];
+        for (var j = 0; j < p; j++)
         {
-            CopyFactorRow(j, row);
-            var length = 0.0;
-            foreach (var element in row)
+            lengths[j] = GetLength(State.Factor.AsSpan(j * p, p));
+        }
+
+        var weights = new Scaled[p];
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            var row = contrast.RowSpan(i);
+            for (var j = 0; j < p; j++)
             {
-                length = double.Hypot(length, element);
+                weights[j] = new Scaled(row[j], 0);
             }
 
-            for (var i = 0; i < sizes.Length; i++)
-            {
-                sizes[i] += Math.Abs(contrast.RowSpan(i)[j]) * length;
-            }
+            sizes[i] = Scaled.SumOfMagnitudes(weights, lengths);
         }
     }
 

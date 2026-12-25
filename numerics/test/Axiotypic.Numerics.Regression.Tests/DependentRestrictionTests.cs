@@ -99,6 +99,72 @@ public sealed class DependentRestrictionTests
         Assert.Equal(1, test.Statistic / statistic, 1e-6);
     }
 
+    [Fact]
+    public void ADependentSetWithALargeDiagonalIsRefused()
+    {
+        // The first and last columns of these rows are equal, so at most 15 of the 16 rows are independent. Yet each
+        // diagonal of the triangular factor is above the limit. Kahan's matrix is the best-known example of this.
+        const int Size = 16;
+        var fit = Identity(Size, "gaussian", [.. Enumerable.Repeat(1.0, Size + 1)]);
+        double[][] rows = [.. Enumerable.Range(0, Size).Select(row =>
+        {
+            var weights = new double[Size];
+            for (var column = 0; column < row; column++)
+            {
+                weights[column] = Math.ScaleB(-0.75, -column);
+            }
+
+            weights[row] = Math.ScaleB(1, -row);
+            weights[^1] = weights[0];
+            return weights;
+        })];
+
+        var exception = Assert.Throws<ArgumentException>("hypothesis", () => fit.WaldTest(Stack(fit.Schema, rows).EqualTo()));
+        Assert.Contains("independent contrast rows", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("gaussian", 1.0)]
+    [InlineData("gaussian", 1.3e308)]
+    [InlineData("gaussian", 1e-310)]
+    [InlineData("poisson", 1.0)]
+    [InlineData("poisson", 1e308)]
+    [InlineData("poisson", 1e-310)]
+    public void RowsNearTheLimitsOfADoubleGiveTheSameTest(string family, double unit)
+    {
+        // The coefficients are independent, with standard errors of one. The estimates are one in the Gaussian fit and zero
+        // in the Poisson fit. For the largest units, the terms of a row add up to more than a double can hold.
+        var fit = Identity(2, family, [1, 1, 1]);
+        var test = family == "gaussian"
+            ? fit.WaldTest(Stack(fit.Schema, [unit, 0], [0, 1]).EqualTo())
+            : fit.WaldTest(Stack(fit.Schema, [unit, unit], [1, -1]).EqualTo([unit, 0]));
+        Assert.Equal(family == "gaussian" ? 1 : 0.5, test.Statistic, 1e-12);
+    }
+
+    [Fact]
+    public void TermsBelowTheRangeOfADoubleDoNotStopTheTest()
+    {
+        // The residual standard deviation is the smallest positive double, and the estimates are zero.
+        var design = new DesignMatrixBuilder().Continuous<double>("a", [1, 0, 0]).Continuous<double>("b", [2, 1, 0]).Build();
+        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian([0, 0, double.Epsilon]), Link.Identity)).GetFitOrThrow();
+        Assert.Equal(0, fit.WaldTest(Stack(fit.Schema, [-0.18, 0.4], [1, 2]).EqualTo()).Statistic);
+    }
+
+    // An indicator for each of the first rows, and one row of zeros.
+    private static RegressionFit Identity(int size, string family, double[] response)
+    {
+        var builder = new DesignMatrixBuilder();
+        for (var column = 0; column < size; column++)
+        {
+            builder.Continuous($"x{column}", Enumerable.Range(0, size + 1).Select(row => row == column ? 1.0 : 0).ToArray());
+        }
+
+        var design = builder.Build();
+        return GeneralizedLinearModel.Fit(family == "poisson"
+            ? new RegressionSpec(design, Response.Poisson(Array.ConvertAll(response, value => (int)value)), Link.Log)
+            : new RegressionSpec(design, Response.Gaussian(response), Link.Identity)).GetFitOrThrow();
+    }
+
     private static void RefusesEveryRotation(string family, bool intercept, Func<DesignSchema, Contrast> restrictions)
     {
         List<string> answered = [];
