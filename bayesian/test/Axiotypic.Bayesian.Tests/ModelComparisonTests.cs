@@ -77,6 +77,21 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    public void GroupingSingletonsOnlyChangesTheKeys()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 2, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            [1, 2, 3, 4, 5, 6], 3, null);
+        var grouped = rows.ByGroup([7, -1, 3]);
+        Assert.Equal([7, -1, 3], grouped.Units);
+        Assert.Same(rows.Values, grouped.Values);
+        Assert.Throws<ArgumentException>(() => grouped.ByGroup([1, 1, 1]));
+    }
+
+    [Fact]
     public void GroupingRetainsSmallLogDensitiesWhenOtherTermsCancel()
     {
         var model = new Model();

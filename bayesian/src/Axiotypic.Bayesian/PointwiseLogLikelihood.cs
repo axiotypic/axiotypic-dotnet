@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -149,30 +150,37 @@ public sealed partial class PointwiseLogLikelihood
         var map = new int[groups.Length];
         for (var i = 0; i < groups.Length; i++)
         {
-            if (lookup.TryAdd(groups[i], keys.Count))
+            ref var index = ref CollectionsMarshal.GetValueRefOrAddDefault(lookup, groups[i], out var found);
+            if (!found)
             {
-                map[i] = keys.Count;
+                index = keys.Count;
                 keys.Add(groups[i]);
             }
-            else
-            {
-                map[i] = lookup[groups[i]];
-            }
+
+            map[i] = index;
+        }
+
+        // With one row per group only the labels change. The values are immutable.
+        if (keys.Count == map.Length)
+        {
+            return new PointwiseLogLikelihood(this, _values, map, keys.ToArray());
         }
 
         var draws = Source.Chains * Source.Draws;
         var result = new double[draws * keys.Count];
         // Positive and negative log densities can cancel within a group.
-        var sums = new CompensatedSum[keys.Count];
+        Span<CompensatedSum> sums = keys.Count <= 64 ? stackalloc CompensatedSum[keys.Count] : new CompensatedSum[keys.Count];
+        sums.Clear();
         for (var d = 0; d < draws; d++)
         {
-            var totals = result.AsSpan(d * keys.Count, keys.Count);
+            var terms = _values.AsSpan(d * map.Length, map.Length);
             for (var i = 0; i < map.Length; i++)
             {
-                sums[map[i]].Add(_values[d * map.Length + i]);
+                sums[map[i]].Add(terms[i]);
             }
 
-            for (var i = 0; i < totals.Length; i++)
+            var totals = result.AsSpan(d * sums.Length, sums.Length);
+            for (var i = 0; i < sums.Length; i++)
             {
                 totals[i] = sums[i].Value;
                 sums[i] = default;
