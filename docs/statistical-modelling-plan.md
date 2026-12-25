@@ -132,7 +132,7 @@ which now accompany the original-scale diagnostics.
    24 December 2026, because moves can take much longer than the update. It tunes itself in sweeps before the counted
    ones, then keeps its settings fixed. A step size from the caller turns the tuning off.
 
-   It will also keep the chains apart. Each chain selects from its own weighted draws, and proposes fitted rows only
+   It also keeps the chains apart. Each chain selects from its own weighted draws, and proposes fitted rows only
    from its own source draws, so its moved draws share no ancestor with another chain and R-hat can compare them:
 
    - R-hat stays undefined for a single chain, and for draws whose source went through `Resample`, which selects

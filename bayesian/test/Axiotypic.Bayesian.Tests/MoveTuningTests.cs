@@ -186,9 +186,13 @@ public sealed class MoveTuningTests
         Assert.Equal(Starts(weighted.Chains), actual);
         Assert.NotEqual(Starts(0), actual);
 
-        int[] Starts(int stream) => [.. Enumerable.Range(1, 20).Select(seed => new ParticleDistribution(weighted)
-            .Systematic(8, InferenceStreams.Create((ulong)seed, InferenceOperation.Move, weighted.UpdateCount, stream), Token)
-            .Distinct().Count())];
+        int[] Starts(int stream) => [.. Enumerable.Range(1, 20).Select(seed =>
+        {
+            // With one chain, both methods select the same draws.
+            var ancestors = weighted.Resample((ulong)seed, Token).Ancestors;
+            var offset = InferenceStreams.Create((ulong)seed, InferenceOperation.Move, weighted.UpdateCount, stream).NextDouble();
+            return Enumerable.Range(0, 8).Select(i => ancestors[(int)((i + offset) * ancestors.Count / 8)]).Distinct().Count();
+        })];
     }
 
     // Recorded with the code from before tuning existed. One random number more or fewer changes the first digits of the
@@ -379,6 +383,20 @@ public sealed class MoveTuningTests
         double[] before = weighted["e"].Draws(), after = moved["e"].Draws();
         Assert.InRange(after.Where((value, i) => value == before[moved.Ancestors[i]]).Count() / (double)Draws, 0.1, 0.25);
         Assert.True(Tuning(moved).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(4000)]
+    public void EveryStartIsADrawForAnyRandomOffset(int draws)
+    {
+        // The largest value below one. Added to 7, it rounds to 8.
+        foreach (var offset in (double[])[0, 0.5, Math.BitDecrement(1.0)])
+        {
+            Assert.All(Enumerable.Range(0, MoveTuning.Runs), run =>
+                Assert.InRange(MoveTuning.StartIndex(run, offset, draws), run * draws / MoveTuning.Runs, draws - 1));
+        }
     }
 
     [Fact]

@@ -8,7 +8,8 @@ namespace Axiotypic.Bayesian;
 public closed partial class ParameterDraws
 {
     private protected ParameterDraws(SavedDraws saved)
-        : base(saved.Variables, saved.Importance, saved.Lineage is not null ? RowOrder.SelectedAcrossChains
+        : base(saved.Variables, saved.Importance, saved.Lineage is not null
+            ? saved.SeparateChains ? RowOrder.SelectedWithinChains : RowOrder.SelectedAcrossChains
             : saved.Import is { MoveCount: > 0 } ? RowOrder.SelectedWithinChains : RowOrder.Steps)
     {
         Seed = saved.Seed;
@@ -69,7 +70,7 @@ public closed partial class ParameterDraws
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
 internal sealed record SavedDraws(ulong Seed, PosteriorVariable[] Variables, ParameterBlock[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
-    int[]? RowIds = null, ImportedRun? Import = null);
+    int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false);
 
 public sealed partial class Posterior
 {

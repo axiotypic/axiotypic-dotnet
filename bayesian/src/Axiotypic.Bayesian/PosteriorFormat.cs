@@ -222,6 +222,10 @@ internal static partial class PosteriorFormat
             if (draws.Lineage is { } lineage)
             {
                 WriteArray<int>("sources", "sources", lineage.Groups, [draws.Chains, lineage.Groups.Length / draws.Chains]);
+                if (draws.Order == RowOrder.SelectedWithinChains)
+                {
+                    json.WriteBoolean("separateChains", true);
+                }
             }
 
             if (draws.RowIds is { } rows)

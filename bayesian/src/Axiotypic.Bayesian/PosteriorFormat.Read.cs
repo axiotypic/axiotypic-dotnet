@@ -59,7 +59,7 @@ internal static partial class PosteriorFormat
         {
             _content.CheckObject("format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
                 "schemas", "dimensions", "parameters", "variables", "sampler", "update", "weightCheck", "weights",
-                "resampling", "moves", "sources", "rowIds", "logLikelihoods", "import");
+                "resampling", "moves", "sources", "separateChains", "rowIds", "logLikelihoods", "import");
             var kindField = _content.Required("kind");
             var kind = kindField.Text();
             if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind or ImportedKind))
@@ -97,7 +97,7 @@ internal static partial class PosteriorFormat
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
-                importance, _lineage, ReadRowIds(original), import);
+                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains());
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -129,6 +129,9 @@ internal static partial class PosteriorFormat
             // Selection keeps the identity of each row, and a move makes new rows.
             var selected = kind == ResampledKind && _content.Optional("moves") is null;
             Part("rowIds", selected, selected || (kind == UpdatedKind && particles));
+
+            // A selection alone never keeps the chains apart.
+            Part("separateChains", false, updated && !selected);
             if (kind == PriorKind && _chains != 1)
             {
                 throw _content.Required("chains").Invalid("one chain of prior draws");
@@ -159,7 +162,8 @@ internal static partial class PosteriorFormat
             // A move follows a selection, and only a selection carries an earlier failure forward. A selection before an
             // import left no record of the sources.
             if (_content.Required("moveCount").Integer<int>() > (import?.MoveCount ?? 0) ||
-                _content.Required("update").Required("earlierWeightFailure").Boolean())
+                _content.Required("update").Required("earlierWeightFailure").Boolean() ||
+                _content.Optional("separateChains") is not null)
             {
                 _ = _content.Required("sources");
             }
@@ -762,6 +766,32 @@ internal static partial class PosteriorFormat
             }
 
             return new ParticleLineage(sources);
+        }
+
+        // R-hat would compare a draw with its own copy if two chains shared a source.
+        private bool ReadSeparateChains()
+        {
+            if (_content.Optional("separateChains") is not { } field || !field.Boolean())
+            {
+                return false;
+            }
+
+            var groups = _lineage!.Groups;
+            var draws = groups.Length / _chains;
+            var owners = new int[_lineage.Counts.Length];
+            Array.Fill(owners, -1);
+            for (var i = 0; i < groups.Length; i++)
+            {
+                var chain = i / draws;
+                if (owners[groups[i]] >= 0 && owners[groups[i]] != chain)
+                {
+                    throw field.Invalid("false, because two chains share a source");
+                }
+
+                owners[groups[i]] = chain;
+            }
+
+            return _chains > 1 ? true : throw field.Invalid("false, because there is one chain");
         }
 
         private int[]? ReadRowIds(int originalDraws)

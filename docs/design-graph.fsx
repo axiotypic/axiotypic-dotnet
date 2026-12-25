@@ -245,7 +245,12 @@ printfn "F# posterior update passed. Pareto k %.4f." updated.UpdateDiagnostics.W
 later.Outcome("next", Normal(Functions.Sum(saved) + shift, Expr.FromDouble 1.), 1)
 let selected = expanded.Resample(seed = 82UL)
 let moved = later.ResampleAndMove(expanded, moves = 4, stepSize = 0.3, seed = 82UL)
-if moved.Ancestors |> Seq.toArray <> (selected.Ancestors |> Seq.toArray) then failwith "Resampling replay"
+let replayed = expanded.Resample(seed = 82UL)
+if selected.Ancestors |> Seq.toArray <> (replayed.Ancestors |> Seq.toArray) then failwith "Resampling replay"
+// Resample selects across all chains, and each chain of the moves selects its own draws.
+if moved.Ancestors |> Seq.indexed |> Seq.exists (fun (i, ancestor) -> i / moved.Draws <> ancestor / expanded.Draws) then
+    failwith "Draws from another chain"
+if not moved.HasSeparateChains || isNull selected.RHatUnavailableReason then failwith "Separate chains"
 if moved.Draws <> posterior.Draws || moved.MoveCount <> 4 then failwith "Move counts"
 let expectedNext = later.Predict(moved)
 let simulatedNext = later.Simulate(moved, 83UL)

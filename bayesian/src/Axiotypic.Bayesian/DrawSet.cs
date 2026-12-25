@@ -134,8 +134,8 @@ public closed partial class ParameterDraws : DrawSet
 {
     // F# ignores closed, so only the constructors keep other assemblies from deriving there.
     private protected ParameterDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
-        ImportanceWeights? importance = null, ParameterDraws? source = null, bool resampled = false, int moves = 0)
-        : base(variables, importance, resampled ? RowOrder.SelectedAcrossChains : source?.Order ?? RowOrder.Steps)
+        ImportanceWeights? importance = null, ParameterDraws? source = null, RowOrder? selection = null, int moves = 0)
+        : base(variables, importance, selection ?? source?.Order ?? RowOrder.Steps)
     {
         Seed = seed;
         Parameters = parameters;

@@ -16,7 +16,7 @@ public sealed record MoveScale(string Parameter, int Element, double Value);
 /// <remarks>Tuning uses separate runs that end before the first recorded move. None of their draws are in the result.</remarks>
 /// <param name="Succeeded">
 /// Whether tuning found a step size that moves every new parameter. It is false if the recorded sweeps left more than a
-/// quarter of the draws where they started.
+/// quarter of the draws of any chain where they started.
 /// </param>
 /// <param name="Transitions">The number of discarded transitions, over all the runs.</param>
 /// <param name="Divergences">How many of them ended in a divergence.</param>
@@ -28,10 +28,14 @@ public sealed record MoveTuning(bool Succeeded, int Transitions, int Divergences
 {
     internal const int Runs = 8;
 
-    // The share of the draws that can stay in place. One sweep that works keeps up to a fifth of them, and draws near
-    // the narrow end of a funnel can stay for several. With more than this, the mean was wrong by over one standard
-    // deviation in trials with starts in a steep tail.
+    // The share of the draws of a chain that can stay in place. One sweep that works keeps up to a fifth of them, and
+    // draws near the narrow end of a funnel can stay for several. In trials with starts in a steep tail, one chain with
+    // more than this made the mean of all the draws wrong by up to 1.7 standard deviations.
     internal const double UnmovedLimit = 0.25;
+
+    // The sum rounds up to the next run if the offset is just below one, so the last run needs a limit.
+    internal static int StartIndex(int run, double offset, int draws) =>
+        Math.Min((int)((run + offset) * draws / Runs), draws - 1);
 
     /// <summary>Gets a sentence that says what went wrong, or null.</summary>
     public string? Warning => !Succeeded

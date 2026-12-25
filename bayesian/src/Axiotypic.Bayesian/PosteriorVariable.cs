@@ -327,7 +327,7 @@ public sealed partial class PosteriorVariable
     /// <remarks>
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
     /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
-    /// only for imported draws that moved in more than one chain, because those chains stayed apart.
+    /// only if there are several chains and each one selected from its own draws.
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
 

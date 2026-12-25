@@ -66,7 +66,17 @@ public sealed class SavedPosteriorTests
         var (loadedBatch, actual) = Expand(loaded, "next");
         AssertSame(expected, actual);
         AssertSame(expected.Resample(cancellationToken: Token), actual.Resample(cancellationToken: Token));
-        AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
+        if (name == "emptyChain")
+        {
+            // Moves need a start in every chain, before a reload and after it.
+            Assert.Equal(Assert.Throws<InvalidOperationException>(() => Move((batch, expected))).Message,
+                Assert.Throws<InvalidOperationException>(() => Move((loadedBatch, actual))).Message);
+        }
+        else
+        {
+            AssertSame(Move((batch, expected)), Move((loadedBatch, actual)));
+        }
+
         AssertSameValues(batch.Predict(expected, Token), loadedBatch.Predict(actual, Token));
         AssertSameValues(batch.Simulate(expected, 71, Token), loadedBatch.Simulate(actual, 71, Token));
 
@@ -226,6 +236,52 @@ public sealed class SavedPosteriorTests
         Assert.Equal([("vector", 0), ("vector", 1), ("vector", 2), ("scalar", 0)],
             Reload(wide).MoveDiagnostics!.Tuning!.Scales.Select(scale => (scale.Parameter, scale.Element)));
         AssertSame(wide, Reload(wide));
+    }
+
+    [Fact]
+    public void SeparateChainsStaySeparateAfterAReload()
+    {
+        var moved = Tuned();
+        Assert.True(moved.HasSeparateChains);
+        var loaded = Reload(moved);
+        Assert.True(loaded.HasSeparateChains);
+        Assert.Equal(moved["added"].Summary(), loaded["added"].Summary());
+        Assert.True(double.IsFinite(loaded["added"].Summary().RHat));
+
+        // The next update moves the chains apart again, so it needs the same fact from the file.
+        var (first, second) = (Again(moved), Again(loaded));
+        Assert.True(second.HasSeparateChains);
+        AssertSame(first, second);
+        AssertSame(Weighted(moved), Reload(Weighted(moved)));
+        Assert.True(Reload(Move(Expand(Fit(Mixed())))).HasSeparateChains);
+        var pooled = Reload(Weighted(Fit(Mixed())).Resample(5, Token));
+        Assert.False(pooled.HasSeparateChains);
+        Assert.Contains("Resample", pooled.RHatUnavailableReason, StringComparison.Ordinal);
+
+        // Earlier builds selected across all chains and wrote no such field.
+        var earlier = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, _) =>
+            manifest["content"]!.AsObject().Remove("separateChains"))());
+        Assert.False(earlier.HasSeparateChains);
+        Assert.True(double.IsNaN(earlier["added"].Summary().RHat));
+
+        static ResampledPosterior Again(ParameterDraws draws)
+        {
+            var (batch, updated) = Expand(draws, "again");
+            return batch.ResampleAndMove(updated, 1, cancellationToken: Token);
+        }
+    }
+
+    // NetMC selects inside each chain, so the chains of an import share no draws.
+    [Theory]
+    [InlineData("imported")]
+    [InlineData("importedWeights")]
+    public void ImportedChainsStaySeparateInTunedMoves(string name)
+    {
+        var (batch, updated) = Expand(s_examples[name](), "next");
+        var moved = batch.ResampleAndMove(updated, 1, cancellationToken: Token);
+        Assert.True(moved.HasSeparateChains);
+        Assert.Equal(["next.width", "next.share", "next"], moved.MoveDiagnostics!.Tuning!.Scales.Select(scale => scale.Parameter));
+        AssertSame(moved, Reload(moved));
     }
 
     [Fact]
@@ -935,6 +991,10 @@ public sealed class SavedPosteriorTests
     [InlineData("resampled", "InvalidValue", "resampling", "distinctAncestors", "1")]
     [InlineData("moved", "MissingField", "", "moves", null)]
     [InlineData("tuned", "MissingField", "moves.tuning", "succeeded", null)]
+    [InlineData("resampled", "InvalidValue", "", "separateChains", "true")]
+    [InlineData("tuned", "InvalidValue", "", "separateChains", "1")]
+    [InlineData("expanded", "MissingField", "", "separateChains", "true")]
+    [InlineData("posterior", "InvalidValue", "", "separateChains", "true")]
     [InlineData("tuned", "UnknownField", "moves.tuning", "other", "1")]
     [InlineData("tuned", "InvalidValue", "moves.tuning", "divergences", "801")]
     [InlineData("tuned", "InvalidValue", "moves.tuning", "meanAcceptance", "1.5")]

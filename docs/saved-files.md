@@ -781,7 +781,7 @@ with a step size that the caller fixed.
 
 | Field | Content |
 | --- | --- |
-| `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws |
+| `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws of each chain |
 | `transitions`, `divergences`, `meanAcceptance` | The discarded transitions, how many of them diverged, and their average acceptance |
 | `distinctStarts` | How many different draws the tuning started from, from 1 to 8 |
 | `newParameters` | How many parameters the update added. They are the last ones in `parameters`. |
@@ -796,6 +796,10 @@ The text of `Warning` is not saved, because the library makes it from `succeeded
   not depend on computing them again.
 - **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
   descend from one source. The numbers count up from 0 in the order of first use.
+- **`separateChains`** is optional, and `true` if no source has draws in two chains because each chain was selected and
+  moved from its own draws. R-hat then has a meaning. The next moves also stay inside the chains.
+  `import.moves` says the same about a selection that NetMC made, and this field about every later one. The reader
+  rejects `true` for one chain, for two chains that share a source and for a selection without moves.
 - **`rowIds`** gives rows the same number if they are copies of one row. It is absent after a move, which makes
   new rows.
 

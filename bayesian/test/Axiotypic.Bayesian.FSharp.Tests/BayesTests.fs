@@ -95,6 +95,7 @@ let ``Moves tune themselves unless the caller fixes the step size`` () =
     let diagnostics = nonNull fixedStep.MoveDiagnostics
     Assert.Equal(0.05, diagnostics.StepSize)
     Assert.Null diagnostics.Tuning
+    Assert.Contains("only one chain", nonNull fixedStep.RHatUnavailableReason)
 
 [<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
