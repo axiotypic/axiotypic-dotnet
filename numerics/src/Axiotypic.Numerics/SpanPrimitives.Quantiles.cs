@@ -121,7 +121,7 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <remarks>
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. The destination may overlap
-    /// the input but not the probabilities. If a value is missing, every result is NaN.
+    /// the input or the probabilities. If a value is missing, every result is NaN.
     /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
     /// in <see cref="double"/> and converted.
     /// </remarks>
@@ -151,7 +151,14 @@ public static partial class SpanPrimitives
             ValidateProbability(probability, nameof(probabilities));
         }
 
-        if (!destination.IsEmpty)
+        if (SpanViews.OverlapsAtOffset(probabilities, destination))
+        {
+            // A shifted write can change a probability still to be read. Selection needs them in ascending order.
+            using var copy = new PooledBuffer<double>(probabilities.Length);
+            probabilities.CopyTo(copy.Values);
+            WriteQuantiles(span, copy.Values, destination, method);
+        }
+        else if (!destination.IsEmpty)
         {
             WriteQuantiles(span, probabilities, destination, method);
         }
@@ -357,9 +364,28 @@ public static partial class SpanPrimitives
             return MeanOfTwo(a, b);
         }
 
+        // Work from the nearer end. Above a half the subtraction is exact.
+        if (fraction > 0.5)
+        {
+            (a, b) = (b, a);
+            fraction = 1.0 - fraction;
+        }
+
         var w = T.CreateChecked(fraction);
         var diff = b - a;
-        return T.IsFinite(diff) ? a + (w * diff) : ((T.One - w) * a) + (w * b);
+        var halve = !T.IsFinite(diff);
+        if (halve)
+        {
+            var two = T.One + T.One;
+            a /= two;
+            b /= two;
+            diff = b - a;
+        }
+
+        // Near zero the rounding error in the difference can account for the entire result.
+        var error = FloatingPointSummation<T>.RoundingError(b, -a, diff);
+        var value = T.FusedMultiplyAdd(w, error, T.FusedMultiplyAdd(w, diff, a));
+        return halve ? value + value : value;
     }
 
     private static void ValidateProbability(double probability, string parameterName)
