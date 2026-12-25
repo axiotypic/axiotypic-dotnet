@@ -4,7 +4,6 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -70,7 +69,11 @@ public static class RegressionModelExtensions
         }
 
         // The model sees only a copy of the features, so it cannot find an overlap with the originals.
-        CheckOverlap(features, rows, columns, destination);
+        if (GuardMatrix.Overlaps(features, destination, stackalloc nint[2]))
+        {
+            throw new ArgumentException("The destination overlaps the input features.", nameof(destination));
+        }
+
         model.PredictInto(Convert(features, rows, columns).AsReadOnlyTensorSpan([rows, columns]), destination);
     }
 
@@ -85,38 +88,15 @@ public static class RegressionModelExtensions
         return (checked((int)features.Lengths[0]), checked((int)features.Lengths[1]));
     }
 
-    // Check logical elements only. The output may use the padding between them.
-    private static void CheckOverlap<T>(in ReadOnlyTensorSpan<T> features, int rows, int columns, Span<double> destination)
-        where T : struct
-    {
-        if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
-        {
-            // Memory that holds references cannot be viewed as doubles.
-            return;
-        }
-
-        unsafe
-        {
-            // SAFETY: T and double hold no references. The bytes are compared by address and never read.
-            var output = MemoryMarshal.AsBytes(destination);
-            for (var row = 0; row < rows; row++)
-            {
-                for (var column = 0; column < columns; column++)
-                {
-                    var element = new ReadOnlySpan<T>(in features[row, column]);
-                    if (MemoryMarshal.AsBytes(element).Overlaps(output))
-                    {
-                        throw new ArgumentException("The destination overlaps the input features.", nameof(destination));
-                    }
-                }
-            }
-        }
-    }
-
     private static double[] Convert<T>(in ReadOnlyTensorSpan<T> features, int rows, int columns)
         where T : struct, INumberBase<T>
     {
         var result = new double[checked(rows * columns)];
+        if (DenseData.TryConvert(features, result))
+        {
+            return result;
+        }
+
         for (var row = 0; row < rows; row++)
         {
             for (var column = 0; column < columns; column++)

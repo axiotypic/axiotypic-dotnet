@@ -1,0 +1,37 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using static Axiotypic.Modeling.Formulas.SeriesFormula;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>Runs the C# examples of the README for other standard errors.</summary>
+public sealed class ErrorMethodExampleTests
+{
+    private static GaussianFit Line()
+    {
+        var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
+        var scores = Series.Create([-2d, 1, 3, 6, 14, 2, -4, 9, 11, -9], name: "score");
+        return GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages)).GetFitOrThrow();
+    }
+
+    [Fact]
+    public void AnotherMethodChangesTheErrorAndNotTheEstimate()
+    {
+        var line = Line();
+        var usual = line.GetCoefficientTest(1);
+        var schools = Series.Create(["A", "A", "B", "B", "C", "C", "D", "D", "E", "E"], name: "school");
+        var ageTest = line.WithErrors(ErrorMethod.UnequalVariance()).GetCoefficientTest(1);
+        var (low, high) = ageTest.GetConfidenceInterval(level: 0.95);
+        Assert.Equal("HC3", ageTest.Method);
+        Assert.Equal(usual.Estimate, ageTest.Estimate);
+        Assert.NotEqual(usual.StandardError, ageTest.StandardError);
+        Assert.InRange(ageTest.Estimate, low, high);
+
+        var table = line.WithErrors(ErrorMethod.Groups(schools)).ToDataFrame();
+        Assert.Equal(["Groups", "Groups"], ((IReadOnlySeries<string>)table["method"]!).AsReadOnlySpan().ToArray());
+
+        // Another method leaves the fit with the errors that it had.
+        Assert.Equal(usual, line.GetCoefficientTest(1));
+    }
+}

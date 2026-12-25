@@ -264,7 +264,7 @@ public readonly partial struct TextLabel
             return false;
         }
     
-        return TryParse(global::System.MemoryExtensions.AsSpan(s), provider, out result);
+        return global::Axiotypic.Values.ValueParser.TryParseString<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
     }
 
     /// <summary>

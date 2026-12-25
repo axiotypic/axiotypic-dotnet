@@ -169,6 +169,14 @@ public sealed class StationaryCovariance
     // Return d correlation / d log(length scale) alongside the correlation.
     internal static double Correlation(GaussianProcessKernel kernel, double x, double y, double scale, out double derivative)
     {
+        var decay = double.NaN;
+        return Correlation(kernel, x, y, scale, ref decay, out derivative);
+    }
+
+    // The exponential takes most of the time. Give NaN to compute it, or the one from a call with the same arguments.
+    internal static double Correlation(GaussianProcessKernel kernel, double x, double y, double scale, ref double decay,
+        out double derivative)
+    {
         var r = Math.Abs(LengthScaling.Difference(x, y, scale));
         if (r > 800)
         {
@@ -178,13 +186,13 @@ public sealed class StationaryCovariance
 
         if (kernel == GaussianProcessKernel.SquaredExponential)
         {
-            var value = Math.Exp(-0.5 * r * r);
-            derivative = r * r * value;
-            return value;
+            decay = double.IsNaN(decay) ? Math.Exp(-0.5 * r * r) : decay;
+            derivative = r * r * decay;
+            return decay;
         }
 
         var t = (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5)) * r;
-        var decay = Math.Exp(-t);
+        decay = double.IsNaN(decay) ? Math.Exp(-t) : decay;
         // For nearby inputs, rounding can take the Matérn 5/2 product just above 1. Limit both.
         if (kernel == GaussianProcessKernel.Matern32)
         {

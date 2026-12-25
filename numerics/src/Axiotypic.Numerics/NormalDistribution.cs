@@ -58,6 +58,30 @@ public sealed class NormalDistribution : ContinuousDistribution
         return Math.FusedMultiplyAdd(StandardDeviation, upper ? z : -z, Mean);
     }
 
+    private protected override bool TrySampleMany(Span<double> destination, IRandomSource rng)
+    {
+        if (!NormalFunctions.HasFastQuantiles)
+        {
+            return false;
+        }
+
+        Span<double> block = stackalloc double[NormalFunctions.QuantileBlock];
+        while (!destination.IsEmpty)
+        {
+            var count = Math.Min(block.Length, destination.Length);
+            rng.FillOpen(block[..count]);
+            NormalFunctions.UpperQuantiles(block, count);
+            for (var i = 0; i < count; i++)
+            {
+                destination[i] = Math.FusedMultiplyAdd(StandardDeviation, -block[i], Mean);
+            }
+
+            destination = destination[count..];
+        }
+
+        return true;
+    }
+
     private double Standardize(double x)
     {
         var difference = x - Mean;

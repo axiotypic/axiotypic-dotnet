@@ -62,6 +62,8 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
         _data = values;
     }
 
+    internal const string PaddedStorage = "The rows of the matrix are not contiguous, so a tensor span cannot share them.";
+
     internal ReadOnlySpan2D<T> Span => _data.Span;
 
     /// <summary>
@@ -81,6 +83,15 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
             : new ReadOnlyTensorSpan<T>(values, [RowCount, ColumnCount]);
         return true;
     }
+
+    /// <summary>
+    /// Returns a read-only rank-two view sharing this matrix's storage. If the rows might be padded, call
+    /// <see cref="TryAsReadOnlyTensorSpan"/> instead.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The rows are not contiguous.</exception>
+    public ReadOnlyTensorSpan<T> AsReadOnlyTensorSpan() => TryAsReadOnlyTensorSpan(out var view)
+        ? view
+        : throw new InvalidOperationException(PaddedStorage);
 
     /// <summary>Gets the element at the given row and column.</summary>
     public T this[int row, int column]

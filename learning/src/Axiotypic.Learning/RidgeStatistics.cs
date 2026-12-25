@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using System.Runtime.ExceptionServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -12,10 +13,13 @@ namespace Axiotypic.Learning;
 // until all slopes are solved exactly. No input rows are retained.
 internal sealed class RidgeStatistics
 {
+    // About 0.1 ms of products. Starting workers takes a noticeable part of a shorter calculation.
+    private const long ParallelWork = 1 << 17;
+
     private readonly ExactProductSum[][] _matrix;
 
     internal RidgeStatistics(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets, double penalty,
-        bool penalizeIntercept, RidgeColumns groups, CancellationToken cancellationToken)
+        bool penalizeIntercept, RidgeColumns groups, int workers, CancellationToken cancellationToken)
     {
         Groups = groups;
         Sums = new ExactProductSum[groups.Count];
@@ -59,11 +63,55 @@ internal sealed class RidgeStatistics
             ArrayPool<double>.Shared.Return(scratch);
         }
 
-        _matrix = new ExactProductSum[groups.Count][];
-        for (var i = 0; i < groups.Count; i++)
+        if ((long)n * groups.Count * groups.Count < ParallelWork)
         {
-            var row = _matrix[i] = new ExactProductSum[groups.Count - i];
-            for (var j = i; j < groups.Count; j++)
+            workers = 1;
+        }
+
+        _matrix = Multiply(columns, groups.Count, workers, cancellationToken);
+    }
+
+    // The upper triangle of the products of the first columns. They are exact, so the number of workers cannot change
+    // them.
+    internal static ExactProductSum[][] Multiply(ExactColumns columns, int count, int workers,
+        CancellationToken cancellationToken)
+    {
+        var matrix = new ExactProductSum[count][];
+        if (workers == 1)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                FillRow(i);
+            }
+
+            return matrix;
+        }
+
+        try
+        {
+            // A row from the start and one from the end hold the same number of products in every pair.
+            var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken };
+            Parallel.For(0, (count + 1) / 2, options, i =>
+            {
+                FillRow(i);
+                if (count - 1 - i > i)
+                {
+                    FillRow(count - 1 - i);
+                }
+            });
+        }
+        catch (AggregateException error)
+        {
+            // Report what one worker would.
+            ExceptionDispatchInfo.Throw(error.InnerExceptions[0]);
+        }
+
+        return matrix;
+
+        void FillRow(int i)
+        {
+            var row = matrix[i] = new ExactProductSum[count - i];
+            for (var j = i; j < count; j++)
             {
                 row[j - i] = columns.Dot(i, j, cancellationToken);
             }

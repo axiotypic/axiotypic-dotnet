@@ -79,6 +79,23 @@ let ``the linear GP and penalized ridge agree on the predictive mean`` () =
     Assert.Equal(31. / 12., gp.PredictObservations(query).Variance[0], 12)
 
 [<Fact>]
+let ``a Gaussian process writes means and variances into arrays`` () =
+    let kernel = Kernels.Constant(1.) + Kernels.Linear(1.)
+    let model =
+        GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.).Fit(column [| -1.; 0.; 1. |], [| 1.; 4.; 4. |])
+    let queries = (column [| 2.; 0. |]).AsReadOnlyTensorSpan()
+    let mean = Array.zeroCreate<float> 2
+    let variance = Array.zeroCreate<float> 2
+    let clamped = model.PredictLatentInto(&queries, mean, variance)
+    Assert.Equal(0, clamped)
+    Assert.Equal(4.25, mean[0], 12)
+    Assert.Equal(19. / 12., variance[0], 12)
+    model.PredictObservationsInto(&queries, mean, variance) |> ignore
+    Assert.Equal(4.25, mean[0], 12)
+    Assert.Equal(31. / 12., variance[0], 12)
+    Assert.Equal(5. / 4., variance[1], 12)
+
+[<Fact>]
 let ``predictions accept floats and other numbers`` () =
     let matrix (data: 'T array) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
     let model = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])

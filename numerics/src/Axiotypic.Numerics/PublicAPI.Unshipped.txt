@@ -30,6 +30,9 @@ Axiotypic.Numerics.LogNormalDistribution
 Axiotypic.Numerics.LogNormalDistribution.LogMean.get -> double
 Axiotypic.Numerics.LogNormalDistribution.LogNormalDistribution(double logMean, double logStandardDeviation) -> void
 Axiotypic.Numerics.LogNormalDistribution.LogStandardDeviation.get -> double
+Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
+Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
+Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.TriangularDistribution
 Axiotypic.Numerics.TriangularDistribution.High.get -> double
 Axiotypic.Numerics.TriangularDistribution.Low.get -> double
@@ -72,14 +75,18 @@ static Axiotypic.Numerics.ContingencyTableStatistics.TetrachoricCorrelation<T>(S
 static Axiotypic.Numerics.ContingencyTableStatistics.TetrachoricCorrelation<T>(System.Numerics.Tensors.TensorSpan<T> observed) -> double
 static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
 static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
+static Axiotypic.Numerics.DataFrame.Create(params Axiotypic.Numerics.Series![]? columns) -> Axiotypic.Numerics.DataFrame!
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator !=(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator ==(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
 static Axiotypic.Numerics.LogNormalDistribution.FromMeanAndStandardDeviation(double mean, double standardDeviation) -> Axiotypic.Numerics.LogNormalDistribution!
+static Axiotypic.Numerics.ReadOnlyDataFrame.Create(params Axiotypic.Numerics.ReadOnlySeries![]? columns) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
 static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y) -> T
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y) -> T
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.Numerics.Tensors.ReadOnlyTensorSpan<TX> x, System.Numerics.Tensors.ReadOnlyTensorSpan<TY> y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
+static Axiotypic.Numerics.SpanPrimitives.RollingCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, int window, System.Span<TResult> destination) -> void
+static Axiotypic.Numerics.SpanPrimitives.RollingVariance<T, TResult>(System.ReadOnlySpan<T> values, int window, System.Span<TResult> destination) -> void
 ~override Axiotypic.Numerics.IntraclassCorrelationResult.Equals(object obj) -> bool
 ~override Axiotypic.Numerics.IntraclassCorrelationResult.ToString() -> string

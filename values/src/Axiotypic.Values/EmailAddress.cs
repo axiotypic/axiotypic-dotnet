@@ -72,10 +72,6 @@ public readonly record struct EmailAddress
     private readonly string? _value; // null if empty
     private readonly int _splitIndex;
 
-    private EmailAddress(ReadOnlySpan<char> email, int splitIndex) : this(email.ToString(), splitIndex)
-    {
-    }
-
     private EmailAddress(string email, int splitIndex)
     {
         _value = email;
@@ -332,7 +328,9 @@ public readonly record struct EmailAddress
     public static EmailAddress Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return Parse(s.AsSpan(), provider);
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<EmailAddress>($"Invalid {nameof(EmailAddress)} value.");
     }
 
     /// <summary>
@@ -381,7 +379,7 @@ public readonly record struct EmailAddress
             return false;
         }
 
-        return TryParse(s.AsSpan(), provider, out result);
+        return TryParseTrimmed(s, s, out result);
     }
 
     /// <summary>
@@ -398,6 +396,13 @@ public readonly record struct EmailAddress
         IFormatProvider? provider,
         out EmailAddress result)
     {
+        return TryParseTrimmed(s, null, out result);
+    }
+
+    // If s comes from a string, the address keeps that string when there is no whitespace to trim. The text is checked
+    // before it is copied, so long invalid text is never copied.
+    private static bool TryParseTrimmed(ReadOnlySpan<char> s, string? source, out EmailAddress result)
+    {
         s = s.Trim();
 
         if (s.IsEmpty)
@@ -408,7 +413,7 @@ public readonly record struct EmailAddress
 
         if (IsValid(s, out var splitIndex))
         {
-            result = new(s, splitIndex);
+            result = new(source?.Length == s.Length ? source : s.ToString(), splitIndex);
             return true;
         }
 

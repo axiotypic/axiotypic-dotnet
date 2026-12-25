@@ -38,6 +38,25 @@ public class AsciiChar3Tests
     }
 
     [Fact]
+    public void GetHashCode_DiffersForEveryThreeCharacters()
+    {
+        // The lowest and highest characters use every bit that a character has.
+        const string characters = "\0\u0001\u0002AZaz{|}~\u007f";
+        var hashes = new HashSet<int>();
+
+        foreach (var c0 in characters)
+        {
+            foreach (var c1 in characters)
+            {
+                foreach (var c2 in characters)
+                {
+                    Assert.True(hashes.Add(new AsciiChar3(c0, c1, c2).GetHashCode()));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Equals_DifferentValue_ReturnsFalse()
     {
         var a = new AsciiChar3('c', 'a', 't');

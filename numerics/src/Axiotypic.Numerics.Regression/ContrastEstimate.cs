@@ -30,6 +30,14 @@ public readonly record struct MarginalEstimate(double Estimate, double StandardE
         return (Math.FusedMultiplyAdd(-critical, StandardError, Estimate), Math.FusedMultiplyAdd(critical, StandardError, Estimate));
     }
 
+    /// <summary>Gets the difference between an estimate and a target, in standard errors.</summary>
+    internal static double GetStatistic(double estimate, double target, double error)
+    {
+        // Two large numbers of opposite sign can differ by more than a double can hold. Half of each is then exact.
+        var difference = estimate - target;
+        return double.IsFinite(difference) ? difference / error : (0.5 * estimate - 0.5 * target) / (0.5 * error);
+    }
+
     internal static ContinuousDistribution Reference(int? df)
         => df is int degrees ? new StudentTDistribution(degrees) : new NormalDistribution(0, 1);
 }
@@ -99,7 +107,7 @@ public sealed class ContrastEstimate
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, _values.Length);
         var error = _errors[row];
-        var statistic = (_values[row] - target) / error;
+        var statistic = MarginalEstimate.GetStatistic(_values[row], target, error);
         return new(_values[row], error, statistic, _df,
             2 * MarginalEstimate.Reference(_df).UpperProbability(Math.Abs(statistic)));
     }

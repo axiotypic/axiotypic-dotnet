@@ -128,6 +128,113 @@ public sealed class GaussianProcessTests
         GraphTests.CheckGradient(latent.Compile(), point, 2e-7);
     }
 
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void DerivativesHaveTheBitsOfThePlainRecurrence(GaussianProcessKernel kernel)
+    {
+        // The lengths give every size of the first block and vectors with every remainder.
+        var random = new Philox(29);
+        foreach (var points in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 19, 37 })
+        {
+            foreach (var latent in new[] { true, false })
+            {
+                // The last point is so far from the others that its correlations round to zero.
+                double[] inputs = [.. Enumerable.Range(1, points)
+                    .Select(i => i == points ? 1e4 : 0.7 * i + random.NextDouble())];
+                double[] parameters = latent ? [1.3, 0.8] : [1.3, 0.8, 0.2];
+                double[] x = [.. inputs.Select(_ => random.NextDouble() - 0.5)];
+                double[] upstream = [.. Enumerable.Range(0, latent ? points : 1).Select(_ => random.NextDouble() - 0.3)];
+                var node = new GaussianProcessNode("f", inputs, kernel, 1e-6, latent);
+                var work = new double[node.WorkspaceLength];
+                node.Forward(x, parameters, work, new double[upstream.Length]);
+                var (dx, dp) = (new double[points], new double[parameters.Length]);
+                node.Reverse(x, parameters, work, upstream, new double[node.WorkspaceLength], dx, dp);
+
+                double[][] lower = [.. work[..(points * points)].Chunk(points)];
+                var (values, factor) = CurveDerivatives(lower, x, upstream, work[^points..], latent);
+                Assert.Equal(values, dx);
+                Assert.Equal(ParameterDerivatives(lower, factor, inputs, kernel, parameters), dp);
+            }
+        }
+    }
+
+    // The derivatives for the values of the curve or the residuals, and for each element of the factor.
+    private static (double[] Values, double[][] Factor) CurveDerivatives(double[][] lower, double[] x, double[] upstream,
+        double[] whitened, bool latent)
+    {
+        var n = x.Length;
+        var solution = whitened.ToArray();
+        for (var i = n - 1; i >= 0; i--)
+        {
+            solution[i] /= lower[i][i];
+            for (var j = 0; j < i; j++)
+            {
+                solution[j] = Math.FusedMultiplyAdd(lower[i][j], -solution[i], solution[j]);
+            }
+        }
+
+        var values = new double[n];
+        double[][] factor = [.. lower.Select(row => new double[n])];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                values[j] += latent ? lower[i][j] * upstream[i] : 0;
+                factor[i][j] = latent ? upstream[i] * x[j]
+                    : upstream[0] * (solution[i] * whitened[j] - (i == j ? 1 / lower[i][i] : 0));
+            }
+
+            values[i] -= latent ? 0 : upstream[0] * solution[i];
+        }
+
+        return (values, factor);
+    }
+
+    // Reverses the factorization one pair of points at a time. See Murray (2016), arXiv:1602.07527.
+    private static double[] ParameterDerivatives(double[][] lower, double[][] factor, double[] inputs,
+        GaussianProcessKernel kernel, double[] parameters)
+    {
+        var result = new double[parameters.Length];
+        for (var i = inputs.Length - 1; i >= 0; i--)
+        {
+            for (var j = i; j >= 0; j--)
+            {
+                var sensitivity = factor[i][j] / lower[j][j] * (i == j ? 0.5 : 1);
+                for (var k = 0; k <= j; k++)
+                {
+                    factor[i][k] -= sensitivity * lower[j][k];
+                    factor[j][k] -= sensitivity * lower[i][k];
+                }
+
+                var (correlation, slope) = Correlation(kernel, Math.Abs((inputs[i] - inputs[j]) / parameters[0]));
+                result[0] += sensitivity * slope * parameters[1] / parameters[0];
+                result[1] += sensitivity * correlation;
+                if (i == j && result.Length == 3)
+                {
+                    result[2] += sensitivity;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // The correlation at a distance in length scales, and its derivative for the logarithm of the length scale.
+    private static (double Value, double Slope) Correlation(GaussianProcessKernel kernel, double distance)
+    {
+        var t = distance * (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5));
+        var decay = Math.Exp(-t);
+        var gaussian = Math.Exp(-0.5 * distance * distance);
+        return kernel switch
+        {
+            GaussianProcessKernel.SquaredExponential => (gaussian, distance * distance * gaussian),
+            GaussianProcessKernel.Matern32 => (Math.Min(1, (1 + t) * decay), t * t * decay),
+            _ => (Math.Min(1, (1 + t + t * t / 3) * decay), t * t * (1 + t) * decay / 3),
+        };
+    }
+
     [Fact]
     public void RepeatedPointsShareADrawOnALongCurve()
     {

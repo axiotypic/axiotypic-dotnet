@@ -85,6 +85,63 @@ public sealed class RandomSourceTests
         AssertSameStream(scalar, chunks);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Fill_MatchesSingleDrawsAndLeavesTheSameStream(bool philox, bool savedHalf)
+    {
+        foreach (var length in (int[])[0, 1, 2, 3, 7, 8, 9, 127, 128, 129, 130, 257])
+        {
+            Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextUInt64());
+            Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextUInt32());
+            Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextDouble());
+            Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextSingle());
+
+            void Check<T>(Action<IRandomSource, T[]> fill, Func<IRandomSource, T> next)
+            {
+                var single = Create(philox);
+                var bulk = Create(philox);
+                if (savedHalf)
+                {
+                    Assert.Equal(single.NextUInt32(), bulk.NextUInt32());
+                }
+
+                var expected = new T[length];
+                for (var i = 0; i < length; i++)
+                {
+                    expected[i] = next(single);
+                }
+
+                var values = new T[length];
+                fill(bulk, values);
+                Assert.Equal(expected, values);
+                AssertSameStream(single, bulk);
+            }
+        }
+    }
+
+    [Fact]
+    public void Fill_KeepsTheValuesDrawnBeforeACallersSourceThrows()
+    {
+        var words = new ulong[4];
+        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words(1, 2, 3).Fill(words.AsSpan()));
+        Assert.Equal([1, 2, 3, 0], words);
+
+        var halves = new uint[4];
+        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words((2UL << 32) | 1).Fill(halves.AsSpan()));
+        Assert.Equal([1, 2, 0, 0], halves);
+
+        var doubles = new double[4];
+        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words(1UL << 63, 1UL << 62).Fill(doubles.AsSpan()));
+        Assert.Equal([0.5, 0.25, 0, 0], doubles);
+
+        var singles = new float[4];
+        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words((1UL << 63) | (1UL << 30)).Fill(singles.AsSpan()));
+        Assert.Equal([0.25f, 0.5f, 0, 0], singles);
+    }
+
     [Fact]
     public void Advance_ComposesAndWrapsTheFullCounter()
     {

@@ -68,7 +68,16 @@ public sealed class BetaBinomialTests
         var rate = model.Parameter("rate", new Beta(2, 2));
         var size = model.Parameter("size", new LogNormal(1, 1));
         model.Observe("hits", new BetaBinomial(rate * size, (1 - rate) * size), counts);
-        var fit = model.Sample(new NutsOptions(347) { Chains = 4, Warmup = 500, Draws = 4000 }, cancellationToken: token);
+
+        // Before smoothing, the score is minus the log of the mean of w = 1 / P(count | rate, size).
+        // To get E[w] and E[w²], replace the count's probability in Integrate by 1 and by its reciprocal,
+        // respectively, then divide each integral by the full mass. SD(w) / E[w] peaks at 1.58 for zero successes.
+        //
+        // Under a normal approximation, four standard errors give a nominal false alarm rate below 0.001
+        // across eight two-sided comparisons. Budget one effective draw per two draws to allow for correlation.
+        // Then 4 × 1.58 / sqrt(50,000) < 1 − exp(−0.03), the smaller relative change for a log score error of ±0.03.
+        const double ScoreTolerance = 0.03;
+        var fit = model.Sample(new NutsOptions(347) { Chains = 4, Warmup = 500, Draws = 25_000 }, cancellationToken: token);
         var likelihood = model.LogLikelihood(fit, "hits", token);
         Assert.Equal("BetaBinomial", likelihood.Distribution);
         Assert.Equal(LikelihoodKind.Probability, likelihood.Kind);
@@ -87,7 +96,11 @@ public sealed class BetaBinomialTests
         Assert.Equal(0, loo.WarningCount);
         for (var i = 0; i < s_hits.Length; i++)
         {
-            Assert.InRange(Math.Abs(loo.Pointwise[i].Elpd - (all.LogMass - Integrate(i).LogMass)), 0, 0.03);
+            var expected = all.LogMass - Integrate(i).LogMass;
+            var actual = loo.Pointwise[i].Elpd;
+            Assert.True(Math.Abs(actual - expected) <= ScoreTolerance,
+                $"Seed {fit.Options.Seed}, row {i}, {s_hits[i]} of {Trials} successes. " +
+                $"Expected a leave-one-out score of {expected:R} within {ScoreTolerance}, got {actual:R}.");
         }
 
         // These counts vary far more than a common probability allows.

@@ -193,7 +193,7 @@ internal static class DenseMatrix
             return Math.Sqrt(squares);
         }
 
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(values));
+        var maximum = VectorKernels.MaxAbs(values);
         if (maximum == 0 || !double.IsFinite(maximum))
         {
             return maximum;

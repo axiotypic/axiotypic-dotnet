@@ -307,6 +307,14 @@ public class CholeskyScalingTests
         matrix[^2] = Tiny;
         AssertRejected(matrix, NotFinite, NotSymmetric);
 
+        // Rows 0 and 1 need no scales. With its mirror image, their part of L is not positive definite, but A is until row 4.
+        matrix = CreateDiagonal(order, 10);
+        matrix[0] = 4;
+        SetSymmetric(matrix, order, 0, 1, 6);
+        matrix[2 * (order + 1)] = Tiny;
+        matrix[4 * order + 3] = 1;
+        AssertRejected(matrix, NotSymmetric, NotSymmetric);
+
         matrix = CreateDiagonal(order, 4 * Tiny);
         foreach (var diagonal in new[] { 0, -0.0, -Tiny, -1 })
         {

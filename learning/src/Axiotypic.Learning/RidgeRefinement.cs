@@ -133,7 +133,7 @@ internal static class RidgeRefinement
         // |Σy| + Σⱼ |wⱼ Σxⱼ| is bounded by n (max |y| + maxRowMagnitude).
         // The intercept divisor is at least n. Large column means can
         // swamp the target scale even when no individual row cancels.
-        var threshold = Math.ScaleB(Math.Abs(TensorPrimitives.MaxMagnitude(targets)), -26);
+        var threshold = Math.ScaleB(VectorKernels.MaxAbs(targets), -26);
         smallIntercept = Math.Abs(effect) <= threshold + Math.ScaleB(maxRowMagnitude, -26);
         if (smallIntercept)
         {
