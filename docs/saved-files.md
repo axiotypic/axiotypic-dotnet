@@ -181,6 +181,8 @@ it.
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
   and the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its
   version 1 can change in place, because no stable release has written one.
+  Version 2 of `axiotypic.regression-fit` also changed in place once, before any release had written it. From its first
+  release, it follows the rule.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
