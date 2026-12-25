@@ -38,6 +38,10 @@ public static partial class Bootstrap
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         EmptySequenceException.ThrowIfEmpty(sample);
         cancellationToken.ThrowIfCancellationRequested();
+        if (iterations == 0)
+        {
+            return [];
+        }
 
         var results = new double[iterations];
         var observations = sample.ToArray();
@@ -52,6 +56,7 @@ public static partial class Bootstrap
         int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var values = new TensorSample<T>(sample);
         return Mean(values.Values, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
@@ -94,6 +99,10 @@ public static partial class Bootstrap
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         EmptySequenceException.ThrowIfEmpty(sample);
         cancellationToken.ThrowIfCancellationRequested();
+        if (iterations == 0)
+        {
+            return [];
+        }
 
         return Fill(sample.ToArray(), statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
@@ -103,6 +112,7 @@ public static partial class Bootstrap
     public static double[] Replicates<T>(ReadOnlyTensorSpan<T> sample, Func<ReadOnlySpan<T>, double> statistic,
         int iterations, ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var values = new TensorSample<T>(sample);
         return Replicates(values.Values, statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
@@ -167,6 +177,7 @@ public static partial class Bootstrap
         cancellationToken.ThrowIfCancellationRequested();
         var observations = sample.ToArray();
         var estimate = statistic(observations);
+        cancellationToken.ThrowIfCancellationRequested();
         var values = Fill(observations, statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
         var bias = Bias(estimate, values, method);
         var acceleration = double.NaN;
@@ -200,6 +211,7 @@ public static partial class Bootstrap
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var values = new TensorSample<T>(sample);
         return ConfidenceInterval(values.Values, statistic, iterations, seed, maxDegreeOfParallelism,
             level, method, alternative, cancellationToken);

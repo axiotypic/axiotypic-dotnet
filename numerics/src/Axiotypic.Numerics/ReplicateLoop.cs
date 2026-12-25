@@ -30,6 +30,7 @@ internal static class ReplicateLoop
         Action<int, TWorker> replicate, Action<TWorker>? finish, CancellationToken cancellationToken)
         where TWorker : class
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (maxDegreeOfParallelism == 1)
         {
             var worker = start();
@@ -39,7 +40,7 @@ internal static class ReplicateLoop
                 replicate(i, worker);
             }
 
-            // Several workers also stop if the last replicate cancels the token.
+            // The last replicate can cancel the token.
             cancellationToken.ThrowIfCancellationRequested();
             finish?.Invoke(worker);
             return;
@@ -69,9 +70,17 @@ internal static class ReplicateLoop
         }
 
         failure?.Throw();
+        cancellationToken.ThrowIfCancellationRequested();
 
         TWorker? Replicate(int i, ParallelLoopState state, TWorker? worker)
         {
+            // CancelAsync changes the token before it runs the callback that stops Parallel.For.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                state.Break();
+                return worker;
+            }
+
             try
             {
                 // Parallel.For would wrap an exception, such as a lack of memory, if it created the buffers.

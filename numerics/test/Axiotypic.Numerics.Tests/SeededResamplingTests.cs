@@ -498,6 +498,121 @@ public sealed class SeededResamplingTests
     }
 
     [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 2)]
+    [InlineData(1, Unlimited)]
+    [InlineData(1_000, 1)]
+    [InlineData(1_000, 2)]
+    [InlineData(1_000, Unlimited)]
+    public async Task ACancellationCountsBeforeItsCallbacksRun(int iterations, int workers)
+    {
+        using var source = new CancellationTokenSource();
+        using var gate = new ManualResetEventSlim();
+        var limit = TimeSpan.FromSeconds(30);
+        var calls = 0;
+        var cancellation = Task.CompletedTask;
+        double Statistic(ReadOnlySpan<double> sample)
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                // The newest callback runs first, so this one holds back the one that stops Parallel.For.
+                source.Token.Register(() => gate.Wait(limit));
+                cancellation = source.CancelAsync();
+            }
+
+            SpinWait.SpinUntil(() => source.IsCancellationRequested, limit);
+            return sample[0];
+        }
+
+        try
+        {
+            var error = Assert.Throws<OperationCanceledException>(() =>
+                Bootstrap.Replicates(s_x, Statistic, iterations, 7, workers, source.Token));
+            Assert.Equal(source.Token, error.CancellationToken);
+
+            // Each worker finishes at most the replicate that it was running.
+            Assert.InRange(calls, 1, workers > 0 ? workers : Math.Max(1, iterations - 1));
+        }
+        finally
+        {
+            gate.Set();
+            await cancellation.ConfigureAwait(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(Unlimited)]
+    public void ACancellationByTheFirstEstimateStopsBeforeTheReplicates(int workers)
+    {
+        // Room for this many replicates would not fit in an array.
+        const int Iterations = int.MaxValue;
+        var calls = 0;
+        CancellationTokenSource? source = null;
+        double Single(ReadOnlySpan<double> sample)
+        {
+            calls++;
+            source!.Cancel();
+            return sample[0];
+        }
+
+        double Pair(ReadOnlySpan<double> a, ReadOnlySpan<double> b) => Single(a);
+
+        Stops(token => Bootstrap.ConfidenceInterval(s_x, Single, Iterations, 7, workers, cancellationToken: token));
+        foreach (var kind in (string[])["independent", "samples", "pairings"])
+        {
+            Stops(token => Seeded(kind)(s_x, s_y, Pair, Iterations, 7, workers, token: token));
+        }
+
+        void Stops(Action<CancellationToken> run)
+        {
+            using var current = new CancellationTokenSource();
+            source = current;
+            calls = 0;
+            Assert.Throws<OperationCanceledException>(() => run(current.Token));
+            Assert.Equal(1, calls);
+        }
+    }
+
+    [Fact]
+    public void ACanceledTokenStopsBeforeATensorIsGathered()
+    {
+        // The view repeats one stored value, and its elements would not fit in an array.
+        var token = new CancellationToken(canceled: true);
+        static ReadOnlyTensorSpan<double> View() => new((double[])[1], [int.MaxValue], [0]);
+        static double Single(ReadOnlySpan<double> sample) => sample[0];
+        static double Pair(ReadOnlySpan<double> a, ReadOnlySpan<double> b) => a[0] - b[0];
+
+        Stops(() => Bootstrap.Mean(View(), 9, 1, 1, token));
+        Stops(() => Bootstrap.Replicates(View(), Single, 9, 1, 1, token));
+        Stops(() => Bootstrap.ConfidenceInterval(View(), Single, 9, 1, 1, cancellationToken: token));
+        Stops(() => PermutationTest.TwoSample(View(), View(), Pair, 9, 1, 1, cancellationToken: token));
+        Stops(() => PermutationTest.Paired(View(), View(), Pair, 9, 1, 1, cancellationToken: token));
+        Stops(() => PermutationTest.Pairings(View(), View(), Pair, 9, 1, 1, cancellationToken: token));
+
+        static void Stops(Func<object> run) => Assert.Throws<OperationCanceledException>(run);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(Unlimited)]
+    public void NoReplicatesCopyNothing(int workers)
+    {
+        var sample = new double[10_000];
+        static double First(ReadOnlySpan<double> values) => values[0];
+        Func<ReadOnlySpan<double>, double> statistic = First;
+        var before = AllocationCounter.Start();
+        var means = Bootstrap.Mean(sample, 0, 1, workers, CancellationToken.None);
+        var values = Bootstrap.Replicates(sample, statistic, 0, 1, workers, CancellationToken.None);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Empty(means);
+        Assert.Empty(values);
+
+        // A copy of the sample takes 80,000 bytes. The delegates of Mean take a few.
+        Assert.InRange(bytes, 0, 1_000);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(Unlimited)]
