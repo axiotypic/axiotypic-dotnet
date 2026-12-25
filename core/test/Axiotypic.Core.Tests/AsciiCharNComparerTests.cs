@@ -95,6 +95,20 @@ public class AsciiStringComparerTests
         }
     }
 
+    [Fact]
+    public void IgnoreCase_HashCodesAgreeForEveryCaseOfACode()
+    {
+        foreach (var code in (string[])["gb", "Gb", "gB", "GB"])
+        {
+            Assert.Equal(new AsciiChar2("GB").GetHashCode(), AsciiChar2Comparer.IgnoreCase.GetHashCode(new AsciiChar2(code)));
+        }
+
+        foreach (var code in (string[])["eur", "Eur", "eUr", "euR", "EUR"])
+        {
+            Assert.Equal(new AsciiChar3("EUR").GetHashCode(), AsciiChar3Comparer.IgnoreCase.GetHashCode(new AsciiChar3(code)));
+        }
+    }
+
     [Theory]
     [InlineData(511)]
     [InlineData(512)]

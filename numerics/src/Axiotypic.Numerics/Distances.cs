@@ -63,15 +63,16 @@ public static partial class Distances
         }
 
         var result = Accumulate<T, SquareSum>(x, y);
-
-        // The norm can be representable even when its square overflows or underflows.
-        if (!double.IsNormal(result) && !double.IsNaN(result))
+        if (NeedsScaling(result))
         {
             return ScaledNorm(x, y, metric);
         }
 
         return metric == DistanceMetric.Euclidean ? Math.Sqrt(result) : result;
     }
+
+    // The norm can be representable even when its square overflows or underflows.
+    private static bool NeedsScaling(double squares) => !double.IsNormal(squares) && !double.IsNaN(squares);
 
     private static double Difference<T>(T x, T y)
         where T : struct, INumberBase<T>
@@ -126,6 +127,9 @@ public static partial class Distances
             xy += a * b;
         }
 
-        return 1 - Math.Clamp(xy / Math.Sqrt(xx * yy), -1, 1);
+        return FinishAngle(xy, xx, yy);
     }
+
+    private static double FinishAngle(double dot, double squareX, double squareY) =>
+        1 - Math.Clamp(dot / Math.Sqrt(squareX * squareY), -1, 1);
 }

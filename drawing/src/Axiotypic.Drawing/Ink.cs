@@ -175,6 +175,16 @@ internal static class Ink
             return true;
         }
 
+        // Each product takes three steps, and each step can lose 2^-53 of it. So the difference is off by less than 4e-16 of
+        // the sum, and a larger one is not zero. This is the first test of Shewchuk's orient2d,
+        // https://doi.org/10.1007/PL00009321. A tiny product can lose more than that, and an infinite one decides nothing.
+        var (first, second) = ((b.X - a.X) * (c.Y - a.Y), (b.Y - a.Y) * (c.X - a.X));
+        var sum = Math.Abs(first) + Math.Abs(second);
+        if (sum > 1e-280 && Math.Abs(first - second) > 4e-16 * sum)
+        {
+            return false;
+        }
+
         // Doubles could round a thin shape to a line, and a transform can make a thin shape wide. Whole numbers do not
         // round.
         var (x, y) = (ToWhole(a.X), ToWhole(a.Y));

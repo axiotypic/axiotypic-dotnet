@@ -393,7 +393,7 @@ public static partial class LevenbergMarquardt
 
                 // A finite column can have an unrepresentable Euclidean norm.
                 // Scaling by its largest magnitude still keeps the QR input bounded.
-                var divisor = double.IsFinite(length) ? length : Math.Abs(TensorPrimitives.MaxMagnitude<double>(_values));
+                var divisor = double.IsFinite(length) ? length : VectorKernels.MaxAbs(_values);
                 _scales[j] = Math.Max(_scales[j], divisor);
                 double projection = 0;
                 for (var i = 0; i < rhs.Length; i++)

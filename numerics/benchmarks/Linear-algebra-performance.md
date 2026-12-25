@@ -37,6 +37,18 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 | SolveCholesky | 64 | 2,733.9 ns | 11.19 ns | 0 B |
 | SolveLower | 64 | 1,404.8 ns | 6.12 ns | 0 B |
 
+## Large LU factorizations
+
+`LuFactorization.Create` chooses its pivots one column at a time. If the smaller dimension
+is 72 or more, it factors 24 columns, and then subtracts their products from all of the
+columns after them. It makes the same subtractions as an update of every row after each
+column, in the same order and with the same rounding, so the factors and the permutation do
+not depend on the blocks. Smaller matrices, and processors that have no fused multiply-add
+for vectors, update every row after each column. The times above are of such small matrices.
+
+On an Apple M3 Max with 128-bit vectors, blocks made order 128 about 1.2 times as fast, order
+256 1.7 times and order 1,024 2.1 times.
+
 ## Large Cholesky factorizations
 
 `CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
@@ -82,6 +94,11 @@ same machine.
 
 One block holds every column at orders 16 and 64, so their gain comes from how the matrix
 is read and stored. In a separate test, orders 1 to 4 took up to 65 ns longer than before.
+
+When these times were taken, a block subtracted its products down the columns of the matrix.
+It now goes along the rows, because each row of a large matrix is in another page of memory.
+On an Apple M3 Max with 128-bit vectors that made order 2,048 1.4 times as fast, and orders
+up to 1,024 did not change.
 
 A matrix that fails the pivot test early now takes longer to reject. The current method
 copies and checks the whole matrix before the first pivot, and each block updates all of

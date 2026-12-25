@@ -806,6 +806,89 @@ public sealed class SeriesChangesTests
         _ = Assert.Throws<ArgumentNullException>("y", () => x.RollingCorrelation(null!, 2));
     }
 
+    [Fact]
+    public void Rolling_IntoASpan_WritesOnlyItsResults()
+    {
+        double[] x = [1, 3, 7, 4];
+        int[] y = [2, 1, 1, 5];
+        var single = new float[5];
+        single[^1] = 9;
+
+        SpanPrimitives.RollingVariance(x, 2, single);
+        Assert.Equal([float.NaN, 2, 8, 4.5f, 9], single);
+        SpanPrimitives.RollingCorrelation(x, y, 2, single);
+        Assert.Equal([float.NaN, -1, float.NaN, -1, 9], single);
+        SpanPrimitives.RollingVariance(x, 9, single);
+        Assert.Equal([float.NaN, float.NaN, float.NaN, float.NaN, 9], single);
+        SpanPrimitives.RollingVariance(ReadOnlySpan<double>.Empty, 2, Span<double>.Empty);
+    }
+
+    [Fact]
+    public void Rolling_InPlace_ReadsEveryWindowFirst()
+    {
+        double[] x = [1, 3, 7, 4, 4.5, -2];
+        double[] y = [2, 1, 1, 5, 0, 3];
+        var correlation = new double[x.Length];
+        SpanPrimitives.RollingCorrelation(x, y, 3, correlation);
+
+        var (first, second) = ((double[])x.Clone(), (double[])y.Clone());
+        SpanPrimitives.RollingCorrelation(first, y, 3, first);
+        SpanPrimitives.RollingCorrelation(x, second, 3, second);
+        Assert.Equal(correlation, first);
+        Assert.Equal(correlation, second);
+
+        var variance = Series.Create(x).RollingVariance(3).ToArray();
+        SpanPrimitives.RollingVariance(x, 3, x);
+        Assert.Equal(variance, x);
+    }
+
+    [Fact]
+    public void Rolling_IntoAShortOrOverlappingSpan_ThrowsAndWritesNothing()
+    {
+        double[] x = [1, 3, 7, 4, 9];
+        var original = (double[])x.Clone();
+
+        AssertRejected(() => SpanPrimitives.RollingVariance(x, 2, new double[4]));
+        AssertRejected(() => SpanPrimitives.RollingVariance(x.AsSpan(0, 4), 2, x.AsSpan(1)));
+        AssertRejected(() => SpanPrimitives.RollingVariance(x.AsSpan(1), 2, x));
+        AssertRejected(() => SpanPrimitives.RollingCorrelation(new int[4], x.AsSpan(1), 2, x));
+        AssertRejected(() => SpanPrimitives.RollingCorrelation(x.AsSpan(1), new int[4], 2, x));
+        AssertRejected(() => SpanPrimitives.RollingVariance(SpanViews.As<double, long>(x), 2, x));
+        Assert.Equal(original, x);
+
+        // The results may start where the values end, or end before the values start.
+        SpanPrimitives.RollingVariance(x.AsSpan(0, 2), 2, x.AsSpan(2));
+        Assert.Equal([1, 3, Missing, 2, 9], x);
+        SpanPrimitives.RollingVariance(x.AsSpan(3), 2, x);
+        Assert.Equal([Missing, 24.5, Missing, 2, 9], x);
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>("window",
+            () => SpanPrimitives.RollingVariance(x, 1, x));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("window",
+            () => SpanPrimitives.RollingCorrelation(x, x, 1, x));
+        _ = Assert.Throws<NumericsArgumentException>(
+            () => SpanPrimitives.RollingCorrelation(x, x.AsSpan(1), 2, new double[5]));
+
+        static void AssertRejected(Action write) => _ = Assert.Throws<NumericsArgumentException>("destination", write);
+    }
+
+    [Fact]
+    public void Rolling_IntoASpan_DoesNotAllocate()
+    {
+        double[] x = [.. Enumerable.Range(0, 100).Select(i => 100 + (10 * Math.Sin(i)))];
+        var result = new double[x.Length];
+        Write();
+        var start = AllocationCounter.Start();
+        Write();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
+
+        void Write()
+        {
+            SpanPrimitives.RollingVariance(x, 20, result);
+            SpanPrimitives.RollingCorrelation(x, result, 20, result);
+        }
+    }
+
     // Series does not support every number type, but the caller's own series can hold any.
     private static CoverageJsonCustomSeries<T> CreateCustom<T>(params T[] values)
         where T : struct, INumberBase<T>

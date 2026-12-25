@@ -16,8 +16,10 @@ namespace Axiotypic.Numerics;
 /// The vector comparisons give exactly what the scalar operators give for the element types of a vector, which are
 /// the primitive integers, float and double. Integer comparisons are exact. IEEE comparisons are ordered, so NaN
 /// compares false and unequal, and the two zeros compare equal. <see cref="NaFloat{T}"/> operators compare the wrapped
-/// double or float values, so its spans run the same kernels over those values. Any other element type is compared with
-/// its operators, including <see cref="NaInt{T}"/>, whose operators also test for the NA sentinel.
+/// double or float values, so its spans run the same kernels over those values. <see cref="NaInt{T}"/> of int
+/// runs them over the wrapped integers and clears the lanes that hold the NA sentinel. Any other element type is
+/// compared with its operators. That includes <see cref="NaInt{T}"/> of long, because a vector of 128 bits holds only
+/// two of its elements and saves no time.
 /// </remarks>
 internal static class ComparisonKernels
 {
@@ -60,6 +62,9 @@ internal static class ComparisonKernels
             : typeof(T) == typeof(NaFloat<float>)
             ? CompareVectors<float, TOperation, TRight>(
                 SpanViews.As<T, float>(x), SpanViews.As<T, float>(y), destination)
+            : typeof(T) == typeof(NaInt<int>)
+            ? CompareVectors<int, Known<TOperation>, TRight>(
+                SpanViews.As<T, int>(x), SpanViews.As<T, int>(y), destination)
             : CompareVectors<T, TOperation, TRight>(x, y, destination);
     }
 
@@ -317,6 +322,28 @@ internal static class ComparisonKernels
     private readonly struct Broadcast : IRight
     {
         public static bool IsScalar => true;
+    }
+
+    /// <summary>
+    /// Compares the int values that <see cref="NaInt{T}"/> wraps. The largest is NA, which compares false.
+    /// </summary>
+    private readonly struct Known<TOperation> : IComparison
+        where TOperation : IComparison
+    {
+        public static bool Invoke<T>(T x, T y)
+            where T : IComparisonOperators<T, T, bool> => throw new NotSupportedException();
+
+        public static Vector128<T> Invoke<T>(Vector128<T> x, Vector128<T> y)
+        {
+            var na = Vector128.Create(int.MaxValue).As<int, T>();
+            return Vector128.AndNot(TOperation.Invoke(x, y), Vector128.Equals(x, na) | Vector128.Equals(y, na));
+        }
+
+        public static Vector256<T> Invoke<T>(Vector256<T> x, Vector256<T> y)
+        {
+            var na = Vector256.Create(int.MaxValue).As<int, T>();
+            return Vector256.AndNot(TOperation.Invoke(x, y), Vector256.Equals(x, na) | Vector256.Equals(y, na));
+        }
     }
 
     internal readonly struct Equal : IComparison

@@ -267,12 +267,23 @@ public class Series<T>
     /// <exception cref="NumericsArgumentException">The series is categorical and holds an element that is not in its category set.</exception>
     public new ReadOnlySeries<T> AsReadOnly()
     {
+        return CreateView(skipCategoryValidation: !IsCategorical);
+    }
+
+    /// <inheritdoc />
+    internal override ReadOnlySeries AsReadOnlyUnchecked()
+    {
+        return CreateView(skipCategoryValidation: true);
+    }
+
+    private ReadOnlySeries<T> CreateView(bool skipCategoryValidation)
+    {
         return new ReadOnlySeries<T>(
             _memory,
             Name,
             CategoriesToCarry?.AsReadOnly(),
             HasValueLabels ? _valueLabels?.AsReadOnly() : null,
-            skipCategoryValidation: !IsCategorical);
+            skipCategoryValidation);
     }
 
     /// <summary>

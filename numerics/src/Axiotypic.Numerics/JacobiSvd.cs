@@ -62,7 +62,7 @@ internal static class JacobiSvd
             return new(Math.Sqrt(square), exponent);
         }
 
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude<double>(column));
+        var maximum = VectorKernels.MaxAbs(column);
         if (maximum == 0)
         {
             return default;

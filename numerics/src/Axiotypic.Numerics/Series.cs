@@ -47,6 +47,18 @@ public abstract partial class Series : SeriesBase, ISeries
     protected abstract ReadOnlySeries CreateReadOnly();
 
     /// <summary>
+    /// Returns the view that <see cref="AsReadOnly"/> returns, without a check of the elements against the categories.
+    /// </summary>
+    /// <remarks>
+    /// This is safe only for a series that was created, and so checked, in the same operation, and that no other code
+    /// has seen. Anyone else who holds the series or its storage can have written a value that is not a category.
+    /// </remarks>
+    internal virtual ReadOnlySeries AsReadOnlyUnchecked()
+    {
+        return AsReadOnly();
+    }
+
+    /// <summary>
     /// Returns a read-only view of this series. See <see cref="Series{T}.AsReadOnly"/>
     /// for details of which data is shared or copied.
     /// </summary>

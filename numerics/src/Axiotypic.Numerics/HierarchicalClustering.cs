@@ -76,9 +76,12 @@ public static class HierarchicalClustering
 
         // The distance between slots i < j is at offsets[i] + j.
         var offsets = new int[n];
+        // The slots of the clusters that remain. They stay in ascending order, so that the lowest one wins a tie.
+        var slots = new int[n];
         for (var i = 0; i < n; i++)
         {
             offsets[i] = (int)((long)i * (2 * n - i - 1) / 2) - i - 1;
+            slots[i] = i;
         }
 
         var sizes = new int[n];
@@ -88,9 +91,10 @@ public static class HierarchicalClustering
         var joins = new (ClusterMerge Merge, int Step)[n - 1];
         for (var step = 0; step < joins.Length; step++)
         {
+            var active = slots.AsSpan(0, n - step);
             if (length == 0)
             {
-                chain[length++] = Array.FindIndex(sizes, static size => size != 0);
+                chain[length++] = active[0];
             }
 
             // Extend until the last two clusters are mutual nearest neighbors. Keeping the prefix
@@ -102,23 +106,18 @@ public static class HierarchicalClustering
                 a = chain[length - 1];
                 b = length > 1 ? chain[length - 2] : -1;
                 height = b < 0 ? double.PositiveInfinity : distances[Index(offsets, a, b)];
-                // Two loops avoid finding the smaller slot for each candidate. The lowest slot must still come first.
-                for (var k = 0; k < a; k++)
+                foreach (var k in active)
                 {
-                    if (sizes[k] != 0 && distances[offsets[k] + a] < height)
+                    if (k == a)
                     {
-                        b = k;
-                        height = distances[offsets[k] + a];
+                        continue;
                     }
-                }
 
-                var row = offsets[a];
-                for (var k = a + 1; k < n; k++)
-                {
-                    if (sizes[k] != 0 && distances[row + k] < height)
+                    var candidate = distances[Index(offsets, a, k)];
+                    if (candidate < height)
                     {
                         b = k;
-                        height = distances[row + k];
+                        height = candidate;
                     }
                 }
 
@@ -136,9 +135,9 @@ public static class HierarchicalClustering
                 (a, b) = (b, a);
             }
 
-            for (var k = 0; k < n; k++)
+            foreach (var k in active)
             {
-                if (sizes[k] == 0 || k == a || k == b)
+                if (k == a || k == b)
                 {
                     continue;
                 }
@@ -149,7 +148,8 @@ public static class HierarchicalClustering
             }
 
             sizes[b] += sizes[a];
-            sizes[a] = 0;
+            var position = active.BinarySearch(a);
+            active[(position + 1)..].CopyTo(active[position..]);
             joins[step] = (new ClusterMerge(a, b, height, sizes[b]), step);
         }
 
@@ -180,10 +180,7 @@ public static class HierarchicalClustering
         return new Dendrogram(merges);
     }
 
-    private static int Index(int[] offsets, int a, int b)
-    {
-        return a < b ? offsets[a] + b : offsets[b] + a;
-    }
+    private static int Index(int[] offsets, int a, int b) => a < b ? offsets[a] + b : offsets[b] + a;
 
     private static double Update(LinkageMethod method, double x, double y, double height, int a, int b, int k)
     {

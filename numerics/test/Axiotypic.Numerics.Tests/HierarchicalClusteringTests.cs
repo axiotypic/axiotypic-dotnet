@@ -28,6 +28,125 @@ public sealed class HierarchicalClusteringTests
     }
 
     [Fact]
+    public void EqualDistancesJoinTheLowestSlotsFirst()
+    {
+        // Rows 0 and 1 join in slot 1, which is then the lowest, so it takes row 2 next, and so on.
+        foreach (var method in Enum.GetValues<LinkageMethod>().Where(method => method != LinkageMethod.Ward))
+        {
+            var distances = new double[Distances.CondensedLength(5)];
+            Array.Fill(distances, 3);
+            var tree = HierarchicalClustering.FromDistances(distances, method);
+            Assert.Equal([new(0, 1, 3, 2), new(2, 5, 3, 3), new(3, 6, 3, 4), new(4, 7, 3, 5)], tree.Merges.ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData(LinkageMethod.Single)]
+    [InlineData(LinkageMethod.Complete)]
+    [InlineData(LinkageMethod.Average)]
+    [InlineData(LinkageMethod.Weighted)]
+    [InlineData(LinkageMethod.Ward)]
+    public void TiesPreferThePreviousNeighborAndThenTheLowestSlot(LinkageMethod method)
+    {
+        // Points on a small grid have many equal distances, and some points coincide.
+        var rng = new Pcg64Dxsm(6071);
+        for (var n = 2; n <= 40; n++)
+        {
+            var points = new double[2 * n];
+            foreach (ref var coordinate in points.AsSpan())
+            {
+                coordinate = Math.Floor(4 * rng.NextDouble());
+            }
+
+            var observations = new ReadOnlyTensorSpan<double>(points, [n, 2]);
+            var square = new double[n * n];
+            Distances.ToSquare(Distances.Pairwise(observations), square);
+            Assert.Equal(JoinWithSquareMatrix(square, n, method),
+                HierarchicalClustering.Fit(observations, method).Merges.ToArray());
+        }
+    }
+
+    // The documented method with every distance stored twice, and a size of zero for a slot that is no longer in use.
+    private static ClusterMerge[] JoinWithSquareMatrix(double[] square, int n, LinkageMethod method)
+    {
+        var sizes = Enumerable.Repeat(1, n).ToArray();
+        var chain = new Stack<int>();
+        var joins = new List<ClusterMerge>();
+        while (joins.Count < n - 1)
+        {
+            if (chain.Count == 0)
+            {
+                chain.Push(Array.FindIndex(sizes, size => size > 0));
+            }
+
+            var a = chain.Pop();
+            var previous = chain.TryPeek(out var top) ? top : -1;
+            var nearest = previous;
+            for (var k = 0; k < n; k++)
+            {
+                if (sizes[k] > 0 && k != a && (nearest < 0 || square[a * n + k] < square[a * n + nearest]))
+                {
+                    nearest = k;
+                }
+            }
+
+            if (nearest != previous)
+            {
+                chain.Push(a);
+                chain.Push(nearest);
+                continue;
+            }
+
+            chain.Pop();
+            var (low, high) = (Math.Min(a, nearest), Math.Max(a, nearest));
+            var height = square[low * n + high];
+            for (var k = 0; k < n; k++)
+            {
+                if (sizes[k] > 0 && k != low && k != high)
+                {
+                    square[high * n + k] = square[k * n + high] = Join(method, square[low * n + k],
+                        square[high * n + k], height, sizes[low], sizes[high], sizes[k]);
+                }
+            }
+
+            sizes[high] += sizes[low];
+            sizes[low] = 0;
+            joins.Add(new ClusterMerge(low, high, height, sizes[high]));
+        }
+
+        // Number the clusters in order of height, and those of equal height in the order they were found.
+        var nodes = Enumerable.Range(0, n).ToArray();
+        var next = n;
+        return [.. joins.OrderBy(join => join.Distance).Select(join =>
+        {
+            var (left, right) = (nodes[join.Left], nodes[join.Right]);
+            nodes[join.Right] = next++;
+            return join with { Left = Math.Min(left, right), Right = Math.Max(left, right) };
+        })];
+    }
+
+    // Rounds as the library does, so that the same distances tie.
+    private static double Join(LinkageMethod method, double x, double y, double height, int a, int b, int k)
+    {
+        switch (method)
+        {
+            case LinkageMethod.Single:
+                return Math.Min(x, y);
+            case LinkageMethod.Complete:
+                return Math.Max(x, y);
+            case LinkageMethod.Average:
+                return Math.FusedMultiplyAdd(y - x, (double)b / (a + b), x);
+            case LinkageMethod.Weighted:
+                return Math.FusedMultiplyAdd(y - x, 0.5, x);
+            default:
+                var scale = Math.Max(x, y);
+                var (u, v, w) = (x / scale, y / scale, height / scale);
+                var sum = (a + k) * u * u + (b + k) * v * v - k * w * w;
+                return scale == 0 ? 0 : Math.Max(Math.Min(x, y), scale * Math.Sqrt(sum / (a + b + k)));
+        }
+    }
+
+    [Fact]
     public void CoincidentPointsAndDeepChainsUseEveryLeafOnce()
     {
         const int n = 1024;

@@ -119,6 +119,81 @@ public sealed class AssociationTests
         Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(y, x));
     }
 
+    [Fact]
+    public void DistanceCorrelations_HaveTheBitsOfOneRowAtATime()
+    {
+        // The lengths leave every number of rows over after the last whole block of four vectors.
+        for (var length = 4; length <= 100; length++)
+        {
+            var random = new Pcg64Dxsm((ulong)length);
+            double[] x = [.. Enumerable.Range(0, length).Select(_ => 100.0 * random.NextDouble())];
+            double[] y = [.. x.Select(v => Math.Round(v * v / 50.0) + random.NextDouble())];
+
+            Assert.Equal(
+                Math.Sqrt(GetSquaredDistanceCorrelation(x, y, isCorrected: false)),
+                SpanPrimitives.DistanceCorrelation(x, y));
+            Assert.Equal(
+                GetSquaredDistanceCorrelation(PullInEnds(x), PullInEnds(y), isCorrected: true),
+                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y));
+        }
+
+        static double[] PullInEnds(double[] values)
+        {
+            double[] sorted = [.. values.Order()];
+            return [.. values.Select(v => Math.Clamp(v, sorted[1], sorted[^2]))];
+        }
+    }
+
+    private static double GetSquaredDistanceCorrelation(double[] x, double[] y, bool isCorrected)
+    {
+        var (n, products, squaresX, squaresY) = (x.Length, 0.0, 0.0, 0.0);
+        var (tableX, tableY) = (GetCenteredDistances(x), GetCenteredDistances(y));
+
+        for (var i = 0; i < n; i++)
+        {
+            var (rowProducts, rowSquaresX, rowSquaresY) = (0.0, 0.0, 0.0);
+
+            if (!isCorrected)
+            {
+                var (diagonalX, diagonalY) = (tableX(i, i), tableY(i, i));
+                rowProducts = diagonalX * diagonalY / 2.0;
+                rowSquaresX = diagonalX * diagonalX / 2.0;
+                rowSquaresY = diagonalY * diagonalY / 2.0;
+            }
+
+            for (var j = i + 1; j < n; j++)
+            {
+                var (distanceX, distanceY) = (tableX(i, j), tableY(i, j));
+                rowProducts += distanceX * distanceY;
+                rowSquaresX += distanceX * distanceX;
+                rowSquaresY += distanceY * distanceY;
+            }
+
+            products += rowProducts;
+            squaresX += rowSquaresX;
+            squaresY += rowSquaresY;
+        }
+
+        return products / Math.Sqrt(squaresX * squaresY);
+
+        Func<int, int, double> GetCenteredDistances(double[] sample)
+        {
+            var center = new SampleCenter<double, double>(sample);
+            var values = Array.ConvertAll(sample, center.GetValue);
+            double[] sums =
+            [
+                .. values.Select((value, i) =>
+                    values[..i].Aggregate(0.0, (sum, other) => sum + Math.Abs(value - other))
+                    + values[(i + 1)..].Aggregate(0.0, (sum, other) => sum + Math.Abs(value - other))),
+            ];
+            double rowDivisor = isCorrected ? n - 2 : n;
+            double tableDivisor = isCorrected ? n - 1 : n;
+            var half = sums.Aggregate(0.0, (total, sum) => total + sum) / rowDivisor / tableDivisor / 2.0;
+            var offsets = Array.ConvertAll(sums, sum => (sum / rowDivisor) - half);
+            return (i, j) => Math.Abs(values[i] - values[j]) - (offsets[i] + offsets[j]);
+        }
+    }
+
     // -------- Correlation ratio --------
 
     [Fact]

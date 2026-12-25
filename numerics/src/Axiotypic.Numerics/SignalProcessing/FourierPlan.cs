@@ -273,7 +273,7 @@ public sealed class FourierPlan
         destination = destination[..Length];
         var factor = NormalizationFactor(Length, inverse, normalization);
         // The largest part in magnitude, or NaN when any part is NaN. The plan length is positive.
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(AsDoubles(input)));
+        var maximum = VectorKernels.MaxAbs(AsDoubles(input));
         if (!double.IsFinite(maximum))
         {
             destination.Fill(new(double.NaN, double.NaN));

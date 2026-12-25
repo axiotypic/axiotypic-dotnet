@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Numerics;
@@ -59,6 +60,9 @@ public partial class Series
         s_elementTypes.ToFrozenDictionary(entry => entry.Value.Type, entry => entry.Key);
 
     private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric);
+
+    /// <summary>Gets the label of every data type.</summary>
+    internal static ImmutableArray<string> DataTypeLabels => s_dataTypeByLabel.Keys;
 
     /// <summary>
     /// Returns the string label that identifies <paramref name="dataType"/> in

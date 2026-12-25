@@ -53,11 +53,76 @@ public sealed class Pcg64Dxsm : RandomSource
     public override ulong NextUInt64()
     {
         // DXSM permutes the state before the linear congruential step.
+        var word = Permute(_state);
+        _state = unchecked((_state * Multiplier) + _increment);
+        return word;
+    }
+
+    /// <summary>Fills the destination with the words that calls to <see cref="NextUInt64"/> would return.</summary>
+    internal void FillWords(Span<ulong> destination)
+    {
+        // A local holds the state, because each step would otherwise wait for a store and a load.
+        var state = _state;
+        var increment = _increment;
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = Permute(state);
+            state = unchecked((state * Multiplier) + increment);
+        }
+
+        _state = state;
+    }
+
+    /// <summary>Fills the destination with the values that calls to <c>NextDouble</c> would return.</summary>
+    internal void FillDoubles(Span<double> destination)
+    {
+        var state = _state;
+        var increment = _increment;
+        for (var i = 0; i < destination.Length; i++)
+        {
+            destination[i] = RandomSourceExtensions.ToDouble(Permute(state));
+            state = unchecked((state * Multiplier) + increment);
+        }
+
+        _state = state;
+    }
+
+    /// <summary>
+    /// Fills the destination with the values that calls to <see cref="RandomSource.NextUInt32"/> would return.
+    /// </summary>
+    internal void FillHalfWords(Span<uint> destination)
+    {
+        if (HasBufferedBits && !destination.IsEmpty)
+        {
+            destination[0] = NextUInt32();
+            destination = destination[1..];
+        }
+
+        var state = _state;
+        var increment = _increment;
+        while (destination.Length >= 2)
+        {
+            var word = Permute(state);
+            state = unchecked((state * Multiplier) + increment);
+            destination[1] = (uint)(word >> 32);
+            destination[0] = unchecked((uint)word);
+            destination = destination[2..];
+        }
+
+        _state = state;
+        if (!destination.IsEmpty)
+        {
+            // This saves the other half of the word for the next draw.
+            destination[0] = NextUInt32();
+        }
+    }
+
+    private static ulong Permute(UInt128 state)
+    {
         unchecked
         {
-            var high = (ulong)(_state >> 64);
-            var low = (ulong)_state;
-            _state = (_state * Multiplier) + _increment;
+            var high = (ulong)(state >> 64);
+            var low = (ulong)state;
             high = (high ^ (high >> 32)) * Multiplier;
             return (high ^ (high >> 48)) * (low | 1);
         }

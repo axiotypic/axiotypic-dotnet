@@ -188,6 +188,71 @@ public class EmailAddressTests
     }
 
     [Fact]
+    public void Parsing_AStringWithoutSurroundingWhitespace_KeepsIt()
+    {
+        var text = new string("hello@organization.example".AsSpan());
+
+        Assert.True(EmailAddress.TryParse(text, out var address));
+        Assert.Same(text, address.ToString());
+        Assert.Equal("hello", address.LocalPart());
+        Assert.Equal("organization.example", address.DomainPart());
+        Assert.Same(text, EmailAddress.Parse(text, null).ToString());
+        Assert.Equal(address, EmailAddress.Parse(text.AsSpan(), null));
+
+        // The runtime's searches box characters until it optimizes them, so allow what the check alone allocates.
+        var before = AllocationCounter.Start();
+        _ = EmailAddress.IsValid(text);
+        var allocatedByCheck = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        before = AllocationCounter.Start();
+        _ = EmailAddress.Parse(text, null);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, allocatedByCheck);
+    }
+
+    [Theory]
+    [InlineData(" hello@organization.example")]
+    [InlineData("hello@organization.example\t")]
+    [InlineData("\u00a0 hello@organization.example \r\n")]
+    public void Parsing_AStringWithSurroundingWhitespace_TrimsIt(string text)
+    {
+        Assert.True(EmailAddress.TryParse(text, out var address));
+        Assert.Equal("hello@organization.example", address.ToString());
+        Assert.Equal("hello", address.LocalPart());
+        Assert.Equal("organization.example", address.DomainPart());
+        Assert.Equal(address, EmailAddress.Parse(text, null));
+        Assert.Equal(address, EmailAddress.Parse(text.AsSpan(), null));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t")]
+    public void TryParse_WithBlankString_ShouldReturnTrueAndDefaultResult(string text)
+    {
+        Assert.True(EmailAddress.TryParse(text, out var address));
+        Assert.Equal(EmailAddress.Empty, address);
+        Assert.Equal(EmailAddress.Empty, EmailAddress.Parse(text, null));
+    }
+
+    [Fact]
+    public void TryParse_DoesNotCopyInvalidText()
+    {
+        var text = " " + new string('a', 100_000);
+
+        var before = AllocationCounter.Start();
+        var success = EmailAddress.TryParse(text, null, out _);
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.False(success);
+    }
+
+    [Fact]
+    public void Parse_WithNullString_ShouldThrowArgumentNullException()
+    {
+        _ = Assert.Throws<ArgumentNullException>("s", () => EmailAddress.Parse(null!, null));
+    }
+
+    [Fact]
     public void TryParse_WithEmptySpan_ShouldReturnTrueAndDefaultResult()
     {
         var success = EmailAddress.TryParse(ReadOnlySpan<char>.Empty, CultureInfo.InvariantCulture, out var result);

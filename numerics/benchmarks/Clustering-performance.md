@@ -10,8 +10,7 @@ The measurements below used an Intel Core i9-14900K, Windows 11, .NET SDK 11.0.1
 on that processor. Leave that option out on another. BenchmarkDotNet ran one launch with three
 warmup iterations and five measurement iterations, targeting 200 ms per iteration. These short
 runs give an indication of scale. Machine load, CPU frequency and garbage collection can affect
-timings. The Cross Manhattan times and all the linkage times predate the current code, which is
-faster.
+timings. Most of the times predate the current code, as the notes after the table say.
 
 ## Results
 
@@ -35,9 +34,21 @@ Euclidean distances and include the cost of copying them to protect the caller's
 The distance cases reported zero managed bytes allocated per call after warmup. Cosine and
 correlation reuse pooled buffers for scaled rows and squared lengths, up to 8 MiB of workspace.
 
-Clustering allocated about 21,440 bytes per call at 64 rows, 282,000 at 256 and 4,272,000 at
+Clustering allocates about 21,700 bytes per call at 64 rows, 283,000 at 256 and 4,276,000 at
 1,024. At 1,024 rows, the 523,776 condensed distances alone require 4,190,208 bytes. The chain,
-row offsets, merge records, node identifiers and leaf order use space linear in the observation count.
+row offsets, list of clusters, merge records, node identifiers and leaf order use space linear in
+the observation count.
+
+The distance times come from earlier code, which summed one pair of rows at a time. With at least
+eight rows on each side and 256 pairs, the current code copies up to 256 rows at a time to a pooled
+buffer, and then each vector lane sums a pair of its own. Every sum takes its terms in the same
+order as for a single pair, so the distances do not depend on the vector width. Smaller calls, rows too
+long to copy, number types that `double` cannot represent exactly, and processors without vectors
+use the earlier loop.
+
+The linkage times come from an earlier loop, which looked at every observation in each step and
+skipped the clusters that had already been joined. The current loop keeps a list of the clusters
+that remain and reads only their distances.
 
 ## Reproduce
 

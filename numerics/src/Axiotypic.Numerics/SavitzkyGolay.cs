@@ -728,7 +728,7 @@ public sealed class SavitzkyGolay
 
     private int WindowExponent(ReadOnlySpan<double> window)
     {
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(window));
+        var maximum = VectorKernels.MaxAbs(window);
         return NeedsScaling(maximum) ? Math.ILogB(maximum) : 0;
     }
 

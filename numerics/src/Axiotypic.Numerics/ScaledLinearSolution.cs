@@ -21,7 +21,7 @@ public sealed class ScaledLinearSolution
         _exponents = exponents;
         if (exponents is null)
         {
-            _maxMagnitude = Math.Abs(TensorPrimitives.MaxMagnitude<double>(values));
+            _maxMagnitude = VectorKernels.MaxAbs(values);
         }
     }
 

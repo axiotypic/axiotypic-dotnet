@@ -65,6 +65,10 @@ public sealed class TensorInteropTests
         Assert.Equal(5, data[4]);
         matrix[1, 0] = 20;
         Assert.Equal(20, view[1, 0]);
+        matrix.AsTensorSpan()[2, 0] = 30;
+        Assert.Equal(30, matrix[2, 0]);
+        Assert.Equal(30, matrix.AsReadOnlyTensorSpan()[2, 0]);
+        Assert.Equal(30, ((ReadOnlyNumericMatrix<int>)matrix).AsReadOnlyTensorSpan()[2, 0]);
         _ = Assert.Throws<NumericsArgumentException>(() => Matrix.Create(data.AsReadOnlyTensorSpan()));
     }
 
@@ -77,12 +81,18 @@ public sealed class TensorInteropTests
         var matrix = Matrix.Create(Array.Empty<int>().AsReadOnlyTensorSpan([0, 2]));
         Assert.True(matrix.TryAsReadOnlyTensorSpan(out var read));
         Assert.True(read.Lengths.SequenceEqual([0, 2]));
+        Assert.True(matrix.AsTensorSpan().Lengths.SequenceEqual([0, 2]));
+        Assert.True(matrix.AsReadOnlyTensorSpan().Lengths.SequenceEqual([0, 2]));
 
         int[] data = [1, 2, 90, 3, 4, 91];
         var padded = new NumericMatrix<int>(new Memory2D<int>(data, 0, 2, 2, 1));
         Assert.False(padded.TryAsTensorSpan(out var view));
         Assert.True(view.IsEmpty);
         Assert.False(padded.TryAsReadOnlyTensorSpan(out _));
+        _ = Assert.Throws<InvalidOperationException>(() => padded.AsTensorSpan().IsEmpty);
+        _ = Assert.Throws<InvalidOperationException>(() => padded.AsReadOnlyTensorSpan().IsEmpty);
+        _ = Assert.Throws<InvalidOperationException>(() =>
+            ((ReadOnlyNumericMatrix<int>)padded).AsReadOnlyTensorSpan().IsEmpty);
         Assert.Equal(ChiSquaredTest.Independence(padded),
             ChiSquaredTest.Independence(data.AsTensorSpan([2, 2], [3, 1])));
     }

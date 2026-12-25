@@ -89,7 +89,7 @@ public sealed class RealFourierPlan
 
         destination = destination[..SpectrumLength];
         // The largest sample in magnitude, or NaN when any sample is NaN. The plan length is positive.
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude(input));
+        var maximum = VectorKernels.MaxAbs(input);
         if (!double.IsFinite(maximum))
         {
             destination.Fill(Complex.NaN);
@@ -166,7 +166,7 @@ public sealed class RealFourierPlan
         var maximum = Math.Max(Math.Abs(input[0].Real), Math.Abs(last.Real));
         if (!paired.IsEmpty)
         {
-            maximum = Math.Max(maximum, Math.Abs(TensorPrimitives.MaxMagnitude(FourierPlan.AsDoubles(paired))));
+            maximum = Math.Max(maximum, VectorKernels.MaxAbs(FourierPlan.AsDoubles(paired)));
         }
 
         if (!double.IsFinite(maximum) || !double.IsFinite(input[0].Imaginary) || !double.IsFinite(last.Imaginary))

@@ -351,6 +351,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     }
 
     /// <summary>Creates a data frame with the given <paramref name="name"/> that keeps <paramref name="columns"/>, not a copy.</summary>
+    [OverloadResolutionPriority(1)]
     public static DataFrame Create(ListCollection<Series> columns, string? name)
     {
         return new DataFrame(columns, name);
@@ -363,5 +364,20 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     public static DataFrame Create(ReadOnlySpan<Series> columns)
     {
         return new DataFrame([with(columns.Length), .. columns]);
+    }
+
+    /// <summary>
+    /// Creates an unnamed data frame from the supplied <paramref name="columns"/>, in that order. It names each unnamed
+    /// column, as <see cref="DataFrame(ListCollection{Series}, string?)"/> does.
+    /// </summary>
+    /// <param name="columns">
+    /// The columns. The frame copies the array, so a later change to the array does not change the frame, but it shares
+    /// each series. If there are no columns or the array is <see langword="null"/>, the frame is empty.
+    /// </param>
+    /// <exception cref="ArgumentNullException">One of the <paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
+    public static DataFrame Create(params Series[]? columns)
+    {
+        return Create((ReadOnlySpan<Series>)columns);
     }
 }

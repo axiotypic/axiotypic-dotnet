@@ -5,7 +5,9 @@ Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.LogMarginalLikeli
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.NoiseVariance.get -> double
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictJointLatent(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction!
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictLatent(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.Learning.GaussianProcesses.GaussianMarginals!
+Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictLatentInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance) -> int
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictObservations(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.Learning.GaussianProcesses.GaussianMarginals!
+Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictObservationsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance) -> int
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessRegressor
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessRegressor.Kernel.get -> Axiotypic.Numerics.GaussianProcesses.Kernel!
 Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessRegressor.NoiseVariance.get -> double
