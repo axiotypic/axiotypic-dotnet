@@ -577,30 +577,14 @@ public partial class ValueTypesGenerator
                 writer.WriteBlock($"// IParsable<{spec.ValueTypeName}>");
             }
 
-            // A CharSequence can keep the string that it parses, but the method for spans copies the characters. A span
-            // method that the user declares can parse in its own way, so strings still go through that one.
-            var tryParseString = spec.EmitTryParseSpanMethod && spec.ContainedValueTypeName == GlobalTypes.CharSequence
-                ? $"{Namespaces.Values}.ValueParser.TryParseString<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>"
-                : null;
-
             if (spec.EmitParseStringMethod)
             {
-                var parse = $"{Namespaces.Values}.ValueParser.Parse<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider)";
-
-                // ValueParser.Parse then runs only for null or invalid text, to throw the exception.
-                writer.WriteBlock(tryParseString is null
-                    ? $"""
-                       /// <inheritdoc/>
-                       public static {spec.ValueTypeName} Parse(string s, {GlobalTypes.IFormatProvider}? provider)
-                           => {parse};
-                       """
-                    : $"""
-                       /// <inheritdoc/>
-                       public static {spec.ValueTypeName} Parse(string s, {GlobalTypes.IFormatProvider}? provider)
-                           => {tryParseString}(s, provider, out var result)
-                               ? result
-                               : {parse};
-                       """);
+                // ValueParser.Parse calls the type's string TryParse exactly once, including an explicit implementation.
+                writer.WriteBlock($"""
+                                   /// <inheritdoc/>
+                                   public static {spec.ValueTypeName} Parse(string s, {GlobalTypes.IFormatProvider}? provider)
+                                       => {Namespaces.Values}.ValueParser.Parse<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider);
+                                   """);
 
                 writer.WriteBlock($"""
                                    /// <summary>
@@ -635,9 +619,10 @@ public partial class ValueTypesGenerator
                                         }
 
                                     """);
-                if (tryParseString is not null)
+                // A CharSequence can keep the string, but a user-defined parser for spans can interpret it differently.
+                if (spec.EmitTryParseSpanMethod && spec.ContainedValueTypeName == GlobalTypes.CharSequence)
                 {
-                    writer.WriteLine($"    return {tryParseString}(s, provider, out result);");
+                    writer.WriteLine($"    return {Namespaces.Values}.ValueParser.TryParseString<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider, out result);");
                 }
                 else if (spec.EmitTryParseSpanMethod)
                 {

@@ -76,12 +76,16 @@ public static class ValueParser
     {
         ArgumentNullException.ThrowIfNull(s);
 
-        if (TValue.TryParse(s, provider, out var result))
+        if (TryParseText<TValue>(s, provider, out var result))
         {
             return result;
         }
 
         return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
+
+        // On IValue, the span overload hides the string overload inherited from IParsable.
+        static bool TryParseText<TSelf>(string text, IFormatProvider? formatProvider, out TSelf value)
+            where TSelf : struct, IParsable<TSelf> => TSelf.TryParse(text, formatProvider, out value);
     }
 
     /// <summary>

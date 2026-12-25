@@ -271,6 +271,55 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         Assert.Equal("a", Invoke(type, "Parse", [typeof(string)], null, " a ")!.ToString());
     }
 
+    [Theory]
+    [InlineData("public static bool TryParse")]
+    [InlineData("static bool IParsable<Sample>.TryParse")]
+    public void Parse_uses_the_declared_string_parser_even_when_the_span_parser_is_generated(string declaration)
+    {
+        var type = GenerateAndLoad(
+            $$"""
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, Axiotypic.CharSequence>
+            {
+                public static bool IsValidValue(Axiotypic.CharSequence value) => true;
+
+                {{declaration}}(string? s, IFormatProvider? provider, out Sample result)
+                {
+                    result = new(new("parsed"));
+                    return s == "accepted";
+                }
+            }
+            """);
+
+        Assert.Equal("parsed", Invoke(type, "Parse", [typeof(string)], null, "accepted")!.ToString());
+        var error = Assert.Throws<TargetInvocationException>(
+            () => Invoke(type, "Parse", [typeof(string), typeof(IFormatProvider)], null, "rejected", null));
+        Assert.IsType<FormatException>(error.InnerException);
+    }
+
+    [Fact]
+    public void Parse_checks_invalid_text_only_once()
+    {
+        var type = GenerateAndLoad(
+            """
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, Axiotypic.CharSequence>
+            {
+                public static int Checks { get; private set; }
+
+                public static bool IsValidValue(Axiotypic.CharSequence value)
+                {
+                    Checks++;
+                    return false;
+                }
+            }
+            """);
+
+        var error = Assert.Throws<TargetInvocationException>(() => Invoke(type, "Parse", [typeof(string)], null, "rejected"));
+        Assert.IsType<FormatException>(error.InnerException);
+        Assert.Equal(1, type.GetProperty("Checks")!.GetValue(null));
+    }
+
     [Fact]
     public void Generated_parsers_for_strings_keep_the_string_in_a_CharSequence()
     {
