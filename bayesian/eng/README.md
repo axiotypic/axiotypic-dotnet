@@ -75,10 +75,10 @@ guides change. The consumer checks:
 - **Errors.** Unknown keys, missing keys and effects of other groups with the same length are refused.
 - **Both languages.** C# methods fit a model from F#, build one with an F# component and evaluate an F# component. An F#
   model uses a C# component. F# then inspects each result.
-- **Saved fits.** A fit that is saved and loaded has the same draws, bit for bit, and its effects keep the school keys.
-  A model that is declared again from new data gives the same predictions and simulations, bit for bit. A model with the
-  schools in another order, or with one more school, is refused. New rows find the effects of their school by its key,
-  also when the keys ignore case.
+- **Saved fits.** A fit that is saved and loaded has the same draws, bit for bit, and its effects keep the school keys in
+  their order. A model that is declared again from new data gives the same predictions and simulations, bit for bit. A
+  model with the schools in another order, or with one more school, is refused. New rows find the effects of their school
+  by its key, also when the keys ignore case.
 
 The package checks reject a project reference, so this consumer cannot reference a C# project. Its project file runs the
 C# compiler on SchoolMethods.cs instead. That compiler gets neither the companion nor FSharp.Core, so the C# code can use
