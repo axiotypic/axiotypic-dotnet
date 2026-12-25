@@ -160,6 +160,8 @@ far from zero, subtract an origin from it.
   which permutations exceed it.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one.
+  If an observed fit needs a second number, a simulated response could not hold the trend and the noise. The test then
+  simulates only the noise, because the trend of the smaller model does not change F.
 - `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
   do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
   above 1e-10. In a fit that the other tests refuse, its statistic can be too small.

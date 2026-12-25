@@ -237,21 +237,29 @@ public sealed class LeastSquares
         return Solve(sample.Values);
     }
 
-    internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true)
-        where T : struct, INumberBase<T>
+    // The caller can have rounded each response. A correction then uses the part that the rounding removed, if there is one.
+    internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
+        ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
     {
         var solution = SolveCore(response, regression: true);
         var lengths = MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
         if (correct && degreesOfFreedom > 0 && solution.ResidualNorm.Value != 0 && solution.Estimates.SmallWeights is null &&
-            !(RegressionRounding.GetMovement(solution.Estimates, lengths, solution.ResidualNorm, degreesOfFreedom,
-                uncorrected: true) <= RegressionRounding.Largest) &&
-            FindCorrection(response, solution.Estimates) is { } correction)
+            !(GetMovement(solution) <= RegressionRounding.Largest) &&
+            FindCorrection(response, removed, solution.Estimates) is { } correction)
         {
-            solution = EvaluateRows(correction.Estimates, correction.Response, new double[RowCount], 0, regression: true);
+            var corrected = EvaluateRows(correction.Estimates, correction.Response, correction.Removed, 0, regression: true);
+            // The residuals can still lose digits if they are about 1e24 times smaller than the terms.
+            if (RegressionRounding.KeepsResiduals(GetMovement(corrected), ColumnCount))
+            {
+                solution = corrected;
+            }
         }
 
         return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths);
+
+        double GetMovement(in Solution fit) => RegressionRounding.GetMovement(fit.Estimates with { SmallWeights = null }, lengths,
+            fit.ResidualNorm, degreesOfFreedom);
     }
 
     private Scaled[] MeasureColumns()
@@ -271,8 +279,8 @@ public sealed class LeastSquares
     // that the two solutions of a split response do, so predictions and saved models need nothing new.
     // The result is null if the steps do not get shorter. The columns then nearly repeat each other, or the weights fit the
     // response exactly and only have no exact double.
-    private (Estimates Estimates, double[] Response)? FindCorrection<T>(ReadOnlySpan<T> response, in Estimates estimates)
-        where T : struct, INumberBase<T>
+    private (Estimates Estimates, double[] Response, double[] Removed)? FindCorrection<T>(ReadOnlySpan<T> response,
+        ReadOnlySpan<double> removed, in Estimates estimates) where T : struct, INumberBase<T>
     {
         var (_, weights, _, origin, exponent) = estimates;
         if (Math.Abs(exponent) > Scaled.SplitExponent / 2)
@@ -282,10 +290,12 @@ public sealed class LeastSquares
         }
 
         var scaled = new double[RowCount];
+        var small = new double[RowCount];
         var start = Math.ScaleB(origin, exponent);
         for (var i = 0; i < _observations; i++)
         {
             scaled[i] = Math.ScaleB(DenseMatrix.Read(response[i], nameof(response)) - start, -exponent);
+            small[i] = removed.IsEmpty ? 0 : Math.ScaleB(removed[i], -exponent);
         }
 
         var rest = new double[ColumnCount];
@@ -294,7 +304,7 @@ public sealed class LeastSquares
         for (var previous = double.PositiveInfinity; ;)
         {
             // Rᵀ z = Pᵀ Aᵀ r, for the residuals r. The length of z is how far the fitted values are from the right ones.
-            var sigma = GetGradient(scaled, weights, rest, step) / Math.Sqrt(RowCount - ColumnCount);
+            var sigma = GetGradient(scaled, small, weights, rest, step) / Math.Sqrt(RowCount - ColumnCount);
             _qr.SolveR(step, transpose: true);
             var length = TensorPrimitives.Norm<double>(step);
             if (sigma != 0 && length <= RegressionRounding.Unfinished * sigma)
@@ -315,17 +325,16 @@ public sealed class LeastSquares
             }
         }
 
-        for (var j = 0; j < rest.Length; j++)
-        {
-            rest[j] = Math.ScaleB(rest[j], exponent + Scaled.SplitExponent);
-        }
+        SetScale(rest);
+        SetScale(small);
+        return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), scaled, small);
 
-        return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), scaled);
+        void SetScale(double[] values) => TensorPrimitives.ScaleB(values, exponent + Scaled.SplitExponent, values);
     }
 
-    // Writes Pᵀ Aᵀ r for the residuals r = b - A (x + rest), and returns the length of r.
-    private double GetGradient(ReadOnlySpan<double> response, ReadOnlySpan<double> weights, ReadOnlySpan<double> rest,
-        Span<double> gradient)
+    // Writes Pᵀ Aᵀ r for the residuals r = b + small - A (x + rest), and returns the length of r.
+    private double GetGradient(ReadOnlySpan<double> response, ReadOnlySpan<double> small, ReadOnlySpan<double> weights,
+        ReadOnlySpan<double> rest, Span<double> gradient)
     {
         var count = LeastSquaresLanes.Count;
         var width = (ColumnCount + count - 1) / count * count;
@@ -336,7 +345,7 @@ public sealed class LeastSquares
         for (var i = 0; i < RowCount; i++)
         {
             var row = _design.AsSpan(i * ColumnCount, ColumnCount);
-            var residual = Accumulate(response[i], row, weights, 0);
+            var residual = Accumulate(response[i], row, weights, small[i]);
             Subtract(ref residual, row, rest);
             var high = residual.GetSum();
             residual.Add(-high);

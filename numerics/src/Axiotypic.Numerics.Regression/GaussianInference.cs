@@ -58,7 +58,7 @@ public sealed partial class GaussianFit
         {
             // The design is a column of ones.
             var movement = Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff;
-            return new(movement, movement, 0);
+            return new(movement, 0);
         }
 
         // The covariance factor is P R⁻¹ for the QR factorization A P = Q R of the design that the solver used. Its inverse is
@@ -67,7 +67,7 @@ public sealed partial class GaussianFit
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return new(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity);
+            return new(double.PositiveInfinity, double.PositiveInfinity);
         }
 
         var inverse = new double[checked(p * p)];
@@ -571,8 +571,7 @@ public sealed partial class GaussianFit
     /// <summary>Refuses a test that rounding could change.</summary>
     /// <param name="reduced">A nested fit, if the test compares it with this one.</param>
     /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
-    /// <param name="uncorrected">Whether the test solves again without the correction that a fit can have.</param>
-    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1, bool uncorrected = false)
+    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
     {
         // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
         var largest = LargestMovement * Math.Max(1, statistic);
@@ -583,8 +582,6 @@ public sealed partial class GaussianFit
 
         // The movement of the nested fit has other units.
         double Add(RegressionRounding own, RegressionRounding? nested) =>
-            nested is { } other ? Get(own) + Get(other) * reduced!.Sigma.Ratio(Sigma) : Get(own);
-
-        double Get(RegressionRounding rounding) => uncorrected ? rounding.Uncorrected : rounding.Movement;
+            nested is { } other ? own.Movement + other.Movement * reduced!.Sigma.Ratio(Sigma) : own.Movement;
     }
 }

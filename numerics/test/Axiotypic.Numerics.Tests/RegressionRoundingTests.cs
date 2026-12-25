@@ -114,6 +114,19 @@ public sealed class RegressionRoundingTests
         IsRefused(Fit(Pairs(1e-13)[..16], Steep(0)[..8], intercept: true), "nearly depend on each other");
 
     [Fact]
+    public void ResidualsFarSmallerThanTheirTermsHaveNoTests()
+    {
+        // The terms of a row are about one, and the residuals of two rows are 1e-33. A compensated sum keeps about 32 digits, so
+        // it can give zero for those two. The last column would then have a t statistic of 17.3 instead of 0.173.
+        var d = Math.ScaleB(1, -54);
+        double[] unit = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+        double[] x = [.. unit, 1, d, 1e-33, -d, 0, 1, d, -1e-33, -d, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+        var fit = Fit(x, [1, 1, 1, 1, 1, 1, 9e-35, 11e-35], intercept: false);
+        IsRefused(fit, "larger than the residuals");
+        Assert.Equal(1, fit.Coefficients[0]);
+    }
+
+    [Fact]
     public void AnExactFitWithoutExactCoefficientsHasNoTests()
     {
         // Every response is a third of its predictor, and no double is a third. All of the residuals are rounding.

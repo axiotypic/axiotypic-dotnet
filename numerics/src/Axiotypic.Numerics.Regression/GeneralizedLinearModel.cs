@@ -144,8 +144,10 @@ public static class GeneralizedLinearModel
         }
 
         var y = response.Values;
+        double[]? removed = null;
         if (spec.Offset is { } offset)
         {
+            removed = new double[y.Length];
             var adjusted = new double[y.Length];
             for (var i = 0; i < y.Length; i++)
             {
@@ -154,6 +156,10 @@ public static class GeneralizedLinearModel
                 {
                     throw new OverflowException($"The adjusted response overflowed at row {i}.");
                 }
+
+                // The error of a subtraction is a double (Knuth's TwoSum). The solver uses it if it has to correct the fit.
+                var subtracted = y[i] - adjusted[i];
+                removed[i] = (y[i] - (adjusted[i] + subtracted)) + (subtracted - offset.Values[i]);
             }
 
             y = adjusted;
@@ -174,7 +180,7 @@ public static class GeneralizedLinearModel
             result = intercept && spec.Design.ColumnCount == 1
                 ? LeastSquares.Solve(design, y)
                 : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
-                    .Fit<double>(y, correct);
+                    .Fit<double>(y, correct, removed);
         }
         catch (InvalidOperationException)
         {

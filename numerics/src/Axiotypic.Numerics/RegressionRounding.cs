@@ -12,12 +12,11 @@ namespace Axiotypic.Numerics;
 /// longer. That cannot hide a large movement. If the residuals are mostly rounding, the result is at least the square root of
 /// the residual degrees of freedom.
 /// </param>
-/// <param name="Uncorrected">The same for code that uses each weight as one double, without the solver's correction.</param>
 /// <param name="Factor">
 /// The part of a standard error that rounding in the covariance factor could change. It does not depend on the response. This
 /// is 2⁻⁵³ times the condition number of the design. The largest change in simulations was 1.22 times this.
 /// </param>
-internal readonly record struct RegressionRounding(double Movement, double Uncorrected, double Factor)
+internal readonly record struct RegressionRounding(double Movement, double Factor)
 {
     /// <summary>The largest relative error of rounding to a double, 2⁻⁵³.</summary>
     public const double UnitRoundoff = 1.0 / (1L << 53);
@@ -28,7 +27,10 @@ internal readonly record struct RegressionRounding(double Movement, double Uncor
     /// </remarks>
     public const double Largest = 0.01;
 
-    /// <summary>How far the fitted values may still have to move when the solver stops a correction.</summary>
+    /// <summary>
+    /// How far the fitted values may still have to move when the solver stops a correction, and how far rounding in the residuals
+    /// may move them.
+    /// </summary>
     public const double Unfinished = Largest / 16;
 
     /// <summary>What to do when terms are far larger than what they add up to.</summary>
@@ -57,16 +59,14 @@ internal readonly record struct RegressionRounding(double Movement, double Uncor
     public static RegressionRounding Measure(in LeastSquares.Estimates estimates, ReadOnlySpan<Scaled> lengths,
         ReadOnlySpan<double> factor, Scaled residualNorm, int degreesOfFreedom)
     {
-        var movement = GetMovement(estimates, lengths, residualNorm, degreesOfFreedom, uncorrected: false);
-        var uncorrected = IsCorrected(estimates)
-            ? GetMovement(estimates, lengths, residualNorm, degreesOfFreedom, uncorrected: true) : movement;
+        var movement = GetMovement(estimates, lengths, residualNorm, degreesOfFreedom);
         var norm = new ScaledNorm();
         foreach (var length in lengths)
         {
             norm.Add(length);
         }
 
-        return new(movement, uncorrected, norm.Length.Restore() * TensorPrimitives.Norm(factor) * UnitRoundoff);
+        return new(movement, norm.Length.Restore() * TensorPrimitives.Norm(factor) * UnitRoundoff);
     }
 
     /// <summary>Gets the movement alone, which needs no covariance factor.</summary>
@@ -75,7 +75,7 @@ internal readonly record struct RegressionRounding(double Movement, double Uncor
     /// solver used, whose predictors have other origins and units.
     /// </remarks>
     public static double GetMovement(in LeastSquares.Estimates estimates, ReadOnlySpan<Scaled> lengths, Scaled residualNorm,
-        int degreesOfFreedom, bool uncorrected)
+        int degreesOfFreedom)
     {
         var (_, large, small, _, exponent) = estimates;
         var corrected = IsCorrected(estimates);
@@ -83,20 +83,29 @@ internal readonly record struct RegressionRounding(double Movement, double Uncor
         // If a few responses are more than 2⁹⁰⁰ times as large as others, the solver finds a second set of weights for those
         // below one. A rounded weight of the first set would leave residuals of about 2⁻⁵³ or more. Far smaller residuals show
         // that the first set has no rounding. A correction holds the rounding of the first set, so only its own is left.
-        var first = corrected ? uncorrected
-            : small is null || residualNorm.Normalize().Exponent >= -Scaled.SplitExponent;
-        var second = corrected ? !uncorrected : small is not null;
+        var first = small is null || (!corrected && residualNorm.Normalize().Exponent >= -Scaled.SplitExponent);
         var weights = new Scaled[large.Length];
         for (var j = 0; j < weights.Length; j++)
         {
-            weights[j] = new Scaled(first ? large[j] : 0, exponent).AddSmall(second ? small![j] : 0);
+            weights[j] = new Scaled(first ? large[j] : 0, exponent).AddSmall(small?[j] ?? 0);
         }
 
         var sigma = residualNorm.Normalize();
         sigma = sigma with { Value = sigma.Value / Math.Sqrt(degreesOfFreedom) };
         return Scaled.SumOfMagnitudes(weights, lengths).Ratio(sigma) * UnitRoundoff +
-            (corrected && !uncorrected ? Unfinished : 0);
+            (corrected ? 2 * Unfinished : 0);
     }
+
+    /// <summary>Whether the terms are small enough for the residuals of a corrected fit.</summary>
+    /// <remarks>
+    /// The solver adds up each residual with compensation. For p columns, the rounding of all residuals together is at most
+    /// (4 p 2⁻⁵³)² times the sum of the lengths of the terms. See Ogita, Rump and Oishi (2005), Accurate sum and dot product,
+    /// https://doi.org/10.1137/030601818.
+    /// </remarks>
+    /// <param name="movement">The movement of the first set of weights alone, for the residuals of the corrected fit.</param>
+    /// <param name="columns">The number of columns.</param>
+    public static bool KeepsResiduals(double movement, int columns) =>
+        16.0 * columns * columns * UnitRoundoff * movement <= Unfinished;
 
     /// <summary>Whether the second set of weights holds the digits that the first one lost.</summary>
     /// <remarks>

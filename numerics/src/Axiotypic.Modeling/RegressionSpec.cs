@@ -284,7 +284,10 @@ public sealed class RegressionSpec
 
     /// <summary>Replaces the outcome of a complete specification while retaining the fixed design and offsets.</summary>
     /// <remarks>Preserves original column indices across reductions. The replacement must use the same family.</remarks>
-    public RegressionSpec WithResponse(Response response)
+    public RegressionSpec WithResponse(Response response) => WithResponse(response, Offset);
+
+    /// <summary>Replaces the outcome and the offsets.</summary>
+    internal RegressionSpec WithResponse(Response response, Offset? offset)
     {
         ArgumentNullException.ThrowIfNull(response);
         if (Missing.Count != 0)
@@ -297,7 +300,7 @@ public sealed class RegressionSpec
             throw new ArgumentException($"Supply {Response.Family} data, as in this specification.", nameof(response));
         }
 
-        return new RegressionSpec(Design, response, Link, Offset, FullColumnIndices.ToArray(), null,
+        return new RegressionSpec(Design, response, Link, offset, FullColumnIndices.ToArray(), null,
             Array.AsReadOnly(CopyBlocks().ToArray()));
     }
 

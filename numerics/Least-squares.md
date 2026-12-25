@@ -169,6 +169,9 @@ zero residual variance the F statistic is infinite and its upper-tail probabilit
   column aⱼ and the residual standard deviation s. If this is more than 0.01, the solver repeats the
   refinement with residuals from both the weights and a second `double` for each, which holds the lost digits.
   It stops when the last step moves the fitted values by less than 0.01/16 residual standard deviations.
+  The residuals are compensated sums, and for p columns their total rounding is at most
+  (4p 2⁻⁵³)² Σ |wⱼ| ‖aⱼ‖. If this is more than 0.01/16 residual standard deviations, the solver keeps
+  the first solution and its tests are refused. The terms are then about 3 × 10²⁷ / p² times the standard deviation.
   Predictions, linear combinations, residuals and tests use both parts. `FitPredictor` and `LeastSquares`
   do not do this. Neither does a regression whose responses reach about 10⁷⁷ or are all below about 10⁻⁷⁷. Its tests
   are refused if the movement is too large.
