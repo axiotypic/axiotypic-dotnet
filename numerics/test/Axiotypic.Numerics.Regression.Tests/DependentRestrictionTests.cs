@@ -150,6 +150,73 @@ public sealed class DependentRestrictionTests
         Assert.Equal(0, fit.WaldTest(Stack(fit.Schema, [-0.18, 0.4], [1, 2]).EqualTo()).Statistic);
     }
 
+    [Theory]
+    [InlineData("poisson", -2, 1)]
+    [InlineData("poisson", 2016, 1)]
+    [InlineData("poisson", 2016.1, 0.3)]
+    [InlineData("poisson", 1.75e9, 1)]
+    [InlineData("binomial", -2, 1)]
+    [InlineData("binomial", 2016, 1)]
+    [InlineData("binomial", 2016.1, 0.3)]
+    [InlineData("binomial", 1.75e9, 1)]
+    [InlineData("gaussian", -2, 1)]
+    [InlineData("gaussian", 2016, 1)]
+    [InlineData("gaussian", 2016.1, 0.3)]
+    [InlineData("gaussian", 1.75e9, 1)]
+    public void ARowAndAMultipleOfItAreRefused(string family, double origin, double step)
+    {
+        // An intercept and a time are the smallest model that has two restrictions, so its limit is the smallest too. The
+        // multiples are rounded.
+        double[] multiples = [0.1, 0.3, 0.7, 1.1, 1.3, 1.7, 2.3, 2.9];
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous<double>("time", [.. Enumerable.Range(0, 5).Select(i => origin + step * i)]).Build();
+        List<string> answered = [];
+        for (var turn = 0; turn < s_counts.Length; turn++)
+        {
+            int[] counts = [.. Enumerable.Range(turn, 5).Select(i => s_counts[i % s_counts.Length])];
+            var fit = Fit(family, design, counts);
+            for (var i = 0; i < 4; i++)
+            {
+                double[] row = [1, i == 0 ? 0 : origin + step * i];
+                foreach (var multiple in multiples)
+                {
+                    var hypothesis = Stack(design.Schema, row, Array.ConvertAll(row, weight => multiple * weight)).EqualTo();
+                    if (Record.Exception(() => fit.WaldTest(hypothesis)) is not ArgumentException { ParamName: "hypothesis" })
+                    {
+                        answered.Add($"rotation {turn}, row {i}, times {multiple}");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(answered);
+    }
+
+    [Fact]
+    public void AnInterceptThatIsASmallDifferenceOfLargeTermsIsRefused()
+    {
+        // The two predictors nearly coincide. Their slopes are uncertain, but the sum of the slopes is not. The fit moves
+        // the origin of both predictors, which adds two large terms to the intercept, and those cancel.
+        double[] noise = [1, -1, 0, 2, -2, 1, 1, -3, 1, 0];
+        double[] x = [.. noise.Select((_, i) => 2016.0 + i)];
+        List<int> answered = [];
+        for (var turn = 0; turn < noise.Length; turn++)
+        {
+            double[] near = [.. x.Select((value, i) => value + 1e-6 * noise[(i + turn) % noise.Length])];
+            var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("near", near).Build();
+            var fit = Fit("gaussian", design, s_counts[..10]);
+
+            // The last row is the sum of the other two.
+            var hypothesis = Stack(design.Schema, [1, 0, 0], [0, 1, 1], [1, 1, 1]).EqualTo();
+            if (Record.Exception(() => fit.WaldTest(hypothesis)) is not ArgumentException { ParamName: "hypothesis" })
+            {
+                answered.Add(turn);
+            }
+        }
+
+        Assert.Empty(answered);
+    }
+
     // An indicator for each of the first rows, and one row of zeros.
     private static RegressionFit Identity(int size, string family, double[] response)
     {
@@ -197,13 +264,16 @@ public sealed class DependentRestrictionTests
 
         var design = builder.Categorical<int>("group", groups, [0, 1, 2, 3], intercept ? null : Coding.Indicators())
             .Continuous<double>("time", counts.Select((_, i) => origin + step * (i % 5)).ToArray()).Build();
-        return GeneralizedLinearModel.Fit(family switch
+        return Fit(family, design, counts);
+    }
+
+    private static RegressionFit Fit(string family, DesignMatrix design, int[] counts) =>
+        GeneralizedLinearModel.Fit(family switch
         {
             "poisson" => new RegressionSpec(design, Response.Poisson(counts), Link.Log),
             "binomial" => new RegressionSpec(design, Response.Binomial(counts, 12), Link.Logit),
             _ => new RegressionSpec(design, Response.Gaussian(counts.Select(count => (double)count).ToArray()), Link.Identity),
         }).GetFitOrThrow();
-    }
 
     // The four rows add up to zero.
     private static Contrast AgainstMean(DesignSchema schema) => Stack(schema,
