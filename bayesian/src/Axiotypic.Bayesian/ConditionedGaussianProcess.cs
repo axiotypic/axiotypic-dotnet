@@ -43,7 +43,7 @@ public sealed class ConditionedGaussianProcess
         Jitter = jitter;
         Covariance = covariance;
         var n = inputs.Length;
-        if (noiseVariance + jitter == 0 && _inputs.Distinct().Count() != n)
+        if (noiseVariance + jitter == 0 && CurveInputs.HasRepeats(_inputs))
         {
             throw new ArgumentException("Repeated training inputs require observation noise or explicit jitter.", nameof(inputs));
         }
@@ -148,6 +148,18 @@ public sealed class ConditionedGaussianProcess
         var columns = new double[joint ? checked(n * q) : n];
         var rounding = n * (Math.BitIncrement(1.0) - 1) * Covariance.Variance;
         var jointTolerance = 0.0;
+        var adjustment = NoiseVariance + Jitter;
+        int[]? training = null;
+        var useWeights = adjustment > 0 && adjustment < Covariance.Variance;
+        if (joint && useWeights)
+        {
+            training = new int[q];
+            for (var i = 0; i < q; i++)
+            {
+                training[i] = _inputs.AsSpan().IndexOf(query[i]);
+            }
+        }
+
         double[]? weights = null;
         var clamped = 0;
         for (var i = 0; i < q; i++)
@@ -158,7 +170,8 @@ public sealed class ConditionedGaussianProcess
             GaussianProcessFactor.SolveLower(_lower, column, column);
             var variance = Covariance.Variance - TensorPrimitives.Dot<double>(column, column);
             var tolerance = 32 * rounding;
-            if (joint || variance < -tolerance)
+            var row = useWeights ? training?[i] ?? _inputs.AsSpan().IndexOf(query[i]) : -1;
+            if (joint || row >= 0 || variance < -tolerance)
             {
                 // The conditional covariance is a Schur complement. A perturbation E to
                 // the joint kernel contributes [-w, 1]' E [-w, 1] to first order, where
@@ -166,6 +179,26 @@ public sealed class ConditionedGaussianProcess
                 weights ??= new double[n];
                 column.CopyTo(weights);
                 GaussianProcessFactor.SolveTranspose(_lower, weights);
+
+                // At a training point the subtraction above can lose the entire variance. With A = K + dI and
+                // w = A^-1 k, the conditional covariances with all training points are k - K w = d w.
+                if (row >= 0)
+                {
+                    variance = adjustment * weights[row];
+                }
+
+                if (matrix is not null && training is not null)
+                {
+                    // Keep the entries for later queries while this column's weights are available.
+                    for (var j = i + 1; j < q; j++)
+                    {
+                        if (training[j] >= 0)
+                        {
+                            matrix[j * q + i] = adjustment * weights[training[j]];
+                        }
+                    }
+                }
+
                 var sensitivity = 1.0;
                 foreach (var weight in weights)
                 {
@@ -214,8 +247,8 @@ public sealed class ConditionedGaussianProcess
                 matrix[i * q + i] = variances[i];
                 for (var j = 0; j < i; j++)
                 {
-                    var value = Covariance.Evaluate(query[i], query[j]) -
-                        TensorPrimitives.Dot<double>(column, columns.AsSpan(j * n, n));
+                    var otherRow = training?[j] ?? -1;
+                    double value;
                     if (query[i] == query[j])
                     {
                         value = variance;
@@ -223,6 +256,21 @@ public sealed class ConditionedGaussianProcess
                     else if (known[i] || known[j])
                     {
                         value = 0;
+                    }
+                    // When both points are in the training data, always use the same row of K. The
+                    // two transpose solves can round differently, and repeated queries must agree.
+                    else if (row >= 0 && (otherRow < 0 || row < otherRow))
+                    {
+                        value = matrix[i * q + j];
+                    }
+                    else if (otherRow >= 0)
+                    {
+                        value = adjustment * weights![otherRow];
+                    }
+                    else
+                    {
+                        value = Covariance.Evaluate(query[i], query[j]) -
+                            TensorPrimitives.Dot<double>(column, columns.AsSpan(j * n, n));
                     }
 
                     matrix[i * q + j] = matrix[j * q + i] = value;
@@ -284,32 +332,34 @@ public sealed class GaussianProcessPrediction
         }
 
         // Pivoted Cholesky handles repeated queries and noiseless interpolation.
-        // The training error bound applies only to negative roundoff. Compare
-        // positive pivots with the largest predictive variance instead.
+        // The training error bound applies only to negative roundoff. Compare each positive pivot with
+        // its own original variance, so a distant query cannot suppress variation near the training data.
         var n = _mean.Length;
-        var cutoff = 32 * n * (Math.BitIncrement(1.0) - 1) * _variance.Max();
+        var relativeCutoff = 32 * n * (Math.BitIncrement(1.0) - 1);
         var result = (double[])_mean.Clone();
         var residual = (double[])_covariance.Clone();
         var column = new double[n];
         var active = new bool[n];
         for (var k = 0; k < n; k++)
         {
-            var pivot = 0;
+            var pivot = -1;
+            var diagonal = 0.0;
             for (var i = 0; i < n; i++)
             {
-                if (residual[i * n + i] > residual[pivot * n + pivot])
-                {
-                    pivot = i;
-                }
-
-                if (residual[i * n + i] < -_negativeTolerance)
+                var remaining = residual[i * n + i];
+                if (!double.IsFinite(remaining) || remaining < -_negativeTolerance)
                 {
                     throw new ArithmeticException("The predictive covariance is indefinite.");
                 }
+
+                if (remaining > diagonal && remaining > relativeCutoff * _variance[i])
+                {
+                    pivot = i;
+                    diagonal = remaining;
+                }
             }
 
-            var diagonal = residual[pivot * n + pivot];
-            if (diagonal <= cutoff)
+            if (pivot < 0)
             {
                 break;
             }

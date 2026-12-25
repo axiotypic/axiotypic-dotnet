@@ -12,6 +12,21 @@ public sealed class GaussianProcessTests
     private static double Scale => 1 / Math.Sqrt(2 * Math.Log(2));
 
     [Fact]
+    public void BothSignsOfZeroReferToTheSameTrainingPoint()
+    {
+        double[] inputs = [1, -0.0, 0.0, 1];
+        var model = new Model();
+        var curve = model.GaussianProcess("trend", inputs, 1, 1);
+        model.Deterministic("pair", curve.At([0.0, -0.0]));
+        var draws = model.SamplePrior(4, 23, TestContext.Current.CancellationToken);
+        Assert.Equal(2, draws["trend.z"].Length);
+        Assert.Equal(draws["trend"].Draws(1), draws["pair"].Draws(0));
+        Assert.Equal(draws["trend"].Draws(2), draws["pair"].Draws(1));
+        Assert.Throws<ArgumentException>("inputs", () => GaussianProcess.Condition([0.0, -0.0], [1, 1], 1, 1, 0));
+        Assert.Throws<ArgumentException>("inputs", () => model.ObserveGaussianProcess("y", [0.0, -0.0], [1, 1], 1, 1, 0));
+    }
+
+    [Fact]
     public void TwoPointConditioningSeparatesNoiseAndJitter()
     {
         double[] x = [0, 1];
@@ -529,6 +544,43 @@ public sealed class GaussianProcessTests
             Assert.True(joint.Variance[0] > 0);
             var expected = Math.Sqrt(joint.Variance[0]) * NormalDistribution.Standard.Sample(new Philox(42));
             Assert.Equal(expected, joint.Sample(new Philox(42))[0], 12);
+        }
+    }
+
+    [Fact]
+    public void SmallObservationNoiseSurvivesConditioningAtATrainingPoint()
+    {
+        // With one training point, kernel variance V and noise variance 1, the latent variance there is
+        // V / (V + 1). Its covariance with a point one unit away is half as large. V + 1 rounds to V here.
+        var fit = GaussianProcess.Condition([0], [0], Scale, Math.ScaleB(1, 100), 1);
+        double[] query = [0, 1, 0];
+        var latent = fit.PredictJointLatent(query);
+        var observed = fit.PredictJointObservations(query);
+        Assert.Equal(1, latent.Variance[0]);
+        Assert.Equal(2, observed.Variance[2]);
+        Assert.Equal(1, observed.Covariance[0, 2]);
+        Assert.Equal(0.5, latent.Covariance[0, 1], 1e-14);
+        Assert.Equal(0.5, observed.Covariance[1, 2], 1e-14);
+        Assert.Equal(latent.Variance.ToArray(), fit.PredictLatent(query).Variance.ToArray());
+        Assert.Equal(observed.Variance.ToArray(), fit.PredictObservations(query).Variance.ToArray());
+    }
+
+    [Fact]
+    public void AHighlyUncertainQueryCannotSuppressNoiseAtAnotherPoint()
+    {
+        // The distant point is independent of the training point and has variance 10^15. At the training
+        // point the variance is about 1, so a cutoff relative to the distant point would erase its draw.
+        var fit = GaussianProcess.Condition([0], [0], 1, 1e15, 1);
+        foreach (var joint in new[] { fit.PredictJointLatent([0, 100]), fit.PredictJointObservations([0, 100]) })
+        {
+            Assert.Equal(0, joint.Covariance[0, 1]);
+            Assert.InRange(joint.Variance[0], 0.5, 2.5);
+            var random = new Philox(42);
+            var distant = Math.Sqrt(joint.Variance[1]) * NormalDistribution.Standard.Sample(random);
+            var near = Math.Sqrt(joint.Variance[0]) * NormalDistribution.Standard.Sample(random);
+            var sample = joint.Sample(new Philox(42));
+            Assert.Equal(distant, sample[1], 1e-7);
+            Assert.Equal(near, sample[0], 1e-12);
         }
     }
 
