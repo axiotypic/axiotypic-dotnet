@@ -184,7 +184,6 @@ internal static partial class PosteriorFormat
                 UpdatedPosterior => UpdatedKind,
                 ResampledPosterior => ResampledKind,
                 ImportedPosterior => ImportedKind,
-                _ => throw SavedFileError.Save(SavedFileError.UnknownType, "This kind of draws cannot be saved."),
             });
             json.WriteNumber("chains", draws.Chains);
             json.WriteNumber("draws", draws.Draws);

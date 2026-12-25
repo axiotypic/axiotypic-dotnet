@@ -225,6 +225,114 @@ public sealed class BatchedSolveTests
         Assert.Equal<double[]>([-double.Epsilon, -3 * double.Epsilon, -1], subnormal[3..]);
     }
 
+    [Theory]
+    [InlineData(Triangle.Lower, false)]
+    [InlineData(Triangle.Lower, true)]
+    [InlineData(Triangle.Upper, false)]
+    [InlineData(Triangle.Upper, true)]
+    public void EachColumnTakesItsProductsInOrderWithOneRoundingEach(Triangle triangle, bool transpose)
+    {
+        // Two to 33 columns need whole strips, single vectors and single columns, for vectors of any width.
+        var random = new Pcg64Dxsm(20261);
+        var forward = (triangle == Triangle.Lower) != transpose;
+        foreach (var order in new[] { 2, 4, 5, 6, 17 })
+        {
+            var entries = new double[order * order];
+            for (var i = 0; i < entries.Length; i++)
+            {
+                entries[i] = i % (order + 1) == 0 ? 1 + random.NextDouble() : random.NextDouble() - 0.5;
+            }
+
+            // The other storage has a gap after each entry, so no row is a span.
+            var spread = new double[2 * entries.Length];
+            Array.Fill(spread, double.NaN);
+            for (var i = 0; i < entries.Length; i++)
+            {
+                spread[2 * i] = entries[i];
+            }
+
+            for (var count = 2; count <= SolvePanels.MaxWidth + 1; count++)
+            {
+                var rhs = new double[order * count];
+                foreach (ref var value in rhs.AsSpan())
+                {
+                    value = random.NextDouble() - 0.5;
+                }
+
+                foreach (var unitDiagonal in new[] { false, true })
+                {
+                    var expected = rhs.ToArray();
+                    for (var column = 0; column < count; column++)
+                    {
+                        for (var step = 0; step < order; step++)
+                        {
+                            var i = forward ? step : order - 1 - step;
+                            var sum = expected[i * count + column];
+                            for (var j = forward ? 0 : i + 1; j < (forward ? i : order); j++)
+                            {
+                                var entry = entries[transpose ? j * order + i : i * order + j];
+                                sum = Math.FusedMultiplyAdd(-entry, expected[j * count + column], sum);
+                            }
+
+                            expected[i * count + column] = unitDiagonal ? sum : sum / entries[i * (order + 1)];
+                        }
+                    }
+
+                    var b = new ReadOnlyTensorSpan<double>(rhs, [order, count]);
+                    var actual = new double[rhs.Length];
+                    var x = new TensorSpan<double>(actual, [order, count]);
+                    Triangular.SolveMany(new ReadOnlyTensorSpan<double>(entries, [order, order]), b, x, triangle,
+                        transpose, unitDiagonal);
+                    Assert.Equal(expected, actual);
+
+                    Array.Clear(actual);
+                    Triangular.SolveMany(new ReadOnlyTensorSpan<double>(spread, [order, order], [2 * order, 2]), b, x,
+                        triangle, transpose, unitDiagonal);
+                    Assert.Equal(expected, actual);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(Triangle.Lower)]
+    [InlineData(Triangle.Upper)]
+    public void EveryColumnOfAWidePanelRecoversAnExtremeRow(Triangle triangle)
+    {
+        // As above, the last row to solve has products that overflow before they cancel. Every third column needs the
+        // exact sum, wherever it is in a strip. An upper triangle holds the rows and columns in reverse.
+        const int order = 6;
+        const int count = 31;
+        var g = Math.ScaleB(1, 1023);
+        var d = Math.ScaleB(1, -1000);
+        double[] last = [g, g, -g, d, 0];
+        double[] extreme = [1, 1, 2, 1 / d, 0, 0];
+        double[] ordinary = [0, 0, 0, 0, 3, 7];
+        var data = new double[order * order];
+        var rhs = new double[order * count];
+        for (var i = 0; i < order; i++)
+        {
+            var row = triangle == Triangle.Lower ? i : order - 1 - i;
+            data[row * (order + 1)] = 1;
+            for (var j = 0; j < count; j++)
+            {
+                rhs[row * count + j] = j % 3 == 1 ? extreme[i] : ordinary[i];
+            }
+
+            if (i < last.Length)
+            {
+                data[triangle == Triangle.Lower ? (order - 1) * order + i : row] = last[i];
+            }
+        }
+
+        var b = new TensorSpan<double>(rhs, [order, count]);
+        Triangular.SolveMany(new ReadOnlyTensorSpan<double>(data, [order, order]), b, b, triangle);
+        for (var j = 0; j < count; j++)
+        {
+            Assert.Equal(j % 3 == 1 ? -1 : 7, b[triangle == Triangle.Lower ? order - 1 : 0, j]);
+        }
+    }
+
     [Fact]
     public void EqualColumnsUseTheSameArithmeticAcrossPanelBoundaries()
     {

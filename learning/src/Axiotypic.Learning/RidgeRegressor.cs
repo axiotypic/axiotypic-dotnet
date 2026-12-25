@@ -55,7 +55,8 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
         // Retain the rank check even for a constant optimum. In an accepted
         // fit, opposing QR coefficients can hide an exactly zero slope vector.
         var solver = groups.Count == 0 ? null : Factor(features, targets.Length, groups, cancellationToken);
-        var statistics = new RidgeStatistics(features, targets, Penalty, PenalizeIntercept, groups, cancellationToken);
+        var statistics = new RidgeStatistics(features, targets, Penalty, PenalizeIntercept, groups,
+            options.MaxDegreeOfParallelism, cancellationToken);
         if (statistics.IsConstant)
         {
             var constant = RidgeCoefficients.FromConstant(groups, statistics.SumY, statistics.Weight);

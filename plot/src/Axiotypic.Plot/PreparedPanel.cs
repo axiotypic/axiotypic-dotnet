@@ -63,6 +63,9 @@ internal abstract record PreparedColumn(string Name)
 {
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
+
+    /// <summary>Reads the short forms of the same value, which are much faster to place.</summary>
+    public abstract ShortNumber ReadShort(int row);
 }
 
 /// <summary>A named column in the caller's own type, with its missing rows still in place.</summary>
@@ -71,12 +74,18 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
 {
     private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
 
+    private NumberReader<T> Reader => _reader ?? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.");
+
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)
     {
-        return _reader is null
-            ? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.")
-            : _reader.ToExact(Values.Values[row]);
+        return Reader.ToExact(Values.Values[row]);
+    }
+
+    /// <inheritdoc/>
+    public override ShortNumber ReadShort(int row)
+    {
+        return Reader.ToShort(Values.Values[row]);
     }
 }
 

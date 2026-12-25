@@ -33,6 +33,9 @@ public abstract class RandomSource : IRandomSource
         return unchecked((uint)word);
     }
 
+    /// <summary>Gets whether the next 32-bit call returns a saved half word.</summary>
+    private protected bool HasBufferedBits => _spare.HasValue;
+
     /// <summary>Discards any saved half word when repositioning the generator.</summary>
     protected void DiscardBufferedBits() => _spare = null;
 

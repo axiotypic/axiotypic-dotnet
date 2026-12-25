@@ -128,6 +128,54 @@ public class LikePatternTests
     }
 
     [Fact]
+    public void Parsing_AString_KeepsIt()
+    {
+        var text = new string('a', LikePattern.MaxLength);
+
+        Assert.True(LikePattern.TryParse(text, out var pattern));
+        Assert.Same(text, pattern.ToString());
+        Assert.Same(text, LikePattern.Parse(text, null).ToString());
+        Assert.Same(text, new LikePattern(text).ToString());
+        Assert.Equal(pattern, LikePattern.Parse(text.AsSpan(), null));
+        Assert.Equal(pattern, new LikePattern(text.AsSpan()));
+
+        var before = AllocationCounter.Start();
+        _ = LikePattern.TryParse(text, null, out pattern);
+        _ = LikePattern.Parse(text, null);
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Parsing_AStringAboveTheMaximumLength_Fails()
+    {
+        var text = new string('a', LikePattern.MaxLength + 1);
+
+        Assert.False(LikePattern.TryParse(text, out var pattern));
+        Assert.Equal(LikePattern.Empty, pattern);
+        _ = Assert.Throws<FormatException>(() => LikePattern.Parse(text, null));
+    }
+
+    [Fact]
+    public void ParsingAndConstructing_RefuseANullString()
+    {
+        Assert.False(LikePattern.TryParse(null, out var pattern));
+        Assert.Equal(LikePattern.Empty, pattern);
+        _ = Assert.Throws<ArgumentNullException>("s", () => LikePattern.Parse(null!, null));
+        _ = Assert.Throws<ArgumentNullException>("pattern", () => new LikePattern(null!));
+    }
+
+    [Fact]
+    public void Parsing_AnEmptyString_GivesTheEmptyPattern()
+    {
+        Assert.True(LikePattern.TryParse("", out var pattern));
+        Assert.Equal(LikePattern.Empty, pattern);
+        Assert.Equal(LikePattern.Empty, LikePattern.Parse("", null));
+        Assert.Equal(LikePattern.Empty, LikePattern.Parse([], null));
+        Assert.Equal("", pattern.ToString());
+    }
+
+    [Fact]
     public void Empty_And_ConstructedEmpty_HaveSameEqualityAndHashCode()
     {
         var empty = LikePattern.Empty;
@@ -290,5 +338,151 @@ public class LikePatternTests
         Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.Ordinal));
         Assert.Equal(expected, likePattern.IsMatch(value, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(expected, likePattern.IsMatch(value.ToUpperInvariant(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    // The position of the match moves over the number of positions from which a search replaces a comparison at each.
+    [Theory]
+    [InlineData("*smith*", "SMith", "SMitt")]
+    [InlineData("*s?ith*", "SMith", "SMitt")]
+    [InlineData("*?mi[a-t]h*", "SMith", "SMizh")]
+    [InlineData("*[k-m]\u00e9*", "L\u00c9", "L\u00c8")]
+    public void IsMatch_IgnoringCase_FindsASegmentAtEveryPosition(string pattern, string match, string near)
+    {
+        var likePattern = new LikePattern(pattern);
+
+        for (var before = 0; before < 24; before++)
+        {
+            // Each value starts with the first character of the match, so a wrong candidate comes first.
+            var padding = match[..1].PadRight(before + 1, '.');
+
+            Assert.True(likePattern.IsMatch(padding + match, StringComparison.OrdinalIgnoreCase));
+            Assert.True(likePattern.IsMatch(padding + match + "..", StringComparison.OrdinalIgnoreCase));
+            Assert.False(likePattern.IsMatch(padding + near + "..", StringComparison.OrdinalIgnoreCase));
+            Assert.False(likePattern.IsMatch(padding + match[..^1], StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void IsMatch_IgnoringCase_FindsTheFirstMatchAfterRepeatedFalseStarts()
+    {
+        var pattern = new LikePattern("*e?x*y*");
+        var prefix = new string('E', 1000);
+
+        Assert.True(pattern.IsMatch(prefix + "XY", StringComparison.OrdinalIgnoreCase));
+        Assert.False(pattern.IsMatch(prefix + "YX", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Upper or lower case takes the Kelvin sign, the long s and the dotless i to ASCII in Unicode, but an ordinal
+    // comparison does not. The Deseret letters U+10400 and U+10428 differ only by case as whole surrogate pairs.
+    [Theory]
+    [InlineData("k", "\u212a")]
+    [InlineData("\u212a", "k")]
+    [InlineData("s", "\u017f")]
+    [InlineData("\u017f", "S")]
+    [InlineData("i", "\u0131")]
+    [InlineData("\u0131", "I")]
+    [InlineData("i", "\u0130")]
+    [InlineData("\ud801\udc00", "\ud801\udc28")]
+    [InlineData("a\ud801\udc28", "A\ud801\udc00")]
+    public void IsMatch_IgnoringCase_DoesNotMatchTextThatOnlyUnicodeFolds(string literal, string text)
+    {
+        var likePattern = new LikePattern($"*{literal}*");
+
+        Assert.False(likePattern.IsMatch(text, StringComparison.OrdinalIgnoreCase));
+        Assert.False(likePattern.IsMatch("..........." + text, StringComparison.OrdinalIgnoreCase));
+        Assert.True(likePattern.IsMatch("..........." + literal, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.OrdinalIgnoreCase)]
+    public void IsMatch_WithRandomPatterns_AgreesWithAMatcherThatTriesEverySplit(StringComparison comparison)
+    {
+        // Letters with case variants inside and outside ASCII, and the halves of surrogate pairs that differ by case. Few
+        // letters for each pattern give many values that match or almost match.
+        string[] alphabets = ["kK\u212a.", "sS\u017fx", "iI\u0131\u0130", "aA\u00e9\u00c9", "a\ud801\udc00\udc28"];
+        const int Seed = 20;
+        var matches = 0;
+
+#pragma warning disable CA5394 // Test data needs a repeatable sequence, not a secure one.
+        var random = new Random(Seed);
+
+        for (var i = 0; i < 20_000; i++)
+        {
+            var letters = alphabets[random.Next(alphabets.Length)];
+            var tokens = new string[random.Next(1, 9)];
+            var value = "";
+
+            // Take the value from the pattern.
+            for (var t = 0; t < tokens.Length; t++)
+            {
+                var letter = letters[random.Next(letters.Length)];
+                tokens[t] = random.Next(8) switch
+                {
+                    0 or 1 => "*",
+                    2 => "?",
+                    3 => $"[{letter}{letters[random.Next(letters.Length)]}]",
+                    4 => $"\\{letter}",
+                    _ => letter.ToString(),
+                };
+                value += tokens[t] == "*"
+                    ? new string(random.GetItems<char>(letters, random.Next(16)))
+                    : random.Next(3) == 0 ? char.ToUpperInvariant(letter) : letter;
+            }
+
+            if (random.Next(3) == 0)
+            {
+                value = value[..random.Next(value.Length + 1)];
+            }
+
+            var expected = MatchesBySplits(tokens, value, comparison);
+            matches += expected ? 1 : 0;
+
+            Assert.True(
+                expected == new LikePattern(string.Concat(tokens)).IsMatch(value, comparison),
+                $"Seed {Seed}, pattern {i}: expected {expected} for \"{string.Concat(tokens)}\" and \"{value}\".");
+        }
+
+#pragma warning restore CA5394
+
+        Assert.InRange(matches, 4_000, 16_000);
+    }
+
+    private static bool MatchesBySplits(ReadOnlySpan<string> tokens, string value, StringComparison comparison)
+    {
+        if (tokens.IsEmpty)
+        {
+            return value.Length == 0;
+        }
+
+        if (tokens[0] == "*")
+        {
+            for (var skipped = 0; skipped <= value.Length; skipped++)
+            {
+                if (MatchesBySplits(tokens[1..], value[skipped..], comparison))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (value.Length == 0)
+        {
+            return false;
+        }
+
+        var matches = tokens[0] switch
+        {
+            "?" => true,
+            ['[', var first, var second, ']'] => AreEqual(first) || AreEqual(second),
+            [.., var letter] => AreEqual(letter),
+            _ => false,
+        };
+
+        return matches && MatchesBySplits(tokens[1..], value[1..], comparison);
+
+        bool AreEqual(char letter) => string.Equals(letter.ToString(), value[..1], comparison);
     }
 }

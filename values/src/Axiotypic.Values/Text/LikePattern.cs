@@ -56,6 +56,9 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// </summary>
     public static readonly LikePattern Empty;
 
+    // A search that ignores case costs more to start than a comparison at each of a few positions.
+    private const int MinPositionsForIgnoreCaseSearch = 8;
+
     // Null represents Empty.
     private readonly string? _pattern;
 
@@ -69,11 +72,8 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="pattern"/> is invalid.
     /// </exception>
-    public LikePattern(string pattern)
+    public LikePattern(string pattern) : this(pattern, true)
     {
-        ArgumentNullException.ThrowIfNull(pattern);
-        EnsureIsValid(pattern);
-        _pattern = pattern.Length == 0 ? null : pattern;
     }
 
     /// <summary>
@@ -83,18 +83,22 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="pattern"/> is invalid.
     /// </exception>
-    public LikePattern(ReadOnlySpan<char> pattern) : this(pattern, true)
+    public LikePattern(ReadOnlySpan<char> pattern)
     {
+        EnsureIsValid(pattern);
+        _pattern = pattern.IsEmpty ? null : pattern.ToString();
     }
 
-    private LikePattern(ReadOnlySpan<char> pattern, bool validate)
+    private LikePattern(string pattern, bool validate)
     {
+        ArgumentNullException.ThrowIfNull(pattern);
+
         if (validate)
         {
             EnsureIsValid(pattern);
         }
 
-        _pattern = pattern.IsEmpty ? null : pattern.ToString();
+        _pattern = pattern.Length == 0 ? null : pattern;
     }
 
     /// <summary>
@@ -211,7 +215,7 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
             return false;
         }
 
-        result = new(s, validate: false);
+        result = new(s.ToString(), validate: false);
         return true;
     }
 
@@ -243,13 +247,14 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <inheritdoc/>
     public static bool TryParse(string? s, IFormatProvider? provider, out LikePattern result)
     {
-        if (s is null)
+        if (s is null || !IsValid(s))
         {
             result = default;
             return false;
         }
 
-        return TryParse(s.AsSpan(), provider, out result);
+        result = new(s, validate: false);
+        return true;
     }
 
     /// <summary>
@@ -266,7 +271,9 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     public static LikePattern Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return Parse(s.AsSpan(), provider);
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<LikePattern>($"Invalid {nameof(LikePattern)} value.");
     }
 
     /// <inheritdoc/>
@@ -438,18 +445,30 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
         var last = value.Length - segmentLength;
         var candidate = start;
 
-        if (comparison == StringComparison.Ordinal)
+        // A short segment often matches immediately, before a search could pay for itself.
+        if (comparison == StringComparison.OrdinalIgnoreCase && segmentLength == 1 && start <= last
+            && MatchesAt(pattern, segmentStart, segmentEnd, value, start, comparison))
+        {
+            return start;
+        }
+
+        if (comparison == StringComparison.Ordinal
+            || (comparison == StringComparison.OrdinalIgnoreCase && last - start + 1 >= MinPositionsForIgnoreCaseSearch))
         {
             // Jump between occurrences of the segment's longest run of literal characters.
             var (runStart, runLength, runOffset) = FindLongestLiteralRun(pattern, segmentStart, segmentEnd);
+            var run = pattern.AsSpan(runStart, runLength);
 
-            if (runLength > 0)
+            // A search that ignores case folds a surrogate pair, but a pattern matches one character at a time. No
+            // character outside ASCII equals one in ASCII when an ordinal comparison ignores case.
+            if (runLength > 0 && (comparison == StringComparison.Ordinal || Ascii.IsValid(run)))
             {
-                var run = pattern.AsSpan(runStart, runLength);
-
                 while (candidate <= last)
                 {
-                    var found = value.AsSpan(candidate + runOffset, last - candidate + runLength).IndexOf(run);
+                    var remaining = value.AsSpan(candidate + runOffset, last - candidate + runLength);
+                    var found = comparison == StringComparison.Ordinal
+                        ? remaining.IndexOf(run)
+                        : remaining.IndexOf(run, StringComparison.OrdinalIgnoreCase);
 
                     if (found < 0)
                     {
@@ -466,9 +485,13 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
                     }
 
                     candidate++;
-                }
 
-                return -1;
+                    // A literal that keeps matching without the rest of the segment saves no comparisons.
+                    if (comparison == StringComparison.OrdinalIgnoreCase && found == 0 && candidate - start > 1)
+                    {
+                        break;
+                    }
+                }
             }
         }
 

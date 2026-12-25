@@ -125,6 +125,8 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
     /// <param name="steps">The number of past steps.</param>
     private sealed class Model(double[] last, int[] gaps, Scaled step, int steps) : ForecastModel
     {
+        private readonly StudentTQuantile _quantile = new(steps);
+
         protected override Forecast ForecastCore(int horizon)
         {
             var season = last.Length;
@@ -157,7 +159,7 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
         private ForecastValue Create(double point, double variance)
         {
             return double.IsFinite(point)
-                ? ForecastValue.FromStudentT(point, step with { Value = step.Value * Math.Sqrt(variance) }, steps)
+                ? ForecastValue.FromStudentT(point, step with { Value = step.Value * Math.Sqrt(variance) }, _quantile)
                 : throw new OverflowException("The forecast is too large for a double.");
         }
     }

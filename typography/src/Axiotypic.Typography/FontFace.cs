@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using Axiotypic.Typography.Internal.Fonts;
+using Axiotypic.Typography.Internal.Layout;
 using Axiotypic.Typography.Internal.Shaping;
 
 namespace Axiotypic.Typography;
@@ -24,6 +26,9 @@ public sealed class FontFace
     private readonly int _advanceCount;
 
     private readonly Lazy<FaceShapingFont> _shapingFont;
+
+    // Every line needs the edges of its glyphs, and most lines use the same few. There is at most one entry for each glyph.
+    private readonly ConcurrentDictionary<int, Ink?> _ink = new(concurrencyLevel: 1, capacity: 31);
 
     private FontFace(byte[] data, FontLimits limits)
     {
@@ -119,6 +124,14 @@ public sealed class FontFace
     {
         CheckGlyph(glyphId);
         return _tables.Read("hmtx").UInt16(4 * Math.Min(glyphId, _advanceCount - 1));
+    }
+
+    /// <summary>Gets the edges of a glyph, or no value if it paints nothing. The face keeps the answer, but not an error.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The font has no glyph with this number.</exception>
+    /// <exception cref="TypographyException">The glyph is damaged or too complex.</exception>
+    internal Ink? GetInk(int glyphId)
+    {
+        return _ink.TryGetValue(glyphId, out var ink) ? ink : _ink.GetOrAdd(glyphId, Ink.Of(GetOutline(glyphId)));
     }
 
     /// <summary>Gets the glyph for a Unicode scalar value, or zero if the font has none.</summary>

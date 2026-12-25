@@ -45,14 +45,9 @@ public static partial class SeriesPrimitives
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        var result = CreateRolling<TResult>(series.Length, window);
-        var values = series.AsReadOnlySpan();
-
-        for (var end = window; end <= values.Length; end++)
-        {
-            result[end - 1] = SpanPrimitives.Variance<T, TResult>(values[(end - window)..end]);
-        }
-
+        ArgumentOutOfRangeException.ThrowIfLessThan(window, 2);
+        var result = Series.NewArray<TResult>(series.Length);
+        SpanPrimitives.RollingVariance(series.AsReadOnlySpan(), window, result);
         return new Series<TResult>(result, series.Name);
     }
 
@@ -98,26 +93,9 @@ public static partial class SeriesPrimitives
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length);
-        var result = CreateRolling<TResult>(x.Length, window);
-        var valuesX = x.AsReadOnlySpan();
-        var valuesY = y.AsReadOnlySpan();
-
-        for (var end = window; end <= result.Length; end++)
-        {
-            var rows = (end - window)..end;
-            result[end - 1] = SpanPrimitives.PearsonCorrelation<TX, TY, TResult>(valuesX[rows], valuesY[rows]);
-        }
-
-        return new Series<TResult>(result, x.Name);
-    }
-
-    /// <summary>Creates the results of a rolling statistic, with NaN for the windows that are not complete.</summary>
-    private static T[] CreateRolling<T>(int length, int window)
-        where T : struct, IFloatingPointIeee754<T>
-    {
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 2);
-        var result = Series.NewArray<T>(length);
-        result.AsSpan(0, Math.Min(window - 1, length)).Fill(T.NaN);
-        return result;
+        var result = Series.NewArray<TResult>(x.Length);
+        SpanPrimitives.RollingCorrelation(x.AsReadOnlySpan(), y.AsReadOnlySpan(), window, result);
+        return new Series<TResult>(result, x.Name);
     }
 }

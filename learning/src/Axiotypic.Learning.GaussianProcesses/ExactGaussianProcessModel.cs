@@ -74,7 +74,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // A scaled covariance loses at most a few units of 2^-1074 × max(1, √Aᵢᵢ) for each kernel in a sum, and
         // each step of the solve loses at most one. Another 34 bits allow for more rows and kernels than fit in memory.
         _lostProjection = _crossGain * Math.ScaleB(Math.Max(1, condition.LargestScale), -1074 + 34);
-        if (TensorPrimitives.MaxMagnitude<double>(targets) != 0)
+        if (VectorKernels.MaxAbs(targets) != 0)
         {
             // The norm of L⁻¹y is sqrt(2 * halfQuadratic). Take square roots
             // before multiplying to keep the bound finite at extreme scales.
@@ -147,6 +147,44 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public GaussianMarginals PredictObservations(Tensor<double> features) => PredictMarginals(features, NoiseVariance);
+
+    /// <summary>Writes the mean and variance of the latent function at each query row into your own buffers.</summary>
+    /// <remarks>
+    /// The values are the same as from <see cref="PredictLatent"/>, but the call creates no arrays for them. An
+    /// <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be partly
+    /// written.
+    /// </remarks>
+    /// <param name="features">One query per row. The call only borrows them.</param>
+    /// <param name="mean">Receives one posterior mean per query row, and has exactly that length.</param>
+    /// <param name="variance">Receives one variance per query row, and has exactly that length.</param>
+    /// <returns>The number of variances rounded up to zero after a small negative round-off error.</returns>
+    /// <exception cref="ArgumentException">The features have another width than the training rows, a value is not
+    /// finite, a buffer has the wrong length, or a buffer overlaps the features or the other buffer.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double, as for
+    /// <see cref="PredictLatent"/>.</exception>
+    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    public int PredictLatentInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance) =>
+        PredictMarginalsInto(features, mean, variance, 0);
+
+    /// <summary>Writes the mean and variance for a new noisy observation at each query row into your own
+    /// buffers.</summary>
+    /// <remarks>
+    /// The values are the same as from <see cref="PredictObservations"/>, but the call creates no arrays for them. An
+    /// <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be partly
+    /// written.
+    /// </remarks>
+    /// <param name="features">One query per row. The call only borrows them.</param>
+    /// <param name="mean">Receives one posterior mean per query row, and has exactly that length.</param>
+    /// <param name="variance">Receives one variance per query row, including the noise, and has exactly that
+    /// length.</param>
+    /// <returns>The number of latent variances rounded up to zero after a small negative round-off error.</returns>
+    /// <exception cref="ArgumentException">The features have another width than the training rows, a value is not
+    /// finite, a buffer has the wrong length, or a buffer overlaps the features or the other buffer.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double, as for
+    /// <see cref="PredictObservations"/>.</exception>
+    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    public int PredictObservationsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean,
+        Span<double> variance) => PredictMarginalsInto(features, mean, variance, NoiseVariance);
 
     /// <summary>
     /// Returns latent means and their full symmetric covariance in query order.
@@ -225,9 +263,44 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         var count = ValidateFeatures(queries);
         var means = new double[count];
         var variances = new double[count];
-        Kernel.Diagonal(queries, variances);
-        var clamped = PredictBlocks(queries, means, variances, queryNoise);
+        var clamped = WriteMarginals(queries, means, variances, queryNoise);
         return new GaussianMarginals(means, variances, clamped);
+    }
+
+    private int PredictMarginalsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance,
+        double queryNoise)
+    {
+        var count = ValidateFeatures(features);
+        CheckBuffer(features, count, mean, nameof(mean));
+        CheckBuffer(features, count, variance, nameof(variance));
+        if (variance.Overlaps(mean))
+        {
+            throw new ArgumentException("The variances overlap the means.", nameof(variance));
+        }
+
+        return WriteMarginals(features, mean, variance, queryNoise);
+    }
+
+    private static void CheckBuffer(in ReadOnlyTensorSpan<double> features, int count, ReadOnlySpan<double> buffer,
+        string name)
+    {
+        if (buffer.Length != count)
+        {
+            throw new ArgumentException($"Supply one element per query row, {count} in all.", name);
+        }
+
+        if (GuardMatrix.Overlaps(features, buffer, stackalloc nint[2]))
+        {
+            throw new ArgumentException("The buffer overlaps the features.", name);
+        }
+    }
+
+    // The variances start as the prior variances, which the blocks then reduce.
+    private int WriteMarginals(in ReadOnlyTensorSpan<double> queries, Span<double> means, Span<double> variances,
+        double queryNoise)
+    {
+        Kernel.Diagonal(queries, variances);
+        return PredictBlocks(queries, means, variances, queryNoise);
     }
 
     private int PredictBlocks(in ReadOnlyTensorSpan<double> queries, Span<double> means,
@@ -328,7 +401,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
 
         // Below this limit the solve cannot overflow.
-        var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+        var largest = VectorKernels.MaxAbs(row);
         var bound = _crossGain * largest + _lostProjection;
         if (!(bound < double.MaxValue / 4))
         {
@@ -450,7 +523,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // Even a normal cross entry can lose its range when divided by a
         // large pivot. Trust the rounded projection only if the lost terms
         // are negligible compared with a surviving component.
-        return Math.Abs(TensorPrimitives.MaxMagnitude(row)) < GaussianProcessCondition.MinimumProjectionMagnitude;
+        return VectorKernels.MaxAbs(row) < GaussianProcessCondition.MinimumProjectionMagnitude;
     }
 
     // Whether a mean computed from the rounded weights needs refinement. Returns None or Mean, or

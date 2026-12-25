@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Numerics;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -723,6 +724,36 @@ public class PlotLayoutTests
     }
 
     [Fact]
+    public void ARowThatDiffersFromTheOneBeforeIsKeptEvenWhenTheyShareAPoint()
+    {
+        // The three small values have one position. Equal rows add nothing.
+        Assert.Equal(4, Assert.Single(Draw(Plot.Line([0, 1e-20, 2e-20, 10], [5, 5, 5, 5])).Lines).Length);
+        Assert.Equal(3, Assert.Single(Draw(Plot.Line([0, 1e-20, 1e-20, 10], [5, 5, 5, 5])).Lines).Length);
+    }
+
+    [Theory]
+    [InlineData(0, 11, -1, 1)]
+    [InlineData(4, 5, -1, 1)]
+    [InlineData(0, 11, 0.99, 1)]
+    public void ALongLayerNeedsLittleMoreMemoryThanItsPoints(double left, double right, double low, double high)
+    {
+        // The second and third limits leave out most rows.
+        const int count = 10_000;
+        var x = Enumerable.Range(0, count).Select(i => i / 999.9).ToArray();
+        var y = x.Select(Math.Sin).ToArray();
+
+        Assert.All([Plot.Points(x, y), Plot.Line(x, y)], panel =>
+        {
+            var limited = panel.WithX(Axis.Linear(new Range<double>(left, right))).WithY(Axis.Linear(new Range<double>(low, high)));
+            var prepared = Figure.Single(limited).Prepare();
+            var allocated = AllocationCounter.Allocated(() => FigureLayout.Create(prepared, _square, _text, out _)!);
+
+            // A point is two doubles. Lists that grow can hold it a few times over. Exact arithmetic takes over 1,000 bytes a row.
+            Assert.InRange(allocated, 0, 100 * count);
+        });
+    }
+
+    [Fact]
     public void AMissingValueLeavesAGapAndALoneRowIsADot()
     {
         double[] x = [0, 1, 2, 3, 4, 5, 6, 6, 7];
@@ -732,7 +763,8 @@ public class PlotLayoutTests
             [[(0, 1), (1, 2)], [(3, 3), (3, 3)], [(5, 5), (6, 6), (7, 7)]],
             Draw(Plot.Line(x, y)).Lines.Select(line => line.Select(ToData)));
 
-        // A lone row outside the limits has no dot.
+        // The same holds when there is no other row. Outside the limits it has no dot.
+        Assert.Equal(2, Assert.Single(Draw(Plot.Line([1], [5])).Lines).Length);
         Assert.Empty(Draw(Plot.Line([11], [5])).Lines);
     }
 
