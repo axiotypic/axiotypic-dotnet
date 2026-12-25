@@ -8,6 +8,18 @@ for the shared schema, observations and contrasts.
 F# callers can use the graph directly or compose models with the optional
 [computation expression](../Axiotypic.Bayesian.FSharp/README.md).
 
+## Start with a complete program
+
+QuickStart estimates a success rate for each of eight groups, and how much the groups vary. It predicts the rate of a new
+group, then saves the draws and loads them again. Read it in
+[C#](../../samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs) or
+[F#](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs), and run it from the root of the repository:
+
+```shell
+dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
+dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
+```
+
 ## Compile Gaussian regression
 
 ```csharp

@@ -474,8 +474,9 @@ in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and
 ## Estimate contrasts of an aliased design
 
 A design is aliased when a column is a combination of others. With an intercept and a column for every group, the data
-give the group means and their differences, but no single coefficient. `Fit` refuses this design. Call `FitEstimable`
-to get the contrasts that have one value.
+give the group means and their differences, but no single coefficient. `Fit` refuses this design. In other designs,
+rounding can hide a combination [from its check](#handle-a-failed-fit). Call `FitEstimable` to get the contrasts that
+have one value.
 
 ```csharp
 var design = new DesignMatrixBuilder().Intercept()
@@ -500,9 +501,17 @@ if fit.DesignRank.IsEstimable gap then
 ```
 
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
-several rows together. Both throw an `ArgumentException` that names the first row that is not estimable. The fit has no
-coefficient vector, because the numbers in it would depend on which columns were kept. Gaussian, binomial and Poisson
-models work. Mixed-effects models do not.
+several rows together. Both throw an `ArgumentException` that gives the label of the first row that is not estimable, so
+label the rows that you make with `Contrast.Linear`. The fit has no coefficient vector, because the numbers in it would
+depend on which columns were kept. It also has no fitted values, residuals, predictions, deviance or likelihood, and you
+cannot save it or compare it with another fit.
+
+- **Models.** Gaussian, binomial and Poisson models work. Mixed-effects models do not. Binomial and Poisson models use
+  the default iteration limit and tolerance. To change them, build the design without the columns in `AliasedColumns`,
+  and call `FitBinomial` or `FitPoisson`.
+- **Degrees of freedom.** In a Gaussian model, `Estimate` and `WaldTest` need more rows than `DesignRank.Rank`. Without
+  them, both throw an `InvalidOperationException`, even if `IsEstimable` is true. `FitEstimable` still gives a fit, so
+  you can read its `DesignRank`. A design with more columns than rows often has too few rows.
 
 To check a design without fitting it, call `DesignRank.Find(design)`.
 
@@ -519,6 +528,13 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
 - **Tolerance.** The default is 1e-13, and `DesignRank.Tolerance` reports the value used. It assumes that the data have
   about 15 correct digits. If a combination was first rounded to 12 digits or to single precision, the check misses it
   unless you pass a larger `rankTolerance`.
+- **Rounding that builds up.** The check can miss a combination if one column adds up many rounded steps. An example is
+  a row number beside a clock that adds 0.1 for each of 100,000 rows. Calculate each value directly, for example from
+  the row number.
+- **Time stamps that hardly vary.** Beside an intercept, the check can report times that are very close together, although
+  they differ. The limit depends on how far the times are from their mean. As a rough guide for many evenly spaced times
+  in 2025, at the default tolerance, they must span about 1.2 ms in Unix time or 44 ms in .NET ticks. A few times can
+  span less. Subtract the first value before you convert to `double`.
 - **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
   microseconds about 100 µs apart. With their midpoint as a third column, this can happen with durations spread over up
   to about 2,500 µs. In some column orders, the check then accepts a change in one of the three alone. Use the duration
@@ -537,7 +553,8 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   a coefficient that the combination does not use.
 - **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
   number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
-  `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.
+  `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank. The fit keeps the first
+  independent columns, so try another order. For example, add a duration before the end time.
 
 ## Handle a failed fit
 
@@ -569,7 +586,7 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). That section says what to do if it fails too. |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
@@ -582,6 +599,8 @@ far above it. The check misses two cases:
 - A total of about 50 or more shares can collect more rounding than this and still fit.
 - It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
   milliseconds and in seconds, can still fit with coefficients that have no meaning.
+
+`DesignRank.Find` [finds both](#estimate-contrasts-of-an-aliased-design).
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)

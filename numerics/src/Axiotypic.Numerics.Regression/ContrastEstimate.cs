@@ -11,6 +11,10 @@ public readonly record struct WaldTestResult(double Statistic, int NumeratorDegr
     int? DenominatorDegreesOfFreedom, double PValue);
 
 /// <summary>A two-sided test with a normal reference when degrees of freedom are absent.</summary>
+/// <remarks>
+/// The statistic and the p-value are NaN if the estimate and its standard error are both zero, as they are for a contrast
+/// with only zero weights.
+/// </remarks>
 public readonly record struct MarginalEstimate(double Estimate, double StandardError, double Statistic,
     int? DegreesOfFreedom, double PValue)
 {

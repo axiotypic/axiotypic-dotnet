@@ -18,10 +18,6 @@ module DiagnosticStubs =
 
 // F# reads a module here and the real module of the same name as one. These hold what the real ones do not have yet.
 
-module Column =
-    let ofValueOptions (values: 'T voption[]) : Column<'T> =
-        FactoryStubs.FromNullable(ReadOnlySpan(Array.map ValueOption.toNullable values))
-
 module Bins =
     let edges (edges: float[]) : Bins = Bins.Edges(ReadOnlySpan<float>(edges))
 

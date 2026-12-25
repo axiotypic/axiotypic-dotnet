@@ -179,7 +179,7 @@ public abstract class RegressionFit
         CheckContrast(hypothesis.Contrast, nameof(hypothesis));
         if (hypothesis.Contrast.RowCount > Rank)
         {
-            throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
+            throw new ArgumentException("There are more restrictions than independent columns in the design.", nameof(hypothesis));
         }
 
         // The terms of a row can be far larger than its standard error, for example if a predictor is a year, and the

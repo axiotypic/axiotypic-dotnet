@@ -16,9 +16,9 @@ namespace Axiotypic.Plot;
 /// </summary>
 /// <remarks>
 /// A column keeps every value in its original place, including the missing ones, so the position of a value is also its
-/// row in the source. Null, a floating-point NaN and the NA of a type such as <see cref="NaInt{T}"/> are missing. Two
-/// columns are equal when they have the same type, name, categories and value labels, and equal values in the same rows
-/// and categories.
+/// row in the source. Null, a floating-point NaN, the NA of a type such as <see cref="NaInt{T}"/> and a value that the source
+/// marks as not present are all missing, and a figure treats them alike. Two columns are equal when they have the same type,
+/// name, categories and value labels, and equal values in the same rows and categories.
 /// </remarks>
 /// <typeparam name="T">The type of the values. Two columns drawn together can have different types.</typeparam>
 public sealed class Column<T>
@@ -27,7 +27,8 @@ public sealed class Column<T>
     // The rows, besides the first, that the hash reads.
     private const int HashedSteps = 8;
 
-    // Null when every value is present, which is the usual case.
+    // Null when every value is present, which is the usual case. It holds the values that the source marks as missing as well
+    // as those that are missing in themselves.
     private readonly bool[]? _isMissing;
 
     // Gives the position of a value's category among those that are not missing. Null when there are no categories.
@@ -38,7 +39,8 @@ public sealed class Column<T>
         string? name = null,
         IReadOnlyCategorySet? categories = null,
         Func<T, int>? categoryOf = null,
-        IReadOnlyValueLabelCollection? valueLabels = null)
+        IReadOnlyValueLabelCollection? valueLabels = null,
+        ReadOnlySpan<bool> present = default)
     {
         Values = values;
         Name = name;
@@ -47,7 +49,7 @@ public sealed class Column<T>
         ValueLabels = valueLabels;
         for (var row = 0; row < values.Length; row++)
         {
-            if (IsMissing(values[row]))
+            if ((!present.IsEmpty && !present[row]) || IsMissing(values[row]))
             {
                 _isMissing ??= new bool[values.Length];
                 _isMissing[row] = true;
