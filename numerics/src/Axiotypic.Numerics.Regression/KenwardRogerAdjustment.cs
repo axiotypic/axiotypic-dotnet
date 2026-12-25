@@ -11,19 +11,35 @@ namespace Axiotypic.Numerics.Regression;
 public sealed partial class KenwardRogerInference
 {
     private readonly MixedModelFit _fit;
+    private readonly KenwardRogerSummary _summary;
     private readonly CoefficientFactor _adjusted;
-    private readonly double[] _covariance;
-    private readonly double[][] _derivatives;
-    private readonly double[] _weights;
 
-    internal KenwardRogerInference(MixedModelFit fit)
+    internal KenwardRogerInference(MixedModelFit fit, KenwardRogerSummary summary) =>
+        (_fit, _summary, _adjusted) = (fit, summary, new CoefficientFactor(fit.Coefficients, summary.AdjustedFactor));
+
+    internal static string Describe(SmallSampleProblem problem) => problem == SmallSampleProblem.Singular
+        ? "Kenward-Roger inference requires an interior covariance estimate."
+        : "The REML variance components are not identifiable.";
+
+    /// <summary>Whether the calculation needs a matrix with more elements than an array can have.</summary>
+    internal static bool IsTooLarge(MixedModelFit fit)
     {
         if (fit.IsSingular)
         {
-            throw new InvalidOperationException("Kenward-Roger inference requires an interior covariance estimate.");
+            return false;
         }
 
-        _fit = fit;
+        long effects = new MixedDesign(fit.Specification, fit.Factorization).Dimension;
+        return effects * Math.Max(effects, fit.Rank) > Array.MaxLength;
+    }
+
+    internal static SmallSampleOutcome<KenwardRogerSummary> Evaluate(MixedModelFit fit)
+    {
+        if (fit.IsSingular)
+        {
+            return new(SmallSampleProblem.Singular);
+        }
+
         var design = new MixedDesign(fit.Specification, fit.Factorization);
         design.Update(fit.Factors);
         var (a, h) = design.ProjectGroups();
@@ -42,16 +58,10 @@ public sealed partial class KenwardRogerInference
         // of B can cancel in a contrast, so the products with B come last.
         var information = new double[checked(s * s)];
         information[^1] = 0.5 * (fit.ObservationCount - p);
-        _derivatives = new double[s][];
-        _derivatives[^1] = new double[checked(p * p)];
-        for (var i = 0; i < p; i++)
-        {
-            _derivatives[^1][i * p + i] = 1;
-        }
-
+        var derivatives = new double[checked(components.Length * p * p)];
         for (var i = 0; i < components.Length; i++)
         {
-            var derivative = new double[p * p];
+            var derivative = derivatives.AsSpan(i * p * p, p * p);
             var trace = 0.0;
             foreach (var (r, c) in components[i])
             {
@@ -59,11 +69,10 @@ public sealed partial class KenwardRogerInference
                 AddOuterProduct(derivative, h, p, r, c);
             }
 
-            _derivatives[i] = derivative;
             information[i * s + s - 1] = information[(s - 1) * s + i] = 0.5 * trace;
             for (var j = 0; j <= i; j++)
             {
-                // Expected information = tr(A H_i A H_j) / 2.
+                // Expected information = tr(A E_i A E_j) / 2.
                 var product = 0.0;
                 foreach (var (r, c) in components[i])
                 {
@@ -77,7 +86,10 @@ public sealed partial class KenwardRogerInference
             }
         }
 
-        _weights = InvertInformation(information, s);
+        if (InvertInformation(information, s) is not { } weights)
+        {
+            return new(SmallSampleProblem.Unidentified);
+        }
 
         // Phi_A = B (I + 2 H' C H) B' for C = sum_ij W_ij E_i A E_j and the components E_i.
         var correction = new double[a.Length];
@@ -85,7 +97,7 @@ public sealed partial class KenwardRogerInference
         {
             for (var j = 0; j < components.Length; j++)
             {
-                var weight = _weights[i * s + j];
+                var weight = weights[i * s + j];
                 foreach (var (r, c) in components[i])
                 {
                     foreach (var (u, v) in components[j])
@@ -96,7 +108,12 @@ public sealed partial class KenwardRogerInference
             }
         }
 
-        var adjusted = (double[])_derivatives[^1].Clone();
+        var middle = new double[checked(p * p)];
+        for (var j = 0; j < p; j++)
+        {
+            middle[j * p + j] = 1;
+        }
+
         var row = new double[p];
         for (var r = 0; r < d; r++)
         {
@@ -108,34 +125,33 @@ public sealed partial class KenwardRogerInference
 
             for (var j = 0; j < p; j++)
             {
-                var destination = adjusted.AsSpan(j * p, p);
+                var destination = middle.AsSpan(j * p, p);
                 TensorPrimitives.MultiplyAdd<double>(row, 2 * h[r * p + j], destination, destination);
             }
         }
 
-        Symmetrize(adjusted, p);
-
         // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A.
-        var middle = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(adjusted, [p, p])).GetL();
-        var root = new double[p * p];
+        Symmetrize(middle, p);
+        var lower = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(middle, [p, p])).GetL();
+        var root = fit.CovarianceFactor.Span;
+        var factor = new double[middle.Length];
         for (var i = 0; i < p; i++)
         {
             for (var k = 0; k < p; k++)
             {
-                TensorPrimitives.MultiplyAdd<double>(middle.AsSpan(k * p, k + 1), fit.Root[i * p + k],
-                    root.AsSpan(i * p, k + 1), root.AsSpan(i * p, k + 1));
+                var destination = factor.AsSpan(i * p, k + 1);
+                TensorPrimitives.MultiplyAdd<double>(lower.AsSpan(k * p, k + 1), root[i * p + k], destination, destination);
             }
         }
 
-        _adjusted = new CoefficientFactor(fit.Coefficients, root);
-        _covariance = CoefficientFactor.GetCovariance(root, p);
+        return new(new KenwardRogerSummary(p, components.Length, CoefficientFactor.GetCovariance(factor, p), factor, derivatives, weights));
     }
 
-    private static void AddOuterProduct(double[] matrix, double[] h, int p, int r, int c)
+    private static void AddOuterProduct(Span<double> matrix, double[] h, int p, int r, int c)
     {
         for (var j = 0; j < p; j++)
         {
-            var destination = matrix.AsSpan(j * p, p);
+            var destination = matrix.Slice(j * p, p);
             TensorPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), h[r * p + j], destination, destination);
         }
     }
@@ -152,7 +168,8 @@ public sealed partial class KenwardRogerInference
         }
     }
 
-    private static double[] InvertInformation(double[] information, int n)
+    // Returns null if the components cannot be told apart.
+    private static double[]? InvertInformation(double[] information, int n)
     {
         // Check identification independently of the units of the components.
         var scales = new double[n];
@@ -161,7 +178,7 @@ public sealed partial class KenwardRogerInference
             scales[i] = Math.Sqrt(information[i * n + i]);
             if (!(scales[i] > 0) || !double.IsFinite(scales[i]))
             {
-                throw Unidentified();
+                return null;
             }
 
             for (var j = 0; j <= i; j++)
@@ -175,7 +192,7 @@ public sealed partial class KenwardRogerInference
         var values = SymmetricEigenDecomposition.ComputeEigenvalues(matrix);
         if (!(values[0] > 1e-10 * values[^1]))
         {
-            throw Unidentified();
+            return null;
         }
 
         var factor = CholeskyFactorization.Create(matrix);
@@ -191,7 +208,16 @@ public sealed partial class KenwardRogerInference
 
         Symmetrize(inverse, n);
         return inverse;
-
-        static InvalidOperationException Unidentified() => new("The REML variance components are not identifiable.");
     }
 }
+
+/// <summary>The matrices that give every Kenward-Roger test. None grows with the rows or groups.</summary>
+/// <param name="Rank">The number of population coefficients, p.</param>
+/// <param name="Components">The number of variance parameters of the groups, s.</param>
+/// <param name="Adjusted">The adjusted covariance of the coefficients, p by p.</param>
+/// <param name="AdjustedFactor">A matrix F for which F Fᵀ is the adjusted covariance, p by p.</param>
+/// <param name="Derivatives">A matrix M for each parameter, s matrices of p by p. The derivative of the covariance is
+/// B M Bᵀ for the factor B of the covariance. For the scale of all variances M is the identity, which is left out.</param>
+/// <param name="Weights">The inverse of the expected information, s + 1 by s + 1.</param>
+internal sealed record KenwardRogerSummary(int Rank, int Components, ReadOnlyMemory<double> Adjusted,
+    ReadOnlyMemory<double> AdjustedFactor, ReadOnlyMemory<double> Derivatives, ReadOnlyMemory<double> Weights);

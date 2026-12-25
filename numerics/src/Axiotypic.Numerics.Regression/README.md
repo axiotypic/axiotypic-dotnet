@@ -5,10 +5,10 @@ Fit Gaussian identity-link, binomial logit-link and Poisson log-link models usin
 [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
 and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
 
-You can [save a Gaussian, logistic or Poisson fit](#save-and-load-a-fit) and load it in a later run. A mixed-effects
-fit cannot be saved yet, so keep the training data and fit the model again. In both cases, encode new rows with
-`fit.Schema.Transform(frame)`. You can also
-[save a design schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
+You can [save a fit](#save-and-load-a-fit) and load it in a later run, and so can you with a [mixed-effects
+fit](#save-and-load-a-mixed-effects-fit). Encode new rows with `fit.Schema.Transform(frame)`. You can also [save a
+design
+schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema)
 on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
 schema.
 
@@ -349,8 +349,9 @@ indices and offsets of a complete specification. Each group's trial count stays 
 fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation.
 
 The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference
-for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Count ties within
-1e-12 × max(1, observed). The null model uses estimated parameters, so this is a bootstrap approximation.
+for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within
+1e-8 × max(1, observed) of the observed one [count as ties](#ties-between-statistics). The null model uses estimated
+parameters, so this is a bootstrap approximation.
 See Davison and Hinkley, *Bootstrap Methods and their Application* (1997), chapter 4.
 
 Inspect `Replicates[i]` for the statistic and both refit statuses. A null status indicates that no fit
@@ -458,9 +459,7 @@ norm is zero, the comparison is undefined.
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information
 matrix stay fixed under the allowed shuffles. With an intercept the score calculation removes
 common predictor offsets before scaling. Without an intercept, shifting a predictor changes
-the model, and a large origin relative to its spread can obscure ties. Large decimal Gaussian responses with a small
-spread can also lose precision. Choose a suitable origin before converting to `double`
-where the model permits it.
+the model, and a large origin relative to its spread can obscure ties.
 
 `IsExact` reports exhaustive enumeration when the product of the block factorials fits the
 budget. The identity comes first and the p-value is the fraction in the upper tail. Otherwise
@@ -468,8 +467,21 @@ each permutation uses an independent Philox child, with 0x5045524D in the high s
 Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 (extreme + 1) / (permutations + 1), following
 [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
-Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
-in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
+stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+
+### Ties between statistics
+
+Two orders of the data can have the same statistic on paper, and slightly different ones after rounding. A `double`
+cannot hold most decimals exactly, and the error grows with the size of the value. For example, 2020.1 has a larger error
+than 0.1. Both tests allow for this. The allowance of the permutation test suits values up to about 100,000 times their
+smallest step, such as 10,000.1. The allowance of the bootstrap suits values ten times as large. Beyond that, a test can
+miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to `double`, if
+the model permits it.
+
+A permutation test of counts can also treat different statistics as ties, if a predictor and the counts both have an
+outlier more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too
+large.
 
 ## Estimate contrasts of an aliased design
 
@@ -573,6 +585,18 @@ var message = GeneralizedLinearModel.Fit(spec) switch
 };
 ```
 
+To treat each family differently, list the types of fit instead. The compiler knows them all, so it also warns if one
+is missing:
+
+```csharp
+static string Describe(RegressionFit fit) => fit switch
+{
+    GaussianFit gaussian => $"Residual variance {gaussian.ResidualVariance}",
+    BinomialFit binomial => $"Log odds {binomial.Coefficients[0]}",
+    PoissonFit poisson => $"Log rate {poisson.Coefficients[0]}",
+};
+```
+
 If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
 `InvalidOperationException` that gives the reason. F# has no patterns for a C# union, so match its `Value`:
 
@@ -652,7 +676,7 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
-- **Mixed-effects fits** cannot be saved yet.
+- **Mixed-effects fits** have [methods of their own](#save-and-load-a-mixed-effects-fit).
 - **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
   file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See
   [the fields of a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
@@ -834,6 +858,74 @@ For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. D
 absent from training have zero conditional mode. Supply fresh offsets when the specification
 has an offset. Binomial means and residuals use proportions. `FittedValues` and `Residuals`
 condition on the group modes.
+
+### Save and load a mixed-effects fit
+
+This uses the `fit` from [Fit a mixed-effects model](#fit-a-mixed-effects-model). The file holds the estimates, the group
+covariances and modes, the schemas and the group keys.
+
+```csharp
+using (var file = File.Create("mixed.fit"))
+{
+    fit.Save(file, includeKenwardRoger: true);
+}
+
+using var saved = File.OpenRead("mixed.fit");
+var loaded = GeneralizedLinearMixedModel.Load(saved);
+var effects = loaded.Varying[0];
+var keys = ((GroupIndex<int>)effects.Groups).Map([4, 1]);
+var known = effects.ForRows(effects.Schema.Transform(2), keys);
+var forSchools = loaded.PredictMean(loaded.Schema.Transform(2), [known]);
+var forNewSchool = loaded.PredictPopulationMean(loaded.Schema.Transform(1));
+var interceptTest = loaded.GetCoefficientTest(0);
+```
+
+```fsharp
+let save (fit: MixedModelFit) path =
+    use file = File.Create path
+    fit.Save file
+
+let predict path (frame: IReadOnlyDataFrame) (schools: int array) =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearMixedModel.Load file
+    let effects = fit.Varying[0]
+    let keys = (effects.Groups :?> GroupIndex<int>).Map(ReadOnlySpan schools)
+    let known = effects.ForRows(effects.Schema.Transform frame, keys)
+    fit.PredictMean(fit.Schema.Transform frame, ReadOnlySpan [| known |])
+```
+
+The F# function suits a model with predictors in both designs. A design with an intercept alone takes a row count and
+not a frame, as in the C# example.
+
+Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
+did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the
+results have the same bits as those of the original.
+
+| After a reload | Members |
+| --- | --- |
+| Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
+| Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
+| Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
+
+A member that needs the rows throws `InvalidOperationException` with a message that starts with
+`TrainingDataRequired`. If a fit has no small-sample tests, for example because it is singular, a loaded copy gives
+the same error.
+
+- **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
+  Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
+  In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
+  file had 8.8 KB with the adjustment and 8.1 KB without it.
+- **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
+  key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
+  each row, anyone who has the file and the other inputs (predictors, offsets and trial counts) can work out every
+  response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
+  tests are sums over the rows. See [the fields of a mixed
+  fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
+- **Errors and limits** are those of [other fits](#save-and-load-a-fit). Also, `Save` throws `NotSupportedException`
+  with a message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154.
+  It writes nothing. Divide the predictor by a constant and fit again. With `includeKenwardRoger`, the message starts
+  with `LimitExceeded` if the fit has more than 46,340 group effects, such as an intercept for each of that many groups.
 
 ### Estimation and limits
 

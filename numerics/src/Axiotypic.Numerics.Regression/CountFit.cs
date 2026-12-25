@@ -32,7 +32,8 @@ internal sealed record CountState(ReadOnlyMemory<double> Coefficients, ReadOnlyM
     ReadOnlyMemory<double> Covariance, double Deviance, double LogLikelihood);
 
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
-public abstract class CountFit : RegressionFit
+/// <remarks>Every one is a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>.</remarks>
+public closed class CountFit : RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     // A loaded fit has none of these arrays, which have one entry for each training row.
     private readonly double[]? _means;

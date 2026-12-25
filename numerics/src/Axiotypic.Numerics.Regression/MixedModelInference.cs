@@ -26,9 +26,9 @@ public sealed class MixedContrastEstimate
     private readonly double[] _rows;
     private readonly double[] _covariance;
     private readonly CoefficientFactor _factor;
-    private readonly SatterthwaiteInference _inference;
+    private readonly SatterthwaiteSummary _inference;
 
-    internal MixedContrastEstimate(Contrast contrast, MixedModelFit fit, SatterthwaiteInference inference)
+    internal MixedContrastEstimate(Contrast contrast, MixedModelFit fit, SatterthwaiteSummary inference)
     {
         Contrast = contrast;
         _inference = inference;
@@ -93,14 +93,16 @@ public sealed class MixedContrastEstimate
             degrees[k] = _inference.DegreesOfFreedom(weights, errors[k] * errors[k], parameter);
         }
 
-        var df = SatterthwaiteInference.JointDegreesOfFreedom(degrees);
+        var df = SatterthwaiteSummary.JointDegreesOfFreedom(degrees);
         return new(f, n, df, new FDistribution(n, df).UpperProbability(f));
     }
 }
 
 public sealed partial class MixedModelFit
 {
-    private readonly Lazy<SatterthwaiteInference>? _inference;
+    private readonly Lazy<SmallSampleOutcome<SatterthwaiteSummary>>? _satterthwaite;
+
+    internal SmallSampleOutcome<SatterthwaiteSummary>? Satterthwaite => _satterthwaite?.Value;
 
     /// <summary>Estimates population contrasts for a nonsingular Gaussian ML or REML fit.</summary>
     /// <remarks>The observed information is computed on first use and shared across contrasts.</remarks>
@@ -117,12 +119,12 @@ public sealed partial class MixedModelFit
             throw new ArgumentException("Use a contrast from the fitted population schema.", parameter);
         }
 
-        if (_inference is null)
+        if (_satterthwaite is null)
         {
             throw new InvalidOperationException("Satterthwaite inference requires a Gaussian mixed model.");
         }
 
-        return new(contrast, this, _inference.Value);
+        return new(contrast, this, _satterthwaite.Value.GetOrThrow(SatterthwaiteInference.Describe));
     }
 
     /// <summary>Tests one Gaussian population coefficient against zero.</summary>

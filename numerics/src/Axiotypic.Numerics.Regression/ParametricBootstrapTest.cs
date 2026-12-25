@@ -21,15 +21,14 @@ public sealed partial class ParametricBootstrapTest
         Statistic = statistic;
         Seed = seed;
         Replicates = Array.AsReadOnly(replicates);
-        // Count numerical ties for discrete outcomes even when the solver rounds in opposite directions.
-        var tolerance = 1e-12 * Math.Max(1, statistic);
+        var cutoff = StatisticTies.GetCutoff(statistic, StatisticTies.BootstrapTolerance);
         foreach (var replicate in replicates)
         {
             if (!replicate.Succeeded)
             {
                 Failed++;
             }
-            else if (replicate.Statistic >= statistic - tolerance)
+            else if (replicate.Statistic >= cutoff)
             {
                 Extreme++;
             }

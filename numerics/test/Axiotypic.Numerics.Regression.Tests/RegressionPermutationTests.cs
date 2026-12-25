@@ -49,6 +49,53 @@ public sealed class RegressionPermutationTests
         }
     }
 
+    // The counts are those of |n sum(xy) - sum(x) sum(y)| in whole tenths, over all 720 orders. A double holds 2020.1
+    // or 10,000.1 with a rounding error, so orders that tie in tenths do not tie exactly in the test.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2020, 0)]
+    [InlineData(10_000, 0)]
+    [InlineData(0, 10_000)]
+    [InlineData(2020, 10_000)]
+    public void DecimalsFarFromZeroKeepTheirTies(int predictorOrigin, int responseOrigin)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var x = Decimals(predictorOrigin, [1, 2, 3, 4, 5, 6]);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+
+        Check(Response.Gaussian(Decimals(responseOrigin, [50, 20, 30, 0, 0, 10])), Link.Identity, 56);
+        Check(Response.Gaussian(Decimals(responseOrigin, [31, 32, 18, 11, 1, 10])), Link.Identity, 20);
+        Check(Response.Bernoulli([1, 0, 0, 0, 0, 0]), Link.Logit, 240);
+        Check(Response.Poisson([0, 1, 1, 6, 6, 1]), Link.Log, 240);
+
+        void Check(Response response, Link link, int expected)
+        {
+            var spec = new RegressionSpec(design, response, link);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            var test = RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
+            Assert.True(test.IsExact);
+            Assert.Equal(expected, test.Extreme);
+        }
+
+        static double[] Decimals(int origin, int[] tenths) =>
+            Array.ConvertAll(tenths, value => (double)(origin + (value / 10m)));
+    }
+
+    [Fact]
+    public void OutliersInThePredictorAndTheCountsDoNotTieDifferentOrders()
+    {
+        // The score statistic increases with the size of the sum of (x - mean of x) y. The outliers dominate it, so many
+        // orders give nearly the same value. In whole numbers, 40 orders reach the observed sum.
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", [5000.2, 0.5, 0.7, 0.4, 0.3, 0.5]).Build();
+        var spec = new RegressionSpec(design, Response.Poisson([50_003, 4, 5, 5, 4, 7]), Link.Log);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
+        Assert.True(test.IsExact);
+        Assert.Equal(40, test.Extreme);
+    }
+
     [Fact]
     public void PerfectDecimalLineAndItsReversalTieAtInfinity()
     {
@@ -161,7 +208,7 @@ public sealed class RegressionPermutationTests
         Assert.Equal(199, a.Permutations);
         Assert.Equal(0, a.Failed);
         Assert.InRange(a.Extreme, 1, 198);
-        Assert.Equal(a.Statistics.Count(s => s >= a.Statistic - 1e-12 * Math.Max(1, a.Statistic)), a.Extreme);
+        Assert.Equal(a.Statistics.Count(s => s >= a.Statistic - 1e-10 * Math.Max(1, a.Statistic)), a.Extreme);
         Assert.Equal((a.Extreme + 1.0) / 200, a.PValue);
         Assert.Equal(a.Statistics.ToArray(), b.Statistics.ToArray());
         Assert.Throws<ArgumentException>(() => RegressionPermutationTest.Compare(small, spec, 10, 1, [0], cancellationToken: token));

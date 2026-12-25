@@ -63,6 +63,27 @@ public sealed class DependentMixedRestrictionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ALoadedFitRefusesTheSameRows(bool kenwardRoger)
+    {
+        const double Year = 2018.1;
+        for (var turn = 0; turn < s_errors.Length; turn++)
+        {
+            var fit = Fit(turn, 2016, 1);
+            using var stream = new MemoryStream();
+            fit.Save(stream, includeKenwardRoger: true);
+            stream.Position = 0;
+            var loaded = GeneralizedLinearMixedModel.Load(stream);
+
+            double[][] means = [Mean(0, Year), Mean(1, Year), Mean(2, Year)];
+            Assert.Equal(Test(fit, kenwardRoger, Stack(fit, means)), Test(loaded, kenwardRoger, Stack(loaded, means)));
+            double[] combination = [.. means[0].Zip(means[1], (first, second) => 0.3 * first + 0.7 * second)];
+            Assert.Throws<ArgumentException>("hypothesis", () => Test(loaded, kenwardRoger, Stack(loaded, means[0], means[1], combination)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void TheErrorSuggestsAnotherOrigin(bool kenwardRoger)
     {
         var fit = Fit(0, 2016, 1);

@@ -43,6 +43,21 @@ public sealed class RegressionSpecTests
     }
 
     [Fact]
+    public void ASwitchOverEachKindOfResponseNeedsNoOtherArm()
+    {
+        Response[] responses = [Response.Gaussian([1d]), Response.Binomial([1], 2), Response.Poisson([1])];
+        Assert.Equal(responses.Select(response => response.Family), responses.Select(FamilyOf));
+
+        // The build fails if the compiler finds this switch incomplete.
+        static Family FamilyOf(Response response) => response switch
+        {
+            GaussianResponse => Family.Gaussian,
+            BinomialResponse => Family.Binomial,
+            PoissonResponse => Family.Poisson,
+        };
+    }
+
+    [Fact]
     public void MissingValuesAreRecordedWithoutDroppingOrReorderingRows()
     {
         NaInt<int>[] y = [1, NaInt<int>.Na, 3];

@@ -164,10 +164,9 @@ internal sealed class MixedModelSolver
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
-                TensorPrimitives.Multiply<double>(root, Math.Sqrt(_dispersion), root);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
-                    _dispersion, -value, effects, parameters[.._design.ParameterCount], _design.Factorization);
-                return new MixedModelFit(_spec, _method, iterations, norm, estimates);
+                    _dispersion, -value, effects, _design.Factorization);
+                return new MixedModelFit(_spec, _method, iterations, norm, estimates, parameters[.._design.ParameterCount]);
             }
             catch (NumericsArgumentException)
             {
@@ -550,7 +549,7 @@ internal sealed class MixedModelSolver
         return _population.Restore(rotated);
     }
 
-    // A matrix F with F F' = (X'V^-1 X)^-1 at a residual variance of one.
+    // A matrix B with B B' = s² (X'V^-1 X)^-1, for the residual variance s² and V at a residual variance of one.
     private double[] PopulationRoot()
     {
         // A Gaussian evaluation has already projected the columns.
@@ -559,27 +558,15 @@ internal sealed class MixedModelSolver
             _population.Project(_design, _design.Factor(_weights), _weights);
         }
 
-        return _population.InverseRoot();
+        var root = _population.InverseRoot();
+        TensorPrimitives.Multiply<double>(root, Math.Sqrt(_dispersion), root);
+        return root;
     }
 
     private double[] PopulationCovariance(double[] root)
     {
-        var covariance = new double[checked(_p * _p)];
-        for (var j = 0; j < _p; j++)
-        {
-            for (var k = 0; k <= j; k++)
-            {
-                var value = TensorPrimitives.Dot<double>(root.AsSpan(j * _p, _p), root.AsSpan(k * _p, _p)) * _dispersion;
-                if (!double.IsFinite(value))
-                {
-                    throw new OverflowException();
-                }
-
-                covariance[k * _p + j] = covariance[j * _p + k] = value;
-            }
-        }
-
-        return covariance;
+        var covariance = CoefficientFactor.GetCovariance(root, _p);
+        return VectorKernels.AllFinite(covariance) ? covariance : throw new OverflowException();
     }
 
     // Rounding changes the standard error of a coefficient in proportion to the root of its variance

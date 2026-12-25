@@ -10,7 +10,11 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Results shared by Gaussian, binomial and Poisson fits.</summary>
-public abstract class RegressionFit
+/// <remarks>
+/// Every fit is a <see cref="GaussianFit"/>, a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>. A C#
+/// <c>switch</c> over these types needs no other arm.
+/// </remarks>
+public closed class RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     private readonly RegressionSpec? _specification;
 
@@ -20,8 +24,7 @@ public abstract class RegressionFit
 
     private protected RegressionFit(FitSummary summary) => Summary = summary;
 
-    private protected static InvalidOperationException TrainingDataRequired => new(
-        "TrainingDataRequired. This fit was loaded from a file, which holds no training rows. Fit the model again for this member or test.");
+    private protected static InvalidOperationException TrainingDataRequired => FitSummary.TrainingDataRequired();
 
     /// <summary>Throws the named error for a fit without its rows. Call it before any check of the estimates.</summary>
     internal void RequireTrainingData() => _ = Specification;
@@ -295,22 +298,36 @@ public abstract class RegressionFit
     }
 
     /// <summary>Checks that the covariance is F Fᵀ for the factor F that the tests and intervals use.</summary>
-    /// <remarks>Rounding differs between the two, so this allows a small part of the product of two standard errors.</remarks>
     internal bool CovarianceMatchesFactor()
     {
-        const double Tolerance = 1e-9;
         var p = Rank;
         var covariance = new double[checked(p * p)];
         Covariance.FlattenTo(covariance);
-
-        // Give each row a power of two of its own, so that no product of two rows leaves the range of a double.
         var factor = new double[covariance.Length];
         var exponents = new int[p];
+        for (var i = 0; i < p; i++)
+        {
+            exponents[i] = CopyFactorRow(i, factor.AsSpan(i * p, p));
+        }
+
+        return CovarianceMatchesFactor(covariance, factor, exponents);
+    }
+
+    /// <summary>Checks that a covariance is F Fᵀ, where row i of F is a saved row times two to the power of exponent i.</summary>
+    /// <remarks>
+    /// Rounding differs between the two, so this allows a small part of the product of two standard errors. It overwrites
+    /// the factor and the exponents.
+    /// </remarks>
+    internal static bool CovarianceMatchesFactor(ReadOnlySpan<double> covariance, double[] factor, int[] exponents)
+    {
+        const double Tolerance = 1e-9;
+        var p = exponents.Length;
+
+        // Give each row a power of two of its own, so that no product of two rows leaves the range of a double.
         var norms = new double[p];
         for (var i = 0; i < p; i++)
         {
             var row = factor.AsSpan(i * p, p);
-            exponents[i] = CopyFactorRow(i, row);
             var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
             if (largest != 0)
             {

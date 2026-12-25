@@ -19,7 +19,7 @@ public sealed class FitExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(6, Directory.GetFiles(folder).Length);
+        Assert.Equal(10, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -33,6 +33,17 @@ public sealed class FitExchangeTests
         Check<GaussianFit>("gaussian", GaussianBits);
         Check<BinomialFit>("binomial", CountBits);
         Check<PoissonFit>("poisson", CountBits);
+        CheckMixed("mixedGaussian");
+        CheckMixed("mixedPoisson");
+
+        void CheckMixed(string name)
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".fit"));
+            var fit = GeneralizedLinearMixedModel.Load(file);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), MixedBits(fit));
+            var error = Assert.Throws<InvalidOperationException>(() => ParametricBootstrapTest.Compare(fit, fit, 10, seed: 1));
+            Assert.StartsWith("TrainingDataRequired. ", error.Message, StringComparison.Ordinal);
+        }
 
         void Check<TFit>(string name, Func<TFit, byte[]> bits) where TFit : RegressionFit
         {
@@ -58,6 +69,26 @@ public sealed class FitExchangeTests
             Response.Binomial([2, 3, 4, 3, 5, 7, 4, 6, 8], 10), Link.Logit)), CountBits);
         Write("poisson", GeneralizedLinearModel.FitPoisson(new RegressionSpec(design,
             Response.Poisson([0, 2, 4, 3, 1, 5, 7, 10, 6]), Link.Log, Offset.LogExposure([1d, 2, 1, 1, 1, 2, 2, 1, 3]))), CountBits);
+
+        // Eight schools with five rows each. No row has the school "s8".
+        const int Rows = 40;
+        double[] time = [.. Enumerable.Range(0, Rows).Select(i => (double)(i % 5))];
+        double[] eta = [.. Enumerable.Range(0, Rows).Select(i => (0.3 * time[i]) + Math.Sin(1.7 * (i / 5)) +
+            (0.4 * time[i] * Math.Cos(2.1 * (i / 5))) + (0.5 * Math.Sin(12.9898 * i)))];
+        var schools = GroupIndex.Create(Series.Create([.. Enumerable.Range(0, Rows).Select(i => "s" + (i / 5))], name: "school"),
+            [.. Enumerable.Range(0, 9).Select(g => "s" + g)]);
+        var line = new DesignMatrixBuilder().Intercept().Continuous("time", time, Center.Mean).Build();
+        WriteMixed("mixedGaussian", new RegressionSpec(line, Response.Gaussian(eta), Link.Identity).WithVarying(schools, line), true);
+        WriteMixed("mixedPoisson", new RegressionSpec(line, Response.Poisson([.. eta.Select(v => (int)(3 * Math.Exp(v)))]), Link.Log)
+            .WithVarying(schools, line, Covariance.Diagonal), false);
+
+        void WriteMixed(string name, RegressionSpec spec, bool includeKenwardRoger)
+        {
+            var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+            File.WriteAllBytes(Path.Combine(folder, name + ".bits"), MixedBits(fit));
+            using var file = File.Create(Path.Combine(folder, name + ".fit"));
+            fit.Save(file, includeKenwardRoger: includeKenwardRoger);
+        }
 
         void Write<TFit>(string name, FitResult<TFit> result, Func<TFit, byte[]> bits) where TFit : RegressionFit
         {
@@ -93,6 +124,26 @@ public sealed class FitExchangeTests
             var (lower, upper) = test.GetConfidenceInterval();
             return new[] { test.Estimate, test.StandardError, test.Statistic, test.PValue, lower, upper };
         }), .. Joint(fit)]);
+    }
+
+    // Predictions for known groups and for the population, then the tests of the slope if the fit is Gaussian.
+    private static byte[] MixedBits(MixedModelFit fit)
+    {
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([1 / 3d, 40, 2], name: "time")];
+        var rows = fit.Schema.Transform(frame);
+        var schools = fit.Varying[0];
+        var mapped = schools.ForRows(schools.Schema.Transform(frame), ((GroupIndex<string>)schools.Groups).Map(["s7", "s0", "s8"]));
+        double[] values = [.. fit.PredictMean(rows, [mapped]), .. fit.PredictPopulationMean(rows), fit.Dispersion, fit.LogLikelihood];
+        if (fit.Method == MixedModelMethod.Laplace)
+        {
+            return Bytes(values);
+        }
+
+        var test = fit.GetCoefficientTest(1);
+        var (lower, upper) = test.GetConfidenceInterval();
+        var adjusted = fit.KenwardRoger.GetCoefficientTest(1);
+        return Bytes([.. values, test.Estimate, test.StandardError, test.DegreesOfFreedom, test.PValue, lower, upper,
+            adjusted.StandardError, adjusted.DegreesOfFreedom, adjusted.PValue]);
     }
 
     private static double[] Joint(RegressionFit fit)

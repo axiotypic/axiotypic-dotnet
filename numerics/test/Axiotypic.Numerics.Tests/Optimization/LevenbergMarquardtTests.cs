@@ -128,6 +128,40 @@ public sealed class LevenbergMarquardtTests
     }
 
     [Theory]
+    [InlineData(1, 1000)]
+    [InlineData(1e-9, 1000)]
+    [InlineData(1e-12, 1)]
+    [InlineData(1e-30, -7)]
+    public void AnUnusedParameterDoesNotStopTheFitWhenResidualsAreSmall(double unit, double unused)
+    {
+        // The unused value is far larger than the residuals, so it must not count toward the size of the point.
+        var alone = LevenbergMarquardt.Minimize(Decay(unit), [1.8 * unit, 0.9], 12);
+        var fit = LevenbergMarquardt.Minimize(Decay(unit), [1.8 * unit, 0.9, unused], 12);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(5, fit.Point.Span[0] / unit, 1e-10);
+        Assert.Equal(0.4, fit.Point.Span[1], 1e-10);
+        Assert.Equal(unused, fit.Point.Span[2]);
+        Assert.Equal(alone.Iterations, fit.Iterations);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e-9)]
+    [InlineData(1e-13)]
+    [InlineData(1e-30)]
+    public void AParameterWithNoDerivativeAtTheStartIsStillFitted(double unit)
+    {
+        // The rate has no effect while the amplitude is zero.
+        var fit = LevenbergMarquardt.Minimize(Decay(unit), [0, 0.9], 12);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(5, fit.Point.Span[0] / unit, 1e-10);
+        Assert.Equal(0.4, fit.Point.Span[1], 1e-10);
+        Assert.InRange(fit.Iterations, 1, 12);
+    }
+
+    [Theory]
     [InlineData(1e-100)]
     [InlineData(1e-170)]
     [InlineData(1e-300)]
@@ -278,6 +312,76 @@ public sealed class LevenbergMarquardtTests
         Assert.True(fit.Converged);
         Assert.Equal(1, fit.Point.Span[0], 1e-12);
         Assert.Equal(0, fit.ResidualNorm, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1, 1, -3)]
+    [InlineData(1, 2, -5)]
+    [InlineData(1e11, 1, -3)]
+    [InlineData(1e200, 1, -3)]
+    [InlineData(1e-20, 1, -3)]
+    public void NumericalJacobianDoesNotProbeRoundingErrorAfterAStepToNearZero(double unit, double start, double solution)
+    {
+        // The first step is as long as the start, so it lands within rounding of zero, short of the solution.
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            for (var i = 0; i < r.Length; i++)
+            {
+                r[i] = (x[0] / unit - solution) * (i + 1);
+            }
+        }, [start * unit], 8);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(solution, fit.Point.Span[0] / unit, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(0, 1e-8)]
+    [InlineData(3, 1e-8)]
+    [InlineData(3, 1e-2)]
+    [InlineData(1e6, 6.055454452393343e-6)]
+    public void NumericalJacobianSeesEveryRowAfterAStepToNearZero(double offset, double step)
+    {
+        // Rounding hides a very small change in the first row but not in the second. At the largest offset,
+        // rounding also limits the derivative to about five digits.
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            r[0] = offset + x[0] - (offset - 13);
+            r[1] = x[0];
+        }, [1], 2, new() { DifferenceStep = step });
+
+        Assert.True(fit.Converged);
+        Assert.Equal(-6.5, fit.Point.Span[0], 1e-4);
+    }
+
+    [Fact]
+    public void NumericalJacobianSeesAChangeBesideALargeConstantAfterAStepToNearZero()
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = 1e6 + x[0] - 999987, [1], 1);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(-13, fit.Point.Span[0], 1e-9);
+    }
+
+    [Theory]
+    [InlineData(1e-8, 6.055454452393343e-6)]
+    [InlineData(1e-11, 6.055454452393343e-6)]
+    [InlineData(1e-10, 1e-3)]
+    [InlineData(1e-2, 1e-2)]
+    public void NumericalJacobianStaysAccurateFarBelowTheStart(double constant, double step)
+    {
+        // Half saturation at a value far below the start.
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            for (var i = 0; i < r.Length; i++)
+            {
+                var amount = 0.4 * (i + 1);
+                r[i] = amount / (x[0] / constant + amount) - amount / (1 + amount);
+            }
+        }, [1.7], 9, new() { DifferenceStep = step });
+
+        Assert.True(fit.Converged);
+        Assert.Equal(1, fit.Point.Span[0] / constant, 1e-6);
     }
 
     [Fact]
@@ -456,6 +560,20 @@ public sealed class LevenbergMarquardtTests
             Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1], 1, options));
         }
     }
+
+    // Residuals of a exp(-b t) at 12 times against a = 5 units and b = 0.4. Any further parameter is unused.
+    private static ResidualJacobian Decay(double unit) => (x, residuals, jacobian) =>
+    {
+        jacobian.Clear();
+        for (var i = 0; i < residuals.Length; i++)
+        {
+            var time = 0.5 * i;
+            var decay = Math.Exp(-x[1] * time);
+            residuals[i] = x[0] * decay - 5 * unit * Math.Exp(-0.4 * time);
+            jacobian[i * x.Length] = decay;
+            jacobian[i * x.Length + 1] = -time * x[0] * decay;
+        }
+    };
 
     private static void Quadratic(ReadOnlySpan<double> x, Span<double> residuals, Span<double> jacobian)
     {
