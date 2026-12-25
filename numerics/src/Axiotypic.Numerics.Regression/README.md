@@ -103,6 +103,10 @@ var comparison = fit.CompareNested(reduced);
 - `WaldTest` tests independent rows jointly with an F reference distribution. One
   restriction gives the square of the corresponding t statistic. The example gives F = 3
   for the zero slope test and the same result for the nested comparison.
+- `WaldTest` throws an `ArgumentException` if a row is a combination of the others, in Gaussian, binomial and Poisson
+  fits. An example is each of four groups against the mean of the four, where any three rows give the fourth. If a
+  predictor is far from zero, such as a year or a Unix time, rounding can hide whether rows are independent. Subtract an
+  origin from it first, for example with `Center.At(2018)`, and compute the contrast weights from the new values.
 - `CompareNested` accepts a strict reduction with the same response and offset objects.
   It verifies the retained column map and encoded row values. Use `Without` to preserve
   the training rows and transformations. The numerator uses the rank difference and the

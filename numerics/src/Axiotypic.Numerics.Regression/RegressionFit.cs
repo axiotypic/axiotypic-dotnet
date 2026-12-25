@@ -74,6 +74,25 @@ public abstract class RegressionFit
     /// <summary>Gets the row of one coefficient in a square root of the covariance.</summary>
     /// <returns>The power of two that multiplies the row, which keeps its entries in range.</returns>
     private protected abstract int CopyFactorRow(int index, Span<double> row);
+
+    /// <summary>Measures the terms that <see cref="EstimateRow"/> adds to make the factor of each contrast row.</summary>
+    /// <param name="contrast">At least two rows from the schema of this fit.</param>
+    /// <param name="sizes">Receives the sum of the lengths of the terms for each row. Rounding in the factor is relative to
+    /// this sum, and not to the length of the factor.</param>
+    private protected abstract void MeasureTerms(Contrast contrast, Span<Scaled> sizes);
+
+    /// <summary>Gets the length of one row of a factor, with a value of at least one unless the length is zero.</summary>
+    private protected static Scaled GetLength(ReadOnlySpan<double> row)
+    {
+        var norm = new ScaledNorm();
+        foreach (var element in row)
+        {
+            norm.Add(new Scaled(element, 0));
+        }
+
+        return norm.Length.Normalize();
+    }
+
     private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
@@ -143,6 +162,10 @@ public abstract class RegressionFit
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
+    /// <exception cref="ArgumentException">The hypothesis belongs to another schema, or its rows are dependent. Independent
+    /// rows are also refused if rounding hides that they are. To avoid that, subtract an origin from a predictor that is far
+    /// from zero, such as a year.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance.</exception>
     public abstract WaldTestResult WaldTest(LinearHypothesis hypothesis);
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
@@ -153,8 +176,21 @@ public abstract class RegressionFit
             throw new ArgumentException("There are more restrictions than independent columns in the design.", nameof(hypothesis));
         }
 
-        return WaldStatistic(hypothesis, Rank, EstimateRow, Rank * (double.BitIncrement(1) - 1)) ??
-            throw new ArgumentException("The joint test requires independent contrast rows.", nameof(hypothesis));
+        // The terms of a row can be far larger than its standard error, for example if a predictor is a year, and the
+        // rounding is relative to the terms. In units of its terms, one limit holds for every row. A separate limit for each
+        // row would not work, because a row with little rounding can depend on rows with much more.
+        var count = hypothesis.Contrast.RowCount;
+        Scaled[] sizes = [];
+        if (count > 1)
+        {
+            sizes = new Scaled[count];
+            MeasureTerms(hypothesis.Contrast, sizes);
+        }
+
+        return WaldStatistic(hypothesis, Rank, EstimateRow, count * Rank * (double.BitIncrement(1) - 1), sizes) ??
+            throw new ArgumentException("The joint test requires independent contrast rows. If these rows are " +
+                "independent, rounding hides that they are. Subtract an origin from each predictor that is far from " +
+                "zero, such as a year, and fit the model again.", nameof(hypothesis));
     }
 
     /// <summary>Estimates a linear function and writes a vector whose length is its standard error.</summary>
@@ -164,12 +200,16 @@ public abstract class RegressionFit
     /// <param name="hypothesis">The restrictions, no more of them than the width.</param>
     /// <param name="width">The number of columns of B.</param>
     /// <param name="estimate">Gives each estimate and its row of L B.</param>
-    /// <param name="tolerance">The smallest independent part of a row, relative to the largest.</param>
+    /// <param name="tolerance">The rows are dependent if the smallest singular value of L B is no larger than this, after
+    /// each row is divided by its size.</param>
+    /// <param name="sizes">The size of each row, no smaller than its standard error. If there are none, the standard errors
+    /// are the sizes.</param>
     /// <returns>The statistic, or null if the rows of L B are dependent.</returns>
-    internal static double? WaldStatistic(LinearHypothesis hypothesis, int width, RowEstimator estimate, double tolerance)
+    internal static double? WaldStatistic(LinearHypothesis hypothesis, int width, RowEstimator estimate, double tolerance,
+        ReadOnlySpan<Scaled> sizes = default)
     {
-        // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by
-        // the same standard error. QR on the transpose checks rank without forming L V Lᵀ.
+        // Let B Bᵀ = V. Divide each row of L B and the corresponding difference by the size of the row. QR on the transpose
+        // checks rank without forming L V Lᵀ.
         var contrast = hypothesis.Contrast;
         var count = contrast.RowCount;
         var factors = new double[checked(count * width)];
@@ -189,8 +229,17 @@ public abstract class RegressionFit
                 throw new ArgumentException("Each restriction needs a finite, positive standard error.", nameof(hypothesis));
             }
 
-            difference[i] = MarginalEstimate.GetStatistic(value, hypothesis.Target[i], error);
-            TensorPrimitives.Divide<double>(row, error, row);
+            // The size and the distance can leave the range of a double when the standard error and the estimate do not, so
+            // keep their powers of two apart.
+            var size = (sizes.IsEmpty ? new Scaled(error, 0) : sizes[i]).Normalize();
+            var target = hypothesis.Target[i];
+            var distance = double.IsFinite(value - target) ? new Scaled(value - target, 0)
+                : new Scaled(0.5 * value - 0.5 * target, 1);
+            difference[i] = distance.Ratio(size);
+            foreach (ref var element in row)
+            {
+                element = Math.ScaleB(element, -size.Exponent) / size.Value;
+            }
         }
 
         if (count == 1)
@@ -201,24 +250,23 @@ public abstract class RegressionFit
         var transpose = new ReadOnlyTensorSpan<double>(factors, [width, count], [1, width]);
         var qr = QrFactorization.Create(transpose, pivotColumns: true);
         var r = qr.GetR();
-        var threshold = Math.Abs(r[0]) * tolerance;
+        // A triangle can be nearly singular although each of its diagonals is large, so they do not show the rank.
+        if (SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(r, [count, count]))[^1] <= tolerance)
+        {
+            return null;
+        }
+
         // (L B)ᵀ P = Q R. Solve Rᵀ z = Pᵀ difference. The Wald sum of squares is zᵀ z.
         var z = new double[count];
         for (var i = 0; i < count; i++)
         {
-            var diagonal = r[i * count + i];
-            if (Math.Abs(diagonal) <= threshold)
-            {
-                return null;
-            }
-
             var rhs = difference[qr.ColumnPermutation[i]];
             for (var j = 0; j < i; j++)
             {
                 rhs = Math.FusedMultiplyAdd(-r[j * count + i], z[j], rhs);
             }
 
-            z[i] = rhs / diagonal;
+            z[i] = rhs / r[i * count + i];
         }
 
         return TensorPrimitives.Dot<double>(z, z);
