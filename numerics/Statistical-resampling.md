@@ -46,6 +46,9 @@ var bound = Bootstrap.ConfidenceInterval(
     alternative: AlternativeHypothesis.Greater);
 ```
 
+For BCa, a replicate ties with the observed statistic only if the two are exactly equal. Rounding can break such ties, so
+a change of units can move the limits. The move is usually much smaller than the change from another seed.
+
 BCa requires at least two observations and a statistic defined on samples one element shorter.
 Constant or nonfinite jackknife estimates, an extreme rank of zero or one, or a singular
 adjustment give NaN limits. The bootstrap standard error is still available. For a constant statistic the
