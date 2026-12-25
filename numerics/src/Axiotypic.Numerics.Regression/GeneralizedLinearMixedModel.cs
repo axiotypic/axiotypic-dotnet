@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -82,6 +83,20 @@ public static class GeneralizedLinearMixedModel
         return GeneralizedLinearModel.Fit(new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset))
             .Then(population => Fit(spec, population, method, maxIterations, tolerance, factorization));
     }
+
+    /// <summary>Reads one saved mixed-effects fit to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The new fit gives the same predictions and tests as the original. It has no training rows, so
+    /// <see cref="MixedModelFit.Specification"/>, values for each row and the bootstrap throw
+    /// <see cref="InvalidOperationException"/>. Transform new rows with <see cref="MixedModelFit.Schema"/> and
+    /// <see cref="FittedGroupEffects.Schema"/>, and map their keys with <see cref="FittedGroupEffects.Groups"/>.
+    /// </remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown format or version, exceeds a limit, or
+    /// holds a fixed-effect fit.</exception>
+    public static MixedModelFit Load(Stream source, SavedFileLimits? limits = null) =>
+        MixedFitFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
         int maxIterations, double tolerance, MixedModelFactorization factorization)
