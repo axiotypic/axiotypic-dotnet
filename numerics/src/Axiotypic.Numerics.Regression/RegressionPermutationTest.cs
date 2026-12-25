@@ -31,7 +31,7 @@ public sealed class RegressionPermutationTest
         Seed = seed;
         IsExact = exact;
         Statistics = Array.AsReadOnly(statistics);
-        var cutoff = double.IsPositiveInfinity(observed) ? observed : observed - 1e-12 * Math.Max(1, observed);
+        var cutoff = StatisticTies.GetCutoff(observed);
         Failed = statistics.Count(double.IsNaN);
         Extreme = statistics.Count(x => x >= cutoff);
     }

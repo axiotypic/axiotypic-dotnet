@@ -342,8 +342,9 @@ indices and offsets of a complete specification. Each group's trial count stays 
 fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation.
 
 The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference
-for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Count ties within
-1e-12 × max(1, observed). The null model uses estimated parameters, so this is a bootstrap approximation.
+for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within
+1e-8 × max(1, observed) of the observed one [count as ties](#ties-between-statistics). The null model uses estimated
+parameters, so this is a bootstrap approximation.
 See Davison and Hinkley, *Bootstrap Methods and their Application* (1997), chapter 4.
 
 Inspect `Replicates[i]` for the statistic and both refit statuses. A null status indicates that no fit
@@ -451,9 +452,7 @@ norm is zero, the comparison is undefined.
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information
 matrix stay fixed under the allowed shuffles. With an intercept the score calculation removes
 common predictor offsets before scaling. Without an intercept, shifting a predictor changes
-the model, and a large origin relative to its spread can obscure ties. Large decimal Gaussian responses with a small
-spread can also lose precision. Choose a suitable origin before converting to `double`
-where the model permits it.
+the model, and a large origin relative to its spread can obscure ties.
 
 `IsExact` reports exhaustive enumeration when the product of the block factorials fits the
 budget. The identity comes first and the p-value is the fraction in the upper tail. Otherwise
@@ -461,8 +460,16 @@ each permutation uses an independent Philox child, with 0x5045524D in the high s
 Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 (extreme + 1) / (permutations + 1), following
 [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
-Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
-in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+Statistics within 1e-8 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
+stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+
+### Ties between statistics
+
+Two orders of the data can have the same statistic on paper, and slightly different ones after rounding. A `double`
+cannot hold most decimals exactly, and the error grows with the size of the value. For example, 2020.1 has a larger error
+than 0.1. The permutation test and the parametric bootstrap allow for this with values up to about ten million times their
+smallest step, such as 1,000,000.1. For larger values, a test can miss ties and give a p-value that is too small. Subtract
+a common origin before you convert such values to `double`, if the model permits it.
 
 ## Estimate contrasts of an aliased design
 
