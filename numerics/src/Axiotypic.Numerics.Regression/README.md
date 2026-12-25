@@ -478,9 +478,18 @@ smallest step, such as 10,000.1. The allowance of the bootstrap suits values ten
 miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to `double`, if
 the model permits it.
 
-A permutation test of counts can also treat different statistics as ties, if a predictor and the counts both have an
-outlier more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too
-large.
+The permutation test has a lower limit if a Gaussian model fits almost perfectly, with an R² above about 0.99. Rounding
+then changes the F statistic more, and the test can miss ties if the predictor has values of about 30,000 times their
+smallest step or more. For example, let x be 10000, 10000.4, 10000.8 and 10001.2, and y be 0.1, 0.8, 1.6 and 2.4. The
+exact p-value is 0.083, but the test gives 0.042. If x is 0, 0.4, 0.8 and 1.2 instead, it gives 0.083.
+
+The permutation test can also treat different statistics as ties, if a predictor and the response both have an outlier
+more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too large.
+The effect depends on the response:
+
+- **Counts:** if the outliers are in the same row and about 10,000,000 times the smallest step, the p-value is about 1/n
+  for n rows, however strong the association between the other values.
+- **Gaussian:** the p-value is too large only if the outliers are in different rows. It is then more than 1/n in any case.
 
 ## Estimate contrasts of an aliased design
 

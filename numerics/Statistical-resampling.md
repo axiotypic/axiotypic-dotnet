@@ -130,18 +130,25 @@ a sum of products.
 
 This allowance is wider than the one in SciPy, which is about 2e-14 of the observed statistic. For
 decimals, SciPy can miss ties and give a smaller p-value. The allowance suits values up to about
-100,000 times their smallest step, such as 10,000.1. Three cases need care:
+100,000 times their smallest step, such as 10,000.1. Four cases need care:
 
 - For larger values, the test can miss ties, and the p-value is then too small.
 - The same can happen if the observed statistic is zero on paper.
+- It can also happen for a difference of very large numbers, such as 6.022e23. A `double` above about
+  4.5e15 is always a whole number, even after rounding. The wider allowance does not apply between two
+  whole numbers.
 - If both samples of an association have an outlier more than about 10,000 times the smallest step,
   most pairings differ only slightly. The test can count different statistics as ties, and the
-  p-value is then too large.
+  p-value is then too large. For example, take a correlation of n pairs, one of which has an outlier
+  of about 10,000,000 times the smallest step in both samples. The one-sided p-value is then about
+  1/n, however strong the association between the other values. That is the chance that a random
+  pairing keeps the outliers together.
 
-To avoid the first two, test integers. For values recorded to one decimal place, test tenths. To
-avoid the third as well, use a statistic that is a whole number itself, because the test does not
-count different whole numbers as ties. For example, the sum of products of integers gives the same
-p-value as their Pearson correlation.
+To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the
+third, use a larger unit, so that the numbers are smaller. To avoid the last, test integers with a
+statistic that is a whole number itself, because the test does not count different whole numbers as
+ties. For example, the sum of products of integers gives the same p-value as their Pearson
+correlation.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
