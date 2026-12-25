@@ -134,6 +134,66 @@ var tenths = PermutationTest.TwoSample(first, second,
 // The exact p-value is 0.7132. The same decimals as doubles, without rounding, give 0.5866.
 ```
 
+## Use several processor cores
+
+To share the work among threads, pass a seed and a number of workers in place of a generator. This suits a statistic
+that takes a while to compute, or a large sample.
+
+```csharp
+double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
+var interval = Bootstrap.ConfidenceInterval(
+    sample, x => SpanPrimitives.Median(x), iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1);
+// Estimate 3, standard error about 4.1588, limits 1 and 17.
+
+double[] x = [4, 9, 1, 5];
+double[] y = [2, 2, 1, 3];
+static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) =>
+    SpanPrimitives.Mean(a) - SpanPrimitives.Mean(b);
+var test = PermutationTest.TwoSample(
+    x, y, Difference, iterations: 49, seed: 292, maxDegreeOfParallelism: -1);
+// The p-value is 0.44, from 49 draws.
+```
+
+In F#, give the element type of the statistic.
+
+```fsharp
+open System
+open Axiotypic.Numerics
+
+let sample = [| 3.0; 1.0; -5.0; 3.0; 12.0; 2.0; 9.0; 17.0; 39.0 |]
+
+let interval =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> SpanPrimitives.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+`Bootstrap.Mean`, `Replicates` and `ConfidenceInterval`, and all three permutation tests, have this form.
+
+An F# function that passes on both a generator and a level must state the type of one of them, for example
+`(rng: IRandomSource)`, or name the argument, as in `level = level`. Otherwise F# cannot choose between the two forms of
+`ConfidenceInterval`, and reports error FS0041.
+
+- **Workers.** `maxDegreeOfParallelism` is the most workers at once, or −1 for no limit. One worker stays on the calling
+  thread. The number of workers never changes a result, so choose it for speed.
+- **The statistic must be safe to call from several threads at the same time.** It must not change anything that the
+  calls share, such as a counter or a buffer outside the function.
+- **The draws differ from those of a generator with the same seed**, because each replicate has a stream of its own.
+  Replicate `i` draws from `PhiloxStreams.Create(seed, RandomStreamOperation.NumericsBootstrap, job: i)`, and
+  permutation `i` from the same call with `NumericsPermutation`. Use that generator to replay one replicate.
+- **An exact permutation test makes no draws**, so it gives the result of the form that takes a generator. The workers
+  share its assignments too, and the delete-one estimates of BCa.
+- **Exceptions.** If the statistic throws, later replicates do not start, and you get the exception from the earliest
+  replicate that fails. If you cancel the `cancellationToken`, you get an `OperationCanceledException`, unless the
+  statistic has already thrown.
+
+For a cheap statistic of a small sample, a generator can be faster than one worker, because each replicate has to set up
+its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#several-workers) show where workers help.
+
 ## Inputs and reproducibility
 
 Methods that take observations accept a span, a rank-one tensor (including strided views) or a
@@ -156,6 +216,7 @@ uses one 32-bit word per pair, swapping on a zero low bit. A randomized associat
 shuffles a fresh copy of the second sample. Jackknife estimates are deterministic.
 Use a separate child stream per independent run for parallel simulations, for example
 `new Philox(seed: 292, stream: 37)`. A child index of zero differs from the root stream.
+The [forms that take a seed](#use-several-processor-cores) do this for each replicate.
 
 ## Choosing a budget
 
@@ -185,7 +246,8 @@ permutation tests and NumPy for delete-one estimates. It cross-checks the full b
 and permutation distributions with separate NumPy draws or exhaustive enumeration.
 The .NET tests compare 108 confidence intervals, 84 permutation tests, six jackknife
 datasets and 12 sets of bootstrap replicates, including the next 32-bit word after each
-randomized call. The fixtures cover PCG64-DXSM and Philox root and child streams.
+randomized call. The fixtures cover PCG64-DXSM and Philox root and child streams. For the forms that
+take a seed, NumPy draws two bootstraps and three permutation tests with a child stream per replicate.
 To regenerate the values, run from `numerics/test/Axiotypic.Numerics.Tests/ReferenceValues`.
 
 ```shell

@@ -11,6 +11,7 @@
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
+    <Compile Include="ResamplingTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
