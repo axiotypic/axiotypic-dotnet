@@ -37,6 +37,18 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 | SolveCholesky | 64 | 2,733.9 ns | 11.19 ns | 0 B |
 | SolveLower | 64 | 1,404.8 ns | 6.12 ns | 0 B |
 
+## Large LU factorizations
+
+`LuFactorization.Create` chooses its pivots one column at a time. If the smaller dimension
+is 72 or more, it factors 24 columns, and then subtracts their products from all of the
+columns after them. It makes the same subtractions as an update of every row after each
+column, in the same order and with the same rounding, so the factors and the permutation do
+not depend on the blocks. Smaller matrices, and processors that have no fused multiply-add
+for vectors, update every row after each column. The times above are of such small matrices.
+
+On an Apple M3 Max with 128-bit vectors, blocks made order 128 about 1.2 times as fast, order
+256 1.7 times and order 1,024 2.1 times.
+
 ## Large Cholesky factorizations
 
 `CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
@@ -83,6 +95,11 @@ same machine.
 One block holds every column at orders 16 and 64, so their gain comes from how the matrix
 is read and stored. In a separate test, orders 1 to 4 took up to 65 ns longer than before.
 
+When these times were taken, a block subtracted its products down the columns of the matrix.
+It now goes along the rows, because each row of a large matrix is in another page of memory.
+On an Apple M3 Max with 128-bit vectors that made order 2,048 1.4 times as fast, and orders
+up to 1,024 did not change.
+
 A matrix that fails the pivot test early now takes longer to reject. The current method
 copies and checks the whole matrix before the first pivot, and each block updates all of
 the columns that are left. The earlier method read a column only when it became a pivot.
@@ -109,21 +126,34 @@ entries about 5.6e-309. Each time is the median of three runs.
 
 | Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.120 | 0.121 | 0.201 | 0.168 |
-| 2 | 0.262 | 0.268 | 0.435 | 0.331 |
-| 16 | 33.2 | 11.8 | 38.5 | 12.2 |
-| 64 | 1,165 | 210 | 865 | 194 |
-| 256 | 33,027 | 3,509 | 29,871 | 3,656 |
-| 512 | 242,332 | 15,087 | 211,118 | 16,637 |
+| 1 | 0.120 | 0.127 | 0.201 | 0.170 |
+| 2 | 0.262 | 0.274 | 0.431 | 0.333 |
+| 16 | 33.1 | 11.5 | 38.5 | 12.2 |
+| 64 | 1,159 | 193 | 859 | 195 |
+| 256 | 32,785 | 3,511 | 29,589 | 3,608 |
+| 512 | 236,885 | 15,112 | 211,273 | 17,112 |
 
 The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
-work on them. `Create` takes up to 6 ns longer at orders 1 and 2.
+work on them. `Create` takes up to 12 ns longer at orders 1 and 2.
 
-If no diagonal entry is below 1e-302, both methods only check the diagonal. A program that
-holds both versions timed them at orders 1, 4, 8 and 16. The runtime compiles the code to suit
-the first matrices that a program factors, so the test began with four different sets of them.
-The median time of `CreatePivoted` changed by -4% to +4%. That of `Create` rose by 1% to 16%,
-which is 3 to 28 ns.
+If no diagonal entry is below 1e-302, both methods only check the diagonal. They also do
+less other work than at commit `3460621`, which saves more time than the check takes. The
+median times changed as follows:
+
+| Order | `Create` | `CreatePivoted` |
+| ---: | ---: | ---: |
+| 1 | -16% to -14% | -9% to -4% |
+| 4 | -8% to -5% | -4% to -2% |
+| 8 | -14% to -9% | -3% to -1% |
+| 16 | -26% to -22% | -3% to -1% |
+| 40 | -43% to -39% | -4% to -1% |
+
+The runtime compiles the code to suit the first matrices that a program factors, so each range
+covers four starts. The test program first factored many matrices of order 8, of order 100, of
+orders 4 and 64, or of orders 2, 8, 40 and 100. It holds three copies of each version, because
+the place of the code in memory also changes its speed. It times all the copies in short
+batches, in a random order, and takes the lower quartile of the batches for each copy. The
+median is over six runs and three copies.
 
 ## Sparse right-hand sides
 

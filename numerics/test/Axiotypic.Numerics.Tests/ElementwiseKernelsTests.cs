@@ -7,7 +7,8 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Series arithmetic and reductions on <see cref="NaFloat{T}"/> run the TensorPrimitives kernel on the wrapped
-/// values. They must give exactly what the element operators give, including signed zeros, infinities and NA.
+/// values, and so do the extremes of <see cref="NaInt{T}"/>. They must give exactly what the element operators give,
+/// including signed zeros, infinities and NA.
 /// </summary>
 public sealed class ElementwiseKernelsTests
 {
@@ -29,6 +30,63 @@ public sealed class ElementwiseKernelsTests
     {
         AssertReductions<double>(length);
         AssertReductions<float>(length);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(37)]
+    public void NaIntExtremes_MatchTheElementOperators(int length)
+    {
+        AssertExtremes<int>(length);
+        AssertExtremes<long>(length);
+        AssertExtremes<short>(length);
+
+        static void AssertExtremes<T>(int length)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            // At -1, no element is missing. The ends are the smallest and largest values apart from NA.
+            for (var missing = -1; missing < length; missing++)
+            {
+                var values = new NaInt<T>[length];
+
+                for (var i = 0; i < length; i++)
+                {
+                    values[i] = T.CreateChecked((i * 7 % 23) - 11);
+                }
+
+                AssertExtremesOf(values, missing);
+                values[length / 2] = T.MinValue;
+                values[length / 3] = NaInt<T>.MaxValue;
+                AssertExtremesOf(values, missing);
+            }
+        }
+
+        static void AssertExtremesOf<T>(NaInt<T>[] values, int missing)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            values = [.. values];
+
+            if (missing >= 0)
+            {
+                values[missing] = NaInt<T>.Na;
+            }
+
+            var largest = values.Aggregate(Largest);
+            var smallest = values.Aggregate(Smallest);
+            Assert.Equal(missing >= 0, largest.IsNa);
+            Assert.Equal(missing >= 0, smallest.IsNa);
+            Assert.Equal(largest, Series.Create(values).Max());
+            Assert.Equal(smallest, Series.Create(values).Min());
+            Assert.Equal(largest, Sequence.Max(values));
+            Assert.Equal(smallest, Sequence.Min(values));
+        }
+
+        static TNumber Largest<TNumber>(TNumber x, TNumber y)
+            where TNumber : INumber<TNumber> => TNumber.Max(x, y);
+
+        static TNumber Smallest<TNumber>(TNumber x, TNumber y)
+            where TNumber : INumber<TNumber> => TNumber.Min(x, y);
     }
 
     [Theory]

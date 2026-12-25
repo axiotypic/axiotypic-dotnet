@@ -36,6 +36,62 @@ public sealed class NumericPredictionTests
     }
 
     [Fact]
+    public void ADenseMatrixOfFloatsOrIntegersConvertsInBulkToTheSameBits()
+    {
+        // More values than one block holds. The shifts give small values, and long ones that a double has to round.
+        var random = new Philox(3);
+        var bits = new ulong[5000];
+        for (var i = 0; i < bits.Length; i++)
+        {
+            bits[i] = random.NextUInt64() >> (i % 64);
+        }
+
+        Check(Array.ConvertAll(bits, value => (float)value * (value % 2 == 0 ? 1e-40f : -1e-3f)));
+        Check(Array.ConvertAll(bits, value => BitConverter.UInt16BitsToHalf((ushort)(value & 0xBBFF))));
+        Check(Array.ConvertAll(bits, int.CreateTruncating));
+        Check(Array.ConvertAll(bits, uint.CreateTruncating));
+        Check(Array.ConvertAll(bits, long.CreateTruncating));
+        Check(bits);
+        Check(Array.ConvertAll(bits, short.CreateTruncating));
+        Check(Array.ConvertAll(bits, ushort.CreateTruncating));
+        Check(Array.ConvertAll(bits, byte.CreateTruncating));
+        Check(Array.ConvertAll(bits, sbyte.CreateTruncating));
+
+        static void Check<T>(T[] values) where T : struct, INumberBase<T>
+        {
+            var expected = Array.ConvertAll(values, double.CreateChecked);
+            var converted = new double[values.Length];
+            Assert.True(DenseData.TryConvert(new ReadOnlyTensorSpan<T>(values, [values.Length / 2, 2]), converted));
+            Assert.Equal(expected, converted);
+        }
+    }
+
+    [Fact]
+    public void ABulkConversionCanBeCanceled()
+    {
+        var output = new double[2];
+        Assert.ThrowsAny<OperationCanceledException>(() => DenseData.TryConvert(
+            new ReadOnlyTensorSpan<int>([1, 2], [2, 1]), output, new CancellationToken(canceled: true)));
+        Assert.Equal([0, 0], output);
+    }
+
+    [Fact]
+    public void AnInvalidValueFarIntoALargeMatrixIsNamedByEveryMethod()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const int rows = 3000;
+        var values = new float[rows * 2];
+        values[2 * 2500 + 1] = float.NaN;
+        var features = Tensor.Create(values, [rows, 2]);
+        // This model does not look at its features, so only the conversion can find the value.
+        var error = Assert.Throws<ArgumentException>("features", () => new Recorder().Predict(features));
+        Assert.Contains("row 2500, column 1", error.Message, StringComparison.Ordinal);
+        error = Assert.Throws<ArgumentException>("features",
+            () => Regressors.Mean().FitNumeric(features, new int[rows], cancellationToken: token));
+        Assert.Contains("row 2500, column 1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void APredictionFollowsANumericFit()
     {
         var token = TestContext.Current.CancellationToken;
@@ -167,6 +223,12 @@ public sealed class NumericPredictionTests
             () => Score(model, longs, [2, 1], [1, 0], AsDoubles(longs)));
         Assert.Equal([1, 3], longs);
 
+        // Only the last feature and the first result share storage.
+        long[] shared = [1, 2, 3, 0, 0];
+        Assert.Throws<ArgumentException>("destination",
+            () => Score(model, shared, [3, 1], [1, 0], AsDoubles(shared.AsSpan(2))));
+        Assert.Equal([1, 2, 3, 0, 0], shared);
+
         // Output can go into the padding between the features, as it can for doubles.
         double[] padded = [1, 0, 0, 3];
         Score(model, padded, [2, 1], [3, 0], padded.AsSpan(1, 2));
@@ -174,6 +236,18 @@ public sealed class NumericPredictionTests
         long[] spaced = [1, 0, 0, 3];
         Score(model, spaced, [2, 1], [3, 0], AsDoubles(spaced.AsSpan(1, 2)));
         Assert.Equal([1, BitConverter.DoubleToInt64Bits(1.5), BitConverter.DoubleToInt64Bits(1.5), 3], spaced);
+    }
+
+    // The features fit in a span of longs, but their bytes do not fit in a span of bytes.
+    [Fact(Explicit = true)]
+    [Trait("Tier", "Slow")]
+    public void OverlapIsReportedEvenWhenTheFeaturesOccupyTwoGiB()
+    {
+        Assert.SkipUnless(Environment.Is64BitProcess, "The test needs a two GiB array.");
+        const int Rows = 1 << 27;
+        var shared = new long[2 * Rows];
+        Assert.Throws<ArgumentException>("destination",
+            () => Score(new Recorder(), shared, [Rows, 2], [2, 1], AsDoubles(shared.AsSpan(0, Rows))));
     }
 
     [Fact]

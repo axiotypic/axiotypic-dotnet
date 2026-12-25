@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using Axiotypic.Modeling;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -173,5 +173,57 @@ public sealed class RegressionPermutationTests
             RegressionPermutationTest.Compare(small, spec, 0, 1, cancellationToken: token));
         Assert.Throws<OperationCanceledException>(() =>
             RegressionPermutationTest.Compare(small, spec, 10, 1, cancellationToken: new CancellationToken(true)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void APermutationThatOverflowsDoesNotChangeTheOthers(int maxDegreeOfParallelism)
+    {
+        var token = TestContext.Current.CancellationToken;
+        // The first response alone gives the coefficient of z, which overflows when a swap puts 1e300 there.
+        var design = new DesignMatrixBuilder().Continuous("x", [0d, 0, 1, 1]).Continuous("z", [1e-10, 0, 0, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([0, 1e300, 1, 2]), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 4, 17, [0, 0, 1, 1],
+            maxDegreeOfParallelism: maxDegreeOfParallelism, cancellationToken: token);
+        Assert.True(test.IsExact);
+        Assert.Equal([0, double.NaN, 0, double.NaN], test.Statistics.Select(value => Math.Round(value, 12)));
+    }
+
+    [Fact]
+    public void CancellationStopsATestThatIsRunning()
+    {
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", Enumerable.Range(0, 200).Select(i => (double)i).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, 200).Select(i => i % 7).ToArray()), Link.Log);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        source.CancelAfter(TimeSpan.FromMilliseconds(20));
+        // Without cancellation this takes many seconds.
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            RegressionPermutationTest.Compare(small, spec, 5_000_000, 1, cancellationToken: source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+    }
+
+    [Fact]
+    public void AllocationForEachPermutationDoesNotGrowWithTheRows()
+    {
+        // A new index array for each permutation would add 1,120 bytes to the difference.
+        Assert.InRange(PerPermutation(300) - PerPermutation(20), -16, 16);
+
+        static double PerPermutation(int n)
+        {
+            var design = new DesignMatrixBuilder().Intercept()
+                .Continuous("x", Enumerable.Range(0, n).Select(i => (double)i / n).ToArray()).Build();
+            var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, n).Select(i => i % 7).ToArray()), Link.Log);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            var few = AllocationCounter.Allocated(() => Compare(100));
+            var many = AllocationCounter.Allocated(() => Compare(300));
+            return (many - few) / 200.0;
+
+            RegressionPermutationTest Compare(int permutations) => RegressionPermutationTest.Compare(small, spec,
+                permutations, 1, maxDegreeOfParallelism: 1, cancellationToken: TestContext.Current.CancellationToken);
+        }
     }
 }

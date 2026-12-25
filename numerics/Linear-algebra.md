@@ -1,9 +1,10 @@
 # Dense linear algebra
 
 A matrix is a rank-two `ReadOnlyTensorSpan<T>`. Strided, padded and transposed inputs preserve
-their logical indices. Factorizations require real, finite entries. Each reads the input in
-double precision and owns the factors. Changes to the caller's buffer or a materialized
-factor do not affect subsequent solves. Conversion can round large integers or decimals.
+their logical indices. Call `AsReadOnlyTensorSpan()` to pass a `NumericMatrix<T>`. Factorizations
+require real, finite entries. Each reads the input in double precision and owns the factors.
+Changes to the caller's buffer or a materialized factor do not affect subsequent solves.
+Conversion can round large integers or decimals.
 
 ## Matrix products
 

@@ -1119,6 +1119,105 @@ public sealed class ExactGaussianProcessTests
         });
     }
 
+    [Fact]
+    public void PredictionsIntoBuffersGiveTheSameValuesAsTheOwnedResults()
+    {
+        // More queries than one block holds, in columns, with a gap after each row.
+        const int count = 70;
+        var model = GaussianProcessRegressors.Exact(Kernels.Constant(1) + Kernels.SquaredExponential(1, 0.7), 0.1)
+            .Fit(Tensor.Create(new double[] { 0, 0, 1, 0, 0, 2, 3, 1 }, [4, 2]), [1, -1, 2, 4], cancellationToken: Token);
+        var data = new double[2 * 3 * count];
+        Array.Fill(data, double.NaN);
+        for (var i = 0; i < count; i++)
+        {
+            data[3 * i] = 0.05 * i;
+            data[3 * i + 1] = 2 - 0.03 * i;
+        }
+
+        var query = Tensor.Create(data, [count, 2], [3, 1]);
+        var mean = new double[count];
+        var variance = new double[count];
+        var latent = model.PredictLatent(query);
+        Assert.Equal(0, model.PredictLatentInto(query, mean, variance));
+        Assert.Equal(latent.Mean, mean);
+        Assert.Equal(latent.Variance, variance);
+        var observed = model.PredictObservations(query);
+        Assert.Equal(0, model.PredictObservationsInto(query, mean, variance));
+        Assert.Equal(observed.Mean, mean);
+        Assert.Equal(observed.Variance, variance);
+        Assert.Equal(latent.Variance[0] + 0.1, variance[0], 1e-15);
+        Assert.Equal(0, model.PredictLatentInto(Tensor.Create(Array.Empty<double>(), [0, 2]), [], []));
+
+        // Rounding leaves the variance at both queries just below zero.
+        var constant = GaussianProcessRegressors.Exact(Kernels.Constant(3), 0).Fit(Column(0), [1], cancellationToken: Token);
+        Assert.Equal(2, constant.PredictLatentInto(Column(0, 0), mean.AsSpan(0, 2), variance.AsSpan(0, 2)));
+        Assert.Equal(2, constant.PredictObservationsInto(Column(0, 0), mean.AsSpan(0, 2), variance.AsSpan(0, 2)));
+    }
+
+    [Fact]
+    public void PredictionsIntoBuffersRejectAWrongLengthOrAnOverlapBeforeWriting()
+    {
+        // Two queries of one feature, with a gap of two elements between them.
+        var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(1, 1), 0.1)
+            .Fit(Column(0, 1), [1, 2], cancellationToken: Token);
+        double[] original = [0.5, 7, 7, 1.5, 7, 7, 7];
+        var data = original.ToArray();
+        Check("mean", 4..5, 5..7);
+        Check("mean", 4..7, 5..7);
+        Check("variance", 1..3, 4..5);
+        Check("variance", 1..3, 4..7);
+        Check("mean", 0..2, 4..6);
+        Check("mean", 2..4, 4..6);
+        Check("variance", 4..6, 0..2);
+        Check("variance", 4..6, 2..4);
+        Check("variance", 4..6, 5..7);
+        Check("variance", 5..7, 4..6);
+        Check("variance", 5..7, 5..7);
+        var wide = Assert.Throws<ArgumentException>("features",
+            () => model.PredictLatentInto(Tensor.Create(data, [1, 7]), new double[1], new double[1]));
+        Assert.Equal(wide.Message, Assert.Throws<ArgumentException>("features",
+            () => model.PredictObservationsInto(Tensor.Create(data, [1, 7]), new double[1], new double[1])).Message);
+
+        // The means can go into the gap.
+        Assert.Equal(0, model.PredictLatentInto(new(data, [2, 1], [3, 0]), data.AsSpan(1, 2), data.AsSpan(4, 2)));
+        var expected = model.PredictLatent(Column(0.5, 1.5));
+        Assert.Equal(expected.Mean, data.AsSpan(1, 2));
+        Assert.Equal(expected.Variance, data.AsSpan(4, 2));
+
+        void Check(string parameter, Range mean, Range variance)
+        {
+            Assert.Throws<ArgumentException>(parameter,
+                () => model.PredictLatentInto(new(data, [2, 1], [3, 0]), data.AsSpan(mean), data.AsSpan(variance)));
+            Assert.Throws<ArgumentException>(parameter,
+                () => model.PredictObservationsInto(new(data, [2, 1], [3, 0]), data.AsSpan(mean), data.AsSpan(variance)));
+            Assert.Equal(original, data);
+        }
+    }
+
+    [Fact]
+    public void PredictionsIntoBuffersAllocateNothing()
+    {
+        const int count = 100;
+        var train = Column(Enumerable.Range(0, 32).Select(i => i / 32.0).ToArray());
+        var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(1, 0.2), 0.01)
+            .Fit(train, Enumerable.Range(0, 32).Select(i => 2 + Math.Sin(i / 5.0)).ToArray(), cancellationToken: Token);
+        var query = Column(Enumerable.Range(0, count).Select(i => i / (double)count).ToArray());
+        var mean = new double[count];
+        var variance = new double[count];
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            _ = model.PredictLatentInto(query, mean, variance);
+            return mean;
+        }));
+        Assert.Equal(0, AllocationCounter.Allocated(() =>
+        {
+            _ = model.PredictObservationsInto(query, mean, variance);
+            return mean;
+        }));
+        Assert.Equal(2, mean[0], 0.1);
+        Assert.InRange(variance[0], 0.01, 0.02);
+    }
+
     [Theory]
     [InlineData(1e-200)]
     [InlineData(1e200)]

@@ -20,10 +20,10 @@ public static class Functions
         // cannot lose a finite log value or overflow its reverse pass.
         return value.Operation switch
         {
-            Operation.Exp => value.Left!,
-            Operation.Logistic => LogLogistic(value.Left!),
+            Operation.Exp => value.Left!.WithNamesOf(value),
+            Operation.Logistic => LogLogistic(value.Left!).WithNamesOf(value),
             Operation.Subtract when value.Left is { Operation: Operation.Constant, Data: [1.0] }
-                && value.Right?.Operation == Operation.Logistic => Log1mLogistic(value.Right.Left!),
+                && value.Right?.Operation == Operation.Logistic => Log1mLogistic(value.Right.Left!).WithNamesOf(value),
             _ => Expr.Unary(Operation.Log, value),
         };
     }

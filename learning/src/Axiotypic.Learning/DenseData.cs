@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
@@ -38,6 +39,45 @@ internal static class DenseData
         var width = checked((int)features.Lengths[1]);
         values = default;
         return (width == 1 || features.Strides[1] == 1) && features.TryGetSpan([row, 0], width, out values);
+    }
+
+    // Every value of a nonempty matrix in row order, if no padding or stride separates them.
+    internal static bool TryGetValues<T>(in ReadOnlyTensorSpan<T> features, out ReadOnlySpan<T> values)
+    {
+        values = default;
+        return features.FlattenedLength is > 0 and <= int.MaxValue
+            && features.TryGetSpan([0, 0], (int)features.FlattenedLength, out values);
+    }
+
+    // Converts a dense matrix of floats or integers in bulk. Returns false if the caller has to convert each value
+    // itself, either to support another type or layout or to name a value that is not finite.
+    internal static bool TryConvert<T>(in ReadOnlyTensorSpan<T> features, Span<double> destination,
+        CancellationToken cancellationToken = default) where T : struct, INumberBase<T>
+    {
+        // Every finite value of these types converts to a finite double, and none stands for a missing value.
+        var isSupported = typeof(T) == typeof(float) || typeof(T) == typeof(Half)
+            || typeof(T) == typeof(int) || typeof(T) == typeof(uint) || typeof(T) == typeof(long) || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(short) || typeof(T) == typeof(ushort) || typeof(T) == typeof(byte) || typeof(T) == typeof(sbyte);
+        if (!isSupported || !TryGetValues(features, out var values))
+        {
+            return false;
+        }
+
+        // A block of this length stays in the cache until its values are checked.
+        const int BlockLength = 4096;
+        for (var start = 0; start < values.Length; start += BlockLength)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var length = Math.Min(BlockLength, values.Length - start);
+            var block = destination.Slice(start, length);
+            TensorPrimitives.ConvertChecked(values.Slice(start, length), block);
+            if (!TensorPrimitives.IsFiniteAll<double>(block))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Checks a matrix to transform or predict from, and returns its row count. It can have no rows.
@@ -87,6 +127,12 @@ internal static class DenseData
     // Check logical elements only. Padding can contain arbitrary values or serve as the output.
     internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default)
     {
+        // Check a dense matrix all at once. If that finds a fault, the rows in order show which to report.
+        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && TensorPrimitives.IsFiniteAll(all))
+        {
+            return;
+        }
+
         var columns = (int)features.Lengths[1];
         for (var row = 0; row < features.Lengths[0]; row++)
         {

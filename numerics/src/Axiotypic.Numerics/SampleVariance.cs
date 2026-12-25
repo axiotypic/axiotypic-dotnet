@@ -153,7 +153,11 @@ internal readonly struct SampleVariance
         return double.ScaleB(Math.Sqrt(_scaled), _exponent - exponent);
     }
 
-    private static bool IsAccurate<T>(double squares, double mean, int count)
+    /// <summary>
+    /// Returns whether a sum of squared deviations from a rounded mean is precise enough to use. It is not if a value
+    /// is missing or infinite.
+    /// </summary>
+    public static bool IsAccurate<T>(double squares, double mean, int count)
     {
         // No square has overflowed, and any that vanished are too small to matter. The pattern also refuses NaN,
         // which the correction gives when the sum overflowed.

@@ -277,6 +277,7 @@ var x = Column.Copy(days);
 var lastTwo = Column.Copy(days.AsSpan(1, 2));
 var y = Column.FromSeries(prices);
 var shared = Column.Share(readings); // no copy
+var panel = Plot.Line(x, y);
 ```
 
 ```fsharp
@@ -294,7 +295,11 @@ let x = Column.ofArray days
 let lastTwo = Column.ofArray days[1..2]
 let y = Column.FromSeries prices
 let shared = Column.ofImmutableArray readings // no copy
+let panel = Plot.lineColumns x y
 ```
+
+In C#, `Plot.Points` and `Plot.Line` each take two arrays, two columns or two series. F# has a function for each, such as
+`Plot.line`, `Plot.lineColumns` and `Plot.lineSeries`.
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write

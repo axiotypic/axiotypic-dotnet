@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="FitExchangeTests.fs" />
+    <Compile Include="ErrorMethodTests.fs" />
     <Compile Include="EstimableFitTests.fs" />
   </ItemGroup>
   <ItemGroup>

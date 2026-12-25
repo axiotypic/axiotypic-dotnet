@@ -228,6 +228,44 @@ internal sealed class CountSolver
         return new NotConverged(maxIterations);
     }
 
+    /// <summary>
+    /// Repeats the last factorization of a fit, and gives each row of the design in the coordinates of the covariance
+    /// factor. Their products with the scores of the rows add up to zero.
+    /// </summary>
+    /// <remarks>
+    /// The weighted rows are orthonormal. These have no weight, because a weight can round to zero beside a score that
+    /// does not.
+    /// </remarks>
+    internal static double[] GetUnweightedRows(RegressionSpec spec, ReadOnlySpan<CountRow> rows)
+    {
+        var solver = new CountSolver(spec);
+        var (n, p) = (solver._n, solver._p);
+        var design = solver.TryFactor(solver._design)?.GetU();
+        for (var i = 0; design is not null && i < n; i++)
+        {
+            TensorPrimitives.Multiply(design.AsSpan(i * p, p), rows[i].RootWeight, solver._weighted.AsSpan(i * p, p));
+        }
+
+        if (design is null || solver.TryFactor(solver._weighted) is not { } svd)
+        {
+            throw new InvalidOperationException("The weighted design could not be factored again.");
+        }
+
+        // sqrt(W) D = U S Vᵀ, so the row d of the design has the coordinates d V S⁻¹.
+        var vt = svd.GetVT();
+        var result = new double[design.Length];
+        for (var i = 0; i < n; i++)
+        {
+            for (var k = 0; k < p; k++)
+            {
+                result[i * p + k] =
+                    TensorPrimitives.Dot<double>(design.AsSpan(i * p, p), vt.AsSpan(k * p, p)) / svd.SingularValues[k];
+            }
+        }
+
+        return result;
+    }
+
     private double[] Initial()
     {
         if (_spec.Response is PoissonResponse events)
