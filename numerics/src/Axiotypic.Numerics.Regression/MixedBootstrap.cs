@@ -108,19 +108,13 @@ public sealed partial class ParametricBootstrapTest
             {
                 var eta = design.Multiply(i, modes)
                     + TensorPrimitives.Dot(spec.Design.RowSpan(i), reduced.Coefficients.AsReadOnlySpan())
-                    + (spec.Offset is { } offset ? offset.Values[i] : 0);
+                    + spec.OffsetAt(i);
                 if (!double.IsFinite(eta))
                 {
                     return new(null, null, double.NaN);
                 }
 
-                means[i] = spec.Link switch
-                {
-                    Link.Log => Math.Exp(eta),
-                    Link.Logit when eta < 0 => Math.Exp(eta) / (1 + Math.Exp(eta)),
-                    Link.Logit => 1 / (1 + Math.Exp(-eta)),
-                    _ => eta,
-                };
+                means[i] = RegressionSpec.Mean(spec.Link, eta);
                 if (spec.Link == Link.Log && means[i] > int.MaxValue)
                 {
                     return new(null, null, double.NaN);

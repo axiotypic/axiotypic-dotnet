@@ -83,6 +83,34 @@ public sealed class DesignMatrixTests
     }
 
     [Fact]
+    public void ColumnNamesShowCategoryKeysAndNotValueLabels()
+    {
+        var region = Series.Create([1, 2, 1], name: "region", categories: new CategorySet<int>([1, 2]),
+            valueLabels: new ValueLabelCollection<int>([new(1, "North"), new(2, "South")]));
+        var design = new DesignMatrixBuilder().Intercept().Categorical(region).Build();
+        Assert.Equal("region[2]", design.Schema.Columns[1].DisplayName);
+    }
+
+    [Fact]
+    public void OverflowReportsTheColumnAndTheRow()
+    {
+        var scaled = new DesignMatrixBuilder().Continuous("x", [1.0, 1e10], default, Scale.By(1e-300));
+        Assert.Equal("Encoding 'x' overflowed at row 1.", Assert.Throws<OverflowException>(() => scaled.Build()).Message);
+
+        double[] large = [1, 1e200];
+        var product = new DesignMatrixBuilder().Continuous("x", large).Continuous("z", large).Interaction("x", "z");
+        const string Expected = "Interaction column 2 overflowed at row 1.";
+        Assert.Equal(Expected, Assert.Throws<OverflowException>(() => product.Build()).Message);
+
+        double[] small = [1, 2];
+        var schema = new DesignMatrixBuilder().Continuous("x", small).Continuous("z", small).Interaction("x", "z").Build().Schema;
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create(large, name: "x"), ReadOnlySeries.Create(large, name: "z")];
+        Assert.Equal(Expected, Assert.Throws<OverflowException>(() => schema.Transform(frame)).Message);
+        Assert.Equal(Expected, Assert.Throws<OverflowException>(
+            () => schema.TransformInto(frame, new TensorSpan<double>(new double[8], [2, 3], [4, 1]))).Message);
+    }
+
+    [Fact]
     public void ProductUsesRightFastestOrderAndLiteralNamesRemainDistinct()
     {
         var design = new DesignMatrixBuilder()

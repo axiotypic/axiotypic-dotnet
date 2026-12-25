@@ -64,9 +64,17 @@ public sealed class ComparisonKernelsTests
     [MemberData(nameof(Lengths))]
     public void NaIntComparisons_KeepTheirNaRules(int length)
     {
-        var specials = new[] { NaInt<int>.Na, (NaInt<int>)0, (NaInt<int>)1, (NaInt<int>)(-1), (NaInt<int>)int.MinValue };
+        AssertNaRules<int>(length);
+        AssertNaRules<long>(length);
+        AssertNaRules<short>(length);
 
-        AssertMatchesOperators(length, specials, static v => v);
+        static void AssertNaRules<T>(int length)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            NaInt<T>[] specials =
+                [NaInt<T>.Na, T.Zero, T.One, -T.One, T.MinValue, NaInt<T>.MaxValue, T.CreateTruncating(300)];
+            AssertMatchesOperators(length, specials, static v => v);
+        }
     }
 
     [Fact]

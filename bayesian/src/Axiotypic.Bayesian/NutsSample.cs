@@ -34,6 +34,7 @@ public sealed class NutsChain
     }
 
     internal ReadOnlyMemory<NutsDrawDiagnostics> RetainedDiagnostics => _diagnostics;
+    internal ReadOnlySpan<double> Values => _values;
     internal ReadOnlySpan<double> Position(int draw) => _values.AsSpan(draw * _inverseMass.Length, _inverseMass.Length);
 
     /// <summary>Gets the zero-based chain and random stream index.</summary>
@@ -88,14 +89,7 @@ public sealed class NutsSample
         PosteriorVariable.ValidateDestination(destination, [Chains.Count, Options.Draws, CoordinateCount]);
         foreach (var chain in Chains)
         {
-            var values = chain.Positions;
-            for (var i = 0; i < Options.Draws; i++)
-            {
-                for (var j = 0; j < CoordinateCount; j++)
-                {
-                    destination[chain.Index, i, j] = values[i, j];
-                }
-            }
+            PosteriorVariable.CopyChain(chain.Values, chain.Index, destination);
         }
     }
 }

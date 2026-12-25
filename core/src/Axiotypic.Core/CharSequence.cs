@@ -338,9 +338,10 @@ public readonly struct CharSequence
     }
 
     /// <inheritdoc/>
+    /// <remarks>If the sequence is the whole of a string, this returns that string. Otherwise, it makes a new one.</remarks>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        return new(_value.Span);
+        return _value.ToString();
     }
 
     /// <inheritdoc/>

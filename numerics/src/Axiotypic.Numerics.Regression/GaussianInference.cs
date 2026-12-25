@@ -121,21 +121,22 @@ public sealed partial class GaussianFit
         var model = slopes.Predictor;
         var factor = slopes.Factor.Span;
         var (sigma, exponent) = Sigma;
-        var column = new double[p];
-        for (var j = 0; j < p; j++)
+        if (index > 0 || !model.HasIntercept)
         {
-            var value = factor[index * p + j];
-            if (index == 0 && model.HasIntercept)
+            TensorPrimitives.Multiply(factor.Slice(index * p, p), sigma, row);
+        }
+        else
+        {
+            var column = new double[p];
+            for (var j = 0; j < p; j++)
             {
                 for (var k = 0; k < p; k++)
                 {
                     column[k] = factor[k * p + j];
                 }
 
-                value = LeastSquares.Difference(value, model.Origins, column);
+                row[j] = LeastSquares.Difference(factor[j], model.Origins, column) * sigma;
             }
-
-            row[j] = value * sigma;
         }
 
         return exponent - model.Exponents[index];
@@ -172,7 +173,7 @@ public sealed partial class GaussianFit
             throw new ArgumentException("Supply one nonzero contrast row.", nameof(hypothesis));
         }
 
-        var test = Estimate(hypothesis.Contrast).Test(0, hypothesis.Target[0]);
+        var test = Estimate(hypothesis.Contrast, nameof(hypothesis)).Test(0, hypothesis.Target[0]);
         return new TTestResult
         {
             Estimate = test.Estimate,
@@ -224,10 +225,7 @@ public sealed partial class GaussianFit
     {
         ArgumentNullException.ThrowIfNull(rows);
         RequireInference();
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var means = PredictMean(rows, offset);
         var critical = new StudentTDistribution(DegreesOfFreedom).UpperQuantile((1 - level) / 2);

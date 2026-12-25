@@ -5,15 +5,10 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-/// <summary>
-/// Regression tests for bugs identified in the Axiotypic.Numerics review and fixed in
-/// the same change set. Grouped by bug rather than by source file so each fix is
-/// covered by a self-contained set of assertions.
-/// </summary>
 public class BugFixesTests
 {
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #1: NaInt<T> operator % was infinite recursion.
+    // NaInt<T>: remainder
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -49,14 +44,8 @@ public class BugFixesTests
         Assert.True(result.IsNa);
     }
 
-    // (Earlier revisions had a `DoesNotRecurseInfinitely` test that ran the
-    // operator on a worker thread to "bound" a regression. StackOverflowException
-    // terminates the entire process regardless of thread, so the wrapper provided
-    // no actual safety; the four `NaInt_Modulo_*` tests above already exercise
-    // the operator and would crash the test host if the recursion regressed.)
-
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #2: NaInt<T>.ToString(format)/TryFormat ignored IsNa.
+    // NaInt<T>: formatting
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -101,7 +90,7 @@ public class BugFixesTests
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #3: NaInt<T>.PopCount didn't propagate Na.
+    // NaInt<T>: PopCount
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -125,9 +114,7 @@ public class BugFixesTests
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #4: SeriesValue.ToString threw NotImplementedException for every
-    // Na* variant. With the storage-encoding fix, an Na value should also
-    // round-trip cleanly to "NA".
+    // SeriesValue: text and round trips of the NA types
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -188,12 +175,8 @@ public class BugFixesTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
-            // The Na branch must format the DateTime with InvariantCulture, so it
-            // produces the same string as the non-Na DateTime branch — not the
-            // ambient culture's date format.
-            Assert.Equal(
-                SeriesValue.FromDateTime(dt).ToString(),
-                SeriesValue.FromNaDateTime((NaValue<DateTime>)dt).ToString());
+            Assert.Equal("01/15/2026 09:30:00", SeriesValue.FromDateTime(dt).ToString());
+            Assert.Equal("01/15/2026 09:30:00", SeriesValue.FromNaDateTime((NaValue<DateTime>)dt).ToString());
         }
         finally
         {
@@ -273,9 +256,7 @@ public class BugFixesTests
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #5: NaValue<T> threw NotImplementedException from
-    // TernaryEquals/EqualOrBothNa/EqualOrEitherNa and Parse(string,...) /
-    // TryParse(string,...).
+    // NaValue<T>: comparison and parsing
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -381,7 +362,7 @@ public class BugFixesTests
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #6: DataFrame mutation didn't enforce equal column length.
+    // DataFrame: columns of equal length
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -497,9 +478,7 @@ public class BugFixesTests
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Bug #7: ReadOnlySeries<T>.Equals(object) checked `obj is Series<T>`
-    // and so never returned true for ReadOnlySeries-vs-ReadOnlySeries via
-    // object equality.
+    // Equals(object) of series
     // ─────────────────────────────────────────────────────────────────────
 
     [Fact]

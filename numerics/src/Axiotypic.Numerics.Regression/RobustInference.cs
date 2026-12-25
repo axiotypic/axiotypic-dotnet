@@ -142,7 +142,7 @@ public sealed class RobustInference
     public IReadOnlyList<RobustTest> Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
-        _fit.CheckContrast(contrast);
+        _fit.CheckContrast(contrast, nameof(contrast));
         return Array.AsReadOnly(Enumerable.Range(0, contrast.RowCount).Select(row => Test(contrast, row, 0)).ToArray());
     }
 
@@ -158,7 +158,7 @@ public sealed class RobustInference
             throw new ArgumentException("Supply one nonzero contrast row.", nameof(hypothesis));
         }
 
-        _fit.CheckContrast(hypothesis.Contrast);
+        _fit.CheckContrast(hypothesis.Contrast, nameof(hypothesis));
         return Test(hypothesis.Contrast, 0, hypothesis.Target[0]);
     }
 
@@ -171,7 +171,7 @@ public sealed class RobustInference
     public RobustWaldTest WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
-        _fit.CheckContrast(hypothesis.Contrast);
+        _fit.CheckContrast(hypothesis.Contrast, nameof(hypothesis));
         var count = hypothesis.Contrast.RowCount;
         var most = Math.Min(_width, DegreesOfFreedom ?? _width);
         if (count > most)

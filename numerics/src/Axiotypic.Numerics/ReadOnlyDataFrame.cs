@@ -134,6 +134,18 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
         return new ReadOnlyDataFrame(ReadOnlyListCollection.Create(columns));
     }
 
+    /// <summary>Creates an unnamed read-only data frame from the supplied <paramref name="columns"/>, in that order.</summary>
+    /// <param name="columns">
+    /// The columns. The frame copies the array, so a later change to the array does not change the frame, but it shares
+    /// each series. If there are no columns or the array is <see langword="null"/>, the frame is empty.
+    /// </param>
+    /// <exception cref="ArgumentNullException">One of the <paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
+    public static ReadOnlyDataFrame Create(params ReadOnlySeries[]? columns)
+    {
+        return Create((ReadOnlySpan<ReadOnlySeries>)columns);
+    }
+
     IEnumerable<IReadOnlySeries> IReadOnlyDataFrame.GetReadOnlySeriesEnumerable()
     {
         return this;

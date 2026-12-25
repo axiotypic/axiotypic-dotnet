@@ -20,9 +20,9 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// This is the population skewness times <c>√(n(n - 1)) / (n - 2)</c>, the adjusted Fisher–Pearson
-    /// coefficient. SciPy gives it for <c>bias=False</c>. The result is NaN if a value is missing or infinite, or
-    /// if every value is the same. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is
+    /// This is the population skewness times <c>√(n(n - 1)) / (n - 2)</c>, the adjusted Fisher–Pearson coefficient.
+    /// SciPy gives it for <c>bias=False</c>. The result is NaN if a value is missing or infinite, or if every value is
+    /// the same. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is
     /// computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">There are fewer than three values.</exception>
@@ -56,9 +56,10 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// This is the mean cubed deviation over the cube of the population standard deviation, SciPy's default. The
-    /// result is NaN if a value is missing or infinite, or if every value is the same. A <see cref="Half"/>,
-    /// <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/> and converted.
+    /// This is the mean cubed deviation over the cube of the population standard deviation, SciPy's default. The result
+    /// is NaN if a value is missing or infinite, or if every value is the same. A <see cref="Half"/>,
+    /// <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in
+    /// <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult PopulationSkewness<T, TResult>(ReadOnlySpan<T> span)

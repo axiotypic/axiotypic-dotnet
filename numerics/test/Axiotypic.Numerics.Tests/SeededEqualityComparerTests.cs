@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -165,6 +166,19 @@ public class SeededEqualityComparerTests
         AssertSpread([.. s_equalHalves.Select(static ticks => (NaValue<TimeSpan>)new TimeSpan(ticks))]);
         AssertSpread([.. Enumerable.Range(1, Count).Select(static half => (NaValue<decimal>)new decimal(half, half, 0, false, 0))]);
 
+        // Numbers of the same length, because the default hash of the decimal types depends on it.
+        Decimal64[] decimals = [.. Enumerable.Range(1_000_000, Count).Select(static half => Decimal64.CreateChecked(EqualHalves(half)))];
+        AssertSpread(decimals);
+        AssertSpread([.. decimals.Select(static number => new NaFloat<Decimal64>(number))]);
+
+        var high = new UInt128(60_000_000_000_000, 0);
+        Decimal128[] longDecimals = [.. s_equalHalves.Select(bits => Decimal128.CreateChecked(high + (ulong)bits))];
+        AssertSpread(longDecimals);
+        AssertSpread([.. longDecimals.Select(static number => new NaFloat<Decimal128>(number))]);
+
+        AssertSpread([.. s_equalHalves.Select(static bits => new Complex(BitConverter.Int64BitsToDouble(bits), 1.0))]);
+        AssertSpread([.. s_equalHalves.Select(static bits => new Complex(1.0, BitConverter.Int64BitsToDouble(bits)))]);
+
         // A day has too few ticks for more times than this to share a hash.
         TimeOnly[] times = [.. s_equalHalves.Take(200).Select(static ticks => new TimeOnly(ticks))];
         AssertSpread(times);
@@ -256,6 +270,12 @@ public class SeededEqualityComparerTests
         AssertEqual(decimal.MaxValue, decimal.Parse("79228162514264337593543950335", CultureInfo.InvariantCulture));
         AssertEqual(0.0000000000000000000000000010m, 0.000000000000000000000000001m);
 
+        AssertEqualDecimals<Decimal64>();
+        AssertEqualDecimals<Decimal128>();
+
+        AssertEqual(new Complex(0.0, -0.0), new Complex(-0.0, 0.0));
+        AssertEqual(new Complex(double.NaN, 1.0), new Complex(BitConverter.UInt64BitsToDouble(0x7FF8_0000_0000_1234), 1.0));
+
         var ticks = new DateTime(2026, 11, 13, 1, 2, 3).Ticks;
         var utc = new DateTime(ticks, DateTimeKind.Utc);
         var unspecified = new DateTime(ticks, DateTimeKind.Unspecified);
@@ -274,6 +294,31 @@ public class SeededEqualityComparerTests
         AssertEqual(NaValue<Guid>.Na, NaValue<Guid>.Na);
         AssertEqual((NaValue<decimal>)1m, (NaValue<decimal>)1.00m);
 
+        static void AssertEqualDecimals<T>()
+            where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            AssertBoth(Parse("1"), Parse("1.00"));
+            AssertBoth(Parse("-120"), Parse("-120.00000"));
+            AssertBoth(Parse("120"), Parse("1.2E2"));
+            AssertBoth(Parse("1E380"), Parse("1.00000E380"));
+            AssertBoth(T.Zero, Parse("0.000"));
+            AssertBoth(T.Zero, T.NegativeZero);
+            AssertBoth(T.NaN, -T.NaN);
+            AssertBoth(T.PositiveInfinity, T.One / T.Zero);
+            AssertBoth(T.NegativeInfinity, -T.PositiveInfinity);
+
+            static void AssertBoth(T x, T y)
+            {
+                AssertEqual(x, y);
+                AssertEqual(new NaFloat<T>(x), new NaFloat<T>(y));
+            }
+
+            static T Parse(string text)
+            {
+                return T.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+            }
+        }
+
         static void AssertEqual<T>(T x, T y)
             where T : IEquatable<T>
         {
@@ -282,6 +327,24 @@ public class SeededEqualityComparerTests
             Assert.True(x.Equals(y));
             Assert.True(comparer.Equals(x, y));
             Assert.Equal(comparer.GetHashCode(x), comparer.GetHashCode(y));
+        }
+    }
+
+    [Fact]
+    public void DecimalNumbers_ThatDifferOnlyInSignOrExponent_HaveDifferentHashes()
+    {
+        AssertDifferent<Decimal64>(-398, 384);
+        AssertDifferent<Decimal128>(-6176, 6144);
+
+        static void AssertDifferent<T>(int smallest, int largest)
+            where T : struct, IFloatingPointIeee754<T>
+        {
+            T[] powers = [.. Enumerable.Range(smallest, largest - smallest + 1).Select(static exponent => T.Parse($"1E{exponent}", NumberStyles.Float, CultureInfo.InvariantCulture))];
+            T[] values = [T.Zero, T.PositiveInfinity, T.NegativeInfinity, T.NaN, .. powers, .. powers.Select(static power => -power)];
+
+            // Random 32-bit hashes of this many values coincide less than once in ten runs, and almost never five times.
+            var hashes = values.Select(SeededEqualityComparer<T>.Instance!.GetHashCode).Distinct().Count();
+            Assert.InRange(hashes, values.Length - 5, values.Length);
         }
     }
 

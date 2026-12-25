@@ -62,7 +62,7 @@ internal static class JacobiSvd
             return new(Math.Sqrt(square), exponent);
         }
 
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude<double>(column));
+        var maximum = VectorKernels.MaxAbs(column);
         if (maximum == 0)
         {
             return default;
@@ -95,7 +95,7 @@ internal static class JacobiSvd
         var delta = (1 - ratio) * (1 + ratio);
         var factor = 2 * correlation / (delta + double.Hypot(delta, 2 * correlation * ratio));
         var t = swap ? -ratio * factor : ratio * factor;
-        var c = 1 / Math.Sqrt(1 + t * t);
+        var c = Jacobi.Cosine(t);
         if (a.Exponent == b.Exponent)
         {
             Jacobi.Rotate(x, y, c, t);

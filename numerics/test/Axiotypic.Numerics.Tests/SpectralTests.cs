@@ -64,6 +64,52 @@ public sealed class SpectralTests
         }
     }
 
+    // The order is high enough for a rounding bias in each rotation to add up to more than the tolerance.
+    [Fact]
+    public void ManyRotationsLeaveEigenvectorsAtUnitLength()
+    {
+        const int n = 100;
+        var rng = new Pcg64Dxsm(4601);
+        var a = new double[n * n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                a[i * n + j] = a[j * n + i] = 2 * rng.NextDouble() - 1;
+            }
+        }
+
+        var vectors = SymmetricEigenDecomposition.Create(new ReadOnlyTensorSpan<double>(a, [n, n])).GetEigenvectors();
+        for (var j = 0; j < n; j++)
+        {
+            UnitLength(vectors.Where((_, index) => index % n == j));
+        }
+    }
+
+    [Fact]
+    public void ManyRotationsLeaveRightSingularVectorsAtUnitLength()
+    {
+        const int n = 100;
+        var rng = new Pcg64Dxsm(4602);
+        var a = new double[n * n];
+        for (var i = 0; i < a.Length; i++)
+        {
+            a[i] = 2 * rng.NextDouble() - 1;
+        }
+
+        var vectors = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [n, n])).GetVT();
+        for (var i = 0; i < n; i++)
+        {
+            UnitLength(vectors.Skip(i * n).Take(n));
+        }
+    }
+
+    private static void UnitLength(IEnumerable<double> vector)
+    {
+        var excess = vector.Aggregate((ExactFraction)(-1L), (sum, value) => sum + (ExactFraction)value * value);
+        Assert.Equal(0, excess.ToDouble(), 40 * Math.ScaleB(1, -52));
+    }
+
     [Fact]
     public void LargeRankUsesPooledWorkspaceWithOverlappingResponse()
     {

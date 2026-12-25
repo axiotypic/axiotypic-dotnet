@@ -25,7 +25,8 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// The result is from -1 to 1 and measures how close the pairs lie to a straight line. It is NaN if a value is
     /// missing or infinite, or if every value of either sequence is the same. A <see cref="Half"/>,
-    /// <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/> and converted.
+    /// <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in
+    /// <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>

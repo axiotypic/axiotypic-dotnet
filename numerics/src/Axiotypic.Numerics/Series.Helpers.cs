@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Numerics;
@@ -60,6 +61,9 @@ public partial class Series
 
     private readonly record struct ElementTypeInfo(Type Type, string Label, bool IsNumeric);
 
+    /// <summary>Gets the label of every data type.</summary>
+    internal static ImmutableArray<string> DataTypeLabels => s_dataTypeByLabel.Keys;
+
     /// <summary>
     /// Returns the string label that identifies <paramref name="dataType"/> in
     /// JSON serialization (e.g. <c>"float64"</c> for <see cref="SeriesDataType.Float64"/>).
@@ -74,10 +78,12 @@ public partial class Series
     /// Returns the <see cref="SeriesDataType"/> identified by the JSON
     /// <paramref name="label"/> (case-insensitive ordinal match).
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="label"/> is <see langword="null"/>.</exception>
     /// <exception cref="KeyNotFoundException">Thrown when <paramref name="label"/>
     /// does not match a known data-type label.</exception>
     public static SeriesDataType GetDataType(string label)
     {
+        ArgumentNullException.ThrowIfNull(label);
         return s_dataTypeByLabel[label];
     }
 
@@ -103,6 +109,7 @@ public partial class Series
     /// Returns the <see cref="SeriesDataType"/> for runtime element type
     /// <paramref name="type"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="type"/> is not a
     /// supported element type.</exception>
     public static SeriesDataType GetDataType(Type type)
@@ -174,8 +181,10 @@ public partial class Series
     /// <param name="dataType">When the method returns, the matching
     /// <see cref="SeriesDataType"/>; otherwise the default value.</param>
     /// <returns><see langword="true"/> when a mapping exists, otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
     public static bool TryGetDataType(Type type, out SeriesDataType dataType)
     {
+        ArgumentNullException.ThrowIfNull(type);
         return s_dataTypeByType.TryGetValue(type, out dataType);
     }
 
@@ -193,6 +202,7 @@ public partial class Series
     /// Returns <see langword="true"/> when <paramref name="type"/> represents a
     /// numeric element type, as <see cref="IsNumericType(SeriesDataType)"/> defines it.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="type"/> is not a
     /// supported element type.</exception>
     public static bool IsNumericType(Type type)

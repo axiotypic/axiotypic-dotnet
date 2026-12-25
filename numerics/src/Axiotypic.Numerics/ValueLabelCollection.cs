@@ -65,7 +65,7 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <exception cref="ArgumentNullException">The collection, a value or a label is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     public ValueLabelCollection(IEnumerable<ValueLabel<T>> dataLabels)
-        : this(ToCollection(dataLabels))
+        : this(ToCollection(dataLabels), nameof(dataLabels))
     {
     }
 
@@ -75,36 +75,41 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
         return [.. dataLabels];
     }
 
-    internal ValueLabelCollection(ListCollection<ValueLabel<T>> valueLabels)
+    private ValueLabelCollection(ListCollection<ValueLabel<T>> valueLabels, string parameterName)
     {
-        ArgumentNullException.ThrowIfNull(valueLabels);
-
         if (valueLabels.Count > 0)
         {
-            (_labels, _values) = BuildIndexes(valueLabels.AsSpan());
+            (_labels, _values) = BuildIndexes(valueLabels.AsSpan(), parameterName);
         }
 
         _valueLabels = valueLabels;
     }
 
+    /// <summary>Indexes the labels by value, and the values by label.</summary>
+    /// <param name="valueLabels">The pairs.</param>
+    /// <param name="parameterName">The parameter through which the caller of the public member gave the pairs.</param>
+    /// <exception cref="ArgumentNullException">A value or a label is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value or a label occurs twice.</exception>
     internal static (Dictionary<T, string> Labels, Dictionary<string, T> Values) BuildIndexes(
-        ReadOnlySpan<ValueLabel<T>> valueLabels)
+        ReadOnlySpan<ValueLabel<T>> valueLabels, string parameterName)
     {
         var labels = new Dictionary<T, string>(valueLabels.Length, SeededEqualityComparer<T>.Instance);
         var values = new Dictionary<string, T>(valueLabels.Length, StringComparer.Ordinal);
 
         foreach (var entry in valueLabels)
         {
-            ThrowIfNull(entry, nameof(valueLabels));
+            ThrowIfNull(entry, parameterName);
 
             if (!labels.TryAdd(entry.Value, entry.Label))
             {
-                throw new ArgumentException($"Duplicate value '{entry.Value}' in value label collection.", nameof(valueLabels));
+                throw new ArgumentException(
+                    $"Duplicate value '{MessageText.Describe(entry.Value)}' in value label collection.", parameterName);
             }
 
             if (!values.TryAdd(entry.Label, entry.Value))
             {
-                throw new ArgumentException($"Duplicate label '{entry.Label}' in value label collection.", nameof(valueLabels));
+                throw new ArgumentException(
+                    $"Duplicate label '{MessageText.Describe(entry.Label)}' in value label collection.", parameterName);
             }
         }
 
@@ -116,11 +121,14 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <see cref="Remove(ValueLabel{T})"/> first.
     /// </summary>
     /// <exception cref="KeyNotFoundException">No label is registered for <paramref name="data"/> on get.</exception>
+    /// <exception cref="ArgumentNullException">The value or the label is <see langword="null"/> on set.</exception>
     /// <exception cref="ArgumentException">The value or the label is already registered on set.</exception>
     public string this[T data]
     {
-        get => TryGetLabel(data, out var label) ? label : throw new KeyNotFoundException($"Data {data} not found.");
-        set => Add(data, value);
+        get => TryGetLabel(data, out var label)
+            ? label
+            : throw new KeyNotFoundException($"Data {MessageText.Describe(data)} not found.");
+        set => Add(data, value, nameof(value));
     }
 
     /// <summary>Gets the number of value-label pairs in the collection.</summary>
@@ -135,7 +143,7 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     {
         if (!TryAdd(label))
         {
-            throw new ArgumentException("The value or label is already registered.", nameof(label));
+            throw AlreadyRegistered(nameof(label));
         }
     }
 
@@ -172,19 +180,33 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <exception cref="ArgumentException"><paramref name="data"/> or <paramref name="label"/> is already registered.</exception>
     public void Add(T data, string label)
     {
+        Add(data, label, nameof(label));
+    }
+
+    private void Add(T data, string label, string labelName)
+    {
         if (data is null)
         {
             throw new ArgumentNullException(nameof(data));
         }
 
-        ArgumentNullException.ThrowIfNull(label);
-        Add((data, label));
+        ArgumentNullException.ThrowIfNull(label, labelName);
+
+        if (!TryAdd((data, label)))
+        {
+            throw AlreadyRegistered(labelName);
+        }
+    }
+
+    private static ArgumentException AlreadyRegistered(string parameterName)
+    {
+        return new ArgumentException("The value or label is already registered.", parameterName);
     }
 
     /// <summary>Returns a read-only snapshot of this collection.</summary>
     public ReadOnlyValueLabelCollection<T> AsReadOnly()
     {
-        return new ReadOnlyValueLabelCollection<T>(_valueLabels.AsReadOnly());
+        return new ReadOnlyValueLabelCollection<T>(_valueLabels.AsReadOnly(), nameof(_valueLabels));
     }
 
     internal override ReadOnlyValueLabelCollection ToReadOnly()

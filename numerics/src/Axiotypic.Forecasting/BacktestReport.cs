@@ -150,7 +150,9 @@ public sealed class BacktestReport
         string[] Row(string name, BacktestScore score) =>
             [name, Number(score.MeanAbsoluteError), Number(score.MeanAbsoluteScaledError), Share(score.Coverage)];
 
-        string Number(double value) => double.IsNaN(value) ? "-" : value.ToString("G4", provider);
+        // G4 alone writes 12,346 as 1.235E+04, which is hard to compare with a budget.
+        string Number(double value) =>
+            double.IsNaN(value) ? "-" : value.ToString(value is >= 9999.5 and < 1e15 ? "N0" : "G4", provider);
 
         string Share(double value) =>
             double.IsNaN(value) ? "-" : string.Create(provider, $"{value * 100:0}%");

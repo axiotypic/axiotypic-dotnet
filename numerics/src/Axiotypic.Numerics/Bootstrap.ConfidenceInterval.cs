@@ -132,10 +132,7 @@ public static partial class Bootstrap
 
     private static void ValidateInterval(double level, BootstrapIntervalMethod method, AlternativeHypothesis alternative)
     {
-        if (level is not (> 0.0 and < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        StudentTInference.ValidateLevel(level);
 
         if (!Enum.IsDefined(method))
         {
@@ -269,12 +266,16 @@ public static partial class Bootstrap
         var resample = buffer.Values;
         for (var i = 0; i < values.Length; i++)
         {
-            foreach (ref var item in resample)
-            {
-                item = sample[rng.NextInt32(sample.Length)];
-            }
-
+            Draw(sample, resample, rng);
             values[i] = statistic(resample);
+        }
+    }
+
+    private static void Draw<T>(ReadOnlySpan<T> sample, Span<T> resample, IRandomSource rng)
+    {
+        for (var i = 0; i < resample.Length; i++)
+        {
+            resample[i] = sample[rng.NextInt32(sample.Length)];
         }
     }
 

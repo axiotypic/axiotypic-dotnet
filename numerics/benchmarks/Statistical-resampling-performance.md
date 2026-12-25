@@ -71,11 +71,43 @@ initial evaluation on the original data.
 | JackknifeMean | 32 | 32 | 766.2 ns | 1.62 ns | 0 B |
 | JackknifeMean | 256 | 256 | 8,117.2 ns | 11.83 ns | 0 B |
 
+## Several workers
+
+These calls compare one Philox generator for every replicate with a
+[seed and a number of workers](../Statistical-resampling.md#use-several-processor-cores).
+Each call uses 1,999 replicates or randomized assignments, and gives the same result
+for any number of workers. The times are in microseconds.
+
+| Method | Observations | Generator | 1 worker | 4 workers | No limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Means | 32 | 117 | 196 | 66 | 54 |
+| MedianInterval | 32 | 1,097 | 1,005 | 251 | 154 |
+| Independent | 32 | 1,018 | 1,152 | 252 | 116 |
+| Pairings | 32 | 805 | 916 | 228 | 108 |
+| Means | 256 | 928 | 1,023 | 283 | 143 |
+| MedianInterval | 256 | 5,602 | 5,455 | 1,504 | 569 |
+| Independent | 256 | 8,247 | 8,799 | 1,891 | 656 |
+| Pairings | 256 | 6,168 | 6,999 | 1,597 | 578 |
+
+With no limit, the 16 cores took between a twelfth and a half of the generator's
+time. The gain is smallest for `Means` of 32 observations, where one worker takes
+1.7 times as long as the generator, because each replicate sets up its own stream.
+The stream also costs about 140 bytes a replicate, or 270 to 350 KB a call here. The
+generator allocates only the array that `Means` returns.
+
+These measurements used an Apple M3 Max with 16 cores on macOS 27.3 with .NET 11.0.1
+Arm64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. They have not been repeated
+on x64.
+
+```shell
+dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*SeededResampling*" --job Short --warmupCount 3 --iterationCount 5 --iterationTime 100 --unrollFactor 1
+```
+
 ## Reproduce
 
 The [benchmark source](Axiotypic.Numerics.Benchmarks/StatisticalResamplingBenchmarks.cs)
 runs in Release mode. Mean and standard deviation are per call. Allocation
-is managed memory per call after warmup. The measurements used an Intel
+is managed memory per call after warmup. Except for several workers, the measurements used an Intel
 Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and
 BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two
 performance cores, which `--affinity 12288` selects on that processor. Leave

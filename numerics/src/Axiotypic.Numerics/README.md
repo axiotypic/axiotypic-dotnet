@@ -46,13 +46,31 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
   overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
 - `Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. `Matrix.Create` copies a rank-two tensor,
-  taking its dimensions from the view. `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` expose a matrix without
-  copying when its rows are contiguous. The read-only matrix exposes only the read-only view.
+  taking its dimensions from the view. `AsTensorSpan()` and `AsReadOnlyTensorSpan()` expose a matrix without
+  copying. They throw an `InvalidOperationException` if its rows are not contiguous, as in part of a larger matrix.
+  `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` return false instead. The read-only matrix exposes only the
+  read-only view.
 - `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes
   two rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by
   `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
+
+A factorization reads a matrix through its view, so it needs no copy of your own. In F#, bind the view to a name and
+pass its address.
+
+```csharp
+var covariances = new NumericMatrix<double>([4, 2, 2, 5], 2, 2);
+var cholesky = CholeskyFactorization.Create(covariances.AsReadOnlyTensorSpan());
+double[] lower = cholesky.GetL(); // 2, 0, 1, 2
+```
+
+```fsharp
+let covariances = NumericMatrix [| [| 4.0; 2.0 |]; [| 2.0; 5.0 |] |]
+let view = covariances.AsReadOnlyTensorSpan()
+let cholesky = CholeskyFactorization.Create &view
+let lower = cholesky.GetL() // 2, 0, 1, 2
+```
 
 To compare contiguous and strided views with the span equivalents, run from the repository root.
 
@@ -70,8 +88,7 @@ the element type reports as `IsNaN`, which covers floating NaN and the NA of `Na
 The result is converted only after the mode is chosen. The input is read at most once, stopping at the
 first missing value, and the count map uses memory proportional to its distinct values. Above 1,000
 distinct values the map uses hash codes with random keys, so values chosen to share a hash code cannot make mode take
-quadratic time. That does not hold for `BigInteger`, `Complex` or a number type of your own, which keep their own hash
-codes.
+quadratic time. That does not hold for `BigInteger` or a number type of your own, which keep their own hash codes.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
 Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
@@ -79,8 +96,10 @@ center, reuse available spans and materialize other input sequences once. Mean a
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
-A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
-is computed in `double`. If every value is finite in `double`, so is the arithmetic mean, even when the sum overflows.
+A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed
+in `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the
+arithmetic mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64
+bits, in `Decimal128` if a `double` would round them.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.
@@ -89,7 +108,7 @@ every processor and for a span, series, tensor or sequence of the same values. F
 other element types, add from left to right.
 Variance and standard deviation preserve differences between neighboring large integers, including when you
 supply the mean for variance. The variance itself can still overflow or round to zero.
-Geometric and harmonic means with a `Half`, `BFloat16` or `float` result also accumulate in `double`.
+Geometric and harmonic means with a `Half`, `BFloat16`, `float` or `Decimal32` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
 checked sum then throw `OverflowException` with a message that says the input contains a missing value.
@@ -107,6 +126,9 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 | `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
+
+The overloads without a method always add from left to right. For a span of the result type, `None` is faster but adds
+in another order, so its result can differ. The difference can be large if large values cancel.
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
@@ -630,7 +652,8 @@ Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so
 controls the stream. Pass the same instance through the entire calculation.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for
-one indexed job. Bayesian inference and Learning use separate `RandomStreamOperation` values.
+one indexed job. Bayesian inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests)
+use separate `RandomStreamOperation` values.
 Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
 
 ```csharp
@@ -735,6 +758,28 @@ Use `PermutationTest.TwoSample` for independent groups. Each permutation test en
 all assignments when they fit the iteration budget and consumes no random words in that
 case. Otherwise it samples assignments with replacement and includes the observation
 in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
+
+To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
+for any number of workers. The statistic then runs on several threads at the same time, so it must not change anything
+that the calls share.
+
+```csharp
+var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),
+    iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1); // -1 means no limit.
+```
+
+```fsharp
+let median =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> SpanPrimitives.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+See [when this helps and how to replay one replicate](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#use-several-processor-cores).
 
 ## Optimization and root finding
 
@@ -853,7 +898,8 @@ let middle = demand.Quantile 0.5 // 109.5
 ```
 
 Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
-large values that are close together.
+large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
+positive. Its error can reach about 5e-16 of the larger limit.
 
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
@@ -1120,7 +1166,8 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
 The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
+drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers of a period are added in
+order. A running total that does not fit throws `OverflowException`, even if the final one would fit, so widen narrow
 integers first.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
@@ -1171,12 +1218,19 @@ var variance = income.RollingVariance(2);   // NaN, 0.5, 60.5, 0
 
 var exact = Series.Create([10m, 11m]);
 var converted = exact.Difference<decimal, double>(1);   // NaN, 1
+
+double[] values = [10, 11, 22, 22];
+var results = new double[4];                            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
 ```
 
 ```fsharp
 let income = Series.Create([| 10.0; 11.0; 22.0; 22.0 |], "income")
 let growth = income.RelativeChange<float> 1        // nan, 0.1, 1, 0
 let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
+
+let results = Array.zeroCreate<float> 4            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
 ```
 
 - **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
@@ -1198,6 +1252,8 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
   holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
+- **Rolling windows of a span.** `SpanPrimitives.RollingVariance` and `RollingCorrelation` write to a span of yours,
+  whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
 ## Missing values
 
@@ -1334,6 +1390,43 @@ shared storage bypass the indexer's category check and remain visible to read-on
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
+
+## Data frames
+
+A data frame holds series of equal length as its columns. A `DataFrame` can gain, lose and replace columns. It names each
+unnamed column with its position, or with the next free number. A `ReadOnlyDataFrame` keeps the columns and names that
+it was given.
+
+`Create` takes the columns in order. C# can also use a collection expression.
+
+```csharp
+var age = ReadOnlySeries.Create([34, 51], name: "age");
+var income = ReadOnlySeries.Create([31.5, 48.0], name: "income");
+
+var frame = ReadOnlyDataFrame.Create(age, income);
+ReadOnlyDataFrame same = [age, income];
+
+var row = frame.Rows[1];
+double second = row[1].ToFloat64(); // 48
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let age = ReadOnlySeries.Create([| 34; 51 |], name = "age")
+let income = ReadOnlySeries.Create([| 31.5; 48.0 |], name = "income")
+
+let frame = ReadOnlyDataFrame.Create(age, income)
+let row = frame.Rows[1]
+let second = row[1].ToFloat64() // 48
+
+// An array of columns with different element types needs its type.
+let columns: ReadOnlySeries array = [| age; income |]
+let same = ReadOnlyDataFrame.Create columns
+```
+
+`Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
+you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
 
 ## JSON
 

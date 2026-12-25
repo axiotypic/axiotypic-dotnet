@@ -34,6 +34,7 @@ public static partial class LevenbergMarquardt
     /// <remarks>
     /// Jacobian column norms scale the trust region. A pivoted QR factorization and orthogonal updates
     /// solve the damped linearized problem. Dependent columns may give non-unique parameter estimates.
+    /// A parameter whose derivatives are zero at every step keeps its starting value.
     /// Non-finite trial evaluations shrink the region. Callback exceptions propagate.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The function is null.</exception>
@@ -177,6 +178,8 @@ public static partial class LevenbergMarquardt
 
                 // The linearized model uses residuals of unit norm. Its trust radius
                 // and step are in units of ||r||, independent of the scale of the loss.
+                // A scale of zero marks a parameter whose column has always been zero. Any
+                // other value would compare the parameter with the units of the residuals.
                 TensorPrimitives.Divide(residuals, -norm, _scratch);
                 var cosine = ScaleColumns(_scratch);
                 if (cosine <= _options.GradientTolerance)
@@ -231,7 +234,7 @@ public static partial class LevenbergMarquardt
                     for (var k = 0; k < point.Length; k++)
                     {
                         var j = qr.ColumnPermutation[k];
-                        _trial[j] = point[j] + ProductRatio(_step[k], norm, _scales[j]);
+                        _trial[j] = _scales[j] == 0 ? point[j] : point[j] + ProductRatio(_step[k], norm, _scales[j]);
                     }
 
                     if (_trial.SequenceEqual(point) || length == 0)
@@ -385,17 +388,12 @@ public static partial class LevenbergMarquardt
                 var length = DenseMatrix.Norm(_values);
                 if (length == 0)
                 {
-                    if (_scales[j] == 0)
-                    {
-                        _scales[j] = 1;
-                    }
-
                     continue;
                 }
 
                 // A finite column can have an unrepresentable Euclidean norm.
                 // Scaling by its largest magnitude still keeps the QR input bounded.
-                var divisor = double.IsFinite(length) ? length : Math.Abs(TensorPrimitives.MaxMagnitude<double>(_values));
+                var divisor = double.IsFinite(length) ? length : VectorKernels.MaxAbs(_values);
                 _scales[j] = Math.Max(_scales[j], divisor);
                 double projection = 0;
                 for (var i = 0; i < rhs.Length; i++)
@@ -420,7 +418,7 @@ public static partial class LevenbergMarquardt
     private static double ProductRatio(double x, double y, double z)
     {
         var product = x * y;
-        if (double.IsNormal(product) || x == 0)
+        if (double.IsNormal(product) || x == 0 || y == 0)
         {
             return product / z;
         }

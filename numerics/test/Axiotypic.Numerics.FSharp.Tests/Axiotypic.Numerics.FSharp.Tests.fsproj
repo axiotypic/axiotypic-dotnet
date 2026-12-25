@@ -5,12 +5,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="MeasuredTests.fs" />
+    <Compile Include="DataFrameTests.fs" />
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />
     <Compile Include="DistributionTests.fs" />
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
+    <Compile Include="ResamplingTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

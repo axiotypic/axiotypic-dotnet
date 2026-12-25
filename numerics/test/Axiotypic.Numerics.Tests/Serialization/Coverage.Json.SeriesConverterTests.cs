@@ -151,6 +151,56 @@ public class CoverageJsonSeriesConverterTests
     }
 
     [Theory]
+    [InlineData(2, 3)]
+    [InlineData(100, 1000)]
+    [InlineData(101, 1000)]
+    public void Read_ValueOutsideTheCategories_IsRefusedInTheSameWayByEveryReader(int categoryCount, int length)
+    {
+        // Only the last value is not a category. The check looks values up in a copy of the set if there are many of them
+        // and at most 100 categories.
+        var categories = string.Join(',', Enumerable.Range(0, categoryCount));
+        var values = string.Join(',', Enumerable.Range(0, length - 1).Select(i => i % categoryCount).Append(categoryCount));
+        var json = "{\"cat\":{\"d\":\"int32\",\"v\":[" + categories + "]},\"vec\":{\"d\":\"int32\",\"v\":[" + values + "]}}";
+        var frame = "{\"col\":[" + json + "]}";
+
+        foreach (var options in new[] { NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.SourceGenerated })
+        {
+            Func<object?>[] reads =
+            [
+                () => JsonSerializer.Deserialize<Series>(json, options),
+                () => JsonSerializer.Deserialize<ReadOnlySeries>(json, options),
+                () => JsonSerializer.Deserialize<DataFrame>(frame, options),
+                () => JsonSerializer.Deserialize<ReadOnlyDataFrame>(frame, options),
+            ];
+
+            foreach (var read in reads)
+            {
+                var error = Assert.Throws<JsonException>(read);
+                Assert.Equal("Failed to create series from deserialized components.", error.Message);
+
+                var reason = Assert.IsType<NumericsArgumentException>(error.InnerException);
+                Assert.Equal($"Value {categoryCount} is not in the set.", reason.Message);
+            }
+        }
+    }
+
+    [Fact]
+    public void Read_ReadOnlySeries_ChecksTheCategoriesOnce()
+    {
+        // With this many values for each category, a check copies the set. The memory for a second copy would show.
+        const int CategoryCount = 100;
+        var set = new CategorySet<int>(Enumerable.Range(0, CategoryCount));
+        var values = Enumerable.Range(0, 1000).Select(i => i % CategoryCount).ToArray();
+        var json = JsonSerializer.SerializeToUtf8Bytes(Series.Create(values, categories: set), s_options);
+
+        var mutable = AllocationCounter.Allocated(() => JsonSerializer.Deserialize<Series>(json, s_options)!);
+        var readOnly = AllocationCounter.Allocated(() => JsonSerializer.Deserialize<ReadOnlySeries>(json, s_options)!);
+        var copy = AllocationCounter.Allocated(() => new HashSet<int>(set));
+
+        Assert.InRange(readOnly - mutable, 0, copy / 2);
+    }
+
+    [Theory]
     [InlineData("{\"name\":", false, "Expected string or null for series name")]
     [InlineData("{\"name\": /*c*/", true, "Expected string or null for series name")]
     [InlineData("{\"cat\":", false, "Unexpected end of JSON")]

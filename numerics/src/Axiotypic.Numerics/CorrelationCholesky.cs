@@ -29,9 +29,6 @@ public static class CorrelationCholesky
     private const double LeastLengthTolerance = 1e-12;
     private const double LengthTolerancePerEntry = 1.0 / (1L << 51);
 
-    // Below this a double loses digits.
-    private const double SmallestNormal = 2.2250738585072014E-308;
-
     /// <summary>Writes the factor for the given coordinates, with zeros above the diagonal.</summary>
     /// <param name="t">Exactly q(q − 1)/2 finite coordinates, for a factor of order q.</param>
     /// <param name="lower">A square destination, which can have padding or be transposed. Its elements must be distinct
@@ -110,7 +107,7 @@ public static class CorrelationCholesky
             }
 
             // This also rejects NaN.
-            if (!(rest >= SmallestNormal))
+            if (!(rest >= DoubleConstants.SmallestNormal))
             {
                 throw new ArithmeticException(
                     $"The diagonal entry in row {i} of the factor is too close to zero for double precision.");

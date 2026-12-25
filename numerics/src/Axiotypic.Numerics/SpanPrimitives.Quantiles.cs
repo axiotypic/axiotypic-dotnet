@@ -28,9 +28,9 @@ public static partial class SpanPrimitives
     /// <typeparamref name="TResult"/>. With the default method, a probability of 0.5 gives the median.
     /// </summary>
     /// <remarks>
-    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a
-    /// value is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/>
-    /// result is computed in <see cref="double"/> and converted.
+    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a value
+    /// is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
@@ -75,8 +75,8 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
     /// The destination may overlap the input. If a value is missing, every cut point is NaN.
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
-    /// and converted.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentException">The destination is empty.</exception>
@@ -122,8 +122,8 @@ public static partial class SpanPrimitives
     /// <remarks>
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>. The destination may overlap
     /// the input but not the probabilities. If a value is missing, every result is NaN.
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>
-    /// and converted.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="NumericsArgumentException">The destination and the probabilities differ in

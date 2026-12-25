@@ -184,9 +184,9 @@ public sealed class BacktestTests
         // The neighbors that are both known are 1 and 3, then 10 and 14. The change from 3 to 10 takes two periods.
         double[] values = [1, 3, Missing, 10, 14, 20];
 
-        var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), horizon: 1, origins: 1, season: 1);
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), horizon: 1, origins: 4, season: 1);
 
-        Assert.Equal(3.0, report.Method.Total.Predictions[0].PastChange);
+        Assert.Equal([2.0, 2, 2, 3], report.Method.Total.Predictions.Select(p => p.PastChange));
     }
 
     [Fact]
@@ -521,6 +521,19 @@ public sealed class BacktestTests
 
         Assert.Contains("1,5", report.ToString(culture), StringComparison.Ordinal);
         Assert.Contains("1.5", report.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(9999.25, "9999")]
+    [InlineData(9999.75, "10,000")]
+    [InlineData(1_234_567, "1,234,567")]
+    [InlineData(2e15, "2E+15")]
+    public void ALargeErrorIsWrittenInFullUnlessItIsEnormous(double error, string expected)
+    {
+        var report = Backtest.Run(Forecasters.LastValue(), Series.Create([0, 1, 2, 2 + error]), 1, 1, season: 1);
+
+        Assert.Equal(error, report.Method.Overall.MeanAbsoluteError);
+        Assert.Contains($"\nLast value       {expected,5}  ", report.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     private static Forecaster Create(string name) => name switch

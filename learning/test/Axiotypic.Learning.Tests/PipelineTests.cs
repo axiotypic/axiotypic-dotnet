@@ -281,6 +281,29 @@ public sealed class PipelineTests
         Assert.Throws<ArgumentException>("features", () => Transforms.Standardize().Fit(invalid));
     }
 
+    [Theory]
+    [InlineData(2, 5, "features")]
+    [InlineData(2, 0, "destination")]
+    [InlineData(4, 5, "destination")]
+    [InlineData(9, 5, "destination")]
+    [InlineData(12, 9, "destination")]
+    public void ADenseMatrixReportsTheFaultInItsEarliestRow(int invalid, int destination, string parameter)
+    {
+        // Five rows of two features, and room after them. In one row, an overlap comes before a value that is not finite.
+        var token = TestContext.Current.CancellationToken;
+        double[] targets = [1, 2];
+        var model = Regressors.Mean().Fit(Tensor.Create(new double[] { 1, 3, 4, 1 }, [2, 2]), targets, cancellationToken: token);
+        var data = new double[14];
+        data[invalid] = double.NaN;
+        var error = Assert.Throws<ArgumentException>(parameter, () =>
+            model.PredictInto(new ReadOnlyTensorSpan<double>(data.AsSpan(0, 10), [5, 2]), data.AsSpan(destination, 5)));
+        Assert.Equal(13, data.Count(value => value == 0));
+        if (parameter == "features")
+        {
+            Assert.Contains($"row {invalid / 2}, column {invalid % 2} ", error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void EveryFitReportsAnEmptyMatrixInTheSameWay()
     {

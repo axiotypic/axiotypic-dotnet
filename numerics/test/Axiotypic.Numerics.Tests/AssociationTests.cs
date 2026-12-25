@@ -119,6 +119,81 @@ public sealed class AssociationTests
         Assert.Equal(double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(y, x));
     }
 
+    [Fact]
+    public void DistanceCorrelations_HaveTheBitsOfOneRowAtATime()
+    {
+        // The lengths leave every number of rows over after the last whole block of four vectors.
+        for (var length = 4; length <= 100; length++)
+        {
+            var random = new Pcg64Dxsm((ulong)length);
+            double[] x = [.. Enumerable.Range(0, length).Select(_ => 100.0 * random.NextDouble())];
+            double[] y = [.. x.Select(v => Math.Round(v * v / 50.0) + random.NextDouble())];
+
+            Assert.Equal(
+                Math.Sqrt(GetSquaredDistanceCorrelation(x, y, isCorrected: false)),
+                SpanPrimitives.DistanceCorrelation(x, y));
+            Assert.Equal(
+                GetSquaredDistanceCorrelation(PullInEnds(x), PullInEnds(y), isCorrected: true),
+                SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y));
+        }
+
+        static double[] PullInEnds(double[] values)
+        {
+            double[] sorted = [.. values.Order()];
+            return [.. values.Select(v => Math.Clamp(v, sorted[1], sorted[^2]))];
+        }
+    }
+
+    private static double GetSquaredDistanceCorrelation(double[] x, double[] y, bool isCorrected)
+    {
+        var (n, products, squaresX, squaresY) = (x.Length, 0.0, 0.0, 0.0);
+        var (tableX, tableY) = (GetCenteredDistances(x), GetCenteredDistances(y));
+
+        for (var i = 0; i < n; i++)
+        {
+            var (rowProducts, rowSquaresX, rowSquaresY) = (0.0, 0.0, 0.0);
+
+            if (!isCorrected)
+            {
+                var (diagonalX, diagonalY) = (tableX(i, i), tableY(i, i));
+                rowProducts = diagonalX * diagonalY / 2.0;
+                rowSquaresX = diagonalX * diagonalX / 2.0;
+                rowSquaresY = diagonalY * diagonalY / 2.0;
+            }
+
+            for (var j = i + 1; j < n; j++)
+            {
+                var (distanceX, distanceY) = (tableX(i, j), tableY(i, j));
+                rowProducts += distanceX * distanceY;
+                rowSquaresX += distanceX * distanceX;
+                rowSquaresY += distanceY * distanceY;
+            }
+
+            products += rowProducts;
+            squaresX += rowSquaresX;
+            squaresY += rowSquaresY;
+        }
+
+        return products / Math.Sqrt(squaresX * squaresY);
+
+        Func<int, int, double> GetCenteredDistances(double[] sample)
+        {
+            var center = new SampleCenter<double, double>(sample);
+            var values = Array.ConvertAll(sample, center.GetValue);
+            double[] sums =
+            [
+                .. values.Select((value, i) =>
+                    values[..i].Aggregate(0.0, (sum, other) => sum + Math.Abs(value - other))
+                    + values[(i + 1)..].Aggregate(0.0, (sum, other) => sum + Math.Abs(value - other))),
+            ];
+            double rowDivisor = isCorrected ? n - 2 : n;
+            double tableDivisor = isCorrected ? n - 1 : n;
+            var half = sums.Aggregate(0.0, (total, sum) => total + sum) / rowDivisor / tableDivisor / 2.0;
+            var offsets = Array.ConvertAll(sums, sum => (sum / rowDivisor) - half);
+            return (i, j) => Math.Abs(values[i] - values[j]) - (offsets[i] + offsets[j]);
+        }
+    }
+
     // -------- Correlation ratio --------
 
     [Fact]
@@ -172,7 +247,7 @@ public sealed class AssociationTests
     public void CorrelationRatio_OfLabelsThatShareAHash_TakesLinearTime()
     {
         // The default hash of a long is its high half XOR its low half.
-        var labels = new long[60_000];
+        var labels = new long[200_000];
         var values = new double[labels.Length];
         for (var i = 0; i < labels.Length; i++)
         {
@@ -182,10 +257,10 @@ public sealed class AssociationTests
 
         Assert.Single(labels.Select(label => label.GetHashCode()).Distinct());
 
-        // Comparing each label with all those before it takes many seconds, and a hash with a key takes milliseconds.
+        // Comparing each label with all those before it takes a minute, and a hash with a key takes milliseconds.
         var start = TimeProvider.System.GetTimestamp();
         Assert.Equal(1.0, SpanPrimitives.CorrelationRatio(labels, values));
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -456,6 +531,31 @@ public sealed class AssociationTests
         {
             return [start, start + 1, start + 2, start + 3];
         }
+    }
+
+    [Fact]
+    public void DoublesFurtherApartThanADoubleCanHold_KeepTheirResult()
+    {
+        // The odd numbers from -9 to 9, so large that even the second and the ninth are too far apart.
+        var x = Enumerable.Range(0, 10).Select(i => Math.ScaleB(((2 * i) - 9) * 3, 1019)).ToArray();
+        double[] y = [1, 4, 2, 8, 5, 7, 3, 6, 9, 0];
+        int[] groups = [0, 0, 1, 1, 2, 2, 0, 1, 2, 0];
+        Assert.Equal(double.PositiveInfinity, x[8] - x[1]);
+
+        // The first two agree with the Python package dcor. The last is the root of 70/3 over 330.
+        Assert.Equal(0.47279989982959568, SpanPrimitives.DistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(-5.0 / 44.0, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation(x, y), Tolerance);
+        Assert.Equal(
+            Math.Sqrt(7.0 / 99.0), SpanPrimitives.CorrelationRatio<int, double, double>(groups, x), Tolerance);
+
+        // One of these does not fit in a double.
+        Decimal128[] wider = [.. x.Select(v => (Decimal128)v)];
+        wider[0] = Decimal128.ScaleB(-1, 309);
+        wider[1] = Decimal128.ScaleB(-1, 309);
+        Assert.Equal(double.NaN, SpanPrimitives.DistanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(
+            double.NaN, SpanPrimitives.BiasCorrectedSquaredDistanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(double.NaN, SpanPrimitives.CorrelationRatio<int, Decimal128, double>(groups, wider));
     }
 
     [Theory]

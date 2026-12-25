@@ -91,6 +91,46 @@ public class LabelTests
     }
 
     [Fact]
+    public void Parsing_AString_KeepsIt()
+    {
+        var text = new string('a', Label.MaxLength);
+
+        Assert.True(Label.TryParse(text, out var label));
+        Assert.Same(text, label.ToString());
+        Assert.True(Label.TryParse(text, CultureInfo.InvariantCulture, out label));
+        Assert.Same(text, label.ToString(null, null));
+        Assert.Same(text, Label.Parse(text, CultureInfo.InvariantCulture).ToString());
+        Assert.Same(text, new Label(text).ToString());
+
+        var fromSpan = Label.Parse(text.AsSpan(), null);
+        Assert.Equal(label, fromSpan);
+        Assert.Equal(text, fromSpan.ToString());
+
+        var before = AllocationCounter.Start();
+        _ = Label.TryParse(text, null, out label);
+        _ = label.ToString();
+        _ = Label.Parse(text, null);
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Parsing_AStringAboveTheMaximumLength_Fails()
+    {
+        var text = new string('a', Label.MaxLength + 1);
+
+        Assert.False(Label.TryParse(text, out var label));
+        Assert.Equal(Label.Empty, label);
+        _ = Assert.Throws<FormatException>(() => Label.Parse(text, null));
+    }
+
+    [Fact]
+    public void Empty_IsWrittenAsEmptyText()
+    {
+        Assert.Equal("", Label.Empty.ToString());
+    }
+
+    [Fact]
     public void EqualValuesAreEqual()
     {
         var v1 = Label.Parse("A Label: 1", CultureInfo.InvariantCulture);

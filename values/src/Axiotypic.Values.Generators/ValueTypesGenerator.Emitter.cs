@@ -579,6 +579,7 @@ public partial class ValueTypesGenerator
 
             if (spec.EmitParseStringMethod)
             {
+                // ValueParser.Parse calls the type's string TryParse exactly once, including an explicit implementation.
                 writer.WriteBlock($"""
                                    /// <inheritdoc/>
                                    public static {spec.ValueTypeName} Parse(string s, {GlobalTypes.IFormatProvider}? provider)
@@ -618,7 +619,12 @@ public partial class ValueTypesGenerator
                                         }
 
                                     """);
-                if (spec.EmitTryParseSpanMethod)
+                // A CharSequence can keep the string, but a user-defined parser for spans can interpret it differently.
+                if (spec.EmitTryParseSpanMethod && spec.ContainedValueTypeName == GlobalTypes.CharSequence)
+                {
+                    writer.WriteLine($"    return {Namespaces.Values}.ValueParser.TryParseString<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider, out result);");
+                }
+                else if (spec.EmitTryParseSpanMethod)
                 {
                     writer.WriteLine($"    return TryParse({GlobalTypes.MemoryExtensions}.AsSpan(s), provider, out result);");
                 }

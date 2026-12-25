@@ -132,6 +132,20 @@ public sealed class AgreementTests
     }
 
     [Fact]
+    public void Concordance_OfDoublesFurtherApartThanADoubleCanHold_IsExact()
+    {
+        // In units of 2¹⁰²², the covariance is 3, both variances are 5, and both means are zero.
+        double[] x = [.. new[] { -3.0, -1.0, 1.0, 3.0 }.Select(v => Math.ScaleB(v, 1022))];
+        double[] y = [x[1], x[0], x[3], x[2]];
+        Assert.Equal(double.PositiveInfinity, x[3] - x[0]);
+        Assert.Equal(0.6, SpanPrimitives.ConcordanceCorrelation(x, y));
+
+        // One of these does not fit in a double.
+        Decimal128[] wider = [Decimal128.ScaleB(-1, 309), .. x[1..].Select(v => (Decimal128)v)];
+        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation<Decimal128, double, double>(wider, y));
+    }
+
+    [Fact]
     public void Concordance_MatchesTheExactAnswer()
     {
         var random = new Philox(1989);
