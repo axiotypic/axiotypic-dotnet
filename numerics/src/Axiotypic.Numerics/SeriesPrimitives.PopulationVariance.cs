@@ -10,6 +10,10 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the population variance (divided by <c>n</c>) of a series of at least one number.
     /// </summary>
+    /// <param name="series">The numbers.</param>
+    /// <param name="mean">The mean of the numbers, if it is known. It saves one pass over them, and the squared
+    /// deviations are from this value.</param>
+    /// <inheritdoc cref="SpanPrimitives.PopulationVariance{T}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static T PopulationVariance<T>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>
     {
@@ -19,10 +23,11 @@ public static partial class SeriesPrimitives
 
     /// <summary>
     /// Gets the population variance (divided by <c>n</c>) of a series of at least one number,
-    /// accumulating into <typeparamref name="TResult"/>.
+    /// with a result of type <typeparamref name="TResult"/>.
     /// </summary>
-    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
-    /// or the result type cannot represent a missing input.</exception>
+    /// <inheritdoc cref="PopulationVariance{T}(IReadOnlySeries{T}, T?)" path="/param"/>
+    /// <inheritdoc cref="SpanPrimitives.PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.PopulationVariance{T, TResult}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static TResult PopulationVariance<T, TResult>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

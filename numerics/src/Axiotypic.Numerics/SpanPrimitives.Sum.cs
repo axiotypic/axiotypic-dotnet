@@ -8,10 +8,13 @@ namespace Axiotypic.Numerics;
 public static partial class SpanPrimitives
 {
     /// <summary>
-    /// Gets the sum of a span of numbers in <typeparamref name="TResult"/>, checking each conversion and
-    /// addition for overflow. The sum of an empty span is zero.
+    /// Gets the sum of a span of numbers in <typeparamref name="TResult"/>, added from left to right, checking each
+    /// conversion and addition for overflow. The sum of an empty span is zero.
     /// </summary>
-    /// <remarks>If an element is NaN or NA, so is the sum.</remarks>
+    /// <remarks>
+    /// If an element is NaN or NA, so is the sum. A floating-point sum that overflows on the way stays infinite.
+    /// <see cref="SumChecked{T, TResult}(ReadOnlySpan{T}, SummationCompensation)"/> has other ways to add such numbers.
+    /// </remarks>
     /// <exception cref="OverflowException">A conversion or addition overflows, or an element is missing and
     /// <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
     public static TResult SumChecked<T, TResult>(ReadOnlySpan<T> span)
@@ -108,7 +111,13 @@ public static partial class SpanPrimitives
         return true;
     }
 
-    /// <summary>Gets the sum of a span of numbers, checking each addition for overflow.</summary>
+    /// <summary>
+    /// Gets the sum of a span of numbers, added from left to right, checking each addition for overflow.
+    /// </summary>
+    /// <remarks>
+    /// A floating-point sum that overflows on the way stays infinite.
+    /// <see cref="SumChecked{T}(ReadOnlySpan{T}, SummationCompensation)"/> has other ways to add such numbers.
+    /// </remarks>
     /// <exception cref="OverflowException">An addition overflows.</exception>
     public static T SumChecked<T>(ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>

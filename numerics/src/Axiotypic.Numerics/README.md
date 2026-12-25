@@ -88,8 +88,7 @@ the element type reports as `IsNaN`, which covers floating NaN and the NA of `Na
 The result is converted only after the mode is chosen. The input is read at most once, stopping at the
 first missing value, and the count map uses memory proportional to its distinct values. Above 1,000
 distinct values the map uses hash codes with random keys, so values chosen to share a hash code cannot make mode take
-quadratic time. That does not hold for `BigInteger`, `Complex` or a number type of your own, which keep their own hash
-codes.
+quadratic time. That does not hold for `BigInteger` or a number type of your own, which keep their own hash codes.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
 Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
@@ -97,8 +96,10 @@ center, reuse available spans and materialize other input sequences once. Mean a
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
-A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
-is computed in `double`. If every value is finite in `double`, so is the arithmetic mean, even when the sum overflows.
+A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed
+in `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the
+arithmetic mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64
+bits, in `Decimal128` if a `double` would round them.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.
@@ -107,7 +108,7 @@ every processor and for a span, series, tensor or sequence of the same values. F
 other element types, add from left to right.
 Variance and standard deviation preserve differences between neighboring large integers, including when you
 supply the mean for variance. The variance itself can still overflow or round to zero.
-Geometric and harmonic means with a `Half`, `BFloat16` or `float` result also accumulate in `double`.
+Geometric and harmonic means with a `Half`, `BFloat16`, `float` or `Decimal32` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
 checked sum then throw `OverflowException` with a message that says the input contains a missing value.
@@ -125,6 +126,9 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 | `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
+
+The overloads without a method always add from left to right. For a span of the result type, `None` is faster but adds
+in another order, so its result can differ. The difference can be large if large values cancel.
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
@@ -871,7 +875,8 @@ let middle = demand.Quantile 0.5 // 109.5
 ```
 
 Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
-large values that are close together.
+large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
+positive. Its error can reach about 5e-16 of the larger limit.
 
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
@@ -1138,7 +1143,8 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
 The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
+drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers of a period are added in
+order. A running total that does not fit throws `OverflowException`, even if the final one would fit, so widen narrow
 integers first.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares

@@ -10,6 +10,10 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the sample variance of a series of at least two numbers.
     /// </summary>
+    /// <param name="series">The numbers.</param>
+    /// <param name="mean">The mean of the numbers, if it is known. It saves one pass over them, and the squared
+    /// deviations are from this value.</param>
+    /// <inheritdoc cref="SpanPrimitives.Variance{T}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static T Variance<T>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>
     {
@@ -18,11 +22,12 @@ public static partial class SeriesPrimitives
     }
 
     /// <summary>
-    /// Gets the sample variance of a series of at least two numbers, accumulating into
+    /// Gets the sample variance of a series of at least two numbers, with a result of type
     /// <typeparamref name="TResult"/>.
     /// </summary>
-    /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
-    /// or the result type cannot represent a missing input.</exception>
+    /// <inheritdoc cref="Variance{T}(IReadOnlySeries{T}, T?)" path="/param"/>
+    /// <inheritdoc cref="SpanPrimitives.Variance{T, TResult}(ReadOnlySpan{T}, T?)" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.Variance{T, TResult}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static TResult Variance<T, TResult>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

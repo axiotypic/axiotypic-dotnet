@@ -23,9 +23,9 @@ public static partial class SpanPrimitives
     /// sequence of at least one number, with a result of type <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
-    /// without NA, is computed in <see cref="double"/>. It is accurate for values of any size, including those whose
-    /// variance would overflow or vanish.
+    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. It is accurate for values of any size,
+    /// including those whose variance would overflow or vanish.
     /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
@@ -35,7 +35,7 @@ public static partial class SpanPrimitives
     {
         EmptySequenceException.ThrowIfEmpty(span);
 
-        return NumericsNumberHelper.IsComputedInDouble<TResult>()
+        return NumericsNumberHelper.IsStatisticComputedInDouble<TResult>()
             ? TResult.CreateChecked(SampleVariance.Create(span, span.Length).GetStandardDeviation())
             : TResult.Sqrt(PopulationVariance<T, TResult>(span));
     }

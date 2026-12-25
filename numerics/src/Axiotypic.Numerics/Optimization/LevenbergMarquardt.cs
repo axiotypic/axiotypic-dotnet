@@ -34,6 +34,7 @@ public static partial class LevenbergMarquardt
     /// <remarks>
     /// Jacobian column norms scale the trust region. A pivoted QR factorization and orthogonal updates
     /// solve the damped linearized problem. Dependent columns may give non-unique parameter estimates.
+    /// A parameter whose derivatives are zero at every step keeps its starting value.
     /// Non-finite trial evaluations shrink the region. Callback exceptions propagate.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The function is null.</exception>
@@ -180,6 +181,8 @@ public static partial class LevenbergMarquardt
 
                 // The linearized model uses residuals of unit norm. Its trust radius
                 // and step are in units of ||r||, independent of the scale of the loss.
+                // A scale of zero marks a parameter whose column has always been zero. Any
+                // other value would compare the parameter with the units of the residuals.
                 TensorPrimitives.Divide(residuals, -norm, _scratch);
                 var cosine = ScaleColumns(_scratch);
                 if (cosine <= _options.GradientTolerance)
@@ -435,7 +438,7 @@ public static partial class LevenbergMarquardt
     private static double ProductRatio(double x, double y, double z)
     {
         var product = x * y;
-        if (double.IsNormal(product) || x == 0)
+        if (double.IsNormal(product) || x == 0 || y == 0)
         {
             return product / z;
         }

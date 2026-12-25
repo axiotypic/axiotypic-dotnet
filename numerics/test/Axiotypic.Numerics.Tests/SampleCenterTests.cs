@@ -192,21 +192,37 @@ public sealed class SampleCenterTests
     }
 
     [Fact]
-    public void Decimal32Results_OfWiderSamples_MatchTheDoubleOnes()
+    public void Decimal32Results_OfWiderSamples_AreComputedInDouble()
     {
-        // Every value is infinite in the result type, which also does the arithmetic. It has seven digits.
+        // Every value is infinite in the result type, and none is in double.
         double[] x = Array.ConvertAll(s_offsets, v => Math.ScaleB(1024.0 + v, 315));
         double[] y = Array.ConvertAll([0, 2, 1, 5, 9], v => Math.ScaleB(1e7 + v, 315));
         Assert.True(Decimal32.IsPositiveInfinity(Decimal32.CreateChecked(x[0])));
-        AssertNear(
-            SpanPrimitives.PearsonCorrelation(x, y),
+        Assert.Equal(
+            (Decimal32)SpanPrimitives.PearsonCorrelation(x, y),
             SpanPrimitives.PearsonCorrelation<double, double, Decimal32>(x, y));
-        AssertNear(SpanPrimitives.Skewness<double>(x), SpanPrimitives.Skewness<double, Decimal32>(x));
-        AssertNear(SpanPrimitives.Kurtosis<double>(x), SpanPrimitives.Kurtosis<double, Decimal32>(x));
+        Assert.Equal((Decimal32)SpanPrimitives.Skewness<double>(x), SpanPrimitives.Skewness<double, Decimal32>(x));
+        Assert.Equal((Decimal32)SpanPrimitives.Kurtosis<double>(x), SpanPrimitives.Kurtosis<double, Decimal32>(x));
+    }
 
-        static void AssertNear(double expected, Decimal32 actual)
+    [Fact]
+    public void Decimal64Results_OfWiderSamples_MatchTheDoubleOnesOfSmallerSamples()
+    {
+        // Every value is infinite in the result type, which also does the arithmetic. The offsets fit in it.
+        var unit = Decimal128.ScaleB(Decimal128.One, 382);
+        var x = Array.ConvertAll(s_offsets, v => (1000 + v) * unit);
+        int[] y = [0, 1, 3, 2, 7];
+        Assert.True(Decimal64.IsPositiveInfinity(Decimal64.CreateChecked(x[0])));
+
+        AssertNear(
+            SpanPrimitives.PearsonCorrelation<int, int, double>(s_offsets, y),
+            SpanPrimitives.PearsonCorrelation<Decimal128, int, Decimal64>(x, y));
+        AssertNear(SpanPrimitives.Skewness<int, double>(s_offsets), SpanPrimitives.Skewness<Decimal128, Decimal64>(x));
+        AssertNear(SpanPrimitives.Kurtosis<int, double>(s_offsets), SpanPrimitives.Kurtosis<Decimal128, Decimal64>(x));
+
+        static void AssertNear(double expected, Decimal64 actual)
         {
-            Assert.Equal(expected, double.CreateChecked(actual), 2e-5);
+            Assert.Equal(expected, double.CreateChecked(actual), 1e-13);
         }
     }
 

@@ -258,8 +258,10 @@ of times their spread, and remove the common part of offsets larger than about 1
 a full step whose largest change in fitted log odds is at most the tolerance. A direction that
 improves at least one pure row and worsens no observed outcome indicates
 [complete or quasi-complete separation](https://search.r-project.org/CRAN/refmans/detectseparation/html/detect_separation.html).
-This check uses the scoring directions. It can miss separating directions, in which case the
-iteration limit or loss of rank can yield `NotConverged`. Examine the design in either case.
+Moving a predictor further from zero affects this check only through the rounding of its values. A value that is not
+whole, such as 2000.1, is stored rounded, so an observation that opposes the direction by no more than that rounding
+counts as none. The check uses the scoring directions, so it can miss other separating directions. The iteration limit
+or loss of rank can then yield `NotConverged`. Examine the design in either case.
 
 The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion
 is fixed at one. Inference remains available for a full-rank saturated fit with a finite maximum.
@@ -662,14 +664,12 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
-{
-    var population = fit.Coefficients[0];             // 4
-    var schools = fit.Varying[0];
-    var variance = schools.Covariance[0, 0];         // 19 / 3
-    var deviation = schools.Modes[0, 0];             // -2.85
-    var conditional = fit.FittedValues[0];           // 1.15
-}
+var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+var population = fit.Coefficients[0];     // 4
+var schools = fit.Varying[0];
+var variance = schools.Covariance[0, 0];  // 19 / 3
+var deviation = schools.Modes[0, 0];      // -2.85
+var conditional = fit.FittedValues[0];    // 1.15
 ```
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated

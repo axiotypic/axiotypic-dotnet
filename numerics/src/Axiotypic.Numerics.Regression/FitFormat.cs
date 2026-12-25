@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -242,8 +243,8 @@ internal static class FitFormat
         }
 
         var covariance = freedom > 0 ? ReadCovariance(file, content, p)
-            : file.Values<double>(content.Required("covariance"), p, p).ToArray();
-        if (freedom == 0 && !Array.TrueForAll(covariance, double.IsNaN))
+            : file.Values<double>(content.Required("covariance"), p, p);
+        if (freedom == 0 && !TensorPrimitives.IsNaNAll(covariance.Span))
         {
             throw content.Required("covariance").Invalid("only NaN without residual degrees of freedom");
         }
@@ -280,10 +281,11 @@ internal static class FitFormat
         string[] fields = ["responseOrigin", "responseExponent", "weights", "smallWeights", "origins", "exponents", "rSquared"];
         solver.CheckObject(freedom == 0 ? fields : [.. fields, "fStatistic", "covarianceFactor", "standardErrors", "statistics"]);
         var small = solver.Optional("smallWeights");
-        var estimates = new LeastSquares.Estimates(Finite(file, content.Required("coefficients"), p),
-            Finite(file, solver.Required("weights"), p), small is { } field ? Finite(file, field, p) : null,
+        var estimates = new LeastSquares.Estimates(Finite(file, content.Required("coefficients"), p).ToArray(),
+            Finite(file, solver.Required("weights"), p).ToArray(),
+            small is { } field ? Finite(file, field, p).ToArray() : null,
             solver.Required("responseOrigin").FiniteNumber(), ReadExponent(solver.Required("responseExponent"), terms: 1));
-        var origins = Finite(file, solver.Required("origins"), p);
+        var origins = Finite(file, solver.Required("origins"), p).ToArray();
         var exponentsField = solver.Required("exponents");
         var exponents = file.Values<int>(exponentsField, p).ToArray();
         if (exponents.AsSpan().ContainsAnyExceptInRange(SmallestExponent, LargestExponent))
@@ -351,17 +353,19 @@ internal static class FitFormat
             : throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The exponent at {field.Path} is out of range.");
     }
 
-    private static double[] Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
+    // A file refers to each array exactly once, so nothing else holds these values and a fit can keep them.
+    private static ReadOnlyMemory<double> Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
     {
-        var values = file.Values<double>(field, shape).ToArray();
-        return Array.TrueForAll(values, double.IsFinite) ? values : throw field.Invalid("finite numbers");
+        var values = file.Values<double>(field, shape);
+        return TensorPrimitives.IsFiniteAll(values.Span) ? values : throw field.Invalid("finite numbers");
     }
 
     /// <summary>Reads a symmetric matrix. <see cref="RegressionFit.CovarianceMatchesFactor"/> checks its values.</summary>
-    private static double[] ReadCovariance(SavedFile file, SavedField content, int p)
+    private static ReadOnlyMemory<double> ReadCovariance(SavedFile file, SavedField content, int p)
     {
         var field = content.Required("covariance");
-        var values = file.Values<double>(field, p, p).ToArray();
+        var covariance = file.Values<double>(field, p, p);
+        var values = covariance.Span;
         for (var i = 0; i < p; i++)
         {
             for (var j = 0; j < i; j++)
@@ -373,6 +377,6 @@ internal static class FitFormat
             }
         }
 
-        return values;
+        return covariance;
     }
 }

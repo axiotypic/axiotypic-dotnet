@@ -33,7 +33,7 @@ public sealed class EstimableFit
     {
         ArgumentNullException.ThrowIfNull(contrast);
         var (reduced, exponents) = DesignRank.Reduce(contrast, _fit.Schema);
-        return new ContrastEstimate(contrast, _fit, _fit.CheckContrast(reduced), exponents);
+        return new ContrastEstimate(contrast, _fit, _fit.CheckContrast(reduced, nameof(contrast)), exponents);
     }
 
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>

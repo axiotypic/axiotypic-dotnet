@@ -11,6 +11,7 @@ public static partial class SeriesPrimitives
     /// Gets the population standard deviation (square root of the population variance) of a
     /// series of at least one number.
     /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.PopulationStandardDeviation{T}(ReadOnlySpan{T})" path="/exception"/>
     public static T PopulationStandardDeviation<T>(this IReadOnlySeries<T> series)
         where T : struct, IRootFunctions<T>
     {
@@ -20,8 +21,10 @@ public static partial class SeriesPrimitives
 
     /// <summary>
     /// Gets the population standard deviation (square root of the population variance) of a
-    /// series of at least one number, accumulating into <typeparamref name="TResult"/>.
+    /// series of at least one number, with a result of type <typeparamref name="TResult"/>.
     /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.PopulationStandardDeviation{T, TResult}(ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.PopulationStandardDeviation{T, TResult}(ReadOnlySpan{T})" path="/exception"/>
     public static TResult PopulationStandardDeviation<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
         where TResult : struct, IRootFunctions<TResult>

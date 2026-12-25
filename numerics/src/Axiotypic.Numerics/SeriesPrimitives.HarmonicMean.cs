@@ -10,6 +10,8 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the harmonic mean of a non-empty series: <c>n / Σ(1/xᵢ)</c>.
     /// </summary>
+    /// <inheritdoc cref="SpanPrimitives.HarmonicMean{T}(ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.HarmonicMean{T}(ReadOnlySpan{T})" path="/exception"/>
     public static T HarmonicMean<T>(this IReadOnlySeries<T> series)
         where T : struct, IFloatingPoint<T>
     {
@@ -20,12 +22,8 @@ public static partial class SeriesPrimitives
     /// <summary>
     /// Gets the harmonic mean <c>n / Σ(1/xᵢ)</c> of a non-empty series.
     /// </summary>
-    /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>.
-    /// </remarks>
-    /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
-    /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <inheritdoc cref="SpanPrimitives.HarmonicMean{T, TResult}(ReadOnlySpan{T})" path="/remarks"/>
+    /// <inheritdoc cref="SpanPrimitives.HarmonicMean{T, TResult}(ReadOnlySpan{T})" path="/exception"/>
     public static TResult HarmonicMean<T, TResult>(this IReadOnlySeries<T> series)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPoint<TResult>

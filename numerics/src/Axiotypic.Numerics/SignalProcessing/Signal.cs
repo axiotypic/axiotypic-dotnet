@@ -40,44 +40,49 @@ public enum ConvolutionMethod
 public static partial class Signal
 {
     /// <summary>Returns the linear convolution of x and y. Full sample k sums x[i] times y[k − i].</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, the mode or method is not a named one, or the
+    /// result or its transform is too long.</exception>
     public static double[] Convolve(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
-        var result = new double[Window(x.Length, y.Length, mode).Length];
+        var result = new double[Window(x.Length, y.Length, mode, nameof(x), nameof(y)).Length];
         Convolve(x, y, result, mode, method);
         return result;
     }
 
     /// <summary>Writes the linear convolution of x and y into a separate destination.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, the mode or method is not a named one, or the
+    /// result or its transform is too long.</exception>
     /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Convolve(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         Combine(x, y, destination, mode, method, correlate: false);
 
     /// <summary>Returns the uncentered cross-correlation of x and y. Lag k sums x[i + k] times y[i].</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, the mode or method is not a named one, or the
+    /// result or its transform is too long.</exception>
     public static double[] Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
-        var result = new double[Window(x.Length, y.Length, mode).Length];
+        var result = new double[Window(x.Length, y.Length, mode, nameof(x), nameof(y)).Length];
         Correlate(x, y, result, mode, method);
         return result;
     }
 
     /// <summary>Writes the uncentered cross-correlation of x and y into a separate destination.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An input is empty, or the result or its transform is too long.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An input is empty, the mode or method is not a named one, or the
+    /// result or its transform is too long.</exception>
     /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Correlate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
         ConvolutionMode mode = ConvolutionMode.Full, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         Combine(x, y, destination, mode, method, correlate: true);
 
     /// <summary>Returns the lags of the cross-correlation in output order. Full lags run from 1 − m to n − 1.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">A length is not positive, or the result is too long.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A length is not positive, the mode is not a named one, or the
+    /// result is too long.</exception>
     public static int[] CorrelationLags(int xLength, int yLength, ConvolutionMode mode = ConvolutionMode.Full)
     {
-        var (offset, length) = Window(xLength, yLength, mode);
+        var (offset, length) = Window(xLength, yLength, mode, nameof(xLength), nameof(yLength));
         var first = offset - (yLength - 1);
         var lags = new int[length];
         for (var i = 0; i < length; i++)
@@ -90,17 +95,19 @@ public static partial class Signal
 
     /// <summary>Returns the autocovariances about the sample mean for lags zero through maxLag inclusive.</summary>
     /// <remarks>By default all n lags are returned. Divide by n, or by n − lag when adjusted.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, maxLag is outside 0 to n − 1, the method is
+    /// not a named one, or the transform is too long.</exception>
     public static double[] Autocovariance(ReadOnlySpan<double> x, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
-        var result = new double[LagCount(x.Length, maxLag)];
+        var result = new double[LagCount(x, maxLag)];
         Autocovariance(x, result, maxLag, adjusted, method);
         return result;
     }
 
     /// <summary>Writes autocovariances at nonnegative lags into a separate destination.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, maxLag is outside 0 to n − 1, the method is
+    /// not a named one, or the transform is too long.</exception>
     /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Autocovariance(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
@@ -108,26 +115,29 @@ public static partial class Signal
 
     /// <summary>Returns autocovariances divided by the lag-zero covariance. A constant signal gives NaN.</summary>
     /// <remarks>Return lags zero through maxLag (default n − 1). Adjusting divides by n − lag before normalizing.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, maxLag is outside 0 to n − 1, the method is
+    /// not a named one, or the transform is too long.</exception>
     public static double[] Autocorrelation(ReadOnlySpan<double> x, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto)
     {
-        var result = new double[LagCount(x.Length, maxLag)];
+        var result = new double[LagCount(x, maxLag)];
         Autocorrelation(x, result, maxLag, adjusted, method);
         return result;
     }
 
     /// <summary>Writes normalized autocovariances at nonnegative lags into a separate destination.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The input is empty, or maxLag is outside 0 to n − 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The input is empty, maxLag is outside 0 to n − 1, the method is
+    /// not a named one, or the transform is too long.</exception>
     /// <exception cref="ArgumentException">The destination is too short or overlaps an input.</exception>
     public static void Autocorrelation(ReadOnlySpan<double> x, Span<double> destination, int? maxLag = null,
         bool adjusted = false, ConvolutionMethod method = ConvolutionMethod.Auto) =>
         AutoProducts(x, destination, maxLag, adjusted, method, normalize: true);
 
-    private static (int Offset, int Length) Window(int xLength, int yLength, ConvolutionMode mode)
+    private static (int Offset, int Length) Window(int xLength, int yLength, ConvolutionMode mode, string xName,
+        string yName)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(xLength);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(yLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(xLength, xName);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(yLength, yName);
         var (offset, count) = mode switch
         {
             ConvolutionMode.Full => (0, (long)xLength + yLength - 1),
@@ -137,17 +147,17 @@ public static partial class Signal
         };
         if (count > Array.MaxLength)
         {
-            throw new ArgumentOutOfRangeException(nameof(xLength), "The requested result exceeds the array limit.");
+            throw new ArgumentOutOfRangeException(xName, "The requested result exceeds the array limit.");
         }
 
         return (offset, (int)count);
     }
 
-    private static int LagCount(int length, int? maxLag)
+    private static int LagCount(ReadOnlySpan<double> x, int? maxLag)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        var last = maxLag ?? (length - 1);
-        if ((uint)last >= (uint)length)
+        ArgumentOutOfRangeException.ThrowIfZero(x.Length, nameof(x));
+        var last = maxLag ?? (x.Length - 1);
+        if ((uint)last >= (uint)x.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(maxLag));
         }
@@ -158,7 +168,7 @@ public static partial class Signal
     private static void Combine(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination,
         ConvolutionMode mode, ConvolutionMethod method, bool correlate)
     {
-        var (offset, length) = Window(x.Length, y.Length, mode);
+        var (offset, length) = Window(x.Length, y.Length, mode, nameof(x), nameof(y));
         ValidateDestination(x, y, destination, length);
         destination = destination[..length];
 
@@ -253,7 +263,7 @@ public static partial class Signal
     private static void AutoProducts(ReadOnlySpan<double> x, Span<double> destination, int? maxLag, bool adjusted,
         ConvolutionMethod method, bool normalize)
     {
-        var count = LagCount(x.Length, maxLag);
+        var count = LagCount(x, maxLag);
         ValidateDestination(x, default, destination, count);
         destination = destination[..count];
 
