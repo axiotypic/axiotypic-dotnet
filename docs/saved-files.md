@@ -181,6 +181,8 @@ it.
 - **Any change gets a new version**, even a new optional field or type name. A strict reader would reject it anyway,
   and the version gives a clearer error. Until the first stable release, `axiotypic.posterior` is an exception. Its
   version 1 can change in place, because no stable release has written one.
+  Version 2 of `axiotypic.regression-fit` also changed in place once, before any release had written it. From its first
+  release, it follows the rule.
 - **A reader rejects an unknown format or version.** It checks these before the other fields, so a file from a newer
   library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
@@ -472,6 +474,7 @@ The field `method` marks a mixed fit. With p population coefficients, a block of
 | `dispersion` | The residual variance, or 1 for counts |
 | `logLikelihood` | As the fit reports it |
 | `coefficients` and `covariance` | The p population coefficients and their covariance |
+| `covarianceFactor` | A matrix F with F Fᵀ equal to the covariance. The small-sample tests use it. |
 | `varying` | One item for each varying block of the schema, in order. `covariance` is the q × q group covariance, `modes` has shape `[G, q]`, and `singular` says whether the covariance is near a boundary. |
 | `satterthwaite` | Gaussian only, and always present |
 | `kenwardRoger` | REML only, and present if the caller asked for it |
@@ -488,27 +491,29 @@ covariance of the responses, X the population design and E the derivative of V f
 | | `scales` | `[s + 1]` | A scale for each parameter, and one for the residual variance |
 | | `information` | `[s + 1, s + 1]` | The observed information, divided by the scales of its row and column |
 | `kenwardRoger` | `covariance` | `[p, p]` | The adjusted covariance |
-| | `derivatives` | `[s, p, p]` | The derivative of the covariance for each parameter |
+| | `covarianceFactor` | `[p, p]` | A matrix with the same property as F, for the adjusted covariance |
+| | `derivatives` | `[s, p, p]` | A matrix M for each parameter. The derivative of the covariance is F M Fᵀ, with the F of the fit. |
 | | `weights` | `[s + 1, s + 1]` | The inverse of the expected information |
 
 A fit can have no such tests. The field then has only `unavailable`, with the reason: `singular`, `notInterior`,
-`indefinite`, `outOfRange` or `unidentified`. A loaded fit gives the same error as the original.
+`indefinite`, `outOfRange`, `unidentified` or `lostDigits`. A loaded fit gives the same error as the original.
 
 **Training data.** A Gaussian mixed fit says `derived`, and the others say `none`. The matrices for the tests are sums
 over all rows, and none has a value for each row or each group. They add 8 ((s + 1) p² + s + 1 + (s + 1)²) bytes for
-Satterthwaite's method, and as many again, less 8 (s + 1), for the adjustment. For a random intercept and slope with
-two coefficients that is 288 and 256 bytes. They depend on the predictors and on the sizes of the groups, and can tell
+Satterthwaite's method, and 8 ((s + 2) p² + (s + 1)²) for the adjustment. For a random intercept and slope with two
+coefficients each adds 288 bytes. They depend on the predictors and on the sizes of the groups, and can tell
 more about both than the covariance does. With very few rows or groups, they can narrow down single values. The modes
 describe single groups in every mixed fit. If a group has only one row, its mode describes that row. In a count model
 with one group for each row, the file and the other inputs (predictors, offsets and trial counts) give the responses
 back, although the file says `none`. Do not share such a file if no single response may be known.
 
-**Checks.** Every number must be finite, and each covariance symmetric with no negative variance. A pair can exceed
-the product of its two standard errors only by a relative 1e-9. No combination of the n columns of a covariance can
-have a negative variance, except for an allowance of 1e-9 n on the diagonal of the correlations. The reader checks
-neither rule for a variance below 1e-290, because such a number has lost digits. For the two covariances of the
-coefficients, this limit is multiplied by the dispersion if that is above 1. A diagonal block must have no covariance
-between its columns. `root` needs a positive diagonal. `information` and `weights` must be positive definite.
+**Checks.** Every number must be finite, and each covariance symmetric. The two covariances of the coefficients must
+match their factors, as in a fixed-effect fit, and have no negative variance. The covariance of a group has no factor in
+the file, so it has rules of its own. It must have no negative variance. A pair can exceed the product of its two
+standard errors only by a relative 1e-9. No combination of its q columns can have a negative variance, except for an
+allowance of 1e-9 q on the diagonal of the correlations. The reader checks neither rule for a variance below 1e-290,
+because such a number has lost digits. A diagonal block must have no covariance between its columns. `root` needs a
+positive diagonal. `information` and `weights` must be positive definite.
 
 Each block needs at least two group keys and as many observations as columns, with a minimum of 2. The minimum is 3
 for a Gaussian block with an intercept. Keys without observations are valid. If a group and a predictor have the same

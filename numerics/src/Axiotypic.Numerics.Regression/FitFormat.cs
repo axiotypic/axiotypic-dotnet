@@ -404,7 +404,7 @@ internal static class FitFormat
         }
     }
 
-    /// <summary>Reads a symmetric matrix. <see cref="RegressionFit.CovarianceMatchesFactor"/> checks its values.</summary>
+    /// <summary>Reads a symmetric matrix. <see cref="RegressionFit.CovarianceMatchesFactor()"/> checks its values.</summary>
     private static ReadOnlyMemory<double> ReadCovariance(SavedFile file, SavedField content, int p)
     {
         var field = content.Required("covariance");

@@ -103,10 +103,11 @@ var comparison = fit.CompareNested(reduced);
 - `WaldTest` tests independent rows jointly with an F reference distribution. One
   restriction gives the square of the corresponding t statistic. The example gives F = 3
   for the zero slope test and the same result for the nested comparison.
-- `WaldTest` throws an `ArgumentException` if a row is a combination of the others, in Gaussian, binomial and Poisson
-  fits. An example is each of four groups against the mean of the four, where any three rows give the fourth. If a
-  predictor is far from zero, such as a year or a Unix time, rounding can hide whether rows are independent. Subtract an
-  origin from it first, for example with `Center.At(2018)`, and compute the contrast weights from the new values.
+- `WaldTest` throws an `ArgumentException` if a row is a combination of the others. An example is each of four groups
+  against the mean of the four, where any three rows give the fourth. If a predictor is far from zero, such as a year or
+  a Unix time, rounding can hide whether rows are independent. Subtract an origin from it first, for example with
+  `Center.At(2018)`, and compute the contrast weights from the new values. The same is true of mixed-effects fits, with
+  or without the Kenward-Roger adjustment, and of the errors that `WithErrors` gives.
 - `CompareNested` accepts a strict reduction with the same response and offset objects.
   It verifies the retained column map and encoded row values. Use `Without` to preserve
   the training rows and transformations. The numerator uses the rank difference and the
@@ -784,7 +785,11 @@ A request also throws when the fit is too far from the maximum, or when the maxi
 variance of zero that the fit did not reach. An identified model can fail in this way after a fit
 with a loose `tolerance`. Refit it with a smaller one before you remove a term.
 
-A joint F test requires independent restrictions. A single restriction gives the squared
+A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
+whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
+change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
+
+A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest
 absolute coefficient in the row before the covariance is decomposed. Changing the units of a
 restriction therefore preserves both the F statistic and the denominator degrees of freedom.
@@ -1006,8 +1011,10 @@ covariance overflows, the fit returns `NotConverged`.
 
 It does the same when rounding error in nearly collinear predictors could dominate a standard error.
 With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
-deficient. You need not center a year or a timestamp before adding its square. Higher powers can
-lose their information to rounding when you compute them, so center the predictor first.
+deficient. You need not center a year before adding its square. Center a timestamp first if the values cover less
+than about a day, because its square has more digits than a `double` can hold. In tests with Unix times that covered
+11 minutes, the F statistic of a linear model was wrong by up to 19%, and a mixed model could fail to converge. Higher
+powers can also lose their information to rounding when you compute them, so center the predictor first.
 
 Large group effects alone do not prevent a fit. In tests, models with one varying intercept converged
 with residuals 1e-8 times as large as the group effects.

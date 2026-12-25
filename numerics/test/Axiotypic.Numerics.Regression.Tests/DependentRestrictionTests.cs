@@ -16,6 +16,7 @@ public sealed class DependentRestrictionTests
     private const double Middle = 2018;
 
     private static readonly int[] s_counts = [8, 4, 3, 5, 3, 9, 6, 5, 7, 4, 9, 9, 2, 9, 8, 6, 5, 2, 9, 2];
+    private static readonly double[] s_multiples = [0.3, 0.7, 1.1, 1.7];
 
     [Theory]
     [InlineData("poisson")]
@@ -99,6 +100,52 @@ public sealed class DependentRestrictionTests
         Assert.Equal(1, test.Statistic / statistic, 1e-6);
     }
 
+    [Theory]
+    [InlineData("poisson", 1)]
+    [InlineData("poisson", 10_000)]
+    [InlineData("binomial", 1)]
+    [InlineData("gaussian", 1)]
+    public void ErrorsForUnequalVarianceRefuseDependentRows(string family, int size)
+    {
+        // The time is in Unix seconds, one minute apart. The terms are about 1e8 times the standard errors, so their
+        // rounding is above the limit of 1e-10 standard errors that these tests have for other reasons. Counts that are
+        // 1e4 times as large vary much more than a Poisson model allows. The usual errors are then about 50 times too small.
+        const double Origin = 1.7e9;
+        const double Step = 60;
+        List<string> answered = [];
+        for (var turn = 0; turn < s_counts.Length; turn++)
+        {
+            var fit = Fit(family, intercept: true, turn, Origin, Step, size);
+            var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
+            double[][] means =
+            [
+                Mean(0, Origin + 1.9 * Step), Mean(1, Origin + 2.2 * Step), Mean(2, Origin + 1.6 * Step), Mean(3, Origin + 2.7 * Step),
+            ];
+            double[] average = [.. Enumerable.Range(0, 5).Select(column => means.Average(row => row[column]))];
+            double[][][] dependent =
+            [
+                [.. means, average],
+                .. means.SelectMany(mean => s_multiples.Select(multiple =>
+                    new[] { mean, Array.ConvertAll(mean, weight => multiple * weight) })),
+            ];
+            for (var set = 0; set < dependent.Length; set++)
+            {
+                var hypothesis = Stack(fit.Schema, dependent[set]).EqualTo();
+                var exception = Record.Exception(() => errors.WaldTest(hypothesis));
+                if (exception is not ArgumentException { ParamName: "hypothesis" } ||
+                    !exception.Message.Contains("Subtract an origin", StringComparison.Ordinal))
+                {
+                    answered.Add($"rotation {turn}, set {set}: {exception?.Message}");
+                }
+            }
+
+            // Without the average, the rows are independent.
+            Assert.True(errors.WaldTest(Stack(fit.Schema, means).EqualTo()).Statistic > 0);
+        }
+
+        Assert.Empty(answered);
+    }
+
     [Fact]
     public void ADependentSetWithALargeDiagonalIsRefused()
     {
@@ -139,6 +186,34 @@ public sealed class DependentRestrictionTests
             ? fit.WaldTest(Stack(fit.Schema, [unit, 0], [0, 1]).EqualTo())
             : fit.WaldTest(Stack(fit.Schema, [unit, unit], [1, -1]).EqualTo([unit, 0]));
         Assert.Equal(family == "gaussian" ? 1 : 0.5, test.Statistic, 1e-12);
+    }
+
+    [Theory]
+    [InlineData("gaussian", 1e-120, 1e-200)]
+    [InlineData("gaussian", 1e-10, 1e-305)]
+    [InlineData("gaussian", 1, 1e-310)]
+    [InlineData("poisson", 1, 1e-310)]
+    public void VerySmallTermsDoNotHideDependentRows(string family, double scale, double unit)
+    {
+        // A term is a weight times a standard error. These terms are below 1e-308, where a double has fewer digits. The
+        // responses of a Gaussian fit set the size of its standard errors.
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("time", [0, 1, 2, 3, 4]).Build();
+        int[] counts = [8, 4, 3, 5, 3];
+        var fit = family == "poisson" ? Fit(family, design, counts)
+            : GeneralizedLinearModel.Fit(new RegressionSpec(design,
+                Response.Gaussian(Array.ConvertAll(counts, count => count * scale)), Link.Identity)).GetFitOrThrow();
+        var robust = fit.WithErrors(ErrorMethod.UnequalVariance());
+        foreach (var multiple in (double[])[2, .. s_multiples])
+        {
+            var dependent = Stack(fit.Schema, [unit, 0], [multiple * unit, 0]).EqualTo();
+            Assert.Throws<ArgumentException>("hypothesis", () => fit.WaldTest(dependent));
+            Assert.Throws<ArgumentException>("hypothesis", () => robust.WaldTest(dependent));
+        }
+
+        var small = Stack(fit.Schema, [unit, 0], [0, unit]).EqualTo();
+        var plain = Stack(fit.Schema, [1, 0], [0, 1]).EqualTo();
+        Assert.Equal(1, fit.WaldTest(small).Statistic / fit.WaldTest(plain).Statistic, 1e-10);
+        Assert.Equal(1, robust.WaldTest(small).Statistic / robust.WaldTest(plain).Statistic, 1e-10);
     }
 
     [Fact]
@@ -252,9 +327,10 @@ public sealed class DependentRestrictionTests
         Assert.Empty(answered);
     }
 
-    private static RegressionFit Fit(string family, bool intercept, int turn, double origin = 2016, double step = 1)
+    private static RegressionFit Fit(string family, bool intercept, int turn, double origin = 2016, double step = 1,
+        int size = 1)
     {
-        int[] counts = [.. s_counts[turn..], .. s_counts[..turn]];
+        int[] counts = Array.ConvertAll([.. s_counts[turn..], .. s_counts[..turn]], count => size * count);
         var groups = counts.Select((_, i) => i / 5).ToArray();
         var builder = new DesignMatrixBuilder();
         if (intercept)

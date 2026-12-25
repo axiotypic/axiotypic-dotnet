@@ -29,6 +29,7 @@ internal static class SatterthwaiteInference
             "Refit with a smaller tolerance, or remove a group term whose variance is near zero.",
         SmallSampleProblem.Indefinite => "The observed information is not positive definite.",
         SmallSampleProblem.OutOfRange => "Could not evaluate the Gaussian likelihood at the optimum.",
+        SmallSampleProblem.LostDigits => MixedModelFit.LostDigits,
         // An identified model also gives this too far from the maximum.
         _ => "The variance parameters are not locally identifiable at the fitted estimates. Remove a redundant group term, " +
             "or refit with a smaller tolerance.",
@@ -39,6 +40,11 @@ internal static class SatterthwaiteInference
         if (fit.IsSingular)
         {
             return new(SmallSampleProblem.Singular);
+        }
+
+        if (fit.LosesDigits())
+        {
+            return new(SmallSampleProblem.LostDigits);
         }
 
         var design = new MixedDesign(fit.Specification, fit.Factorization);

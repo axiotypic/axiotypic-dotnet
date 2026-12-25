@@ -15,9 +15,9 @@ public sealed class SavedMixedFitTests
     private const string VersionTwo =
         """{"format":"axiotypic.regression-fit","version":2,"method":"restrictedMaximumLikelihood","family":"gaussian","link":"identity","observations":12""" +
         ""","iterations":7,"projectedGradientNorm":0,"factorization":"sparse","dispersion":1,"logLikelihood":-21.5,"coefficients":{"array":"coefficients"}""" +
-        ""","covariance":{"array":"covariance"},"varying":[{"singular":false,"covariance":{"array":"varying.0.covariance"},"modes":{"array":"varying.0.modes"}}]""" +
+        ""","covariance":{"array":"covariance"},"covarianceFactor":{"array":"covarianceFactor"},"varying":[{"singular":false,"covariance":{"array":"varying.0.covariance"},"modes":{"array":"varying.0.modes"}}]""" +
         ""","satterthwaite":{"root":{"array":"satterthwaite.root"},"products":{"array":"satterthwaite.products"},"scales":{"array":"satterthwaite.scales"}""" +
-        ""","information":{"array":"satterthwaite.information"}},"kenwardRoger":{"covariance":{"array":"kenwardRoger.covariance"}""" +
+        ""","information":{"array":"satterthwaite.information"}},"kenwardRoger":{"covariance":{"array":"kenwardRoger.covariance"},"covarianceFactor":{"array":"kenwardRoger.covarianceFactor"}""" +
         ""","derivatives":{"array":"kenwardRoger.derivatives"},"weights":{"array":"kenwardRoger.weights"}},"schema":""" +
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[],"terms":[],"columns":["Intercept"]""" +
         ""","groups":[{"name":"school","type":"int32","comparer":"default","keys":[3,1,2,4]}],"varying":[{"group":0,"covariance":"unstructured"}]}}""";
@@ -25,7 +25,7 @@ public sealed class SavedMixedFitTests
     private const string Counts =
         """{"format":"axiotypic.regression-fit","version":2,"method":"laplace","family":"poisson","link":"log","offset":"logExposure","observations":12""" +
         ""","iterations":7,"projectedGradientNorm":1E-07,"factorization":"dense","dispersion":1,"logLikelihood":-21.5,"coefficients":{"array":"coefficients"}""" +
-        ""","covariance":{"array":"covariance"},"varying":[{"singular":true,"covariance":{"array":"varying.0.covariance"},"modes":{"array":"varying.0.modes"}}],"schema":""" +
+        ""","covariance":{"array":"covariance"},"covarianceFactor":{"array":"covarianceFactor"},"varying":[{"singular":true,"covariance":{"array":"varying.0.covariance"},"modes":{"array":"varying.0.modes"}}],"schema":""" +
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[{"name":"x","kind":"continuous","type":"float64","center":0,"divisor":1}]""" +
         ""","terms":[[0]],"columns":["Intercept","x"],"groups":[{"name":"school","type":"int32","comparer":"default","keys":[3,1,2]}],"varying":[{"group":0,"covariance":"diagonal"}]}}""";
 
@@ -33,6 +33,7 @@ public sealed class SavedMixedFitTests
     {
         ["coefficients"] = (new[] { 4d }, [1]),
         ["covariance"] = (new[] { 2.25 }, [1, 1]),
+        ["covarianceFactor"] = (new[] { 1.5 }, [1, 1]),
         ["varying.0.covariance"] = (new[] { 6.25 }, [1, 1]),
         ["varying.0.modes"] = (new[] { 1, -3, -1, 2.5 }, [4, 1]),
         ["satterthwaite.root"] = (new[] { 0.75 }, [1, 1]),
@@ -40,7 +41,8 @@ public sealed class SavedMixedFitTests
         ["satterthwaite.scales"] = (new[] { 2d, 2 }, [2]),
         ["satterthwaite.information"] = (new[] { 1d, 0, 0, 1 }, [2, 2]),
         ["kenwardRoger.covariance"] = (new[] { 4d }, [1, 1]),
-        ["kenwardRoger.derivatives"] = (new[] { 2.25 }, [1, 1, 1]),
+        ["kenwardRoger.covarianceFactor"] = (new[] { 2d }, [1, 1]),
+        ["kenwardRoger.derivatives"] = (new[] { 1d }, [1, 1, 1]),
         ["kenwardRoger.weights"] = (new[] { 0.25, 0, 0, 0.25 }, [2, 2]),
     };
 
@@ -48,6 +50,7 @@ public sealed class SavedMixedFitTests
     {
         ["coefficients"] = (new[] { 0.5, 2 }, [2]),
         ["covariance"] = (new[] { 1, 0.5, 0.5, 1 }, [2, 2]),
+        ["covarianceFactor"] = (new[] { 1, 0, 0.5, Math.Sqrt(0.75) }, [2, 2]),
         ["varying.0.covariance"] = (new[] { 1d, 0, 0, 4 }, [2, 2]),
         ["varying.0.modes"] = (new[] { 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 }, [3, 2]),
     };
@@ -73,7 +76,7 @@ public sealed class SavedMixedFitTests
         // The relative variance of the squared error is (1 / 2)² + (1 / 2)², and the degrees of freedom are 2 divided by it.
         var test = fit.GetCoefficientTest(0);
         Assert.Equal((4, 1.5, 4), (test.Estimate, test.StandardError, test.DegreesOfFreedom));
-        // Both derivatives equal the covariance, so the second moment is 0.25 + 0.25.
+        // The factor turns both derivatives into the covariance, so the second moment is 0.25 + 0.25.
         var adjusted = fit.KenwardRoger.GetCoefficientTest(0);
         Assert.Equal((4, 2, 4), (adjusted.Estimate, adjusted.StandardError, adjusted.DegreesOfFreedom));
     }
@@ -257,6 +260,7 @@ public sealed class SavedMixedFitTests
         {
             ["coefficients"] = (fit.Coefficients.AsReadOnlySpan().ToArray(), [1]),
             ["covariance"] = (new[] { fit.Covariance[0, 0] }, [1, 1]),
+            ["covarianceFactor"] = (new[] { Math.Sqrt(fit.Covariance[0, 0]) }, [1, 1]),
             ["varying.0.covariance"] = (new[] { effects.Covariance[0, 0] }, [1, 1]),
             ["varying.0.modes"] = (new[] { effects.Modes[0, 0], effects.Modes[1, 0], effects.Modes[2, 0] }, [3, 1]),
         };
@@ -273,6 +277,7 @@ public sealed class SavedMixedFitTests
     [InlineData("indefinite", "not positive definite")]
     [InlineData("outOfRange", "Could not evaluate")]
     [InlineData("unidentified", "not locally identifiable")]
+    [InlineData("lostDigits", "Subtract an origin")]
     public void AReloadedFitGivesTheReasonForNoTests(string word, string reason)
     {
         var arrays = Arrays();
@@ -307,21 +312,29 @@ public sealed class SavedMixedFitTests
         }
 
         Gaussian("InvalidValue", "covariance", [-1], 1, 1);
+        Gaussian("InvalidValue", "covarianceFactor", [1.500001], 1, 1);
         Gaussian("InvalidValue", "varying.0.covariance", [-1], 1, 1);
         Gaussian("InvalidValue", "satterthwaite.root", [0], 1, 1);
         Gaussian("InvalidValue", "satterthwaite.scales", [2, 0], 2);
         Gaussian("InvalidValue", "satterthwaite.information", [1, 0.5, 0.25, 1], 2, 2);
         Gaussian("InvalidValue", "satterthwaite.information", [1, 2, 2, 1], 2, 2); // Not positive definite.
         Gaussian("InvalidValue", "kenwardRoger.covariance", [-1], 1, 1);
+        Gaussian("InvalidValue", "kenwardRoger.covarianceFactor", [2.000001], 1, 1);
         Gaussian("InvalidValue", "kenwardRoger.weights", [1, 0.5, 0.25, 1], 2, 2);
         Gaussian("InvalidValue", "kenwardRoger.weights", [-0.125, 0, 0, 0.25], 2, 2);
         Gaussian("InvalidValue", "kenwardRoger.weights", [0, 0, 0, 0.25], 2, 2);
         Gaussian("InvalidValue", "kenwardRoger.weights", [1e-200, 2, 2, 1e200], 2, 2); // Not positive definite in any units.
         Count("InvalidValue", "covariance", [1, 0.5, 0.5000000000000001, 1], 2, 2);
-        Count("InvalidValue", "covariance", [1, 1.00001, 1.00001, 1], 2, 2); // A correlation above one.
-        Count("InvalidValue", "covariance", [1e300, 1.1e300, 1.1e300, 1e300], 2, 2);
+        Count("InvalidValue", "covariance", [1, 0.500001, 0.500001, 1], 2, 2); // The factor gives a half.
         Count("InvalidValue", "varying.0.covariance", [1, 0.5, 0.5, 4], 2, 2); // The block is diagonal.
-        Assert.Equal(0, Load(Wrap(Counts, With(CountArrays(), "covariance", [0, 1e-160, 1e-160, 1], 2, 2))).Covariance[0, 0]);
+        Unstructured([1, 1.00001, 1.00001, 1]); // A correlation above one.
+        Unstructured([1e300, 1.1e300, 1.1e300, 1e300]);
+        Assert.Equal(0, Load(Block([0, 1e-160, 1e-160, 1])).Varying[0].Covariance[0, 0]);
+
+        static void Unstructured(double[] covariance) => AssertWord("InvalidValue", Block(covariance));
+
+        static byte[] Block(double[] covariance) => Wrap(Replace(Counts, "\"diagonal\"", "\"unstructured\""),
+            With(CountArrays(), "varying.0.covariance", covariance, 2, 2));
 
         static void Gaussian(string word, string name, double[] values, params int[] shape) =>
             AssertWord(word, Wrap(VersionTwo, With(Arrays(), name, values, shape), "derived"));
@@ -338,6 +351,52 @@ public sealed class SavedMixedFitTests
     }
 
     [Fact]
+    public void ANegativeVarianceOfACoefficientFails()
+    {
+        // The rounding that the reader allows is larger than the smallest double.
+        foreach (var method in (string[])["", "kenwardRoger."])
+        {
+            var arrays = Arrays();
+            arrays[method + "covarianceFactor"] = (new[] { 0d }, [1, 1]);
+            arrays[method + "covariance"] = (new[] { -double.Epsilon }, [1, 1]);
+            AssertWord("InvalidValue", Wrap(VersionTwo, arrays, "derived"));
+            arrays[method + "covariance"] = (new[] { 0d }, [1, 1]);
+            Assert.NotNull(Load(Wrap(VersionTwo, arrays, "derived")));
+        }
+    }
+
+    [Fact]
+    public void AnAdjustedTestNeedsAnEstimableVarianceBeforeTheAdjustment()
+    {
+        // The reader does not compare the adjustment with the fit, so a file can have an adjusted variance without a
+        // usual one. The degrees of freedom come from the usual one.
+        var arrays = Arrays();
+        arrays["covariance"] = arrays["covarianceFactor"] = (new[] { 0d }, [1, 1]);
+        var fit = Load(Wrap(VersionTwo, arrays, "derived"));
+        var error = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger.GetCoefficientTest(0));
+        Assert.Equal("The contrast variance is not estimable.", error.Message);
+
+        // Here both coefficients have a variance, but their usual errors are the same.
+        var content = Replace(Replace(VersionTwo, "\"unstructured\"", "\"diagonal\""), "\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]",
+            "\"inputs\":[{\"name\":\"x\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}],\"terms\":[[0]],\"columns\":[\"Intercept\",\"x\"]");
+        double[] identity = [1, 0, 0, 1];
+        double[] larger = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        arrays["coefficients"] = (new[] { 4d, 1 }, [2]);
+        arrays["covariance"] = (new[] { 1d, 1, 1, 1 }, [2, 2]);
+        arrays["covarianceFactor"] = (new[] { 1d, 0, 1, 0 }, [2, 2]);
+        arrays["satterthwaite.root"] = arrays["kenwardRoger.covariance"] = arrays["kenwardRoger.covarianceFactor"] = (identity, [2, 2]);
+        arrays["satterthwaite.products"] = arrays["kenwardRoger.derivatives"] = (new[] { 1d, 0, 0, 0, 0, 0, 0, 1 }, [2, 2, 2]);
+        arrays["satterthwaite.information"] = arrays["kenwardRoger.weights"] = (larger, [3, 3]);
+        arrays["satterthwaite.scales"] = (new[] { 1d, 1, 1 }, [3]);
+        arrays["varying.0.covariance"] = (identity, [2, 2]);
+        arrays["varying.0.modes"] = (new double[8], [4, 2]);
+        fit = Load(Wrap(content, arrays, "derived"));
+        Assert.Equal(4, fit.KenwardRoger.GetCoefficientTest(0).Statistic);
+        var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1])).EqualTo();
+        Assert.Throws<ArgumentException>("hypothesis", () => fit.KenwardRoger.WaldTest(both));
+    }
+
+    [Fact]
     public void WeightsInVeryDifferentUnitsLoad()
     {
         var arrays = Arrays();
@@ -345,10 +404,8 @@ public sealed class SavedMixedFitTests
         Assert.NotNull(Load(Wrap(VersionTwo, arrays, "derived")).KenwardRoger);
     }
 
-    [Theory]
-    [InlineData("covariance")]
-    [InlineData("varying.0.covariance")]
-    public void ThreeCorrelationsMustBePossibleTogether(string name)
+    [Fact]
+    public void ThreeCorrelationsMustBePossibleTogether()
     {
         // Each pair alone is possible. All three are not, and the variance of a sum of the three would be negative.
         double[] independent = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -362,11 +419,12 @@ public sealed class SavedMixedFitTests
         {
             ["coefficients"] = (coefficients, [3]),
             ["covariance"] = (independent, [3, 3]),
+            ["covarianceFactor"] = (independent, [3, 3]),
             ["varying.0.covariance"] = (singular, [3, 3]),
             ["varying.0.modes"] = (new double[9], [3, 3]),
         };
         Assert.Equal(3, Load(Wrap(content, arrays)).Rank);
-        arrays[name] = (impossible, [3, 3]);
+        arrays["varying.0.covariance"] = (impossible, [3, 3]);
         AssertWord("InvalidValue", Wrap(content, arrays));
     }
 
@@ -384,6 +442,7 @@ public sealed class SavedMixedFitTests
         {
             ["coefficients"] = (one, [1]),
             ["covariance"] = (one, [1, 1]),
+            ["covarianceFactor"] = (one, [1, 1]),
             ["varying.0.covariance"] = (one, [1, 1]),
             ["varying.0.modes"] = (new double[groups], [groups, 1]),
         }));
@@ -531,7 +590,7 @@ public sealed class SavedMixedFitTests
     }
 
     [Fact]
-    public void AnImpossibleAdjustedCovarianceGivesAnErrorAndNeverNaN()
+    public void AnAdjustedCovarianceMustMatchItsFactor()
     {
         var fit = MixedFitExamples.All["dense"]();
         var bytes = Save(fit, includeKenwardRoger: true);
@@ -539,11 +598,11 @@ public sealed class SavedMixedFitTests
         var (first, second) = (Math.Sqrt(adjusted[0, 0]), Math.Sqrt(adjusted[1, 1]));
         AssertWord("InvalidValue", WithPair(5 * first * second));
 
-        // The reader allows this much for rounding, and the variance of this difference is then below zero.
-        var loaded = Load(WithPair(first * second * (1 + 5e-10)));
-        var difference = Contrast.Linear(loaded.Schema, [1 / first, -1 / second]).EqualTo();
-        Assert.Contains("not estimable", Assert.Throws<InvalidOperationException>(() => loaded.KenwardRoger.TTest(difference)).Message,
-            StringComparison.Ordinal);
+        // The reader allows this much for rounding. The tests use the factor, so they do not change.
+        var loaded = Load(WithPair(adjusted[0, 1] + (5e-10 * first * second)));
+        double[] weights = [1 / first, -1 / second];
+        Assert.Equal(fit.KenwardRoger.TTest(Contrast.Linear(fit.Schema, weights).EqualTo()),
+            loaded.KenwardRoger.TTest(Contrast.Linear(loaded.Schema, weights).EqualTo()));
 
         byte[] WithPair(double value)
         {

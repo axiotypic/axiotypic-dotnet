@@ -23,15 +23,23 @@ public readonly record struct SatterthwaiteFTest(double Statistic, int Numerator
 public sealed class MixedContrastEstimate
 {
     private readonly double[] _values;
+    private readonly double[] _rows;
     private readonly double[] _covariance;
+    private readonly CoefficientFactor _factor;
     private readonly SatterthwaiteSummary _inference;
 
     internal MixedContrastEstimate(Contrast contrast, MixedModelFit fit, SatterthwaiteSummary inference)
     {
         Contrast = contrast;
         _inference = inference;
+        _factor = fit.CoefficientFactor;
         _values = contrast.Evaluate(fit.Coefficients);
-        _covariance = KenwardRogerInference.Transform(contrast, fit.Covariance);
+        _rows = _factor.GetRows(contrast);
+        _covariance = CoefficientFactor.GetCovariance(_rows, _values.Length);
+        if (!VectorKernels.AllFinite(_covariance))
+        {
+            throw new OverflowException("Contrast covariance overflowed.");
+        }
     }
 
     /// <summary>Gets the labeled linear combinations in schema order.</summary>
@@ -62,26 +70,23 @@ public sealed class MixedContrastEstimate
             return new(test.Statistic * test.Statistic, 1, test.DegreesOfFreedom, test.PValue);
         }
 
-        // Rotate the restrictions to uncorrelated components of L V Lᵀ.
-        var decomposition = SymmetricEigenDecomposition.Create(Covariance);
-        var eigenvalues = decomposition.Eigenvalues;
-        if (!(eigenvalues[0] > n * (Math.BitIncrement(1.0) - 1) * eigenvalues[^1]))
-        {
-            throw new ArgumentException("Supply linearly independent restrictions.", parameter);
-        }
+        // This refuses dependent restrictions.
+        var f = _factor.WaldStatistic(Contrast.EqualTo(target)) / n;
 
-        var vectors = decomposition.GetEigenvectors();
-        var weights = new double[Contrast.ColumnCount];
+        // The left singular vectors of L B are the eigenvectors of L V Lᵀ. They rotate the restrictions to uncorrelated
+        // ones, and each of those has degrees of freedom of its own.
+        var p = Contrast.ColumnCount;
+        var decomposition = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(_rows, [n, p]));
+        var errors = decomposition.SingularValues;
+        var vectors = decomposition.GetU();
+        var weights = new double[p];
         var degrees = new double[n];
-        var statistic = 0.0;
         for (var k = 0; k < n; k++)
         {
             Array.Clear(weights);
-            var difference = 0.0;
             for (var i = 0; i < n; i++)
             {
                 var entry = vectors[i * n + k];
-                difference += entry * (_values[i] - target[i]);
                 var row = Contrast.RowSpan(i);
                 for (var j = 0; j < row.Length; j++)
                 {
@@ -89,13 +94,10 @@ public sealed class MixedContrastEstimate
                 }
             }
 
-            degrees[k] = _inference.DegreesOfFreedom(weights, eigenvalues[k], parameter);
-            var t = difference / Math.Sqrt(eigenvalues[k]);
-            statistic += t * t;
+            degrees[k] = _inference.DegreesOfFreedom(weights, errors[k] * errors[k], parameter);
         }
 
         var df = SatterthwaiteSummary.JointDegreesOfFreedom(degrees);
-        var f = statistic / n;
         return new(f, n, df, new FDistribution(n, df).UpperProbability(f));
     }
 }
@@ -158,7 +160,7 @@ public sealed partial class MixedModelFit
             return Estimate(hypothesis.Contrast, nameof(hypothesis)).Joint(hypothesis.Target, nameof(hypothesis));
         }
 
-        // Normalize the coefficients before forming L V Lᵀ. This keeps the eigenspaces
+        // Normalize the coefficients before the decomposition of L V Lᵀ. This keeps the eigenspaces
         // and their denominator degrees of freedom invariant to the units of each row.
         // Unit coordinate restrictions retain the usual lmerTest decomposition.
         var (contrast, scales) = NormalizeRestrictions(hypothesis);
