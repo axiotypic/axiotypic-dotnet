@@ -13,7 +13,11 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PlotLayout
 {
-    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels, ImmutableArray<PlotDiagnostic> diagnostics)
+    internal PlotLayout(
+        Picture picture,
+        ImmutableArray<PanelLayout> panels,
+        ImmutableArray<PlacedLabel> labels,
+        ImmutableArray<PlotDiagnostic> diagnostics)
     {
         Picture = picture;
         Panels = panels;

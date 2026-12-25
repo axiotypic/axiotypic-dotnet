@@ -620,6 +620,24 @@ public class ExactScaleTests
 
         Assert.Empty(Layout(Plot.Points(x, y).WithX(Axis.Linear(_ten)), _page).Diagnostics);
         Assert.Empty(Layout(Plot.Line(x, y).WithX(Axis.Linear(_ten)), _page).Diagnostics);
+
+        // These two have too many decimals for a short form, so nothing works out where they would be.
+        decimal[] outside = [5, 20.0000000000001m, 21.0000000000001m];
+        Assert.Empty(Layout(Plot.Line(outside, [0, 1, 2]).WithX(Axis.Linear(_ten)), _page).Diagnostics);
+    }
+
+    [Fact]
+    public void EachChannelFindsItsOwnRows()
+    {
+        // The order of x is not the order of the rows, and x has a loss of its own.
+        double[] x = [1e20, 3, 5e19, 2];
+        double[] y = [1e20, 0, 5e19, 1];
+
+        var losses = Layout(Plot.Points(x, y), _page).Diagnostics;
+
+        Assert.Equal([("x", 3), ("y", 3)], losses.Select(loss => (loss.Channel, loss.Row)));
+        Assert.Contains("the values 3 and 2 in the x channel", losses[0].Message, StringComparison.Ordinal);
+        Assert.Contains("the values 0 and 1 in the y channel", losses[1].Message, StringComparison.Ordinal);
     }
 
     private static PlotLayout Layout(Panel panel, SizeD size)
