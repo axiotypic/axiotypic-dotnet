@@ -244,13 +244,10 @@ public sealed class RobustInference
             throw new InvalidOperationException("Intervals for means need a Gaussian fit.");
         }
 
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var means = _fit.PredictMean(rows, offset);
-        var critical = MarginalEstimate.Reference(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
+        var critical = StudentTInference.GetCentralQuantile(MarginalEstimate.Reference(DegreesOfFreedom), level);
         return Array.ConvertAll(Enumerable.Range(0, means.Length).ToArray(), i =>
         {
             if (double.IsNaN(means[i]))
@@ -259,8 +256,8 @@ public sealed class RobustInference
             }
 
             var (_, error, _) = EstimateError(rows.RowSpan(i), $"row {i.ToString(CultureInfo.InvariantCulture)}");
-            return new FittedInterval(means[i], Math.FusedMultiplyAdd(-critical, error, means[i]),
-                Math.FusedMultiplyAdd(critical, error, means[i]));
+            var (lower, upper) = StudentTInference.GetCentralInterval(means[i], error, critical);
+            return new FittedInterval(means[i], lower, upper);
         });
     }
 

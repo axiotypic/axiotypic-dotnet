@@ -29,7 +29,11 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, Read
 
     public double ResidualSumOfSquares => ResidualNorm.Restore() * ResidualNorm.Restore();
 
-    public double InterceptStandardError => ResidualStandardDeviation / Math.Sqrt(Observations);
+    // The residual deviation can overflow before division by √n. A contrast can also lift a subnormal error
+    // back into range, so leave the power of two apart until the weight is known.
+    public Scaled InterceptStandardError => DegreesOfFreedom > 0
+        ? new Scaled(ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom) / Math.Sqrt(Observations), ResidualNorm.Exponent)
+        : new Scaled(double.NaN, 0);
 
     public static GaussianState From(LeastSquaresResult solution)
     {
@@ -44,7 +48,7 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, Read
         }
 
         var state = new GaussianState(n, norm, solution.CoefficientMemory, default, logLikelihood, null);
-        var error = state.InterceptStandardError;
+        var error = state.InterceptStandardError.Restore();
         return state with { Covariance = new[] { error * error } };
     }
 
