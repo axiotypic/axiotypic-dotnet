@@ -32,7 +32,8 @@ public sealed class EstimableFit
     /// <summary>Estimates linear functions with their full covariance and marginal tests, excluding fixed offsets.</summary>
     /// <exception cref="ArgumentException">The contrast belongs to another schema, or a row is not estimable. The message
     /// names the row.</exception>
-    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual degrees of freedom.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual degrees of freedom, or rounding in the fit
+    /// could change the tests.</exception>
     /// <exception cref="OverflowException">An estimate is outside the range of a double.</exception>
     public ContrastEstimate Estimate(Contrast contrast)
     {
@@ -44,7 +45,8 @@ public sealed class EstimableFit
     /// <summary>Tests independent linear restrictions with an F or chi-squared reference distribution.</summary>
     /// <exception cref="ArgumentException">The hypothesis belongs to another schema, its rows are dependent, or a row is zero
     /// or not estimable. The message names a row that is not estimable.</exception>
-    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance, or rounding in the fit could
+    /// change the test.</exception>
     public WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);

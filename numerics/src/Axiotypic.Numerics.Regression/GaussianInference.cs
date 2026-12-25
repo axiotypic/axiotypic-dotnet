@@ -204,6 +204,7 @@ public sealed partial class GaussianFit
         reduced.RequireTrainingData();
         RequireTrainingData();
         RequireFTest();
+        reduced.RequireDigits();
         var omitted = CheckNested(reduced);
 
         // Orthogonal projections give RSS(reduced) - RSS(full) = ||e(reduced) - e(full)||².
@@ -270,6 +271,17 @@ public sealed partial class GaussianFit
         if (DegreesOfFreedom == 0)
         {
             throw new InvalidOperationException("Variance-based inference requires residual degrees of freedom.");
+        }
+
+        RequireDigits();
+    }
+
+    /// <summary>Refuses a fit whose tests rounding could change.</summary>
+    internal void RequireDigits()
+    {
+        if (_losesDigits.Value)
+        {
+            throw new InvalidOperationException(LostDigits);
         }
     }
 }

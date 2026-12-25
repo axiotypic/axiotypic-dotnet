@@ -58,6 +58,8 @@ public sealed class PairsBootstrap
     /// invalidates the BCa limits. See Efron and Tibshirani (1993), An Introduction to the Bootstrap,
     /// chapters 9 and 14.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows. Or
+    /// rounding in a Gaussian fit could change its estimates.</exception>
     public static PairsBootstrap ConfidenceIntervals(RegressionFit fit, int replicates, ulong seed,
         Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
@@ -91,6 +93,7 @@ public sealed class PairsBootstrap
         cancellationToken.ThrowIfCancellationRequested();
         // A fit without its training rows fails here, before any parallel work can wrap the error.
         var spec = fit.Specification;
+        (fit as GaussianFit)?.RequireDigits();
         var n = fit.ObservationCount;
         var bca = method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
         if (bca && n < 2)

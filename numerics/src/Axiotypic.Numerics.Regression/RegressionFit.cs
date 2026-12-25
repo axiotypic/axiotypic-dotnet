@@ -174,7 +174,8 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <exception cref="ArgumentException">The hypothesis belongs to another schema, or its rows are dependent. Independent
     /// rows are also refused if rounding hides that they are. To avoid that, subtract an origin from a predictor that is far
     /// from zero, such as a year.</exception>
-    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance, or rounding in the fit could
+    /// change the test.</exception>
     public abstract WaldTestResult WaldTest(LinearHypothesis hypothesis);
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
@@ -220,6 +221,10 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <summary>What to do when the terms of a contrast row are far larger than its standard error.</summary>
     internal const string OriginAdvice =
         "Subtract an origin from each predictor that is far from zero, such as a year, and fit the model again.";
+
+    /// <summary>What a test says when rounding in the fit could change its result.</summary>
+    internal const string LostDigits = "The fitted values add up from terms that are so much larger than the residuals " +
+        "that rounding could change the tests. " + OriginAdvice + " If two predictors nearly repeat each other, keep only one.";
 
     /// <summary>Gets how large the smallest singular value of dependent rows of L B can be, in units of their terms.</summary>
     internal static double GetRoundingLimit(int count, int width) => count * width * (double.BitIncrement(1) - 1);

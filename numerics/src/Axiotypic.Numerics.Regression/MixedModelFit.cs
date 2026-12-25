@@ -196,10 +196,6 @@ public sealed partial class MixedModelFit
     /// <summary>Whether any estimated group covariance is near a rank boundary.</summary>
     public bool IsSingular => Varying.Any(x => x.IsSingular);
 
-    /// <summary>What the small-sample tests say when <see cref="LosesDigits"/> is true.</summary>
-    internal const string LostDigits = "The fitted values add up from terms that are so much larger than the residuals " +
-        "that rounding could change the tests. " + RegressionFit.OriginAdvice;
-
     /// <summary>Whether rounding could change a t statistic of the population coefficients by more than about 0.01.</summary>
     /// <remarks>
     /// Rounding in a coefficient β_j moves the fitted values by a small part of the terms X_j β_j. In units of the residual

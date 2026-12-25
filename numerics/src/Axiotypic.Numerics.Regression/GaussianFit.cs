@@ -11,11 +11,13 @@ public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
     private readonly double[]? _restored;
+    private readonly Lazy<bool> _losesDigits;
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
         _solution = solution;
         State = GaussianState.From(solution);
+        _losesDigits = new Lazy<bool>(State.LosesDigits);
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
         if (spec.Offset is { } offset)
         {
@@ -30,6 +32,7 @@ public sealed partial class GaussianFit : RegressionFit
     internal GaussianFit(FitSummary summary, GaussianState state) : base(summary)
     {
         State = state;
+        _losesDigits = new Lazy<bool>(State.LosesDigits);
         Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
     }
 
@@ -69,8 +72,9 @@ public sealed partial class GaussianFit : RegressionFit
     /// <summary>Gets the maximized Gaussian log likelihood, unbounded for a perfect fit.</summary>
     public override double LogLikelihood => State.LogLikelihood;
 
-    /// <summary>Gets the joint test of all slopes against zero. Absent for exact fits or without slopes or residual degrees of freedom.</summary>
-    public FTestResult? OverallTest => State.Slopes is { } slopes && HasResidualVariance && !IsExact
+    /// <summary>Gets the joint test of all slopes against zero. Absent for exact fits, without slopes or residual degrees of
+    /// freedom, or if rounding could change the tests of this fit.</summary>
+    public FTestResult? OverallTest => State.Slopes is { } slopes && HasResidualVariance && !IsExact && !_losesDigits.Value
         ? FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length) : null;
 
     /// <summary>Predicts new means using the training schema. Supply fresh offsets for an offset model.</summary>

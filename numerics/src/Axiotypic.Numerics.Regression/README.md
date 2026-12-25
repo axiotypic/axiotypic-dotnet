@@ -117,6 +117,20 @@ var comparison = fit.CompareNested(reduced);
   including for one restriction. Marginal t statistics follow the Numerics convention for zero
   standard error. They are infinite for a nonzero difference and NaN for zero divided by zero.
 
+**A steep trend far from zero.** A model can have a coefficient for each group instead of an intercept. If it also has a
+predictor that is far from zero, such as a time in Unix seconds, the terms of the groups and of the trend nearly cancel.
+When those terms add up to more than about 1e14 times the residual standard deviation, rounding can change the fit. Every
+test, interval and set of errors from `WithErrors` then throws `InvalidOperationException`, and `OverallTest` is absent.
+The bootstrap and permutation tests throw too. You can still read the estimates, the residual standard deviation and the
+predictions, but do not rely on them. To avoid this, do one of the following and fit the model again:
+
+- Subtract an origin from the predictor, for example with `Center.At`.
+- Use an intercept and contrasts between the groups. The solver then finds an origin for each predictor itself.
+- If two predictors nearly repeat each other, keep only one. Their terms can cancel even with an intercept.
+
+The check looks only for terms that cancel. If the response is itself about 1e14 times its own noise, a `double` can
+hold only a few digits of that noise. The test then describes the rounded response, and no origin of a predictor helps.
+
 The solver retains residual and predictor scales through likelihoods, tests and intervals.
 `ResidualStandardDeviation` and marginal standard errors can remain finite when squaring them
 produces infinity or zero in double precision. Read these errors directly for inference.
@@ -639,6 +653,7 @@ far above it. The check misses two cases:
 `DesignRank.Find` [finds both](#estimate-contrasts-of-an-aliased-design).
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
+It also throws if [rounding could change the tests](#test-coefficients-and-terms).
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
 for executable checks.
