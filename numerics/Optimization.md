@@ -346,9 +346,9 @@ void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
 var numerical = LevenbergMarquardt.Minimize(Residuals, [6, 0.5], observed.Length);
 ```
 
-The trust region uses Jacobian column norms to scale each parameter. A parameter whose
-derivatives stay zero keeps its starting value, and that value does not affect when the
-fit stops.
+The trust region uses Jacobian column norms to scale each parameter. A parameter counts
+toward the step tolerance only once a residual has depended on it. If its derivatives stay
+zero, it keeps its starting value.
 Each linearization uses column-pivoted Householder QR. Givens rotations update the
 triangular system as the damping changes. This dense method needs O(mn + n²) storage. If
 the Jacobian lacks full column rank, several parameter vectors may give the same
