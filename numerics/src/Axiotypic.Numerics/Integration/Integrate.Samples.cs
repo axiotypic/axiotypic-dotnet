@@ -182,9 +182,10 @@ public static partial class Integrate
             // Integrate the quadratic interpolant over both intervals in one
             // operation. Differences from the middle value preserve constants.
             var mean = h == k ? ((a + c) + 4 * b) / 6
-                : b + (WeightedDifference(a - b, k, h) + WeightedDifference(c - b, h, k)) / 6;
-            sum.Add(uniform ? RescaleProduct(dx, 2 * mean, exponent)
-                : ScaleByHalfWidth(x[i - 2], x[i], 2 * mean, exponent));
+                : b + ((2 - k / h) * (a - b) + (2 - h / k) * (c - b)) / 6;
+            var area = uniform ? RescaleProduct(dx, 2 * mean, exponent)
+                : ScaleByHalfWidth(x[i - 2], x[i], 2 * mean, exponent);
+            sum.Add(double.IsFinite(area) ? area : RecoverArea(area, a, b, c, h, k, exponent + shift, firstOnly: false));
             if (!destination.IsEmpty)
             {
                 destination[i] = sum.GetSum();
@@ -215,22 +216,42 @@ public static partial class Integrate
         return double.IsFinite(h) && double.IsFinite(k) ? (h, k, 0) : (HalfWidth(a, b), HalfWidth(b, c), 1);
     }
 
-    // Form (2 - k/h) * delta without losing a small sample difference
-    // when the spacing ratio alone overflows.
-    private static double WeightedDifference(double delta, double k, double h)
-    {
-        var ratio = k / h;
-        return double.IsFinite(ratio) ? (2 - ratio) * delta : 2 * delta - (delta / h) * k;
-    }
-
     // Integral on just the first interval of a three-point quadratic.
     // The correction to the trapezoid is -h³/6 times the second divided difference.
     private static double FirstInterval(double a, double b, double c, double h, double k, int exponent)
     {
-        var ratio = h / k;
-        var change = double.IsFinite(ratio) ? ratio * (c - b) : ((c - b) / k) * h;
-        var mean = (a + b) * 0.5 + ((b - a) - change) / (6 * (1 + k / h));
-        return RescaleProduct(h, mean, exponent);
+        var denominator = 6 * (1 + k / h);
+        var mean = (a + b) * 0.5 + ((b - a) - h / k * (c - b)) / denominator;
+        var area = RescaleProduct(h, mean, exponent);
+        // An infinite denominator can erase the whole correction and leave a finite area.
+        return double.IsFinite(area) && double.IsFinite(denominator)
+            ? area : RecoverArea(area, a, b, c, h, k, exponent, firstOnly: true);
+    }
+
+    // A large spacing ratio can overflow a weight even though the short integration interval
+    // brings the area back into range. In that case integrate the parabola as a trapezoid
+    // minus width³/6 times the second divided difference, clearing the denominators first.
+    private static double RecoverArea(double area, double a, double b, double c, double h, double k,
+        int exponent, bool firstOnly)
+    {
+        if (!double.IsFinite(a) || !double.IsFinite(b) || !double.IsFinite(c))
+        {
+            return area;
+        }
+
+        var left = ExactDouble.InSubnormalUnits(a);
+        var middle = ExactDouble.InSubnormalUnits(b);
+        var right = ExactDouble.InSubnormalUnits(c);
+        var first = ExactDouble.InSubnormalUnits(h);
+        var second = ExactDouble.InSubnormalUnits(k);
+        var width = firstOnly ? first : first + second;
+        var endpoints = left + (firstOnly ? middle : right);
+        var curvature = (right - middle) * first - (middle - left) * second;
+        var denominator = first * second * (first + second);
+        var numerator = width * (3 * endpoints * denominator - width * width * curvature);
+        // The area has one power of the sample unit and one of the spacing unit.
+        return ExactDouble.DivideInSubnormalUnits(numerator,
+            (6 * denominator) << (-ExactDouble.SubnormalExponent - exponent));
     }
 
     // Scale before differencing. Opposite large samples can overflow even

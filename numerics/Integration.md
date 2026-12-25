@@ -52,8 +52,9 @@ with at least as many elements as the input. They leave any extra elements untou
 A NaN propagates into areas that use it and into subsequent totals. A lone infinite
 sample makes the trapezoid areas that use it infinite, or NaN if one has no width. The
 Simpson methods can give NaN for it at any width, because they subtract samples. The
-sampled rules use compensated summation. They cannot estimate variation between the
-supplied points without additional assumptions.
+sampled rules use compensated summation. If a Simpson weight overflows on an irregular
+grid, the calculation can allocate integer storage to recover a finite area. The
+rules cannot estimate variation between the supplied points without additional assumptions.
 
 ## Fixed evaluation grids
 
