@@ -572,7 +572,8 @@ public class ExactScaleTests
             where T : struct, INumber<T>
         {
             var loss = Assert.Single(Layout(Plot.Points([T.Zero, first, first, second, largest], [0, 1, 2, 3, 4]), _page).Diagnostics);
-            Assert.Contains($"have the values 0 and {first}", loss.Message, StringComparison.Ordinal);
+            Assert.Contains(
+                string.Create(CultureInfo.InvariantCulture, $"have the values 0 and {first} in"), loss.Message, StringComparison.Ordinal);
 
             // Without the zero, only the pair is left.
             loss = Assert.Single(Layout(
