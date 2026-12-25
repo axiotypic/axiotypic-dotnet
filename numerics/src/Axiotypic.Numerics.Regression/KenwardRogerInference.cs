@@ -32,7 +32,7 @@ public sealed partial class MixedModelFit
 public sealed partial class KenwardRogerInference
 {
     /// <summary>Gets the adjusted covariance in population schema order, leaving the original fit unchanged.</summary>
-    public ReadOnlyTensorSpan<double> Covariance => new(_adjusted, [_fit.Rank, _fit.Rank]);
+    public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_fit.Rank, _fit.Rank]);
 
     /// <summary>Tests one population coefficient against zero.</summary>
     public KenwardRogerTTest GetCoefficientTest(int index) =>
@@ -49,8 +49,13 @@ public sealed partial class KenwardRogerInference
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
         var estimate = contrast.Evaluate(_fit.Coefficients)[0];
-        var error = Math.Sqrt(Transform(contrast, Covariance)[0]);
-        var (df, _) = Reference(contrast, nameof(hypothesis));
+        var error = TensorPrimitives.Norm<double>(_adjusted.GetRows(contrast));
+        if (!(error > 0) || !double.IsFinite(error))
+        {
+            throw new InvalidOperationException("The contrast variance is not estimable.");
+        }
+
+        var (df, _) = Reference(contrast);
         var t = (estimate - hypothesis.Target[0] / scales[0]) / error;
         return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
     }
@@ -67,90 +72,46 @@ public sealed partial class KenwardRogerInference
         }
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
-        var (df, scaling) = Reference(contrast, nameof(hypothesis));
-        var difference = contrast.Evaluate(_fit.Coefficients);
-        var adjusted = Transform(contrast, Covariance);
-        var errors = StandardErrors(adjusted, q);
-        for (var i = 0; i < q; i++)
-        {
-            difference[i] = (difference[i] - hypothesis.Target[i] / scales[i]) / errors[i];
-        }
+        var targets = hypothesis.Target.ToArray();
+        TensorPrimitives.Divide<double>(targets, scales, targets);
 
-        Standardize(adjusted, errors);
-        var factor = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(adjusted, [q, q]));
-        var f = scaling * TensorPrimitives.Dot<double>(difference, factor.Solve(difference)) / q;
+        // This refuses dependent restrictions, so it comes before the reference distribution.
+        var statistic = _adjusted.WaldStatistic(contrast.EqualTo(targets));
+        var (df, scaling) = Reference(contrast);
+        var f = scaling * statistic / q;
         return new(f, q, df, new FDistribution(q, df).UpperProbability(f), scaling);
     }
 
-    // Forms a symmetric L M Lᵀ.
-    internal static double[] Transform(Contrast contrast, ReadOnlyTensorSpan<double> matrix)
+    // Moment matching uses the original covariance Phi = B B'. The adjusted covariance
+    // enters only the Wald statistic. With L B = R Q' for orthonormal columns of Q, the
+    // matrices U_i = (L Phi L')^-1 L (d Phi / d theta_i) L' are R^-T (Q' M_i Q) R' for the
+    // middle matrix M_i of each derivative. Their traces do not depend on R.
+    private (double Degrees, double Scaling) Reference(Contrast contrast)
     {
         var q = contrast.RowCount;
-        var result = new double[checked(q * q)];
-        contrast.TransformCovariance(matrix, new TensorSpan<double>(result, [q, q]));
-        Symmetrize(result, q);
-        return result;
-    }
-
-    private static double[] StandardErrors(double[] matrix, int q)
-    {
-        var errors = new double[q];
-        for (var i = 0; i < q; i++)
-        {
-            errors[i] = Math.Sqrt(matrix[i * q + i]);
-            if (!(errors[i] > 0) || !double.IsFinite(errors[i]))
-            {
-                throw new InvalidOperationException("The contrast variance is not estimable.");
-            }
-        }
-
-        return errors;
-    }
-
-    private static void Standardize(double[] matrix, double[] errors)
-    {
-        var q = errors.Length;
-        for (var i = 0; i < q; i++)
-        {
-            for (var j = 0; j <= i; j++)
-            {
-                var value = matrix[i * q + j] / errors[i] / errors[j];
-                matrix[i * q + j] = matrix[j * q + i] = value;
-            }
-        }
-    }
-
-    // Moment matching uses the original covariance Phi. The adjusted covariance
-    // enters only the Wald statistic. Standardize the restrictions before solving
-    // so predictor units cannot change the numerical rank of a joint hypothesis.
-    private (double Degrees, double Scaling) Reference(Contrast contrast, string parameter)
-    {
-        var q = contrast.RowCount;
-        var covariance = Transform(contrast, _fit.Covariance);
-        var errors = StandardErrors(covariance, q);
-        Standardize(covariance, errors);
-        var matrix = new ReadOnlyTensorSpan<double>(covariance, [q, q]);
-        var eigenvalues = SymmetricEigenDecomposition.ComputeEigenvalues(matrix);
-        if (!(eigenvalues[0] > q * (Math.BitIncrement(1.0) - 1) * eigenvalues[^1]))
-        {
-            throw new ArgumentException("Supply linearly independent restrictions.", parameter);
-        }
-
-        // U_i = (L Phi L')^-1 L (d Phi / d theta_i) L'.
-        var factor = CholeskyFactorization.Create(matrix);
+        var p = _fit.Rank;
+        var rows = _fit.CoefficientFactor.GetRows(contrast);
+        var basis = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(rows, [q, p])).GetVT();
         var s = _derivatives.Length;
         var products = new double[s][];
         var traces = new double[s];
+        var column = new double[p];
         for (var i = 0; i < s; i++)
         {
-            var derivative = new ReadOnlyTensorSpan<double>(_derivatives[i], [_fit.Rank, _fit.Rank]);
-            products[i] = Transform(contrast, derivative);
-            Standardize(products[i], errors);
-            var product = new TensorSpan<double>(products[i], [q, q]);
-            factor.SolveMany(product, product);
-            for (var j = 0; j < q; j++)
+            products[i] = new double[checked(q * q)];
+            for (var c = 0; c < q; c++)
             {
-                traces[i] += product[j, j];
+                for (var j = 0; j < p; j++)
+                {
+                    column[j] = TensorPrimitives.Dot<double>(_derivatives[i].AsSpan(j * p, p), basis.AsSpan(c * p, p));
+                }
+
+                for (var r = 0; r < q; r++)
+                {
+                    products[i][r * q + c] = TensorPrimitives.Dot<double>(basis.AsSpan(r * p, p), column);
+                }
+
+                traces[i] += products[i][c * q + c];
             }
         }
 

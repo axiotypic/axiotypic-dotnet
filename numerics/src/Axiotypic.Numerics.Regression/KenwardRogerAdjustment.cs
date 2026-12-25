@@ -11,7 +11,8 @@ namespace Axiotypic.Numerics.Regression;
 public sealed partial class KenwardRogerInference
 {
     private readonly MixedModelFit _fit;
-    private readonly double[] _adjusted;
+    private readonly CoefficientFactor _adjusted;
+    private readonly double[] _covariance;
     private readonly double[][] _derivatives;
     private readonly double[] _weights;
 
@@ -25,7 +26,7 @@ public sealed partial class KenwardRogerInference
         _fit = fit;
         var design = new MixedDesign(fit.Specification, fit.Factorization);
         design.Update(fit.Factors);
-        var (a, b) = design.ProjectGroups(Math.Sqrt(fit.Dispersion));
+        var (a, h) = design.ProjectGroups();
         var components = design.CovarianceComponents();
         var d = design.Dimension;
         var p = fit.Rank;
@@ -35,11 +36,19 @@ public sealed partial class KenwardRogerInference
         // in place of the residual identity. This is a fixed change of basis at
         // the fit. P V P = P for the REML projection, and P X = 0, so this
         // direction enters the information and derivatives but adds no bias term.
+        //
+        // The covariance of the coefficients is Phi = B B'. Keep each derivative as
+        // the middle matrix M of B M B'. For V itself that is the identity. The rows
+        // of B can cancel in a contrast, so the products with B come last.
         var information = new double[checked(s * s)];
         information[^1] = 0.5 * (fit.ObservationCount - p);
         _derivatives = new double[s][];
         _derivatives[^1] = new double[checked(p * p)];
-        fit.Covariance.FlattenTo(_derivatives[^1]);
+        for (var i = 0; i < p; i++)
+        {
+            _derivatives[^1][i * p + i] = 1;
+        }
+
         for (var i = 0; i < components.Length; i++)
         {
             var derivative = new double[p * p];
@@ -47,7 +56,7 @@ public sealed partial class KenwardRogerInference
             foreach (var (r, c) in components[i])
             {
                 trace += a[r * d + c];
-                AddOuterProduct(derivative, b, p, r, c);
+                AddOuterProduct(derivative, h, p, r, c);
             }
 
             _derivatives[i] = derivative;
@@ -70,7 +79,7 @@ public sealed partial class KenwardRogerInference
 
         _weights = InvertInformation(information, s);
 
-        // Phi_A = Phi + 2 B' (sum_ij W_ij H_i A H_j) B.
+        // Phi_A = B (I + 2 H' C H) B' for C = sum_ij W_ij E_i A E_j and the components E_i.
         var correction = new double[a.Length];
         for (var i = 0; i < components.Length; i++)
         {
@@ -87,32 +96,47 @@ public sealed partial class KenwardRogerInference
             }
         }
 
-        _adjusted = (double[])_derivatives[^1].Clone();
+        var adjusted = (double[])_derivatives[^1].Clone();
         var row = new double[p];
         for (var r = 0; r < d; r++)
         {
             Array.Clear(row);
             for (var c = 0; c < d; c++)
             {
-                TensorPrimitives.MultiplyAdd<double>(b.AsSpan(c * p, p), correction[r * d + c], row, row);
+                TensorPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), correction[r * d + c], row, row);
             }
 
             for (var j = 0; j < p; j++)
             {
-                var destination = _adjusted.AsSpan(j * p, p);
-                TensorPrimitives.MultiplyAdd<double>(row, 2 * b[r * p + j], destination, destination);
+                var destination = adjusted.AsSpan(j * p, p);
+                TensorPrimitives.MultiplyAdd<double>(row, 2 * h[r * p + j], destination, destination);
             }
         }
 
-        Symmetrize(_adjusted, p);
+        Symmetrize(adjusted, p);
+
+        // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A.
+        var middle = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(adjusted, [p, p])).GetL();
+        var root = new double[p * p];
+        for (var i = 0; i < p; i++)
+        {
+            for (var k = 0; k < p; k++)
+            {
+                TensorPrimitives.MultiplyAdd<double>(middle.AsSpan(k * p, k + 1), fit.Root[i * p + k],
+                    root.AsSpan(i * p, k + 1), root.AsSpan(i * p, k + 1));
+            }
+        }
+
+        _adjusted = new CoefficientFactor(fit.Coefficients, root);
+        _covariance = CoefficientFactor.GetCovariance(root, p);
     }
 
-    private static void AddOuterProduct(double[] matrix, double[] b, int p, int r, int c)
+    private static void AddOuterProduct(double[] matrix, double[] h, int p, int r, int c)
     {
         for (var j = 0; j < p; j++)
         {
             var destination = matrix.AsSpan(j * p, p);
-            TensorPrimitives.MultiplyAdd<double>(b.AsSpan(c * p, p), b[r * p + j], destination, destination);
+            TensorPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), h[r * p + j], destination, destination);
         }
     }
 

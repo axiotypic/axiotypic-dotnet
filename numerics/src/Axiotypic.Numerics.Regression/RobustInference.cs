@@ -182,15 +182,18 @@ public sealed class RobustInference
 
         // The statistic divides each restriction by its error, and the rounding that it carries grows as much.
         var tolerance = 1e-10;
+        var errors = new double[count];
         for (var i = 0; i < count; i++)
         {
             var (_, error, limit) = EstimateError(hypothesis.Contrast.RowSpan(i), $"'{hypothesis.Contrast.Labels[i]}'");
             tolerance = Math.Max(tolerance, limit / error);
+            errors[i] = error;
         }
 
-        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, tolerance) ??
-            throw new ArgumentException(
-                $"The restrictions are dependent, or the {Method.Name} errors cannot tell them apart.", nameof(hypothesis));
+        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, tolerance,
+            count > 1 ? GetSizes(hypothesis.Contrast, errors, tolerance) : []) ??
+            throw new ArgumentException($"The restrictions are dependent, or the {Method.Name} errors cannot tell them " +
+                "apart. " + RegressionFit.OriginAdvice, nameof(hypothesis));
         if (DegreesOfFreedom is not int degrees)
         {
             return new RobustWaldTest(sum, count, null, 1, Method.Name);
@@ -292,6 +295,31 @@ public sealed class RobustInference
         }
 
         return (estimate, error, limit);
+    }
+
+    // The size of a row is its error, or more if rounding in the terms of the row could exceed the limit for that error.
+    private Scaled[] GetSizes(Contrast contrast, double[] errors, double tolerance)
+    {
+        // Transform adds a multiple of each column of the parts, so rounding in the usual factor of a row grows by the
+        // lengths of the columns.
+        var p = _fit.Rank;
+        var scales = new double[p];
+        for (var k = 0; k < _parts.Length; k++)
+        {
+            scales[k % p] = double.Hypot(scales[k % p], _parts[k]);
+        }
+
+        var sizes = new Scaled[errors.Length];
+        _fit.MeasureTerms(contrast, scales, sizes);
+        var share = RegressionFit.GetRoundingLimit(errors.Length, p) / tolerance;
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            var error = new Scaled(errors[i], 0);
+            var terms = new Scaled(sizes[i].Value * share, sizes[i].Exponent);
+            sizes[i] = terms.Ratio(error) > 1 ? terms : error;
+        }
+
+        return sizes;
     }
 
     private double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)

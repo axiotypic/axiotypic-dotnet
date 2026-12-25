@@ -75,7 +75,8 @@ public sealed class GroupPredictionRows
     }
 }
 
-internal sealed record MixedEstimates(CoefficientVector Beta, double[] Covariance, double Dispersion,
+// The root is a matrix B for which B Bᵀ is the covariance.
+internal sealed record MixedEstimates(CoefficientVector Beta, double[] Covariance, double[] Root, double Dispersion,
     double LogLikelihood, IReadOnlyList<FittedGroupEffects> Varying, double[] Factors, MixedModelFactorization Factorization);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
@@ -92,6 +93,7 @@ public sealed partial class MixedModelFit
         Iterations = iterations;
         ProjectedGradientNorm = gradient;
         Estimates = estimates;
+        CoefficientFactor = new CoefficientFactor(estimates.Beta, estimates.Root);
         if (method != MixedModelMethod.Laplace)
         {
             _inference = new(() => new SatterthwaiteInference(this));
@@ -118,6 +120,8 @@ public sealed partial class MixedModelFit
     }
 
     internal ReadOnlySpan<double> Factors => Estimates.Factors;
+    internal ReadOnlySpan<double> Root => Estimates.Root;
+    internal CoefficientFactor CoefficientFactor { get; }
     private MixedEstimates Estimates { get; }
 
     /// <summary>Gets the fitted specification, including the original group lookups.</summary>

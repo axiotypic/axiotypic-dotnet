@@ -72,7 +72,7 @@ public sealed partial class GaussianFit
         double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
     }
 
-    private protected override void MeasureTerms(Contrast contrast, Span<Scaled> sizes)
+    internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes)
     {
         // Two restrictions need two columns, so there are slopes.
         var slopes = State.Slopes!;
@@ -86,7 +86,7 @@ public sealed partial class GaussianFit
         var lengths = new Scaled[2 * p];
         for (var j = 0; j < p; j++)
         {
-            var length = GetLength(slopes.Factor.Span.Slice(j * p, p));
+            var length = GetLength(slopes.Factor.Span.Slice(j * p, p), scales);
             lengths[j] = length;
             lengths[p + j] = new Scaled(length.Value / p, length.Exponent);
         }

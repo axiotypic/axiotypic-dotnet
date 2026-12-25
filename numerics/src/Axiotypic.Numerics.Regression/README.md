@@ -103,10 +103,11 @@ var comparison = fit.CompareNested(reduced);
 - `WaldTest` tests independent rows jointly with an F reference distribution. One
   restriction gives the square of the corresponding t statistic. The example gives F = 3
   for the zero slope test and the same result for the nested comparison.
-- `WaldTest` throws an `ArgumentException` if a row is a combination of the others, in Gaussian, binomial and Poisson
-  fits. An example is each of four groups against the mean of the four, where any three rows give the fourth. If a
-  predictor is far from zero, such as a year or a Unix time, rounding can hide whether rows are independent. Subtract an
-  origin from it first, for example with `Center.At(2018)`, and compute the contrast weights from the new values.
+- `WaldTest` throws an `ArgumentException` if a row is a combination of the others. An example is each of four groups
+  against the mean of the four, where any three rows give the fourth. If a predictor is far from zero, such as a year or
+  a Unix time, rounding can hide whether rows are independent. Subtract an origin from it first, for example with
+  `Center.At(2018)`, and compute the contrast weights from the new values. The same is true of mixed-effects fits, with
+  or without the Kenward-Roger adjustment, and of the errors that `WithErrors` gives.
 - `CompareNested` accepts a strict reduction with the same response and offset objects.
   It verifies the retained column map and encoded row values. Use `Without` to preserve
   the training rows and transformations. The numerator uses the rank difference and the
@@ -729,7 +730,7 @@ A request also throws when the fit is too far from the maximum, or when the maxi
 variance of zero that the fit did not reach. An identified model can fail in this way after a fit
 with a loose `tolerance`. Refit it with a smaller one before you remove a term.
 
-A joint F test requires independent restrictions. A single restriction gives the squared
+A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest
 absolute coefficient in the row before the covariance is decomposed. Changing the units of a
 restriction therefore preserves both the F statistic and the denominator degrees of freedom.

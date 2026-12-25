@@ -42,6 +42,8 @@ public abstract class CountFit : RegressionFit
     private readonly double[]? _leverage;
     private readonly CountRow[]? _rows;
 
+    private readonly CoefficientFactor _factor;
+
     private protected CountFit(RegressionSpec spec, CountSolution solution) : base(spec, solution.Iterations)
     {
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
@@ -74,12 +76,14 @@ public abstract class CountFit : RegressionFit
         }
 
         State = new CountState(solution.Coefficients, factor, covariance, solution.Deviance, solution.LogLikelihood);
+        _factor = new CoefficientFactor(Coefficients, factor);
     }
 
     private protected CountFit(FitSummary summary, CountState state) : base(summary)
     {
         State = state;
         Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
+        _factor = new CoefficientFactor(Coefficients, state.Factor);
     }
 
     internal CountState State { get; }
@@ -125,22 +129,8 @@ public abstract class CountFit : RegressionFit
         return new(statistic, df, null, new ChiSquaredDistribution(df).UpperProbability(statistic));
     }
 
-    internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
-    {
-        var root = State.Factor.Span;
-        var p = Rank;
-        factor.Clear();
-        for (var i = 0; i < p; i++)
-        {
-            for (var j = 0; j < p; j++)
-            {
-                factor[j] = Math.FusedMultiplyAdd(weights[i], root[i * p + j], factor[j]);
-            }
-        }
-
-        var estimate = TensorPrimitives.Dot(weights, Coefficients.AsReadOnlySpan());
-        return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
-    }
+    internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor) =>
+        _factor.EstimateRow(weights, factor);
 
     private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
         Span<double> leverage)
@@ -156,29 +146,8 @@ public abstract class CountFit : RegressionFit
         }
     }
 
-    private protected override void MeasureTerms(Contrast contrast, Span<Scaled> sizes)
-    {
-        var p = Rank;
-        var lengths = new Scaled[p];
-        var factor = new double[p];
-        for (var j = 0; j < p; j++)
-        {
-            CopyFactorRow(j, factor);
-            lengths[j] = GetLength(factor);
-        }
-
-        var weights = new Scaled[p];
-        for (var i = 0; i < sizes.Length; i++)
-        {
-            var row = contrast.RowSpan(i);
-            for (var j = 0; j < p; j++)
-            {
-                weights[j] = new Scaled(row[j], 0);
-            }
-
-            sizes[i] = Scaled.SumOfMagnitudes(weights, lengths);
-        }
-    }
+    internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes) =>
+        _factor.MeasureTerms(contrast, scales, sizes);
 
     private protected override int CopyFactorRow(int index, Span<double> row)
     {

@@ -155,7 +155,8 @@ internal sealed class MixedModelSolver
         {
             try
             {
-                var covariance = PopulationCovariance();
+                var root = PopulationRoot();
+                var covariance = PopulationCovariance(root);
                 TensorPrimitives.Multiply<double>(gradient, scales, gradient);
                 if (!ResolvesCoefficients(covariance, gradient))
                 {
@@ -163,7 +164,8 @@ internal sealed class MixedModelSolver
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
-                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance,
+                TensorPrimitives.Multiply<double>(root, Math.Sqrt(_dispersion), root);
+                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
                     _dispersion, -value, effects, parameters[.._design.ParameterCount], _design.Factorization);
                 return new MixedModelFit(_spec, _method, iterations, norm, estimates);
             }
@@ -212,7 +214,7 @@ internal sealed class MixedModelSolver
             throw new InvalidOperationException("Could not evaluate the Gaussian likelihood around the optimum.");
         }
 
-        return PopulationCovariance();
+        return PopulationCovariance(PopulationRoot());
     }
 
     internal double ColumnMagnitude(int parameter) => _design.ColumnMagnitude(parameter);
@@ -548,7 +550,8 @@ internal sealed class MixedModelSolver
         return _population.Restore(rotated);
     }
 
-    private double[] PopulationCovariance()
+    // A matrix F with F F' = (X'V^-1 X)^-1 at a residual variance of one.
+    private double[] PopulationRoot()
     {
         // A Gaussian evaluation has already projected the columns.
         if (_method == MixedModelMethod.Laplace)
@@ -556,7 +559,11 @@ internal sealed class MixedModelSolver
             _population.Project(_design, _design.Factor(_weights), _weights);
         }
 
-        var root = _population.InverseRoot();
+        return _population.InverseRoot();
+    }
+
+    private double[] PopulationCovariance(double[] root)
+    {
         var covariance = new double[checked(_p * _p)];
         for (var j = 0; j < _p; j++)
         {
