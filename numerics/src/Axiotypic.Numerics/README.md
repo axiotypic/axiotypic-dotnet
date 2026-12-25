@@ -1057,8 +1057,8 @@ likely. `Independence` applies Yates's correction to a table of two rows and two
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
 When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
-preserve differences that rounding the margins could erase. If the calculation needs large integers,
-extra storage is proportional to the number of cells.
+preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
+and column totals. Other types may need extra storage proportional to the number of cells.
 
 ## Simple linear regression
 

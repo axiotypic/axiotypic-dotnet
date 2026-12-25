@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -822,6 +823,30 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void GoodnessOfFit_RoundsOnceWhenLargeCountsDifferByOne()
+    {
+        // The numerator 3 Σx² − (Σx)² is exactly 2 in each case. The few units in the
+        // denominator beyond the precision of a double do not change the rounded ratio.
+        const long Count = 1L << 60;
+        Assert.Equal(Math.ScaleB(2.0 / 3, -60), ChiSquaredTest.GoodnessOfFit([Count + 1, Count, Count]).Statistic);
+        const ulong High = ulong.MaxValue;
+        Assert.Equal(Math.ScaleB(2.0 / 3, -64), ChiSquaredTest.GoodnessOfFit([High, High - 1, High - 1]).Statistic);
+    }
+
+    [Fact]
+    public void GoodnessOfFit_AccumulatesSquaresBeyond128Bits()
+    {
+        // Half the counts are zero and half are twice the mean, so each contributes the mean.
+        var counts = new ulong[128];
+        Array.Fill(counts, ulong.MaxValue, 0, 64);
+        var fit = ChiSquaredTest.GoodnessOfFit(counts);
+        Assert.Equal(Math.ScaleB(1, 70), fit.Statistic);
+        Assert.Equal(Math.ScaleB(1, 63), fit.SmallestExpectedCount);
+        Assert.True(double.IsNaN(ChiSquaredTest.GoodnessOfFit([0UL, 0UL]).Statistic));
+        Assert.Throws<NumericsArgumentException>(() => ChiSquaredTest.GoodnessOfFit([long.MaxValue, -1L]));
+    }
+
+    [Fact]
     public void GoodnessOfFit_LargeIntegerDifferencesNeedNoPerCountAllocation()
     {
         var observed = Enumerable.Repeat((1L << 60) + 1, 512).ToArray();
@@ -878,6 +903,99 @@ public sealed class HypothesisTestTests
         var table = new NumericMatrix<long>([Expected - 1, Expected + 1, Expected + 1, Expected - 1], 2, 2);
         var result = ChiSquaredTest.Independence(table, corrected);
         Assert.Equal(sumOfSquares / Expected, result.Statistic);
+    }
+
+    [Fact]
+    public void Independence_RoundsLargeIntegerContributionsOnEitherSideOfATie()
+    {
+        // Each contribution is 100000001² / mean. Its numerator is exactly halfway between two doubles.
+        const long Mean = 1L << 60;
+        const double Lower = 10_000_000_200_000_000;
+        Assert.Equal(Math.ScaleB(Lower + 2, -58), Statistic(Mean - 1));
+        Assert.Equal(Math.ScaleB(Lower, -58), Statistic(Mean));
+        Assert.Equal(Math.ScaleB(Lower, -58), Statistic(Mean + 1));
+
+        static double Statistic(long mean)
+        {
+            var low = mean - 100_000_001;
+            var high = mean + 100_000_001;
+            var table = new NumericMatrix<long>([low, high, high, low], 2, 2);
+            return ChiSquaredTest.Independence(table, continuityCorrection: false).Statistic;
+        }
+    }
+
+    [Fact]
+    public void Independence_RoundsTheSmallestExpectedCountAtATie()
+    {
+        const long Mean = (1L << 60) + 384;
+        var table = new NumericMatrix<long>([Mean, Mean, Mean, Mean], 2, 2);
+        // The two nearest doubles are 256 apart and the upper one has an even significand.
+        Assert.Equal((double)((1L << 60) + 512), ChiSquaredTest.Independence(table).SmallestExpectedCount);
+    }
+
+    [Fact]
+    public void Independence_LargeStridedCountsMatchTheExactTable()
+    {
+        const int Size = 65;
+        var padded = new long[Size * Size * 2];
+        var whole = new BigInteger[Size * Size];
+        for (var i = 0; i < whole.Length; i++)
+        {
+            whole[i] = padded[2 * i] = (1L << 60) + 8 + (i % 31);
+            padded[(2 * i) + 1] = -1;
+        }
+
+        var expected = ChiSquaredTest.Independence(new NumericMatrix<BigInteger>(whole, Size, Size));
+        var actual = ChiSquaredTest.Independence(padded.AsReadOnlyTensorSpan([Size, Size], [2 * Size, 2]));
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void Independence_LargeCountsNeedStorageOnlyForTheMargins()
+    {
+        // The shapes have the same total number of margins. Each row and column averages 2^60.
+        var square = MakeTable(32, 32);
+        var narrow = MakeTable(2, 62);
+        Assert.Equal(Math.ScaleB(1024, -60), ChiSquaredTest.Independence(square).Statistic);
+        Assert.Equal(AllocationCounter.Allocated(() => ChiSquaredTest.Independence(narrow)),
+            AllocationCounter.Allocated(() => ChiSquaredTest.Independence(square)));
+
+        static NumericMatrix<long> MakeTable(int rows, int columns)
+        {
+            var counts = Enumerable.Range(0, rows * columns)
+                .Select(i => (1L << 60) + ((i + (i / columns)) % 2 == 0 ? 1 : -1)).ToArray();
+            return new NumericMatrix<long>(counts, rows, columns);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Independence_LargeCountsMatchWholeNumberArithmetic(bool corrected)
+    {
+        const ulong High = ulong.MaxValue;
+        Check([High, High - 1, High - 2, High - 4], 2);
+        Check([High, 0, 1, High - 2], 2);
+        Check([High, 3, 7, 0], 2);
+        Check([High, High, 0, 0], 2);
+        Check([High, 0, High, 0], 2);
+        Check([High, High >> 1, High / 3, 3, 0, 1, High - 7, High, High - 2], 3);
+        Check([High, High - 1, High - 2, High - 1, High - 2, High - 3], 3);
+
+        void Check(ulong[] cells, int columns)
+        {
+            var rows = cells.Length / columns;
+            var wide = new NumericMatrix<BigInteger>(Array.ConvertAll(cells, x => (BigInteger)x), rows, columns);
+            var table = new NumericMatrix<ulong>(cells, rows, columns);
+            Assert.Equal(ChiSquaredTest.Independence(wide, corrected), ChiSquaredTest.Independence(table, corrected));
+        }
+    }
+
+    [Fact]
+    public void Independence_ValidatesCountsAfterTheTotalExceedsDoublePrecision()
+    {
+        var table = new NumericMatrix<long>([long.MaxValue, 1, 1, -1], 2, 2);
+        Assert.Throws<NumericsArgumentException>(() => ChiSquaredTest.Independence(table));
     }
 
     [Theory]

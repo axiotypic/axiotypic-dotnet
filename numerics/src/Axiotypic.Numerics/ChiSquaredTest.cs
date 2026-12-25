@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics;
 /// observation must be independent and counted once.
 /// </summary>
 /// <remarks>A missing count makes the statistic and the p-value NaN.</remarks>
-public static class ChiSquaredTest
+public static partial class ChiSquaredTest
 {
     // SciPy allows the same difference between the totals.
     private const double TotalTolerance = 1.4901161193847656E-08;
@@ -33,6 +33,11 @@ public static class ChiSquaredTest
         if (typeof(T) == typeof(int))
         {
             return IntegerGoodnessOfFit(SpanViews.As<T, int>(observed));
+        }
+
+        if (typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
+        {
+            return LongGoodnessOfFit(observed);
         }
 
         if (typeof(T) == typeof(double))
@@ -223,8 +228,9 @@ public static class ChiSquaredTest
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
     /// <remarks>
-    /// With a total of at least 2⁵³ or a positive count below 1e-145, the test may need extra storage
-    /// proportional to the number of cells to keep the margins and deviations in whole units.
+    /// With a total of at least 2⁵³ or a positive count below 1e-145, the test keeps margins and deviations
+    /// in whole units. For <see cref="long"/> and <see cref="ulong"/> it stores only the margins.
+    /// Other types may need extra storage proportional to the number of cells.
     /// </remarks>
     /// <param name="observed">The number of observations in each cell, with at least two rows and two columns. If a
     /// row or column is all zeros, the statistic is NaN, so leave it out.</param>
@@ -286,6 +292,11 @@ public static class ChiSquaredTest
                 // expected count stays normal when it is at least (1e-145)² / 2⁵³.
                 if (total >= WholeNumberLimit || (count < 1e-145 && !T.IsZero(item)))
                 {
+                    if (typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
+                    {
+                        return IntegerIndependence(observed, degrees, isCorrected);
+                    }
+
                     if (!isCorrected && typeof(T) == typeof(double)
                         && TryScaledIndependence(observed, rows, columns, degrees, out var result))
                     {
