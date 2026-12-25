@@ -30,6 +30,26 @@ public static class ChiSquaredTest
     {
         ValidateCategories(observed.Length, 1);
 
+        if (typeof(T) == typeof(int))
+        {
+            return IntegerGoodnessOfFit(SpanViews.As<T, int>(observed));
+        }
+
+        if (typeof(T) == typeof(double))
+        {
+            var values = SpanViews.As<T, double>(observed);
+            var mean = InterleavedSums.Sum(values) / values.Length;
+            var (sum, squaresAboutMean) = InterleavedSums.Deviations(values, mean, 1.0);
+            // Correct for the rounding of the mean, using the same accuracy check as sample variance.
+            squaresAboutMean -= sum * sum / values.Length;
+            if (SampleVariance.IsAccurate<double>(squaresAboutMean, mean, values.Length))
+            {
+                ValidateCount(TensorPrimitives.Min(values));
+                mean += sum / values.Length;
+                return CreateResult(squaresAboutMean / mean, values.Length - 1, mean);
+            }
+        }
+
         // Rounding the mean before subtraction can turn a perfect fit into a rejection. Measure the
         // deviations from a common origin and keep the squares in range until the final division.
         var center = new SampleCenter<T, double>(observed);
@@ -45,6 +65,27 @@ public static class ChiSquaredTest
 
         return CreateResult(Math.ScaleB(squares / expected, center.Exponent),
             observed.Length - 1, Math.ScaleB(expected, center.Exponent));
+    }
+
+    private static ChiSquaredTestResult IntegerGoodnessOfFit(ReadOnlySpan<int> observed)
+    {
+        // n and each count have at most 31 bits. Both terms of n Σx² − (Σx)² fit in 124 bits,
+        // so we can subtract exactly and read the counts just once.
+        long total = 0;
+        Int128 squares = 0;
+        foreach (var count in observed)
+        {
+            ValidateCount(count);
+            total += count;
+            squares += (long)count * count;
+        }
+
+        var numerator = observed.Length * squares - (Int128)total * total;
+        var statistic = numerator <= (1L << 53) && total <= WholeNumberLimit
+            ? (double)numerator / total
+            : ExactUnits.Divide((BigInteger)numerator, total);
+        var mean = total <= WholeNumberLimit ? (double)total / observed.Length : ExactUnits.Divide(total, observed.Length);
+        return CreateResult(statistic, observed.Length - 1, mean);
     }
 
     /// <summary>Tests equal category probabilities for a rank-one tensor of counts.</summary>
@@ -99,9 +140,13 @@ public static class ChiSquaredTest
             // A large integer can round to its expectation even when the two differ.
             var distance = !NumericsNumberHelper.ConvertsExactlyToDouble<T>() && count >= WholeNumberLimit
                 && double.IsFinite(count) && double.IsFinite(expectation) && ExactUnits<T>.IsExact
-                ? ExactUnits.Subtract(observed[i], expectation, 1.0)
+                ? LargeCountDifference(observed[i], expectation)
                 : count - expectation;
-            statistic += distance / expectation * distance;
+            var ratio = distance / expectation;
+            // A tiny expected count can overflow the ratio even when the contribution fits.
+            statistic += double.IsInfinity(ratio) && Math.Abs(distance) < 1 && expectation > 0
+                ? distance * distance / expectation
+                : ratio * distance;
             smallest = Math.Min(smallest, expectation);
         }
 
@@ -115,6 +160,20 @@ public static class ChiSquaredTest
         }
 
         return CreateResult(statistic, observed.Length - 1 - estimatedParameters, smallest);
+    }
+
+    private static double LargeCountDifference<T>(T observed, double expected) where T : struct, INumber<T>
+    {
+        // Two nonnegative 64-bit integers differ by at most ulong.MaxValue. Subtract before converting.
+        if ((typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
+            && expected < (double)ulong.MaxValue && double.IsInteger(expected))
+        {
+            var count = ulong.CreateChecked(observed);
+            var other = (ulong)expected;
+            return count >= other ? count - other : -(double)(other - count);
+        }
+
+        return ExactUnits.Subtract(observed, expected, 1.0);
     }
 
     /// <summary>Compares observed and expected counts in two rank-one tensors.</summary>
@@ -147,8 +206,8 @@ public static class ChiSquaredTest
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
     /// <remarks>
-    /// With a total of at least 2⁵³ or a positive count below 1e-145, the test uses extra storage proportional
-    /// to the number of cells. It keeps the margins and the differences from the expected counts in whole units.
+    /// With a total of at least 2⁵³ or a positive count below 1e-145, the test may need extra storage
+    /// proportional to the number of cells to keep the margins and deviations in whole units.
     /// </remarks>
     /// <param name="observed">The number of observations in each cell, with at least two rows and two columns. If a
     /// row or column is all zeros, the statistic is NaN, so leave it out.</param>
@@ -210,6 +269,12 @@ public static class ChiSquaredTest
                 // expected count stays normal when it is at least (1e-145)² / 2⁵³.
                 if (total >= WholeNumberLimit || (count < 1e-145 && !T.IsZero(item)))
                 {
+                    if (!isCorrected && typeof(T) == typeof(double)
+                        && TryScaledIndependence(observed, rows, columns, degrees, out var result))
+                    {
+                        return result;
+                    }
+
                     return ExactIndependence(ContingencyTableStatistics.ExactCounts.Read(observed), degrees, isCorrected);
                 }
             }
@@ -270,6 +335,82 @@ public static class ChiSquaredTest
         }
     }
 
+    // A table can consist of small whole counts in large or small units. Use the same integer formula as
+    // ExactIndependence when a double can hold every intermediate integer exactly.
+    private static bool TryScaledIndependence<T>(CountTable<T> observed, double[] rows, double[] columns,
+        int degrees, out ChiSquaredTestResult result) where T : struct, INumber<T>
+    {
+        result = default;
+        var exponent = int.MaxValue;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            for (var j = 0; j < columns.Length; j++)
+            {
+                var count = GetCount(observed[i, j]);
+                if (!double.IsFinite(count))
+                {
+                    return false;
+                }
+
+                if (count != 0)
+                {
+                    var bits = ExactProductSum.Significand(count, out var power);
+                    exponent = Math.Min(exponent, power + BitOperations.TrailingZeroCount((ulong)bits));
+                }
+            }
+        }
+
+        // The smallest nonzero quotient below is at least 2^-53. Scaling it back must not round it again.
+        if (exponent < -969)
+        {
+            return false;
+        }
+
+        var unit = Math.ScaleB(1, exponent);
+        var scale = Math.ScaleB(1, -exponent);
+        Array.Clear(rows);
+        Array.Clear(columns);
+        var total = 0.0;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            for (var j = 0; j < columns.Length; j++)
+            {
+                var count = GetCount(observed[i, j]) * scale;
+                rows[i] += count;
+                columns[j] += count;
+                total += count;
+            }
+        }
+
+        // Each product in the difference is at most total². Bound the denominator and the squared
+        // difference separately so that only the division rounds.
+        if (total * total >= WholeNumberLimit || rows.Max() * columns.Max() * total >= WholeNumberLimit)
+        {
+            return false;
+        }
+
+        var smallest = rows.Min() * columns.Min();
+        var statistic = 0.0;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            for (var j = 0; j < columns.Length; j++)
+            {
+                var product = rows[i] * columns[j];
+                var difference = GetCount(observed[i, j]) * scale * total - product;
+                var square = difference * difference;
+                if (square >= WholeNumberLimit)
+                {
+                    return false;
+                }
+
+                statistic += square / (total * product);
+            }
+        }
+
+        result = CreateResult(statistic * unit, degrees, smallest / total * unit);
+        return true;
+    }
+
     private static ChiSquaredTestResult ExactIndependence(
         ContingencyTableStatistics.ExactCounts? table, int degrees, bool isCorrected)
     {
@@ -293,6 +434,11 @@ public static class ChiSquaredTest
             {
                 var product = table.Rows[row] * table.Columns[column];
                 var distance = BigInteger.Abs((table[row, column] * table.Total) - product);
+                if (distance.IsZero)
+                {
+                    continue;
+                }
+
                 var divisor = scale * product;
                 if (isCorrected)
                 {

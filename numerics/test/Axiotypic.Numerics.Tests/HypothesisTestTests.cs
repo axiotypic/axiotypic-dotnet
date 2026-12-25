@@ -797,6 +797,66 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void GoodnessOfFit_CanHaveAFiniteStatisticWhenTheRatioOverflows()
+    {
+        var count = Math.ScaleB(1, -40);
+        // The first ratio is about 2^1034 but the contribution is only 2^994.
+        var result = ChiSquaredTest.GoodnessOfFit([count, 1.0], [double.Epsilon, 1.0]);
+        Assert.Equal(Math.ScaleB(1, 994), result.Statistic);
+    }
+
+    [Fact]
+    public void GoodnessOfFit_KeepsUnitDifferencesAtTheIntegerLimits()
+    {
+        long[] counts = [long.MaxValue, long.MaxValue - 2];
+        double[] expected = [Math.ScaleB(1, 63), Math.ScaleB(1, 63)];
+        Assert.Equal(Math.ScaleB(10, -63), ChiSquaredTest.GoodnessOfFit(counts, expected).Statistic);
+        ulong[] unsigned = [ulong.MaxValue, ulong.MaxValue - 2];
+        Assert.Equal(Math.ScaleB(10, -64), ChiSquaredTest.GoodnessOfFit(unsigned,
+            [Math.ScaleB(1, 64), Math.ScaleB(1, 64)]).Statistic);
+
+        // Neither the sum of squares nor the square of the sum fits in 64 bits.
+        var near = Enumerable.Repeat(int.MaxValue, 32).ToArray();
+        near[^1]--;
+        Assert.Equal(31.0 / (32L * int.MaxValue - 1), ChiSquaredTest.GoodnessOfFit(near).Statistic);
+    }
+
+    [Fact]
+    public void GoodnessOfFit_LargeIntegerDifferencesNeedNoPerCountAllocation()
+    {
+        var observed = Enumerable.Repeat((1L << 60) + 1, 512).ToArray();
+        var expected = Enumerable.Repeat(Math.ScaleB(1, 60), observed.Length).ToArray();
+        var few = AllocationCounter.Allocated(() =>
+            ChiSquaredTest.GoodnessOfFit<long>(observed.AsSpan(0, 2), expected.AsSpan(0, 2)));
+        var many = AllocationCounter.Allocated(() => ChiSquaredTest.GoodnessOfFit(observed, expected));
+        Assert.Equal(few, many);
+    }
+
+    [Theory]
+    [InlineData(-600)]
+    [InlineData(60)]
+    public void Independence_ScalingWholeCountsOnlyScalesTheStatistic(int exponent)
+    {
+        double[] cells = [2, 3, 5, 7, 11, 13];
+        var scaled = new NumericMatrix<double>(Array.ConvertAll(cells, x => Math.ScaleB(x, exponent)), 2, 3);
+        var result = ChiSquaredTest.Independence(scaled);
+        // Form each exact integer numerator and denominator before the one division.
+        var expected = 0.0;
+        for (var i = 0; i < cells.Length; i++)
+        {
+            var product = (i < 3 ? 10 : 31) * (cells[i % 3] + cells[3 + i % 3]);
+            var difference = cells[i] * 41 - product;
+            expected += difference * difference / (41 * product);
+        }
+
+        Assert.Equal(Math.ScaleB(expected, exponent), result.Statistic);
+        Assert.Equal(Math.ScaleB(90.0 / 41, exponent), result.SmallestExpectedCount);
+        var ordinary = new NumericMatrix<double>(cells, 2, 3);
+        Assert.Equal(AllocationCounter.Allocated(() => ChiSquaredTest.Independence(ordinary)),
+            AllocationCounter.Allocated(() => ChiSquaredTest.Independence(scaled)));
+    }
+
+    [Fact]
     public void Independence_EqualCountsGiveAnExactFitEvenWhenTheirSumRounds()
     {
         var table = new NumericMatrix<double>(Enumerable.Repeat(1e40, 8).ToArray(), 2, 4);

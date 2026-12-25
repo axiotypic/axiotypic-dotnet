@@ -1056,8 +1056,9 @@ The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` test
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
-`Independence` uses extra storage proportional to the number of cells when the total reaches 2⁵³ or any
-positive count is below 1e-145. This preserves differences that rounding the margins could erase.
+When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
+preserve differences that rounding the margins could erase. If the calculation needs large integers,
+extra storage is proportional to the number of cells.
 
 ## Simple linear regression
 
