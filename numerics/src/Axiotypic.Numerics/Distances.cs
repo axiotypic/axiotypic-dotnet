@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -36,6 +37,8 @@ public static partial class Distances
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)metric, (uint)DistanceMetric.Correlation, nameof(metric));
     }
 
+    // Inlined so that a pair of narrow rows costs one call.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static double Compute<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, DistanceMetric metric)
         where T : struct, INumberBase<T>
     {
@@ -49,32 +52,27 @@ public static partial class Distances
             return CosineDistance(x, y);
         }
 
-        double result = 0;
-        if (metric is DistanceMetric.Manhattan or DistanceMetric.Chebyshev)
+        if (metric == DistanceMetric.Manhattan)
         {
-            for (var i = 0; i < x.Length; i++)
-            {
-                var difference = Math.Abs(Difference(x[i], y[i]));
-                result = metric == DistanceMetric.Chebyshev ? Math.Max(result, difference) : result + difference;
-            }
-
-            return result;
+            return Accumulate<T, AbsoluteSum>(x, y);
         }
 
-        for (var i = 0; i < x.Length; i++)
+        if (metric == DistanceMetric.Chebyshev)
         {
-            var difference = Difference(x[i], y[i]);
-            result += difference * difference;
+            return Accumulate<T, AbsoluteMaximum>(x, y);
         }
 
-        // The norm can be representable even when its square overflows or underflows.
-        if (!double.IsNormal(result) && !double.IsNaN(result))
+        var result = Accumulate<T, SquareSum>(x, y);
+        if (NeedsScaling(result))
         {
             return ScaledNorm(x, y, metric);
         }
 
         return metric == DistanceMetric.Euclidean ? Math.Sqrt(result) : result;
     }
+
+    // The norm can be representable even when its square overflows or underflows.
+    private static bool NeedsScaling(double squares) => !double.IsNormal(squares) && !double.IsNaN(squares);
 
     private static double Difference<T>(T x, T y)
         where T : struct, INumberBase<T>
@@ -129,6 +127,9 @@ public static partial class Distances
             xy += a * b;
         }
 
-        return 1 - Math.Clamp(xy / Math.Sqrt(xx * yy), -1, 1);
+        return FinishAngle(xy, xx, yy);
     }
+
+    private static double FinishAngle(double dot, double squareX, double squareY) =>
+        1 - Math.Clamp(dot / Math.Sqrt(squareX * squareY), -1, 1);
 }

@@ -10,7 +10,7 @@ internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
     PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
-    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog,
+    LogGamma, BetaLogit, BetaBinomial, Binomial, BinomialOfLog, SpectralWeights, LogSumExp, LogAddExp,
 }
 
 /// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
@@ -28,22 +28,68 @@ public sealed class Expr
         Dimension = dimension;
         Operation = operation;
         Length = length;
-        Left = left;
-        Right = right;
+        Left = left?.Unnamed;
+        Right = right?.Unnamed;
+        _left = left;
+        _right = right;
         Data = data;
         Indices = indices;
         Owner = owner ?? left?.Owner ?? right?.Owner;
         Offset = offset;
     }
 
+    // Copies a node, so that code that reads the operation of a value finds the same one.
+    private Expr(Expr value, Expr source, Dimension? names)
+    {
+        Dimension = value.Dimension;
+        Operation = value.Operation;
+        Process = value.Process;
+        Weights = value.Weights;
+        Length = value.Length;
+        Left = value.Left;
+        Right = value.Right;
+        Data = value.Data;
+        Indices = value.Indices;
+        Owner = value.Owner;
+        Offset = value.Offset;
+        _unnamed = value.Unnamed;
+        _left = source;
+        _names = names;
+    }
+
     /// <summary>Gets the number of values in this expression.</summary>
     public int Length { get; }
+
+    // The operands as the caller passed them. In a copy that only adds names, the first is the value that it names.
+    private readonly Expr? _left;
+    private readonly Expr? _right;
+    private readonly Expr? _unnamed;
+    private readonly Dimension? _names;
+
+    /// <summary>Gets the value without the names that a calculation gave it. A compiled graph holds only such values.</summary>
+    /// <remarks>Names therefore never add a node to evaluate, or change the order of the additions in a gradient.</remarks>
+    internal Expr Unnamed => _unnamed ?? this;
+
+    /// <summary>Gets the dimension that names the elements here, if there is one.</summary>
+    internal Dimension? NamedDimension => _unnamed is not null ? _names : Dimension is { HasLabels: true } ? Dimension : null;
+
+    /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
+    internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
+        Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
+        Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp ? new Expr?[] { _left, _right } : default;
+
+    /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
+    internal Expr WithNames(Dimension names) => new(this, this, names);
+
+    /// <summary>Returns this value with the names that another expression has for the same elements.</summary>
+    internal Expr WithNamesOf(Expr source) => new(this, source, null);
 
     // Element names stay on the parameter. Only groups pass from an expression to the next one.
     internal Dimension? Dimension { get; }
     internal Dimension? GroupDimension => Dimension?.Groups is null ? null : Dimension;
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
+    internal SpectralWeightsNode? Weights { get; init; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }
     internal double[]? Data { get; }
@@ -110,49 +156,14 @@ public sealed class Expr
     /// <summary>Negates an expression.</summary>
     public static Expr Negate(Expr value) => -value;
 
-    /// <summary>Finds whether an element comes from one that has the name of another element of a dimension.</summary>
-    /// <remarks>
-    /// This follows only the operations that keep each element in its place. A caller can pair different names, or use
-    /// <see cref="Functions.Gather"/> to change the order.
-    /// </remarks>
-    internal bool HasOtherOrder(Dimension names)
-    {
-        var seen = new HashSet<Expr>(ReferenceEqualityComparer.Instance) { this };
-        var next = new Stack<Expr>(seen);
-        while (next.TryPop(out var node))
-        {
-            if (node.Dimension is { } dimension && names.Reorders(dimension))
-            {
-                return true;
-            }
-
-            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or
-                Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or
-                Operation.LogGamma))
-            {
-                continue;
-            }
-
-            foreach (var input in (ReadOnlySpan<Expr?>)[node.Left, node.Right])
-            {
-                if (input is not null && seen.Add(input))
-                {
-                    next.Push(input);
-                }
-            }
-        }
-
-        return false;
-    }
-
     internal static Expr Unary(Operation op, Expr value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new Expr(op, op == Operation.Sum ? 1 : value.Length, value,
-            dimension: op == Operation.Sum ? null : value.GroupDimension);
+        var isTotal = op is Operation.Sum or Operation.LogSumExp;
+        return new Expr(op, isTotal ? 1 : value.Length, value, dimension: isTotal ? null : value.GroupDimension);
     }
 
-    private static Expr Binary(Operation op, Expr left, Expr right)
+    internal static Expr Binary(Operation op, Expr left, Expr right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);

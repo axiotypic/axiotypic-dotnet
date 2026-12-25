@@ -108,6 +108,24 @@ public partial class SeriesTests
     }
 
     [Fact]
+    public void CreateUninitialized_ChecksTheDefaultValueAgainstTheCategories()
+    {
+        var categories = CategorySet.CreateOrdered(1, 2, 3);
+        _ = Assert.Throws<NumericsArgumentException>(() => Series.CreateUninitialized(2, "x", categories));
+        _ = Assert.Throws<NumericsArgumentException>(
+            () => Series.CreateUninitialized(2, "x", CategorySet.CreateOrdered("a", "b")));
+
+        Assert.Equal(0, Series.CreateUninitialized(0, "x", categories).Length);
+        Assert.Equal([0, 0], Series.CreateUninitialized(2, "x", CategorySet.CreateOrdered(0, 1)).ToArray());
+
+        // The way to fill a series whose categories do not include zero.
+        var series = Series.CreateUninitialized<int>(2, "x");
+        series[0] = 3;
+        series[1] = 1;
+        Assert.Equal([2, 0], series.WithCategories(categories).CategoryCodes().ToArray());
+    }
+
+    [Fact]
     public void Create_Categorical_FromSeries()
     {
         var source = Series.Create([1, 2, 3, 4, 5]);

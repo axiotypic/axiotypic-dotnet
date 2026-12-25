@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -36,6 +37,41 @@ public sealed partial class GaussianFit
         }
     }
 
+    private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
+        Span<double> leverage)
+    {
+        if (IsExact)
+        {
+            throw new InvalidOperationException("Every residual is zero, so no method can estimate an error from them.");
+        }
+
+        var design = Specification.Design;
+        var offset = Specification.Offset;
+        var sigma = Sigma;
+        for (var i = 0; i < scores.Length; i++)
+        {
+            scores[i] = Standardize(Solution.Residuals[i]);
+            sizes[i] = Math.Abs(scores[i]) + Math.Abs(Standardize(Solution.FittedValues[i])) +
+                (offset is null ? 0 : Math.Abs(Standardize(offset.Values[i])));
+            var row = rows.Slice(i * Rank, Rank);
+            if (State.Slopes is { } slopes)
+            {
+                // With a residual standard deviation of one, the covariance factor gives the rows of Q.
+                var model = slopes.Predictor;
+                MultipleLinearRegressionResult.ApplyCovarianceFactor(design.RowSpan(i), row, slopes.Factor.Span,
+                    model.Origins, model.Exponents, new Scaled(1, 0), model.HasIntercept);
+            }
+            else
+            {
+                row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
+            }
+
+            leverage[i] = TensorPrimitives.Dot<double>(row, row);
+        }
+
+        double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
+    }
+
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
     private Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
@@ -54,21 +90,22 @@ public sealed partial class GaussianFit
         var model = slopes.Predictor;
         var factor = slopes.Factor.Span;
         var (sigma, exponent) = Sigma;
-        var column = new double[p];
-        for (var j = 0; j < p; j++)
+        if (index > 0 || !model.HasIntercept)
         {
-            var value = factor[index * p + j];
-            if (index == 0 && model.HasIntercept)
+            TensorPrimitives.Multiply(factor.Slice(index * p, p), sigma, row);
+        }
+        else
+        {
+            var column = new double[p];
+            for (var j = 0; j < p; j++)
             {
                 for (var k = 0; k < p; k++)
                 {
                     column[k] = factor[k * p + j];
                 }
 
-                value = LeastSquares.Difference(value, model.Origins, column);
+                row[j] = LeastSquares.Difference(factor[j], model.Origins, column) * sigma;
             }
-
-            row[j] = value * sigma;
         }
 
         return exponent - model.Exponents[index];
@@ -105,7 +142,7 @@ public sealed partial class GaussianFit
             throw new ArgumentException("Supply one nonzero contrast row.", nameof(hypothesis));
         }
 
-        var test = Estimate(hypothesis.Contrast).Test(0, hypothesis.Target[0]);
+        var test = Estimate(hypothesis.Contrast, nameof(hypothesis)).Test(0, hypothesis.Target[0]);
         return new TTestResult
         {
             Estimate = test.Estimate,
@@ -157,10 +194,7 @@ public sealed partial class GaussianFit
     {
         ArgumentNullException.ThrowIfNull(rows);
         RequireInference();
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var means = PredictMean(rows, offset);
         var critical = new StudentTDistribution(DegreesOfFreedom).UpperQuantile((1 - level) / 2);

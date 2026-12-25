@@ -90,6 +90,16 @@ internal static class NumberReader
         {
             return T.CreateChecked(value.ToInteger());
         }
+
+        public override ShortNumber ToShort(T value)
+        {
+            // Rounding cannot bring a larger integer below 2^53, so an integer below it was not rounded.
+            var rounded = double.CreateSaturating(value);
+            var integer = Int128.CreateSaturating(value);
+            return new(
+                Math.Abs(rounded) < 1L << 53 ? rounded : null,
+                integer >= long.MinValue && integer <= ulong.MaxValue ? integer * ShortNumber.One : null);
+        }
     }
 
     /// <param name="significandBits">The bits of a number, with the leading one.</param>
@@ -117,6 +127,11 @@ internal static class NumberReader
                 ? rounded
                 : throw new OverflowException($"The value is too large for {typeof(T).Name}.");
         }
+
+        public override ShortNumber ToShort(T value)
+        {
+            return new(double.CreateChecked(value), null);
+        }
     }
 
     private sealed class DecimalReader : NumberReader<decimal>
@@ -136,6 +151,22 @@ internal static class NumberReader
         public override decimal Round(ExactNumber value)
         {
             return value.ToDecimal();
+        }
+
+        public override ShortNumber ToShort(decimal value)
+        {
+            // Adding this zero gives a value as many decimals as the zero has. A value with more keeps its own, and one that is
+            // too large for so many gets fewer.
+            var padded = value + new decimal(0, 0, 0, false, ShortNumber.Decimals);
+            if (padded.Scale != ShortNumber.Decimals)
+            {
+                return default;
+            }
+
+            Span<int> parts = stackalloc int[4];
+            decimal.GetBits(padded, parts);
+            var count = new Int128((uint)parts[2], ((ulong)(uint)parts[1] << 32) | (uint)parts[0]);
+            return new(null, decimal.IsNegative(value) ? -count : count);
         }
     }
 
@@ -168,6 +199,11 @@ internal static class NumberReader
                 throw new OverflowException($"The type keeps the value {rounded} for a missing one.", exception);
             }
         }
+
+        public override ShortNumber ToShort(TNa value)
+        {
+            return inner.ToShort(value.Value);
+        }
     }
 }
 
@@ -186,4 +222,7 @@ internal abstract class NumberReader<T>
     /// <summary>Returns the nearest value of the type.</summary>
     /// <exception cref="OverflowException">The number is outside the range of the type.</exception>
     public abstract T Round(ExactNumber value);
+
+    /// <summary>Finds the short forms of a finite value. It can miss one, because a scale works without any.</summary>
+    public abstract ShortNumber ToShort(T value);
 }

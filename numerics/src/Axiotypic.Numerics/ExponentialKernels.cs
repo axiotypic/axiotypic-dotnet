@@ -69,8 +69,8 @@ internal static class ExponentialKernels
         TensorPrimitives.Sigmoid(x, destination);
     }
 
-    // MaxMagnitude keeps the sign of the value. It returns NaN if there is one, which is not ordinary.
-    private static bool AllOrdinary(ReadOnlySpan<double> x) => x.IsEmpty || IsOrdinary(TensorPrimitives.MaxMagnitude(x));
+    // MaxAbs returns NaN if there is one, which is not ordinary.
+    private static bool AllOrdinary(ReadOnlySpan<double> x) => VectorKernels.MaxAbs(x) <= OrdinaryExponent;
 
     private static bool IsOrdinary(double value) => Math.Abs(value) <= OrdinaryExponent;
 

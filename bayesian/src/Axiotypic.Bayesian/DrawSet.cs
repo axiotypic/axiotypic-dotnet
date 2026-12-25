@@ -5,22 +5,38 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.Bayesian;
 
+/// <summary>What the position of a row says about the rows near it.</summary>
+internal enum RowOrder
+{
+    /// <summary>The rows of a chain are the steps of its sampler, in order.</summary>
+    Steps,
+
+    /// <summary>Each chain selected from its own draws. R-hat can compare the chains, but copies need not be neighbors.</summary>
+    SelectedWithinChains,
+
+    /// <summary>The selection ran across all chains, so they can share ancestors.</summary>
+    SelectedAcrossChains,
+}
+
 /// <summary>Named variables with a common set of joint chain and draw indices.</summary>
-public abstract class DrawSet
+public closed class DrawSet
 {
     private readonly Dictionary<string, PosteriorVariable> _lookup;
 
     internal ImportanceWeights? Importance { get; }
 
-    internal bool ParticleRows { get; }
+    internal RowOrder Order { get; }
 
-    private protected DrawSet(PosteriorVariable[] variables, ImportanceWeights? importance = null, bool particleRows = false)
+    internal bool ParticleRows => Order != RowOrder.Steps;
+
+    // F# ignores closed, so only the constructor keeps other assemblies from deriving there.
+    private protected DrawSet(PosteriorVariable[] variables, ImportanceWeights? importance = null, RowOrder order = RowOrder.Steps)
     {
         Importance = importance;
-        ParticleRows = particleRows;
-        if (importance is not null || particleRows)
+        Order = order;
+        if (importance is not null || ParticleRows)
         {
-            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalized, particleRows));
+            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalized, order));
         }
 
         Variables = Array.AsReadOnly(variables);
@@ -78,8 +94,12 @@ public abstract class DrawSet
     }
 
     /// <summary>Summarizes all elements with equal-tailed intervals and diagnostics for the current weights.</summary>
-    public IReadOnlyList<ElementSummary> Summary(double level = 0.9) =>
-        Variables.SelectMany(v => v.Summaries(level)).ToArray();
+    public IReadOnlyList<ElementSummary> Summary(double level = 0.9)
+    {
+        // Every element has the same number of draws, so all of them can share the normal scores of the ranks.
+        var knownScores = new double[checked(Chains * Draws)];
+        return Variables.SelectMany(v => v.Summaries(level, knownScores)).ToArray();
+    }
 
     /// <summary>Exports normalized weights in chain-major order.</summary>
     public double[] Weights()
@@ -110,17 +130,19 @@ public abstract class DrawSet
 }
 
 /// <summary>Joint parameter draws accepted as a source for prediction.</summary>
-public abstract partial class ParameterDraws : DrawSet
+public closed partial class ParameterDraws : DrawSet
 {
+    // F# ignores closed, so only the constructors keep other assemblies from deriving there.
     private protected ParameterDraws(ulong seed, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
         ImportanceWeights? importance = null, ParameterDraws? source = null, bool resampled = false, int moves = 0)
-        : base(variables, importance, resampled || source?.ParticleRows == true)
+        : base(variables, importance, resampled ? RowOrder.SelectedAcrossChains : source?.Order ?? RowOrder.Steps)
     {
         Seed = seed;
         Parameters = parameters;
         MoveCount = checked((source?.MoveCount ?? 0) + moves);
         Lineage = source?.Lineage;
         Sampler = source?.Sampler;
+        Import = source?.Import;
         IsReloaded = source?.IsReloaded == true;
         KnownParameterCount = source?.KnownParameterCount ?? 0;
         // A new conditional parameter makes a new joint proposal. An ordinary reweight
@@ -141,14 +163,18 @@ public abstract partial class ParameterDraws : DrawSet
     // Expansion repeats each original particle consecutively within its chain.
     internal int SourceId(int index)
     {
-        var particle = Importance is null ? index : index / (Draws / Importance.OriginalDraws);
+        var particle = index / (Draws / OriginalDraws);
         return Lineage?.Groups[particle] ?? particle;
     }
 
-    /// <summary>Gets the settings and transitions of the original NUTS run, or null for draws that began with the prior.</summary>
+    /// <summary>Gets the settings and transitions of the original NUTS run, or null if there is no record of one.</summary>
+    /// <remarks>
+    /// Draws that began with the prior had no such run. For imported draws, <see cref="Import"/> has what the file says about it.
+    /// </remarks>
     public SamplerDiagnostics? Sampler { get; private protected init; }
 
     /// <summary>Gets the cumulative number of MCMC sweeps per particle across updates.</summary>
+    /// <remarks>It includes <see cref="ImportedRun.MoveCount"/>, and no moves that an import does not know about.</remarks>
     public int MoveCount { get; }
 
     /// <summary>Gets the user seed for the original draws.</summary>
@@ -169,7 +195,7 @@ public sealed class PriorDraws : ParameterDraws
 public sealed class Predictions : DrawSet
 {
     internal Predictions(ParameterDraws source, ulong? seed, PosteriorVariable[] variables)
-        : base(variables, source.Importance, source.ParticleRows) => (Source, Seed) = (source, seed);
+        : base(variables, source.Importance, source.Order) => (Source, Seed) = (source, seed);
 
     /// <summary>Gets the parameter draws used for this prediction.</summary>
     public ParameterDraws Source { get; }

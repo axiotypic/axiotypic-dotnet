@@ -14,6 +14,10 @@ public sealed class PlotScale
     private readonly double _start;
     private readonly double _end;
 
+    // The same limits in each short form that both have. They find the same shares, but far faster.
+    private readonly Limits<double>? _doubles;
+    private readonly Limits<Int128>? _counts;
+
     /// <summary>Makes a scale that is linear.</summary>
     /// <param name="domain">The limits.</param>
     /// <param name="start">The position of the start of the domain.</param>
@@ -24,6 +28,14 @@ public sealed class PlotScale
         _width = domain.End - domain.Start;
         _start = start;
         _end = end;
+
+        var (first, last) = (domain.Start.ToShort(), domain.End.ToShort());
+        _doubles = first.Double is { } firstDouble && last.Double is { } lastDouble
+            ? new(firstDouble, lastDouble, DoublePair.Subtract(lastDouble, firstDouble))
+            : null;
+        _counts = first.Trillionths is { } firstCount && last.Trillionths is { } lastCount
+            ? new(firstCount, lastCount, DoublePair.FromInteger(lastCount - firstCount))
+            : null;
     }
 
     /// <summary>
@@ -34,7 +46,8 @@ public sealed class PlotScale
     /// <para>
     /// The value can have another number type than the axis or the data. How far it is along the axis is calculated without
     /// rounding, then rounded to a double, and so is the position. Two values that are very close can therefore share a
-    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. The two limits are exactly at the two ends of <see cref="PanelLayout.PlotArea"/>.
+    /// position. If two rows of a layer do, <see cref="PlotLayout.Diagnostics"/> says so. The two limits are exactly at the two
+    /// ends of <see cref="PanelLayout.PlotArea"/>.
     /// </para>
     /// <para>
     /// A value outside the limits has a position outside the plot area, or on its edge when it is so close to the limit that the
@@ -60,7 +73,9 @@ public sealed class PlotScale
             throw new ArgumentException("A missing or infinite value has no position.", nameof(value));
         }
 
-        var position = ToPosition(reader.ToExact(value));
+        var position = TryToShare(reader.ToShort(value), out var share, out _)
+            ? PositionAt(share)
+            : ToPosition(reader.ToExact(value));
         return double.IsFinite(position)
             ? position
             : throw new OverflowException("The value is too far outside the limits of the axis to have a position.");
@@ -116,16 +131,53 @@ public sealed class PlotScale
         return PositionAt(value.ToShare(_domain.Start, _width));
     }
 
-    private double PositionAt(double share)
+    /// <summary>Returns the position of a share of the domain, counted from its start.</summary>
+    internal double PositionAt(double share)
     {
         // Measure from the nearer end. Both ends are then exact, however long the axis is.
         var length = _end - _start;
         return share <= 0.5 ? _start + (share * length) : _end - ((1 - share) * length);
     }
 
-    internal bool Contains(ExactNumber value)
+    /// <summary>Finds the position of a row whose value is inside the domain. One on a limit is inside.</summary>
+    /// <returns>
+    /// Zero when the value is inside, -1 when it is before the start and 1 when it is after the end. Only a value that is inside
+    /// has a position.
+    /// </returns>
+    internal int Place(PreparedColumn column, int row, out double position)
     {
-        return _domain.Start.CompareTo(value) <= 0 && value.CompareTo(_domain.End) <= 0;
+        if (TryToShare(column.ReadShort(row), out var share, out var side))
+        {
+            position = PositionAt(share);
+            return side;
+        }
+
+        var value = column.ReadExact(row);
+        side = SideOf(value);
+        position = side == 0 ? ToPosition(value) : 0;
+        return side;
+    }
+
+    /// <summary>
+    /// Finds the same share as <see cref="ExactNumber.ToShare"/>, and the side as <see cref="Place"/> does, without exact
+    /// arithmetic. It returns false when it cannot.
+    /// </summary>
+    internal bool TryToShare(ShortNumber value, out double share, out int side)
+    {
+        if (_doubles is { } doubles && value.Double is { } number)
+        {
+            side = doubles.SideOf(number);
+            return DoublePair.Subtract(number, doubles.Start).TryDivide(doubles.Width, out share);
+        }
+
+        if (_counts is { } counts && value.Trillionths is { } count)
+        {
+            side = counts.SideOf(count);
+            return DoublePair.FromInteger(count - counts.Start).TryDivide(counts.Width, out share);
+        }
+
+        (share, side) = (0, 0);
+        return false;
     }
 
     /// <summary>Narrows the part of a line that is inside the domain.</summary>
@@ -139,7 +191,7 @@ public sealed class PlotScale
         var change = to - from;
         if (change.IsZero)
         {
-            return Contains(from);
+            return SideOf(from) == 0;
         }
 
         var (enter, leave) = ((_domain.Start - from) / change, (_domain.End - from) / change);
@@ -151,5 +203,19 @@ public sealed class PlotScale
         start = enter.CompareTo(start) > 0 ? enter : start;
         end = leave.CompareTo(end) < 0 ? leave : end;
         return start.CompareTo(end) <= 0;
+    }
+
+    private int SideOf(ExactNumber value)
+    {
+        return value.CompareTo(_domain.Start) < 0 ? -1 : value.CompareTo(_domain.End) > 0 ? 1 : 0;
+    }
+
+    private readonly record struct Limits<T>(T Start, T End, DoublePair Width)
+        where T : INumber<T>
+    {
+        public int SideOf(T value)
+        {
+            return value < Start ? -1 : value > End ? 1 : 0;
+        }
     }
 }

@@ -2,8 +2,8 @@
 
 These signatures are what the three families need from each other, written as C# and F# that compiles. They are
 the agreed copy for C2 in the [implementation plan](../plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks).
-Most members throw. The text bridge in [Drawing.cs](CSharp/Drawing.cs) and the F# functions in [Plot.fs](FSharp/Plot.fs)
-have bodies, because they show that one family can use another through its public types.
+Most members throw. The F# functions in [Plot.fs](FSharp/Plot.fs) have bodies, because they show that one family can use
+another through its public types.
 
 A member appears here only if an example or another family calls it. Each family will add more.
 
@@ -63,9 +63,12 @@ D2 also added to the approved signatures. Each `PictureBuilder` method that take
 an array, because F# does not convert an array written inside a call to a span. The owner approved this on
 22 December 2026.
 
+The text bridge came with B2, with the approved signatures of `DrawText` and `ToRectD`. The stub gave each size of a glyph
+its own path. The library keeps glyphs in font units and scales the picture around them, so that a file defines each glyph
+once. It holds the original text in an internal type of Drawing.
+
 `Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
-`Copy` also has an overload that takes an array, for the same reason as in D2. The `FromTensor` and `FromNullable`
-stubs stay until P9 and P8 add them, as extensions of the real `Column`.
+`Copy` also has an overload that takes an array, for the same reason as in D2.
 
 T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
 feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
@@ -107,6 +110,28 @@ the approved signatures. These members stay here until the changes that need the
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
 | `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. |
 
+`Source` and `Column.FromTensor` came with P9, with the F# modules `Source` and `MeasuredPlot`, the type
+`MeasuredPanel` and the function `Column.ofTensor`. P9 also added to the approved signatures:
+
+| Addition | Reason |
+| --- | --- |
+| `Source.Column<T>(int)`, and `Source.columnAt` in F# | The [API page](../plotting-api.md#typed-input-paths) asks for columns by name or position. Two columns can share a name. |
+| `MeasuredPlot.points` and `MeasuredPlot.withXLimits` | A scatter plot and the horizontal axis have units too. |
+| `lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` in `MeasuredPlot` | The [API page](../plotting-api.md#units-and-measurement-scales) asks for a decimal path. |
+
+An axis with no title takes the name that its columns share, because the
+[frame example](../plotting-api.md#two-columns-from-a-frame) asks for it. If two columns on the axis have different
+names, the axis has no title.
+
+`Column.FromNullable` and the F# function `Column.ofValueOptions` came with P8. P8 also added to the approved signatures:
+
+| Addition | Reason |
+| --- | --- |
+| `Column.FromNullable` for an array | F# does not convert an array to a span of nullable values. |
+| `Column.Copy(values, present)`, and `Column.ofMasked` in F# | The [rendering page](../plotting-rendering.md#missing-values-and-alignment) treats a false flag as a missing value. The name `present` is the one that `MeasuredColumn.Project` uses. |
+| `Column.ofOptions` in F# | The [API page](../plotting-api.md#make-the-language-boundary-deliberate) asks for `option` as well as `voption`. |
+| `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
+
 Until P5 draws the labels, `Layout` estimates their room from `TextStyle.Size` and reads nothing else from the style.
 
 P7 added these, which had no approved signature:
@@ -135,7 +160,6 @@ These are the nine choices that the owner accepted with the first signatures.
 
 * **Culture for labels.** P5 adds it. The calls that take a size and a style have no place for it yet.
 * **Several faces in one style.** T11 adds the ordered set of fallback faces.
-* **The original text in a picture.** B2 records it beside the outlines, using types inside the Drawing family.
 * **Bitmaps.** [Raster.cs](CSharp/Raster.cs) only lets the pages compile. The bitmap increment settles those types.
 
 ## When a real type arrives

@@ -29,6 +29,7 @@ public abstract class Kernel
     private protected Kernel() { }
 
     /// <summary>Returns a kernel that adds the two covariances.</summary>
+    /// <exception cref="ArgumentNullException">A kernel is null.</exception>
     public static Kernel operator +(Kernel left, Kernel right) => Kernels.Sum(left, right);
 
     /// <summary>
@@ -70,6 +71,7 @@ public abstract class Kernel
     internal virtual bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance) => false;
 
     /// <summary>Returns a kernel that adds this covariance and <paramref name="other"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     public Kernel Add(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -77,6 +79,8 @@ public abstract class Kernel
     }
 
     /// <summary>Writes the symmetric covariance matrix of all pairs of feature rows.</summary>
+    /// <exception cref="ArgumentException">The features are not a matrix with at least one column or are not all
+    /// finite, or the destination has the wrong length or overlaps them.</exception>
     /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
     /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
     public void Symmetric(in ReadOnlyTensorSpan<double> features, Span<double> destination)
@@ -88,11 +92,15 @@ public abstract class Kernel
         using var y = new MatrixLanes<double>(features, reread: true);
         for (var i = 0; i < rows; i++)
         {
-            var row = x.Get(i);
-            for (var j = 0; j <= i; j++)
+            var row = destination.Slice(i * rows, i + 1);
+            if (!TryFill(x.Get(i), y, row))
             {
-                var covariance = CheckResult(Evaluate(row, y.Get(j)));
-                destination[i * rows + j] = destination[j * rows + i] = covariance;
+                throw CovarianceOverflow();
+            }
+
+            for (var j = 0; j < i; j++)
+            {
+                destination[j * rows + i] = row[j];
             }
         }
     }
@@ -101,6 +109,8 @@ public abstract class Kernel
     /// Writes the rectangular covariance matrix with one row per row of <paramref name="x"/>
     /// and one column per row of <paramref name="y"/>. Both inputs must have the same feature count.
     /// </summary>
+    /// <exception cref="ArgumentException">An input is not a matrix with at least one column or is not all finite, the
+    /// feature counts differ, or the destination has the wrong length or overlaps an input.</exception>
     /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
     /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
     public void Cross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y, Span<double> destination)
@@ -186,7 +196,7 @@ public abstract class Kernel
                 continue;
             }
 
-            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+            var largest = VectorKernels.MaxAbs(row);
             if (largest < minimumCrossMagnitude && LosesRange(features, right, row))
             {
                 // Even one lost term can dominate the projection after the
@@ -255,8 +265,9 @@ public abstract class Kernel
         return true;
     }
 
-    // Writes one row of the cross-covariance matrix. Stops at the first entry that is not finite.
-    private bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
+    // Writes the covariances of one row with the leading rows of y, with the same bits as Evaluate. Returns false if
+    // one is not finite, and can then leave other values in the rest of the destination.
+    private protected virtual bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
         for (var j = 0; j < row.Length; j++)
         {
@@ -380,6 +391,8 @@ public abstract class Kernel
     }
 
     /// <summary>Writes one prior variance per row without constructing a square matrix.</summary>
+    /// <exception cref="ArgumentException">The features are not a matrix with at least one column or are not all
+    /// finite, or the destination has the wrong length or overlaps them.</exception>
     /// <exception cref="OverflowException">A variance exceeds the range of double precision. The destination may be
     /// partly written.</exception>
     public void Diagonal(in ReadOnlyTensorSpan<double> features, Span<double> destination)

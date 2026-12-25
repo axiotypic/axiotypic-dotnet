@@ -148,6 +148,109 @@ public sealed class LevenbergMarquardtTests
         Assert.Equal(7, fit.Point.Span[1]);
     }
 
+    [Theory]
+    [InlineData(1e-12, 100, false)]
+    [InlineData(1e-12, 1, false)]
+    [InlineData(1e-12, 100, true)]
+    [InlineData(1e-12, 1, true)]
+    [InlineData(1, 100, false)]
+    [InlineData(1e12, 100, false)]
+    public void AnUnusedParameterDoesNotEndTheFitEarlyWhenTheResidualsAreSmall(double unit, double unused, bool numerical)
+    {
+        var fit = FitDecay(unit, [6 * unit, 0.1, unused], numerical);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(8, fit.Point.Span[0] / unit, 1e-6);
+        Assert.Equal(Math.Log(2), fit.Point.Span[1], 1e-6);
+        Assert.Equal(unused, fit.Point.Span[2]);
+    }
+
+    [Theory]
+    [InlineData(-40)]
+    [InlineData(40)]
+    public void AColumnThatIsZeroOnlyAtTheStartTakesTheSameStepsInAnyUnit(int power)
+    {
+        // The rate has no effect while the amplitude is zero. A power of two changes no rounding error.
+        var expected = FitDecay(1, [0, 0.1]);
+        var fit = FitDecay(Math.ScaleB(1, power), [0, 0.1]);
+
+        Assert.Equal(SolverStatus.Converged, expected.Status);
+        Assert.Equal(Math.Log(2), expected.Point.Span[1], 1e-6);
+        Assert.Equal(expected.Iterations, fit.Iterations);
+        Assert.Equal(expected.Point.Span[1], fit.Point.Span[1]);
+        Assert.Equal(expected.Point.Span[0], Math.ScaleB(fit.Point.Span[0], -power));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e-12)]
+    public void AnUnusedParameterDoesNotEndAFitWithFewerResidualsThanParameters(double unit)
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r, j) =>
+        {
+            var value = unit * Math.Exp(x[0] + x[1]);
+            r[0] = value - unit;
+            j[0] = j[1] = value;
+            j[2] = 0;
+        }, [1, 1, 100], 1);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(0, fit.Point.Span[0] + fit.Point.Span[1], 1e-6);
+        Assert.Equal(100, fit.Point.Span[2]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnusedParameterKeepsItsSignedZero(bool numerical)
+    {
+        var fit = FitDecay(1, [6, 0.1, -0.0], numerical);
+
+        Assert.True(fit.Iterations > 0);
+        Assert.True(double.IsNegative(fit.Point.Span[2]));
+        Assert.Equal(0, fit.Point.Span[2]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResidualsThatDependOnNoParameterEndTheFitAtTheStart(bool numerical)
+    {
+        var options = new LevenbergMarquardtOptions { GradientTolerance = 0 };
+        var fit = numerical
+            ? LevenbergMarquardt.Minimize((_, r) => r.Fill(2), [5, 0], 3, options)
+            : LevenbergMarquardt.Minimize((_, r, j) =>
+            {
+                r.Fill(2);
+                j.Clear();
+            }, [5, 0], 3, options);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(0, fit.Iterations);
+        Assert.Equal([5, 0], fit.Point.ToArray());
+        Assert.Equal(Math.Sqrt(12), fit.ResidualNorm, 1e-15);
+    }
+
+    // Fits unit × 8, 4, 2, 1 with x₀ exp(−x₁ t) at t = 0, 1, 2, 3. A third parameter has no effect.
+    private static LevenbergMarquardtResult FitDecay(double unit, double[] start, bool numerical = false)
+    {
+        return numerical
+            ? LevenbergMarquardt.Minimize((x, r) => Decay(x, r, new double[r.Length * x.Length]), start, 4)
+            : LevenbergMarquardt.Minimize(Decay, start, 4);
+
+        void Decay(ReadOnlySpan<double> x, Span<double> residuals, Span<double> jacobian)
+        {
+            jacobian.Clear();
+            for (var t = 0; t < residuals.Length; t++)
+            {
+                var decay = Math.Exp(-x[1] * t);
+                residuals[t] = x[0] * decay - Math.ScaleB(8 * unit, -t);
+                jacobian[t * x.Length] = decay;
+                jacobian[t * x.Length + 1] = -t * x[0] * decay;
+            }
+        }
+    }
+
     [Fact]
     public void NumericalJacobianUsesAvailableSideAtDomainBoundary()
     {

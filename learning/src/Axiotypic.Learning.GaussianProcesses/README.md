@@ -72,11 +72,31 @@ let observed = model.PredictObservations(query).Variance[0] // 31/12, about 2.58
 | `Predict`, `PredictInto` | The mean only. This is the fastest. |
 | `PredictLatent` | The mean, and the variance of the underlying curve |
 | `PredictObservations` | The mean, and the variance of a new measurement: the curve and its noise |
+| `PredictLatentInto`, `PredictObservationsInto` | The same means and variances, written into your own buffers |
 | `PredictJointLatent` | The mean, and the covariance of the curve between every pair of queries |
 
 Use `PredictLatent` to ask where the curve is, and `PredictObservations` to ask what the next measurement could be. Use
 `PredictJointLatent` for a difference, a sum or an average over several inputs, because the errors at nearby inputs are
 related. It needs memory for the square of the number of queries.
+
+The `Into` methods suit many small batches, because you can use the same two buffers again. They also accept one part of
+a larger matrix. Give each buffer one element per query row, and keep it apart from the features and the other buffer.
+The methods return the number of variances that rounding took just below zero. Those become zero.
+
+```csharp
+double[] means = new double[1];
+double[] variances = new double[1];
+model.PredictLatentInto(query, means, variances); // 4.25 and 19/12
+```
+
+In F#, pass the address of a view of the features.
+
+```fsharp
+let view = query.AsReadOnlyTensorSpan()
+let means = Array.zeroCreate<float> 1
+let variances = Array.zeroCreate<float> 1
+model.PredictLatentInto(&view, means, variances) |> ignore // 4.25 and 19/12
+```
 
 Every variance is a variance, not a standard deviation. Take the square root for a standard deviation. Also square a
 standard deviation before you pass it as `noiseVariance`.

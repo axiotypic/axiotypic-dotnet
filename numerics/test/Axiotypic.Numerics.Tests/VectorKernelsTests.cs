@@ -84,4 +84,96 @@ public sealed class VectorKernelsTests
             }
         }
     }
+
+    [Fact]
+    public void MaxAbs_FindsTheLargestValueAtEveryPosition()
+    {
+        for (var length = 1; length <= LongestLength; length++)
+        {
+            for (var position = 0; position < length; position++)
+            {
+                foreach (var largest in (double[])[-7.5, 7.5, double.NegativeInfinity, double.MaxValue])
+                {
+                    var values = new double[length];
+                    for (var i = 0; i < length; i++)
+                    {
+                        values[i] = i % 2 == 0 ? -3.25 : 2;
+                    }
+
+                    values[position] = largest;
+                    Assert.Equal(Math.Abs(largest), VectorKernels.MaxAbs(values));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void MaxAbs_ReturnsNaNForANaNAtEveryPosition()
+    {
+        for (var length = 1; length <= LongestLength; length++)
+        {
+            for (var position = 0; position < length; position++)
+            {
+                var values = new double[length];
+                Array.Fill(values, double.PositiveInfinity);
+                values[position] = double.NaN;
+                Assert.True(double.IsNaN(VectorKernels.MaxAbs(values)), $"Length {length}, position {position}.");
+            }
+        }
+    }
+
+    [Fact]
+    public void MaxAbs_KeepsSubnormalValuesAndReturnsPositiveZero()
+    {
+        for (var length = 0; length <= LongestLength; length++)
+        {
+            var values = new double[length];
+            Array.Fill(values, -0.0);
+            Assert.Equal(0L, BitConverter.DoubleToInt64Bits(VectorKernels.MaxAbs(values)));
+            if (length > 0)
+            {
+                values[^1] = -double.Epsilon;
+                Assert.Equal(double.Epsilon, VectorKernels.MaxAbs(values));
+            }
+        }
+    }
+
+    [Fact]
+    public void GetRange_FindsBothEndsAtEveryPosition()
+    {
+        for (var length = 1; length <= LongestLength; length++)
+        {
+            for (var position = 0; position < length; position++)
+            {
+                var values = new double[length];
+                for (var i = 0; i < length; i++)
+                {
+                    values[i] = i % 2 == 0 ? -3.25 : 2;
+                }
+
+                values[position] = double.NegativeInfinity;
+                Assert.Equal(double.NegativeInfinity, VectorKernels.GetRange(values).Smallest);
+                values[position] = double.MaxValue;
+                Assert.Equal((length == 1 ? double.MaxValue : values.Min(), double.MaxValue), VectorKernels.GetRange(values));
+                values[position] = double.NaN;
+                Assert.Equal((double.NaN, double.NaN), VectorKernels.GetRange(values));
+            }
+        }
+    }
+
+    [Fact]
+    public void GetRange_OrdersTheZeros()
+    {
+        for (var length = 2; length <= LongestLength; length++)
+        {
+            for (var position = 0; position < length; position++)
+            {
+                var values = new double[length];
+                values[position] = -0.0;
+                var (smallest, largest) = VectorKernels.GetRange(values);
+                Assert.True(double.IsNegative(smallest), $"Length {length}, position {position}.");
+                Assert.False(double.IsNegative(largest), $"Length {length}, position {position}.");
+            }
+        }
+    }
 }

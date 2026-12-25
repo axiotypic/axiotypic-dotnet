@@ -115,285 +115,23 @@ public class DataFrameTests
         Assert.Equal("values", readOnly[0].Name);
     }
 
-    [Fact]
-    public void SerializeDeserializeReflectedInt32()
+    /// <summary>Gets each set of columns that <see cref="CreateColumns"/> names, with each set of JSON options.</summary>
+    public static MatrixTheoryData<string, string> ColumnsWithOptions => new(
+        ["Int32", "Float32", "Float64", "DateTime64AndInt64", "Mixed", "MixedNa"],
+        [CoverageJson.Reflected, CoverageJson.SourceGenerated]);
+
+    [Theory]
+    [MemberData(nameof(ColumnsWithOptions))]
+    public void SerializeDeserialize(string columns, string optionsName)
     {
-        var series1 = Series.Create([.. Enumerable.Range(0, 100)]);
-        var series2 = Series.Create([.. Enumerable.Range(0, 100)]);
+        var options = CoverageJson.Options(optionsName);
+        DataFrame frame = [.. CreateColumns(columns)];
 
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(frame, options);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.Reflected);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeReflectedFloat()
-    {
-        var series1 = Series.Create([.. Enumerable.Range(5000, 50).Select(i => i / 333f), float.MinValue, float.MaxValue]);
-        var series2 = Series.Create([.. Enumerable.Range(-77777, 50).Select(i => i / 333f), float.MinValue, float.MaxValue]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.Reflected);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.Reflected);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeReflectedDouble()
-    {
-        var series1 = Series.Create([.. Enumerable.Range(500000, 50).Select(i => i / 333.3), double.MinValue, double.MaxValue]);
-        var series2 = Series.Create([.. Enumerable.Range(-7777777, 50).Select(i => i / 333.3), double.MinValue, double.MaxValue]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.Reflected);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.Reflected);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeReflectedDateTime64Int64()
-    {
-
-        var series1 = Series.Create([DateTime64.Now, DateTime64.Now, DateTime64.Now]);
-        var series2 = Series.Create([5L, 4L, 3L]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.Reflected);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.Reflected);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeReflectedDateMixed()
-    {
-
-        var series1 = Series.Create([DateTime64.Now, DateTime64.Now, DateTime64.Now]);
-        var series2 = Series.Create([5L, 4L, 3L]);
-        var series3 = Series.Create([186352.1111, 0.0000067, -6984135]);
-        var series4 = Series.Create([(byte)1, (byte)2, (byte)3]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2,
-            series3,
-            series4
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.Reflected);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.Reflected);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedInt32()
-    {
-        var series1 = Series.Create([1, 2, 3, 4, 5]);
-        var series2 = Series.Create([5, 4, 3, 2, 1]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.SourceGenerated);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.SourceGenerated);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedFloat()
-    {
-        var series1 = Series.Create([.. Enumerable.Range(5000, 50).Select(i => i / 333f), float.MinValue, float.MaxValue]);
-        var series2 = Series.Create([.. Enumerable.Range(-77777, 50).Select(i => i / 333f), float.MinValue, float.MaxValue]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.SourceGenerated);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.SourceGenerated);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedDouble()
-    {
-        var series1 = Series.Create([.. Enumerable.Range(500000, 50).Select(i => i / 333.3), double.MinValue, double.MaxValue]);
-        var series2 = Series.Create([.. Enumerable.Range(-7777777, 50).Select(i => i / 333.3), double.MinValue, double.MaxValue]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.SourceGenerated);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.SourceGenerated);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedDateTime64Int64()
-    {
-
-        var series1 = Series.Create([DateTime64.Now, DateTime64.Now, DateTime64.Now]);
-        var series2 = Series.Create([5L, 4L, 3L]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.SourceGenerated);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.SourceGenerated);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedDateMixed()
-    {
-
-        var series1 = Series.Create([DateTime64.Now, DateTime64.Now, DateTime64.Now]);
-        var series2 = Series.Create([5L, 4L, 3L]);
-        var series3 = Series.Create([186352.1111, 0.0000067, -6984135]);
-        var series4 = Series.Create([(byte)1, (byte)2, (byte)3]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2,
-            series3,
-            series4
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.SourceGenerated);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.SourceGenerated);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
-    }
-
-    [Fact]
-    public void SerializeDeserializeSourceGeneratedDateNaMixed()
-    {
-
-        var series1 = Series.Create<NaInt<DateTime64>>([DateTime64.Now, DateTime64.Now, DateTime64.Now]);
-        var series2 = Series.Create<NaInt<long>>([5L, 4L, 3L]);
-        var series3 = Series.Create([186352.1111, 0.0000067, -6984135]);
-        var series4 = Series.Create([(byte)1, (byte)2, (byte)3]);
-
-        var frame = new DataFrame
-        {
-            series1,
-            series2,
-            series3,
-            series4
-        };
-
-        var json = JsonSerializer.Serialize(frame, NumericsJsonSharedOptions.SourceGenerated);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        Assert.NotNull(json);
-
-        var deserialized = JsonSerializer.Deserialize<DataFrame>(json, NumericsJsonSharedOptions.SourceGenerated);
-
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(frame, deserialized);
+        RoundTrip.AssertFrame(frame, JsonSerializer.Deserialize<DataFrame>(json, options));
     }
 
     [Fact]
@@ -450,5 +188,34 @@ public class DataFrameTests
             "{\"col\":[],\"col\":[]}",
             NumericsJsonSharedOptions.Reflected));
         Assert.Contains("only once", duplicate.Message, StringComparison.Ordinal);
+    }
+
+    internal static Series[] CreateColumns(string name)
+    {
+        DateTime64[] dates = [new(1_768_469_400_123), new(1_768_469_400_124), new(0)];
+        long[] integers = [5, 4, 3];
+        var doubles = Series.Create([186352.1111, 0.0000067, -6984135]);
+        var bytes = Series.Create<byte>([1, 2, 3]);
+
+        return name switch
+        {
+            "Int32" => [
+                Series.Create([.. Enumerable.Range(0, 100)]),
+                Series.Create([.. Enumerable.Range(0, 100).Reverse()])],
+            "Float32" => [
+                Series.Create([.. Enumerable.Range(5000, 50).Select(i => i / 333f), float.MinValue, float.MaxValue]),
+                Series.Create([.. Enumerable.Range(-77777, 50).Select(i => i / 333f), float.MinValue, float.MaxValue])],
+            "Float64" => [
+                Series.Create([.. Enumerable.Range(500000, 50).Select(i => i / 333.3), double.MinValue, double.MaxValue]),
+                Series.Create([.. Enumerable.Range(-7777777, 50).Select(i => i / 333.3), double.MinValue, double.MaxValue])],
+            "DateTime64AndInt64" => [Series.Create(dates), Series.Create(integers)],
+            "Mixed" => [Series.Create(dates), Series.Create(integers), doubles, bytes],
+            "MixedNa" => [
+                Series.Create<NaInt<DateTime64>>([dates[0], null, dates[2]]),
+                Series.Create<NaInt<long>>([5L, null, 3L]),
+                doubles,
+                bytes],
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown columns."),
+        };
     }
 }

@@ -25,7 +25,8 @@ public static partial class SpanPrimitives
     /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty sequence.
     /// </summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in <see cref="double"/>.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/>.
     /// The logarithms keep the product in range. Very large or small values lose up to about three digits. Finite
     /// nonnegative values that include zero give zero, and a negative value gives NaN.
     /// </remarks>

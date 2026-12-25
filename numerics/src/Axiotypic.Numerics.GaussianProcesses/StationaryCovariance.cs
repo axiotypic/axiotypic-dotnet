@@ -21,6 +21,8 @@ public enum GaussianProcessKernel
 public sealed class StationaryCovariance
 {
     /// <summary>Creates a kernel with finite, strictly positive scale and variance.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The length scale or variance is not finite and positive, or
+    /// the kernel is not a defined value.</exception>
     public StationaryCovariance(double lengthScale, double variance,
         GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
     {
@@ -48,6 +50,7 @@ public sealed class StationaryCovariance
     public GaussianProcessKernel Kernel { get; }
 
     /// <summary>Evaluates the covariance between two finite input coordinates.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not finite.</exception>
     public double Evaluate(double x, double y)
     {
         CheckInput(x, nameof(x));
@@ -57,6 +60,8 @@ public sealed class StationaryCovariance
 
     /// <summary>Fills a symmetric training covariance without observation noise or jitter.</summary>
     /// <remarks>The destination must have one row and one column per input and cannot overlap the inputs.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not finite.</exception>
+    /// <exception cref="ArgumentException">The destination has another shape, repeats an element or overlaps the inputs.</exception>
     public void Fill(ReadOnlySpan<double> inputs, TensorSpan<double> destination)
     {
         CheckInputs(inputs, nameof(inputs));
@@ -73,6 +78,8 @@ public sealed class StationaryCovariance
 
     /// <summary>Fills the rectangular cross-covariance indexed by [first, second].</summary>
     /// <remarks>The destination cannot overlap either set of inputs.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not finite.</exception>
+    /// <exception cref="ArgumentException">The destination has another shape, repeats an element or overlaps an input.</exception>
     public void Cross(ReadOnlySpan<double> first, ReadOnlySpan<double> second, TensorSpan<double> destination)
     {
         CheckInputs(first, nameof(first));
@@ -91,6 +98,8 @@ public sealed class StationaryCovariance
 
     /// <summary>Writes the latent marginal variances without constructing a square matrix.</summary>
     /// <remarks>The destination must have at least one element per input and cannot overlap the inputs.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not finite.</exception>
+    /// <exception cref="ArgumentException">The destination is too short or overlaps the inputs.</exception>
     public void Diagonal(ReadOnlySpan<double> inputs, Span<double> destination)
     {
         if (destination.Length < inputs.Length)
@@ -169,6 +178,14 @@ public sealed class StationaryCovariance
     // Return d correlation / d log(length scale) alongside the correlation.
     internal static double Correlation(GaussianProcessKernel kernel, double x, double y, double scale, out double derivative)
     {
+        var decay = double.NaN;
+        return Correlation(kernel, x, y, scale, ref decay, out derivative);
+    }
+
+    // The exponential takes most of the time. Give NaN to compute it, or the one from a call with the same arguments.
+    internal static double Correlation(GaussianProcessKernel kernel, double x, double y, double scale, ref double decay,
+        out double derivative)
+    {
         var r = Math.Abs(LengthScaling.Difference(x, y, scale));
         if (r > 800)
         {
@@ -178,13 +195,13 @@ public sealed class StationaryCovariance
 
         if (kernel == GaussianProcessKernel.SquaredExponential)
         {
-            var value = Math.Exp(-0.5 * r * r);
-            derivative = r * r * value;
-            return value;
+            decay = double.IsNaN(decay) ? Math.Exp(-0.5 * r * r) : decay;
+            derivative = r * r * decay;
+            return decay;
         }
 
         var t = (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5)) * r;
-        var decay = Math.Exp(-t);
+        decay = double.IsNaN(decay) ? Math.Exp(-t) : decay;
         // For nearby inputs, rounding can take the Matérn 5/2 product just above 1. Limit both.
         if (kernel == GaussianProcessKernel.Matern32)
         {

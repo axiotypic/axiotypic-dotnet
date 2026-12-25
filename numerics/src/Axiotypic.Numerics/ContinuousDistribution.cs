@@ -56,6 +56,14 @@ public abstract class ContinuousDistribution
     public void Sample(Span<double> destination, IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
+
+        // A source that the caller wrote can throw. The values drawn before that must be in the destination.
+        if (rng is Pcg64Dxsm or Philox && destination.Length >= VectorKernels.MinimumLength
+            && TrySampleMany(destination, rng))
+        {
+            return;
+        }
+
         foreach (ref var value in destination)
         {
             value = Sample(rng);
@@ -150,6 +158,12 @@ public abstract class ContinuousDistribution
 
     /// <summary>Gets the value with a probability from 0 to 0.5 in one tail.</summary>
     private protected abstract double GetQuantile(double probability, bool upper);
+
+    /// <summary>
+    /// Fills a span with the same values as repeated calls to <see cref="Sample(IRandomSource)"/>, if there is a faster
+    /// way to do that. Otherwise returns false and draws nothing.
+    /// </summary>
+    private protected virtual bool TrySampleMany(Span<double> destination, IRandomSource rng) => false;
 
     /// <summary>
     /// Checks degrees of freedom. Over the range allowed, the results are tested and every calculation ends soon.

@@ -344,6 +344,7 @@ var x = Column.Copy(days);
 var lastTwo = Column.Copy(days.AsSpan(1, 2));
 var y = Column.FromSeries(prices);
 var shared = Column.Share(readings); // no copy
+var panel = Plot.Line(x, y);
 ```
 
 ```fsharp
@@ -361,7 +362,11 @@ let x = Column.ofArray days
 let lastTwo = Column.ofArray days[1..2]
 let y = Column.FromSeries prices
 let shared = Column.ofImmutableArray readings // no copy
+let panel = Plot.lineColumns x y
 ```
+
+In C#, `Plot.Points` and `Plot.Line` each take two arrays, two columns or two series. F# has a function for each, such as
+`Plot.line`, `Plot.lineColumns` and `Plot.lineSeries`.
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
@@ -370,12 +375,136 @@ to it again.
 If the values are objects, such as inner arrays, the column holds the same objects as the source. Do not change them
 while the column is in use. This is true of `Copy` too.
 
-A null, a floating-point NaN and the NA of a type such as `NaInt<int>` are missing values. A column keeps them in place,
-so every value stays at its original row.
+A column keeps [missing values](#leave-out-missing-values) in place, so every value stays at its original row.
 
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
+
+## Leave out missing values
+
+These all mean that a value is missing, in every number type, and a figure treats them alike:
+
+- a null, or an F# `None` or `ValueNone`
+- a floating-point NaN
+- the NA of a type such as `NaInt<int>`
+- a flag of false beside the value
+
+```csharp
+using Axiotypic.Plot;
+
+int[] day = [1, 2, 3, 4];
+var fromNull = Column.FromNullable<double>([20.5, null, 21, 22]);
+var fromFlags = Column.Copy([20.5, 0, 21, 22], [true, false, true, true]);
+var same = fromNull.Equals(fromFlags); // true
+
+// The line has a gap at day 2.
+var prepared = Figure.Single(Panel.Create(Mark.Line(Column.Copy(day), fromNull))).Prepare();
+var empty = prepared.IsEmpty; // false
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let day = Column.ofArray [| 1; 2; 3; 4 |]
+let fromOptions = Column.ofOptions [| Some 20.5; None; Some 21.; Some 22. |]
+let fromFlags = Column.ofMasked [| true; false; true; true |] [| 20.5; 0.; 21.; 22. |]
+let same = (fromOptions = fromFlags) // true
+
+// The line has a gap at day 2.
+let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single |> Figure.prepare
+let empty = prepared.IsEmpty // false
+```
+
+`Plot.Points` and `Plot.Line` do not take an array of nullable values or of options. Make a column first, as above.
+
+If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
+the row does not change the limits.
+
+An infinite value is not missing. `Prepare` reports it, because it often comes from a mistake such as a division by
+zero. To leave it out on purpose, give it a false flag, as in
+`Column.Copy(values, Array.ConvertAll(values, double.IsFinite))`.
+
+`IsEmpty` is true when no row is complete, so there is nothing to draw. The figure can have no layers, no rows or only
+missing values. An axis with no limits of its own then gets none. A figure whose rows are all outside its limits is not
+empty.
+
+## Take columns from a data frame
+
+A `Source` reads typed columns from a Numerics data frame. The axes take the names of the columns as their titles.
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Plot;
+
+var table = new DataFrame(
+[
+    new Series<double>([0, 1, 10]).WithName("dose"),
+    new Series<double>([10, -7, 22]).WithName("response"),
+]);
+
+var columns = Source.FromFrame(table);
+var figure = Figure.Single(Plot.Points(columns.Column<double>("dose"), columns.Column<double>("response")));
+```
+
+```fsharp
+open Axiotypic.Numerics
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let table = DataFrame()
+table.Add(Series<float>([| 0.; 1.; 10. |], name = "dose"))
+table.Add(Series<float>([| 10.; -7.; 22. |], name = "response"))
+
+let columns = Source.ofFrame table
+let dose = Source.column<float> "dose" columns
+let response = Source.column<float> "response" columns
+let figure = Plot.pointsColumns dose response |> Figure.single
+```
+
+`Column` throws an `ArgumentException` if no column has the name, if several have it, or if the column holds another type.
+Nothing is converted. Ask by position, as in `columns.Column<double>(0)` or `Source.columnAt<float> 0 columns`, when columns
+share a name or have none.
+
+A `DataFrame` names a column that has no name with a number that no other column uses, such as "0". That number can differ
+from its position, so ask for the first column with `columns.Column<int>(0)` and not with `columns.Column<int>("0")`. The
+axis gets the number as its title, so set a title of your own.
+
+`FromFrame` copies no values. A source copies a column the first time that you ask for it, and returns the same copy after
+that. A value that changes before the first call shows in the figure, and one that changes after it does not. Ask for every
+column that you need before you change the frame.
+
+If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
+one hides the name. A name that is too long for the page is an error, as any title is.
+
+## Take a column from a tensor
+
+`Column.FromTensor` copies a tensor with one dimension. The tensor can skip storage, so one column of a matrix works.
+
+```csharp
+using System.Buffers;
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+// Three rows of two values.
+var matrix = new ReadOnlyTensorSpan<double>([0, 10, 1, -7, 10, 22], [3, 2]);
+var x = Column.FromTensor(matrix.Slice([NRange.All, new NRange(0, 1)]).Squeeze());
+var y = Column.FromTensor(matrix.Slice([NRange.All, new NRange(1, 2)]).Squeeze());
+var panel = Plot.Points(x, y);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let evenRows () =
+    // Every second value of the array.
+    let view = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 3. |], ReadOnlySpan [| 2n |], ReadOnlySpan [| 2n |])
+    Column.ofTensor &view
+```
 
 ## Related libraries
 

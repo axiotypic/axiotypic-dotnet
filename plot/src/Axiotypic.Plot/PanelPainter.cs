@@ -44,9 +44,9 @@ internal static class PanelPainter
         {
             for (var i = 0; i < panel.Layers.Length; i++)
             {
-                var drawn = new DrawnPositions();
+                var drawn = new DrawnPositions(panel.Layers[i]);
                 Paint(builder, panel.Layers[i], x, y, _colors[i % _colors.Length], drawn);
-                drawn.FindLosses(panel, panel.Layers[i], losses);
+                drawn.FindLosses(panel, losses);
             }
         }
 
@@ -94,24 +94,24 @@ internal static class PanelPainter
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
-    private static PointD[] FindPoints(PreparedLayer layer, PlotScale x, PlotScale y, DrawnPositions drawn)
+    private static ReadOnlySpan<PointD> FindPoints(PreparedLayer layer, PlotScale x, PlotScale y, DrawnPositions drawn)
     {
-        var points = new List<PointD>();
+        var points = new PointD[layer.Runs.Sum(static run => run.Length)];
+        var count = 0;
         foreach (var run in layer.Runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
-                var place = Read(layer, row);
-                if (x.Contains(place.X) && y.Contains(place.Y))
+                // Preparation puts x first and y second.
+                if (x.Place(layer.Channels[0], row, out var left) == 0 && y.Place(layer.Channels[1], row, out var top) == 0)
                 {
-                    var point = new PointD(x.ToPosition(place.X), y.ToPosition(place.Y));
-                    points.Add(point);
-                    drawn.Add(row, point);
+                    points[count++] = new(left, top);
+                    drawn.Add(row, points[count - 1]);
                 }
             }
         }
 
-        return [.. points];
+        return points.AsSpan(0, count);
     }
 
     /// <summary>Makes one contour for each part of the line that has no gap and stays inside the limits.</summary>
@@ -123,58 +123,64 @@ internal static class PanelPainter
         var path = new PathBuilder();
         foreach (var run in layer.Runs)
         {
-            var from = Read(layer, run.Start);
-            var isFromInside = IsInside(from);
+            var from = Find(run.Start);
 
             // Whether the path already ends at the row before.
             var isJoined = false;
             for (var row = run.Start + 1; row < run.Start + run.Length; row++)
             {
-                var to = Read(layer, row);
-                var isToInside = IsInside(to);
-                var (start, end) = (from, to);
-                if ((isFromInside && isToInside) || TryCut(ref start, ref end))
+                var to = Find(row);
+                if (from.IsInside && to.IsInside)
                 {
-                    if (!isJoined)
+                    // Two equal rows add nothing to a line that is already there. Rows that differ can still share a point.
+                    Join(from.Point, to.Point, from.Point == to.Point && Read(layer, row - 1) == Read(layer, row));
+                }
+                else if (!from.IsBeyondTheSameLimitAs(to))
+                {
+                    var (start, end) = (Read(layer, row - 1), Read(layer, row));
+                    if (TryCut(ref start, ref end))
                     {
-                        var point = Place(start);
-                        path.MoveTo(point);
-                        if (isFromInside)
-                        {
-                            drawn.Add(row - 1, point);
-                        }
-                    }
-
-                    // Two equal rows add nothing to a line that is already there.
-                    if (!isJoined || start != end)
-                    {
-                        var point = Place(end);
-                        path.LineTo(point);
-                        if (isToInside)
-                        {
-                            drawn.Add(row, point);
-                        }
+                        Join(Place(start), Place(end), start == end);
                     }
                 }
 
-                isJoined = isToInside;
-                (from, isFromInside) = (to, isToInside);
+                isJoined = to.IsInside;
+                from = to;
             }
 
-            if (run.Length == 1 && isFromInside)
+            if (run.Length == 1 && from.IsInside)
             {
-                var point = Place(from);
-                path.MoveTo(point);
-                path.LineTo(point);
-                drawn.Add(run.Start, point);
+                path.MoveTo(from.Point);
+                path.LineTo(from.Point);
+            }
+
+            void Join(PointD start, PointD end, bool isSame)
+            {
+                if (!isJoined)
+                {
+                    path.MoveTo(start);
+                }
+
+                if (!isJoined || !isSame)
+                {
+                    path.LineTo(end);
+                }
             }
         }
 
         return path.Build();
 
-        bool IsInside(ExactPlace place)
+        RowPlace Find(int row)
         {
-            return x.Contains(place.X) && y.Contains(place.Y);
+            var sideX = x.Place(layer.Channels[0], row, out var left);
+            var sideY = y.Place(layer.Channels[1], row, out var top);
+            var place = new RowPlace(new(left, top), sideX, sideY);
+            if (place.IsInside)
+            {
+                drawn.Add(row, place.Point);
+            }
+
+            return place;
         }
 
         PointD Place(ExactPlace place)
@@ -215,4 +221,19 @@ internal static class PanelPainter
     }
 
     private readonly record struct ExactPlace(ExactNumber X, ExactNumber Y);
+
+    /// <summary>Where a row is on the page, and on which side of the limits, as <see cref="PlotScale.Place"/> gives them.</summary>
+    /// <param name="Point">The point, with no meaning for a row that is outside.</param>
+    /// <param name="SideX">The side of the horizontal limits.</param>
+    /// <param name="SideY">The side of the vertical limits.</param>
+    private readonly record struct RowPlace(PointD Point, int SideX, int SideY)
+    {
+        public bool IsInside => SideX == 0 && SideY == 0;
+
+        /// <summary>Whether no part of a line between two rows can be inside.</summary>
+        public bool IsBeyondTheSameLimitAs(RowPlace other)
+        {
+            return (SideX != 0 && SideX == other.SideX) || (SideY != 0 && SideY == other.SideY);
+        }
+    }
 }

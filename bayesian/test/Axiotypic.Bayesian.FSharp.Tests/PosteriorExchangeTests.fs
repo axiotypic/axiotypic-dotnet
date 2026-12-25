@@ -86,9 +86,9 @@ let private declareProcess () =
         "y",
         [| -1.; 0.; 0.5; 2. |],
         [| 0.2; -0.3; 0.1; 0.8 |],
-        model.HalfNormal("length", 1.),
-        model.HalfNormal("variance", 1.),
-        model.HalfNormal("noise", 0.5)
+        model.Parameter("length", HalfNormal(1.)),
+        model.Parameter("variance", HalfNormal(1.)),
+        model.Parameter("noise", HalfNormal(0.5))
     )
 
     model
@@ -143,6 +143,14 @@ let private saveAll folder =
     save "weighted" results updated
     save "moved" results (batch.ResampleAndMove(updated, 1, 0.2))
 
+    let imported =
+        using
+            (File.OpenRead(Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "netmc", "weighted.json")))
+            (fun file -> ImportedPosterior.FromNetMC(file, PhiloxStreams.Scheme))
+
+    save "imported" results imported
+    save "continued" results (imported.Reweight(fun draw -> draw["p"]))
+
     let schools = declareSchools ()
     save "hierarchical" (predictSchools schools) (fit schools)
 
@@ -155,7 +163,7 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(12, Directory.GetFiles(folder).Length))
+        Assert.Equal(16, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -167,6 +175,8 @@ let Load () =
         check<PriorDraws> folder "prior" results
         check<UpdatedPosterior> folder "weighted" results
         check<ResampledPosterior> folder "moved" results
+        check<ImportedPosterior> folder "imported" results
+        check<UpdatedPosterior> folder "continued" results
         check<Posterior> folder "hierarchical" (predictSchools (declareSchools ())))
 
 /// Runs one test above, or its C# twin, in a new process.

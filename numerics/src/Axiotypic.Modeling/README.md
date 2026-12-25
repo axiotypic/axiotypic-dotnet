@@ -208,8 +208,9 @@ nothing. `Load` throws `FormatException` for a file that is damaged, cut short, 
 Each message starts with a fixed word, such as `UnsupportedComparer`, `UnknownVersion` or `Truncated`.
 
 **Limits.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. By default a design can have
-100,000 columns and the readable part of a file can have 16 MiB. A program that loads files from other people can lower
-them. The checksum finds accidental damage. It does not show who wrote a file.
+100,000 columns and the readable part of a file can have 16 MiB. The time to load a regression fit grows with the cube of
+its columns, so a program that loads files from other people should lower `MaxColumns` or `MaxFileBytes`. The checksum
+finds accidental damage. It does not show who wrote a file.
 
 [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md)
 describes the layout. The [saved schema tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs)

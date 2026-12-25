@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Text;
+
 namespace Axiotypic.Bayesian;
 
 /// <summary>Joint NUTS draws on the declared scales, including named deterministic outputs.</summary>
@@ -33,7 +36,7 @@ public sealed partial class Posterior : ParameterDraws
                 block.Dimension, block.Schema, false);
         }
 
-        model.AllocateOutputs(variables, i, options.Chains, options.Draws);
+        CompiledModel.AllocateOutputs(model.Outputs, variables, i, options.Chains, options.Draws);
         var scratch = new double[model.OutputWorkspaceLength];
         foreach (var chain in sample.Chains)
         {
@@ -78,6 +81,22 @@ public sealed partial class Posterior : ParameterDraws
 public sealed record ElementSummary(string Name, double Mean, double StandardDeviation, double Lower,
     double Upper, double EffectiveSampleSize, double RHat)
 {
+    private readonly Label _label = new(Name, null);
+
+    /// <summary>Gets the name of the variable. A vector also has the name or position of the element in brackets.</summary>
+    /// <remarks>
+    /// Each call joins the two parts again. Many elements can share one long name, so a summary that kept the text of each
+    /// would need far more memory than the draws.
+    /// </remarks>
+    public string Name
+    {
+        get => _label.ToString();
+        init => _label = new(value, null);
+    }
+
+    // The text in the brackets.
+    internal string? Element { init => _label = new(_label.Variable, value); }
+
     /// <summary>Gets the larger available ranked or folded split R-hat for unweighted chains.</summary>
     public double RankNormalizedRHat { get; init; } = double.NaN;
 
@@ -89,6 +108,33 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
 
     /// <summary>Gets the estimated Monte Carlo standard error of the mean.</summary>
     public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
+
+    // The generated text would put the name after the other values, because the property is declared here.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(CultureInfo.CurrentCulture, $"Name = {Name}, Mean = {Mean}, StandardDeviation = {StandardDeviation}, ")
+            .Append(CultureInfo.CurrentCulture, $"Lower = {Lower}, Upper = {Upper}, ")
+            .Append(CultureInfo.CurrentCulture, $"EffectiveSampleSize = {EffectiveSampleSize}, RHat = {RHat}, ")
+            .Append(CultureInfo.CurrentCulture, $"RankNormalizedRHat = {RankNormalizedRHat}, ")
+            .Append(CultureInfo.CurrentCulture, $"BulkEffectiveSampleSize = {BulkEffectiveSampleSize}, ")
+            .Append(CultureInfo.CurrentCulture, $"TailEffectiveSampleSize = {TailEffectiveSampleSize}, ")
+            .Append(CultureInfo.CurrentCulture, $"MonteCarloStandardError = {MonteCarloStandardError}");
+        return true;
+    }
+
+    // Two labels with the same text are equal, however they divide it.
+    private readonly struct Label(string variable, string? element) : IEquatable<Label>
+    {
+        public string Variable => variable;
+
+        public override string ToString() => element is null ? variable : $"{variable}[{element}]";
+
+        public bool Equals(Label other) => ToString() == other.ToString();
+
+        public override bool Equals(object? obj) => obj is Label other && Equals(other);
+
+        public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
+    }
 }
 
 /// <summary>A joint draw across all retained variables in a draw set.</summary>

@@ -3,11 +3,15 @@
 
 using System.Buffers;
 using System.Numerics;
+using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
 public static partial class SpanPrimitives
 {
+    // Below this, the distance correlation takes longer with vectors than without.
+    private const int MinimumVectorizedPairs = 32;
+
     /// <summary>
     /// Gets the distance correlation of two sequences of the same length, with at least two pairs.
     /// </summary>
@@ -44,11 +48,11 @@ public static partial class SpanPrimitives
     /// as a tie, and the p-value can be too large. An outlier can bring them that close, so do not keep fewer digits.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing or infinite, if two values of a sequence are further apart than a
-    /// <see cref="double"/> can hold, or if every value of either sequence is the same. Differences that are all too
-    /// small for a <see cref="double"/>, as a <see cref="System.Numerics.Decimal128"/> can have, count as none. The
-    /// time grows with the square of the number of pairs, and the memory with the number of pairs. The buffers are
-    /// rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// The result is NaN if a value is missing or infinite, or if every value of either sequence is the same. It is also
+    /// NaN if two values of a sequence are further apart than a <see cref="double"/> can hold and one of them does not
+    /// fit in one, as a <see cref="System.Numerics.Decimal128"/> may not. Differences that are all too small for a
+    /// <see cref="double"/> count as none. The time grows with the square of the number of pairs, and the memory with
+    /// the number of pairs. The buffers are rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
@@ -90,11 +94,10 @@ public static partial class SpanPrimitives
     /// root. For a p-value do as for the distance correlation, but round the result itself and not its square.
     /// </para>
     /// <para>
-    /// The result is NaN if a value is missing or infinite, or if two values other than the smallest and the largest
-    /// are further apart than a <see cref="double"/> can hold. It is also NaN if all the values of a sequence are the
-    /// same, or all but its smallest and its largest, because the correction then leaves no spread. Differences too
-    /// small for a <see cref="double"/> count as none, as in the distance correlation. The time and memory are those of
-    /// the distance correlation.
+    /// The result is NaN if a value is missing or infinite. It is also NaN if all the values of a sequence are the
+    /// same, or all but its smallest and its largest, because the correction then leaves no spread. Distances too large
+    /// or too small for a <see cref="double"/> have the same effect as in the distance correlation, but those of the
+    /// smallest and the largest value do not matter. The time and memory are those of the distance correlation.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than four
@@ -223,7 +226,7 @@ public static partial class SpanPrimitives
     {
         offsets.Clear();
 
-        for (var i = 0; i < values.Length; i++)
+        for (var i = AddRowsOfDistances(values, offsets); i < values.Length; i++)
         {
             var value = values[i];
             var sum = 0.0;
@@ -256,6 +259,83 @@ public static partial class SpanPrimitives
     }
 
     /// <summary>
+    /// Adds the distances of the first rows of the table to their sums, several rows at a time, and returns how many
+    /// rows that is. It is none for a short sample. Each later row gets its distances to the values of the first rows.
+    /// </summary>
+    /// <remarks>
+    /// Every row adds its distances in the order of the loop over single rows, so the number of rows in a vector does
+    /// not change a sum.
+    /// </remarks>
+    private static int AddRowsOfDistances(ReadOnlySpan<double> values, Span<double> sums)
+    {
+        if (!Vector.IsHardwareAccelerated || values.Length < MinimumVectorizedPairs)
+        {
+            return 0;
+        }
+
+        var size = 4 * Vector<double>.Count;
+        var rows = values.Length - (values.Length % size);
+        Span<double> after = stackalloc double[size];
+
+        for (var start = 0; start < rows; start += size)
+        {
+            var block = values.Slice(start, size);
+            var before = sums.Slice(start, size);
+            AddDistances(block, values[..start], before);
+
+            for (var i = 0; i < size; i++)
+            {
+                after[i] = 0.0;
+
+                for (var j = i + 1; j < size; j++)
+                {
+                    var distance = Math.Abs(block[i] - block[j]);
+                    before[j] += distance;
+                    after[i] += distance;
+                }
+            }
+
+            AddDistances(block, values[(start + size)..], after);
+            TensorPrimitives.Add(before, after, before);
+        }
+
+        for (var i = rows; i < values.Length; i++)
+        {
+            foreach (var value in values[..rows])
+            {
+                sums[i] += Math.Abs(values[i] - value);
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>Adds the distances from each of four vectors of values to all the others.</summary>
+    private static void AddDistances(ReadOnlySpan<double> block, ReadOnlySpan<double> others, Span<double> sums)
+    {
+        // Four sums that do not wait for each other use the hardware fully, because an addition takes a few cycles.
+        var width = Vector<double>.Count;
+        var (values0, sums0) = (new Vector<double>(block), new Vector<double>(sums));
+        var (values1, sums1) = (new Vector<double>(block[width..]), new Vector<double>(sums[width..]));
+        var (values2, sums2) = (new Vector<double>(block[(2 * width)..]), new Vector<double>(sums[(2 * width)..]));
+        var (values3, sums3) = (new Vector<double>(block[(3 * width)..]), new Vector<double>(sums[(3 * width)..]));
+
+        foreach (var value in others)
+        {
+            var other = new Vector<double>(value);
+            sums0 += Vector.Abs(values0 - other);
+            sums1 += Vector.Abs(values1 - other);
+            sums2 += Vector.Abs(values2 - other);
+            sums3 += Vector.Abs(values3 - other);
+        }
+
+        sums0.CopyTo(sums);
+        sums1.CopyTo(sums[width..]);
+        sums2.CopyTo(sums[(2 * width)..]);
+        sums3.CopyTo(sums[(3 * width)..]);
+    }
+
+    /// <summary>
     /// Gets the sum of the products of the centered distances over the geometric mean of the sums of their squares.
     /// </summary>
     private static double CorrelateCenteredDistances(
@@ -272,8 +352,49 @@ public static partial class SpanPrimitives
         var products = 0.0;
         var squaresX = 0.0;
         var squaresY = 0.0;
+        var i = 0;
 
-        for (var i = 0; i < x.Length; i++)
+        if (Vector.IsHardwareAccelerated && x.Length >= MinimumVectorizedPairs)
+        {
+            // Each lane is a row, and adds its pairs in the order of the loop below.
+            for (; i <= x.Length - Vector<double>.Count; i += Vector<double>.Count)
+            {
+                var (valueX, valueY) = (new Vector<double>(x[i..]), new Vector<double>(y[i..]));
+                var (offsetX, offsetY) = (new Vector<double>(offsetsX[i..]), new Vector<double>(offsetsY[i..]));
+                var (rowProducts, rowSquaresX, rowSquaresY) = withDiagonal
+                    ? (2.0 * offsetX * offsetY, 2.0 * offsetX * offsetX, 2.0 * offsetY * offsetY)
+                    : (Vector<double>.Zero, Vector<double>.Zero, Vector<double>.Zero);
+
+                for (var j = i + 1; j < x.Length; j++)
+                {
+                    var distanceX = Vector.Abs(valueX - new Vector<double>(x[j]))
+                        - (offsetX + new Vector<double>(offsetsX[j]));
+                    var distanceY = Vector.Abs(valueY - new Vector<double>(y[j]))
+                        - (offsetY + new Vector<double>(offsetsY[j]));
+
+                    if (j < i + Vector<double>.Count)
+                    {
+                        // Only the rows before j pair with it.
+                        var isBefore = Vector.LessThan(Vector<double>.Indices, new Vector<double>(j - i));
+                        distanceX = Vector.ConditionalSelect(isBefore, distanceX, Vector<double>.Zero);
+                        distanceY = Vector.ConditionalSelect(isBefore, distanceY, Vector<double>.Zero);
+                    }
+
+                    rowProducts += distanceX * distanceY;
+                    rowSquaresX += distanceX * distanceX;
+                    rowSquaresY += distanceY * distanceY;
+                }
+
+                for (var lane = 0; lane < Vector<double>.Count; lane++)
+                {
+                    products += rowProducts[lane];
+                    squaresX += rowSquaresX[lane];
+                    squaresY += rowSquaresY[lane];
+                }
+            }
+        }
+
+        for (; i < x.Length; i++)
         {
             var (valueX, valueY, offsetX, offsetY) = (x[i], y[i], offsetsX[i], offsetsY[i]);
 

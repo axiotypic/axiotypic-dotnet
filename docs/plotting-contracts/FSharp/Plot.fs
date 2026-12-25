@@ -5,8 +5,6 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
-open System.Numerics.Tensors
-open Axiotypic
 open Axiotypic.Numerics
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -19,18 +17,6 @@ module DiagnosticStubs =
         member diagnostic.Text: TextDiagnostic | null = MethodStubs.get_Text diagnostic
 
 // F# reads a module here and the real module of the same name as one. These hold what the real ones do not have yet.
-
-module Column =
-    let ofTensor (values: inref<ReadOnlyTensorSpan<'T>>) : Column<'T> = FactoryStubs.FromTensor &values
-
-    let ofValueOptions (values: 'T voption[]) : Column<'T> =
-        FactoryStubs.FromNullable(ReadOnlySpan(Array.map ValueOption.toNullable values))
-
-module Source =
-    let ofFrame (frame: IReadOnlyDataFrame) : Source = Source.FromFrame frame
-
-    let column<'T when 'T :> IEquatable<'T> and 'T: not null> (name: string) (source: Source) : Column<'T> =
-        source.Column<'T> name
 
 module Bins =
     let edges (edges: float[]) : Bins = Bins.Edges(ReadOnlySpan<float>(edges))
@@ -49,29 +35,3 @@ module Plot =
 module Figure =
     let facetColumns (by: Column<'T>) (shared: SharedScale) (panel: Panel) : Figure =
         FactoryStubs.FacetColumns(panel, by, shared)
-
-/// A panel that keeps its F# units until it is finished. The titles and limits stay apart until then, because setting an
-/// axis on a panel replaces the axis that was there.
-type MeasuredPanel<[<Measure>] 'X, [<Measure>] 'Y> =
-    private { Panel: Panel; Titles: struct (string * string) voption; YLimits: struct (float<'Y> * float<'Y>) voption }
-
-module MeasuredPlot =
-    let line (x: float<'X>[]) (y: float<'Y>[]) : MeasuredPanel<'X, 'Y> =
-        { Panel = Plot.line (Array.map float x) (Array.map float y); Titles = ValueNone; YLimits = ValueNone }
-
-    let withYLimits (lower: float<'Y>) (upper: float<'Y>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { panel with YLimits = ValueSome(struct (lower, upper)) }
-
-    let withTitles (x: string) (y: string) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { panel with Titles = ValueSome(struct (x, y)) }
-
-    let toPanel (panel: MeasuredPanel<'X, 'Y>) : Panel =
-        let yAxis =
-            match panel.YLimits with
-            | ValueSome(struct (lower, upper)) -> Axis.linearBetween (Range<float>(float lower, float upper))
-            | ValueNone -> Axis.linear
-
-        match panel.Titles with
-        | ValueSome(struct (x, y)) ->
-            panel.Panel |> Panel.withX (Axis.linear |> Axis.withTitle x) |> Panel.withY (yAxis |> Axis.withTitle y)
-        | ValueNone -> panel.Panel |> Panel.withY yAxis

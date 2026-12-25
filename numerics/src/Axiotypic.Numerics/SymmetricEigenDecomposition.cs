@@ -185,7 +185,7 @@ public sealed class SymmetricEigenDecomposition
                     var twice = 2 * (off / scale);
                     var t = delta == 0 ? Math.CopySign(1, off)
                         : twice / (delta + Math.CopySign(double.Hypot(delta, twice), delta));
-                    var c = 1 / Math.Sqrt(1 + t * t);
+                    var c = Jacobi.Cosine(t);
                     var s = t * c;
                     a[p * n + p] = DenseMatrix.CheckResult(Math.FusedMultiplyAdd(-t, off, x));
                     a[q * n + q] = DenseMatrix.CheckResult(Math.FusedMultiplyAdd(t, off, y));

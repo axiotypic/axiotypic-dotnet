@@ -7,6 +7,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -502,6 +503,111 @@ public class ExactScaleTests
             var loss = Assert.Single(Layout(Plot.Points(Enumerable.Range(0, values.Length).ToArray(), values), _page).Diagnostics);
             Assert.Equal(PlotDiagnosticCode.PrecisionLoss, loss.Code);
             return loss.Message;
+        }
+    }
+
+    [Fact]
+    public void AMissingValueStaysMissingOnAnExactAxis()
+    {
+        // The hidden values would widen the limits, or share a position with a value that is drawn.
+        bool[] present = [true, false, true, false, true];
+        long[] hidden = [Limit, Limit, Limit + 1, long.MaxValue, Limit + 2];
+        Column<long>[] columns =
+        [
+            Column.Copy(hidden, present),
+            Column.FromNullable<long>([Limit, null, Limit + 1, null, Limit + 2]),
+        ];
+
+        Assert.All(columns, column =>
+        {
+            var line = Mark.Line(column, Column.Copy([0, 1, 2, 3, 4]));
+            var figure = Figure.Single(Panel.Create(line).WithX(Axis.Linear().Reversed())).Prepare();
+            var layout = Layout(Panel.Create(line).WithX(Axis.Linear().Reversed()), _page);
+            var (x, area) = (layout.Panels[0].X!, layout.Panels[0].PlotArea);
+
+            Assert.Contains("x: linear from 9007199254740992 to 9007199254740994, reversed\n", TableEmitter.Write(figure), StringComparison.Ordinal);
+            Assert.Contains(
+                "x (Int64): 9007199254740992, missing, 9007199254740993, missing, 9007199254740994\n",
+                TableEmitter.Write(figure),
+                StringComparison.Ordinal);
+            Assert.Equal((Limit + 2, Limit), (x.ToValue<long>(area.X), x.ToValue<long>(area.Right)));
+
+            // Each row is alone between two gaps, so each is a dot with its own place.
+            Assert.Equal(
+                [area.Right, area.X + (area.Width / 2), area.X],
+                SvgFile.Read(layout.Picture).Lines.Select(dot => dot[0].X),
+                (a, b) => Math.Abs(a - b) < 0.001);
+            Assert.Empty(layout.Diagnostics);
+        });
+    }
+
+    [Fact]
+    public void ALossIsOnlyReportedBetweenValuesThatArePresent()
+    {
+        var y = Column.Copy([0, 1, 2, 3]);
+
+        // Row 1 is hidden, so row 2 is the first that shares the position of row 0.
+        var x = Column.Copy([0.0, 1e-30, 2e-30, 1], [true, false, true, true]);
+        var loss = Assert.Single(Layout(Panel.Create(Mark.Points(x, y)), _page).Diagnostics);
+        Assert.Equal(2, loss.Row);
+        Assert.StartsWith("Rows 0 and 2 of layer 'layer-1' have the values 0 and 2E-30", loss.Message, StringComparison.Ordinal);
+
+        Assert.Empty(Layout(Panel.Create(Mark.Points(Column.FromNullable<double>([0, null, null, 1]), y)), _page).Diagnostics);
+    }
+
+    [Fact]
+    public void ValuesAreComparedExactlyInEveryForm()
+    {
+        // Between 0 and 10^20, each of these pairs shares a position. The pairs have a count of 10^-12, too many decimals for one,
+        // and a double beside a number that no double is equal to.
+        AssertLoss(1.000000000001m, 1.000000000002m, 100_000_000_000_000_000_000m);
+        AssertLoss(1.0000000000001m, 1.0000000000002m, 100_000_000_000_000_000_000m);
+        AssertLoss((Int128)Limit, Limit + 1, Int128.CreateChecked(1e36));
+        AssertLoss((BigInteger)Limit, Limit + 1, BigInteger.Pow(10, 36));
+
+        // Equal values are not a loss, whatever their decimals.
+        Assert.Empty(Layout(Plot.Points([1.50m, 1.5m, 1.5000000000000m, 2], [0, 1, 2, 3]), _page).Diagnostics);
+
+        static void AssertLoss<T>(T first, T second, T largest)
+            where T : struct, INumber<T>
+        {
+            var loss = Assert.Single(Layout(Plot.Points([T.Zero, first, first, second, largest], [0, 1, 2, 3, 4]), _page).Diagnostics);
+            Assert.Contains($"have the values 0 and {first}", loss.Message, StringComparison.Ordinal);
+
+            // Without the zero, only the pair is left.
+            loss = Assert.Single(Layout(
+                Plot.Points([first, first, second], [1, 2, 3]).WithX(MakeAxis(largest)), _page).Diagnostics);
+            Assert.Equal(2, loss.Row);
+        }
+
+        static Axis MakeAxis<T>(T largest)
+            where T : struct, INumber<T>
+        {
+            return largest switch
+            {
+                decimal number => Axis.Linear(new Range<decimal>(0, number)),
+                Int128 number => Axis.Linear(new Range<Int128>(0, number)),
+                _ => Axis.Linear(new Range<double>(0, double.CreateChecked(largest))),
+            };
+        }
+    }
+
+    [Fact]
+    public void ManyEqualValuesNeedNoExactArithmetic()
+    {
+        // Every row of y has one position, so each value is compared with the first.
+        const int count = 10_000;
+        var x = Enumerable.Range(0, count).ToArray();
+        AssertSmall(Plot.Points(x, Enumerable.Repeat(0.1, count).ToArray()).WithY(Axis.Linear(_ten)));
+        AssertSmall(Plot.Points(x, Enumerable.Repeat(0.1m, count).ToArray()).WithY(Axis.Linear(_ten)));
+        AssertSmall(Plot.Line(x, Enumerable.Repeat(Limit + 1, count).ToArray()));
+
+        static void AssertSmall(Panel panel)
+        {
+            var prepared = Figure.Single(panel).Prepare();
+            var allocated = AllocationCounter.Allocated(() => FigureLayout.Create(prepared, _page, new FixedTextMeasurer(), out _)!);
+
+            Assert.InRange(allocated, 0, 100 * count);
         }
     }
 

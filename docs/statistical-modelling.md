@@ -12,7 +12,7 @@ Regression are packages. Bayesian and its F# companion have no package yet.
 - The [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the `bayes`
   computation expression over the same graph.
 
-Priors by term and saved draws are still proposals. The
+Priors by term are still a proposal. The
 [plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the remaining work. All data are synthetic.
 The starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md).
 Run the two analysis examples separately with the common setup and the indicated namespaces in scope.
@@ -227,7 +227,7 @@ var predictors = Intercept
 | `IReadOnlySeries<T>` | Infer each element type independently for mutable and read-only series. |
 | `IsCategorical`, `Categories` | Keep all declared levels, including absent ones. Numeric codes stay categorical. |
 | `IsNumeric` without categories | Use a continuous term in the original units. |
-| `ValueLabels` | Supply display text. Key identity and coding come from the categories. |
+| `ValueLabels` | Not used. Column names show the category keys. |
 
 The [coding defaults](#coding-categorical-inputs) make A the reference for these unordered string keys.
 A string series without categories needs an explicit categorical declaration and levels. Report a missing
@@ -318,8 +318,8 @@ var named = Include(Intercept, Cross(age, group));
 - **Small public surface.** The static `Formula` factories produce descriptors. A `MainEffect` is a
   single-term `TermSet`. Define `TermSet + TermSet` on `TermSet` and `MainEffect * MainEffect` on
   `MainEffect`, both returning a new `TermSet`. The operators delegate to `Include` and `Cross`.
-  This keeps `age * group * site` out of the two-way API. A bound `Term` has column indices and a schema ID.
-  An unbound descriptor has neither.
+  This keeps `age * group * site` out of the two-way API. A bound `Term` has column indices and belongs to one
+  schema. An unbound descriptor has neither.
 - **Identity.** Reusing a declaration is idempotent. For example, `age + age * group` includes age once.
   Compare source names, types, transforms, levels, coding and equality rules. Reject conflicting definitions
   of the same source. Recognize a reversed interaction as the same pair and retain its first ordering.
@@ -342,7 +342,7 @@ model.Observe("successes", spec, beta);
 
 Test equality of the expanded, crossed and named forms and the equivalent builder output. Compare term order,
 numeric columns, response counts, prediction rows and contrasts. A separate bind can produce equivalent
-columns with different schema IDs. Pass the same bound object to both fits when sharing contrasts.
+columns in a different schema. Pass the same bound object to both fits when sharing contrasts.
 
 ### Varying intercepts and slopes
 
@@ -388,7 +388,7 @@ Add the companion when an application wants the
 | Public surface | Where it belongs |
 | --- | --- |
 | `DesignSchema`, `RegressionSpec`, terms, contrasts and `GroupIndex<T>` | `Axiotypic.Modeling` |
-| `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and the proposed saved draws | `Axiotypic.Bayesian` |
+| `Model`, `ModelScope`, `Expr`, priors, inference, diagnostics and saved draws | `Axiotypic.Bayesian` |
 | `Step<'T>`, `bayes`, `build` and functions that compose graph operations | `Axiotypic.Bayesian.FSharp` |
 
 The companion uses public graph methods and references Modeling directly for the schema and specification
@@ -498,8 +498,7 @@ var fromSeries = new RegressionSpec(fromFrame, grouped, Link.Logit);
   align by position. Callers must join or reorder independently collected columns before building a design.
 - **Meaning.** [Series metadata](../numerics/src/Axiotypic.Numerics/IReadOnlySeries.cs) describes the source.
   Integer group codes can be both `IsNumeric` and `IsCategorical`. Categorization takes precedence. Reject
-  continuous use of a categorical series until the caller supplies numeric scores. A value label can improve
-  a display name. It cannot define a level, a coefficient ID or a comparison.
+  continuous use of a categorical series until the caller supplies numeric scores. Value labels are not used.
 - **Ownership.** Resolve typed series once and read `AsReadOnlySpan()`. Snapshot the values and the metadata
   needed for encoding when added. Editing the source or its category set later must leave the design unchanged.
   At prediction use the training keys, order and comparer even if the new frame has different display labels.
@@ -507,7 +506,7 @@ var fromSeries = new RegressionSpec(fromFrame, grouped, Link.Logit);
 ### Numeric storage and tensor axes
 
 Use generic inputs with checked conversions to `double` for the initial fitting path. Recognize missing values
-in their original type before conversion. A category retains its original key type. Value labels are for display.
+in their original type before conversion. A category retains its original key type.
 Use a dense rank-2 tensor with observations along dimension 0 and coefficients along dimension 1.
 `AsTensorSpan()` returns a borrowed `ReadOnlyTensorSpan<double>` over owned row-major storage.
 `RowSpan(i)` returns a `ReadOnlySpan<double>`. Allow `schema.TransformInto(data, destination)` to fill a
@@ -749,6 +748,9 @@ with varying blocks. Pass that to the
 Expose the schema, coefficient estimates and covariance, rank, residual degrees of freedom,
 deviance and log likelihood where defined. Preserve declared column order even when a factorization pivots.
 Report aliasing or separation before supplying tests that rely on finite, identifiable estimates.
+An aliased design needs an explicit call to
+[`FitEstimable`](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design), which
+refuses each contrast that the data cannot estimate.
 
 `spec.Without(term)` creates a reduced specification by projecting the encoded columns. Preserve observations,
 their order, offsets, family, link and learned transforms. Keep a map back to the full columns. Check nesting
@@ -777,7 +779,7 @@ double[] values = [2.1, 2.8, 3.0, 2.3, 3.1, 3.9, 2.4, 3.6, 4.1];
 var gaussian = new RegressionSpec(design, Response.Gaussian(values), Link.Identity);
 var normalModel = new Model();
 var coefficients = normalModel.Coefficients("beta", schema, prior: new Normal(0, 2));
-var sigma = normalModel.HalfNormal("sigma", 1);
+var sigma = normalModel.Parameter("sigma", new HalfNormal(1));
 normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 ```
 

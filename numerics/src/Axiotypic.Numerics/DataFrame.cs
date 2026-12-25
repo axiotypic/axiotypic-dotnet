@@ -192,6 +192,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// Returns a read-only copy of the column collection. Each column is converted to a read-only
     /// view that shares its underlying data with the original column.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">A categorical column holds an element that is not in its category
+    /// set.</exception>
     public ReadOnlyDataFrame AsReadOnly()
     {
         return new ReadOnlyDataFrame([.. _columns.Select(v => v.AsReadOnly())], Name);
@@ -248,13 +250,20 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
 
     private string GetUniqueAutoColumnName(int preferredIndex)
     {
-        string candidate;
+        var candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
+        if (FindColumnIndex(candidate) < 0)
+        {
+            return candidate;
+        }
+
+        // Many of the next numbers can be names too, so collect the names once rather than search for each number.
+        var names = _columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
         do
         {
-            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
             preferredIndex++;
+            candidate = preferredIndex.ToString(CultureInfo.InvariantCulture);
         }
-        while (FindColumnIndex(candidate) >= 0);
+        while (names.Contains(candidate));
 
         return candidate;
     }
@@ -342,6 +351,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     }
 
     /// <summary>Creates a data frame with the given <paramref name="name"/> that keeps <paramref name="columns"/>, not a copy.</summary>
+    [OverloadResolutionPriority(1)]
     public static DataFrame Create(ListCollection<Series> columns, string? name)
     {
         return new DataFrame(columns, name);
@@ -354,5 +364,20 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     public static DataFrame Create(ReadOnlySpan<Series> columns)
     {
         return new DataFrame([with(columns.Length), .. columns]);
+    }
+
+    /// <summary>
+    /// Creates an unnamed data frame from the supplied <paramref name="columns"/>, in that order. It names each unnamed
+    /// column, as <see cref="DataFrame(ListCollection{Series}, string?)"/> does.
+    /// </summary>
+    /// <param name="columns">
+    /// The columns. The frame copies the array, so a later change to the array does not change the frame, but it shares
+    /// each series. If there are no columns or the array is <see langword="null"/>, the frame is empty.
+    /// </param>
+    /// <exception cref="ArgumentNullException">One of the <paramref name="columns"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NumericsArgumentException">The columns are not all of equal length.</exception>
+    public static DataFrame Create(params Series[]? columns)
+    {
+        return Create((ReadOnlySpan<Series>)columns);
     }
 }

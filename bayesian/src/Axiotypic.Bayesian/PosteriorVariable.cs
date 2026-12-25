@@ -12,7 +12,7 @@ public sealed partial class PosteriorVariable
 {
     private readonly double[][] _values;
     private double[]? _weights;
-    private bool _particleRows;
+    private RowOrder _order;
 
     // Preserved by views and row selection. A later output with the same name cannot
     // silently replace a fitted input in a prediction.
@@ -20,11 +20,11 @@ public sealed partial class PosteriorVariable
 
     // Draw buffers are immutable after construction. A new view can safely change
     // the weights without rewriting the samples or altering the source summaries.
-    internal PosteriorVariable WithEstimation(double[]? weights, bool particleRows)
+    internal PosteriorVariable WithEstimation(double[]? weights, RowOrder order)
     {
         var view = (PosteriorVariable)MemberwiseClone();
         view._weights = weights;
-        view._particleRows = particleRows;
+        view._order = order;
         return view;
     }
 
@@ -34,6 +34,8 @@ public sealed partial class PosteriorVariable
             Origin = Origin,
             KeepsLogOdds = KeepsLogOdds,
             EffectColumn = EffectColumn,
+            IsImported = IsImported,
+            CurveBasis = CurveBasis,
         };
 
     internal void CopyRowFrom(PosteriorVariable source, int index, int chain, int draw)
@@ -174,12 +176,31 @@ public sealed partial class PosteriorVariable
         ValidateDestination(destination, [Chains, DrawsPerChain, Length]);
         for (var c = 0; c < Chains; c++)
         {
-            for (var d = 0; d < DrawsPerChain; d++)
+            CopyChain(_values[c], c, destination);
+        }
+    }
+
+    internal static void CopyChain(ReadOnlySpan<double> values, int chain, TensorSpan<double> destination)
+    {
+        if (destination.TryGetSpan([chain, 0, 0], values.Length, out Span<double> row))
+        {
+            values.CopyTo(row);
+        }
+        else
+        {
+            CopyStrided(values, chain, destination);
+        }
+    }
+
+    // TensorSpan.CopyTo takes about twice as long as this loop when the destination is strided.
+    private static void CopyStrided(ReadOnlySpan<double> values, int chain, TensorSpan<double> destination)
+    {
+        var length = (int)destination.Lengths[2];
+        for (var d = 0; d < values.Length / length; d++)
+        {
+            for (var e = 0; e < length; e++)
             {
-                for (var e = 0; e < Length; e++)
-                {
-                    destination[c, d, e] = _values[c][d * Length + e];
-                }
+                destination[chain, d, e] = values[d * length + e];
             }
         }
     }
@@ -191,10 +212,33 @@ public sealed partial class PosteriorVariable
         ValidateDestination(destination, [Chains, DrawsPerChain]);
         for (var c = 0; c < Chains; c++)
         {
-            for (var d = 0; d < DrawsPerChain; d++)
+            if (destination.TryGetSpan([c, 0], DrawsPerChain, out Span<double> row))
             {
-                destination[c, d] = _values[c][d * Length + element];
+                CopyElement(c, element, row);
             }
+            else
+            {
+                CopyStridedElement(c, element, destination);
+            }
+        }
+    }
+
+    private void CopyElement(int chain, int element, Span<double> destination)
+    {
+        var values = _values[chain];
+        for (var d = 0; d < destination.Length; d++)
+        {
+            destination[d] = values[d * Length + element];
+        }
+    }
+
+    // This loop takes about 1.4 times as long inside a method that also calls TryGetSpan.
+    private void CopyStridedElement(int chain, int element, TensorSpan<double> destination)
+    {
+        var values = _values[chain];
+        for (var d = 0; d < DrawsPerChain; d++)
+        {
+            destination[chain, d] = values[d * Length + element];
         }
     }
 
@@ -222,10 +266,7 @@ public sealed partial class PosteriorVariable
         for (var c = 0; c < Chains; c++)
         {
             result[c] = new double[DrawsPerChain];
-            for (var d = 0; d < DrawsPerChain; d++)
-            {
-                result[c][d] = _values[c][d * Length + element];
-            }
+            CopyElement(c, element, result[c]);
         }
 
         return result;
@@ -277,14 +318,20 @@ public sealed partial class PosteriorVariable
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
     public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
-        Enumerable.Range(0, Length).Select(i => Summary(i, level)).ToArray();
+        Summaries(level, new double[checked(Chains * DrawsPerChain)]).ToArray();
+
+    internal IEnumerable<ElementSummary> Summaries(double level, double[] knownScores) =>
+        Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
     /// The name shows the design column, the group key or the element name if there is one. Otherwise it shows the
-    /// position. <paramref name="element"/> is always the position.
+    /// position. <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists
+    /// only for imported draws that moved in more than one chain, because those chains stayed apart.
     /// </remarks>
-    public ElementSummary Summary(int element = 0, double level = 0.9)
+    public ElementSummary Summary(int element = 0, double level = 0.9) => Summary(element, level, null);
+
+    private ElementSummary Summary(int element, double level, double[]? knownScores)
     {
         if (level is not (> 0 and < 1))
         {
@@ -293,27 +340,36 @@ public sealed partial class PosteriorVariable
 
         var values = Draws(element);
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
-        var label = Schema is not null ? $"{Name}[{Schema.Columns[element].DisplayName}]"
-            : Length == 1 && Dimension is null ? Name
-            : Dimension?.ElementLabel(element) is { } text ? $"{Name}[{text}]" : $"{Name}[{element}]";
+        var label = Schema is not null ? Schema.Columns[element].DisplayName
+            : Length == 1 && Dimension is null ? null
+            : Dimension?.ElementLabel(element) ?? $"{element}";
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {
-            var size = _particleRows ? double.NaN
+            var size = _order != RowOrder.Steps ? double.NaN
                 : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
             var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
-            return new ElementSummary(label, mean, deviation, lower, upper, size, double.NaN);
+            return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
         }
 
-        // Resampling creates dependent particles. Their storage order is not a Markov chain.
-        var diagnostics = _particleRows ? (RHat: double.NaN, EffectiveSampleSize: double.NaN) : ChainDiagnostics.Evaluate(matrix);
-        var ranks = _particleRows ? RankDiagnostics.Undefined : ChainDiagnostics.EvaluateRanks(matrix);
-        return new ElementSummary(label, SpanPrimitives.Mean<double>(values),
-            values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values),
+        // Resampling creates dependent particles. Their storage order is not a Markov chain, so they have no effective
+        // sample size. R-hat compares whole chains, and needs only that they share no ancestor.
+        var (diagnostics, ranks) = _order switch
+        {
+            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix, knownScores)),
+            RowOrder.SelectedWithinChains when Chains > 1 => (
+                (RHat: ChainDiagnostics.SplitRHat(matrix), EffectiveSampleSize: double.NaN),
+                RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
+            _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
+        };
+        var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
+        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        return new ElementSummary(Name, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
+            Element = label,
             RankNormalizedRHat = ranks.RankNormalizedRHat,
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,

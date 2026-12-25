@@ -4,15 +4,23 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>The upper tail of the standard normal distribution and its inverse.</summary>
-internal static class NormalFunctions
+internal static partial class NormalFunctions
 {
     /// <summary>The square root of 2π.</summary>
     public const double SqrtTwoPi = 2.5066282746310005;
 
+    // The quantile has one series within 0.375 of a probability of 1/2, by the square of that distance, and more in the
+    // tails, by r = √(-ln p). The first of those runs from √(ln 8), where the center ends, to 4.
+    private const double CenterWidth = 0.375;
+    private const double MiddleSquare = 0.5 * CenterWidth * CenterWidth;
+    private const double SqrtLogEight = 1.4420268866008828;
+    private const double NearTailEnd = 4.0;
+
     /// <summary>
-    /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative.
+    /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative,
+    /// plus a <paramref name="remainder"/> too small to change it.
     /// </summary>
-    public static double Tail(double y)
+    public static double Tail(double y, double remainder = 0.0)
     {
         // The smallest subnormal number is about exp(-38.6² / 2).
         if (y > 40.0)
@@ -21,7 +29,7 @@ internal static class NormalFunctions
         }
 
         var (exponent, correction) = HalfSquare(y);
-        return Math.Exp(exponent) * correction * ScaledTail(y);
+        return Math.Exp(exponent) * correction * (ScaledTail(y) - (remainder / SqrtTwoPi));
     }
 
     /// <summary>
@@ -63,9 +71,9 @@ internal static class NormalFunctions
     {
         var fromCenter = 0.5 - probability;
 
-        if (Math.Abs(fromCenter) <= 0.375)
+        if (Math.Abs(fromCenter) <= CenterWidth)
         {
-            var scaled = ((fromCenter * fromCenter) - 0.0703125) / 0.0703125;
+            var scaled = ((fromCenter * fromCenter) - MiddleSquare) / MiddleSquare;
             return fromCenter * Chebyshev(DistributionCoefficients.CentralNormalQuantile, scaled);
         }
 
@@ -80,20 +88,20 @@ internal static class NormalFunctions
             return double.PositiveInfinity;
         }
 
-        const double SqrtLogEight = 1.4420268866008828;
         var r = Math.Sqrt(-Math.Log(probability));
 
         return r switch
         {
-            <= 4.0 => Chebyshev(DistributionCoefficients.NearNormalQuantile, Scale(r, SqrtLogEight, 4.0)),
-            <= 10.0 => Chebyshev(DistributionCoefficients.MiddleNormalQuantile, Scale(r, 4.0, 10.0)),
+            <= NearTailEnd => Chebyshev(
+                DistributionCoefficients.NearNormalQuantile, Scale(r, SqrtLogEight, NearTailEnd)),
+            <= 10.0 => Chebyshev(DistributionCoefficients.MiddleNormalQuantile, Scale(r, NearTailEnd, 10.0)),
             _ => Chebyshev(DistributionCoefficients.FarNormalQuantile, Scale(r, 10.0, 27.5)),
         };
+    }
 
-        static double Scale(double value, double low, double high)
-        {
-            return ((value - low) - (high - value)) / (high - low);
-        }
+    private static double Scale(double value, double low, double high)
+    {
+        return ((value - low) - (high - value)) / (high - low);
     }
 
     /// <summary>Sums a Chebyshev series by Clenshaw's recurrence.</summary>

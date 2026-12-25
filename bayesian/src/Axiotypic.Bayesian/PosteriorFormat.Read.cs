@@ -3,6 +3,8 @@
 
 using System.Numerics;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.GaussianProcesses;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian;
@@ -22,12 +24,29 @@ internal static partial class PosteriorFormat
                 "The file does not say correctly what it keeps from the training rows.");
     }
 
+    /// <summary>Reads the interval of the basis functions that belong to the elements of a variable.</summary>
+    internal static HilbertSpaceBasis ReadBasis(SavedField center, SavedField halfWidth, int count)
+    {
+        var middle = center.FiniteNumber();
+        try
+        {
+            return new HilbertSpaceBasis(middle, halfWidth.FiniteNumber(), count);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw halfWidth.Invalid("a positive half-width that the basis functions can use");
+        }
+    }
+
     private sealed class Reader(SavedFile file, SavedFileLimits limits)
     {
         private readonly SavedField _content = file.Content;
         private readonly HashSet<object> _used = new(ReferenceEqualityComparer.Instance);
         private int _chains;
         private int _draws;
+
+        // One limit covers the columns of all the designs in the file.
+        private int _columnsLeft = limits.MaxColumns;
 
         // Rows with a raw log weight of negative infinity, or null if there are none.
         private bool[]? _excluded;
@@ -40,10 +59,10 @@ internal static partial class PosteriorFormat
         {
             _content.CheckObject("format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
                 "schemas", "dimensions", "parameters", "variables", "sampler", "update", "weightCheck", "weights",
-                "resampling", "moves", "sources", "rowIds", "logLikelihoods");
+                "resampling", "moves", "sources", "rowIds", "logLikelihoods", "import");
             var kindField = _content.Required("kind");
             var kind = kindField.Text();
-            if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind))
+            if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind or ImportedKind))
             {
                 throw Unknown(kindField, "kind of draws");
             }
@@ -57,29 +76,34 @@ internal static partial class PosteriorFormat
             _chains = Whole(_content.Required("chains"), 1);
             _draws = Whole(_content.Required("draws"), 1);
             CheckParts(kind);
-            CheckHistory(kind);
-            var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind) : null;
-            var original = update?.OriginalDraws ?? _draws;
+            var import = _content.Optional("import") is { } history ? ReadImport(history, kind) : null;
+            CheckHistory(kind, import);
+            var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind, import) : null;
+            var original = update?.OriginalDraws ?? import?.SourceDraws(_draws) ?? _draws;
             var seed = _content.Required("seed").Integer<ulong>();
             var sampler = _content.Optional("sampler") is { } settings ? ReadSampler(settings, seed, original) : null;
 
             // Read the weights first, because they say which draws can hold a value that is not finite.
             var importance = _content.Optional("weights") is { } weights
-                ? ReadWeights(weights, update!, independent: sampler is null) : null;
+                ? ReadWeights(weights, update?.WeightCheck ?? ReadImportCheck(_chains * original), original,
+                    independent: sampler is null && import is null)
+                : null;
             var schemas = ReadItems(_content.Optional("schemas"), ReadSchema);
             var dimensions = ReadItems(_content.Optional("dimensions"), item => ReadDimension(item, schemas));
-            var parameters = ReadParameters(schemas, dimensions);
+            var parameters = import is null || _content.Optional("parameters") is not null
+                ? ReadParameters(schemas, dimensions) : [];
             var variables = ReadVariables(parameters, schemas, dimensions);
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
-            var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves), sampler,
-                importance, _lineage, ReadRowIds(original));
+            var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
+                importance, _lineage, ReadRowIds(original), import);
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
                 PosteriorKind => ReadLogLikelihoods(new Posterior(saved)),
                 UpdatedKind => new UpdatedPosterior(saved, update!),
+                ImportedKind => new ImportedPosterior(saved),
                 _ => ReadResampled(saved, update!, moves),
             };
         }
@@ -89,10 +113,14 @@ internal static partial class PosteriorFormat
         {
             var updated = kind is UpdatedKind or ResampledKind;
             var particles = _content.Optional("sources") is not null;
-            Part("sampler", required: kind == PosteriorKind, allowed: kind != PriorKind);
+            var imported = _content.Optional("import") is not null;
+            var weighted = _content.Optional("weights") is not null;
+            Part("import", kind == ImportedKind, kind == ImportedKind || updated);
+            Part("sampler", required: kind == PosteriorKind, allowed: kind != PriorKind && !imported);
+            Part("parameters", !imported, kind != ImportedKind);
             Part("update", updated, updated);
-            Part("weightCheck", updated, updated);
-            Part("weights", kind == UpdatedKind, kind == UpdatedKind);
+            Part("weightCheck", updated || weighted, updated || weighted);
+            Part("weights", kind == UpdatedKind, kind is UpdatedKind or ImportedKind);
             Part("resampling", kind == ResampledKind, kind == ResampledKind);
             Part("logLikelihoods", false, kind == PosteriorKind);
             Part("moves", false, kind == ResampledKind);
@@ -121,51 +149,119 @@ internal static partial class PosteriorFormat
 
         // The library reads the absence of these parts as a fact about the draws: that they never went through a
         // selection, or that they are independent. A file whose other fields say otherwise would give wrong weights.
-        private void CheckHistory(string kind)
+        private void CheckHistory(string kind, ImportedRun? import)
         {
             if (kind is not (UpdatedKind or ResampledKind))
             {
                 return;
             }
 
-            // A move follows a selection, and only a selection carries an earlier failure forward.
-            if (_content.Required("moveCount").Integer<int>() > 0 ||
+            // A move follows a selection, and only a selection carries an earlier failure forward. A selection before an
+            // import left no record of the sources.
+            if (_content.Required("moveCount").Integer<int>() > (import?.MoveCount ?? 0) ||
                 _content.Required("update").Required("earlierWeightFailure").Boolean())
             {
                 _ = _content.Required("sources");
             }
 
             // Draws from the prior have one chain, and no later step adds chains.
-            if (_chains > 1)
+            if (_chains > 1 && import is null)
             {
                 _ = _content.Required("sampler");
             }
         }
 
-        private UpdateDiagnostics ReadUpdate(SavedField field, string kind)
+        private ImportedRun ReadImport(SavedField field, string kind)
+        {
+            // A later version can have other fields, so check the version before them.
+            var format = field.Required("format");
+            if (format.Text() != NetMC)
+            {
+                throw Unknown(format, "format of the import");
+            }
+
+            var version = field.Required("version");
+            if (version.Integer<int>() != NetMCFormat.Version)
+            {
+                throw SavedFileError.Load(SavedFileError.UnknownVersion, $"The version at {version.Path} is unknown.");
+            }
+
+            field.CheckObject("format", "version", "updates", "moves", "originalDraws", "logDensity", "meanAcceptance",
+                "stepSize", "depth", "leapfrogSteps", "diverged");
+
+            // An update can repeat each original draw, and nothing before an update can weight or repeat one.
+            var updates = (uint)Whole(field.Required("updates"), 0);
+            var draws = Whole(field.Required("originalDraws"), 1);
+            if (kind == ImportedKind && (_draws % draws != 0 || (updates == 0 && _draws != draws)))
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The numbers of draws at {field.Path} do not agree.");
+            }
+
+            if (kind == ImportedKind && updates == 0 && _content.Optional("weights") is { } weights)
+            {
+                throw weights.Invalid("no such part without an update");
+            }
+
+            var movesField = field.Required("moves");
+            var moves = Whole(movesField, 0);
+            if (moves > 0 && (updates == 0 || (kind == ImportedKind && _content.Optional("weights") is not null)))
+            {
+                throw movesField.Invalid("0 for draws with weights or without an update");
+            }
+
+            int[] shape = [_chains, draws];
+            var logDensity = Values<double>(field.Required("logDensity"), shape, double.IsFinite, "finite numbers");
+            var acceptance = Values<double>(field.Required("meanAcceptance"), shape, value => value is >= 0 and <= 1,
+                "numbers from 0 to 1");
+            var stepSize = Values<double>(field.Required("stepSize"), shape, value => value > 0 && double.IsFinite(value),
+                "positive numbers");
+            var depth = Values<int>(field.Required("depth"), shape, value => value is >= 0 and <= NetMCFormat.DeepestTree,
+                "depths of a tree");
+            var steps = Values<int>(field.Required("leapfrogSteps"), shape, value => value >= 1, "positive numbers");
+            var diverged = Values<byte>(field.Required("diverged"), shape, value => value <= 1, "0 or 1");
+            var chains = new ImportedDrawDiagnostics[_chains][];
+            for (var chain = 0; chain < chains.Length; chain++)
+            {
+                chains[chain] = new ImportedDrawDiagnostics[draws];
+                for (var draw = 0; draw < draws; draw++)
+                {
+                    var i = (chain * draws) + draw;
+                    chains[chain][draw] = new(logDensity[i], acceptance[i], stepSize[i], depth[i], steps[i], diverged[i] == 1);
+                }
+            }
+
+            return new ImportedRun(updates, moves, chains);
+        }
+
+        private UpdateDiagnostics ReadUpdate(SavedField field, string kind, ImportedRun? import)
         {
             field.CheckObject("number", "originalDraws", "inputDraws", "outputDraws", "seed", "earlierWeightFailure");
             var number = field.Required("number").Integer<uint>();
-            if (number == 0)
+            var before = import?.UpdateCount ?? 0;
+            if (number <= before)
             {
-                throw field.Required("number").Invalid("a positive number");
+                throw field.Required("number").Invalid("a number above the updates before it");
             }
 
             // Each step repeats every input row the same number of times, and selection restores the original count.
             var original = Whole(field.Required("originalDraws"), 1);
             var input = Whole(field.Required("inputDraws"), 1);
             var output = Whole(field.Required("outputDraws"), 1);
-            if (input % original != 0 || output % input != 0 || _draws != (kind == UpdatedKind ? output : original))
+            if (input % original != 0 || output % input != 0 ||
+                (import is not null && (import.MoveCount > 0 ? original % import.Draws : original - import.Draws) != 0) ||
+                _draws != (kind == UpdatedKind ? output : original))
             {
                 throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The numbers of draws at {field.Path} do not agree.");
             }
 
             // The first update starts from the original draws, so nothing before it can add rows, select them or fail a check.
+            // An import can bring rows that an earlier update added. If they moved, each of them counts as an original draw.
+            var first = number == before + 1;
             var failure = field.Required("earlierWeightFailure");
             var earlier = failure.Boolean();
-            if (number == 1)
+            if (first)
             {
-                if (input != original)
+                if (input != original && import is not { UpdateCount: > 0, MoveCount: 0 })
                 {
                     throw SavedFileError.Load(SavedFileError.DimensionMismatch,
                         $"The first update must start from the original draws, at {field.Path}.");
@@ -188,11 +284,14 @@ internal static partial class PosteriorFormat
             var remaining = _lineage?.Counts.Length ?? rows;
             var most = kind == UpdatedKind ? remaining : rows;
             return new UpdateDiagnostics(number, original, input, output, field.Required("seed").Integer<ulong>(),
-                ReadWeightCheck(_content.Required("weightCheck"), number == 1 ? rows : remaining, most))
+                ReadWeightCheck(_content.Required("weightCheck"), first ? rows : remaining, most))
             {
                 EarlierWeightFailure = earlier,
             };
         }
+
+        // The check of imported weights counts every original draw, because no selection came before it.
+        private WeightCheck ReadImportCheck(int rows) => ReadWeightCheck(_content.Required("weightCheck"), rows, rows);
 
         private static WeightCheck ReadWeightCheck(SavedField field, int fewest, int most)
         {
@@ -229,7 +328,7 @@ internal static partial class PosteriorFormat
             static double Threshold(int count, int side) => ParetoLeaveOneOut.Threshold(count) + (side * 1e-12);
         }
 
-        private ImportanceWeights ReadWeights(SavedField field, UpdateDiagnostics update, bool independent)
+        private ImportanceWeights ReadWeights(SavedField field, WeightCheck check, int original, bool independent)
         {
             field.CheckObject("rawLogWeights", "normalized");
             var raw = Values<double>(field.Required("rawLogWeights"), Rows);
@@ -258,7 +357,7 @@ internal static partial class PosteriorFormat
             }
 
             _excluded = Array.Exists(excluded, value => value) ? excluded : null;
-            return new ImportanceWeights(raw, normalized, update.WeightCheck, update.OriginalDraws, independent);
+            return new ImportanceWeights(raw, normalized, check, original, independent);
         }
 
         private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws)
@@ -347,7 +446,8 @@ internal static partial class PosteriorFormat
         // The caller finds the columns of coefficients or the keys of groups in a schema, and never both in one.
         private ModelSchema ReadSchema(SavedField field)
         {
-            var schema = SchemaFormat.Read(field, limits);
+            var schema = SchemaFormat.Read(field, _columnsLeft);
+            _columnsLeft -= schema.Population?.ColumnCount ?? 0;
             return schema.Varying.Count == 0 && schema.Groups.Count == (schema.Population is null ? 1 : 0)
                 ? schema
                 : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
@@ -388,9 +488,9 @@ internal static partial class PosteriorFormat
         // Groups have keys, and the points of a curve have no names.
         private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length)
         {
-            if (field.Optional("schema") is not null || field.Optional("trainingRows") is not null)
+            if (field.Optional("schema") is not null)
             {
-                throw list.Invalid("no names for the elements of groups or training rows");
+                throw list.Invalid("no names for the elements of groups");
             }
 
             if (list.Count() != length)
@@ -399,7 +499,8 @@ internal static partial class PosteriorFormat
             }
 
             var names = ReadItems(list, item => item.NonblankText());
-            return names.Distinct(StringComparer.Ordinal).Count() == names.Length ? new Dimension(name, names)
+            return names.Distinct(StringComparer.Ordinal).Count() == names.Length
+                ? new Dimension(name, names) { HasTrainingRows = field.Optional("trainingRows") is not null }
                 : throw list.Invalid("a different name for each element");
         }
 
@@ -438,18 +539,42 @@ internal static partial class PosteriorFormat
         private PosteriorVariable[] ReadVariables(ParameterBlock[] parameters, ModelSchema[] schemas, Dimension[] dimensions)
         {
             var field = _content.Required("variables");
-            var derived = 0;
+            var others = 0;
             var variables = ReadItems(field, item =>
             {
                 ParameterBlock block;
                 DesignColumn? column = null;
-                var deterministic = item.Optional("parameter") is null;
-                if (deterministic)
+                HilbertSpaceBasis? basis = null;
+                var mark = item.Optional("imported");
+                if (mark is { } flag && (!flag.Boolean() || _content.Optional("import") is null))
+                {
+                    throw flag.Invalid("true, and only in a file with an import");
+                }
+
+                var imported = mark is not null;
+                var deterministic = !imported && item.Optional("parameter") is null;
+                if (imported)
+                {
+                    item.CheckObject("name", "length", "imported", "curveBasis", "values");
+                    block = ReadShape(item, dimensions, ParameterTransform.Identity);
+                    if (item.Optional("curveBasis") is { } curve)
+                    {
+                        curve.CheckObject("center", "halfWidth");
+                        basis = ReadBasis(curve.Required("center"), curve.Required("halfWidth"), block.Length);
+                    }
+
+                    others++;
+                }
+                else if (_content.Required("kind").Text() == ImportedKind)
+                {
+                    throw item.Invalid("an imported variable");
+                }
+                else if (deterministic)
                 {
                     item.CheckObject("name", "length", "dimension", "schema", "column", "values");
                     block = ReadShape(item, dimensions, ParameterTransform.Identity);
                     column = ReadEffectColumn(item, block, schemas);
-                    derived++;
+                    others++;
                 }
                 else
                 {
@@ -465,7 +590,12 @@ internal static partial class PosteriorFormat
                 {
                     return item.Optional("coordinates") is { } unused
                         ? throw unused.Invalid("no coordinates for the transform 'identity'")
-                        : new PosteriorVariable(_chains, _draws, block, deterministic, values, default) { EffectColumn = column };
+                        : new PosteriorVariable(_chains, _draws, block, deterministic, values, default)
+                        {
+                            EffectColumn = column,
+                            IsImported = imported,
+                            CurveBasis = basis,
+                        };
                 }
 
                 var coordinatesField = item.Required("coordinates");
@@ -474,11 +604,13 @@ internal static partial class PosteriorFormat
                 return new PosteriorVariable(_chains, _draws, block, deterministic, values, coordinates);
             });
 
-            // A calculation never has the name of a parameter, even of one that the caller did not keep.
+            // A calculation or an imported variable never has the name of a parameter, even of one that the caller did
+            // not keep.
             CheckNames(field, variables.Select(variable => variable.Name), variables.Length);
             var names = parameters.Select(block => block.Name)
-                .Concat(variables.Where(variable => variable.IsDeterministic).Select(variable => variable.Name));
-            CheckNames(field, names, parameters.Length + derived);
+                .Concat(variables.Where(variable => variable.IsDeterministic || variable.IsImported)
+                    .Select(variable => variable.Name));
+            CheckNames(field, names, parameters.Length + others);
             return variables.Length != 0 ? variables : throw field.Invalid("at least one variable");
         }
 
@@ -501,7 +633,7 @@ internal static partial class PosteriorFormat
                 };
                 var length = Whole(item.Required("length"), 1);
                 var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]) : null;
-                if (groups is not null && groups.Distinct().Count() != length)
+                if (groups is not null && CountDistinct(groups) != length)
                 {
                     throw item.Required("groups").Invalid("a different key for each group");
                 }
@@ -532,8 +664,8 @@ internal static partial class PosteriorFormat
             }
 
             // Only these terms can vary, and each has one column.
-            var term = schema.Terms.First(term => term.ColumnIndices.Contains(index));
-            return block.Dimension?.Groups is not null && term.Kind is TermKind.Intercept or TermKind.Continuous
+            var kind = schema.Terms[schema.Columns[index].TermId].Kind;
+            return block.Dimension?.Groups is not null && kind is TermKind.Intercept or TermKind.Continuous
                 ? schema.Columns[index]
                 : throw column.Invalid("an intercept or a continuous input, for a variable with one value per group");
         }
@@ -563,11 +695,11 @@ internal static partial class PosteriorFormat
             }
         }
 
-        private int ReadMoveCount(UpdateDiagnostics? update, MoveDiagnostics? moves)
+        private int ReadMoveCount(UpdateDiagnostics? update, MoveDiagnostics? moves, ImportedRun? import)
         {
             var field = _content.Required("moveCount");
-            var latest = moves?.MovesPerParticle ?? 0;
-            return Whole(field, latest, update?.Update > 1 ? int.MaxValue : latest);
+            var known = (long)(import?.MoveCount ?? 0) + (moves?.MovesPerParticle ?? 0);
+            return (int)Whole(field, known, update?.Update > (import?.UpdateCount ?? 0) + 1 ? int.MaxValue : known);
         }
 
         private MoveDiagnostics ReadMoves(SavedField field)
@@ -626,10 +758,13 @@ internal static partial class PosteriorFormat
             return rows;
         }
 
+        // The author of a file can choose many numbers with the same default hash code.
+        private static int CountDistinct(int[] values) => values.Distinct(SeededEqualityComparer<int>.Instance).Count();
+
         // Copies of one row have the same history. Otherwise a later weight check would count them as separate draws.
         private static void CheckCopies(SavedField field, int[] rows, int[] values, int repeats, string expected)
         {
-            var first = new Dictionary<int, int>();
+            var first = new Dictionary<int, int>(SeededEqualityComparer<int>.Instance);
             for (var i = 0; i < rows.Length; i++)
             {
                 var value = values[i / repeats];
@@ -648,13 +783,13 @@ internal static partial class PosteriorFormat
             var ancestors = Values<int>(field.Required("ancestors"), Rows, value => value >= 0 && value < candidates,
                 "positions of draws before the selection");
             var count = field.Required("distinctAncestors");
-            var distinct = Whole(count, 1, ancestors.Distinct().Count());
+            var distinct = Whole(count, 1, CountDistinct(ancestors));
 
             // A move can replace the parent of a row, so only a selection without moves links each ancestor to its row.
             if (saved.RowIds is { } rows)
             {
                 CheckCopies(field.Required("ancestors"), ancestors, rows, 1, "one row number for all copies of an ancestor");
-                if (distinct != rows.Distinct().Count())
+                if (distinct != CountDistinct(rows))
                 {
                     throw count.Invalid("the number of different row numbers");
                 }
@@ -696,14 +831,7 @@ internal static partial class PosteriorFormat
                 return [];
             }
 
-            var items = new T[field.Count()];
-            var index = 0;
-            foreach (var element in field.Value.EnumerateArray())
-            {
-                items[index] = read(field.At(element, index));
-                index++;
-            }
-
+            var items = field.Items(read);
             return items.Length != 0 ? items : throw field.Invalid("at least one item");
         }
 

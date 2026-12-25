@@ -37,13 +37,24 @@ operations use the reflectors directly. At order 64, LU took 16.6 µs and Choles
 | SolveCholesky | 64 | 2,733.9 ns | 11.19 ns | 0 B |
 | SolveLower | 64 | 1,404.8 ns | 6.12 ns | 0 B |
 
+## Large LU factorizations
+
+`LuFactorization.Create` chooses its pivots one column at a time. If the smaller dimension
+is 72 or more, it factors 24 columns, and then subtracts their products from all of the
+columns after them. It makes the same subtractions as an update of every row after each
+column, in the same order and with the same rounding, so the factors and the permutation do
+not depend on the blocks. Smaller matrices, and processors that have no fused multiply-add
+for vectors, update every row after each column. The times above are of such small matrices.
+
+On an Apple M3 Max with 128-bit vectors, blocks made order 128 about 1.2 times as fast, order
+256 1.7 times and order 1,024 2.1 times.
+
 ## Large Cholesky factorizations
 
 `CholeskyFactorization.Create` factors a matrix of order 72 or more in blocks of 24
 columns. Each block first subtracts the products of all the columns before it, in one
-matrix product. The rest of the work then stays in cache. Smaller matrices, matrices with
-a diagonal entry below 1e-302, and processors without vectors use the earlier method,
-which computes one entry at a time.
+matrix product. The rest of the work then stays in cache. Smaller matrices, and processors
+without vectors, use the earlier method, which computes one entry at a time.
 
 [CholeskyBenchmarks](Axiotypic.Numerics.Benchmarks/CholeskyBenchmarks.cs) factors
 matrices of order n with entries exp(-|i - j| / n), plus 0.01 on the diagonal. These
@@ -61,6 +72,89 @@ runs with 256-bit vectors set `DOTNET_EnableAVX512=0`.
 
 Orders 16 and 64 still use the earlier method, so their differences are noise.
 
+### With pivoting
+
+`CholeskyFactorization.CreatePivoted` chooses its columns one at a time, so it cannot
+tell in advance which ones a block will hold. It factors 48 columns, and then subtracts
+their products from all of the matrix that is left. It makes the same subtractions as the
+earlier method, in the same order and with the same rounding, so the values of the factor
+and the permutation do not change. A matrix of order 71 or less fits in the first block.
+If the processor has no vectors, every matrix is a single block.
+
+The same benchmark compares the method at commit `0ac6e8e` with the current one, on the
+same machine.
+
+| Order | Earlier (µs) | 256-bit (µs) | Speedup | 512-bit (µs) | Speedup |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 3.022 ± 0.021 | 1.753 ± 0.005 | 1.72× | 1.757 ± 0.022 | 1.72× |
+| 64 | 68.7 ± 0.4 | 37.6 ± 1.2 | 1.83× | 35.7 ± 0.3 | 1.93× |
+| 256 | 1,976.1 ± 5.6 | 944.7 ± 5.6 | 2.09× | 864.5 ± 4.6 | 2.29× |
+| 1,024 | 88,665 ± 343 | 32,341 ± 216 | 2.74× | 23,841 ± 150 | 3.72× |
+| 2,048 | 680,434 ± 9,680 | 243,169 ± 4,080 | 2.80× | 150,263 ± 2,328 | 4.53× |
+
+One block holds every column at orders 16 and 64, so their gain comes from how the matrix
+is read and stored. In a separate test, orders 1 to 4 took up to 65 ns longer than before.
+
+When these times were taken, a block subtracted its products down the columns of the matrix.
+It now goes along the rows, because each row of a large matrix is in another page of memory.
+On an Apple M3 Max with 128-bit vectors that made order 2,048 1.4 times as fast, and orders
+up to 1,024 did not change.
+
+A matrix that fails the pivot test early now takes longer to reject. The current method
+copies and checks the whole matrix before the first pivot, and each block updates all of
+the columns that are left. The earlier method read a column only when it became a pivot.
+This separate test used 512-bit vectors and covariances of 2,048 points on a line, with a
+smooth kernel and no noise. A shorter length scale lets more columns pass. Each time is
+the median of three runs.
+
+| Columns factored before the failure | Earlier (ms) | Current (ms) |
+| ---: | ---: | ---: |
+| 18 | 4.7 | 15.1 |
+| 54 | 7.2 | 15.9 |
+| 125 | 19.1 | 32.8 |
+| 245 | 48.2 | 50.6 |
+| 492 | 127.8 | 87.2 |
+
+In the same test at order 512, a rejection took at most 0.5 ms longer.
+
+### Tiny entries
+
+If a diagonal entry is below 1e-302, both methods first multiply its row and column by a
+power of two. This separate test compares commit `3460621` with the current code on the
+matrices of the benchmark multiplied by 2⁻¹⁰²⁴, on the same machine. That makes their
+entries about 5.6e-309. Each time is the median of three runs.
+
+| Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.120 | 0.127 | 0.201 | 0.170 |
+| 2 | 0.262 | 0.274 | 0.431 | 0.333 |
+| 16 | 33.1 | 11.5 | 38.5 | 12.2 |
+| 64 | 1,159 | 193 | 859 | 195 |
+| 256 | 32,785 | 3,511 | 29,589 | 3,608 |
+| 512 | 236,885 | 15,112 | 211,273 | 17,112 |
+
+The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
+work on them. `Create` takes up to 12 ns longer at orders 1 and 2.
+
+If no diagonal entry is below 1e-302, both methods only check the diagonal. They also do
+less other work than at commit `3460621`, which saves more time than the check takes. The
+median times changed as follows:
+
+| Order | `Create` | `CreatePivoted` |
+| ---: | ---: | ---: |
+| 1 | -16% to -14% | -9% to -4% |
+| 4 | -8% to -5% | -4% to -2% |
+| 8 | -14% to -9% | -3% to -1% |
+| 16 | -26% to -22% | -3% to -1% |
+| 40 | -43% to -39% | -4% to -1% |
+
+The runtime compiles the code to suit the first matrices that a program factors, so each range
+covers four starts. The test program first factored many matrices of order 8, of order 100, of
+orders 4 and 64, or of orders 2, 8, 40 and 100. It holds three copies of each version, because
+the place of the code in memory also changes its speed. It times all the copies in short
+batches, in a random order, and takes the lower quartile of the batches for each copy. The
+median is over six runs and three copies.
+
 ## Sparse right-hand sides
 
 The [triangular solve benchmark](Axiotypic.Numerics.Benchmarks/TriangularSolveBenchmarks.cs)
@@ -74,9 +168,8 @@ need no second pass to recover underflow. The dense case uses a vector of ones.
 | Dense | 39.48 µs | 0.205 µs | 0 B |
 | Sparse | 38.70 µs | 0.356 µs | 0 B |
 
-Before the solver skipped the redundant scans, the sparse case took about 2.5 times as
-long as the dense case. Neither input exercises the allocating recovery path for rows
-with overflowing or subnormal numerators.
+Neither input exercises the allocating recovery path for rows with overflowing or
+subnormal numerators.
 
 ## Reproduce
 

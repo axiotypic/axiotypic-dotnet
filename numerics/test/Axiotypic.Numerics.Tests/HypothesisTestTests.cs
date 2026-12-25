@@ -326,6 +326,13 @@ public sealed class HypothesisTestTests
         Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
         Assert.Equal(double.NaN, TTest.TwoSample(x, y).Statistic);
 
+        // A double might not hold integers from 2⁵³, so the test subtracts them in another way.
+        Int128[] whole = [1L << 53, 1L << 53, 1L << 53];
+        Assert.Equal(double.NaN, TTest.Paired(whole, x).Statistic);
+        Assert.Equal(double.NaN, TTest.Paired(x, whole).Statistic);
+        Assert.Equal(double.NaN, TTest.TwoSample(whole, x).Statistic);
+        Assert.Equal(double.NaN, TTest.TwoSample(x, whole).Statistic);
+
         // Those without an imaginary part are ordinary numbers.
         x = Array.ConvertAll(x, v => new Complex(v.Real, 0));
         y = Array.ConvertAll(y, v => new Complex(v.Real, 0));
@@ -733,12 +740,28 @@ public sealed class HypothesisTestTests
         Assert.Throws<ArgumentNullException>(() => TTest.Paired(series, (IReadOnlySeries<double>)null!));
         Assert.Throws<ArgumentNullException>(() => TTest.TwoSample((IReadOnlySeries<double>)null!, series));
         Assert.Throws<ArgumentNullException>(() => TTest.TwoSample(series, (IReadOnlySeries<double>)null!));
+    }
 
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1.0)]
+    [InlineData(-0.5)]
+    [InlineData(95.0)]
+    [InlineData(double.NaN)]
+    public void ConfidenceInterval_OfALevelThatIsNotBetweenZeroAndOne_IsRejected(double level)
+    {
         var result = TTest.OneSample(s_sample, 0.0);
+        Action[] intervals =
+        [
+            () => result.GetConfidenceInterval(level),
+            () => Bootstrap.ConfidenceInterval(s_sample, SpanPrimitives.Mean, 2, new Philox(1), level),
+            () => Bootstrap.ConfidenceIntervalFromReplicates(1.0, s_sample, level),
+        ];
 
-        foreach (var level in new[] { 0.0, 1.0, -0.5, 95.0, double.NaN })
+        foreach (var interval in intervals)
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => result.GetConfidenceInterval(level));
+            var exception = Assert.Throws<ArgumentOutOfRangeException>(nameof(level), interval);
+            Assert.Equal<object>(level, exception.ActualValue);
         }
     }
 

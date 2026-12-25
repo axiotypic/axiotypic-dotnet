@@ -33,10 +33,12 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
 
         foreach (var category in categories)
         {
-            if (!Add(category))
+            ThrowIfNotCategory(category, nameof(categories));
+
+            if (!_positions.TryAdd(category, 0))
             {
                 throw new ArgumentException(
-                    $"The category {category} is listed twice. An order needs each category once.",
+                    $"The category {MessageText.Describe(category)} is listed twice. An order needs each category once.",
                     nameof(categories));
             }
         }
@@ -64,19 +66,22 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
     /// <exception cref="ArgumentException">The category is null or a missing value.</exception>
     public bool Add(T item)
     {
+        ThrowIfNotCategory(item, nameof(item));
+        return _positions.TryAdd(item, 0);
+    }
+
+    private static void ThrowIfNotCategory(T item, string parameterName)
+    {
         if (item is null)
         {
-            throw new ArgumentException("A category cannot be null.", nameof(item));
+            throw new ArgumentException("A category cannot be null.", parameterName);
         }
 
         if (MissingValue<T>.Is(item))
         {
             throw new ArgumentException(
-                "A missing value cannot be an ordered category, because it has no place in the order.",
-                nameof(item));
+                "A missing value cannot be an ordered category, because it has no place in the order.", parameterName);
         }
-
-        return _positions.TryAdd(item, 0);
     }
 
     void ICollection<T>.Add(T item)
@@ -118,38 +123,24 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
     {
         ArgumentNullException.ThrowIfNull(other);
 
-        foreach (var item in other)
-        {
-            _ = Add(item);
-        }
+        // Check every item first, so that an error leaves the set as it was.
+        var items = other.ToArray();
+        ThrowIfNotCategories(items, nameof(other));
+        AddAll(items);
     }
 
     public void ExceptWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
 
-        // A copy, because the other collection can be a view of this one, which a removal would change
-        // while it is read.
-        foreach (var item in other.ToArray())
-        {
-            _ = Remove(item);
-        }
+        Keep(new HashSet<T>(other, Comparer), listed: false);
     }
 
     public void IntersectWith(IEnumerable<T> other)
     {
         ArgumentNullException.ThrowIfNull(other);
 
-        var keep = new HashSet<T>(other, Comparer);
-
-        // From the end, so that a removal does not move a position still to be read.
-        for (var i = _positions.Count - 1; i >= 0; i--)
-        {
-            if (!keep.Contains(this[i]))
-            {
-                _positions.RemoveAt(i);
-            }
-        }
+        Keep(new HashSet<T>(other, Comparer), listed: true);
     }
 
     public void SymmetricExceptWith(IEnumerable<T> other)
@@ -157,12 +148,48 @@ internal sealed class OrderedCategories<T> : ISet<T>, IReadOnlyCategorySet<T>, I
         ArgumentNullException.ThrowIfNull(other);
 
         // A set, so that a value listed twice is not removed and then added back.
-        foreach (var item in new HashSet<T>(other, Comparer))
+        var items = new HashSet<T>(other, Comparer);
+        var added = items.Where(item => !Contains(item)).ToArray();
+        ThrowIfNotCategories(added, nameof(other));
+        Keep(items, listed: false);
+        AddAll(added);
+    }
+
+    private static void ThrowIfNotCategories(T[] items, string parameterName)
+    {
+        foreach (var item in items)
         {
-            if (!Remove(item))
+            ThrowIfNotCategory(item, parameterName);
+        }
+    }
+
+    private void AddAll(T[] items)
+    {
+        foreach (var item in items)
+        {
+            _ = _positions.TryAdd(item, 0);
+        }
+    }
+
+    // Keeps the categories that the other set lists, or those that it does not list. Each removal from the dictionary moves
+    // every later category, so to remove more than a few, fill the dictionary again instead.
+    private void Keep(HashSet<T> other, bool listed)
+    {
+        if (!listed && other.Count <= 8)
+        {
+            foreach (var item in other)
             {
-                _ = Add(item);
+                _ = Remove(item);
             }
+
+            return;
+        }
+
+        var kept = _positions.Keys.Where(category => other.Contains(category) == listed).ToArray();
+        if (kept.Length < _positions.Count)
+        {
+            _positions.Clear();
+            AddAll(kept);
         }
     }
 

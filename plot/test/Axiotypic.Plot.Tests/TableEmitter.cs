@@ -87,7 +87,7 @@ internal static class TableEmitter
         };
         var limits = scale.Domain is { } domain ? $"from {domain.Start} to {domain.End}" : "with no limits";
         var direction = scale.IsReversed ? ", reversed" : "";
-        return $"{kind} {limits}{direction}{Quote(", ", scale.Title)}";
+        return $"{kind} {limits}{direction}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}";
     }
 
     private static string Describe(SourceMap source)

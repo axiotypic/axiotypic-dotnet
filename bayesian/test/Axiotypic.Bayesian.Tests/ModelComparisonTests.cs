@@ -16,7 +16,7 @@ public sealed class ModelComparisonTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var x = model.Parameter("mu", new Normal(0, 2));
-        var sd = model.HalfNormal("sd", 1);
+        var sd = model.Parameter("sd", new HalfNormal(1));
         double[] values = [1, 3, 2];
         model.Observe("y", new Normal(x, sd), values);
         model.Observe("other", new Normal(x, 1), [4d]);
@@ -63,6 +63,10 @@ public sealed class ModelComparisonTests
         Assert.Throws<ArgumentException>(() => model.LogLikelihood(fit, "future", token));
         Assert.Throws<ArgumentException>(() => model.LogLikelihood(fit.Keep("mu"), "y", token));
         Assert.Throws<ArgumentException>(() => ll.ByGroup([1, 2]));
+        var lowest = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density,
+            Enumerable.Repeat(-1e308, 2 * fit.Chains * fit.Draws).ToArray(), 2, null);
+        Assert.Throws<OverflowException>(() => lowest.ByGroup([4, 4]));
+        Assert.Equal([4, 5], lowest.ByGroup([4, 5]).Units);
         Assert.Throws<ArgumentException>(() => group.ByGroup([1, 2]));
         var canceled = new CancellationToken(true);
         Assert.Throws<OperationCanceledException>(() => ll.Loo(canceled));

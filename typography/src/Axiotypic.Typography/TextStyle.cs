@@ -1,8 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
+using Axiotypic.Typography.Internal.Planning;
+using Axiotypic.Typography.Internal.Unicode;
 
 namespace Axiotypic.Typography;
 
@@ -12,6 +15,9 @@ public sealed partial class TextStyle
     // Each pair chooses between two forms of the same characters.
     private static readonly ImmutableArray<(string First, string Second)> s_alternatives =
         [("pnum", "tnum"), ("lnum", "onum"), ("sups", "subs")];
+
+    // A style never changes, so its plans stay right. There is at most one for each script that the library lays out.
+    private readonly ConcurrentDictionary<string, ShapePlan> _plans = new(concurrencyLevel: 1, capacity: 3);
 
     /// <summary>Makes a style with no language and the usual features of the font, such as kerning and ligatures.</summary>
     /// <param name="face">The font.</param>
@@ -77,6 +83,15 @@ public sealed partial class TextStyle
             CheckFeatures(field);
         }
     } = [];
+
+    /// <summary>Gets the plan for a run. The style keeps the plan, but not an error, which names the range of the run.</summary>
+    /// <exception cref="TypographyException">The library or the font cannot do what the style asks.</exception>
+    internal ShapePlan PlanFor(ScriptRun run)
+    {
+        return _plans.TryGetValue(run.Script, out var plan)
+            ? plan
+            : _plans.GetOrAdd(run.Script, ShapePlanner.Create(Face.ShapingFont, this, run));
+    }
 
     // RFC 5646, section 2.1: a language, script, region, variants, extensions and a private part, or the last alone.
     [GeneratedRegex(

@@ -311,20 +311,24 @@ internal sealed class FigureLayout
     {
         // Check everything, so that one fault does not hide another.
         var faults = ImmutableArray.CreateBuilder<PlotDiagnostic>();
-        CheckTitle("title of the figure", _title, null, "width", TitleRow.Length);
-        CheckTitle($"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, "x", "width", XTitleRow.Length);
-        CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, "y", "height", YTitleColumn.Length);
+        CheckTitle("title of the figure", _title, false, null, "width", TitleRow.Length);
+        CheckTitle($"title of the x axis of panel '{_panel.Key}'", _panel.X.Title, _panel.X.HasColumnTitle, "x", "width", XTitleRow.Length);
+        CheckTitle($"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _panel.Y.HasColumnTitle, "y", "height", YTitleColumn.Length);
         CheckAxis("x", "width", margins.X);
         CheckAxis("y", "height", margins.Y);
         return faults.DrainToImmutable();
 
-        void CheckTitle(string name, string? title, string? channel, string direction, double room)
+        void CheckTitle(string name, string? title, bool isColumnName, string? channel, string direction, double room)
         {
             // Written so that NaN, which huge text can give, does not fit.
             if (!string.IsNullOrWhiteSpace(title) && !(_text.Measure(title) <= room))
             {
+                // The caller may not know where such a title comes from, or that it can go.
+                var advice = isColumnName
+                    ? $" The title is the name of a column. Replace it with {nameof(Axis)}.{nameof(Axis.WithTitle)}, or hide it with an empty title."
+                    : "";
                 Report(
-                    channel, $"The {name}, '{Preparation.Shorten(title)}',", _text.Measure(title), direction, room);
+                    channel, $"The {name}, '{Preparation.Shorten(title)}',", _text.Measure(title), direction, room, advice);
             }
         }
 
@@ -337,14 +341,14 @@ internal sealed class FigureLayout
             }
         }
 
-        void Report(string? channel, string subject, double need, string what, double room)
+        void Report(string? channel, string subject, double need, string what, double room, string advice = "")
         {
             // Round away from each other, so that the message never shows room for what does not fit.
             faults.Add(new(
                 PlotDiagnosticCode.NotEnoughSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text."),
+                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
                 channel is null ? null : _panel.Key,
                 null,
                 channel));

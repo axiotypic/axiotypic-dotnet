@@ -301,7 +301,7 @@ module SchoolLines =
         graph.Observe("successes", bound, beta, varying = ReadOnlySpan<GroupEffect>([| u |]))
         graph.Compile()
 
-    let scales = [| HalfNormal(1.); HalfNormal(0.5) |]
+    let scales: RealDistribution array = [| HalfNormal(1.); HalfNormal(0.5) |]
     let diagonal = buildSchool independent (GaussianGroupPrior.Diagonal(scales))
     let pairPrior = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.))
     let pair = buildSchool correlated pairPrior
@@ -316,8 +316,8 @@ module SchoolLines =
     let baseline = counts.On(line)
     let beta = explicitModel.Coefficients("beta", baseline.Design.Schema, Normal(0., 1.))
     let keys = GroupIndex.Create(school)
-    let deviation (scope: ModelScope) scale =
-        let sd = scope.HalfNormal("scale", scale)
+    let deviation (scope: ModelScope) (scale: float) =
+        let sd = scope.Parameter("scale", HalfNormal(scale))
         let z = scope.Parameter("z", Normal(0., 1.), Dimension.ForGroups(keys))
         let effect = scope.Deterministic("effect", sd * z)
         Functions.ByRow(keys, effect)

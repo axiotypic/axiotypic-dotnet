@@ -14,7 +14,8 @@ uv run --locked statistical_resampling.py
 
 To move to newer Python packages, edit `pyproject.toml`, run `uv lock`, and then run every script in the table.
 uv installs the Python version and the packages that the project names. With nothing changed, a script should leave
-its files as they were.
+its files as they were, apart from the last digits, and the signs of singular vectors and eigenvectors, on another
+platform. Do not commit those differences.
 
 Commit `uv.lock` and the JSON files with the change, and check any value that moved. Numerics follows
 NumPy's random streams, so review a change to `random_sequences.json` separately. It affects reproducibility.
@@ -26,11 +27,14 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `generate.py` | `statistics.json`, `categories.json`, `resampling.json`, `hypothesis_tests.json`, `regression_normality.json` | NumPy, SciPy and pandas results for statistics, categories, calendar periods, hypothesis tests, simple regression and the Shapiro–Wilk test. |
 | `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `columns.py` | `columns.json` | Covariance and correlation matrices from pandas, and partial correlations from the correlation of regression residuals with SciPy. |
+| `agreement.py` | `agreement.json` | Lin's concordance correlation from NumPy's covariances, and intraclass correlations from the mean squares of NumPy least-squares fits, checked against SciPy's analysis of variance and Cronbach's alpha. |
+| `contingency_tables.py` | `contingency_tables.json` | Cramér's V from SciPy, and mutual information, polychoric correlations and probabilities of two correlated normal variables from mpmath with 90 digits. It stops if two integrals for a probability disagree. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values that mpmath calculates to at least 50 digits. It stops if SciPy disagrees. |
+| `triangular_log_normal.py` | `triangular_log_normal.json` | Probabilities, densities, quantiles and moments of the triangular and log-normal distributions, and log-normal parameters from a mean and a spread, which mpmath calculates to 700 digits. It stops if SciPy disagrees, and it prints how many values SciPy could check. |
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
-| `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, and NumPy's jackknife estimates. |
+| `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, NumPy's jackknife estimates, and NumPy resampling with a child stream per replicate. |
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |

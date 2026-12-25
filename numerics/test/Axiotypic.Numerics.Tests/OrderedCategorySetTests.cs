@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -11,6 +12,75 @@ namespace Axiotypic.Numerics;
 public sealed class OrderedCategorySetTests
 {
     private static readonly string[] s_stages = ["not_yet", "emerging", "achieved"];
+
+    [Fact]
+    public void ABulkOperationThatFailsChangesNothing()
+    {
+        var set = CategorySet.CreateOrdered("low", "high");
+        Assert.Throws<ArgumentException>("other", () => set.UnionWith(["mid", null!, "top"]));
+        Assert.Throws<ArgumentException>("other", () => set.SymmetricExceptWith(["low", "mid", null!]));
+        Assert.Equal(["low", "high"], set);
+
+        var numbers = CategorySet.CreateOrdered(1.0, 2.0);
+        Assert.Throws<ArgumentException>("other", () => numbers.UnionWith([3, double.NaN]));
+        Assert.Throws<ArgumentException>("other", () => numbers.SymmetricExceptWith([1, double.NaN]));
+        Assert.Equal([1.0, 2.0], numbers);
+
+        var integers = CategorySet.CreateOrdered<NaInt<int>>(1, 2);
+        Assert.Throws<ArgumentException>("other", () => integers.UnionWith([3, NaInt<int>.Na]));
+        Assert.Throws<ArgumentException>("other", () => integers.SymmetricExceptWith([1, NaInt<int>.Na]));
+        Assert.Equal<NaInt<int>>([1, 2], integers);
+
+        // Neither of these adds anything, so a value that cannot be a category does no harm.
+        set.ExceptWith(["low", null!]);
+        Assert.Equal(["high"], set);
+        numbers.IntersectWith([2, double.NaN]);
+        Assert.Equal([2.0], numbers);
+    }
+
+    [Fact]
+    public void ABulkOperationKeepsTheOrderOfTheOtherCategories()
+    {
+        Assert.Equal(["c", "a"], Change(set => set.ExceptWith(["d", "b", "x"])));
+        Assert.Equal(["c", "b"], Change(set => set.IntersectWith(["b", "x", "c"])));
+        Assert.Equal(["c", "b", "y", "x"], Change(set => set.SymmetricExceptWith(["a", "y", "d", "x", "y"])));
+        Assert.Equal(["c", "a", "d", "b", "x"], Change(set => set.UnionWith(["b", "x", "x"])));
+
+        // The other collection can be the set itself.
+        Assert.Empty(Change(set => set.ExceptWith(set)));
+        Assert.Empty(Change(set => set.SymmetricExceptWith(set)));
+        Assert.Equal(["c", "a", "d", "b"], Change(set => set.IntersectWith(set)));
+        Assert.Equal(["c", "a", "d", "b"], Change(set => set.UnionWith(set)));
+
+        static CategorySet<string> Change(Action<CategorySet<string>> change)
+        {
+            var set = CategorySet.CreateOrdered("c", "a", "d", "b");
+            change(set);
+            Assert.Equal(Enumerable.Range(0, set.Count), set.Select(set.IndexOf));
+            return set;
+        }
+    }
+
+    [Fact]
+    public void RemovingManyCategoriesTakesOnePass()
+    {
+        // One removal at a time moves the later categories each time. The three calls then take at least 8 seconds.
+        const int Count = 80_000;
+        var half = Enumerable.Range(0, Count / 2).ToArray();
+        var rest = Enumerable.Range(Count / 2, Count / 2).ToArray();
+        var watch = Stopwatch.StartNew();
+        AssertRest(set => set.ExceptWith(half));
+        AssertRest(set => set.IntersectWith(rest));
+        AssertRest(set => set.SymmetricExceptWith(half));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+
+        void AssertRest(Action<CategorySet<int>> change)
+        {
+            var set = new CategorySet<int>(Enumerable.Range(0, Count).ToArray(), true);
+            change(set);
+            Assert.Equal(rest, set);
+        }
+    }
 
     [Fact]
     public void CreateOrdered_KeepsTheOrderGiven()
@@ -96,6 +166,43 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentException>(() => new CategorySet<string>(["a", "b", "a"], ordered: true));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered(1, 2, 1));
         _ = Assert.Throws<ArgumentException>(() => new ReadOnlyCategorySet<int>([1, 2, 1], ordered: true));
+    }
+
+    [Fact]
+    public void AMessage_EscapesAndShortensTheTextOfACategory()
+    {
+        // A message shows 64 characters: these two and 62 of the others.
+        var text = "a\u001b" + new string('x', 5_000);
+        var shown = "a\\u001b" + new string('x', 62) + "...";
+        var set = CategorySet.CreateOrdered("a", "b");
+
+        var repeated = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered(text, text));
+        Assert.StartsWith($"The category {shown} is listed twice.", repeated.Message, StringComparison.Ordinal);
+
+        var first = Assert.Throws<ArgumentException>(() => set.Compare(text, "a"));
+        Assert.StartsWith($"{shown} is not a category.", first.Message, StringComparison.Ordinal);
+        var second = Assert.Throws<ArgumentException>(() => set.AsReadOnly().Compare("a", text));
+        Assert.StartsWith($"{shown} is not a category.", second.Message, StringComparison.Ordinal);
+        var missing = Assert.Throws<ArgumentException>(() => set.Compare(null!, "a"));
+        Assert.StartsWith("null is not a category.", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a\U000E0041b", "a\\U000e0041b")]
+    [InlineData("a\u2028b", "a\\u2028b")]
+    [InlineData("\U0001F600", "\U0001F600")]
+    public void AMessage_EscapesWholeCharacters(string category, string shown)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", "b").Compare(category, "a"));
+        Assert.StartsWith($"{shown} is not a category.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMessage_DoesNotCutACharacterInHalf()
+    {
+        var text = new string('x', 63) + "\U0001F600";
+        var exception = Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", "b").Compare(text, "a"));
+        Assert.StartsWith(new string('x', 63) + "... is not", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -296,6 +403,39 @@ public sealed class OrderedCategorySetTests
         _ = Assert.Throws<ArgumentNullException>(() => set.IsSupersetOf(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.IsProperSupersetOf(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.Overlaps(null!));
+    }
+
+    [Fact]
+    public void ARefusedCategory_IsReportedUnderTheNameOfTheCallersParameter()
+    {
+        var set = CategorySet.CreateOrdered("a");
+
+        Assert.Equal("item", Assert.Throws<ArgumentException>(() => set.Add(null!)).ParamName);
+        Assert.Equal(
+            "categories", Assert.Throws<ArgumentException>(() => CategorySet.CreateOrdered("a", null!)).ParamName);
+        Assert.Equal(
+            "categories",
+            Assert.Throws<ArgumentException>(() => ReadOnlyCategorySet.CreateOrdered(1.0, double.NaN)).ParamName);
+    }
+
+    [Fact]
+    public void ASetOperationWithAQueryOverTheSet_ReadsTheSetAsItWas()
+    {
+        var union = CategorySet.CreateOrdered(50, 10, 90);
+        union.UnionWith(union.Select(static category => category + 40));
+        Assert.Equal([50, 10, 90, 130], union);
+
+        var symmetric = CategorySet.CreateOrdered(50, 10, 90);
+        symmetric.SymmetricExceptWith(symmetric.Select(static category => category + 40));
+        Assert.Equal([10, 130], symmetric);
+
+        var difference = CategorySet.CreateOrdered(50, 10, 90);
+        difference.ExceptWith(difference.Where(static category => category > 10));
+        Assert.Equal([10], difference);
+
+        var intersection = CategorySet.CreateOrdered(50, 10, 90);
+        intersection.IntersectWith(intersection.Where(static category => category > 10));
+        Assert.Equal([50, 90], intersection);
     }
 
     [Fact]

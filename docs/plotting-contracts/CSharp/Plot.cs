@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Typography;
@@ -11,15 +10,6 @@ namespace Axiotypic.Plot
     /// <summary>The factories that the real types do not have yet.</summary>
     public static class FactoryStubs
     {
-        extension(Column)
-        {
-            public static Column<T> FromTensor<T>(in ReadOnlyTensorSpan<T> values)
-                where T : notnull => throw null!;
-
-            public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
-                where T : struct => throw null!;
-        }
-
         extension(Mark)
         {
             public static Layer Histogram(ReadOnlySpan<double> values, Bins bins, HistogramScale scale) => throw null!;
@@ -63,16 +53,6 @@ namespace Axiotypic.Plot
         {
             public static PlotDiagnosticCode UnsupportedLabel => throw null!;
         }
-    }
-
-    public sealed class Source
-    {
-        private Source() { }
-
-        public static Source FromFrame(IReadOnlyDataFrame frame) => throw null!;
-
-        public Column<T> Column<T>(string name)
-            where T : IEquatable<T> => throw null!;
     }
 
     public sealed class Bins

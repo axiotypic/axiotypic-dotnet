@@ -16,6 +16,18 @@ internal static class StudentTInference
         }
     }
 
+    /// <summary>
+    /// Checks the level of a confidence interval. The exception names the parameter <c>level</c>, so callers must too.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public static void ValidateLevel(double level)
+    {
+        if (level is not (> 0.0 and < 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
+        }
+    }
+
     /// <summary>Gets the p-value of a t statistic, which is NaN if the statistic is.</summary>
     public static double GetPValue(double statistic, double degreesOfFreedom, AlternativeHypothesis alternative)
     {
@@ -39,10 +51,7 @@ internal static class StudentTInference
     public static (double Lower, double Upper) GetConfidenceInterval(
         double level, double estimate, double standardError, double degreesOfFreedom, AlternativeHypothesis alternative)
     {
-        if (level is not (> 0.0 and < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        ValidateLevel(level);
 
         if (double.IsNaN(estimate) || double.IsNaN(standardError) || double.IsNaN(degreesOfFreedom))
         {

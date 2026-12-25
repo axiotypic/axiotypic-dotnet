@@ -35,7 +35,7 @@ public sealed class GaussianProcessTests
         Assert.Equal(7.0 / 16, stabilized.PredictObservations(query).Variance[0], 12);
     }
 
-    // scikit-learn GaussianProcessRegressor(1.4 * kernel, alpha=0.15, optimizer=None)
+    // scikit-learn 1.10.0 GaussianProcessRegressor(1.4 * kernel, alpha=0.15, optimizer=None)
     // fitted to y - 0.3. predict(return_cov=True) and log_marginal_likelihood
     // with eval_gradient=True give the latent moments and log-parameter scores.
     [Theory]
@@ -74,7 +74,7 @@ public sealed class GaussianProcessTests
         Assert.Equal(likelihood, compiled.Evaluate(point, gradient), 11);
         Assert.Equal(scaleScore, gradient[0], 11);
         Assert.Equal(varianceScore, gradient[1], 11);
-        CheckGradient(compiled, point);
+        GraphTests.CheckGradient(compiled, point, 2e-7);
         point[2] = 0;
         Assert.Equal(double.NegativeInfinity, compiled.Evaluate(point, gradient));
         Assert.All(gradient, value => Assert.True(double.IsNaN(value)));
@@ -87,8 +87,8 @@ public sealed class GaussianProcessTests
     public void LatentCurveSharesPointsAndDifferentiatesThroughCholesky(GaussianProcessKernel kernel)
     {
         var model = new Model();
-        var length = model.HalfNormal("length", 1);
-        var variance = model.HalfNormal("variance", 2);
+        var length = model.Parameter("length", new HalfNormal(1));
+        var variance = model.Parameter("variance", new HalfNormal(2));
         var curve = model.GaussianProcess("f", [2, 0, 2, 0.5], length, variance, kernel, jitter: 1e-6);
         var selected = curve.At([0.5, 2, 2, 0]);
         model.Observe("y", new Normal(selected, 0.6), [0.5, 1, 1.5, 0]);
@@ -96,11 +96,155 @@ public sealed class GaussianProcessTests
         Assert.Throws<ArgumentException>(() => curve.At([1]));
         var graph = model.Compile();
         Assert.Equal(5, graph.CoordinateCount);
-        CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45]);
+        GraphTests.CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45], 2e-7);
         var prior = graph.SamplePrior(6, 123, TestContext.Current.CancellationToken);
         Assert.Equal(prior["f"].Draws(0), prior["f"].Draws(2));
         Assert.Equal(prior["f"].Draws(3), prior["selected"].Draws(0));
         Assert.Equal(prior["f"].Draws(0), prior["selected"].Draws(2));
+    }
+
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void GradientsOfALongCurveMatchFiniteDifferences(GaussianProcessKernel kernel)
+    {
+        // Rows of 16 or more values use vector instructions. Twenty points give rows on both sides of that length.
+        const int Points = 20;
+        var x = Enumerable.Range(0, Points).Select(i => 0.11 * i).ToArray();
+        var y = x.Select(Math.Sin).ToArray();
+        var marginal = new Model();
+        marginal.ObserveGaussianProcess("y", x, y, Functions.Exp(marginal.Parameter("logLength")),
+            Functions.Exp(marginal.Parameter("logVariance")), marginal.Parameter("noise"), marginal.Parameter("mean"), kernel);
+        GraphTests.CheckGradient(marginal.Compile(), [Math.Log(0.8), Math.Log(1.4), 0.15, 0.3], 2e-7);
+
+        // Points further apart keep the covariance of a curve without noise away from a singular matrix.
+        x = [.. Enumerable.Range(0, Points).Select(i => (double)i)];
+        var latent = new Model();
+        var curve = latent.GaussianProcess("f", x, latent.Parameter("length", new HalfNormal(1)),
+            latent.Parameter("variance", new HalfNormal(2)), kernel, jitter: 1e-6);
+        latent.Observe("y", new Normal(curve.At(x), 0.6), y);
+        double[] point = [-0.1, 0.2, .. x.Select(Math.Cos)];
+        GraphTests.CheckGradient(latent.Compile(), point, 2e-7);
+    }
+
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential)]
+    [InlineData(GaussianProcessKernel.Matern32)]
+    [InlineData(GaussianProcessKernel.Matern52)]
+    public void DerivativesHaveTheBitsOfThePlainRecurrence(GaussianProcessKernel kernel)
+    {
+        // The lengths give every size of the first block and vectors with every remainder.
+        var random = new Philox(29);
+        foreach (var points in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 19, 37 })
+        {
+            foreach (var latent in new[] { true, false })
+            {
+                // The last point is so far from the others that its correlations round to zero.
+                double[] inputs = [.. Enumerable.Range(1, points)
+                    .Select(i => i == points ? 1e4 : 0.7 * i + random.NextDouble())];
+                double[] parameters = latent ? [1.3, 0.8] : [1.3, 0.8, 0.2];
+                double[] x = [.. inputs.Select(_ => random.NextDouble() - 0.5)];
+                double[] upstream = [.. Enumerable.Range(0, latent ? points : 1).Select(_ => random.NextDouble() - 0.3)];
+                var node = new GaussianProcessNode("f", inputs, kernel, 1e-6, latent);
+                var work = new double[node.WorkspaceLength];
+                node.Forward(x, parameters, work, new double[upstream.Length]);
+                var (dx, dp) = (new double[points], new double[parameters.Length]);
+                node.Reverse(x, parameters, work, upstream, new double[node.WorkspaceLength], dx, dp);
+
+                double[][] lower = [.. work[..(points * points)].Chunk(points)];
+                var (values, factor) = CurveDerivatives(lower, x, upstream, work[^points..], latent);
+                Assert.Equal(values, dx);
+                Assert.Equal(ParameterDerivatives(lower, factor, inputs, kernel, parameters), dp);
+            }
+        }
+    }
+
+    // The derivatives for the values of the curve or the residuals, and for each element of the factor.
+    private static (double[] Values, double[][] Factor) CurveDerivatives(double[][] lower, double[] x, double[] upstream,
+        double[] whitened, bool latent)
+    {
+        var n = x.Length;
+        var solution = whitened.ToArray();
+        for (var i = n - 1; i >= 0; i--)
+        {
+            solution[i] /= lower[i][i];
+            for (var j = 0; j < i; j++)
+            {
+                solution[j] = Math.FusedMultiplyAdd(lower[i][j], -solution[i], solution[j]);
+            }
+        }
+
+        var values = new double[n];
+        double[][] factor = [.. lower.Select(row => new double[n])];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                values[j] += latent ? lower[i][j] * upstream[i] : 0;
+                factor[i][j] = latent ? upstream[i] * x[j]
+                    : upstream[0] * (solution[i] * whitened[j] - (i == j ? 1 / lower[i][i] : 0));
+            }
+
+            values[i] -= latent ? 0 : upstream[0] * solution[i];
+        }
+
+        return (values, factor);
+    }
+
+    // Reverses the factorization one pair of points at a time. See Murray (2016), arXiv:1602.07527.
+    private static double[] ParameterDerivatives(double[][] lower, double[][] factor, double[] inputs,
+        GaussianProcessKernel kernel, double[] parameters)
+    {
+        var result = new double[parameters.Length];
+        for (var i = inputs.Length - 1; i >= 0; i--)
+        {
+            for (var j = i; j >= 0; j--)
+            {
+                var sensitivity = factor[i][j] / lower[j][j] * (i == j ? 0.5 : 1);
+                for (var k = 0; k <= j; k++)
+                {
+                    factor[i][k] -= sensitivity * lower[j][k];
+                    factor[j][k] -= sensitivity * lower[i][k];
+                }
+
+                var (correlation, slope) = Correlation(kernel, Math.Abs((inputs[i] - inputs[j]) / parameters[0]));
+                result[0] += sensitivity * slope * parameters[1] / parameters[0];
+                result[1] += sensitivity * correlation;
+                if (i == j && result.Length == 3)
+                {
+                    result[2] += sensitivity;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // The correlation at a distance in length scales, and its derivative for the logarithm of the length scale.
+    private static (double Value, double Slope) Correlation(GaussianProcessKernel kernel, double distance)
+    {
+        var t = distance * (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5));
+        var decay = Math.Exp(-t);
+        var gaussian = Math.Exp(-0.5 * distance * distance);
+        return kernel switch
+        {
+            GaussianProcessKernel.SquaredExponential => (gaussian, distance * distance * gaussian),
+            GaussianProcessKernel.Matern32 => (Math.Min(1, (1 + t) * decay), t * t * decay),
+            _ => (Math.Min(1, (1 + t + t * t / 3) * decay), t * t * (1 + t) * decay / 3),
+        };
+    }
+
+    [Fact]
+    public void RepeatedPointsShareADrawOnALongCurve()
+    {
+        // A row of 20 values uses vector instructions. The second half repeats the points of the first.
+        double[] query = [.. Enumerable.Range(0, 20).Select(i => 0.5 * (i % 10))];
+        var draw = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5).PredictJointLatent(query).Sample(new Philox(81));
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(draw[i], draw[i + 10], 1e-9);
+        }
     }
 
     [Fact]
@@ -343,6 +487,37 @@ public sealed class GaussianProcessTests
         Assert.Equal(marginal.Variance.ToArray(), joint.Variance.ToArray());
         Assert.All(marginal.Variance.ToArray(), v => Assert.InRange(v, 0, 1));
         Assert.All(joint.Sample(new Philox(81)), value => Assert.True(double.IsFinite(value)));
+        Assert.Throws<InvalidOperationException>(() => marginal.Sample(new Philox(81)));
+
+        // The data have no noise, so the mean follows the curve between the training points. The matrix is close to
+        // singular, so rounding takes most of the digits, and how many depends on the processor.
+        for (var i = 0; i < q; i++)
+        {
+            if (query[i] is >= 0 and <= 1)
+            {
+                Assert.Equal(Math.Sin(query[i]), marginal.Mean[i], 1e-3);
+            }
+        }
+
+        Assert.InRange(marginal.ClampedVariances, 0, marginal.Variance.Count(0.0));
+        Assert.Equal(marginal.ClampedVariances, joint.ClampedVariances);
+    }
+
+    [Fact]
+    public void AVarianceThatRoundsBelowZeroIsClampedAndCounted()
+    {
+        // The variance at a point without noise is zero. Rounding decides the sign of what the calculation leaves, so
+        // some of a hundred different curves come out below zero.
+        var clamped = 0;
+        for (var variance = 1; variance <= 100; variance++)
+        {
+            var prediction = GaussianProcess.Condition([0], [1], 1, variance, 0).PredictLatent([0]);
+            Assert.InRange(prediction.Variance[0], 0, 1e-14 * variance);
+            Assert.InRange(prediction.ClampedVariances, 0, prediction.Variance[0] == 0 ? 1 : 0);
+            clamped += prediction.ClampedVariances;
+        }
+
+        Assert.InRange(clamped, 1, 99);
     }
 
     [Fact]
@@ -382,23 +557,5 @@ public sealed class GaussianProcessTests
         Assert.Throws<ArgumentException>(() => model.GaussianProcess("f", [0, 1], other, 1));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1], [0], 1, 1, 1, other));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1, 1], [0, 0], 1, 1, 0));
-    }
-
-    private static void CheckGradient(CompiledModel model, double[] point)
-    {
-        var gradient = new double[point.Length];
-        var work = Enumerable.Repeat(double.NaN, model.WorkspaceLength).ToArray();
-        Assert.True(double.IsFinite(model.Evaluate(point, gradient, work)));
-        var scratch = new double[point.Length];
-        for (var j = 0; j < point.Length; j++)
-        {
-            var old = point[j];
-            point[j] = old + 1e-5;
-            var plus = model.Evaluate(point, scratch, work);
-            point[j] = old - 1e-5;
-            var minus = model.Evaluate(point, scratch, work);
-            point[j] = old;
-            Assert.InRange(Math.Abs(gradient[j] - (plus - minus) / 2e-5), 0, 2e-7);
-        }
     }
 }

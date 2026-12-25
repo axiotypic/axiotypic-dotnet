@@ -17,6 +17,10 @@ module Plot =
     /// A point for each row of two columns.
     val pointsColumns: x: Column<'X> -> y: Column<'Y> -> Panel when 'X: not null and 'Y: not null
 
+    /// A point for each pair of values in two series. Copies both, with their names and categories.
+    val pointsSeries:
+        x: IReadOnlySeries<'X> -> y: IReadOnlySeries<'Y> -> Panel when 'X :> IEquatable<'X> and 'Y :> IEquatable<'Y>
+
     /// A point for each pair of coordinates.
     val ofPoints:
         points: DataPoint<'T> array -> Panel
@@ -27,6 +31,9 @@ module Plot =
 
     /// A line through the pairs of values, in order. Copies both arrays.
     val line: x: 'X array -> y: 'Y array -> Panel when 'X: not null and 'Y: not null
+
+    /// A line through the rows of two columns, in order.
+    val lineColumns: x: Column<'X> -> y: Column<'Y> -> Panel when 'X: not null and 'Y: not null
 
     /// A line through the pairs of values in two series, in order. Copies both, with their names and categories.
     val lineSeries:

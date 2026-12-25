@@ -20,7 +20,7 @@ public sealed class CategoryDomain<T> : IValueDomain<T> where T : notnull
 
         var snapshot = (Category<T>[])categories.Clone();
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        indices = new Dictionary<T, int>(snapshot.Length);
+        indices = new Dictionary<T, int>(snapshot.Length, CodeComparer<T>.ForCount(snapshot.Length));
         for (int i = 0; i < snapshot.Length; i++)
         {
             var category = snapshot[i] ?? throw new ArgumentException("A category is missing.", nameof(categories));

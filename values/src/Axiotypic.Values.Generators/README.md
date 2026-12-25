@@ -22,6 +22,8 @@ on the marker attribute and the interfaces present:
 - `*`, `/`, `%` operators (Divisible kind).
 - `ISpanFormattable` / `IFormattable` members: `ToString()`, `ToString(string?, IFormatProvider?)`, `TryFormat(...)`.
 - `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>` overloads).
+  A value that wraps a `CharSequence` keeps the string that it parses, and copies the characters of a span. The generated
+  `Parse` for strings calls the string `TryParse`. If you declare only a span `TryParse`, strings go through it too.
 - UTF-8 formatting and parsing when the underlying type implements the matching UTF-8 interfaces and the value type
   implements `IUtf8SpanSerializable<TSelf>`. Supply `MaxSerializedByteLength` yourself.
 - `MaxSerializedCharLength` static property when supplied via the attribute.
@@ -192,8 +194,9 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 2. `Analyze` checks the markers and resolves the required interface for the annotated struct. `GetValueTypeSpec` reads
    attribute arguments and inspects members across partial declarations to build a value-equatable `ValueTypeSpec`.
 3. `Emitter.GenerateValueStruct` writes one source file per value type via `RegisterSourceOutput`.
-   Its hint combines the namespace and containing-type metadata identity with a stable digest, so
-   equal simple names and names differing only by case remain distinct.
+   Its hint combines the metadata name of the type, which includes the namespace and the containing types, with a
+   stable digest of that name and the declarations of the containing types. Types with equal simple names, names that
+   differ only by case, or containing types that differ only in kind therefore get different hints.
 4. `AXVG0005` combines the analysis with whether the compilation declares a `[JsonSerializable]` context, so
    it appears only where it applies.
 5. `EfCoreValueConverterGenerator` runs its own `ForAttributeWithMetadataName` pipeline over

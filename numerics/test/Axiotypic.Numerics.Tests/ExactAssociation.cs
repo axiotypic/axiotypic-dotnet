@@ -104,6 +104,68 @@ internal static class ExactAssociation
             : left[i][j] / ExactFraction.Sqrt(left[i][i] * left[j][j]);
     }
 
+    /// <summary>Gets Lin's concordance correlation from the means, variances and covariance, with divisor n.</summary>
+    public static ExactFraction? ConcordanceCorrelation(ExactFraction[] x, ExactFraction[] y)
+    {
+        var (meanX, meanY) = (Mean(x), Mean(y));
+        var gap = meanX - meanY;
+        var denominator = Mean(x.Select(v => (v - meanX) * (v - meanX)))
+            + Mean(y.Select(v => (v - meanY) * (v - meanY)))
+            + (gap * gap);
+
+        return denominator.Numerator.IsZero
+            ? null
+            : 2L * Mean(x.Zip(y, (v, w) => (v - meanX) * (w - meanY))) / denominator;
+    }
+
+    /// <summary>
+    /// Gets an intraclass correlation from the mean squares, as Shrout and Fleiss (1979) define them. The first index
+    /// is the subject and the second the rater.
+    /// </summary>
+    /// <returns>The numerator and the denominator, which can be zero or negative.</returns>
+    public static (ExactFraction Numerator, ExactFraction Denominator) IntraclassCorrelation(
+        ExactFraction[][] ratings, IntraclassCorrelationForm form)
+    {
+        long n = ratings.Length;
+        long k = ratings[0].Length;
+        var rows = Array.ConvertAll(ratings, row => Mean(row));
+        var columns = Enumerable.Range(0, (int)k).Select(j => Mean(ratings.Select(row => row[j]))).ToArray();
+        var mean = Mean(rows);
+
+        var bms = k * Sum(rows.Select(r => Square(r - mean))) / (n - 1);
+        var jms = n * Sum(columns.Select(c => Square(c - mean))) / (k - 1);
+        var wms = Sum(ratings.SelectMany((row, i) => row.Select(v => Square(v - rows[i])))) / (n * (k - 1));
+        var ems = Sum(ratings.SelectMany((row, i) => row.Select((v, j) => Square(v - rows[i] - columns[j] + mean))))
+            / ((n - 1) * (k - 1));
+
+        return form switch
+        {
+            IntraclassCorrelationForm.OneWaySingle => (bms - wms, bms + ((k - 1) * wms)),
+            IntraclassCorrelationForm.AgreementSingle =>
+                (bms - ems, bms + ((k - 1) * ems) + (k * (jms - ems) / n)),
+            IntraclassCorrelationForm.ConsistencySingle => (bms - ems, bms + ((k - 1) * ems)),
+            IntraclassCorrelationForm.OneWayAverage => (bms - wms, bms),
+            IntraclassCorrelationForm.AgreementAverage => (bms - ems, bms + ((jms - ems) / n)),
+            _ => (bms - ems, bms),
+        };
+    }
+
+    private static ExactFraction Square(ExactFraction value)
+    {
+        return value * value;
+    }
+
+    private static ExactFraction Sum(IEnumerable<ExactFraction> values)
+    {
+        return values.Aggregate(ExactFraction.Zero, (sum, value) => Reduce(sum + value));
+    }
+
+    private static ExactFraction Mean(IEnumerable<ExactFraction> values)
+    {
+        var numbers = values.ToArray();
+        return Reduce(Sum(numbers) / numbers.LongLength);
+    }
+
     // Without this the numbers would double in length at every step, and a double of zero starts with 324 digits.
     private static ExactFraction Reduce(ExactFraction value)
     {

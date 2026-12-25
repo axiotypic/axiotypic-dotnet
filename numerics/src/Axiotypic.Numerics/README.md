@@ -46,12 +46,31 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
   overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
 - `Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. `Matrix.Create` copies a rank-two tensor,
-  taking its dimensions from the view. `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` expose a matrix without
-  copying when its rows are contiguous. The read-only matrix exposes only the read-only view.
-- `ChiSquaredTest.Independence` reads a rank-two table. `LinearRegression.Fit` takes two rank-one samples
-  or a single tensor with one row per pair and columns X and Y, as returned by `points.ToTensorSpan()`.
+  taking its dimensions from the view. `AsTensorSpan()` and `AsReadOnlyTensorSpan()` expose a matrix without
+  copying. They throw an `InvalidOperationException` if its rows are not contiguous, as in part of a larger matrix.
+  `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` return false instead. The read-only matrix exposes only the
+  read-only view.
+- `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes
+  two rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by
+  `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
+
+A factorization reads a matrix through its view, so it needs no copy of your own. In F#, bind the view to a name and
+pass its address.
+
+```csharp
+var covariances = new NumericMatrix<double>([4, 2, 2, 5], 2, 2);
+var cholesky = CholeskyFactorization.Create(covariances.AsReadOnlyTensorSpan());
+double[] lower = cholesky.GetL(); // 2, 0, 1, 2
+```
+
+```fsharp
+let covariances = NumericMatrix [| [| 4.0; 2.0 |]; [| 2.0; 5.0 |] |]
+let view = covariances.AsReadOnlyTensorSpan()
+let cholesky = CholeskyFactorization.Create &view
+let lower = cholesky.GetL() // 2, 0, 1, 2
+```
 
 To compare contiguous and strided views with the span equivalents, run from the repository root.
 
@@ -69,8 +88,7 @@ the element type reports as `IsNaN`, which covers floating NaN and the NA of `Na
 The result is converted only after the mode is chosen. The input is read at most once, stopping at the
 first missing value, and the count map uses memory proportional to its distinct values. Above 1,000
 distinct values the map uses hash codes with random keys, so values chosen to share a hash code cannot make mode take
-quadratic time. That does not hold for `BigInteger`, `Complex` or a number type of your own, which keep their own hash
-codes.
+quadratic time. That does not hold for `BigInteger` or a number type of your own, which keep their own hash codes.
 
 Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`.
 Population variance requires at least one value and divides by `n`. Both use a supplied mean as the
@@ -78,8 +96,10 @@ center, reuse available spans and materialize other input sequences once. Mean a
 variance use checked arithmetic, so choose an integer type wide enough for intermediate sums,
 differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
 
-A mean, variance or standard deviation with a `double`, `float`, `Half` or `BFloat16` result, or the NA form of one,
-is computed in `double`. If every value is finite in `double`, so is the arithmetic mean, even when the sum overflows.
+A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed
+in `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the
+arithmetic mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64
+bits, in `Decimal128` if a `double` would round them.
 For `double` values, with or without NA, the mean adds value i to running sum i mod 8. The eight sums
 combine in a fixed order. The values after the last whole block of eight are added from left to right in a sum of
 their own, which is added last.
@@ -88,7 +108,7 @@ every processor and for a span, series, tensor or sequence of the same values. F
 other element types, add from left to right.
 Variance and standard deviation preserve differences between neighboring large integers, including when you
 supply the mean for variance. The variance itself can still overflow or round to zero.
-Geometric and harmonic means with a `Half`, `BFloat16` or `float` result also accumulate in `double`.
+Geometric and harmonic means with a `Half`, `BFloat16`, `float` or `Decimal32` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and
 checked sum then throw `OverflowException` with a message that says the input contains a missing value.
@@ -106,6 +126,9 @@ The floating-point `SumChecked` overloads accept four `SummationCompensation` va
 | `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
 | `KahanBabushka` | A running sum with Kahan's subtraction correction |
 | `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
+
+The overloads without a method always add from left to right. For a span of the result type, `None` is faster but adds
+in another order, so its result can differ. The difference can be large if large values cancel.
 
 Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
 64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and
@@ -150,6 +173,9 @@ Each of these methods measures how strongly two variables go together. Choose on
 | How much does a number depend on a yes or no answer? | `PearsonCorrelation`, with 1 for yes and 0 for no | -1 to 1 |
 | How does every column of a table vary with every other? | [`ColumnStatistics.CorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
 | How strong is the link between two columns after allowing for the others? | [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
+| How close are two measurements of the same things to being equal? | [`ConcordanceCorrelation`](#agreement) | -1 to 1 |
+| How well do two or more raters agree? | [`ColumnStatistics.IntraclassCorrelation`](#agreement) | At most 1 |
+| How strongly do two sets of categories go together, from a table of counts? | [`ContingencyTableStatistics`](#tables-of-counts) | See its table |
 
 ```csharp
 using Axiotypic.Numerics;
@@ -190,10 +216,11 @@ let ratio = classes.CorrelationRatio<string, float> marks // 0.894
 ```
 
 All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
-a side whose numbers are all the same. The bias-corrected one also gives NaN if all but the smallest and the largest
-are the same, as in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which
-use only the order. The groups of a correlation ratio are labels, even if they are written as numbers, so only a
-missing one gives NaN. To correlate two element types, name them and the result:
+a side whose numbers are all the same, except in the concordance correlation. That is then 0, or NaN if every number on
+both sides is the same. The bias-corrected one also gives NaN if all but the smallest and the largest are the same, as
+in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which use only the order.
+The groups of a correlation ratio are labels, even if they are written as numbers, so only a missing one gives NaN. To
+correlate two element types, name them and the result:
 `ages.PearsonCorrelation<int, double, double>(scores)`.
 
 **Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
@@ -213,15 +240,17 @@ of the point-biserial correlation. If the series of groups has categories, their
 group. A set that ignores case makes one group of "A" and "a".
 
 **P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
-numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman and
-Kendall correlations. For the distance correlations and the correlation ratio, only a large result shows a
+numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
+and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
 connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson and the bias-corrected
-correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded numbers, so two
-that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that close, so do not
-keep fewer digits.
+distance correlation or a correlation ratio and round the square to 13 digits. For the Pearson, concordance and
+bias-corrected correlations, round the result itself. Spearman and Kendall need neither. The test compares the rounded
+numbers, so two that differ by less count as a tie, and the p-value can be too large. An outlier can bring them that
+close, so do not keep fewer digits. If the two means are far apart, the concordance correlations of all orders are close
+to zero and can round to the same number. Test the Pearson correlation instead. It has the same p-value, because a new
+order changes only the covariance.
 
 ```csharp
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
@@ -302,6 +331,81 @@ feet. If the others determine one of the two columns, nothing is left of it to c
 NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
 allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
 are often far from zero by chance.
+
+### Agreement
+
+A correlation of 1 does not mean that two measurements agree. A scale that always reads 1 kg too much has a Pearson
+correlation of 1 with a correct one. The measures of agreement ask whether the numbers themselves are the same.
+
+```csharp
+using Axiotypic.Numerics;
+using System.Numerics.Tensors;
+
+double[] scale = [1, 2, 3];
+double[] other = [2, 3, 4];
+var pearson = SpanPrimitives.PearsonCorrelation(scale, other);         // 1
+var concordance = SpanPrimitives.ConcordanceCorrelation(scale, other); // 0.571
+
+// Six people in the rows, each scored by the same four judges in the columns, from Shrout and Fleiss (1979).
+double[] scores =
+[
+    9, 2, 5, 8,
+    6, 1, 3, 2,
+    8, 4, 6, 8,
+    7, 1, 2, 6,
+    10, 5, 6, 9,
+    6, 2, 4, 7,
+];
+var table = new ReadOnlyTensorSpan<double>(scores, [6, 4]);
+var agreement = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.AgreementSingle);
+var consistency = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencySingle);
+// agreement.Value is 0.290 and consistency.Value is 0.715.
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let scale = Series.Create [| 1.0; 2.0; 3.0 |]
+let other = Series.Create [| 2.0; 3.0; 4.0 |]
+let concordance = scale.ConcordanceCorrelation<float> other // 0.571
+
+let judges: IReadOnlySeries<float>[] =
+    [| Series.Create [| 9.0; 6.0; 8.0; 7.0; 10.0; 6.0 |]
+       Series.Create [| 2.0; 1.0; 4.0; 1.0; 5.0; 2.0 |]
+       Series.Create [| 5.0; 3.0; 6.0; 2.0; 6.0; 4.0 |]
+       Series.Create [| 8.0; 2.0; 8.0; 6.0; 9.0; 7.0 |] |]
+
+let agreement = ColumnStatistics.IntraclassCorrelation(judges, IntraclassCorrelationForm.AgreementSingle)
+// agreement.Value is 0.290.
+```
+
+**Concordance.** `ConcordanceCorrelation` is the measure of Lin (1989) for pairs of numbers. It is 1 only if the two
+numbers of every pair are equal. It is never further from zero than the Pearson correlation. The difference shows how
+much is lost because one reads higher than the other, or varies more. It divides by the number of pairs n, as Lin did. A
+program that divides by n - 1 gives 0.667 for this example.
+
+**Intraclass correlation.** `IntraclassCorrelation` takes any number of raters, or repeated measurements. It estimates
+the share of the variation in the scores that comes from the people scored, and not from the judges or from chance. You
+must choose one of six forms, because they answer different questions. For these scores they run from 0.17 to 0.91. The
+result names its form, so that you can report it.
+
+| Who scored? | Use the score of one rater | Use the mean of all the raters |
+| --- | --- | --- |
+| The same raters scored everyone, and a rater who scores higher throughout disagrees | `AgreementSingle`, or ICC(2,1): 0.29 | `AgreementAverage`, or ICC(2,k): 0.62 |
+| The same raters scored everyone, and a rater who scores higher throughout does not matter | `ConsistencySingle`, or ICC(3,1): 0.71 | `ConsistencyAverage`, or ICC(3,k): 0.91 |
+| Each person had different raters | `OneWaySingle`, or ICC(1,1): 0.17 | `OneWayAverage`, or ICC(1,k): 0.44 |
+
+Agreement matters if you compare a score with a fixed limit, such as a pass mark. Consistency is enough if you only rank
+people. `ConsistencyAverage` equals Cronbach's alpha, with one question of a test in each column.
+
+An intraclass correlation is low if the people are much alike, even if the raters differ little. It can fall below zero
+if the raters agree less than by chance. The average forms have no lower limit, and neither has `AgreementSingle` for
+only two people and two raters. `OneWayAverage` and `ConsistencyAverage` are negative infinity if every row has the same
+mean. A `double` does not hold fractions such as 0.1 exactly, so with those they can be a very large negative number
+instead.
+
+`AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive number there, even above
+1, and some programs report that. Every value counts, so one missing value gives NaN. Remove incomplete rows first.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -548,7 +652,8 @@ Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so
 controls the stream. Pass the same instance through the entire calculation.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for
-one indexed job. Bayesian inference and Learning use separate `RandomStreamOperation` values.
+one indexed job. Bayesian inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests)
+use separate `RandomStreamOperation` values.
 Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
 
 ```csharp
@@ -654,6 +759,28 @@ all assignments when they fit the iteration budget and consumes no random words 
 case. Otherwise it samples assignments with replacement and includes the observation
 in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
 
+To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
+for any number of workers. The statistic then runs on several threads at the same time, so it must not change anything
+that the calls share.
+
+```csharp
+var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),
+    iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1); // -1 means no limit.
+```
+
+```fsharp
+let median =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> SpanPrimitives.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+See [when this helps and how to replay one replicate](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#use-several-processor-cores).
+
 ## Optimization and root finding
 
 Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` minimizes
@@ -689,8 +816,8 @@ frozen blocks, global norm clipping, per-step learning rates and independent cop
 
 ## Distributions
 
-`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` calculate in `double`.
-Degrees of freedom can be fractions, from 0.01 to 1e15.
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution`, `FDistribution`, `TriangularDistribution` and
+`LogNormalDistribution` calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -709,12 +836,78 @@ var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% in
 For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
 is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
 `ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
-or infinite. These few exist only for very small degrees of freedom or probabilities.
+or infinite. These few exist only for very small degrees of freedom or probabilities, or a log-normal distribution
+with a very large or small median or a wide spread.
 
 Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the
 others it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It
 reaches 6e-13 for a probability of 1e-300 or less than one degree of freedom. These checks go up to a million degrees
 of freedom, or 1e9 for t.
+
+### Uncertain amounts
+
+Two distributions describe an amount that is not known yet, such as next year's cost.
+
+| Distribution | Use it for | Parameters |
+| --- | --- | --- |
+| `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+
+```csharp
+var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
+var expected = cost.Mean;                    // 110, which is above the most likely cost.
+var overBudget = cost.UpperProbability(120); // 0.257
+var ninetieth = cost.Quantile(0.9);          // 131.3
+double[] costs = cost.Sample(10_000, new Philox(seed: 42));
+```
+
+```fsharp
+let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
+let expected = cost.Mean                    // 110, which is above the most likely cost.
+let overBudget = cost.UpperProbability 120. // 0.257
+let ninetieth = cost.Quantile 0.9           // 131.3
+let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
+pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
+finite and differ, because an amount that is known has no density.
+
+The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
+`FromMeanAndStandardDeviation` starts from those. A range takes a short calculation:
+
+```csharp
+var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
+var good = income.UpperProbability(250); // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var z = NormalDistribution.Standard.Quantile(0.95);
+var demand = new LogNormalDistribution(
+    (Math.Log(80) + Math.Log(150)) / 2, (Math.Log(150) - Math.Log(80)) / (2 * z));
+var middle = demand.Quantile(0.5); // 109.5
+```
+
+```fsharp
+let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
+let good = income.UpperProbability 250. // 0.152
+
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let z = NormalDistribution.Standard.Quantile 0.95
+let demand = LogNormalDistribution((log 80. + log 150.) / 2., (log 150. - log 80.) / (2. * z))
+let middle = demand.Quantile 0.5 // 109.5
+```
+
+Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
+large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
+positive. Its error can reach about 5e-16 of the larger limit.
+
+For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
+chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
+for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
+next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+
+A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
+largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
 
 ### Priors for correlation matrices
 
@@ -761,6 +954,66 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
   throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
   below one.
 
+### Tables of counts
+
+If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
+measures how strongly the rows and the columns of that table go together.
+
+| What are the categories? | Method | Range |
+| --- | --- | --- |
+| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
+| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
+| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
+| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
+| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
+
+```csharp
+using Axiotypic.Numerics;
+
+// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
+var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
+var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
+var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
+
+// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
+var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
+var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
+var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+
+let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
+let phi = ContingencyTableStatistics.Phi returned // 0.333
+let information = ContingencyTableStatistics.MutualInformation returned // 0.057
+
+let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
+let strength = ContingencyTableStatistics.CramersV answers // 0.558
+let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
+```
+
+Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
+count gives NaN, and a negative one throws an exception.
+
+**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
+order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
+even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+
+**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
+Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
+of rows or columns, whichever is smaller. It is also above 0 in a small sample.
+
+**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
+they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
+for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
+likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
+a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
+exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
+zero first.
+
 ## Hypothesis tests
 
 `TTest` and `ChiSquaredTest` accept spans, tensor spans and series of any number type, and calculate in `double`.
@@ -791,10 +1044,10 @@ A missing or infinite value gives a p-value of NaN. With no sample spread, a non
 tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
 direction. If the difference is zero too, both the statistic and p-value are NaN.
 
-`Paired` and `TwoSample` keep the small differences between large integers and decimals. If both samples have the same
-type, their values can even be too large for a `double`, such as those of a `BigInteger`. The differences between them
-must fit in one. If samples of two types hold integers of more than 25 digits that are close together, convert one
-sample to the type of the other first.
+`Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
+different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
+between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
+first, unless it is an integer type that converts to `BigInteger`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
@@ -913,7 +1166,8 @@ Supply one timestamp per value in nondecreasing order. Equal times retain their 
 an hour when daylight saving time ends, and are then out of order, so use `DateTimeOffset` for them.
 The result has `period` and `value` columns. By default it skips periods that contain no observations.
 Values keep their type, and the mean of a period is the one that `SpanPrimitives.Mean` gives. An integer mean
-drops its fraction, so resample `double` values to keep it. An integer sum wraps on overflow, so widen narrow
+drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers of a period are added in
+order. A running total that does not fit throws `OverflowException`, even if the final one would fit, so widen narrow
 integers first.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
@@ -964,12 +1218,19 @@ var variance = income.RollingVariance(2);   // NaN, 0.5, 60.5, 0
 
 var exact = Series.Create([10m, 11m]);
 var converted = exact.Difference<decimal, double>(1);   // NaN, 1
+
+double[] values = [10, 11, 22, 22];
+var results = new double[4];                            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
 ```
 
 ```fsharp
 let income = Series.Create([| 10.0; 11.0; 22.0; 22.0 |], "income")
 let growth = income.RelativeChange<float> 1        // nan, 0.1, 1, 0
 let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
+
+let results = Array.zeroCreate<float> 4            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
 ```
 
 - **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
@@ -991,6 +1252,8 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
   holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
+- **Rolling windows of a span.** `SpanPrimitives.RollingVariance` and `RollingCorrelation` write to a span of yours,
+  whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
 ## Missing values
 
@@ -1128,6 +1391,43 @@ shared storage bypass the indexer's category check and remain visible to read-on
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
 
+## Data frames
+
+A data frame holds series of equal length as its columns. A `DataFrame` can gain, lose and replace columns. It names each
+unnamed column with its position, or with the next free number. A `ReadOnlyDataFrame` keeps the columns and names that
+it was given.
+
+`Create` takes the columns in order. C# can also use a collection expression.
+
+```csharp
+var age = ReadOnlySeries.Create([34, 51], name: "age");
+var income = ReadOnlySeries.Create([31.5, 48.0], name: "income");
+
+var frame = ReadOnlyDataFrame.Create(age, income);
+ReadOnlyDataFrame same = [age, income];
+
+var row = frame.Rows[1];
+double second = row[1].ToFloat64(); // 48
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let age = ReadOnlySeries.Create([| 34; 51 |], name = "age")
+let income = ReadOnlySeries.Create([| 31.5; 48.0 |], name = "income")
+
+let frame = ReadOnlyDataFrame.Create(age, income)
+let row = frame.Rows[1]
+let second = row[1].ToFloat64() // 48
+
+// An array of columns with different element types needs its type.
+let columns: ReadOnlySeries array = [| age; income |]
+let same = ReadOnlyDataFrame.Create columns
+```
+
+`Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
+you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
+
 ## JSON
 
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
@@ -1186,6 +1486,10 @@ the same rules, as a coordinate or as a property of another type: a value is a n
 nullable `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type
 tag, as in `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind,
 and writes them as UTC, so convert a local time first.
+
+A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
+different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
+UTC times or `DateTimeOffset` for data that you save.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them.
 Writing one throws `NotSupportedException`, and a payload naming one of their tags fails with

@@ -10,7 +10,7 @@ namespace Axiotypic.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
 /// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class BinomialLikelihood
+public sealed class BinomialLikelihood : CountDistribution
 {
     private readonly Expr? _logit;
     private readonly Expr? _logProbability;
@@ -48,9 +48,11 @@ public sealed class BinomialLikelihood
             : new BinomialLikelihood(probability, logProbability: Logarithm(probability));
     }
 
+    internal override string Name => "Binomial";
     internal Expr Probability { get; }
 
-    internal void Validate(object owner, int count) => DistributionInputs.Validate(owner, count, null, Probability);
+    internal void Validate(object owner, int count, string parameter) =>
+        DistributionInputs.Validate(owner, count, null, parameter, ("probability", Probability));
 
     internal Expr LogTerms(BinomialResponse counts)
     {
@@ -129,12 +131,26 @@ internal static class BinomialKernels
         var rows = upstream.Length;
         for (var i = 0; i < rows; i++)
         {
+            if (upstream[i] == 0)
+            {
+                // A log-sum gives no weight to an impossible count, whose own derivative is infinite.
+                continue;
+            }
+
             var row = input.Length == 1 ? 0 : i;
             var x = input[row];
             // With x = ln p the derivatives of ln p and ln(1 − p) are 1 and −1 / (1 / p − 1).
             var (success, failure) = isLog ? (1, ExpMinusOne(-x)) : (x, 1 - x);
-            target[row] += upstream[i] * ((data[i] == 0 ? 0 : data[i] / success)
+            var change = upstream[i] * ((data[i] == 0 ? 0 : data[i] / success)
                 - (data[rows + i] == 0 ? 0 : data[rows + i] / failure));
+            if (!double.IsFinite(change))
+            {
+                // The slope at a tiny probability overflows, but a small weight can bring it back into range.
+                change = (data[i] == 0 ? 0 : upstream[i] * data[i] / success)
+                    - (data[rows + i] == 0 ? 0 : upstream[i] * data[rows + i] / failure);
+            }
+
+            target[row] += change;
         }
     }
 
@@ -157,7 +173,7 @@ internal static class BinomialKernels
 
     // Neither double.ExpM1 nor a plain subtraction keeps the digits of a small x. Here the error of the rounded exponential
     // is in both the difference and its logarithm, and it cancels.
-    private static double ExpMinusOne(double x)
+    internal static double ExpMinusOne(double x)
     {
         var exp = Math.Exp(x);
         return Math.Abs(x) > 1 ? exp - 1 : exp == 1 ? x : (exp - 1) * x / Math.Log(exp);

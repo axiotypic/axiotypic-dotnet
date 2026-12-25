@@ -11,7 +11,7 @@ open Axiotypic.Bayesian.FSharp
 let location name =
     bayes {
         let! mu = parameter "mu" (Normal(0., 2.))
-        let! sd = halfNormal "sd" 1.
+        let! sd = parameter "sd" (HalfNormal 1.)
         return Normal(mu, sd)
     }
     |> scope name
@@ -49,30 +49,37 @@ let counts =
     }
 ```
 
-## Estimated half-normal scales
+## Priors
 
-`halfNormal` takes a fixed scale and declares one value. Use `halfNormalExpr` to estimate the scale of one
-value. Use `halfNormalOn` to declare one value per element of a named dimension.
+`parameter` takes any continuous distribution and declares one value. The distributions are `Normal`, `HalfNormal`,
+`LogNormal` and `Beta`. `parameterOn` declares one value per element of a named dimension, and `parameterBy` one per
+fitted group. Each input of a distribution is a float or an expression, so a model can estimate it.
 
 ```fsharp
 let spreads =
     bayes {
-        let! common = halfNormal "common" 1.
-        return! halfNormalOn "spread" (Dimension("site", 3)) common
+        let! common = parameter "common" (HalfNormal 1.)
+        return! parameterOn "spread" (Dimension("site", 3)) (HalfNormal common)
     }
 ```
-
-For a fixed scale on a dimension, pass `Expr.FromDouble 1.`.
 
 To show names in a summary, give the dimension one name per element, such as
 `Dimension("site", [| "Leeds"; "York"; "Hull" |])`. The first line for `spread` is then `spread[Leeds]`. `parameterBy`
 shows the group keys. See
 [Name the elements in a summary](../Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary).
 
+- If an input has the same element names as the new parameter in another order, building the model throws an
+  `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. See
+  [Pair the inputs of a distribution](../Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution).
+- Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
+  takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
+- To choose between two kinds of prior, give the type of the result:
+  `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`.
+- A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+
 ## Log-normal and beta priors
 
-`logNormal` declares a positive value from the mean and standard deviation of its logarithm. `beta` declares a value
-between 0 and 1 from its shapes α and β. Both have an `Expr` and an `On` form, like `halfNormal`.
+`LogNormal` takes the mean and standard deviation of the logarithm. `Beta` takes the shapes α and β. In this example
 `observeBetaBinomial` fits counts of successes that vary more than a binomial allows.
 
 ```fsharp
@@ -80,8 +87,8 @@ open Axiotypic.Modeling
 
 let passes (counts: BinomialResponse) =
     bayes {
-        let! rate = beta "rate" 2. 2.
-        let! size = logNormal "size" 1. 1.
+        let! rate = parameter "rate" (Beta(2., 2.))
+        let! size = parameter "size" (LogNormal(1., 1.))
         do! observeBetaBinomial "passes" (BetaBinomial(rate * size, (Expr.FromDouble 1. - rate) * size)) counts
     }
 ```
@@ -99,13 +106,36 @@ expression. Pass the log odds if you have them, because they stay accurate near 
 let cures (doses: Expr) (counts: BinomialResponse) =
     bayes {
         let! middle = parameter "middle" (Normal(2., 1.))
-        let! slope = logNormal "slope" 0. 0.5
+        let! slope = parameter "slope" (LogNormal(0., 0.5))
         do! observeBinomial "cured" (BinomialLikelihood.FromLogit(slope * (doses - middle))) counts
     }
 ```
 
 Use `BinomialLikelihood.FromProbability` for a probability. The core README explains the
 [limits at 0 and 1](../Axiotypic.Bayesian/README.md#fit-counts-with-any-probability).
+
+## Smooth curves
+
+`approximateGaussianProcess` declares a smooth curve for any likelihood. The basis gives the interval and the number of
+functions.
+
+```fsharp
+open Axiotypic.Numerics.GaussianProcesses
+
+let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+let curve =
+    bayes {
+        let! length = parameter "length" (LogNormal(log 4., 0.25))
+        let! sd = parameter "sd" (HalfNormal 1.)
+        let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
+        do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
+    }
+```
+
+`draws.PredictCurve("trend", [| 1.; 3. |])` evaluates the curve at new inputs, and `FittedCurve` gives it to an
+[update](../Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve).
+
+See [how to choose the basis](../Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions).
 
 ## Varying intercepts and slopes
 
@@ -118,14 +148,18 @@ open Axiotypic.Modeling
 let schools (spec: RegressionSpec) =
     bayes {
         let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
-        let scales = [| HalfNormal(1.); HalfNormal(0.5) |]
+        let scales: RealDistribution array = [| HalfNormal 1.; LogNormal(-1., 0.5) |]
         let prior = GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2.))
         let! school = groupEffects "school" spec.Varying[0] prior
         do! observeMixed "y" spec beta [| school |]
     }
 ```
 
-For Gaussian responses bind an observation scale with `halfNormal` and call
+A scale prior can be any continuous distribution that gives only positive values. Give an array that you bind to a
+name the type `RealDistribution array`, as above. An array written inside a call to `Correlated` needs no type.
+`Diagonal` takes the priors as separate arguments, as in `GaussianGroupPrior.Diagonal(HalfNormal 1., HalfNormal 0.5)`.
+
+For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution,
 use a population-only specification and `observeWithEffects` or
 `observeGaussianWithEffects`. The core adds any fixed offset once.

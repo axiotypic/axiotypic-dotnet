@@ -175,6 +175,17 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         }
     }
 
+    /// <summary>Finds the short forms of this number.</summary>
+    public ShortNumber ToShort()
+    {
+        var rounded = ToDouble();
+        var isDouble = double.IsFinite(rounded) && FromDouble(rounded) == this;
+        var count = BigInteger.DivRem(_numerator * ShortNumber.One, _denominator, out var remainder);
+        return new(
+            isDouble ? rounded : null,
+            remainder.IsZero && count.GetBitLength() <= ShortNumber.MaxBits ? (Int128)count : null);
+    }
+
     /// <summary>
     /// Returns how far this number is from the start of a range, as a share of its width. It rounds once, to the nearest double.
     /// </summary>

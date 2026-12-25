@@ -307,14 +307,14 @@ public sealed class QrFactorization
 
     private static double MakeReflector(Span<double> x)
     {
-        if (x.Length == 1 || TensorPrimitives.MaxMagnitude<double>(x[1..]) == 0)
+        if (x.Length == 1 || VectorKernels.MaxAbs(x[1..]) == 0)
         {
             return 0;
         }
 
         // Scale by an exact power of two before forming the norm and x[0] - beta. The latter
         // can overflow even when the final diagonal itself fits. Choose the sign to avoid cancellation.
-        var exponent = Math.ILogB(Math.Abs(TensorPrimitives.MaxMagnitude<double>(x)));
+        var exponent = Math.ILogB(VectorKernels.MaxAbs(x));
         Scale(x, -exponent);
         var beta = -Math.CopySign(Math.Sqrt(TensorPrimitives.Dot<double>(x, x)), x[0]);
         var tau = 1 - x[0] / beta;
@@ -331,7 +331,7 @@ public sealed class QrFactorization
         }
 
         // Bring tiny vectors into the normal range before computing the projection.
-        var maximum = Math.Abs(TensorPrimitives.MaxMagnitude<double>(x));
+        var maximum = VectorKernels.MaxAbs(x);
         var exponent = maximum > 0 && maximum < 1e-280 ? Math.ILogB(maximum) : 0;
         if (exponent != 0)
         {

@@ -15,7 +15,7 @@ public sealed class PredictiveTests
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         var location = model.Parameter("mu", new Normal(3, 2));
-        var scale = model.HalfNormal("sigma", 0.5);
+        var scale = model.Parameter("sigma", new HalfNormal(0.5));
         var groups = new Dimension("group", 2);
         var effects = model.Parameter("effect", new Normal(location, scale), groups);
         model.Deterministic("logSigma", Functions.Log(scale));
@@ -46,6 +46,28 @@ public sealed class PredictiveTests
         }
 
         Assert.Throws<InvalidOperationException>(() => earlier.Simulate(draws, 10, token));
+    }
+
+    [Fact]
+    public void AnOutcomeThatOverflowsNamesItsDraw()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        model.Outcome("future", new Normal(Functions.Exp(1000 * x), 1), 1);
+        var draws = model.SamplePrior(40, 3, token);
+
+        // The exponential function overflows above 709.78.
+        var first = Array.FindIndex(draws["x"].Draws(), value => value > 0.70979);
+        Assert.InRange(first, 1, 39);
+        foreach (var error in new[]
+        {
+            Assert.Throws<ArithmeticException>(() => model.Predict(draws, token)),
+            Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 5, token)),
+        })
+        {
+            Assert.Equal($"Invalid 'future' at chain 0, draw {first}.", error.Message);
+        }
     }
 
     [Fact]

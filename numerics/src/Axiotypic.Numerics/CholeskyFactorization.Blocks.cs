@@ -15,11 +15,6 @@ public sealed partial class CholeskyFactorization
     // The number of rows below the diagonal block to solve at a time, so that they stay in the first level of cache.
     private const int SolveWidth = 64;
 
-    // The smallest diagonal entry to factor in blocks. A block subtracts a sum of products, and a product below the
-    // range of double rounds before the subtraction. From here up, that adds less than the rounding error of the
-    // diagonal entries at any order. Below, it can change the sign of a pivot, so the factorization by rows takes over.
-    private const double MinBlockedDiagonal = 1e-302;
-
     // Reads both triangles of a symmetric matrix and writes L and its mirror image over them.
     private static void FactorInBlocks(double[] matrix, int order)
     {
@@ -40,7 +35,7 @@ public sealed partial class CholeskyFactorization
                     rows, width, start, -1.0, 1.0);
             }
 
-            FactorRows(matrix, order, start, width, checkSymmetry: false);
+            FactorRows(matrix, order, start, start, start + width, checkSymmetry: false);
             for (var first = start + width; first < order; first += SolveWidth)
             {
                 SolveRows(matrix, order, start, width, first, Math.Min(SolveWidth, order - first), scratch.Values);
@@ -89,33 +84,23 @@ public sealed partial class CholeskyFactorization
         }
     }
 
-    private static bool HasTinyDiagonal(ReadOnlySpan<double> matrix, int order)
-    {
-        for (var i = 0; i < order; i++)
-        {
-            if (matrix[i * (order + 1)] < MinBlockedDiagonal)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // Compares the triangles a tile at a time, because a column has each entry in another cache line.
-    private static bool IsSymmetric(ReadOnlySpan<double> matrix, int order)
+    private static bool IsSymmetric(ReadOnlySpan<double> matrix, int order,
+        CancellationToken cancellationToken = default)
     {
         const int TileWidth = 32;
         for (var top = 0; top < order; top += TileWidth)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var bottom = Math.Min(order, top + TileWidth);
             for (var left = 0; left <= top; left += TileWidth)
             {
                 for (var i = top; i < bottom; i++)
                 {
-                    for (var j = left; j < Math.Min(i, left + TileWidth); j++)
+                    var row = matrix.Slice(i * order, Math.Min(i, left + TileWidth));
+                    for (var j = left; j < row.Length; j++)
                     {
-                        if (matrix[i * order + j] != matrix[j * order + i])
+                        if (row[j] != matrix[j * order + i])
                         {
                             return false;
                         }

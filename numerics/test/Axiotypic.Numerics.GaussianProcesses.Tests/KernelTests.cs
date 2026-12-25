@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.Intrinsics;
 
 namespace Axiotypic.Numerics.GaussianProcesses;
 
@@ -783,6 +784,102 @@ public sealed class KernelTests
         Assert.Equal(covariance[1], covariance[2]);
         Assert.Equal(2, covariance[0]);
         Assert.Equal(2, covariance[3]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(20)]
+    public void SquaredExponentialGivesAPairTheSameBitsAloneAndInAMatrix(int width)
+    {
+        // No vector holds eleven rows exactly, so each matrix has rows of both kinds.
+        const int rows = 11;
+        var values = RandomRows(rows, width);
+        var transposed = new double[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            transposed[i % width * rows + i / width] = values[i];
+        }
+
+        var x = new ReadOnlyTensorSpan<double>(values, [rows, width]);
+        var columns = new ReadOnlyTensorSpan<double>(transposed, [rows, width], width == 1 ? [1, 0] : [1, rows]);
+        var kernel = Kernels.SquaredExponential(1.3, 0.7);
+        var symmetric = new double[rows * rows];
+        var cross = new double[rows * rows];
+        var copied = new double[rows * rows];
+        kernel.Symmetric(x, symmetric);
+        kernel.Cross(x, x, cross);
+        kernel.Cross(columns, columns, copied);
+        for (var i = 0; i < rows; i++)
+        {
+            for (var j = 0; j < rows; j++)
+            {
+                var alone = kernel.Evaluate(values.AsSpan(i * width, width), values.AsSpan(j * width, width));
+                Assert.Equal(alone, symmetric[i * rows + j]);
+                Assert.Equal(alone, cross[i * rows + j]);
+                Assert.Equal(alone, copied[i * rows + j]);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(20)]
+    public void SquaredDistancesHaveTheSameBitsInVectorsOfEveryWidth(int width)
+    {
+        const int rows = 19;
+        var values = RandomRows(rows, width);
+        var kernel = new SquaredExponentialKernel(1, 0.7);
+        Check<Vector128<double>, Lanes128>(18);
+        Check<Vector256<double>, Lanes256>(16);
+        Check<Vector512<double>, Lanes512>(16);
+
+        void Check<TVector, TLanes>(int count) where TVector : struct where TLanes : IDoubleLanes<TVector>
+        {
+            var x = values.AsSpan(0, width);
+            var distances = new double[rows];
+            Assert.Equal(count, kernel.SquaredDistances<TVector, TLanes>(x, values, distances));
+            for (var j = 0; j < count; j++)
+            {
+                Assert.Equal(kernel.SquaredDistance(x, values.AsSpan(j * width, width)), distances[j]);
+            }
+        }
+    }
+
+    // The magnitudes vary, so that the sum of the squares loses digits and has to recover them.
+    private static double[] RandomRows(int rows, int width)
+    {
+        var random = new Philox(17);
+        var values = new double[rows * width];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = (random.NextDouble() - 0.5) * Math.ScaleB(1, -4 * (i % 7));
+        }
+
+        return values;
+    }
+
+    [Fact]
+    public void SquaredExponentialMeasuresOppositeExtremesInEveryLane()
+    {
+        // The difference overflows, but the two quotients by the length scale differ by 2.
+        const int rows = 9;
+        var values = new double[rows];
+        for (var i = 0; i < rows; i++)
+        {
+            values[i] = i % 3 == 0 ? double.MaxValue : -double.MaxValue;
+        }
+
+        var covariance = new double[rows * rows];
+        Kernels.SquaredExponential(1, double.MaxValue).Symmetric(new(values, [rows, 1]), covariance);
+        for (var i = 0; i < covariance.Length; i++)
+        {
+            Assert.Equal(values[i / rows] == values[i % rows] ? 1 : Math.Exp(-2), covariance[i]);
+        }
     }
 
     [Fact]

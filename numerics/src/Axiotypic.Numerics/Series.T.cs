@@ -267,12 +267,23 @@ public class Series<T>
     /// <exception cref="NumericsArgumentException">The series is categorical and holds an element that is not in its category set.</exception>
     public new ReadOnlySeries<T> AsReadOnly()
     {
+        return CreateView(skipCategoryValidation: !IsCategorical);
+    }
+
+    /// <inheritdoc />
+    internal override ReadOnlySeries AsReadOnlyUnchecked()
+    {
+        return CreateView(skipCategoryValidation: true);
+    }
+
+    private ReadOnlySeries<T> CreateView(bool skipCategoryValidation)
+    {
         return new ReadOnlySeries<T>(
             _memory,
             Name,
             CategoriesToCarry?.AsReadOnly(),
             HasValueLabels ? _valueLabels?.AsReadOnly() : null,
-            skipCategoryValidation: !IsCategorical);
+            skipCategoryValidation);
     }
 
     /// <summary>
@@ -300,6 +311,8 @@ public class Series<T>
     /// The returned series keeps a reference to <paramref name="categories"/>. It checks every element against the set
     /// once, and does not check again if the set changes later.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">An element is neither in <paramref name="categories"/> nor
+    /// missing.</exception>
     public Series<T> WithCategories(CategorySet<T>? categories)
     {
         return new Series<T>(_memory, Name, categories, _valueLabels);

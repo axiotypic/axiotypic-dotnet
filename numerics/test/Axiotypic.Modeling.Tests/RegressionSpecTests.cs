@@ -167,6 +167,7 @@ public sealed class RegressionSpecTests
         var difference = Contrast.Difference(design, 5, 2);
         var stack = Contrast.Stack(difference, Contrast.ForColumn(design.Schema.Columns[4]));
         var buffer = new double[48];
+        buffer[6] = double.NaN;
         var covariance = new TensorSpan<double>(buffer, [6, 6], [8, 1]);
         for (var i = 0; i < 6; i++)
         {
@@ -181,6 +182,48 @@ public sealed class RegressionSpecTests
         stack.TransformCovariance(covariance, destination);
         Assert.Equal([6, 2.25, -1, 2.25, 1, -1], result);
         Assert.Throws<ArgumentException>(() => stack.TransformCovariance(buffer, result));
+        buffer[5] = double.PositiveInfinity;
+        Assert.Throws<ArgumentException>("covariance",
+            () => stack.TransformCovariance(new(buffer, [6, 6], [8, 1]), new(result, [2, 2], [1, 3])));
+    }
+
+    [Fact]
+    public void CovarianceMatchesTheDefinitionInEveryLayout()
+    {
+        // The matrix is not symmetric, so that an exchange of its rows and columns changes the answer.
+        const int Size = 6;
+        var design = Groups();
+        double[][] weights = [[0, 0, 1, 0, 0, 0], [0.5, 0, -2, 0, 0, 3], [1, 2, 3, 4, 5, 6]];
+        var contrast = Contrast.Stack([.. weights.Select(row => Contrast.Linear(design.Schema, row))]);
+        foreach (var (rowStride, columnStride) in new[] { (6, 1), (8, 1), (1, 6), (14, 2) })
+        {
+            var storage = new double[90];
+            var covariance = new TensorSpan<double>(storage, [Size, Size], [rowStride, columnStride]);
+            var expected = new double[weights.Length * weights.Length];
+            for (var k = 0; k < Size; k++)
+            {
+                for (var l = 0; l < Size; l++)
+                {
+                    // Small integers, so that every sum is exact.
+                    var value = (((k * 7) + (l * l * 5)) % 11) - 5;
+                    covariance[k, l] = value;
+                    for (var i = 0; i < expected.Length; i++)
+                    {
+                        expected[i] += weights[i / weights.Length][k] * value * weights[i % weights.Length][l];
+                    }
+                }
+            }
+
+            // The destination can be part of the input.
+            contrast.TransformCovariance(covariance, new TensorSpan<double>(storage, [weights.Length, weights.Length]));
+            Assert.Equal(expected, storage[..expected.Length]);
+        }
+
+        // An entry without a weight must be finite too.
+        var invalid = new double[Size * Size];
+        invalid[0] = double.PositiveInfinity;
+        Assert.Throws<ArgumentException>("covariance", () => Contrast.ForColumn(design.Schema.Columns[2])
+            .TransformCovariance(new ReadOnlyTensorSpan<double>(invalid, [Size, Size]), new double[1].AsTensorSpan([1, 1])));
     }
 
     [Fact]

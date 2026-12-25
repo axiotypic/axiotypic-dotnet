@@ -283,6 +283,14 @@ public class SeriesMetadataTests
     // -------- ReadOnlySeries<T>.WithValueLabels --------
 
     [Fact]
+    public void ReadOnly_WithCategories_Validates_Against_New_Set()
+    {
+        var series = Series.Create([1, 2, 3], "a").AsReadOnly();
+
+        _ = Assert.Throws<NumericsArgumentException>(() => series.WithCategories([1, 2]));
+    }
+
+    [Fact]
     public void ReadOnly_WithValueLabels_Returns_NewInstance_With_UpdatedLabels()
     {
         var labels = new ValueLabelCollection<int>

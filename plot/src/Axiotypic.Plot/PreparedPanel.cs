@@ -23,7 +23,7 @@ internal enum ScaleKind
 
 /// <summary>One side of a panel.</summary>
 /// <param name="Kind">How a value becomes a position.</param>
-/// <param name="Title">The caller's title, or null.</param>
+/// <param name="Title">The caller's title, or else the name that the columns share, or null.</param>
 /// <param name="Domain">
 /// The limits, or null when the axis has none and no row is drawn. Preparation never makes up limits for a panel with no data.
 /// </param>
@@ -31,6 +31,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 {
     /// <summary>Gets whether the scale starts with its largest value, on the left or at the bottom.</summary>
     public bool IsReversed { get; init; }
+
+    /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
+    public bool HasColumnTitle { get; init; }
 }
 
 /// <summary>The exact limits of a scale. The start is always less than the end.</summary>
@@ -70,6 +73,9 @@ internal abstract record PreparedColumn(string Name)
     {
         return ReadExact(row).ToString();
     }
+
+    /// <summary>Reads the short forms of the same value, which are much faster to place.</summary>
+    public abstract ShortNumber ReadShort(int row);
 }
 
 /// <summary>A named column in the caller's own type, with its missing rows still in place.</summary>
@@ -78,12 +84,18 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
 {
     private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
 
+    private NumberReader<T> Reader => _reader ?? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.");
+
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)
     {
-        return _reader is null
-            ? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.")
-            : _reader.ToExact(Values.Values[row]);
+        return Reader.ToExact(Values.Values[row]);
+    }
+
+    /// <inheritdoc/>
+    public override ShortNumber ReadShort(int row)
+    {
+        return Reader.ToShort(Values.Values[row]);
     }
 
     /// <inheritdoc/>

@@ -1,0 +1,163 @@
+# Open saved draws in ArviZ
+
+[`saved_draws.py`](saved_draws.py) reads a file that `Axiotypic.Bayesian` saved. It returns the
+[DataTree](https://docs.xarray.dev/en/stable/generated/xarray.DataTree.html) that [ArviZ](https://python.arviz.org/)
+uses, and can write it as netCDF. The .NET build and tests do not need it.
+
+## Run it
+
+Install [uv](https://docs.astral.sh/uv/), then run the script from this directory. The first command lists the
+variables, and the second also writes a netCDF file:
+
+```shell
+uv run --locked saved_draws.py schools.axiotypic
+uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
+```
+
+To use the tree in Python, run `uv run --locked python` here:
+
+```python
+import arviz as az
+from saved_draws import read_draws, write_netcdf
+
+tree = read_draws("schools.axiotypic")
+az.summary(tree, ci_prob=0.9)
+az.plot_forest(tree).savefig("schools.png")
+write_netcdf(tree, "schools.nc")
+```
+
+For prior draws, add `group="prior"` to the ArviZ call.
+
+`write_netcdf` turns off the mark for missing values that xarray adds to a file, because the draws have none. Open the
+file with `xarray.open_datatree("schools.nc")`.
+
+A netCDF file holds the group keys and element names, just as the saved draws do. Both can be names of people.
+
+## What the tree holds
+
+| Draws | Groups | Sample dimensions |
+| --- | --- | --- |
+| `PriorDraws` | `prior` | `chain`, `draw` |
+| `Posterior` | `posterior`, `sample_stats` | `chain`, `draw` |
+| `ResampledPosterior` | `posterior` | `sample` |
+| `UpdatedPosterior` | Refused, because the draws have weights and ArviZ would ignore them | |
+| `ImportedPosterior`, and any draws that began with one | Refused, because the script does not read them | |
+
+For weighted draws that did not begin with an import, call `Resample()` in .NET, save the result and open that file.
+Draws that began with an import keep a record of it after `Resample()`, so the script refuses them too.
+
+**`sample_stats`** has one value for each draw of a fit:
+
+| Name | Field in the file |
+| --- | --- |
+| `lp` | `logDensity` |
+| `acceptance_rate` | `meanAcceptance` |
+| `tree_depth` | `depth` |
+| `n_steps` | `leapfrogSteps` |
+| `diverging` | `termination`, if it is `divergence` |
+| `energy` | `energy`. `az.bfmi` needs it, and gives the same values as `Ebfmi` in .NET. |
+
+Resampled draws have no `sample_stats`, because those records describe the original run.
+
+**Labels.** Each dimension keeps its name and has these labels:
+
+- the column names of a design, for coefficients;
+- the group keys;
+- the element names;
+- otherwise the positions, from 0.
+
+A group effect also has the attribute `design_column`, the column that it multiplies. The names `school.slope1.effect`
+and `school.slope2.effect` do not show it.
+
+**Two dimensions with one name.** Dimensions with the same name and the same labels become one. If the labels differ, or
+their order, each one gets its own name. The first keeps `item`, and the others get `item_2`, `item_3` and so on, in the
+order of the variables in the file. If the file already has a dimension or a variable named `item_2`, that one keeps its
+name and the numbers skip it. Dimensions that have only positions stay apart, unless they are one dimension in the file,
+because nothing shows that their elements match. A variable has at most one dimension besides the sample dimensions.
+
+**Repeated column names.** A design can have two columns with one name. Labels must differ, so each of these columns gets
+its position too, counted from 0: `Intercept (0)` and `Intercept (1)`. The attribute `saved_labels` of the dimension
+lists the names from the file, in order.
+
+**Names that cannot stay.** Some names would make a variable disappear or cause an error, so the tree changes them:
+
+| Name in the file | Reason | Name in the tree |
+| --- | --- | --- |
+| The name of a variable, for a dimension | A tree has one list of names for both | `item_2`, as above. The variable keeps its name. |
+| `chain`, `draw`, `sample` | ArviZ uses them for the draws, and `az.extract` makes `sample` for every fit | `sample_2` |
+| `ci_bound`, `label`, `summary` | `az.summary` adds dimensions with these names | `summary_2` |
+| `__values__` | xarray reads it from netCDF as a variable with no name | `__values___2` |
+| `.`, `..` | They mean a group | `_` |
+| Any name with `/` or a null character | `/` separates groups, and netCDF cannot hold a null character | `cost_benefit` for `cost/benefit` |
+| Any name with `_nc4_non_coord_` | h5netcdf removes this text | `_nc4-non_coord_` in its place |
+
+If a variable gets another name, the script gives a warning, and the attribute `saved_name` holds the name from the file.
+`write_netcdf` reads the names back and gives an error if one is missing. It also gives an error if a label or a saved
+name has a null character.
+
+**What it leaves out.** The tree does not hold the log likelihoods, the coordinates on the sampler's scale, the largest
+energy increase of each transition, or the checks of an update.
+
+## Resampled draws
+
+These draws are in no order, so R-hat and the effective sample size mean nothing for them. The tree gives them the one
+dimension `sample`. In ArviZ 1.4.0:
+
+- `az.summary(tree)`, `az.rhat(tree)`, `az.ess(tree)` and `az.mcse(tree)` give an error.
+- `az.summary(tree, kind="stats", sample_dims="sample")` gives means and intervals.
+- **`az.ess` and `az.mcse` with `sample_dims="sample"` still give numbers.** Do not use them. They treat the draws as one
+  chain.
+
+## Compare the results with .NET
+
+The means and standard deviations agree, and so do split R-hat and most bulk sample sizes. Set `ci_prob=0.9` for the
+interval that a .NET summary shows. The differences come from the methods:
+
+| Result | .NET | ArviZ 1.4.0 |
+| --- | --- | --- |
+| Interval | 90% unless you choose another | 89% unless you choose another |
+| Tail sample size | At 5% and 95% | At the ends of the interval, so at 5.5% and 94.5% unless you set `ci_prob=0.9` or `prob=(0.05, 0.95)` |
+| Tail sample size, if the 95% point is exactly a draw | That draw is in the upper tail | It is not |
+| Bulk and tail sample sizes, if half a chain has an odd number of draws | Ends the sum of autocorrelations where R's `posterior` package does | Can add one more pair |
+| Rank R-hat, odd chains | Measures distances from the median of all draws | Leaves out the middle draw of each chain first |
+| Rank R-hat, ties | The two draws nearest the median are equally far from it, and share a rank | Rounding can give them different ranks |
+| Sample size for the mean, short chains | Adds pairs up to the first one that is not positive | Also stops a few lags before the end |
+| R-hat of a single chain | Compares its two halves | NaN |
+| A quantity that never changes | The sample sizes are NaN | The sample sizes are the number of draws |
+
+[`test_diagnostics.py`](tests/test_diagnostics.py) applies the .NET rules to the same draws and gets the .NET results, to
+10 digits for R-hat and 9 for sample sizes.
+
+## What it checks
+
+The script treats the file as untrusted. It checks the size, then the checksum, the version of the layout, the position
+of each array, and the name and version of the format. Only then does it read the other fields. Nothing in a file can
+name a type or run code. An error starts with one of the words in
+[Rules for saved files](../../docs/saved-files.md#errors).
+
+A preview of the library that did not save energies wrote files that this script refuses with `MissingField`. The .NET
+reader refuses them too. The format can still change in this way until its first stable release.
+
+The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
+with a divergence exactly when its energy increase is above the limit. It does not repeat the checks of parts that the
+tree leaves out, such as the history of an update.
+
+## Run the tests
+
+```shell
+uv run --locked pytest
+```
+
+[`tests/WriteTestFiles.cs`](tests/WriteTestFiles.cs) writes the files in `tests/files`. It also writes `expected.json`,
+with the hashes, names and summaries that .NET has for the same draws in memory. Run it again when the format changes:
+
+```shell
+dotnet run --file tests/WriteTestFiles.cs
+```
+
+With nothing changed, it writes the same bytes on the same platform. Another processor can give other draws.
+
+uv uses the Python version in `.python-version`, here and in CI. Any release of Python 3.14 should also work.
+
+To move to newer packages, edit `pyproject.toml`, run `uv lock` and run the tests. If ArviZ has changed a method, a test
+fails, and the tables above need a correction.

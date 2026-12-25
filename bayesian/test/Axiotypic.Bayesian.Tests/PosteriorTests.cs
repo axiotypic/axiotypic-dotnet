@@ -22,7 +22,7 @@ public sealed class PosteriorTests
         var model = new Model();
         var dimension = new Dimension("school", 2);
         var offsets = model.Parameter("z", new Normal(0, 1), dimension);
-        var scale = model.HalfNormal("sigma", 2);
+        var scale = model.Parameter("sigma", new HalfNormal(2));
         var original = model.Compile();
         var effects = model.Deterministic("effect", scale * offsets, dimension);
         model.Deterministic("total", Functions.Sum(effects));
@@ -132,6 +132,89 @@ public sealed class PosteriorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => v.Summary(level: 1));
         Assert.Throws<ArgumentException>(() => v.CopyDrawsTo(new TensorSpan<double>(buffer, [100, 2, 2])));
         Assert.Throws<ArgumentException>(() => v.CopyDrawsTo(0, new TensorSpan<double>(buffer, [2, 100], [0, 1])));
+    }
+
+    [Fact]
+    public void ASummaryOfAllElementsEqualsTheSummaryOfEach()
+    {
+        var model = new Model();
+        var v = model.Parameter("v", new Normal(0, 1), new Dimension("part", 3));
+        // Many of these round to zero, so ties take the place of ranks that other elements have without a tie.
+        model.Deterministic("ties", Functions.Exp(-1000 * v * v));
+        model.Deterministic("constant", 0 * v);
+        var posterior = model.Sample(s_settings with { Draws = 75 }, cancellationToken: TestContext.Current.CancellationToken);
+        ElementSummary[] each = [.. posterior.Variables.SelectMany(variable =>
+            Enumerable.Range(0, variable.Length).Select(i => variable.Summary(i, 0.8)))];
+        Assert.Equal(9, each.Length);
+        Assert.InRange(posterior["ties"].Draws(2).Count(0.0), 20, 130);
+        Assert.Equal(each, posterior.Summary(0.8));
+        Assert.Equal(each, posterior.Variables.SelectMany(x => x.Summaries(0.8)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => posterior.Summary(1));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(3, 1, 2)]
+    [InlineData(1, 20, 1)]
+    [InlineData(2, 20, 1)]
+    [InlineData(3, 20, 4)]
+    public void CopiesFillOnlyTheirCellsInEveryLayout(int chains, int draws, int length)
+    {
+        var variable = new PosteriorVariable(chains, draws, "v", length, null, null, derived: false);
+        double Value(int c, int d, int e) => 10000 * c + 10 * d + e;
+        for (var c = 0; c < chains; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                variable.Store(c, d, [.. Enumerable.Range(0, length).Select(e => Value(c, d, e))], ParameterTransform.Identity);
+            }
+        }
+
+        foreach (var step in new[] { 1, 3 })
+        {
+            foreach (var order in new int[][] { [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0] })
+            {
+                nint[] shape = [chains, draws, length];
+                var cells = Enumerable.Repeat(double.NaN, step * chains * draws * length).ToArray();
+                var all = new TensorSpan<double>(cells, shape, Strides(shape, order, step));
+                variable.CopyDrawsTo(all);
+                for (var i = 0; i < chains * draws * length; i++)
+                {
+                    var (c, d, e) = (i / length / draws, i / length % draws, i % length);
+                    Assert.Equal(Value(c, d, e), all[c, d, e]);
+                }
+
+                Assert.Equal(chains * draws * length, cells.Count(double.IsFinite));
+            }
+
+            foreach (var order in new int[][] { [0, 1], [1, 0] })
+            {
+                nint[] shape = [chains, draws];
+                var cells = Enumerable.Repeat(double.NaN, step * chains * draws).ToArray();
+                var one = new TensorSpan<double>(cells, shape, Strides(shape, order, step));
+                variable.CopyDrawsTo(length - 1, one);
+                for (var i = 0; i < chains * draws; i++)
+                {
+                    Assert.Equal(Value(i / draws, i % draws, length - 1), one[i / draws, i % draws]);
+                }
+
+                Assert.Equal(chains * draws, cells.Count(double.IsFinite));
+            }
+        }
+    }
+
+    // Nests the axes in this order, from the slowest to the fastest. The step is between neighbors on the fastest one.
+    private static nint[] Strides(nint[] shape, int[] order, int step)
+    {
+        var strides = new nint[shape.Length];
+        nint next = step;
+        foreach (var axis in order.Reverse())
+        {
+            strides[axis] = shape[axis] == 1 ? 0 : next;
+            next *= shape[axis];
+        }
+
+        return strides;
     }
 
     [Fact]

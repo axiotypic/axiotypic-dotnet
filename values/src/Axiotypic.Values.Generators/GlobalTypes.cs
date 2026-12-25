@@ -55,6 +55,7 @@ internal static class GlobalTypes
 
     private const string CoreNamespace = "global::Axiotypic";
     public const string AsciiString = $"{CoreNamespace}.AsciiString";
+    public const string CharSequence = $"{CoreNamespace}.CharSequence";
     public const string IConvertibleTo = $"{CoreNamespace}.IConvertibleTo";
     public const string ISpanSerializable = $"{CoreNamespace}.ISpanSerializable";
     public const string MemoryThresholds = $"{CoreNamespace}.Runtime.Helpers.MemoryThresholds";

@@ -221,7 +221,7 @@ public sealed class BinomialLikelihoodTests
         Model Build(Func<Expr, Func<Expr, BinomialLikelihood>> create)
         {
             var model = new Model();
-            var rates = model.Beta("rate", 2, 3, groups);
+            var rates = model.Parameter("rate", new Beta(2, 3), groups);
             model.Observe("hits", create(rates)(Functions.Log(rates) - Functions.Log(1 - rates)), counts);
             return model;
         }
@@ -291,7 +291,7 @@ public sealed class BinomialLikelihoodTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        var rate = model.Beta("rate", 2, 3);
+        var rate = model.Parameter("rate", new Beta(2, 3));
         model.Observe("hits", BinomialLikelihood.FromProbability(rate * Expr.Constant([1])), Response.Binomial(s_hits, Trials));
         var fit = model.Sample(new NutsOptions(347) { Chains = 4, Warmup = 500, Draws = 4000 }, cancellationToken: token);
 
@@ -330,7 +330,7 @@ public sealed class BinomialLikelihoodTests
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
-        model.Beta("rate", 2, 2);
+        model.Parameter("rate", new Beta(2, 2));
         var source = model.SamplePrior(500, 3, token);
         var batch = source.BeginUpdate();
         var rate = batch.Retain("rate");
@@ -382,7 +382,7 @@ public sealed class BinomialLikelihoodTests
     public void AFailedDeclarationLeavesTheModelUnchanged()
     {
         var model = new Model();
-        var x = model.Beta("x", 1, 1);
+        var x = model.Parameter("x", new Beta(1, 1));
         var counts = Response.Binomial([1, 2], 3);
         var before = Evaluate(model, [0.2]);
         Assert.Throws<ArgumentNullException>("logit", () => BinomialLikelihood.FromLogit(null!));
@@ -391,7 +391,7 @@ public sealed class BinomialLikelihoodTests
         Assert.Throws<ArgumentOutOfRangeException>("probability",
             () => BinomialLikelihood.FromProbability(Expr.Constant([0.5, 1.1])));
         var valid = BinomialLikelihood.FromProbability(x);
-        var foreign = BinomialLikelihood.FromProbability(new Model().Beta("x", 1, 1));
+        var foreign = BinomialLikelihood.FromProbability(new Model().Parameter("x", new Beta(1, 1)));
         var three = BinomialLikelihood.FromLogit(x + Expr.Constant([1, 2, 3]));
         var missing = Response.Binomial<double>([1, double.NaN], 3);
         Assert.Throws<ArgumentNullException>("likelihood", () => model.Observe("hits", (BinomialLikelihood)null!, counts));

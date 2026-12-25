@@ -10,10 +10,16 @@ namespace Axiotypic.Measurements;
 public static class Variable
 {
     /// <summary>Defines a nominal or ordinal codebook in declaration order.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is neither nominal nor ordinal.</exception>
+    /// <exception cref="ArgumentException">The ID is the default value, there are no categories, one is null, or a key or
+    /// code repeats.</exception>
     public static VariableDefinition<T> Categorical<T>(DefinitionId id, MeasurementScale scale,
         params Category<T>[] categories) where T : notnull => Categorical(id, scale, categories, null);
 
     /// <summary>Defines a nominal or ordinal codebook with optional metadata.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is neither nominal nor ordinal.</exception>
+    /// <exception cref="ArgumentException">The ID is the default value, there are no categories, one is null, or a key or
+    /// code repeats.</exception>
     public static VariableDefinition<T> Categorical<T>(DefinitionId id, MeasurementScale scale,
         Category<T>[] categories, VariableMetadata? metadata) where T : notnull
     {
@@ -29,6 +35,8 @@ public static class Variable
     }
 
     /// <summary>Defines a bounded numeric variable without a storage unit.</summary>
+    /// <exception cref="ArgumentException">The ID is the default value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is unspecified or undefined.</exception>
     public static VariableDefinition<T> Numeric<T>(DefinitionId id, MeasurementScale scale,
         NumericDomain<T> domain, VariableMetadata? metadata = null) where T : notnull, INumber<T>
     {
@@ -38,7 +46,12 @@ public static class Variable
     }
 
     /// <summary>Defines a decimal variable with bounds expressed in the specified storage unit.</summary>
-    /// <remarks>Temperature readings require an interval scale. Absolute quantities use the designated unit one.</remarks>
+    /// <remarks>
+    /// Temperature readings require an interval scale. Absolute quantities use <see cref="KnownUnits.One"/> for counts or
+    /// <see cref="KnownUnits.Fraction"/> for fractions.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The ID is the default value, or the scale does not suit the unit.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is unspecified or undefined.</exception>
     public static VariableDefinition<decimal> Quantity(DefinitionId id, MeasurementScale scale,
         UnitDefinition storageUnit, NumericDomain<decimal> domain, VariableMetadata? metadata = null)
     {
@@ -56,6 +69,9 @@ public static class Variable
     }
 
     /// <summary>Defines an in-process variable with a deterministic, immutable custom domain.</summary>
+    /// <exception cref="ArgumentException">The ID is the default value, or the domain is not of the kind
+    /// <see cref="DomainKind.Custom"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is unspecified or undefined.</exception>
     public static VariableDefinition<T> Custom<T>(DefinitionId id, MeasurementScale scale,
         IValueDomain<T> domain, VariableMetadata? metadata = null) where T : notnull
     {

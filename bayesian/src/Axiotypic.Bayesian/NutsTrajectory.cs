@@ -85,10 +85,11 @@ public sealed class NutsTrajectory
 
     internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
     {
-        var momentum = new double[Integrator.CoordinateCount];
+        var inverseMass = Integrator.InverseMass;
+        var momentum = NormalDistribution.Standard.Sample(inverseMass.Length, rng);
         for (var i = 0; i < momentum.Length; i++)
         {
-            momentum[i] = NormalDistribution.Standard.Sample(rng) / Math.Sqrt(Integrator.InverseMass[i]);
+            momentum[i] /= Math.Sqrt(inverseMass[i]);
         }
 
         return previous.Copy(momentum);
@@ -212,13 +213,18 @@ public sealed class NutsTrajectory
         {
             // In mass-whitened coordinates the displacement is M^(1/2) Δq and the momentum
             // is M^(-1/2) p. The two factors cancel in each endpoint dot product.
+            // Read the spans once. Slices of one length let the compiler drop the bounds checks.
+            var from = left.Position;
+            var to = right.Position[..from.Length];
+            var first = left.Momentum[..from.Length];
+            var last = right.Momentum[..from.Length];
             var start = 0.0;
             var end = 0.0;
-            for (var i = 0; i < left.Position.Length; i++)
+            for (var i = 0; i < from.Length; i++)
             {
-                var distance = right.Position[i] - left.Position[i];
-                start += distance * left.Momentum[i];
-                end += distance * right.Momentum[i];
+                var distance = to[i] - from[i];
+                start += distance * first[i];
+                end += distance * last[i];
             }
 
             return !(start > 0 && end > 0);

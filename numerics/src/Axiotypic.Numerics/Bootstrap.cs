@@ -30,14 +30,7 @@ public static partial class Bootstrap
         var results = new double[iterations];
         for (var i = 0; i < iterations; i++)
         {
-            var mean = new MeanAccumulator();
-            for (var j = 0; j < sample.Length; j++)
-            {
-                var value = sample[rng.NextInt32(sample.Length)];
-                mean.Add(NumericsNumberHelper.ConvertInputChecked<T, double>(value));
-            }
-
-            results[i] = mean.GetMean();
+            results[i] = DrawMean(sample, rng);
         }
 
         return results;
@@ -59,5 +52,18 @@ public static partial class Bootstrap
     {
         ArgumentNullException.ThrowIfNull(sample);
         return Mean(sample.AsReadOnlySpan(), iterations, rng);
+    }
+
+    private static double DrawMean<T>(ReadOnlySpan<T> sample, IRandomSource rng)
+        where T : struct, INumberBase<T>
+    {
+        var mean = new MeanAccumulator();
+        for (var i = 0; i < sample.Length; i++)
+        {
+            var value = sample[rng.NextInt32(sample.Length)];
+            mean.Add(NumericsNumberHelper.ConvertInputChecked<T, double>(value));
+        }
+
+        return mean.GetMean();
     }
 }

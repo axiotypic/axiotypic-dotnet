@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
@@ -16,6 +17,8 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
     internal GaussianProcessKernel Kernel => kernel;
     internal double Jitter => jitter;
     internal bool Latent => latent;
+    // The factor, with the exponentials of the covariance above its diagonal, and then the whitened residuals. The
+    // check of a saved density reads the residuals from the last values.
     internal int WorkspaceLength { get; } = checked(inputs.Length * inputs.Length + inputs.Length);
 
     internal string FailureMessage =>
@@ -115,34 +118,101 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
 
         // Reverse the scalar Cholesky recurrence, counting each symmetric
         // covariance pair once. See Murray (2016), arXiv:1602.07527.
-        for (var i = n - 1; i >= 0; i--)
+        // Take four rows at a time, from the last. Each element still gets its terms in the order of the plain
+        // recurrence, one row after the other, so the result has the same bits.
+        for (var last = n - 1; last >= 0; last -= Block)
         {
-            for (var j = i; j >= 0; j--)
+            // The sensitivity to each covariance replaces its adjoint, which has no further use.
+            var first = Math.Max(0, last - Block + 1);
+            for (var i = last; i >= first; i--)
             {
-                var sensitivity = adjoint[i * n + j] / lower[j * n + j];
-                if (i == j)
+                for (var j = i; j >= first; j--)
                 {
-                    sensitivity *= 0.5;
-                    if (!latent)
+                    var sensitivity = adjoint[i * n + j] / lower[j * n + j];
+                    if (i == j)
                     {
-                        dp[2] += sensitivity;
+                        sensitivity *= 0.5;
+                        if (!latent)
+                        {
+                            dp[2] += sensitivity;
+                        }
                     }
-                }
-                else
-                {
-                    adjoint[j * n + j] -= sensitivity * lower[i * n + j];
-                }
+                    else
+                    {
+                        adjoint[j * n + j] -= sensitivity * lower[i * n + j];
+                    }
 
-                for (var k = 0; k < j; k++)
-                {
-                    adjoint[i * n + k] -= sensitivity * lower[j * n + k];
-                    adjoint[j * n + k] -= sensitivity * lower[i * n + k];
+                    // On the diagonal both lines update the same row, which counts the pair twice.
+                    var factor = -sensitivity;
+                    var weight = new ReadOnlySpan<double>(in factor);
+                    VectorKernels.AccumulateProduct(adjoint.Slice(i * n, j), lower.Slice(j * n, j), weight);
+                    VectorKernels.AccumulateProduct(adjoint.Slice(j * n, j), lower.Slice(i * n, j), weight);
+                    adjoint[i * n + j] = sensitivity;
                 }
+            }
 
-                var correlation = StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], parameters[0], out var slope);
-                dp[0] += sensitivity * slope * parameters[1] / parameters[0];
-                dp[1] += sensitivity * correlation;
+            // Only the block that ends at row 0 can have fewer than four rows, and no column comes before it.
+            for (var j = first - 1; j >= 0; j--)
+            {
+                ReverseColumn(lower, adjoint, n, first, j);
+            }
+
+            for (var i = last; i >= first; i--)
+            {
+                for (var j = i; j >= 0; j--)
+                {
+                    // The factorization kept each exponential above the diagonal. On the diagonal it is 1.
+                    var sensitivity = adjoint[i * n + j];
+                    var decay = i == j ? 1 : lower[j * n + i];
+                    var correlation = StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], parameters[0], ref decay,
+                        out var slope);
+                    dp[0] += sensitivity * slope * parameters[1] / parameters[0];
+                    dp[1] += sensitivity * correlation;
+                }
             }
         }
+    }
+
+    private const int Block = 4;
+
+    // Finds the sensitivities x to w of four rows at a column before them. Then subtracts the terms of these four pairs
+    // from the rest of the rows, and from the row of the column. The last row comes first, as in the plain recurrence.
+    private static void ReverseColumn(ReadOnlySpan<double> lower, Span<double> adjoint, int n, int first, int j)
+    {
+        var length = j + 1;
+        var a = adjoint.Slice((first + 3) * n, length);
+        var b = adjoint.Slice((first + 2) * n, length);
+        var c = adjoint.Slice((first + 1) * n, length);
+        var d = adjoint.Slice(first * n, length);
+        var p = lower.Slice((first + 3) * n, length);
+        var q = lower.Slice((first + 2) * n, length);
+        var r = lower.Slice((first + 1) * n, length);
+        var s = lower.Slice(first * n, length);
+        var pivot = lower.Slice(j * n, length);
+        var target = adjoint.Slice(j * n, length);
+        var (x, y, z, w) = (a[j] / pivot[j], b[j] / pivot[j], c[j] / pivot[j], d[j] / pivot[j]);
+        var k = 0;
+        for (; k <= j - Vector<double>.Count; k += Vector<double>.Count)
+        {
+            var column = new Vector<double>(pivot[k..]);
+            (new Vector<double>(a[k..]) - column * x).CopyTo(a[k..]);
+            (new Vector<double>(b[k..]) - column * y).CopyTo(b[k..]);
+            (new Vector<double>(c[k..]) - column * z).CopyTo(c[k..]);
+            (new Vector<double>(d[k..]) - column * w).CopyTo(d[k..]);
+            (new Vector<double>(target[k..]) - new Vector<double>(p[k..]) * x - new Vector<double>(q[k..]) * y
+                - new Vector<double>(r[k..]) * z - new Vector<double>(s[k..]) * w).CopyTo(target[k..]);
+        }
+
+        for (; k < j; k++)
+        {
+            a[k] -= pivot[k] * x;
+            b[k] -= pivot[k] * y;
+            c[k] -= pivot[k] * z;
+            d[k] -= pivot[k] * w;
+            target[k] = target[k] - p[k] * x - q[k] * y - r[k] * z - s[k] * w;
+        }
+
+        target[j] = target[j] - p[j] * x - q[j] * y - r[j] * z - s[j] * w;
+        (a[j], b[j], c[j], d[j]) = (x, y, z, w);
     }
 }

@@ -131,6 +131,8 @@ public sealed class HierarchicalTests
         double[] q = [0.25, 0.5, -0.25, Math.Log(0.5), Math.Log(0.25), Math.Log(0.4), Math.Log(4), -Math.Log(9),
             Math.Log(4), 1, -1, 0, -1, 0, 1, 0.5, -1, 1];
         var gradient = new double[q.Length];
+
+        // docs/lkj-reference.fsx calculates this value and the logits.
         Assert.Equal(-36.06529188216334, model.Evaluate(q, gradient), 11);
         var outputs = At(model, q);
         double[] expected = [-0.478, -0.318, 0.336, -0.022, 0.864, 1.368];
@@ -143,9 +145,9 @@ public sealed class HierarchicalTests
         Assert.Equal(0.6, correlations[0], 12);
         Assert.Equal(-0.8, correlations[1], 12);
         Assert.Equal(-0.192, correlations[2], 12);
-        CheckDerivatives(model, q);
-        CheckDerivatives(model, new double[18]);
-        CheckDerivatives(model, Enumerable.Range(0, 18).Select(i => 0.6 * Math.Cos(i)).ToArray());
+        GraphTests.CheckGradient(model, q);
+        GraphTests.CheckGradient(model, new double[18]);
+        GraphTests.CheckGradient(model, Enumerable.Range(0, 18).Select(i => 0.6 * Math.Cos(i)).ToArray());
     }
 
     [Fact]
@@ -161,8 +163,8 @@ public sealed class HierarchicalTests
         {
             var intercept = school.Scope("intercept");
             var slope = school.Scope("slope");
-            var sa = intercept.HalfNormal("scale", 1);
-            var sb = slope.HalfNormal("scale", 0.5);
+            var sa = intercept.Parameter("scale", new HalfNormal(1));
+            var sb = slope.Parameter("scale", new HalfNormal(0.5));
             var factor = school.CorrelationMatrix("correlation", 2, CorrelationPrior.Lkj(2)).Cholesky;
             var dimension = Dimension.ForGroups(groups);
             var za = intercept.Parameter("z", new Normal(0, 1), dimension);
@@ -188,27 +190,10 @@ public sealed class HierarchicalTests
             Assert.Equal(left[i], right[i], 12);
         }
 
-        var error = Assert.Throws<ArgumentException>(() => graph.HalfNormal("school.slope.scale", 1));
+        var error = Assert.Throws<ArgumentException>(() => graph.Parameter("school.slope.scale", new HalfNormal(1)));
         Assert.Contains("school.slope.scale", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => graph.Scope("school.slope"));
-        Assert.Throws<ArgumentException>(() => graph.Scope("school").HalfNormal("bad\nname", 1));
+        Assert.Throws<ArgumentException>(() => graph.Scope("school").Parameter("bad\nname", new HalfNormal(1)));
         Assert.Throws<ArgumentException>(() => graph.Scope(" "));
-    }
-
-    private static void CheckDerivatives(CompiledModel model, double[] q)
-    {
-        var gradient = new double[q.Length];
-        var scratch = new double[q.Length];
-        Assert.True(double.IsFinite(model.Evaluate(q, gradient)));
-        for (var i = 0; i < q.Length; i++)
-        {
-            var saved = q[i];
-            q[i] = saved + 1e-5;
-            var above = model.Evaluate(q, scratch);
-            q[i] = saved - 1e-5;
-            var below = model.Evaluate(q, scratch);
-            q[i] = saved;
-            Assert.InRange(Math.Abs(gradient[i] - ((above - below) / 2e-5)), 0, 1e-7);
-        }
     }
 }

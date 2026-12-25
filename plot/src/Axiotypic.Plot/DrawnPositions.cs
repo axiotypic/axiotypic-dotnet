@@ -10,36 +10,50 @@ namespace Axiotypic.Plot;
 /// <summary>Remembers where the rows of a layer went, to find different values that share a position.</summary>
 internal sealed class DrawnPositions
 {
-    private readonly List<int> _rows = [];
-    private readonly List<double> _x = [];
-    private readonly List<double> _y = [];
+    private readonly PreparedLayer _layer;
 
-    public void Add(int row, PointD position)
+    // Arrays of the full size take less memory than lists that grow, even when most rows are outside the limits.
+    private readonly int[] _rows;
+    private readonly double[] _x;
+    private readonly double[] _y;
+    private int _count;
+
+    public DrawnPositions(PreparedLayer layer)
     {
-        _rows.Add(row);
-        _x.Add(position.X);
-        _y.Add(position.Y);
+        _layer = layer;
+        var length = layer.Runs.Sum(static run => run.Length);
+        (_rows, _x, _y) = (new int[length], new double[length], new double[length]);
     }
 
-    /// <summary>Reports each channel of the layer in which different values share a position.</summary>
-    public void FindLosses(PreparedPanel panel, PreparedLayer layer, ImmutableArray<PlotDiagnostic>.Builder losses)
+    /// <summary>Adds a row that is drawn. Add each one once.</summary>
+    public void Add(int row, PointD position)
     {
-        // Preparation puts x first and y second.
-        FindLosses(panel, layer, layer.Channels[0], _x, losses);
-        FindLosses(panel, layer, layer.Channels[1], _y, losses);
+        (_rows[_count], _x[_count], _y[_count]) = (row, position.X, position.Y);
+        _count++;
+    }
+
+    /// <summary>Reports each channel of the layer in which different values share a position. Call it once, after the last row.</summary>
+    public void FindLosses(PreparedPanel panel, ImmutableArray<PlotDiagnostic>.Builder losses)
+    {
+        // Preparation puts x first and y second. Finding them changes the order of the rows, so the first channel needs a copy.
+        FindLosses(panel, _layer.Channels[0], _x.AsSpan(0, _count), _rows.AsSpan(0, _count).ToArray(), losses);
+        FindLosses(panel, _layer.Channels[1], _y.AsSpan(0, _count), _rows.AsSpan(0, _count), losses);
     }
 
     private void FindLosses(
         PreparedPanel panel,
-        PreparedLayer layer,
         PreparedColumn column,
-        List<double> positions,
+        Span<double> sorted,
+        Span<int> rows,
         ImmutableArray<PlotDiagnostic>.Builder losses)
     {
+        if (AreAllDifferent(sorted))
+        {
+            return;
+        }
+
         // Sort rather than hash, because it is easy to choose numbers that share a hash code.
-        var sorted = positions.ToArray();
-        var rows = _rows.ToArray();
-        Array.Sort(sorted, rows);
+        sorted.Sort(rows);
         var count = 0;
         (int Earlier, int Later) first = (0, int.MaxValue);
         for (int start = 0, end; start < sorted.Length; start = end)
@@ -48,7 +62,7 @@ internal sealed class DrawnPositions
             {
             }
 
-            if (end - start > 1 && FindOther(rows.AsSpan(start, end - start), column) is { } found)
+            if (end - start > 1 && FindOther(rows[start..end], column) is { } found)
             {
                 count++;
                 first = found.Later < first.Later ? found : first;
@@ -61,11 +75,11 @@ internal sealed class DrawnPositions
         }
 
         // A fit has no rows of its own to name.
-        var isFit = layer.Source is FitSource;
+        var isFit = _layer.Source is FitSource;
         var subject = isFit
-            ? $"The two ends of layer '{Preparation.Shorten(layer.Key)}'"
+            ? $"The two ends of layer '{Preparation.Shorten(_layer.Key)}'"
             : string.Create(
-                CultureInfo.InvariantCulture, $"Rows {first.Earlier} and {first.Later} of layer '{Preparation.Shorten(layer.Key)}'");
+                CultureInfo.InvariantCulture, $"Rows {first.Earlier} and {first.Later} of layer '{Preparation.Shorten(_layer.Key)}'");
         var (one, other) = (Describe(column, first.Earlier), Describe(column, first.Later));
         var others = count == 1 ? "" : string.Create(CultureInfo.InvariantCulture, $" This happens at {count} positions.");
         losses.Add(new(
@@ -73,7 +87,7 @@ internal sealed class DrawnPositions
             $"{subject} have the values {one} and {other} in the {column.Name} channel. The difference is too small to show on this " +
             $"{column.Name} axis, so they share a position.{others}",
             panel.Key,
-            layer.Key,
+            _layer.Key,
             column.Name,
             isFit ? null : first.Later));
     }
@@ -89,15 +103,36 @@ internal sealed class DrawnPositions
     {
         // The rows of one position are in no particular order after the sort.
         rows.Sort();
-        var value = column.ReadExact(rows[0]);
         foreach (var row in rows[1..])
         {
-            if (column.ReadExact(row) != value)
+            if (!AreEqual(column, rows[0], row))
             {
                 return (rows[0], row);
             }
         }
 
         return null;
+    }
+
+    // Positions that only go up or only go down are the usual case for one axis, and need no sort.
+    private static bool AreAllDifferent(ReadOnlySpan<double> positions)
+    {
+        var (rises, falls) = (true, true);
+        for (var i = 1; i < positions.Length && (rises || falls); i++)
+        {
+            rises &= positions[i] > positions[i - 1];
+            falls &= positions[i] < positions[i - 1];
+        }
+
+        return rises || falls;
+    }
+
+    private static bool AreEqual(PreparedColumn column, int first, int second)
+    {
+        // Two numbers with the same kind of short form are equal when the forms are. Exact numbers are far slower to make.
+        var (one, other) = (column.ReadShort(first), column.ReadShort(second));
+        return one.Double is { } oneDouble && other.Double is { } otherDouble ? oneDouble == otherDouble
+            : one.Trillionths is { } oneCount && other.Trillionths is { } otherCount ? oneCount == otherCount
+            : column.ReadExact(first) == column.ReadExact(second);
     }
 }

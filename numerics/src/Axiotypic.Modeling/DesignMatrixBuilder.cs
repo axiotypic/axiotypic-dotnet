@@ -13,6 +13,7 @@ public sealed class DesignMatrixBuilder
     private readonly List<double[]> _values = [];
     private readonly List<IReadOnlySeries?> _sources = [];
     private readonly List<(int Left, int Right)> _terms = [];
+    private readonly HashSet<(int, int)> _pairs = [];
     private int? _rows;
     private bool _intercept;
 
@@ -47,7 +48,7 @@ public sealed class DesignMatrixBuilder
     public DesignMatrixBuilder Continuous<T>(string name, ReadOnlySpan<T> values,
         Center center = default, Scale scale = default) where T : struct, INumberBase<T>
     {
-        Validate(name, values.Length);
+        Validate(name, values.Length, nameof(values));
         var snapshot = NumericInput.Copy(name, values);
         return Add(new ContinuousInput<T>(name, snapshot, center, scale), snapshot, null);
     }
@@ -62,7 +63,7 @@ public sealed class DesignMatrixBuilder
         Center center = default, Scale scale = default) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        Validate(name, series.Length);
+        Validate(name, series.Length, nameof(series));
         var snapshot = NumericInput.Copy(name, series);
         return Add(new ContinuousInput<T>(name, snapshot, center, scale), snapshot, series);
     }
@@ -71,8 +72,8 @@ public sealed class DesignMatrixBuilder
     public DesignMatrixBuilder Categorical<T>(string name, ReadOnlySpan<T> values, ReadOnlySpan<T> levels,
         Coding? coding = null, IEqualityComparer<T>? comparer = null) where T : notnull, IEquatable<T>
     {
-        Validate(name, values.Length);
-        var input = new CategoricalInput<T>(name, new CategoryLookup<T>(levels, comparer), coding ?? Coding.Default);
+        Validate(name, values.Length, nameof(values));
+        var input = new CategoricalInput<T>(name, Lookup(name, levels, null, comparer), coding ?? Coding.Default);
         return Add(input, input.Snapshot(values), null);
     }
 
@@ -85,7 +86,7 @@ public sealed class DesignMatrixBuilder
         Coding? coding = null, T[]? levels = null) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        Validate(name, series.Length);
+        Validate(name, series.Length, nameof(series));
         var input = new CategoricalInput<T>(name, Levels(name, series, levels), coding ?? Coding.Default);
         return Add(input, input.Snapshot(series.AsReadOnlySpan()), series);
     }
@@ -94,27 +95,36 @@ public sealed class DesignMatrixBuilder
     internal static CategoryLookup<T> Levels<T>(string name, IReadOnlySeries<T> series, T[]? levels)
         where T : notnull, IEquatable<T>
     {
-        CategoryLookup<T> lookup;
+        IReadOnlyCategorySet<T>? categories = null;
         if (series.IsCategorical)
         {
-            if (series.Categories is not IReadOnlyCategorySet<T> categories)
-            {
-                throw new ArgumentException($"Incompatible category metadata for '{name}'.", nameof(series));
-            }
-
-            lookup = new CategoryLookup<T>(categories, levels ?? Order(categories));
+            categories = series.Categories as IReadOnlyCategorySet<T>
+                ?? throw new ArgumentException($"Incompatible category metadata for '{name}'.", nameof(series));
         }
-        else
+
+        if (levels is null)
         {
-            if (levels is null)
-            {
-                throw new ArgumentException($"Column '{name}' has no declared categories. Supply explicit levels.", nameof(levels));
-            }
-
-            lookup = new CategoryLookup<T>(levels);
+            return categories is not null ? new CategoryLookup<T>(categories, Order(categories))
+                : throw new ArgumentException($"Column '{name}' has no declared categories. Supply explicit levels.", nameof(levels));
         }
 
-        return lookup;
+        return Lookup<T>(name, levels, categories, null);
+    }
+
+    private static CategoryLookup<T> Lookup<T>(string name, ReadOnlySpan<T> levels, IReadOnlyCategorySet<T>? categories,
+        IEqualityComparer<T>? comparer) where T : notnull, IEquatable<T>
+    {
+        try
+        {
+            return categories is null ? new CategoryLookup<T>(levels, comparer) : new CategoryLookup<T>(categories, levels);
+        }
+        catch (ArgumentException e) when (e.ParamName == "keys")
+        {
+            // The lookup names its own parameter, and does not know the input.
+            throw new ArgumentException(
+                $"The levels of '{name}' must be present and distinct, and match any declared categories and their order.",
+                nameof(levels), e);
+        }
     }
 
     // A repeated input in a local design uses the original snapshot and training transform.
@@ -157,13 +167,15 @@ public sealed class DesignMatrixBuilder
 
         var terms = order is null ? _terms : order.ConvertAll(index => _terms[index]);
         var schema = new DesignSchema([.. _inputs], _intercept, terms);
-        return schema.Create(_rows.Value, _values);
+        return schema.Create(_rows.Value, [.. _values]);
     }
 
-    private static string SeriesName(IReadOnlySeries series)
+    internal static string SeriesName(IReadOnlySeries series)
     {
         ArgumentNullException.ThrowIfNull(series);
-        return series.Name ?? throw new ArgumentException("Supply a name for an unnamed series.", nameof(series));
+        return string.IsNullOrWhiteSpace(series.Name)
+            ? throw new ArgumentException("Supply a name for an unnamed series.", nameof(series))
+            : series.Name;
     }
 
     private static T[] Order<T>(IReadOnlyCategorySet<T> categories) where T : notnull, IEquatable<T>
@@ -193,13 +205,13 @@ public sealed class DesignMatrixBuilder
         return keys;
     }
 
-    private void Validate(string name, int rows)
+    private void Validate(string name, int rows, string parameter)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
+        ArgumentOutOfRangeException.ThrowIfZero(rows, parameter);
         if (_rows.HasValue && _rows != rows)
         {
-            throw new ArgumentException($"Input '{name}' requires {_rows} rows.", nameof(rows));
+            throw new ArgumentException($"Input '{name}' requires {_rows} rows.", parameter);
         }
 
         if (_inputs.Any(input => input.Name == name))
@@ -245,7 +257,8 @@ public sealed class DesignMatrixBuilder
 
     private DesignMatrixBuilder Interaction(int left, int right)
     {
-        if (left == right || _terms.Contains((left, right)) || _terms.Contains((right, left)))
+        var pair = (Math.Min(left, right), Math.Max(left, right));
+        if (left == right || _pairs.Contains(pair))
         {
             throw new ArgumentException("An interaction needs two distinct inputs and can occur only once.");
         }
@@ -255,6 +268,7 @@ public sealed class DesignMatrixBuilder
             throw new InvalidOperationException("Full-indicator interactions duplicate the other main effect.");
         }
 
+        _pairs.Add(pair);
         _terms.Add((left, right));
         return this;
     }

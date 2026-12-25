@@ -182,10 +182,20 @@ public class ColumnTests
     {
         // Sharing a plain array or Memory<T> would let the caller change a figure.
         var factories = typeof(Column).GetMethods().Where(method => method.IsStatic).Select(method =>
-            $"{method.Name}({method.GetParameters().Single().ParameterType.Name})");
+            $"{method.Name}({string.Join(", ", method.GetParameters().Select(parameter => parameter.ParameterType.Name))})");
 
         Assert.Equal(
-            ["Copy(ReadOnlySpan`1)", "Copy(T[])", "FromSeries(IReadOnlySeries`1)", "Share(ImmutableArray`1)"],
+            [
+                "Copy(ReadOnlySpan`1)",
+                "Copy(ReadOnlySpan`1, ReadOnlySpan`1)",
+                "Copy(T[])",
+                "Copy(T[], Boolean[])",
+                "FromNullable(Nullable`1[])",
+                "FromNullable(ReadOnlySpan`1)",
+                "FromSeries(IReadOnlySeries`1)",
+                "FromTensor(ReadOnlyTensorSpan`1&)",
+                "Share(ImmutableArray`1)",
+            ],
             factories.Order(StringComparer.Ordinal));
     }
 }

@@ -30,7 +30,11 @@ public sealed class SavedFileLimits
     public int MaxArrays { get; init => field = (int)Positive(value, int.MaxValue); } = 4096;
 
     /// <summary>Gets the maximum number of columns in a design. The default is 100,000.</summary>
-    /// <remarks>A few keys in a small file can describe a very wide interaction, so the size of the file does not limit this.</remarks>
+    /// <remarks>
+    /// A few keys in a small file can describe a very wide interaction, so the size of the file does not limit this. In a
+    /// file with many designs, the limit can also cover their total. The time to load a regression fit grows with the cube
+    /// of its columns. Use a lower limit for files from other people.
+    /// </remarks>
     public int MaxColumns { get; init => field = (int)Positive(value, int.MaxValue); } = 100_000;
 
     private static long Positive(long value, long maximum)

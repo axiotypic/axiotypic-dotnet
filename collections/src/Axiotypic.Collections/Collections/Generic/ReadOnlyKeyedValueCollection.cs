@@ -11,9 +11,12 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <remarks>
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
+/// deeply for the stack.
 /// <see cref="ICollection{T}"/> is implemented explicitly to support deserialization. Its <c>Add</c> and <c>Clear</c>
 /// can change the collection unless a derived class created it as read-only. Its <c>Remove</c> always throws
-/// <see cref="NotSupportedException"/>.
+/// <see cref="NotSupportedException"/>. <c>Add</c> throws <see cref="ArgumentException"/> if the key is already there,
+/// so a repeated key in JSON fails with that exception.
 /// </remarks>
 public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     : ICollection<TValue>,
@@ -29,9 +32,8 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <summary>
     /// Initializes a new, empty <see cref="ReadOnlyKeyedValueCollection{TKey, TValue}"/>.
     /// </summary>
-    protected ReadOnlyKeyedValueCollection()
+    protected ReadOnlyKeyedValueCollection() : this(isReadOnly: false)
     {
-        _dictionary = [];
     }
 
     /// <summary>
@@ -54,13 +56,14 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// Copies the keys and values of a collection of the same runtime type. For other sources,
     /// derives each key with <see cref="GetKeyForItem"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">Two items have the same key.</exception>
     protected ReadOnlyKeyedValueCollection(IEnumerable<TValue> list)
     {
         ArgumentNullException.ThrowIfNull(list);
 
         // A copy constructor may still need to initialize the selector after this constructor returns.
         _dictionary = list is ReadOnlyKeyedValueCollection<TKey, TValue> other && other.GetType() == GetType()
-            ? new(other._dictionary, other._dictionary.Comparer)
+            ? new(other._dictionary)
             : list.ToDictionary(GetKeyForItem);
     }
 
@@ -111,22 +114,22 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         return _dictionary.TryGetValue(key, out item);
     }
 
-#pragma warning disable CA1033 // Interface methods should be callable by child types
+#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool ICollection<TValue>.IsReadOnly => _isReadOnly; // JsonSerialization
+    bool ICollection<TValue>.IsReadOnly => _isReadOnly;
 
     void ICollection<TValue>.Add(TValue item)
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        _dictionary.Add(GetKeyForItem(item), item); // JsonSerialization
+        _dictionary.Add(GetKeyForItem(item), item);
     }
 
     void ICollection<TValue>.Clear()
     {
         ReadOnlyGuard.ThrowIf(_isReadOnly);
 
-        _dictionary.Clear(); // JsonSerialization
+        _dictionary.Clear();
     }
 
     bool ICollection<TValue>.Remove(TValue item)
@@ -134,7 +137,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         throw ReadOnlyGuard.Error();
     }
 
-#pragma warning restore CA1033 // Interface methods should be callable by child types
+#pragma warning restore CA1033
 
     /// <inheritdoc/>
     public bool Contains(TValue item)
@@ -177,6 +180,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
             return false;
         }
 
+        NestingGuard.EnsureStack<TValue>(Count);
         var left = _dictionary.Values.GetEnumerator();
         var right = other._dictionary.Values.GetEnumerator();
         while (left.MoveNext() && right.MoveNext())
@@ -215,6 +219,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
+        NestingGuard.EnsureStack<TValue>(Count);
         var hash = new HashCode();
 
         foreach (var i in _dictionary.Values)

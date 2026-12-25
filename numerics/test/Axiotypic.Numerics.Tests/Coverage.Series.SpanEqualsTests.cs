@@ -42,7 +42,7 @@ public sealed class SpanEqualsCoverageTests
     }
 
     [Fact]
-    public void Equals_OfEmptySpans_WritesNothing()
+    public void Equals_OfEmptySpans_DoesNotThrow()
     {
         SpanPrimitives.Equals<int>([], [], []);
         SpanPrimitives.Equals(ReadOnlySpan<int>.Empty, 1, []);

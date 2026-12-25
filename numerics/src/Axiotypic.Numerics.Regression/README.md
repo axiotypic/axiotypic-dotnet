@@ -82,6 +82,7 @@ precision when predictors have large origins.
 ## Test coefficients and terms
 
 The classical tests and intervals assume independent Gaussian errors with common variance.
+If yours are not, [choose other standard errors](#choose-standard-errors).
 A contrast acts on the coefficients alone. An offset difference must be added separately
 when comparing response means.
 
@@ -114,6 +115,104 @@ var comparison = fit.CompareNested(reduced);
 The solver retains residual and predictor scales through likelihoods, tests and intervals.
 `ResidualStandardDeviation` and marginal standard errors can remain finite when squaring them
 produces infinity or zero in double precision. Read these errors directly for inference.
+
+## Choose standard errors
+
+A standard error says how far an estimate may be from the truth. The usual one assumes that every row is independent and
+has the variance that the model gives it. If that is wrong, the estimate can still be good, but its interval is often
+too short, and a test then finds effects that are not there. `WithErrors` keeps the estimates and replaces their
+errors.
+
+| Your rows | Method | Name in the results |
+| --- | --- | --- |
+| Independent, with equal variance | None. Use the fit itself | |
+| Independent, but some vary more than others, such as large customers | `ErrorMethod.UnequalVariance()` | `HC3` |
+| In groups that share something, such as visits by one patient or pupils of one school | `ErrorMethod.Groups(keys)` | `Groups` |
+
+```csharp
+var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
+var scores = Series.Create([-2d, 1, 3, 6, 14, 2, -4, 9, 11, -9], name: "score");
+var schools = Series.Create(["A", "A", "B", "B", "C", "C", "D", "D", "E", "E"], name: "school");
+var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages)).GetFitOrThrow();
+
+var robust = line.WithErrors(ErrorMethod.UnequalVariance());
+var ageTest = robust.GetCoefficientTest(1);
+var (low, high) = ageTest.GetConfidenceInterval(level: 0.95);
+var method = ageTest.Method;                                      // "HC3"
+
+var bySchool = line.WithErrors(ErrorMethod.Groups(schools));
+var table = bySchool.ToDataFrame();                               // its "method" column says "Groups"
+```
+
+```fsharp
+let robust = line.WithErrors(ErrorMethod.UnequalVariance())
+let struct (low, high) = robust.GetCoefficientTest(1).GetConfidenceInterval(level = 0.95)
+let table = line.WithErrors(ErrorMethod.Groups schools).ToDataFrame()
+```
+
+The result also has `Covariance`, `Estimate`, `TTest` and `WaldTest`, and `GetConfidenceIntervals` for the means of a
+Gaussian fit. It takes the errors and the degrees of freedom from one method, so the two cannot be mixed. The fit itself
+never changes its errors. There are no prediction intervals, because these methods do not say how much a new row varies.
+
+A committed [simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RobustErrorSimulationTests.cs)
+counts how often a 95% interval holds the true slope, in 10,000 sets of data:
+
+| Data | Usual errors | Chosen method |
+| --- | ---: | ---: |
+| 50 rows whose standard deviation grows with the square of the predictor | 88% | 94% with `HC3` |
+| 40 groups of 10 rows, with a correlation of 0.5 in a group | 60% | 93% with `Groups` |
+| 10 groups of 10 rows, with the same correlation | 58% | 88% with `Groups` |
+| 10 groups, one of 55 rows and nine of 5, with the same correlation | 53% | 81% with `Groups` |
+| 6 groups of 10 rows, with the same correlation | 56% | 84% with `Groups` |
+| 40 groups, one of 400 rows and 39 of 1, with the same correlation | 50% | 64% with `Groups` |
+
+### Unequal variance
+
+- **Variants.** A fit pulls itself toward each row, so residuals are smaller than the errors behind them. The pull is the
+  leverage of the row, `h`. `HC0` does not correct for it. `HC1` multiplies each square by n / (n − p), for p
+  coefficients. `HC2` divides each square by 1 − h, and `HC3` by (1 − h)².
+- **Default.** `HC3` usually gives the widest intervals of the four, the safer mistake with few rows. It is also the
+  default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). With many rows and no large
+  leverage, all four agree.
+- **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
+  zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
+  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a number, but the row adds
+  nothing to it, so do not trust the error of a coefficient that depends on this row alone.
+- **Reference.** Tests use a t distribution with n − p degrees of freedom for a Gaussian fit, and a normal distribution
+  for a logistic or Poisson fit.
+
+### Groups of rows
+
+- **Correction.** For G groups and n rows, the variance is multiplied by G / (G − 1), and for a Gaussian fit by
+  (n − 1) / (n − p) as well. Both are the defaults of `vcovCL` in sandwich.
+- **Degrees of freedom.** Tests use a t distribution with G − 1 degrees of freedom, or n − p if that is fewer. A joint
+  test uses an F distribution with the same number. In R, `coeftest` of the lmtest package uses n − p for `lm` and a normal
+  distribution for `glm`, unless you pass `df`. Its intervals are then shorter. For a logistic or Poisson fit, a 95%
+  interval here is 15% wider with 10 groups and 4% wider with 30.
+- **Few groups.** The intervals are still too short, as the table shows for six and for ten groups. Groups of very
+  different sizes make it worse.
+- **One large group.** `DegreesOfFreedom` counts the groups and does not show how much each one matters. With one group
+  of 400 rows among 39 single rows it is 39, and yet the interval held the slope in only 64% of cases. Look at
+  the sizes of your groups. If a few hold most of the rows, do not trust the interval.
+- **A predictor that changes only between groups,** such as the size of a school. More rows in each group add little,
+  and one large group can settle most of the estimate. It then rests on fewer groups than G − 1 suggests. Every group in
+  the table is of this kind.
+- **A category that one group has.** If one school alone had a treatment, its rows cannot show how much schools vary.
+  An error that rests on it alone is refused. The difference from the other schools still has an error, but it is
+  far too small.
+- **Limits.** One group is refused. A joint test needs more groups than restrictions.
+
+These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has no
+row weights. It never drops a dependent column, so a fit that exists has an estimate for every coefficient. An
+[`EstimableFit`](#estimate-contrasts-of-an-aliased-design) has no `WithErrors`. To use one of these methods on an aliased
+design, leave out the columns that repeat others and fit it again. A difference between groups does not depend on
+which column you leave out.
+Mixed-effects fits have [methods of their own](#small-sample-inference).
+
+R's sandwich agrees with each variant and with groups, for Gaussian, logistic and Poisson fits, with an
+offset and without an intercept. The
+[script and the values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+are in the repository.
 
 ## Fit logistic regression
 
@@ -148,8 +247,8 @@ uses iteratively reweighted least squares. It scales columns by their maximum ab
 the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
 predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
 finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
-for a change in coefficients and halves the step if deviance increases. The default relative rank
-threshold is the larger matrix dimension times machine epsilon. A singular original design fails
+for a change in coefficients and halves the step if deviance increases by more than rounding can explain. The default
+relative rank threshold is the larger matrix dimension times machine epsilon. A singular original design fails
 before iteration. Loss of numerical rank during iteration prevents inference.
 
 Rounding can still prevent a fit in extreme cases. Center predictors whose origin is many millions
@@ -159,8 +258,10 @@ of times their spread, and remove the common part of offsets larger than about 1
 a full step whose largest change in fitted log odds is at most the tolerance. A direction that
 improves at least one pure row and worsens no observed outcome indicates
 [complete or quasi-complete separation](https://search.r-project.org/CRAN/refmans/detectseparation/html/detect_separation.html).
-This check uses the scoring directions. It can miss separating directions, in which case the
-iteration limit or loss of rank can yield `NotConverged`. Examine the design in either case.
+Moving a predictor further from zero affects this check only through the rounding of its values. A value that is not
+whole, such as 2000.1, is stored rounded, so an observation that opposes the direction by no more than that rounding
+counts as none. The check uses the scoring directions, so it can miss other separating directions. The iteration limit
+or loss of rank can then yield `NotConverged`. Examine the design in either case.
 
 The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion
 is fixed at one. Inference remains available for a full-rank saturated fit with a finite maximum.
@@ -365,6 +466,74 @@ Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 Numerical ties within 1e−12 × max(1, observed) count as extreme. Undefined comparisons stay
 in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
 
+## Estimate contrasts of an aliased design
+
+A design is aliased when a column is a combination of others. With an intercept and a column for every group, the data
+give the group means and their differences, but no single coefficient. `Fit` refuses this design. Call `FitEstimable`
+to get the contrasts that have one value.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept()
+    .Continuous("A", [1d, 1, 0, 0, 0])
+    .Continuous("B", [0d, 0, 1, 1, 1]).Build();
+var aliasedSpec = new RegressionSpec(design, Response.Gaussian([1d, 3, 4, 6, 8]), Link.Identity);
+var estimable = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow();
+
+int rank = estimable.DesignRank.Rank;                                  // 2
+string repeated = estimable.DesignRank.AliasedColumns[0].DisplayName;  // B
+var gap = Contrast.Linear(design.Schema, [0, -1, 1], "B - A");
+double estimate = estimable.Estimate(gap)[0].Estimate;                 // 4
+bool single = estimable.DesignRank.IsEstimable(Contrast.ForColumn(design.Schema.Columns[1]));  // false
+```
+
+```fsharp
+let fit = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow()
+let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.0; -1.0; 1.0 |], "B - A")
+
+if fit.DesignRank.IsEstimable gap then
+    printfn $"{fit.Estimate(gap)[0].Estimate}"
+```
+
+`Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
+several rows together. Both throw an `ArgumentException` that names the first row that is not estimable. The fit has no
+coefficient vector, because the numbers in it would depend on which columns were kept. Gaussian, binomial and Poisson
+models work. Mixed-effects models do not.
+
+To check a design without fitting it, call `DesignRank.Find(design)`.
+
+- **Which column is named.** The check takes the columns in order, and names the later one of a set that repeat each
+  other. An independent column can still have a coefficient that is not estimable, such as `A` above.
+- **Rule for a column.** Rebuild it as closely as possible from the independent columns before it. It is a combination of
+  them if the size of what is left is at most the tolerance times the size of the column plus the sizes of the pieces.
+  Size is the square root of the sum of squares. The answer does not depend on units or on the number of rows.
+- **Rule for a contrast.** Each aliased column implies a value for its entry: the sum of the other entries times their
+  coefficients in the combination. The contrast is estimable if each entry is close enough to that value. If the
+  difference is more than 1% of the terms in that sum, it is not, unless the difference is only rounding.
+  [The API documentation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/DesignRank.cs)
+  gives both limits.
+- **Tolerance.** The default is 1e-13, and `DesignRank.Tolerance` reports the value used. It assumes that the data have
+  about 15 correct digits. If a combination was first rounded to 12 digits or to single precision, the check misses it
+  unless you pass a larger `rankTolerance`.
+- **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
+  microseconds about 100 µs apart. With their midpoint as a third column, this can happen with durations spread over up
+  to about 2,500 µs. In some column orders, the check then accepts a change in one of the three alone. Use the duration
+  instead of the end time, or a smaller tolerance.
+- **Columns that nearly repeat each other.** If the design keeps two such columns, the check can accept a contrast with
+  a small part that the data cannot estimate. For example, take a start, an end and their midpoint in Unix microseconds,
+  with durations spread over 2,000 µs. The check refuses the coefficient of the start alone. It can accept that
+  coefficient beside an entry 100 times as large. Use the duration instead of the end time, or a tolerance of 1e-14.
+- **Rows that are almost equal.** Use `Contrast.Difference` to compare them. It keeps both rows, so the check can allow
+  for their rounding. If you subtract or average rows yourself and pass the result to `Contrast.Linear`, the check can
+  refuse a result that is small next to those rows.
+- **Small parts beside large entries.** The check allows for rounding relative to the largest entry in the contrast. With
+  times in Unix microseconds, a change of up to a few hundred microseconds in one of a start, an end and their midpoint
+  can pass beside a difference between groups. On its own, the check refuses it.
+- **Rounded data with no spare rows.** If the design has as many independent columns as rows, the check sometimes refuses
+  a coefficient that the combination does not use.
+- **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
+  number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
+  `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.
+
 ## Handle a failed fit
 
 A failed fit has no estimates, so there is no fit object to read them from. `FitResult<TFit>` is a C# union of the fit
@@ -395,10 +564,19 @@ match GeneralizedLinearModel.Fit(spec).Value with
 | Case | Meaning |
 | --- | --- |
 | `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
-| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. |
+| `RankDeficient` | The design is wide or failed the QR or SVD rank check. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](#estimate-contrasts-of-an-aliased-design). |
 | `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
 | `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
 | `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
+
+With an intercept, `FitGaussian` also gives `RankDeficient` if another column is constant apart from rounding. An
+example is a total of shares that is 1 in some rows and 0.9999999999999999 in others. The limit is a range of
+8 × 2.2e−16 times the largest absolute value in the column. A time stamp in milliseconds that varies within one minute is
+far above it. The check misses two cases:
+
+- A total of about 50 or more shares can collect more rounding than this and still fit.
+- It looks at one column at a time. A column that repeats another in different units, such as a time stamp in
+  milliseconds and in seconds, can still fit with coefficients that have no meaning.
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
 Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
@@ -446,7 +624,7 @@ starts with `TrainingDataRequired`. Fit the model again to use one.
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
-| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
+| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 
@@ -479,14 +657,12 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
-{
-    var population = fit.Coefficients[0];             // 4
-    var schools = fit.Varying[0];
-    var variance = schools.Covariance[0, 0];         // 19 / 3
-    var deviation = schools.Modes[0, 0];             // -2.85
-    var conditional = fit.FittedValues[0];           // 1.15
-}
+var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+var population = fit.Coefficients[0];     // 4
+var schools = fit.Varying[0];
+var variance = schools.Covariance[0, 0];  // 19 / 3
+var deviation = schools.Modes[0, 0];      // -2.85
+var conditional = fit.FittedValues[0];    // 1.15
 ```
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated

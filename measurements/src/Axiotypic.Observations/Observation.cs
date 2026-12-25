@@ -53,8 +53,15 @@ public static class Observation
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(input);
         var unit = definition.StorageUnit ?? throw new ArgumentException("A storage unit is required.", nameof(definition));
+        if (input.Unit.Kind != unit.Kind)
+        {
+            throw new ArgumentException("The quantity and the storage unit have different kinds.", nameof(input));
+        }
+
         var stored = UnitConverter.ConvertExact(input, unit);
-        return RecordStored(definition, context, stored.Amount);
+        return TryRecordStored(definition, context, stored.Amount, out var observation, out var issue)
+            ? observation
+            : throw new ArgumentOutOfRangeException(nameof(input), issue.Message);
     }
 
     /// <summary>Reports missing unit, exact conversion or domain failures without disclosing the input value.</summary>

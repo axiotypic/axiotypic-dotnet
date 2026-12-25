@@ -91,6 +91,28 @@ public sealed class SeriesOwnershipTests
         Assert.DoesNotContain(series[0], (ISet<int>)series.Categories);
     }
 
+    [Fact]
+    public void AnUncheckedReadOnlyView_DiffersFromAReadOnlyViewOnlyInTheCheck()
+    {
+        int[] values = [1, 2];
+        var labels = new ValueLabelCollection<int> { { 1, "one" } };
+        var series = new Series<int>(values, "s", Categories(1, 2, 3), labels);
+
+        ReadOnlySeries<int>[] views = [series.AsReadOnly(), Assert.IsType<ReadOnlySeries<int>>(series.AsReadOnlyUnchecked())];
+        values[0] = 4;
+
+        Assert.All(views, view =>
+        {
+            Assert.Equal("s", view.Name);
+            Assert.Equal([1, 2, 3], view.Categories.ToArray());
+            Assert.Equal("one", view.ValueLabels[1]);
+            Assert.Equal([4, 2], view.AsReadOnlySpan().ToArray());
+        });
+
+        _ = Assert.Throws<NumericsArgumentException>(() => series.AsReadOnly());
+        Assert.Equal(4, Assert.IsType<ReadOnlySeries<int>>(series.AsReadOnlyUnchecked())[0]);
+    }
+
     [Theory]
     [InlineData("{\"vec\":{\"d\":\"int32\",\"l\":3,\"v\":[1,2,3]}}")]
     [InlineData("{\"vec\":{\"d\":\"int32\",\"v\":[1,2,3]}}")]
