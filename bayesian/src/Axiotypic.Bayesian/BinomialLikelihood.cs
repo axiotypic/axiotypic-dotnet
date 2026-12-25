@@ -43,9 +43,8 @@ public sealed class BinomialLikelihood : CountDistribution
             throw new ArgumentOutOfRangeException(nameof(probability), "The probability must be between 0 and 1.");
         }
 
-        return LogOdds(probability) is { } logit
-            ? FromLogit(logit)
-            : new BinomialLikelihood(probability, logProbability: Logarithm(probability));
+        var (logit, logarithm) = Functions.ProbabilityInputs(probability);
+        return logit is null ? new BinomialLikelihood(probability, logProbability: logarithm) : FromLogit(logit);
     }
 
     internal override string Name => "Binomial";
@@ -78,24 +77,6 @@ public sealed class BinomialLikelihood : CountDistribution
         return Expr.Constant(constants) + Expr.Constant(hits) * Functions.LogLogistic(_logit)
             + Expr.Constant(failures) * Functions.Log1mLogistic(_logit);
     }
-
-    // Finds the log odds behind an inverse logit, its complement or a lookup of either.
-    private static Expr? LogOdds(Expr probability) => probability.Operation switch
-    {
-        Operation.Logistic => probability.Left,
-        Operation.Subtract when probability.Left is { Operation: Operation.Constant, Data: [1.0] }
-            && LogOdds(probability.Right!) is { } logit => -logit,
-        Operation.Gather when LogOdds(probability.Left!) is { } logit => Functions.Gather(logit, probability.Indices),
-        _ => null,
-    };
-
-    // Finds the argument of an exponential or of a lookup of one.
-    private static Expr? Logarithm(Expr probability) => probability.Operation switch
-    {
-        Operation.Exp => probability.Left,
-        Operation.Gather when Logarithm(probability.Left!) is { } log => Functions.Gather(log, probability.Indices),
-        _ => null,
-    };
 }
 
 /// <summary>
@@ -104,6 +85,10 @@ public sealed class BinomialLikelihood : CountDistribution
 /// <remarks>A probability outside the range 0 to 1 gives NaN and so rejects the position.</remarks>
 internal static class BinomialKernels
 {
+    // Switch before exp(x) becomes subnormal or exp(-x) overflows. If there are any successes,
+    // the failure term is much smaller than a rounding error in their contribution.
+    private const double SmallLogProbability = -700;
+
     internal static bool IsProbability(double p) => p is >= 0 and <= 1;
 
     internal static void LogProbability(ReadOnlySpan<double> data, ReadOnlySpan<double> input, bool isLog,
@@ -116,6 +101,12 @@ internal static class BinomialKernels
             if (i < input.Length)
             {
                 (success, failure) = isLog ? FromLog(input[i]) : FromProbability(input[i]);
+            }
+
+            if (isLog && success < SmallLogProbability && data[i] == 0)
+            {
+                output[i] = SmallFailureTerm(success, data[rows + i], 1);
+                continue;
             }
 
             // A count of zero adds nothing, even if its log probability is minus infinity.
@@ -139,6 +130,12 @@ internal static class BinomialKernels
 
             var row = input.Length == 1 ? 0 : i;
             var x = input[row];
+            if (isLog && x < SmallLogProbability && data[i] == 0)
+            {
+                target[row] += SmallFailureTerm(x, data[rows + i], upstream[i]);
+                continue;
+            }
+
             // With x = ln p the derivatives of ln p and ln(1 − p) are 1 and −1 / (1 / p − 1).
             var (success, failure) = isLog ? (1, ExpMinusOne(-x)) : (x, 1 - x);
             var change = upstream[i] * ((data[i] == 0 ? 0 : data[i] / success)
@@ -154,6 +151,14 @@ internal static class BinomialKernels
         }
     }
 
+    // For p = exp(x) this small, both ln(1 - p) and its derivative -p / (1 - p) round to -p.
+    // Bring in the count and weight before the last multiplication, so the product can still fit.
+    private static double SmallFailureTerm(double x, double failures, double weight)
+    {
+        var root = Math.Exp(x / 2);
+        return -weight * (failures * root) * root;
+    }
+
     private static (double Success, double Failure) FromProbability(double p) => p switch
     {
         // The correction in LogOnePlus divides by 1 − p.
@@ -164,10 +169,10 @@ internal static class BinomialKernels
 
     private static (double Success, double Failure) FromLog(double log)
     {
-        // The limits are those of the rounded probability, which a prediction uses.
+        // If a probability just above one rounds down to one, match prediction at the boundary.
         var p = Math.Exp(log);
         return !IsProbability(p) ? (double.NaN, double.NaN)
-            : log >= 0 ? (log, double.NegativeInfinity)
+            : log >= 0 ? (0, double.NegativeInfinity)
             : (log, p < 0.5 ? CompiledModel.LogOnePlus(-p) : Math.Log(-ExpMinusOne(log)));
     }
 

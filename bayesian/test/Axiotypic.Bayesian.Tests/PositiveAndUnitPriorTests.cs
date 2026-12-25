@@ -235,15 +235,18 @@ public sealed class PositiveAndUnitPriorTests
         }
     }
 
-    [Fact]
-    public void ALogarithmTakenBeforeTheLookupKeepsTheLogOdds()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALogarithmBeforeOrAfterTheLookupKeepsTheLogOdds(bool logFirst)
     {
         var groups = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "school"), ["a", "b"]);
         var model = new Model();
         var rate = model.Parameter("rate", new Beta(2, 2), Dimension.ForGroups(groups));
         var before = new Model();
         before.Parameter("rate", new Beta(2, 2), Dimension.ForGroups(groups));
-        model.AddLogDensity(Functions.Sum(Functions.ByRow(groups, Functions.Log(1 - rate))));
+        var logs = logFirst ? Functions.ByRow(groups, Functions.Log(1 - rate)) : Functions.Log(1 - Functions.ByRow(groups, rate));
+        model.AddLogDensity(Functions.Sum(logs));
         double[] point = [50, 0.3];
         var expected = before.Compile().Evaluate(point, new double[2]) - (2 * 50) - Math.Log(1 + Math.Exp(0.3));
         Assert.Equal(expected, model.Compile().Evaluate(point, new double[2]), 11);

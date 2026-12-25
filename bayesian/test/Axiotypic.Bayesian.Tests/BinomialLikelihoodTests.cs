@@ -286,6 +286,36 @@ public sealed class BinomialLikelihoodTests
     }
 
     [Fact]
+    public void AProbabilityThatRoundsDownToOneHasNoPositiveLogMass()
+    {
+        // exp(1e-16) is less than half a step above one. The likelihood accepts the same
+        // upper limit as prediction, with the one-sided derivative for a row of successes.
+        var model = new Model();
+        var p = Functions.Exp(model.Parameter("x"));
+        model.Observe("hits", BinomialLikelihood.FromProbability(p), Response.Binomial([4], 4));
+        Assert.Equal([0, 4], Evaluate(model, [1e-16]));
+    }
+
+    [Fact]
+    public void ManyFailuresKeepTheSmallLogProbabilityAndItsDerivative()
+    {
+        const int TrialsPerRow = 1_000_000;
+        var model = new Model();
+        var p = Functions.Exp(model.Parameter("x"));
+        model.Observe("hits", BinomialLikelihood.FromProbability(p), Response.Binomial([0], TrialsPerRow));
+        foreach (var x in new[] { -710.0, -750.0 })
+        {
+            // The omitted terms in ln(1 - p) and -p / (1 - p) are of order p². Even after a million
+            // trials they round to zero. Allow for rounding in x + ln(n) and one subnormal step.
+            var expected = -Math.Exp(x + Math.Log(TrialsPerRow));
+            var tolerance = Math.Max(double.Epsilon, -expected * 1e-12);
+            var actual = Evaluate(model, [x]);
+            Assert.Equal(expected, actual[0], tolerance);
+            Assert.Equal(expected, actual[1], tolerance);
+        }
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public void AFitAndLeaveOneOutAgreeWithTheExactPosterior()
     {
