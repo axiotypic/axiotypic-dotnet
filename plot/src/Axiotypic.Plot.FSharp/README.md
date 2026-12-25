@@ -20,6 +20,9 @@ has [an example in both languages](../Axiotypic.Plot/README.md#draw-a-figure).
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the
 [column example](../Axiotypic.Plot/README.md#hold-the-data-in-columns).
 
+`Column.ofOptions`, `Column.ofValueOptions` and `Column.ofMasked` make columns with missing values. The Plot README has
+[an example](../Axiotypic.Plot/README.md#leave-out-missing-values).
+
 `Source.column` reads a typed column from a data frame, and `Column.ofTensor` copies a tensor with one dimension. The Plot
 README has examples of [frames](../Axiotypic.Plot/README.md#take-columns-from-a-data-frame) and
 [tensors](../Axiotypic.Plot/README.md#take-a-column-from-a-tensor).

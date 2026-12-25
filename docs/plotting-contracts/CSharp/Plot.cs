@@ -10,12 +10,6 @@ namespace Axiotypic.Plot
     /// <summary>The factories that the real types do not have yet.</summary>
     public static class FactoryStubs
     {
-        extension(Column)
-        {
-            public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
-                where T : struct => throw null!;
-        }
-
         extension(Mark)
         {
             public static Layer Histogram(ReadOnlySpan<double> values, Bins bins, HistogramScale scale) => throw null!;
