@@ -273,7 +273,6 @@ public sealed class RegressionSpec
                 new BinomialResponse(SelectCounts(y.Name, y.Successes, indices), y.Trials[0]),
             BinomialResponse y => new BinomialResponse(SelectCounts(y.Name, y.Successes, indices),
                 SelectCounts(y.TrialsName!, y.Trials, indices)),
-            _ => throw new InvalidOperationException("Unknown response family."),
         };
 
         return new RegressionSpec(design, response, Link, Offset?.SelectRows(indices), FullColumnIndices.ToArray(), null,

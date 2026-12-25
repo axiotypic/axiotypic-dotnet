@@ -6,7 +6,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
-public abstract partial class Response
+public closed partial class Response
 {
     /// <summary>Copies binary outcomes as one trial per observation.</summary>
     public static BinomialResponse Bernoulli(ReadOnlySpan<int> outcomes) => Bernoulli<int>(outcomes);

@@ -49,6 +49,32 @@ public sealed class FitResultTests
     }
 
     [Fact]
+    public void ASwitchOverEachKindOfFitNeedsNoOtherArm()
+    {
+        var design = Gaussian([1, 4, 4]).Design;
+        Assert.Equal("Gaussian", Describe(GeneralizedLinearModel.Fit(Gaussian([1, 4, 4]))));
+        Assert.Equal("binomial", Describe(GeneralizedLinearModel.Fit(new(design, Response.Binomial([1, 2, 3], 4), Link.Logit))));
+        Assert.Equal("Poisson", Describe(GeneralizedLinearModel.Fit(new(design, Response.Poisson([1, 2, 3]), Link.Log))));
+        Assert.Equal("separated", Describe(new Separated(3)));
+
+        // The build fails if the compiler finds one of these switches incomplete.
+        static string Describe(FitResult<RegressionFit> result) => result switch
+        {
+            GaussianFit => "Gaussian",
+            BinomialFit => "binomial",
+            PoissonFit => "Poisson",
+            MissingData => "missing",
+            RankDeficient => "rank deficient",
+            Separated => "separated",
+            NotConverged => "not converged",
+            null => "empty",
+        };
+
+        static bool HasTrials(CountFit fit) => fit switch { BinomialFit => true, PoissonFit => false };
+        Assert.False(HasTrials(GeneralizedLinearModel.FitPoisson(new(design, Response.Poisson([1, 2, 3]), Link.Log)).GetFitOrThrow()));
+    }
+
+    [Fact]
     public void AMixedModelReturnsTheFailureOfItsStartingFit()
     {
         var design = new DesignMatrixBuilder(4).Intercept().Build();

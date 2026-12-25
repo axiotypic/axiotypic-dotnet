@@ -6,7 +6,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
-public abstract partial class Response
+public closed partial class Response
 {
     /// <summary>Copies non-negative counts, one per observation.</summary>
     public static PoissonResponse Poisson(ReadOnlySpan<int> counts) => Poisson<int>(counts);

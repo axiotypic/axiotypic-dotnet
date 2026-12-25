@@ -30,10 +30,13 @@ behave differently from its documentation. Examples include:
 - removing or renaming a public type or member, or changing its signature;
 - changing documented behavior, other than to fix a defect;
 - dropping a target framework, or moving a dependency to a new major version;
-- changing a stored or exchanged format, such as a Measurements catalog, so that existing data no longer reads.
+- changing a stored or exchanged format, such as a Measurements catalog, so that existing data no longer reads;
+- adding a case to a union, or a class that derives from a `closed` class such as `Response`, because a caller's
+  `switch` over the present ones is then incomplete.
 
 The [public API baselines](../CONTRIBUTING.md#public-api-baselines) show every API change in its pull request, which
-helps to tell a breaking change from an addition.
+helps to tell a breaking change from an addition. They do not show a change between `abstract` and `closed`, so
+describe one in the pull request.
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) record the size of each change. `feat`
 means a new feature, `fix` and `perf` mean a fix, and `!` after the type or a `BREAKING CHANGE:` footer means a

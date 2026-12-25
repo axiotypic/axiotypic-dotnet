@@ -10,7 +10,11 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Results shared by Gaussian, binomial and Poisson fits.</summary>
-public abstract class RegressionFit
+/// <remarks>
+/// Every fit is a <see cref="GaussianFit"/>, a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>. A C#
+/// <c>switch</c> over these types needs no other arm.
+/// </remarks>
+public closed class RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     private readonly RegressionSpec? _specification;
 

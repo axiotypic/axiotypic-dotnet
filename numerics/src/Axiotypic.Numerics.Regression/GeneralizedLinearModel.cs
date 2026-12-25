@@ -29,7 +29,7 @@ public static class GeneralizedLinearModel
         {
             PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
             BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
-            _ => FitGaussian(spec).Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussian(spec).Then<RegressionFit>(static fit => fit),
         };
     }
 

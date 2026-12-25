@@ -551,6 +551,18 @@ var message = GeneralizedLinearModel.Fit(spec) switch
 };
 ```
 
+To treat each family differently, list the types of fit instead. The compiler knows them all, so it also warns if one
+is missing:
+
+```csharp
+static string Describe(RegressionFit fit) => fit switch
+{
+    GaussianFit gaussian => $"Residual variance {gaussian.ResidualVariance}",
+    BinomialFit binomial => $"Log odds {binomial.Coefficients[0]}",
+    PoissonFit poisson => $"Log rate {poisson.Coefficients[0]}",
+};
+```
+
 If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
 `InvalidOperationException` that gives the reason. F# has no patterns for a C# union, so match its `Value`:
 
