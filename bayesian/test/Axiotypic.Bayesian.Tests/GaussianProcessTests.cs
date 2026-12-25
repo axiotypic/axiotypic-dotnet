@@ -27,6 +27,21 @@ public sealed class GaussianProcessTests
     }
 
     [Fact]
+    public void ATrainingPointBetweenNewQueriesKeepsBothCrossCovariances()
+    {
+        // With one noisy training point, the covariance correction is k(x, 0) k(0, y) / 1.5.
+        var fit = GaussianProcess.Condition([0], [1], Scale, 1, 0.5);
+        var ordinary = fit.PredictJointLatent([-1, 1]);
+        var mixed = fit.PredictJointLatent([-1, 0, 1, 0]);
+        const double Tolerance = 1e-15;
+        Assert.Equal(1.0 / 16 - 0.25 / 1.5, ordinary.Covariance[0, 1], Tolerance);
+        Assert.Equal(ordinary.Covariance[0, 1], mixed.Covariance[0, 2]);
+        Assert.Equal(1.0 / 6, mixed.Covariance[0, 1], Tolerance);
+        Assert.Equal(mixed.Covariance[0, 1], mixed.Covariance[1, 2]);
+        Assert.Equal(mixed.Variance[1], mixed.Covariance[1, 3]);
+    }
+
+    [Fact]
     public void TwoPointConditioningSeparatesNoiseAndJitter()
     {
         double[] x = [0, 1];

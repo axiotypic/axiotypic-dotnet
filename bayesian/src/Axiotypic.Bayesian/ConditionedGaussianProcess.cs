@@ -152,7 +152,7 @@ public sealed class ConditionedGaussianProcess
         var adjustment = NoiseVariance + Jitter;
         var root = Math.Sqrt(adjustment);
         var useTraining = adjustment > 0 && adjustment < Covariance.Variance;
-        var training = joint && useTraining ? new int[q] : null;
+        int[]? training = null;
 
         bool[]? matching = null;
         double[]? weights = null;
@@ -206,11 +206,21 @@ public sealed class ConditionedGaussianProcess
                 column.CopyTo(weights);
                 GaussianProcessFactor.SolveTranspose(_lower, weights);
                 var sensitivity = 1.0;
-                for (var j = 0; j < n; j++)
+                if (row < 0)
+                {
+                    foreach (var weight in weights)
+                    {
+                        sensitivity += Math.Abs(weight);
+                    }
+                }
+                else
                 {
                     // For a training column w = b - sqrt(d) L^-T u.
-                    var weight = row < 0 ? weights[j] : (j == row || group?[j] == true ? share : 0) - root * weights[j];
-                    sensitivity += Math.Abs(weight);
+                    for (var j = 0; j < weights.Length; j++)
+                    {
+                        var weight = (j == row || group?[j] == true ? share : 0) - root * weights[j];
+                        sensitivity += Math.Abs(weight);
+                    }
                 }
 
                 tolerance = Math.Max(tolerance, rounding * sensitivity * sensitivity);
@@ -252,16 +262,18 @@ public sealed class ConditionedGaussianProcess
 
             if (matrix is not null)
             {
-                if (training is not null)
+                // Only mixed or training queries need row indices. Zero denotes an ordinary column.
+                if (row >= 0)
                 {
-                    training[i] = row;
+                    training ??= new int[q];
+                    training[i] = row + 1;
                 }
 
                 matrix[i * q + i] = variances[i];
                 for (var j = 0; j < i; j++)
                 {
                     double value;
-                    var other = training?[j] ?? -1;
+                    var other = training is null ? -1 : training[j] - 1;
                     if (query[i] == query[j] || (row >= 0 && row == other))
                     {
                         value = variance;
@@ -277,7 +289,7 @@ public sealed class ConditionedGaussianProcess
                         var dot = TensorPrimitives.Dot<double>(column, columns.AsSpan(j * n, n));
                         value = row >= 0 && other >= 0 ? -adjustment * dot
                             : row >= 0 || other >= 0 ? root * dot
-                            : Covariance.Evaluate(query[i], query[j]) - dot;
+                            : Covariance.EvaluateFinite(query[i], query[j]) - dot;
                     }
 
                     matrix[i * q + j] = matrix[j * q + i] = value;
@@ -298,7 +310,7 @@ public sealed class ConditionedGaussianProcess
             if (!group[i] && cross[i] == Covariance.Variance)
             {
                 var j = 0;
-                while (j < cross.Length && Covariance.Evaluate(_inputs[i], _inputs[j]) == cross[j])
+                while (j < cross.Length && Covariance.EvaluateFinite(_inputs[i], _inputs[j]) == cross[j])
                 {
                     j++;
                 }
@@ -327,7 +339,7 @@ public sealed class ConditionedGaussianProcess
     {
         for (var i = 0; i < _inputs.Length; i++)
         {
-            cross[i] = Covariance.Evaluate(input, _inputs[i]);
+            cross[i] = Covariance.EvaluateFinite(input, _inputs[i]);
         }
     }
 
