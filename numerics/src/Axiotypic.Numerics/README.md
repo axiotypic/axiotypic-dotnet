@@ -1128,6 +1128,12 @@ index zero selects the first slope, and R² uses uncentered sums of squares. The
 `RSquared`, `AdjustedRSquared`, `ResidualStandardDeviation`, `FStatistic` and `FProbability`.
 The F test considers all slopes jointly. Each two-sided t test considers one coefficient.
 
+If rounding could change the tests, `GetCoefficientTest` and `ApplyCovarianceFactor` throw `InvalidOperationException`,
+and the F statistic and its p-value are NaN. The columns of the design then nearly depend on each other, or the model fits
+the response exactly. A steep trend over a predictor far from zero, such as Unix time, keeps its tests, because the
+solver stores each coefficient as two numbers if one loses too many digits.
+[Least squares](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) has the details.
+
 The QR solver and regression require a nonempty finite design with full numerical column rank and at least
 as many observations as coefficients. A saturated regression gives NaN for standard errors,
 tests and intervals. Inference assumes independent normal errors of equal variance.

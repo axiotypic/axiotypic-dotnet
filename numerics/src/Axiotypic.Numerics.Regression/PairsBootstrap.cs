@@ -229,7 +229,9 @@ public sealed class PairsBootstrap
         FitStatus? status = null;
         try
         {
-            var fit = GeneralizedLinearModel.Fit(spec.SelectRows(indices));
+            // The coefficients keep one number each, whether or not the fit to all the rows has a correction. The interval
+            // is refused if that matters.
+            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false);
             status = fit.Status;
             return fit.Value is RegressionFit refit
                 ? (new(status, Evaluate(refit, contrast)), refit.EstimateAgain(contrast)) : (new(status, null), null);

@@ -31,6 +31,7 @@
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Regression.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
   </ItemGroup>
   <ItemGroup>

@@ -86,12 +86,14 @@ public sealed partial class ParametricBootstrapTest
             throw new InvalidOperationException("The expected count exceeds the supported simulation range.");
         }
 
+        // The simulated fits need a correction only if an observed one does, and they have no check of their own.
+        var correct = reduced is GaussianFit { IsCorrected: true } || full is GaussianFit { IsCorrected: true };
         var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {
             // Use a separate seed domain from inference and an independent child per replicate.
             var rng = new Philox(((UInt128)0x42535450 << 96) | seed, (uint)i);
-            results[i] = Refit(reduced, full.Specification, rng);
+            results[i] = Refit(reduced, full.Specification, rng, correct);
         });
         return new ParametricBootstrapTest(observed, seed, results);
     }
@@ -101,16 +103,17 @@ public sealed partial class ParametricBootstrapTest
             ? large.CompareSimulated(small).Statistic
             : LikelihoodRatioTest.Compare(reduced, full).Statistic;
 
-    private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng)
+    private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng,
+        bool correct)
     {
         FitStatus? small = null;
         FitStatus? large = null;
         try
         {
             var response = Simulate(reduced, rng);
-            var a = GeneralizedLinearModel.Fit(reduced.Specification.WithResponse(response));
+            var a = GeneralizedLinearModel.FitCore(reduced.Specification.WithResponse(response), correct);
             small = a.Status;
-            var b = GeneralizedLinearModel.Fit(full.WithResponse(response));
+            var b = GeneralizedLinearModel.FitCore(full.WithResponse(response), correct);
             large = b.Status;
             if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {

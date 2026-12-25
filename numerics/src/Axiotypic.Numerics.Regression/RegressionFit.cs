@@ -232,25 +232,22 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
             "are. " + OriginAdvice, parameter);
 
     /// <summary>What to do when the terms of a contrast row are far larger than its standard error.</summary>
-    internal const string OriginAdvice =
-        "Subtract an origin from each predictor that is far from zero, such as a year, and fit the model again.";
+    internal const string OriginAdvice = RegressionRounding.OriginAdvice;
 
     /// <summary>What a Gaussian fit says if its movement is more than <see cref="LargestMovement"/>.</summary>
-    internal const string LostDigits = "The fitted values add up from terms that are so much larger than the residuals " +
-        "that rounding could change the tests. " + OriginAdvice + RepeatAdvice;
+    internal const string LostDigits = RegressionRounding.LostDigits;
 
     /// <summary>What to do if large terms cancel because two predictors are nearly the same.</summary>
-    internal const string RepeatAdvice = " If two predictors nearly repeat each other, keep only one.";
+    internal const string RepeatAdvice = RegressionRounding.RepeatAdvice;
 
     /// <summary>How far rounding in the coefficients may move the fitted values before the tests are refused.</summary>
     /// <remarks>
-    /// The unit is the residual standard deviation. An estimate then moves by at most this many of its standard errors. If the
-    /// movement is m, the standard error itself becomes too large by a part m² / (2 d), for d degrees of freedom.
+    /// The unit is the residual standard deviation. An estimate then moves by at most this many of its standard errors.
     /// </remarks>
-    internal const double LargestMovement = 0.01;
+    internal const double LargestMovement = RegressionRounding.Largest;
 
     /// <summary>The largest relative error of rounding to a double, 2⁻⁵³.</summary>
-    internal const double UnitRoundoff = 1.0 / (1L << 53);
+    internal const double UnitRoundoff = RegressionRounding.UnitRoundoff;
 
     /// <summary>Gets how large the smallest singular value of dependent rows of L B can be, in units of their terms.</summary>
     internal static double GetRoundingLimit(int count, int width) => count * width * (double.BitIncrement(1) - 1);

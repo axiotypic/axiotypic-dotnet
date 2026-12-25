@@ -22,14 +22,17 @@ public static class GeneralizedLinearModel
     }
 
     /// <summary>Dispatches by response family. Use FitGaussian, FitBinomial or FitPoisson for a typed result.</summary>
-    public static FitResult<RegressionFit> Fit(RegressionSpec spec)
+    public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
+
+    // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses.
+    internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return spec.Response switch
         {
             PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
             BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
-            GaussianResponse => FitGaussian(spec).Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussianCore(spec, correct).Then<RegressionFit>(static fit => fit),
         };
     }
 
@@ -123,6 +126,12 @@ public static class GeneralizedLinearModel
     /// </remarks>
     public static FitResult<GaussianFit> FitGaussian(RegressionSpec spec)
     {
+        ArgumentNullException.ThrowIfNull(spec);
+        return FitGaussianCore(spec, correct: true);
+    }
+
+    private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct)
+    {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
         {
@@ -164,7 +173,8 @@ public static class GeneralizedLinearModel
             // A constant-only fit has no predictor matrix, so solve its explicit column of ones.
             result = intercept && spec.Design.ColumnCount == 1
                 ? LeastSquares.Solve(design, y)
-                : MultipleLinearRegression.Fit(intercept ? design.Slice([0.., 1..]) : design, y, intercept);
+                : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
+                    .Fit<double>(y, correct);
         }
         catch (InvalidOperationException)
         {

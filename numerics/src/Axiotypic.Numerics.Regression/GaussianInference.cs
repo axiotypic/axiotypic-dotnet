@@ -19,34 +19,21 @@ public sealed partial class GaussianFit
     private const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
         "If the response is not far from zero either, the model fits it almost exactly.";
 
-    private const string DependentColumns = "The columns of the design nearly depend on each other, so rounding could change " +
-        "the standard errors. " + OriginAdvice + RepeatAdvice;
-
     // An overall test with a smaller p-value than this rejects at any level in use.
     private const double NegligiblePValue = 1e-10;
-
-    /// <summary>How rounding in the solver could change a fit.</summary>
-    /// <param name="Movement">
-    /// How far rounding in the coefficients could move the fitted values, in residual standard deviations. In these units, the
-    /// length of the movement limits the change in any estimate, in its standard errors. The solver calculates the residuals
-    /// from the rounded coefficients, so rounding also makes the residuals longer. That cannot hide a large movement. If the
-    /// residuals are mostly rounding, the movement is at least the square root of the residual degrees of freedom.
-    /// </param>
-    /// <param name="Factor">
-    /// The part of a standard error that rounding in the covariance factor could change. It does not depend on the response.
-    /// This is 2⁻⁵³ times the condition number of the design. In simulations the change was at most that.
-    /// </param>
-    internal readonly record struct RoundingError(double Movement, double Factor);
 
     internal double Movement => _rounding.Value.Movement;
 
     /// <summary>Gets how rounding could change the fit.</summary>
-    internal RoundingError Rounding => _rounding.Value;
+    internal RegressionRounding Rounding => _rounding.Value;
+
+    /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
+    internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
-    internal RoundingError RoundingLimit => _roundingLimit.Value;
+    internal RegressionRounding RoundingLimit => _roundingLimit.Value;
 
-    private RoundingError LimitRounding()
+    private RegressionRounding LimitRounding()
     {
         if (IsExact || State.Slopes is not { } slopes)
         {
@@ -54,14 +41,12 @@ public sealed partial class GaussianFit
         }
 
         // The solver divides each predictor by a power of two that leaves no value of two or more.
-        var longest = 2 * Math.Sqrt(ObservationCount);
         var lengths = new Scaled[Rank];
-        Array.Fill(lengths, new Scaled(longest, 0));
-        return new(Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff,
-            TensorPrimitives.Norm(slopes.Factor.Span) * longest * Math.Sqrt(Rank) * UnitRoundoff);
+        Array.Fill(lengths, new Scaled(2 * Math.Sqrt(ObservationCount), 0));
+        return Measure(slopes, lengths);
     }
 
-    private RoundingError MeasureRounding()
+    private RegressionRounding MeasureRounding()
     {
         if (IsExact)
         {
@@ -72,18 +57,17 @@ public sealed partial class GaussianFit
         if (State.Slopes is not { } slopes)
         {
             // The design is a column of ones.
-            return new(Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff, 0);
+            var movement = Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff;
+            return new(movement, movement, 0);
         }
 
-        // Rounding the weight w_j moves the fitted values by at most 2⁻⁵³ |w_j| times the length of column j of the design
-        // that the solver used, whose predictors have other origins and units. The covariance factor is P R⁻¹ for the QR
-        // factorization A P = Q R of that design. Its inverse is R Pᵀ, whose columns have the lengths of those of A. A loaded
-        // fit has no rows, and this gives it the same result.
+        // The covariance factor is P R⁻¹ for the QR factorization A P = Q R of the design that the solver used. Its inverse is
+        // R Pᵀ, whose columns have the lengths of those of A. A loaded fit has no rows, and this gives it the same result.
         var p = Rank;
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return new(double.PositiveInfinity, double.PositiveInfinity);
+            return new(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity);
         }
 
         var inverse = new double[checked(p * p)];
@@ -105,12 +89,14 @@ public sealed partial class GaussianFit
             lengths[j] = norm.Length;
         }
 
-        return new(Scaled.SumOfMagnitudes(GetSolverWeights(slopes), lengths).Ratio(Sigma) * UnitRoundoff,
-            TensorPrimitives.Norm<double>(inverse) * TensorPrimitives.Norm(slopes.Factor.Span) * UnitRoundoff);
+        return Measure(slopes, lengths);
     }
 
+    private RegressionRounding Measure(GaussianSlopes slopes, Scaled[] lengths) => RegressionRounding.Measure(
+        slopes.Predictor.Estimates, lengths, slopes.Factor.Span, State.ResidualNorm, DegreesOfFreedom);
+
     /// <summary>Gets whether rounding leaves the p-value of the overall test nearly right, or negligible.</summary>
-    private bool IsReliable(FTestResult test, RoundingError rounding)
+    private bool IsReliable(FTestResult test, RegressionRounding rounding)
     {
         // The solver corrects its first solution once. In simulations, the error that is left was at most three times this
         // part of the first error, which comes from the coefficients and from the residuals.
@@ -275,24 +261,6 @@ public sealed partial class GaussianFit
         }
 
         return sum;
-    }
-
-    private Scaled[] GetSolverWeights(GaussianSlopes slopes)
-    {
-        // If a few responses are more than 2⁹⁰⁰ times as large as others, the solver finds a second set of weights for those
-        // below one. A rounded weight of the first set would leave residuals of about 2⁻⁵³ or more. Far smaller residuals
-        // show that the first set has no rounding.
-        var estimates = slopes.Predictor.Estimates;
-        var first = State.ResidualNorm.Normalize().Exponent < -Scaled.SplitExponent && estimates.SmallWeights is not null
-            ? 0 : 1;
-        var weights = new Scaled[Rank];
-        for (var j = 0; j < weights.Length; j++)
-        {
-            weights[j] = new Scaled(first * estimates.Weights[j], estimates.ResponseExponent)
-                .AddSmall(estimates.SmallWeights?[j] ?? 0);
-        }
-
-        return weights;
     }
 
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
@@ -594,7 +562,7 @@ public sealed partial class GaussianFit
         RequireDegreesOfFreedom();
         if (!(RoundingLimit.Factor <= LargestMovement) && !(Rounding.Factor <= LargestMovement))
         {
-            throw new InvalidOperationException(DependentColumns);
+            throw new InvalidOperationException(RegressionRounding.DependentColumns);
         }
 
         RequireDigits();
@@ -603,17 +571,20 @@ public sealed partial class GaussianFit
     /// <summary>Refuses a test that rounding could change.</summary>
     /// <param name="reduced">A nested fit, if the test compares it with this one.</param>
     /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
-    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
+    /// <param name="uncorrected">Whether the test solves again without the correction that a fit can have.</param>
+    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1, bool uncorrected = false)
     {
         // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
         var largest = LargestMovement * Math.Max(1, statistic);
-        if (!(Add(RoundingLimit.Movement, reduced?.RoundingLimit.Movement) <= largest) &&
-            !(Add(Movement, reduced?.Movement) <= largest))
+        if (!(Add(RoundingLimit, reduced?.RoundingLimit) <= largest) && !(Add(Rounding, reduced?.Rounding) <= largest))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
 
         // The movement of the nested fit has other units.
-        double Add(double own, double? nested) => reduced is null ? own : own + nested!.Value * reduced.Sigma.Ratio(Sigma);
+        double Add(RegressionRounding own, RegressionRounding? nested) =>
+            nested is { } other ? Get(own) + Get(other) * reduced!.Sigma.Ratio(Sigma) : Get(own);
+
+        double Get(RegressionRounding rounding) => uncorrected ? rounding.Uncorrected : rounding.Movement;
     }
 }

@@ -116,14 +116,20 @@ public sealed class RegressionPermutationTest
             }
 
             large.CheckNested(small);
+            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
             observed = GaussianStatistic(small.Solution, large.Solution);
             if (double.IsFinite(observed))
             {
                 // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
-                large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
+                large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)), uncorrected: true);
             }
 
-            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
+            if (small.IsCorrected || large.IsCorrected)
+            {
+                // The permutations keep one number for each weight. The original order must tie with itself, so solve for it
+                // in the same way.
+                observed = evaluate(Enumerable.Range(0, n).ToArray());
+            }
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
