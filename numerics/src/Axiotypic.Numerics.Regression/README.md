@@ -471,8 +471,8 @@ Two orders of the data can have the same statistic on paper, and slightly differ
 cannot hold most decimals exactly, and the error grows with the size of the value. For example, 2020.1 has a larger error
 than 0.1. Both tests allow for this. The allowance of the permutation test suits values up to about 100,000 times their
 smallest step, such as 10,000.1. The allowance of the bootstrap suits values ten times as large. Beyond that, a test can
-miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to `double`, if the
-model permits it.
+miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to `double`, if
+the model permits it.
 
 A permutation test of counts can also treat different statistics as ties, if a predictor and the counts both have an
 outlier more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too
