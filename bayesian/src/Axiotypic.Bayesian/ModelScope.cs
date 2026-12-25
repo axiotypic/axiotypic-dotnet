@@ -48,15 +48,19 @@ public sealed partial class ModelScope
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
         _model.GroupEffects(Qualify(name), block, prior);
 
-    /// <summary>Adds independent Gaussian observations in this scope.</summary>
-    public void Observe(string name, Normal likelihood, ReadOnlySpan<double> observed) =>
+    /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
+    /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
+    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed) =>
         _model.Observe(Qualify(name), likelihood, observed);
 
     /// <summary>Converts observations of any number type to doubles and adds them in this scope.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
-    /// <exception cref="ArgumentException">A value is missing, not finite or out of range for a double.</exception>
+    /// <exception cref="ArgumentException">
+    /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
+    /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, Normal likelihood, ReadOnlySpan<T> observed) where T : struct, INumberBase<T> =>
+    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T> =>
         _model.Observe(Qualify(name), likelihood, observed);
 
     /// <summary>Adds independent beta-binomial counts in this scope.</summary>

@@ -8,7 +8,8 @@ namespace Axiotypic.Bayesian;
 /// <summary>Independent values between 0 and 1.</summary>
 /// <remarks>
 /// With shapes α and β the mean is α / (α + β) and the variance is α β / ((α + β)² (α + β + 1)). To set a mean m and a
-/// concentration k = α + β, pass m k and (1 − m) k. As a prior, the unconstrained coordinate is the log odds.
+/// concentration k = α + β, pass m k and (1 − m) k. As a prior, the unconstrained coordinate is the log odds. An
+/// observed value cannot be exactly 0 or 1. The density there can be 0, finite or infinite, which depends on the shapes.
 /// </remarks>
 public sealed class Beta : RealDistribution
 {
@@ -34,11 +35,23 @@ public sealed class Beta : RealDistribution
         _beta = beta;
     }
 
+    internal override string Name => "Beta";
     internal override Support Support => Support.Unit;
+    internal override string Range => "more than 0 and less than 1";
     internal override Expr Mean => _alpha / (_alpha + _beta);
     internal override string InputName => "shape";
 
     internal override Expr LogDensity(Expr coordinates, Expr values) => Functions.Sum(LogitTerms(coordinates));
+
+    internal override bool Contains(double value) => value is > 0 and < 1;
+
+    internal override Expr ObservedTerms(Expr observed)
+    {
+        // The density of x is that of its log odds divided by dx / du = x (1 - x).
+        var values = observed.Data!;
+        return LogitTerms(Expr.Constant(Array.ConvertAll(values, Logit)))
+            - Expr.Constant(Array.ConvertAll(values, x => Math.Log(x) + Math.Log(1 - x)));
+    }
 
     // The density of large shapes needs a finite sum too.
     internal override bool Accepts(ReadOnlySpan<double> inputs) =>
@@ -53,4 +66,10 @@ public sealed class Beta : RealDistribution
         var shapes = new Expr(Operation.Concat, checked(_alpha.Length + _beta.Length), _alpha, _beta);
         return new Expr(Operation.BetaLogit, logits.Length, logits, shapes);
     }
+
+    // Near 1/2 the two logarithms cancel. There, 2 x - 1 is exact and the odds are 1 + (2 x - 1) / (1 - x). Near 0 the
+    // rounding of 1 - x is far smaller than that of ln x.
+    private static double Logit(double x) => x is >= 0.25 and <= 0.75
+        ? CompiledModel.LogOnePlus(((2 * x) - 1) / (1 - x))
+        : Math.Log(x) - Math.Log(1 - x);
 }

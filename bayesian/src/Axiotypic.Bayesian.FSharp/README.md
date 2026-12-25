@@ -37,7 +37,11 @@ optional declaration. Symbolic expressions belong to one graph.
 `bayes` body this happens at build time. Copy mutable data before creating the program
 if subsequent builds should see the same values. Sampling is always explicit.
 
-`observeValues` takes an array of floats. Use `observeNumeric` for an array of another number type, such as `int` or
+`observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution can
+give. For example, a `Beta` value is more than 0 and less than 1. See the
+[limits of each distribution](../Axiotypic.Bayesian/README.md#fit-continuous-data).
+
+Use `observeNumeric` for an array of another number type, such as `int` or
 `decimal`. It converts each value to a float when the program is built, which can round. See
 [other number types](../Axiotypic.Bayesian/README.md#pass-other-number-types).
 

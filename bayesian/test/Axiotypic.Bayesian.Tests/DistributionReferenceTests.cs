@@ -22,6 +22,10 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> BinomialLogit => ReferenceFile.Names(s_data.GetProperty("binomialLogit"));
     public static TheoryData<string> LogNormal => ReferenceFile.Names(s_data.GetProperty("logNormal"));
 
+    public static TheoryData<string> HalfNormalData => ReferenceFile.Names(s_data.GetProperty("halfNormalData"));
+    public static TheoryData<string> LogNormalData => ReferenceFile.Names(s_data.GetProperty("logNormalData"));
+    public static TheoryData<string> BetaData => ReferenceFile.Names(s_data.GetProperty("betaData"));
+
     [Theory]
     [MemberData(nameof(LogGamma))]
     public void LogGammaAndItsDerivativeMatch(string name)
@@ -89,6 +93,37 @@ public sealed class DistributionReferenceTests
         var model = new Model();
         model.Parameter("x", new LogNormal(model.Parameter("logMean"), model.Parameter("logSd")));
         CheckJacobian(test, Check(test, model, ReferenceFile.Doubles(test.GetProperty("inputs"))));
+    }
+
+    [Theory]
+    [MemberData(nameof(HalfNormalData))]
+    public void HalfNormalDataMatch(string name) =>
+        CheckData(Find("halfNormalData", name), model => new HalfNormal(model.Parameter("scale")));
+
+    [Theory]
+    [MemberData(nameof(LogNormalData))]
+    public void LogNormalDataMatch(string name)
+    {
+        var test = Find("logNormalData", name);
+        CheckJacobian(test, CheckData(test,
+            model => new LogNormal(model.Parameter("logMean"), model.Parameter("logSd"))));
+    }
+
+    [Theory]
+    [MemberData(nameof(BetaData))]
+    public void BetaDataMatch(string name)
+    {
+        var test = Find("betaData", name);
+        CheckJacobian(test, CheckData(test, model => new Beta(model.Parameter("alpha"), model.Parameter("beta"))));
+    }
+
+    // The last input is the observed value.
+    private static double CheckData(JsonElement test, Func<Model, RealDistribution> create)
+    {
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        model.Observe("y", create(model), [inputs[^1]]);
+        return Check(test, model, inputs[..^1]);
     }
 
     private static JsonElement Find(string group, string name) => ReferenceFile.Find(s_data.GetProperty(group), name);

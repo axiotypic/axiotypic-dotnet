@@ -53,11 +53,11 @@ module ModelProgram =
     let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
-    let observeValues name (likelihood: Normal) (observed: float array) =
+    let observeValues name (likelihood: RealDistribution) (observed: float array) =
         let data = Array.copy observed
         Step(fun context -> context.Observe(name, likelihood, ReadOnlySpan<float>(data)))
 
-    let observeNumeric name (likelihood: Normal) (observed: 'T array) =
+    let observeNumeric name (likelihood: RealDistribution) (observed: 'T array) =
         let data = Array.copy observed
         Step(fun context -> context.Observe<'T>(name, likelihood, ReadOnlySpan<'T>(data)))
 
