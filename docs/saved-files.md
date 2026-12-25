@@ -417,7 +417,7 @@ hold them. One entry of each array belongs to each column:
 
 | Field | Content |
 | --- | --- |
-| `weights` | The fitted weights. `smallWeights` is a second part, present if the responses differ very widely in size. |
+| `weights` | The fitted weights. `smallWeights` is a second part, present if the responses differ very widely in size or if one part would lose digits that the tests need. |
 | `origins` and `exponents` | The solver divides a predictor by two to the power of its exponent, then subtracts its origin. |
 | `responseOrigin` and `responseExponent` | The same for the response, as two numbers |
 | `rSquared` and `fStatistic` | R² and the joint F statistic of the slopes |

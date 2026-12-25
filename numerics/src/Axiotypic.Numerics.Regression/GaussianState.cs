@@ -44,7 +44,7 @@ internal sealed record GaussianState(int Observations, Scaled ResidualNorm, Read
         {
             return new GaussianState(n, norm, model.CoefficientMemory, model.CovarianceMemory, logLikelihood,
                 new GaussianSlopes(model.Predictor, model.CovarianceFactor, model.StandardErrorMemory,
-                    model.StatisticMemory, model.RSquared, model.FStatistic));
+                    model.StatisticMemory, model.RSquared, model.RawFStatistic));
         }
 
         var state = new GaussianState(n, norm, solution.CoefficientMemory, default, logLikelihood, null);
