@@ -74,11 +74,14 @@ public sealed class GroupEffectTests
                 var draw = fit.GetDraw(c, d);
                 var b0 = draw["beta", 0];
                 var b1 = draw["beta", 1];
-                var future = 1 + b0 + draw["school.intercept.effect", 0] + 2 * (b1 + draw["school.slope.effect", 0]);
-                Assert.Equal(future, predicted.GetDraw(c, d)["future", 0], 12);
-                var mean = 2 + b0 + draw["school.intercept.effect", 1] - b1 - draw["school.slope.effect", 1];
-                Assert.Equal(mean, predicted.GetDraw(c, d)["score", 0], 12);
-                Assert.Equal(-0.5 * (Math.Log(2 * Math.PI) + mean * mean), terms[c, d, 0], 11);
+                // Evaluate the population and school terms separately, then add the offset last.
+                var schoolA = draw["school.intercept.effect", 0] + 2 * draw["school.slope.effect", 0];
+                var future = b0 + 2 * b1 + schoolA + 1;
+                Assert.Equal(future, predicted.GetDraw(c, d)["future", 0]);
+                var schoolB = draw["school.intercept.effect", 1] - draw["school.slope.effect", 1];
+                var mean = b0 - b1 + schoolB + 2;
+                Assert.Equal(mean, predicted.GetDraw(c, d)["score", 0]);
+                Assert.Equal(-0.5 * (Math.Log(2 * Math.PI) + mean * mean), terms[c, d, 0]);
             }
         }
     }

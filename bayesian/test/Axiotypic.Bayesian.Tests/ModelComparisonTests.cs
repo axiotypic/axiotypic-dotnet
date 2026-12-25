@@ -126,7 +126,9 @@ public sealed class ModelComparisonTests
             var x = fit.GetDraw(0, d)["beta"];
             Assert.Equal(x - 1000, terms[0, d, 0]);
             var logRate = x + Math.Log(2);
-            Assert.Equal(4 * logRate - Math.Exp(logRate) - Math.Log(24), terms[0, d, 1], 12);
+            // The response sums log(2), log(3) and log(4). Computing log(24) rounds only once.
+            var expected = 4 * logRate - Math.Exp(logRate) - Math.Log(24);
+            Assert.Equal(expected, terms[0, d, 1], 8 * (Math.BitIncrement(expected) - expected));
         }
 
         Assert.True(double.IsFinite(ll.Loo(token).Elpd));
