@@ -145,8 +145,7 @@ public sealed class NutsTrajectory
     {
         private readonly Stack<LeapfrogState> _available = new();
         // The starting state itself can be recycled after a doubling.
-        private readonly double _initialKineticEnergy = start.KineticEnergy;
-        private readonly double _initialLogDensity = start.LogDensity;
+        private readonly (double Total, double Remainder) _initialEnergy = start.Energy;
         private int _steps;
         private double _acceptance;
         private double _increase;
@@ -247,7 +246,7 @@ public sealed class NutsTrajectory
             var size = forward ? settings.StepSize : -settings.StepSize;
             cancellationToken.ThrowIfCancellationRequested();
             var error = settings.Integrator.TryStep(next, size)
-                ? next.EnergyChange(_initialKineticEnergy, _initialLogDensity) : double.PositiveInfinity;
+                ? next.EnergyChange(_initialEnergy) : double.PositiveInfinity;
             if (!double.IsFinite(error))
             {
                 _increase = double.PositiveInfinity;

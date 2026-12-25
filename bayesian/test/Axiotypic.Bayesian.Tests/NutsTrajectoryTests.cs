@@ -75,6 +75,24 @@ public sealed class NutsTrajectoryTests
     }
 
     [Fact]
+    public void TwoLargeChangesCannotHideASmallEnergyIncrease()
+    {
+        // The cubic s has value 0 at q = 0, value 1 at q = 2 and zero slope at both.
+        // A unit step takes (q,p) from (0,2) to (2,2^29). The Hamiltonian rises from
+        // 2 - 4 to 2^57 - 2^57. Both changes in its components round to 2^57.
+        var model = new Model();
+        var q = model.Parameter("q");
+        var s = 1 - (q - 2) * (q - 2) * (q + 1) / 4;
+        model.AddLogDensity(4 * (1 - s) + s * (Math.ScaleB(1, 57) + (Math.ScaleB(1, 30) - 4) * (q - 2)));
+        var integrator = new LeapfrogIntegrator(model.Compile());
+        var start = integrator.CreateState([0], [2]);
+        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Build(start, new Sequence(0, 0.5));
+        Assert.Equal(2, result.MaximumEnergyIncrease);
+        Assert.Equal(Math.Exp(-2), result.MeanAcceptance);
+        Assert.Equal(0, result.State.Position[0]);
+    }
+
+    [Fact]
     public void OppositeLogDensitiesCanGiveAFiniteEnergyIncrease()
     {
         // The step takes (0, 2^512) to (2^512, 0). The log density drops by 2^1024, which overflows,

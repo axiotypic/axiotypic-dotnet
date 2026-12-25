@@ -829,9 +829,10 @@ double energyChange = (endpoint.KineticEnergy - start.KineticEnergy) - (endpoint
 For position q, momentum p and inverse mass W, the Hamiltonian is ½ pᵀ W p − log π(q).
 The gradient is that of the log density. The momentum updates therefore add half the signed step
 times this gradient. Position advances by the full step times W p using the intermediate momentum.
-Compute the two changes separately. A large constant in the log density can hide a change in kinetic
-energy when the two Hamiltonians round to the same value. In a custom target, omit constants large
-enough to hide changes in the log density itself.
+The example estimates the energy change from the two components. The Hamiltonians can round to
+the same value at a large offset, and the changes in the components can also round to the same
+value. NUTS keeps the rounding error of each Hamiltonian to handle both cases. In a custom target,
+omit constants large enough to hide changes in the log density itself.
 
 - `CreateState` copies the coordinates and evaluates the initial density and gradient once.
   Inverse masses must be finite and positive. Position, momentum and inverse mass have the target's

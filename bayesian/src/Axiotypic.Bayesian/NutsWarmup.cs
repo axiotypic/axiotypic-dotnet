@@ -128,6 +128,7 @@ public static class NutsWarmup
     internal static double FindStepSize(LeapfrogState start, CancellationToken cancellationToken)
     {
         var trial = start.Copy();
+        var initialEnergy = start.Energy;
         var step = 1.0;
         bool? increasing = null;
         while (true)
@@ -135,7 +136,7 @@ public static class NutsWarmup
             cancellationToken.ThrowIfCancellationRequested();
             start.CopyTo(trial);
             var error = start.Integrator.TryStep(trial, step)
-                ? trial.EnergyChange(start.KineticEnergy, start.LogDensity) : double.PositiveInfinity;
+                ? trial.EnergyChange(initialEnergy) : double.PositiveInfinity;
             var finite = double.IsFinite(error);
             var accepted = finite && error < Math.Log(2);
             if (increasing is null)
