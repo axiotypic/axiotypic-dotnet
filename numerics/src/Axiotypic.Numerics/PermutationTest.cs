@@ -13,9 +13,11 @@ namespace Axiotypic.Numerics;
 /// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
 /// tail probability, capped at one. A nonfinite statistic gives a NaN p-value without skipping draws.
 /// <para>
-/// Statistics within 100 machine epsilons of the observed one, relative to its size, count as ties. Rounding can
-/// exceed that when the statistic is a small difference of large values. The test then misses ties, and the p-value
-/// is too small. Round the statistic in the callback, or test integers, such as tenths instead of decimals.
+/// A statistic ties with the observed one if they differ by at most 1e-10 of the size of the observed one, or of the
+/// range of all the statistics if that is smaller. This allows for the rounding of decimals such as 1000.2. Different
+/// whole numbers below about 4e13 do not tie. The test can still miss ties if the observed statistic is zero apart from
+/// rounding, and the p-value is then too small. Round the statistic in the callback, or test integers, such as tenths
+/// instead of decimals.
 /// </para>
 /// </remarks>
 public static class PermutationTest
@@ -382,8 +384,15 @@ public static class PermutationTest
 
     private struct TailCounts(double observed)
     {
-        // Allow 100 machine epsilons relative to the observation for rounding in re-ordered sums.
-        private readonly double _tolerance = (100.0 / (1L << 52)) * Math.Abs(observed);
+        private const double Allowance = 1e-10;
+
+        // Rounding in re-ordered sums, relative to the observation. This much always counts as a tie, as in SciPy.
+        private readonly double _rounding = (100.0 / (1L << 52)) * Math.Abs(observed);
+
+        // Differences that are a tie only if the range is large enough, which is not known until the end.
+        private List<double>? _undecided;
+        private double _lowest;
+        private double _highest;
         private bool _invalid = !double.IsFinite(observed);
         private int _less;
         private int _greater;
@@ -393,19 +402,52 @@ public static class PermutationTest
         {
             _total++;
             _invalid |= !double.IsFinite(value);
-            if (value <= observed + _tolerance)
+            if (_invalid)
+            {
+                return;
+            }
+
+            var difference = value - observed;
+            _lowest = Math.Min(_lowest, difference);
+            _highest = Math.Max(_highest, difference);
+            var tied = value >= observed - _rounding && value <= observed + _rounding;
+
+            // Two whole numbers this close have no rounding error, so they are different.
+            if (!tied && Math.Abs(difference) <= Allowance * Math.Abs(observed)
+                && !(double.IsInteger(observed) && double.IsInteger(value)))
+            {
+                (_undecided ??= []).Add(difference);
+            }
+            else
+            {
+                Count(difference, tied);
+            }
+        }
+
+        private void Count(double difference, bool tied)
+        {
+            if (tied || difference < 0)
             {
                 _less++;
             }
 
-            if (value >= observed - _tolerance)
+            if (tied || difference > 0)
             {
                 _greater++;
             }
         }
 
-        public readonly PermutationTestResult Result(bool exact, AlternativeHypothesis alternative)
+        public PermutationTestResult Result(bool exact, AlternativeHypothesis alternative)
         {
+            // Decimals such as 1000.2 have a rounding error that a small difference of large values keeps. The range
+            // limits the allowance for a statistic that is large itself, such as a sum of products. Two of those can
+            // differ by less than 1e-10 of their size and not be equal.
+            var tolerance = Allowance * (_highest - _lowest);
+            foreach (var difference in _undecided ?? [])
+            {
+                Count(difference, Math.Abs(difference) <= tolerance);
+            }
+
             var adjustment = exact ? 0.0 : 1.0;
             var less = (_less + adjustment) / (_total + adjustment);
             var greater = (_greater + adjustment) / (_total + adjustment);

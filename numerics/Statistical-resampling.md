@@ -119,14 +119,29 @@ test evaluates all 16, and the association test evaluates all 24. The result rep
 `IsExact`, `Permutations`, the observed `Statistic`, the `Alternative` and the `PValue`.
 
 Each one-sided p-value counts statistics at least as extreme in that direction. Ties count in
-both tails, allowing a relative tolerance of 100 times the gap from 1 to the next larger double.
-The randomized test adds one to both the count and the denominator to include the observed
+both tails. The randomized test adds one to both the count and the denominator to include the observed
 assignment. The default two-sided p-value is twice the smaller tail probability, capped at one.
 
-The tolerance is relative to the observed statistic, as in SciPy. If the statistic is a small
-difference of large values, rounding can exceed it. The test then misses ties, and the p-value
-is too small. Round the statistic in the callback to digits that the error does not reach, or test
-integers. For values recorded to one decimal place, test tenths.
+Two assignments can have the same statistic on paper, and slightly different ones after rounding,
+because a `double` cannot hold a value such as 1000.2 exactly. A statistic therefore ties with the
+observed one if they differ by at most 1e-10 of the size of the observed one, or of the range of all
+the statistics if that is smaller. The range matters for a statistic that is large itself, such as
+a sum of products.
+
+This allowance is wider than the one in SciPy, which is about 2e-14 of the observed statistic. For
+decimals, SciPy can miss ties and give a smaller p-value. The allowance suits values up to about
+100,000 times their smallest step, such as 10,000.1. Three cases need care:
+
+- For larger values, the test can miss ties, and the p-value is then too small.
+- The same can happen if the observed statistic is zero on paper.
+- If both samples of an association have an outlier more than about 10,000 times the smallest step,
+  most pairings differ only slightly. The test can count different statistics as ties, and the
+  p-value is then too large.
+
+To avoid the first two, test integers. For values recorded to one decimal place, test tenths. To
+avoid the third as well, use a statistic that is a whole number itself, because the test does not
+count different whole numbers as ties. For example, the sum of products of integers gives the same
+p-value as their Pearson correlation.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
@@ -134,7 +149,7 @@ int[] second = [10003, 10004, 10005, 10005, 10004, 10007];
 var tenths = PermutationTest.TwoSample(first, second,
     (a, b) => SpanPrimitives.Mean<int, double>(a) - SpanPrimitives.Mean<int, double>(b),
     iterations: 924, rng: rng, alternative: AlternativeHypothesis.Greater);
-// The exact p-value is 0.7132. The same decimals as doubles, without rounding, give 0.5866.
+// The p-value is 0.7132. The same decimals as doubles also give 0.7132 here, and 0.5866 in SciPy.
 ```
 
 ## Inputs and reproducibility

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
@@ -326,25 +327,93 @@ public sealed class StatisticalResamplingTests
         Assert.Equal(2.0 / 3, result.PValue);
     }
 
-    [Fact]
-    public void IntegersOrARoundedStatisticKeepTheTiesOfASmallDifferenceOfLargeMeans()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    [InlineData(10_000)]
+    public void DecimalsKeepTheTiesOfASmallDifferenceOfLargeMeans(int origin)
     {
-        // Of the 924 assignments, 659 have a difference of at least the observed one. The rounding of means near 1000
-        // is larger than the tolerance for a difference of -1/30.
-        int[] x = [10002, 10005, 10007, 10004, 10003, 10005];
-        int[] y = [10003, 10004, 10005, 10005, 10004, 10007];
-        const double Expected = 659.0 / 924;
+        // Of the 924 assignments, 659 have a difference of at least the observed one, which is -1/30.
+        int[] x = [2, 5, 7, 4, 3, 5];
+        int[] y = [3, 4, 5, 5, 4, 7];
+        var decimals = PermutationTest.TwoSample(Tenths(x, origin), Tenths(y, origin), Difference, 924, new ZeroWords(),
+            AlternativeHypothesis.Greater);
+        Assert.True(decimals.IsExact);
+        Assert.Equal(659.0 / 924, decimals.PValue);
 
-        var integers = PermutationTest.TwoSample(x, y,
-            (a, b) => SpanPrimitives.Mean<int, double>(a) - SpanPrimitives.Mean<int, double>(b),
-            924, new ZeroWords(), AlternativeHypothesis.Greater);
-        Assert.True(integers.IsExact);
-        Assert.Equal(Expected, integers.PValue);
+        // Random assignments depend only on the stream, so both samples see the same ones.
+        Assert.Equal(
+            PermutationTest.TwoSample(x, y, IntegerDifference, 500, new Philox(4)).PValue,
+            PermutationTest.TwoSample(Tenths(x, origin), Tenths(y, origin), Difference, 500, new Philox(4)).PValue);
+        Assert.Equal(
+            PermutationTest.Paired(x, y, IntegerDifference, 64, new ZeroWords()).PValue,
+            PermutationTest.Paired(Tenths(x, origin), Tenths(y, origin), Difference, 64, new ZeroWords()).PValue);
 
-        var rounded = PermutationTest.TwoSample(
-            Array.ConvertAll(x, value => value / 10.0), Array.ConvertAll(y, value => value / 10.0),
-            (a, b) => Math.Round(Difference(a, b), 9), 924, new ZeroWords(), AlternativeHypothesis.Greater);
-        Assert.Equal(Expected, rounded.PValue);
+        static double IntegerDifference(ReadOnlySpan<int> a, ReadOnlySpan<int> b) => a.ToArray().Sum() - b.ToArray().Sum();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    [InlineData(100_000)]
+    public void ALargeStatisticKeepsDifferentValuesApart(int origin)
+    {
+        // Near 1000, the sums differ by as little as 2e-9 of their size.
+        int[] x = [2, 5, 7, 4, 3, 5];
+        int[] y = [3, 4, 5, 5, 4, 7];
+        var expected = PermutationTest.Pairings(x, y, SumOfProducts, 720, new ZeroWords(), AlternativeHypothesis.Greater);
+        var actual = PermutationTest.Pairings(Tenths(x, origin), Tenths(y, origin), SumOfProducts, 720, new ZeroWords(),
+            AlternativeHypothesis.Greater);
+        Assert.InRange(expected.PValue, 0.01, 0.99);
+        Assert.Equal(expected.PValue, actual.PValue);
+    }
+
+    [Fact]
+    public void AnOutlierInBothSamplesKeepsDifferentCorrelationsApart()
+    {
+        // Most orders that keep the outliers together differ by less than 1e-8. Of all 720, 40 have a sum of products of
+        // at least the observed one, counted in whole numbers.
+        var result = PermutationTest.Pairings(Tenths([50_002, 5, 7, 4, 3, 5], 0), Tenths([50_003, 4, 5, 5, 4, 7], 0),
+            SpanPrimitives.PearsonCorrelation, 720, new ZeroWords(), AlternativeHypothesis.Greater);
+        Assert.Equal(40.0 / 720, result.PValue);
+    }
+
+    [Fact]
+    public void DifferentWholeNumbersDoNotTie()
+    {
+        // The outliers make every sum near 4e10 or near zero, so sums that differ by one are close in relative terms.
+        int[] x = [200_000, 0, 1, 2, 0, 1];
+        int[] y = [200_000, 1, 0, 2, 1, 0];
+        var result = PermutationTest.Pairings(x, y, SumOfProducts, 720, new ZeroWords(), AlternativeHypothesis.Greater);
+        Assert.Equal(48.0 / 720, result.PValue);
+    }
+
+    [Fact]
+    public void AnEnormousPermutedStatisticDoesNotHideTheOthers()
+    {
+        // A t statistic can be this large if one assignment has almost no variation within the groups.
+        double[] sample = [0, 1, 2];
+        var next = 0;
+        double[] statistics = [1, 1, 2, 3, 4, 5, 1e16];
+        var result = PermutationTest.Pairings(sample, sample, (_, _) => statistics[next++], 6, new ZeroWords(),
+            AlternativeHypothesis.Less);
+        Assert.Equal(1.0 / 6, result.PValue);
+    }
+
+    private static double[] Tenths(int[] values, int origin) =>
+        Array.ConvertAll(values, value => (double)(origin + (value / 10m)));
+
+    private static double SumOfProducts<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+        where T : INumber<T>
+    {
+        // Every integer sum in these tests is below 2^53, so the double holds it exactly.
+        var sum = 0.0;
+        for (var i = 0; i < x.Length; i++)
+        {
+            sum += double.CreateChecked(x[i]) * double.CreateChecked(y[i]);
+        }
+
+        return sum;
     }
 
     [Fact]
