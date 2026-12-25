@@ -86,10 +86,10 @@ public sealed class NutsTrajectory
     internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
     {
         var inverseMass = Integrator.InverseMass;
-        var momentum = new double[inverseMass.Length];
+        var momentum = NormalDistribution.Standard.Sample(inverseMass.Length, rng);
         for (var i = 0; i < momentum.Length; i++)
         {
-            momentum[i] = NormalDistribution.Standard.Sample(rng) / Math.Sqrt(inverseMass[i]);
+            momentum[i] /= Math.Sqrt(inverseMass[i]);
         }
 
         return previous.Copy(momentum);

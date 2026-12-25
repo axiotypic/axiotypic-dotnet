@@ -15,4 +15,8 @@ internal static class NumericsPropertyNames
     public const string Ordered = "ord";
     public const string Values = "v";
     public const string Data = "vec";
+
+    /// <summary>Gets every name above.</summary>
+    public static ReadOnlySpan<string> All =>
+        new[] { Categories, Columns, DataType, Labels, Length, Frames, Name, Ordered, Values, Data };
 }

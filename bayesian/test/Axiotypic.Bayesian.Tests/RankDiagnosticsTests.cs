@@ -110,6 +110,191 @@ public sealed class RankDiagnosticsTests
         Assert.Throws<ArgumentException>(() => ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(new double[8], [8])));
     }
 
+    [Theory]
+    [InlineData(1, 4)]
+    [InlineData(2, 5)]
+    [InlineData(3, 6)]
+    [InlineData(4, 9)]
+    [InlineData(2, 31)]
+    [InlineData(4, 64)]
+    public void EverySampleAndLayoutMatchesTheDefinitions(int count, int draws)
+    {
+        var random = new Philox(52);
+        double Spread() => (random.NextDouble() - 0.4) * Math.ScaleB(1, random.NextInt32(-1000, 1000));
+        Func<int, int, double>[] samples =
+        [
+            (_, _) => random.NextDouble() - 0.3,
+            (_, _) => random.NextInt32(-4, 9),
+            (_, _) => random.NextInt32(0, 2),
+            (_, _) => 7.5,
+            (c, _) => c,
+            (_, d) => d,
+            (_, d) => (d % 3 - 1) * (d % 4 == 0 ? 1.0 : -1.0),
+            (_, d) => d % 2 == 0 ? -0.0 : 0.0,
+            // The differences from the median of some of these are infinite.
+            (_, _) => (random.NextInt32(0, 2) - 0.5) * double.MaxValue * (1 + random.NextDouble()),
+            // The scale of these samples needs a subnormal factor, or two factors, or rounds small draws to zero.
+            (_, _) => Math.ScaleB(random.NextDouble() + 0.5, 1023),
+            (_, _) => random.NextInt32(-5, 9) * double.Epsilon,
+            (_, _) => (random.NextDouble() - 0.5) * Math.ScaleB(1, -1021),
+            (_, _) => (random.NextDouble() - 0.5) * Math.ScaleB(1, -1022),
+            (_, _) => (random.NextDouble() - 0.5) * Math.ScaleB(1, -1023),
+            (_, _) => Spread(),
+            (_, d) => d == 0 ? double.MaxValue : Spread(),
+            (_, d) => d == draws / 2 ? double.MaxValue : random.NextDouble(),
+            (_, d) => d == draws / 2 ? double.NaN : random.NextDouble(),
+            (_, d) => d == draws - 1 ? double.NegativeInfinity : random.NextDouble(),
+        ];
+        for (var sample = 0; sample < samples.Length; sample++)
+        {
+            var chains = Enumerable.Range(0, count).Select(c => Enumerable.Range(0, draws)
+                .Select(d => samples[sample](c, d)).ToArray()).ToArray();
+            var raw = Split(chains, rankEstimate: false);
+            var ranks = Ranks(chains);
+            var strided = new double[2 * count * draws];
+            var view = new TensorSpan<double>(strided, [count, draws], [count == 1 ? 0 : 2, 2 * count]);
+            for (var c = 0; c < count; c++)
+            {
+                for (var d = 0; d < draws; d++)
+                {
+                    view[c, d] = chains[c][d];
+                }
+            }
+
+            var label = $"Sample {sample}.";
+            Assert.True(raw.Equals(ChainDiagnostics.Evaluate(view)), label);
+            Assert.True(raw.EffectiveSampleSize.Equals(ChainDiagnostics.EffectiveSampleSize(chains)), label);
+            Assert.True(raw.RHat.Equals(ChainDiagnostics.SplitRHat(chains)), label);
+            Assert.True(ranks.Equals(ChainDiagnostics.EvaluateRanks(view)), label);
+            Assert.True(ranks.Equals(ChainDiagnostics.EvaluateRanks(chains)), label);
+            Assert.True(ranks.RankNormalizedRHat.Equals(ChainDiagnostics.RankNormalizedRHat(chains)), label);
+            Assert.True(ranks.BulkEffectiveSampleSize.Equals(ChainDiagnostics.BulkEffectiveSampleSize(chains)), label);
+        }
+    }
+
+    [Fact]
+    public void ARepeatedChainOrDrawNeedsNoStorageOfItsOwn()
+    {
+        double[] chain = [0, 3, 1, 4, 1, 5, 9, 2, 6];
+        var repeated = new ReadOnlyTensorSpan<double>(chain, [3, 9], [0, 1]);
+        double[][] copies = [chain, chain, chain];
+        Assert.Equal(ChainDiagnostics.Evaluate(new ReadOnlyTensorSpan<double>([.. chain, .. chain, .. chain], [3, 9])),
+            ChainDiagnostics.Evaluate(repeated));
+        Assert.Equal(ChainDiagnostics.EvaluateRanks(copies), ChainDiagnostics.EvaluateRanks(repeated));
+
+        var stuck = new ReadOnlyTensorSpan<double>(chain, [3, 9], [1, 0]);
+        Assert.True(double.IsPositiveInfinity(ChainDiagnostics.SplitRHat(stuck)));
+        Assert.True(double.IsPositiveInfinity(ChainDiagnostics.RankNormalizedRHat(stuck)));
+    }
+
+    // The definitions of Vehtari et al., one draw at a time. A rank counts the smaller and the equal draws.
+    private static RankDiagnostics Ranks(double[][] chains)
+    {
+        var draws = chains[0].Length;
+        var ordered = chains.SelectMany(chain => chain).Order().ToArray();
+        if (!ordered.All(double.IsFinite))
+        {
+            return RankDiagnostics.Undefined;
+        }
+
+        double[][] Map(double[][] values, Func<double, double> function) =>
+            [.. values.Select(chain => chain.Select(function).ToArray())];
+
+        double[][] Scores(double[][] values)
+        {
+            // An odd chain leaves out its middle draw.
+            var retained = values.SelectMany(chain => chain.Where((_, d) => draws % 2 == 0 || d != draws / 2)).ToArray();
+            return Map(values, value =>
+            {
+                var rank = retained.Count(other => other < value) + (retained.Count(other => other == value) + 1.0) / 2;
+                return NormalDistribution.Standard.Quantile((Math.Max(1, rank) - 0.375) / (retained.Length + 0.25));
+            });
+        }
+
+        var offset = (ordered.Length - 1) / 20;
+        var (low, high) = (ordered[offset], ordered[^(1 + offset)]);
+        var tail = draws < 6 ? double.NaN : Math.Min(
+            Split(Map(chains, value => value <= low ? 1 : 0), rankEstimate: true).EffectiveSampleSize,
+            Split(Map(chains, value => value >= high ? 1 : 0), rankEstimate: true).EffectiveSampleSize);
+
+        // Distances from the nearer of the two central draws have the same order as distances from the median.
+        var (lower, upper) = (ordered[(ordered.Length - 1) / 2], ordered[ordered.Length / 2]);
+        double Distance(double value, double unit) => Math.Abs(value * unit - (value <= lower ? lower : upper) * unit);
+        var unit = ordered.All(value => double.IsFinite(Distance(value, 1))) ? 1 : 0.5;
+        var ranked = Split(Scores(chains), rankEstimate: true);
+        var folded = Split(Scores(Map(chains, value => Distance(value, unit))), rankEstimate: true);
+        return new RankDiagnostics(double.MaxNumber(ranked.RHat, folded.RHat), ranked.EffectiveSampleSize, tail);
+    }
+
+    // Split R-hat and the effective sample size. ChainDiagnostics uses the same sums, but not one draw at a time.
+    private static (double RHat, double EffectiveSampleSize) Split(double[][] chains, bool rankEstimate)
+    {
+        var n = chains[0].Length / 2;
+        double[][] halves = [.. chains.Select(chain => chain[..n]), .. chains.Select(chain => chain[^n..])];
+        var maximum = halves.Max(half => half.Max(Math.Abs));
+        if (maximum == 0 || !chains.All(chain => chain.All(double.IsFinite)))
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        var shift = -Math.ILogB(maximum);
+        var origin = Math.ScaleB(chains[0][0], shift);
+        var means = new List<double>();
+        var squares = 0.0;
+        for (var h = 0; h < halves.Length; h++)
+        {
+            var first = Math.ScaleB(halves[h][0], shift);
+            var shifted = halves[h].Select(value => Math.ScaleB(value, shift) - first).ToArray();
+            var mean = SpanPrimitives.Mean<double>(shifted);
+            means.Add(first - origin + mean);
+            halves[h] = [.. shifted.Select(value => value - mean)];
+            squares += TensorPrimitives.Dot<double>(halves[h], halves[h]);
+        }
+
+        var within = squares / halves.Length / (n - 1);
+        var variance = squares / (n * halves.Length) + SpanPrimitives.Variance<double>([.. means]);
+        var rHat = Math.Sqrt(variance / within);
+        if (!(variance > 0) || (rankEstimate && n < 3))
+        {
+            return (rHat, double.NaN);
+        }
+
+        double Correlation(int lag)
+        {
+            var products = 0.0;
+            foreach (var half in halves)
+            {
+                products += TensorPrimitives.Dot<double>(half.AsSpan(..^lag), half.AsSpan(lag));
+            }
+
+            return lag == 0 ? 1 : 1 - (within - products / (n * halves.Length)) / variance;
+        }
+
+        var (tau, bound) = (-1.0, double.PositiveInfinity);
+        for (var lag = 0; lag < n - 1; lag += 2)
+        {
+            var even = Correlation(lag);
+            var pair = even + Correlation(lag + 1);
+            if (rankEstimate && (lag >= n - 5 || pair <= 0))
+            {
+                tau = lag == 0 ? 2 : tau + (pair >= 0 ? even : Math.Max(0, even));
+                break;
+            }
+
+            if (pair <= 0)
+            {
+                tau += Math.Max(0, even);
+                break;
+            }
+
+            bound = Math.Min(bound, pair);
+            tau += 2 * bound;
+        }
+
+        var total = n * halves.Length;
+        return (rHat, total / Math.Max(tau, 1 / Math.Log10(total)));
+    }
+
     private static void AssertMatchesPosterior(string name, RankDiagnostics result)
     {
         var reference = ReferenceFile.Find(ReferenceFile.Load("chain_diagnostics.json").GetProperty("cases"), name);

@@ -134,6 +134,8 @@ let rmse = report.PooledScore
 
 Validation fits the entire plan on each training partition. The default is serial execution
 with shuffled rows. Multiple workers run independent folds, each fit using one worker.
+Outside validation, `MaxDegreeOfParallelism` lets a ridge fit with many rows and columns share part of its work between
+that number of workers. The other models fit with one. No result depends on the number of workers.
 Use `shuffle: false` for contiguous partitions. Reuse `report.Seed` to replay a shuffled
 split. `FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` weights each
 fold equally. Finite scores use the same cancellation-aware mean as the mean regressor.

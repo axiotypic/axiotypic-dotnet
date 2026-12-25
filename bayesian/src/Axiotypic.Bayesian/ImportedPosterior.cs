@@ -132,7 +132,7 @@ public sealed class ImportedRun
     internal int SourceDraws(int draws) => MoveCount > 0 ? draws : Draws;
 }
 
-public abstract partial class ParameterDraws
+public closed partial class ParameterDraws
 {
     /// <summary>Gets the history of the draws before their import, or null if this library made them.</summary>
     /// <remarks>Updates and selections keep it, and so does a saved file.</remarks>

@@ -14,7 +14,7 @@ internal readonly ref struct MatrixLanes<T>
     public const int MaxCopiedElements = 1_048_576;
 
     private readonly ReadOnlyTensorSpan<T> _matrix;
-    private readonly ReadOnlySpan<T> _rows; // Every row in order, or empty
+    private readonly ReadOnlySpan<T> _rows;
     private readonly T[]? _scratch;
 
     // With reread, copy every row at the start if they fit. Otherwise copy a row each time it is read.
@@ -50,6 +50,9 @@ internal readonly ref struct MatrixLanes<T>
 
     public int Count { get; }
     public int Length { get; }
+
+    // Every row in order, or empty if the rows are apart and were not copied.
+    public ReadOnlySpan<T> Rows => _rows;
 
     public static void Validate(ReadOnlyTensorSpan<T> matrix,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)

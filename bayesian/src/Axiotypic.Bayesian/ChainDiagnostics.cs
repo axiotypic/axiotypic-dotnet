@@ -73,24 +73,19 @@ public static partial class ChainDiagnostics
             return (double.NaN, double.NaN);
         }
 
+        var values = Flatten(chains, checked(count * draws));
+        if (!VectorKernels.AllFinite(values))
+        {
+            return (double.NaN, double.NaN);
+        }
+
         // Scale by an exact power of two before subtracting or squaring. This keeps
         // both very small and very large coordinates in range without changing ratios.
+        var halves = checked(2 * count);
         var maximum = 0.0;
-        for (var c = 0; c < count; c++)
+        for (var h = 0; h < halves; h++)
         {
-            for (var d = 0; d < draws; d++)
-            {
-                var value = chains[c, d];
-                if (!double.IsFinite(value))
-                {
-                    return (double.NaN, double.NaN);
-                }
-
-                if (d < n || d >= draws - n)
-                {
-                    maximum = Math.Max(maximum, Math.Abs(value));
-                }
-            }
+            maximum = Math.Max(maximum, Numerics.VectorKernels.MaxAbs(Half(values, count, h)));
         }
 
         if (maximum == 0)
@@ -98,22 +93,18 @@ public static partial class ChainDiagnostics
             return (double.NaN, double.NaN);
         }
 
-        var shift = -Math.ILogB(maximum);
-        var origin = Math.ScaleB(chains[0, 0], shift);
-        var halves = checked(2 * count);
+        // A double cannot hold a factor above 2^1023. That is enough for the smallest subnormal draws too.
+        var shift = Math.Min(1023, -Math.ILogB(maximum));
+        var origin = Math.ScaleB(values[0], shift);
         var data = new double[checked(n * halves)];
         var means = new double[halves];
         var sumSquares = 0.0;
         for (var h = 0; h < halves; h++)
         {
             var row = data.AsSpan(h * n, n);
-            var start = h < count ? 0 : draws - n;
-            var first = Math.ScaleB(chains[h % count, start], shift);
-            for (var j = 0; j < n; j++)
-            {
-                row[j] = Math.ScaleB(chains[h % count, start + j], shift) - first;
-            }
-
+            Scale(Half(values, count, h), shift, row);
+            var first = row[0];
+            TensorPrimitives.Subtract(row, first, row);
             var mean = SpanPrimitives.Mean<double>(row);
             means[h] = first - origin + mean;
             TensorPrimitives.Subtract<double>(row, mean, row);
@@ -124,6 +115,33 @@ public static partial class ChainDiagnostics
         var variance = sumSquares / data.Length + SpanPrimitives.Variance<double>(means);
         var rHat = Math.Sqrt(variance / w);
         return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, rankEstimate) : double.NaN);
+    }
+
+    // Borrows the draws with one chain after the other, or copies them if the tensor has another layout.
+    private static ReadOnlySpan<double> Flatten(ReadOnlyTensorSpan<double> chains, int length)
+    {
+        if (chains.TryGetSpan([0, 0], length, out var values))
+        {
+            return values;
+        }
+
+        var copy = new double[length];
+        chains.FlattenTo(copy);
+        return copy;
+    }
+
+    // The first halves of all chains come before the second halves. An odd chain leaves out its middle draw.
+    private static ReadOnlySpan<double> Half(ReadOnlySpan<double> values, int count, int index)
+    {
+        var draws = values.Length / count;
+        var chain = values.Slice(index % count * draws, draws);
+        return index < count ? chain[..(draws / 2)] : chain[^(draws / 2)..];
+    }
+
+    // Writes each value times 2^shift, rounded once as in Math.ScaleB.
+    private static void Scale(ReadOnlySpan<double> values, int shift, Span<double> destination)
+    {
+        TensorPrimitives.Multiply(values, Math.ScaleB(1, shift), destination);
     }
 
     private static double Size(double[] data, int n, double within, double variance, bool rankEstimate)
