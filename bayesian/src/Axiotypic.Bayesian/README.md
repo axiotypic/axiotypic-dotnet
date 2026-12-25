@@ -677,8 +677,8 @@ let clicks =
     |> build
 ```
 
-Each value must be one that the distribution can give. Any other value throws `ArgumentException` with its index, and the
-model does not change.
+Each value must be one that the distribution can give. Any other value throws `ArgumentException`, and the model does not
+change. The message gives the index of a finite value.
 
 | Distribution | Accepts | At the limits |
 | --- | --- | --- |
@@ -1200,7 +1200,7 @@ blocks with whole vectors. These always run as a whole:
 
 - a Gaussian process
 - a binomial likelihood of a probability that is not [converted to log odds](#fit-counts-with-any-probability)
-- a beta prior with one shape per element
+- a beta prior or beta data with one shape per element
 - a vector of rows that two sums use, before the blocks of each sum read it
 
 The two-span call rents private workspace. It and the call below run on the calling thread.

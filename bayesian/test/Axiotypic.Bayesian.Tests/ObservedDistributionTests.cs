@@ -281,6 +281,27 @@ public sealed class ObservedDistributionTests
 
     [Theory]
     [MemberData(nameof(Names))]
+    public void AnInputThatIsNotPositiveRejectsAFitAndStopsAnUpdate(string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        foreach (var factor in new[] { -1, 0 })
+        {
+            var model = new Model();
+            model.Observe("y", Create(name, factor * model.Parameter("input", new LogNormal(0, 1))), s_observed);
+            var gradient = new double[1];
+            Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([0.2], gradient));
+            Assert.True(double.IsNaN(gradient[0]));
+
+            var source = new Model();
+            source.Parameter("input", new LogNormal(0, 1));
+            var batch = source.SamplePrior(5, 3, token).BeginUpdate();
+            batch.Observe("y", Create(name, factor * batch.Retain("input")), s_observed);
+            Assert.Throws<ArithmeticException>(() => batch.Update(cancellationToken: token));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
     public void AnInputCanAddUpLogarithmsWithAnImpossibleTerm(string name)
     {
         var token = TestContext.Current.CancellationToken;
