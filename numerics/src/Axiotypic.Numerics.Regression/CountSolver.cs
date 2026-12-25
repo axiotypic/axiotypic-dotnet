@@ -94,7 +94,7 @@ internal sealed class CountSolver
     private readonly double[] _columns;
     private readonly double[] _eta;
     private readonly double[] _partial;
-    private readonly double[] _amplification;
+    private readonly double[] _rotation;
 
     private CountSolver(RegressionSpec spec)
     {
@@ -111,7 +111,7 @@ internal sealed class CountSolver
         _columns = new double[_design.Length];
         _eta = new double[_n];
         _partial = new double[_n];
-        _amplification = new double[_p];
+        _rotation = new double[checked(_p * _p)];
         for (var j = 0; j < _p; j++)
         {
             for (var i = 0; i < _n; i++)
@@ -121,6 +121,8 @@ internal sealed class CountSolver
 
             if (_scale[j] > 0)
             {
+                // Dividing by a power of two is exact.
+                _scale[j] = Math.ScaleB(1.0, Math.ILogB(_scale[j]));
                 for (var i = 0; i < _n; i++)
                 {
                     _design[i * _p + j] = spec.Design[i, j] / _scale[j];
@@ -159,15 +161,9 @@ internal sealed class CountSolver
             return new RankDeficient();
         }
 
-        // Work with coefficients of the orthonormal left factor U. Predictors far from zero or strongly
+        // Work with coefficients of an orthonormal basis. Predictors far from zero or strongly
         // correlated would otherwise cancel in Xβ and hide the final decreases in deviance.
-        design.GetU().CopyTo(_design);
-
-        // U is the design times V S⁻¹, which enlarges rounding error in the design by a different factor along each axis.
-        for (var j = 0; j < _p; j++)
-        {
-            _amplification[j] = design.SingularValues[0] / design.SingularValues[j];
-        }
+        Rotate(design);
 
         // A column-major copy lets each linear predictor accumulate in passes over the observations.
         for (var i = 0; i < _n; i++)
@@ -234,11 +230,53 @@ internal sealed class CountSolver
             deviance = Evaluate(beta, update: true, out var logMass);
             if (step == 1 && largest <= tolerance)
             {
-                return Finish(design, beta, iteration, deviance, logMass);
+                return Finish(beta, iteration, deviance, logMass);
             }
         }
 
         return new NotConverged(maxIterations);
+    }
+
+    // Replaces the design X = U S Vᵀ by XW, where W = V S⁻¹. This is U apart from rounding. The computed U spans the
+    // columns of X only to rounding error times the condition of X, which can hide a separating direction or invent one.
+    // XW spans them for any nonsingular W, so rounding in W does no harm, but the product itself must be accurate.
+    private void Rotate(SvdFactorization design)
+    {
+        var vt = design.GetVT();
+        for (var j = 0; j < _p; j++)
+        {
+            for (var m = 0; m < _p; m++)
+            {
+                _rotation[j * _p + m] = vt[m * _p + j] / design.SingularValues[m];
+            }
+        }
+
+        // Large terms cancel, so carry the rounding error of each product and sum. See Ogita, Rump and Oishi (2005),
+        // Accurate Sum and Dot Product, https://doi.org/10.1137/030601818.
+        var sums = new double[_p];
+        var errors = new double[sums.Length];
+        for (var i = 0; i < _n; i++)
+        {
+            var row = _design.AsSpan(i * _p, _p);
+            Array.Clear(sums);
+            Array.Clear(errors);
+            for (var j = 0; j < _p; j++)
+            {
+                var x = row[j];
+                var weights = _rotation.AsSpan(j * _p, sums.Length);
+                for (var m = 0; m < sums.Length; m++)
+                {
+                    var product = x * weights[m];
+                    var sum = sums[m];
+                    var next = sum + product;
+                    var added = next - sum;
+                    errors[m] += Math.FusedMultiplyAdd(x, weights[m], -product) + (sum - (next - added)) + (product - added);
+                    sums[m] = next;
+                }
+            }
+
+            TensorPrimitives.Add(sums, errors, row);
+        }
     }
 
     private double[] Initial()
@@ -284,7 +322,7 @@ internal sealed class CountSolver
         return Project(initial);
     }
 
-    // Uᵀη gives the coefficients of the closest predictor in the column space.
+    // The basis times η gives the coefficients of the closest predictor in the column space.
     private double[] Project(ReadOnlySpan<double> predictor)
     {
         var beta = new double[_p];
@@ -298,7 +336,7 @@ internal sealed class CountSolver
 
     private ReadOnlySpan<double> Row(int i) => _design.AsSpan(i * _p, _p);
 
-    // Computes U times the coefficients one column at a time. From four columns, alternate
+    // Computes the basis times the coefficients one column at a time. From four columns, alternate
     // between two sums, which keeps the rounding error within that of a vectorized dot product.
     private void Predict(ReadOnlySpan<double> coefficients, Span<double> destination)
     {
@@ -413,18 +451,7 @@ internal sealed class CountSolver
     // pure rows can improve, while rows with both outcomes must stay fixed.
     private bool Separates(ReadOnlySpan<double> direction)
     {
-        // A separating direction moves the rows that it should keep fixed by the rounding error in U along it, so allow
-        // for that. A row that really opposes the direction by so little looks the same. The limit keeps larger ones out.
-        var size = 0.0;
-        var amplified = 0.0;
-        for (var j = 0; j < _p; j++)
-        {
-            var magnitude = Math.Abs(direction[j]);
-            size = Math.Max(size, magnitude);
-            amplified = Math.Max(amplified, magnitude * _amplification[j]);
-        }
-
-        var tolerance = 32 * _p * (double.BitIncrement(1) - 1) * Math.Min(1e4 * size, amplified);
+        var tolerance = 32 * _p * DoubleConstants.MachineEpsilon * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
         for (var i = 0; i < _n; i++)
         {
             // Do not discard opposing evidence just because a row is small.
@@ -441,8 +468,7 @@ internal sealed class CountSolver
         return true;
     }
 
-    private FitResult<CountSolution> Finish(SvdFactorization design, double[] rotated, int iterations,
-        double deviance, double logMass)
+    private FitResult<CountSolution> Finish(double[] rotated, int iterations, double deviance, double logMass)
     {
         var svd = TryFactor(_weighted);
         if (svd is null || svd.Rank < _p)
@@ -450,16 +476,15 @@ internal sealed class CountSolver
             return new NotConverged(iterations);
         }
 
-        // The scaled design is U S Vᵀ, so V S⁻¹ maps the coefficients and their covariance factor back.
+        // The basis is XW, so W maps the coefficients and their covariance factor back.
         var vt = svd.GetVT();
-        var basis = design.GetVT();
         var beta = new double[_p];
         var factor = new double[vt.Length];
         for (var j = 0; j < _p; j++)
         {
             for (var m = 0; m < _p; m++)
             {
-                var weight = basis[m * _p + j] / design.SingularValues[m];
+                var weight = _rotation[j * _p + m];
                 beta[j] = Math.FusedMultiplyAdd(weight, rotated[m], beta[j]);
                 for (var k = 0; k < _p; k++)
                 {
