@@ -31,11 +31,13 @@ internal static class TensorColumns
         {
             var (sum, squares) = GetDeviations(values[i..], step, length, Vector<double>.Zero);
 
-            // Overflow can give a sum of NaN, but only a missing value gives a NaN among the squares.
+            // Only a missing value gives a NaN among the squares. Return the same NaN as MeanAccumulator even if
+            // the input has a different payload. An overflow in the sum needs the reduced sum of the column alone.
             Vector.ConditionalSelect(
-                Vector.IsFinite(sum) | Vector.IsNaN(squares),
+                Vector.IsFinite(sum),
                 sum / new Vector<double>(length),
-                Vector<double>.PositiveInfinity).CopyTo(destination[i..]);
+                Vector.ConditionalSelect(Vector.IsNaN(squares), new Vector<double>(double.NaN), Vector<double>.PositiveInfinity))
+                .CopyTo(destination[i..]);
         }
     }
 

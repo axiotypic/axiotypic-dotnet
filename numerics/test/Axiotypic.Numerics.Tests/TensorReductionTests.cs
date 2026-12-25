@@ -236,7 +236,7 @@ public sealed class TensorReductionTests
             }
 
             // One column of each batch lacks a value, which must not reach its neighbors.
-            At(0, rows - 1, columns / 2) = double.NaN;
+            At(0, rows - 1, columns / 2) = BitConverter.Int64BitsToDouble(0x7ff8000000000001);
             At(1, 0, columns - 1) = double.NegativeInfinity;
 
             nint step = columns == 1 ? 0 : columnStep;
@@ -267,7 +267,7 @@ public sealed class TensorReductionTests
                 for (var i = 0; i < 2 * columns; i++)
                 {
                     double[] vector = [.. Enumerable.Range(0, rows).Select(row => At(i / columns, row, i % columns))];
-                    Assert.Equal(statistic(vector), output[i]);
+                    Assert.Equal(BitConverter.DoubleToInt64Bits(statistic(vector)), BitConverter.DoubleToInt64Bits(output[i]));
                 }
             }
         }
