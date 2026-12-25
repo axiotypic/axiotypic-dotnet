@@ -33,8 +33,7 @@ public readonly struct AsciiChar3
     /// <summary>Gets the number of bytes used by the UTF-8 serialized form of an <see cref="AsciiChar3"/>.</summary>
     public static int MaxSerializedByteLength => 3;
 
-    // internal for AsciiChar3Comparer
-    internal readonly InlineArray3<AsciiChar> _chars;
+    private readonly InlineArray3<AsciiChar> _chars;
 
     /// <summary>Initializes a new <see cref="AsciiChar3"/> from three ASCII characters.</summary>
     public AsciiChar3(AsciiChar c0, AsciiChar c1, AsciiChar c2)
@@ -180,7 +179,8 @@ public readonly struct AsciiChar3
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(_chars[0], _chars[1], _chars[2]);
+        // One hash of the three characters takes less time than a hash of each.
+        return HashCode.Combine((_chars[0].ToByte() << 16) | (_chars[1].ToByte() << 8) | _chars[2].ToByte());
     }
 
     /// <inheritdoc/>

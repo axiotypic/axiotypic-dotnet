@@ -13,6 +13,11 @@ namespace Axiotypic.Numerics;
 /// </summary>
 public sealed class LuFactorization
 {
+    // The number of columns to factor before their products are subtracted from the rest of the matrix, and the fewest
+    // pivots for which that is faster than updating every row after each column.
+    private const int BlockWidth = 24;
+    private const int MinBlockedCount = 72;
+
     private readonly double[] _packed;
     private readonly int[] _permutation;
 
@@ -23,7 +28,34 @@ public sealed class LuFactorization
         _packed = packed;
         _permutation = DenseMatrix.IdentityPermutation(rows);
 
-        for (var k = 0; k < Math.Min(rows, columns); k++)
+        // Without blocks, each column updates every row after it at once.
+        var count = Math.Min(rows, columns);
+        var inBlocks = count >= MinBlockedCount && CompensatedLanes.IsHardwareAccelerated;
+        for (int start = 0, end; start < count; start = end)
+        {
+            // The first block also takes the columns left over, so that whole tiles cover the ones after each block.
+            var width = start == 0 ? BlockWidth + columns % TrailingBlock.ColumnMultiple : BlockWidth;
+            end = inBlocks ? Math.Min(start + width, count) : count;
+            var hasZeroPivot = FactorColumns(start, end, inBlocks ? end : columns);
+            HasZeroPivot |= hasZeroPivot;
+            if (inBlocks && end < columns)
+            {
+                UpdateColumns(start, end, hasZeroPivot);
+            }
+        }
+
+        // An entry that overflows stays non-finite, so checking the finished factors finds it.
+        DenseMatrix.CheckResults(packed);
+    }
+
+    // Finishes the columns from start to end, and updates the ones after them up to the limit. Returns whether a pivot
+    // is zero.
+    private bool FactorColumns(int start, int end, int limit)
+    {
+        var packed = _packed;
+        var (rows, columns) = (RowCount, ColumnCount);
+        var hasZeroPivot = false;
+        for (var k = start; k < end; k++)
         {
             var pivot = k;
             for (var i = k + 1; i < rows; i++)
@@ -49,22 +81,53 @@ public sealed class LuFactorization
             var diagonal = packed[k * columns + k];
             if (diagonal == 0)
             {
-                HasZeroPivot = true;
+                hasZeroPivot = true;
                 continue;
             }
 
-            var source = packed.AsSpan(k * columns + k + 1, columns - k - 1);
+            var source = packed.AsSpan(k * columns + k + 1, limit - k - 1);
             for (var i = k + 1; i < rows; i++)
             {
                 var multiplier = packed[i * columns + k] / diagonal;
                 packed[i * columns + k] = multiplier;
                 var row = packed.AsSpan(i * columns + k + 1, source.Length);
-                TensorPrimitives.FusedMultiplyAdd(source, -multiplier, row, row);
+                VectorKernels.FusedMultiplyAdd(source, -multiplier, row, row);
             }
         }
 
-        // An entry that overflows stays non-finite, so checking the finished factors finds it.
-        DenseMatrix.CheckResults(packed);
+        return hasZeroPivot;
+    }
+
+    // Subtracts the products of a finished block from the columns after it. Each entry loses the same products in the
+    // same order as without blocks, with one rounding each, so the factors are the same.
+    private void UpdateColumns(int start, int end, bool hasZeroPivot)
+    {
+        SubtractRows(start + 1, end, start, end);
+        var bottom = hasZeroPivot ? end : RowCount - (RowCount - end) % TrailingBlock.TileRows;
+        if (bottom > end)
+        {
+            TrailingBlock.Subtract(_packed, ColumnCount, start, end, bottom);
+        }
+
+        SubtractRows(bottom, RowCount, start, end);
+    }
+
+    // Does the same for some rows, one product of a row at a time. A column with a zero pivot has no products, and even
+    // a product of zero could change the sign of a zero.
+    private void SubtractRows(int first, int last, int start, int end)
+    {
+        for (var i = first; i < last; i++)
+        {
+            var row = _packed.AsSpan(i * ColumnCount + end, ColumnCount - end);
+            for (var k = start; k < Math.Min(i, end); k++)
+            {
+                if (_packed[k * ColumnCount + k] != 0)
+                {
+                    VectorKernels.FusedMultiplyAdd(_packed.AsSpan(k * ColumnCount + end, row.Length),
+                        -_packed[i * ColumnCount + k], row, row);
+                }
+            }
+        }
     }
 
     /// <summary>Number of rows in the input.</summary>

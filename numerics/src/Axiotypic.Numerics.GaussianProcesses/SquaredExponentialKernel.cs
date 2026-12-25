@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.Intrinsics;
+
 namespace Axiotypic.Numerics.GaussianProcesses;
 
 internal sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
@@ -14,11 +16,38 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
     // pivot holds because the fit rejects a covariance that is close to singular.
     private const int LiftPower = 2100;
 
+    // The number of squares that SquaredDistance adds without compensation.
+    private const int BlockSize = 8;
+
     internal override double Maximum => variance;
 
-    internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        Covariance(SquaredDistance(x, y));
+
+    // No covariance exceeds the variance, so each one is finite.
+    private protected override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
-        var squaredDistance = SquaredDistance(x, y);
+        var measured = 0;
+        if (CompensatedLanes.IsHardwareAccelerated && !y.Rows.IsEmpty)
+        {
+            // A 512-bit division usually takes as long as two of 256 bits.
+            measured = Vector256.IsHardwareAccelerated
+                ? SquaredDistances<Vector256<double>, Lanes256>(x, y.Rows, row)
+                : SquaredDistances<Vector128<double>, Lanes128>(x, y.Rows, row);
+        }
+
+        for (var j = 0; j < row.Length; j++)
+        {
+            // The difference of opposite extremes can overflow in a lane. SquaredDistance allows for that.
+            var squaredDistance = j < measured && double.IsFinite(row[j]) ? row[j] : SquaredDistance(x, y.Get(j));
+            row[j] = Covariance(squaredDistance);
+        }
+
+        return true;
+    }
+
+    private double Covariance(double squaredDistance)
+    {
         // Split the exponential when it would lose precision or round to zero before
         // multiplication by a large variance.
         if (squaredDistance > 1400 && variance > 1)
@@ -79,9 +108,8 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
     // Many squares can each be too small to change the sum so far, but matter together. Knuth's two-sum finds
     // what is lost each time a block is added. The relative error then depends on the size of a block, not on
     // the number of features.
-    private double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    internal double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
-        const int BlockSize = 8;
         double sum = 0;
         double lost = 0;
         for (var k = 0; k < x.Length;)
@@ -101,6 +129,37 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
 
         // An infinite sum leaves no number in the correction.
         return double.IsFinite(sum) ? sum + lost : sum;
+    }
+
+    // Writes the squared distances from x to the leading rows that fill whole vectors, and returns their number. Each
+    // lane takes one row through the steps of SquaredDistance, so the bits do not depend on the vector width. A
+    // distance is not finite if a difference overflows.
+    internal int SquaredDistances<TVector, TLanes>(ReadOnlySpan<double> x, ReadOnlySpan<double> rows,
+        Span<double> distances)
+        where TVector : struct where TLanes : IDoubleLanes<TVector>
+    {
+        var scale = TLanes.Create(lengthScale);
+        var j = 0;
+        for (; j <= distances.Length - TLanes.Count; j += TLanes.Count)
+        {
+            TVector sum = TLanes.Zero, lost = TLanes.Zero;
+            for (var k = 0; k < x.Length;)
+            {
+                var block = TLanes.Zero;
+                for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+                {
+                    var entries = TLanes.Gather(rows, j * x.Length + k, x.Length);
+                    var scaled = TLanes.Divide(TLanes.Subtract(TLanes.Create(x[k]), entries), scale);
+                    block = TLanes.FusedMultiplyAdd(scaled, scaled, block);
+                }
+
+                CompensatedLanes.Add<TVector, TLanes>(ref sum, ref lost, block);
+            }
+
+            TLanes.Store(TLanes.Add(sum, lost), distances.Slice(j, TLanes.Count));
+        }
+
+        return j;
     }
 
     private ExponentialArgument ExactArgument(ReadOnlySpan<double> x, ReadOnlySpan<double> y)

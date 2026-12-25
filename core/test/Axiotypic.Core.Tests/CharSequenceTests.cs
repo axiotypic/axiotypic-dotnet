@@ -27,6 +27,18 @@ public class CharSequenceTests
     }
 
     [Fact]
+    public void ToString_ReturnsTheStringThatTheSequenceHolds()
+    {
+        const string text = "abcdef";
+
+        Assert.Same(text, new CharSequence(text).ToString());
+        Assert.Same(text, CharSequence.Parse(text, null).ToString(null, null));
+        Assert.Same(text, new CharSequence(text)[..6].ToString());
+        Assert.Equal("bcdef", new CharSequence(text)[1..].ToString());
+        Assert.Equal(text, new CharSequence(text.ToCharArray()).ToString());
+    }
+
+    [Fact]
     public void Slice_ReturnsPartOfTheSequence()
     {
         var slice = new CharSequence("abcdef").Slice(2, 3);

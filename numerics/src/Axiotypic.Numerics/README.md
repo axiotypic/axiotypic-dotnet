@@ -46,13 +46,31 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
   overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
 - `Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. `Matrix.Create` copies a rank-two tensor,
-  taking its dimensions from the view. `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` expose a matrix without
-  copying when its rows are contiguous. The read-only matrix exposes only the read-only view.
+  taking its dimensions from the view. `AsTensorSpan()` and `AsReadOnlyTensorSpan()` expose a matrix without
+  copying. They throw an `InvalidOperationException` if its rows are not contiguous, as in part of a larger matrix.
+  `TryAsTensorSpan` and `TryAsReadOnlyTensorSpan` return false instead. The read-only matrix exposes only the
+  read-only view.
 - `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes
   two rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by
   `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
+
+A factorization reads a matrix through its view, so it needs no copy of your own. In F#, bind the view to a name and
+pass its address.
+
+```csharp
+var covariances = new NumericMatrix<double>([4, 2, 2, 5], 2, 2);
+var cholesky = CholeskyFactorization.Create(covariances.AsReadOnlyTensorSpan());
+double[] lower = cholesky.GetL(); // 2, 0, 1, 2
+```
+
+```fsharp
+let covariances = NumericMatrix [| [| 4.0; 2.0 |]; [| 2.0; 5.0 |] |]
+let view = covariances.AsReadOnlyTensorSpan()
+let cholesky = CholeskyFactorization.Create &view
+let lower = cholesky.GetL() // 2, 0, 1, 2
+```
 
 To compare contiguous and strided views with the span equivalents, run from the repository root.
 
@@ -1212,12 +1230,19 @@ var variance = income.RollingVariance(2);   // NaN, 0.5, 60.5, 0
 
 var exact = Series.Create([10m, 11m]);
 var converted = exact.Difference<decimal, double>(1);   // NaN, 1
+
+double[] values = [10, 11, 22, 22];
+var results = new double[4];                            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
 ```
 
 ```fsharp
 let income = Series.Create([| 10.0; 11.0; 22.0; 22.0 |], "income")
 let growth = income.RelativeChange<float> 1        // nan, 0.1, 1, 0
 let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
+
+let results = Array.zeroCreate<float> 4            // yours to use again, so the call allocates nothing
+SpanPrimitives.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
 ```
 
 - **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
@@ -1239,6 +1264,8 @@ let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
 - **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
   which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
   holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
+- **Rolling windows of a span.** `SpanPrimitives.RollingVariance` and `RollingCorrelation` write to a span of yours,
+  whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
 ## Missing values
 
@@ -1375,6 +1402,43 @@ shared storage bypass the indexer's category check and remain visible to read-on
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
+
+## Data frames
+
+A data frame holds series of equal length as its columns. A `DataFrame` can gain, lose and replace columns. It names each
+unnamed column with its position, or with the next free number. A `ReadOnlyDataFrame` keeps the columns and names that
+it was given.
+
+`Create` takes the columns in order. C# can also use a collection expression.
+
+```csharp
+var age = ReadOnlySeries.Create([34, 51], name: "age");
+var income = ReadOnlySeries.Create([31.5, 48.0], name: "income");
+
+var frame = ReadOnlyDataFrame.Create(age, income);
+ReadOnlyDataFrame same = [age, income];
+
+var row = frame.Rows[1];
+double second = row[1].ToFloat64(); // 48
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let age = ReadOnlySeries.Create([| 34; 51 |], name = "age")
+let income = ReadOnlySeries.Create([| 31.5; 48.0 |], name = "income")
+
+let frame = ReadOnlyDataFrame.Create(age, income)
+let row = frame.Rows[1]
+let second = row[1].ToFloat64() // 48
+
+// An array of columns with different element types needs its type.
+let columns: ReadOnlySeries array = [| age; income |]
+let same = ReadOnlyDataFrame.Create columns
+```
+
+`Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
+you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
 
 ## JSON
 

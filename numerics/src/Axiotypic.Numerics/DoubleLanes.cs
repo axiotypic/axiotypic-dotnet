@@ -42,6 +42,8 @@ internal interface IDoubleLanes<TVector> where TVector : struct
     static abstract TVector IsNormal(TVector x);
 
     static abstract uint ExtractMostSignificantBits(TVector x);
+
+    static abstract TVector Divide(TVector x, TVector y);
 }
 
 internal readonly struct Lanes512 : IDoubleLanes<Vector512<double>>
@@ -82,6 +84,8 @@ internal readonly struct Lanes512 : IDoubleLanes<Vector512<double>>
     public static Vector512<double> IsNormal(Vector512<double> x) => Vector512.IsNormal(x);
 
     public static uint ExtractMostSignificantBits(Vector512<double> x) => (uint)x.ExtractMostSignificantBits();
+
+    public static Vector512<double> Divide(Vector512<double> x, Vector512<double> y) => x / y;
 }
 
 internal readonly struct Lanes256 : IDoubleLanes<Vector256<double>>
@@ -122,6 +126,8 @@ internal readonly struct Lanes256 : IDoubleLanes<Vector256<double>>
     public static Vector256<double> IsNormal(Vector256<double> x) => Vector256.IsNormal(x);
 
     public static uint ExtractMostSignificantBits(Vector256<double> x) => x.ExtractMostSignificantBits();
+
+    public static Vector256<double> Divide(Vector256<double> x, Vector256<double> y) => x / y;
 }
 
 internal readonly struct Lanes128 : IDoubleLanes<Vector128<double>>
@@ -161,4 +167,6 @@ internal readonly struct Lanes128 : IDoubleLanes<Vector128<double>>
     public static Vector128<double> IsNormal(Vector128<double> x) => Vector128.IsNormal(x);
 
     public static uint ExtractMostSignificantBits(Vector128<double> x) => x.ExtractMostSignificantBits();
+
+    public static Vector128<double> Divide(Vector128<double> x, Vector128<double> y) => x / y;
 }

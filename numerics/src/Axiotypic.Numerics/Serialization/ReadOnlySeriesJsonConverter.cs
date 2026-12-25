@@ -25,7 +25,8 @@ public sealed class ReadOnlySeriesJsonConverter : JsonConverter<ReadOnlySeries>
     {
         ArgumentNullException.ThrowIfNull(typeToConvert);
 
-        var result = SeriesJsonReader.Read(ref reader)?.AsReadOnly();
+        // The reader has just created the series and checked its categories, and nothing else can have written to it.
+        var result = SeriesJsonReader.Read(ref reader)?.AsReadOnlyUnchecked();
 
         if (result is not null && !typeToConvert.IsInstanceOfType(result))
         {

@@ -27,7 +27,7 @@ public sealed class BetaBinomial : CountDistribution
     internal BetaShapes Shapes { get; }
 
     internal void Validate(object owner, int count, string parameter) =>
-        DistributionInputs.Validate(owner, count, null, parameter, Shapes.Alpha, Shapes.Beta);
+        DistributionInputs.Validate(owner, count, null, parameter, ("alpha", Shapes.Alpha), ("beta", Shapes.Beta));
 
     internal Expr LogTerms(BinomialResponse counts)
     {
@@ -65,10 +65,10 @@ internal static class DistributionInputs
     }
 
     internal static void Validate(object owner, int count, Dimension? dimension, string parameter,
-        params ReadOnlySpan<Expr> inputs)
+        params ReadOnlySpan<(string Name, Expr Value)> inputs)
     {
         var groups = dimension?.Groups;
-        foreach (var input in inputs)
+        foreach (var (_, input) in inputs)
         {
             if (input.Owner is not null && input.Owner != owner)
             {
@@ -89,6 +89,55 @@ internal static class DistributionInputs
                         "Use the same fitted group dimension for the parameter and its distribution.", parameter);
                 }
             }
+        }
+
+        CheckOrder(dimension, parameter, inputs);
+    }
+
+    // The density pairs elements by position, so the same names in another order would pair the wrong ones. Arithmetic can
+    // combine two orders in one input. That input has no order to compare with another input, but each of its orders must
+    // still match a new parameter.
+    private static void CheckOrder(Dimension? dimension, string parameter, ReadOnlySpan<(string Name, Expr Value)> inputs)
+    {
+        const string Fix = "Use the same order, or change the order of an input with Functions.Gather.";
+        var hasLabels = dimension is { HasLabels: true };
+        var vectors = 0;
+        foreach (var (_, input) in inputs)
+        {
+            vectors += input.Length == 1 ? 0 : 1;
+        }
+
+        if (vectors == 0 || (vectors == 1 && !hasLabels))
+        {
+            return;
+        }
+
+        var found = new List<(string Name, ElementOrders Orders)>(vectors);
+        foreach (var (name, input) in inputs)
+        {
+            // One value pairs with every element.
+            if (input.Length == 1)
+            {
+                continue;
+            }
+
+            var orders = new ElementOrders(input);
+            if (hasLabels && orders.Reorders(dimension!))
+            {
+                throw new ArgumentException(
+                    $"The input '{name}' has the element names of the new parameter in another order. {Fix}", parameter);
+            }
+
+            foreach (var (other, earlier) in found)
+            {
+                if (orders.Reorders(earlier))
+                {
+                    throw new ArgumentException(
+                        $"The inputs '{other}' and '{name}' have the same element names in different orders. {Fix}", parameter);
+                }
+            }
+
+            found.Add((name, orders));
         }
     }
 }

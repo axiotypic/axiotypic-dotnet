@@ -40,6 +40,22 @@ public static class Plot
         return Panel.Create(Mark.Points(x, y));
     }
 
+    /// <summary>Draws a point for each pair of values in two series. Keeps the names and categories of the series.</summary>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <exception cref="ArgumentNullException">A series is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The series have different lengths, or <see cref="Column.FromSeries{T}"/> rejects one.
+    /// </exception>
+    public static Panel Points<TX, TY>(IReadOnlySeries<TX> x, IReadOnlySeries<TY> y)
+        where TX : IEquatable<TX>
+        where TY : IEquatable<TY>
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return Points(Column.FromSeries(x), Column.FromSeries(y));
+    }
+
     /// <summary>Draws a point for each pair of coordinates.</summary>
     /// <typeparam name="T">The type of both coordinates.</typeparam>
     /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
@@ -87,7 +103,19 @@ public static class Plot
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)));
+        return Line(Column.Copy(x), Column.Copy(y));
+    }
+
+    /// <summary>Joins the rows of two columns with a line, in order.</summary>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <exception cref="ArgumentNullException">A column is null.</exception>
+    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
+    public static Panel Line<TX, TY>(Column<TX> x, Column<TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Panel.Create(Mark.Line(x, y));
     }
 
     /// <summary>Joins the pairs of values with a line, in order. Keeps the names and categories of the series.</summary>
@@ -103,6 +131,6 @@ public static class Plot
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Panel.Create(Mark.Line(Column.FromSeries(x), Column.FromSeries(y)));
+        return Line(Column.FromSeries(x), Column.FromSeries(y));
     }
 }

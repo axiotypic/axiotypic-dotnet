@@ -219,4 +219,81 @@ public class ExactNumberTests
             Assert.True(reader.IsFinite(value));
         }
     }
+
+    [Fact]
+    public void AShortFormIsTheSameNumber()
+    {
+        AssertShort(true, true, 0);
+        AssertShort(true, true, -1);
+        AssertShort(true, true, (1L << 53) - 1);
+        AssertShort(false, true, (1L << 53) + 1);
+        AssertShort(false, true, long.MinValue);
+        AssertShort(false, true, ulong.MaxValue);
+        AssertShort(true, true, (Int128)12);
+        AssertShort(false, false, Int128.MinValue);
+        AssertShort(false, false, UInt128.MaxValue);
+        AssertShort(true, true, new BigInteger(-12));
+        AssertShort(false, false, BigInteger.Pow(10, 400));
+        AssertShort(true, false, 0.1);
+        AssertShort(true, false, -double.MaxValue);
+        AssertShort(true, false, double.Epsilon);
+        AssertShort(true, false, 0.1f);
+        AssertShort(true, false, (Half)0.1);
+        AssertShort(true, false, new NaFloat<double>(0.1));
+        AssertShort(true, true, new NaInt<int>(7));
+        AssertShort(false, true, 0.1m);
+        AssertShort(false, true, -1.00m);
+        AssertShort(false, true, -0.000000000001m);
+        AssertShort(false, false, 0.0000000000001m);
+        AssertShort(false, true, 0.0m);
+
+        // These are the largest digits that a decimal holds, and one more, each without the decimal point.
+        AssertShort(false, true, 79228162514264337.593543950335m);
+        AssertShort(false, false, 79228162514264337.59354395034m);
+        AssertShort(false, false, decimal.MinValue);
+
+        static void AssertShort<T>(bool hasDouble, bool hasCount, T value)
+            where T : notnull
+        {
+            var reader = NumberReader.Find<T>()!;
+            AssertSame(hasDouble, hasCount, reader.ToExact(value), reader.ToShort(value));
+        }
+    }
+
+    [Fact]
+    public void AnExactNumberHasEachShortFormThatCanHoldIt()
+    {
+        AssertShort(true, true, ExactNumber.FromInteger(0));
+        AssertShort(true, true, ExactNumber.FromDecimal(-0.5m));
+        AssertShort(false, true, ExactNumber.FromDecimal(0.1m));
+        AssertShort(true, false, ExactNumber.FromDouble(0.1));
+        AssertShort(false, false, ExactNumber.FromInteger(1) / ExactNumber.FromInteger(3));
+        AssertShort(true, false, ExactNumber.FromDouble(double.MaxValue));
+        AssertShort(false, false, ExactNumber.FromDecimal(0.0000000000001m));
+
+        // The largest count has 105 bits. The next number is one trillionth more.
+        var trillion = ExactNumber.PowerOfTen(12);
+        var largest = ExactNumber.FromInteger((BigInteger.One << 105) - 1) / trillion;
+        AssertShort(false, true, largest);
+        AssertShort(false, false, largest + (ExactNumber.FromInteger(1) / trillion));
+
+        static void AssertShort(bool hasDouble, bool hasCount, ExactNumber value)
+        {
+            AssertSame(hasDouble, hasCount, value, value.ToShort());
+        }
+    }
+
+    private static void AssertSame(bool hasDouble, bool hasCount, ExactNumber expected, ShortNumber actual)
+    {
+        Assert.Equal((hasDouble, hasCount), (actual.Double.HasValue, actual.Trillionths.HasValue));
+        if (actual.Double is { } number)
+        {
+            Assert.Equal(expected, ExactNumber.FromDouble(number));
+        }
+
+        if (actual.Trillionths is { } count)
+        {
+            Assert.Equal(expected, ExactNumber.FromInteger(count) / ExactNumber.PowerOfTen(12));
+        }
+    }
 }

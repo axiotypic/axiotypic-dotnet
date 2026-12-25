@@ -6,7 +6,8 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Numerics.GaussianProcesses;
 
 // Factor into caller-owned workspace. Leapfrog evaluations retain the lower triangle
-// for the reverse sweep and never allocate an n-by-n array per step.
+// for the reverse sweep and never allocate an n-by-n array per step. The other triangle
+// gets the exponential of each covariance, which that sweep needs too.
 internal static class GaussianProcessFactor
 {
     internal static bool TryFactor(ReadOnlySpan<double> inputs, GaussianProcessKernel kernel, double scale,
@@ -24,8 +25,14 @@ internal static class GaussianProcessFactor
             var row = lower.Slice(i * n, n);
             for (var j = 0; j <= i; j++)
             {
-                var covariance = i == j ? variance + diagonal
-                    : variance * StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], scale, out _);
+                var covariance = variance + diagonal;
+                if (i != j)
+                {
+                    var decay = double.NaN;
+                    covariance = variance * StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], scale, ref decay, out _);
+                    lower[j * n + i] = decay;
+                }
+
                 var residual = covariance - TensorPrimitives.Dot<double>(row[..j], lower.Slice(j * n, j));
                 if (i == j)
                 {

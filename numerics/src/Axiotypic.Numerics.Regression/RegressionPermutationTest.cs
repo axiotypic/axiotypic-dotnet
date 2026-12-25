@@ -126,12 +126,13 @@ public sealed class RegressionPermutationTest
 
         var total = EnumerationSize(groups, permutations);
         var statistics = new double[total ?? permutations];
-        Parallel.For(0, statistics.Length, options, index =>
+        var identity = Enumerable.Range(0, n).ToArray();
+        Parallel.For(0, statistics.Length, options, () => new int[n], (index, _, order) =>
         {
             // Every index has its own stream or mixed-radix permutation, independent of scheduling.
             var rng = total.HasValue ? null : new Philox(((UInt128)0x5045524D << 96) | seed, (uint)index);
             var rank = index;
-            var order = Enumerable.Range(0, n).ToArray();
+            identity.CopyTo(order, 0);
             foreach (var group in groups)
             {
                 for (var j = 1; j < group.Length; j++)
@@ -153,7 +154,9 @@ public sealed class RegressionPermutationTest
             {
                 statistics[index] = double.NaN;
             }
-        });
+
+            return order;
+        }, static _ => { });
 
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
     }

@@ -45,6 +45,26 @@ public sealed class ForecastTests
     }
 
     [Fact]
+    public void TheRangesOfAForecastDoNotDependOnWhichWereReadBefore()
+    {
+        double[] levels = [0.9, 0.5, 1e-12, 0.2, 0.9, 0.95];
+        var forecast = Fit();
+        var expected = levels.Select(level => Fit().Periods.Select(period => period.GetInterval(level)).ToArray()).ToArray();
+        Assert.Equal(5, expected.Select(ranges => ranges[0]).Distinct().Count());
+
+        for (var l = 0; l < levels.Length; l++)
+        {
+            Assert.Equal(expected[l], forecast.Periods.Select(period => period.GetInterval(levels[l])));
+        }
+
+        // Several threads can read one forecast.
+        Parallel.For(0, 20_000, i =>
+            Assert.Equal(expected[i % 6][i % 4], forecast.Periods[i % 4].GetInterval(levels[i % 6])));
+
+        static Forecast Fit() => Forecasters.LastSeason(2).Fit([3.0, 5, 4, 8, 6, 9, 5, 11]).Forecast(4);
+    }
+
+    [Fact]
     public void AForecastCopiesItsPeriods()
     {
         ForecastValue[] periods = [ForecastValue.FromPoint(1), ForecastValue.FromPoint(2)];

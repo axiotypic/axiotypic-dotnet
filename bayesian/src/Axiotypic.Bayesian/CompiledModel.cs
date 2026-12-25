@@ -140,6 +140,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
         bool useBlocks = false)
     {
+        roots = Array.ConvertAll(roots, root => root.Unnamed);
         var order = Order(roots);
         var assigned = useBlocks ? RowBlocks.Assign(order) : [];
         var members = new Dictionary<Expr, List<Expr>>(ReferenceEqualityComparer.Instance);
