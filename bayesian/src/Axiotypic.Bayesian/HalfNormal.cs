@@ -23,7 +23,7 @@ public sealed class HalfNormal : RealDistribution
 
     /// <summary>Specifies a scale that can depend on other parameters.</summary>
     /// <param name="scale">The standard deviation before the sign is dropped.</param>
-    public HalfNormal(Expr scale) : base(scale)
+    public HalfNormal(Expr scale) : base((nameof(scale), scale))
     {
         DistributionInputs.CheckPositive(scale, nameof(scale));
         _normal = new Normal(0, scale);
