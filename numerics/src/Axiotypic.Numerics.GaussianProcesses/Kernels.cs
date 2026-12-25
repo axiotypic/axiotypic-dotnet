@@ -7,6 +7,7 @@ namespace Axiotypic.Numerics.GaussianProcesses;
 public static class Kernels
 {
     /// <summary>Returns the same covariance <paramref name="variance"/> for every pair of rows.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative.</exception>
     public static Kernel Constant(double variance)
     {
         ValidateVariance(variance);
@@ -17,6 +18,7 @@ public static class Kernels
     /// Returns the uncentered dot product of each pair of rows times <paramref name="variance"/>,
     /// compensating for rounding in products and sums.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative.</exception>
     public static Kernel Linear(double variance)
     {
         ValidateVariance(variance);
@@ -27,6 +29,8 @@ public static class Kernels
     /// Returns a squared exponential kernel with a positive length scale shared across columns.
     /// For distance d and length scale ℓ the covariance is variance × exp(−½(d/ℓ)²).
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative, or the length
+    /// scale is not finite and positive.</exception>
     public static Kernel SquaredExponential(double variance, double lengthScale)
     {
         ValidateVariance(variance);
@@ -39,6 +43,7 @@ public static class Kernels
     /// the result: constant and linear terms combine into one, and the others follow from left to
     /// right with compensation for rounding.
     /// </summary>
+    /// <exception cref="ArgumentNullException">A kernel is null.</exception>
     public static Kernel Sum(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);

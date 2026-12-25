@@ -14,6 +14,9 @@ internal static partial class NumericsNumberHelper
 
     private const long LargestDecimal64Digits = 9_999_999_999_999_999;
 
+    // The digits of 10³⁴ - 1.
+    private static Int128 LargestDecimal128Digits => new(0x0001_ED09_BEAD_87C0, 0x378D_8E63_FFFF_FFFF);
+
     /// <summary>Gets the powers of ten that a <see cref="double"/> holds exactly. The next one, 10²³, rounds.</summary>
     private static ReadOnlySpan<double> ExactPowersOfTen =>
     [
@@ -106,7 +109,7 @@ internal static partial class NumericsNumberHelper
 
         // Decimal64 does not round a difference of up to 16 digits.
         difference = Int128.Abs(count) <= LargestDecimal64Digits ? (double)(x - y) : double.NaN;
-        return double.IsNormal(difference) || difference == 0.0;
+        return double.IsNormal(difference) || count == 0;
     }
 
     /// <summary>
@@ -227,15 +230,9 @@ internal static partial class NumericsNumberHelper
     /// the range of a <see cref="double"/>, or if it is not finite.</returns>
     private static bool TryConvert(Decimal128 difference, out double nearest)
     {
-        // These bits are like those of a Decimal64, but no result of a subtraction has a number too long for 113 of them.
-        var bits = Decimal128.EncodeBinary(difference);
-        var digits = (Int128)(bits & ((UInt128.One << 113) - UInt128.One));
-        var exponent = (int)(bits >> 113 & 0x3FFF) - 6176;
-
-        if (Math.Abs(exponent) < ExactPowersOfTen.Length)
+        if (TryReadDigits(difference, out var digits, out var exponent) && Math.Abs(exponent) < ExactPowersOfTen.Length)
         {
-            return TryMultiplyByPowerOfTen(
-                Decimal128.IsNegative(difference) ? -digits : digits, exponent, out nearest);
+            return TryMultiplyByPowerOfTen(digits, exponent, out nearest);
         }
 
         // A whole number with so many decimal places would have more digits than the type, so .NET gives the nearest.
@@ -304,6 +301,19 @@ internal static partial class NumericsNumberHelper
         // More digits than the type holds stand for zero.
         digits = digits > LargestDecimal64Digits ? 0L : Decimal64.IsNegative(value) ? -digits : digits;
         return (bits & (15UL << 59)) != 15UL << 59;
+    }
+
+    /// <summary>Reads a finite value as a whole number of up to 34 digits and the power of ten to multiply it by.</summary>
+    internal static bool TryReadDigits(Decimal128 value, out Int128 digits, out int exponent)
+    {
+        // These bits are like those of a Decimal64, but a whole number that needs more than 113 of them always has more
+        // digits than the type holds.
+        var bits = Decimal128.EncodeBinary(value);
+        var isShort = (bits >> 125 & 3) != 3;
+        digits = (Int128)(bits & ((UInt128.One << 113) - UInt128.One));
+        exponent = (int)(bits >> 113 & 0x3FFF) - 6176;
+        digits = !isShort || digits > LargestDecimal128Digits ? 0 : Decimal128.IsNegative(value) ? -digits : digits;
+        return (bits >> 123 & 15) != 15;
     }
 
     /// <summary>

@@ -308,6 +308,16 @@ public sealed class RealFourierTests
     }
 
     [Fact]
+    public void AnEmptySignalIsNamedAsTheCallerNamesIt()
+    {
+        var result = new Complex[1];
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Fourier.RealForward([]));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => Fourier.RealForward([], result));
+        Assert.Throws<ArgumentOutOfRangeException>("length", () => Fourier.RealInverse([1], 0));
+        Assert.Throws<ArgumentOutOfRangeException>("length", () => RealFourierPlan.Create(0));
+    }
+
+    [Fact]
     public void RejectsInvalidTransformsBeforeWriting()
     {
         var plan = RealFourierPlan.Create(4);

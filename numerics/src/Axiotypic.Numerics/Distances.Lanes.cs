@@ -9,8 +9,8 @@ namespace Axiotypic.Numerics;
 
 public static partial class Distances
 {
-    // Each lane of a vector sums the terms of one pair of rows, in the order of the columns. The sum of a pair is
-    // therefore the same as in a loop over the pair alone, whatever the number of lanes.
+    // Each lane of a vector sums the terms of one pair of rows, in the order that Accumulate uses for the pair alone.
+    // The sum is therefore the same for both, whatever the number of lanes.
 
     // The fewest rows of each matrix, and the fewest pairs, for which copying the rows of the second pays off.
     private const int MinLaneRows = 8;
@@ -114,15 +114,47 @@ public static partial class Distances
         }
     }
 
-    // The loop is too short for the runtime to replace it with optimized code while it runs. Without the attribute, the
-    // first matrices of a process take two to three times as long.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void SumPanel<TTerm>(ReadOnlySpan<double> row, ReadOnlySpan<double> panel, Span<double> sums)
         where TTerm : struct, ITerm
     {
+        sums.Clear();
+        if (!TTerm.HasFourTotals || row.Length < MinimumLanesLength)
+        {
+            AddColumns<TTerm>(row, panel, 0, row.Length, 1, sums);
+            return;
+        }
+
+        // Accumulate keeps four totals for a long row, each of every fourth column. Add in the same order.
+        Span<double> others = stackalloc double[3 * sums.Length];
+        others.Clear();
+        var sums1 = others[..sums.Length];
+        var sums2 = others.Slice(sums.Length, sums.Length);
+        var sums3 = others[(2 * sums.Length)..];
+        var end = row.Length - row.Length % 4;
+        AddColumns<TTerm>(row, panel, 0, end, 4, sums);
+        AddColumns<TTerm>(row, panel, 1, end, 4, sums1);
+        AddColumns<TTerm>(row, panel, 2, end, 4, sums2);
+        AddColumns<TTerm>(row, panel, 3, end, 4, sums3);
+        TensorPrimitives.Add(sums, sums2, sums);
+        TensorPrimitives.Add(sums1, sums3, sums1);
+        TensorPrimitives.Add(sums, sums1, sums);
+        AddColumns<TTerm>(row, panel, end, row.Length, 1, sums);
+    }
+
+    // Adds the terms of every column from the first, a step apart, up to the end. The loop is too short for the runtime
+    // to replace it with optimized code while it runs. Without the attribute, the first matrices of a process take two
+    // to three times as long.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void AddColumns<TTerm>(ReadOnlySpan<double> row, ReadOnlySpan<double> panel, int first, int end,
+        int step, Span<double> sums)
+        where TTerm : struct, ITerm
+    {
         var count = Vector<double>.Count;
-        Vector<double> sum0 = default, sum1 = default, sum2 = default, sum3 = default;
-        for (var k = 0; k < row.Length; k++)
+        var sum0 = new Vector<double>(sums);
+        var sum1 = new Vector<double>(sums[count..]);
+        var sum2 = new Vector<double>(sums[(2 * count)..]);
+        var sum3 = new Vector<double>(sums[(3 * count)..]);
+        for (var k = first; k < end; k += step)
         {
             var x = new Vector<double>(row[k]);
             var y = panel.Slice(k * PanelVectors * count, PanelVectors * count);
@@ -189,29 +221,41 @@ public static partial class Distances
 
     private interface ITerm
     {
+        // False for a maximum, which does not depend on the order, and for the products of an angle, which a single pair
+        // also adds in the order of the columns.
+        static abstract bool HasFourTotals { get; }
+
         static abstract Vector<double> Add(Vector<double> sum, Vector<double> x, Vector<double> y);
     }
 
     private readonly struct SquaredDifference : ITerm
     {
+        public static bool HasFourTotals => true;
+
         public static Vector<double> Add(Vector<double> sum, Vector<double> x, Vector<double> y)
             => sum + (x - y) * (x - y);
     }
 
     private readonly struct AbsoluteDifference : ITerm
     {
+        public static bool HasFourTotals => true;
+
         public static Vector<double> Add(Vector<double> sum, Vector<double> x, Vector<double> y)
             => sum + Vector.Abs(x - y);
     }
 
     private readonly struct LargestDifference : ITerm
     {
+        public static bool HasFourTotals => false;
+
         public static Vector<double> Add(Vector<double> sum, Vector<double> x, Vector<double> y)
             => Vector.Max(sum, Vector.Abs(x - y));
     }
 
     private readonly struct Product : ITerm
     {
+        public static bool HasFourTotals => false;
+
         public static Vector<double> Add(Vector<double> sum, Vector<double> x, Vector<double> y) => sum + x * y;
     }
 }

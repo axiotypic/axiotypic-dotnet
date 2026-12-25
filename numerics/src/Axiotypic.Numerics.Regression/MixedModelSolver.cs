@@ -63,7 +63,7 @@ internal sealed class MixedModelSolver
             _response = new double[_n];
             for (var i = 0; i < _n; i++)
             {
-                _response[i] = response.Values[i] - OffsetAt(i);
+                _response[i] = response.Values[i] - _spec.OffsetAt(i);
             }
 
             for (var j = 0; j < _p; j++)
@@ -354,7 +354,7 @@ internal sealed class MixedModelSolver
         _rotated = rotated.ToArray();
         for (var i = 0; i < _n; i++)
         {
-            _eta[i] = OffsetAt(i);
+            _eta[i] = _spec.OffsetAt(i);
         }
 
         for (var j = 0; j < _p; j++)
@@ -378,8 +378,7 @@ internal sealed class MixedModelSolver
         {
             var eta = _eta[i] + _design.Multiply(i, _u);
             var row = CountRow.Evaluate(_spec.Response, i, eta);
-            var increment = -(row.LogKernel + (_spec.Response is PoissonResponse events
-                ? events.SaturatedLogLikelihood(i) : ((BinomialResponse)_spec.Response).LogCombinations(i))) - rounding;
+            var increment = -(row.LogKernel + CountRow.LogConstant(_spec.Response, i)) - rounding;
             var updated = loss + increment;
             rounding = (updated - loss) - increment;
             loss = updated;
@@ -599,6 +598,4 @@ internal sealed class MixedModelSolver
 
         return _method != MixedModelMethod.Laplace || _population.Decrement(gradient[_design.ParameterCount..]) <= 0.01;
     }
-
-    private double OffsetAt(int i) => _spec.Offset is { } offset ? offset.Values[i] : 0;
 }

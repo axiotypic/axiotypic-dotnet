@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Regression.Tests" />
   </ItemGroup>
 </Project>

@@ -48,15 +48,19 @@ public sealed class RealFourierPlan
 
     /// <summary>Creates a plan for a real signal of 1 to 2^30 samples, or at most 2^29 when the length is odd.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The length is outside that range.</exception>
-    public static RealFourierPlan Create(int length)
+    public static RealFourierPlan Create(int length) => Create(length, nameof(length));
+
+    internal static RealFourierPlan Create(int length, string name)
     {
         // An even length needs only a complex transform of half that length.
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        FourierPlan.ValidateLength((length & 1) == 0 ? length / 2 : length);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length, name);
+        FourierPlan.ValidateLength((length & 1) == 0 ? length / 2 : length, name);
         return new(length);
     }
 
     /// <summary>Returns the nonredundant bins of a real signal.</summary>
+    /// <exception cref="ArgumentException">The input length differs from the plan length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public Complex[] Forward(ReadOnlySpan<double> input,
         FourierNormalization normalization = FourierNormalization.Backward)
     {
@@ -66,6 +70,9 @@ public sealed class RealFourierPlan
     }
 
     /// <summary>Writes <see cref="SpectrumLength"/> bins, starting with zero frequency.</summary>
+    /// <exception cref="ArgumentException">The input length differs from the plan length, or the destination is too
+    /// short.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public void Forward(ReadOnlySpan<double> input, Span<Complex> destination,
         FourierNormalization normalization = FourierNormalization.Backward)
     {
@@ -127,6 +134,8 @@ public sealed class RealFourierPlan
     }
 
     /// <summary>Reconstructs a real signal from exactly <see cref="SpectrumLength"/> bins.</summary>
+    /// <exception cref="ArgumentException">The input length differs from <see cref="SpectrumLength"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public double[] Inverse(ReadOnlySpan<Complex> input,
         FourierNormalization normalization = FourierNormalization.Backward)
     {
@@ -137,6 +146,9 @@ public sealed class RealFourierPlan
 
     /// <summary>Reconstructs <see cref="Length"/> real samples from the nonredundant spectrum.</summary>
     /// <remarks>Imaginary components of the DC bin and the even-length Nyquist bin are projected to zero.</remarks>
+    /// <exception cref="ArgumentException">The input length differs from <see cref="SpectrumLength"/>, or the
+    /// destination is too short.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The normalization is not a named one.</exception>
     public void Inverse(ReadOnlySpan<Complex> input, Span<double> destination,
         FourierNormalization normalization = FourierNormalization.Backward)
     {

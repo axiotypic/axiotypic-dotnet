@@ -33,9 +33,9 @@ public static partial class SpanPrimitives
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the center of the squared deviations.</param>
     /// <remarks>
-    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/> or <see cref="BFloat16"/> result, with or
-    /// without NA, is computed in <see cref="double"/>. Small differences between large values are kept even with a
-    /// supplied mean.
+    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
+    /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
+    /// between large values are kept even with a supplied mean.
     /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
@@ -57,7 +57,7 @@ public static partial class SpanPrimitives
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
-        if (NumericsNumberHelper.IsComputedInDouble<TResult>())
+        if (NumericsNumberHelper.IsStatisticComputedInDouble<TResult>())
         {
             var variance = SampleVariance.Create(span, divisor, mean);
             return TResult.CreateChecked(variance.GetVariance());

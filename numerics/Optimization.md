@@ -347,12 +347,14 @@ var numerical = LevenbergMarquardt.Minimize(Residuals, [6, 0.5], observed.Length
 ```
 
 The trust region uses Jacobian column norms to scale each parameter. A parameter counts
-toward the step tolerance only once a residual has depended on it. Each linearization
-uses column-pivoted Householder QR. Givens rotations update the triangular system as
-the damping changes. This dense method needs O(mn + n²) storage. If the Jacobian lacks
-full column rank, several parameter vectors may give the same predictions. Check
-identifiability before interpreting individual estimates. For parameter bounds, minimize
-the squared loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squared loss.
+toward the step tolerance only once a residual has depended on it. If its derivatives stay
+zero, it keeps its starting value.
+Each linearization uses column-pivoted Householder QR. Givens rotations update the
+triangular system as the damping changes. This dense method needs O(mn + n²) storage. If
+the Jacobian lacks full column rank, several parameter vectors may give the same
+predictions. Check identifiability before interpreting individual estimates. For
+parameter bounds, minimize the squared loss with L-BFGS-B and supply the gradient `Jᵀr`
+for the half-squared loss.
 
 | `LevenbergMarquardtOptions` | Default | Effect |
 | --- | ---: | --- |

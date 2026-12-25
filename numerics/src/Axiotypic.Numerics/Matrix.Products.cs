@@ -236,7 +236,7 @@ public static partial class Matrix
             throw new NumericsArgumentException("The output must not overlap the vector.", nameof(destination));
         }
 
-        if (alpha == T.Zero || inner == 0)
+        if (alpha == T.Zero || rows == 0 || inner == 0)
         {
             for (var i = 0; i < rows; i++)
             {
@@ -246,13 +246,22 @@ public static partial class Matrix
             return;
         }
 
-        // With fewer than eight results the calls cost more than they save.
         var dimension = transpose ? 0 : 1;
         var adjacent = matrix.Strides[dimension] == 1;
-        if (rows >= 8 && !adjacent && matrix.Strides[1 - dimension] == 1 &&
-            TryGetStorage(matrix, transpose, out var values, out _, out var step))
+        if (!adjacent && TryGetStorage(matrix, transpose, out var values, out var rowStride, out var columnStride))
         {
-            AddMultiples(values, step, vector, destination, alpha, beta);
+            // With fewer than eight results the calls cost more than they save.
+            if (rows >= 8 && rowStride == 1)
+            {
+                AddMultiples(values, columnStride, vector, destination, alpha, beta);
+                return;
+            }
+
+            for (var i = 0; i < rows; i++)
+            {
+                WriteProduct(ref destination[i], Dot(values[(i * rowStride)..], columnStride, vector), alpha, beta);
+            }
+
             return;
         }
 
@@ -273,6 +282,18 @@ public static partial class Matrix
 
             WriteProduct(ref destination[i], sum, alpha, beta);
         }
+    }
+
+    private static T Dot<T>(ReadOnlySpan<T> values, int stride, ReadOnlySpan<T> vector)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var sum = T.Zero;
+        for (var k = 0; k < vector.Length; k++)
+        {
+            sum += values[k * stride] * vector[k];
+        }
+
+        return sum;
     }
 
     // Adds a multiple of each of the adjacent vectors in turn, rather than read across them for each dot product.

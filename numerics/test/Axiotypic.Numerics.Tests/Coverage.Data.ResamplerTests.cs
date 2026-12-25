@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics;
 
 public class CoverageDataResamplerTests
@@ -143,6 +145,46 @@ public class CoverageDataResamplerTests
 
         _ = Assert.Throws<OverflowException>(
             () => Resampler.Resample<int>(dates, [int.MaxValue, 1], ResamplingFrequency.Daily, ResamplingMethod.Mean));
+    }
+
+    [Fact]
+    public void Resample_Sum_RejectsIntegerOverflow()
+    {
+        RejectsOverflow<sbyte>();
+        RejectsOverflow<byte>();
+        RejectsOverflow<short>();
+        RejectsOverflow<ushort>();
+        RejectsOverflow<int>();
+        RejectsOverflow<uint>();
+        RejectsOverflow<long>();
+        RejectsOverflow<ulong>();
+        RejectsOverflow<Int128>();
+        RejectsOverflow<UInt128>();
+        RejectsOverflow<NaInt<int>>();
+        RejectsOverflow<NaInt<long>>();
+
+        static void RejectsOverflow<T>()
+            where T : struct, INumber<T>, IMinMaxValue<T>
+        {
+            // The first day reaches the largest value, which still fits.
+            DateTimeOffset[] dates = [Utc(2024, 1, 1, 1), Utc(2024, 1, 1, 2), Utc(2024, 1, 2, 1), Utc(2024, 1, 2, 2)];
+            var fits = Resampler.Resample<T>(
+                dates, [T.MaxValue - T.One, T.One, T.One, T.One], ResamplingFrequency.Daily, ResamplingMethod.Sum);
+
+            Assert.Equal([T.MaxValue, T.One + T.One], Values<T>(fits));
+
+            _ = Assert.Throws<OverflowException>(() => Resampler.Resample<T>(
+                dates, [T.One, T.One, T.MaxValue, T.One + T.One], ResamplingFrequency.Daily, ResamplingMethod.Sum));
+        }
+    }
+
+    [Fact]
+    public void Resample_Sum_RejectsIntegersThatPassTheSmallestValue()
+    {
+        DateTimeOffset[] dates = [DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch];
+
+        _ = Assert.Throws<OverflowException>(
+            () => Resampler.Resample<int>(dates, [int.MinValue, -1], ResamplingFrequency.Daily, ResamplingMethod.Sum));
     }
 
     [Fact]

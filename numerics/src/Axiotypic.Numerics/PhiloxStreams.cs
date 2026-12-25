@@ -32,6 +32,10 @@ public enum RandomStreamOperation
     BayesianGaussianProcess = 10,
     /// <summary>Partitioning observations into training and validation sets.</summary>
     LearningSplit = 256,
+    /// <summary>Drawing bootstrap samples. The job is the zero-based replicate.</summary>
+    NumericsBootstrap = 512,
+    /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>
+    NumericsPermutation = 513,
 }
 
 /// <summary>Creates independent, reproducible Philox streams for indexed jobs.</summary>

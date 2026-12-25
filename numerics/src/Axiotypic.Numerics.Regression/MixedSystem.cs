@@ -10,12 +10,14 @@ internal abstract class MixedSystem
     internal abstract double HalfLogDeterminant { get; }
     internal abstract void Solve(ReadOnlySpan<double> right, Span<double> result);
 
-    // Only the active group entries of the result are read by the gradient and leverage kernels.
+    // Sets only the entries of the result at the given indices. The gradient and leverage kernels read no others.
     internal abstract void SolveRow(ReadOnlySpan<int> indices, ReadOnlySpan<double> row, Span<double> result);
 }
 
 internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSystem
 {
+    private double[]? _inverse;
+
     internal override int Order => factor.Order;
 
     internal override double HalfLogDeterminant
@@ -37,12 +39,31 @@ internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSyst
 
     internal override void SolveRow(ReadOnlySpan<int> indices, ReadOnlySpan<double> row, Span<double> result)
     {
-        result.Clear();
-        for (var j = 0; j < indices.Length; j++)
+        _inverse ??= Inverse();
+        foreach (var index in indices)
         {
-            result[indices[j]] = row[j];
+            var column = _inverse.AsSpan(index * Order, Order);
+            var sum = 0.0;
+            for (var k = 0; k < indices.Length; k++)
+            {
+                sum += column[indices[k]] * row[k];
+            }
+
+            result[index] = sum;
+        }
+    }
+
+    // The callers solve for every observation, and there are usually many more of those than coordinates.
+    private double[] Inverse()
+    {
+        var inverse = new double[Order * Order];
+        for (var j = 0; j < Order; j++)
+        {
+            var column = inverse.AsSpan(j * Order, Order);
+            column[j] = 1;
+            Solve(column, column);
         }
 
-        Solve(result, result);
+        return inverse;
     }
 }

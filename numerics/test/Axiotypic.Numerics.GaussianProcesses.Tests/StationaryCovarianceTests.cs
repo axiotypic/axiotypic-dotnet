@@ -126,11 +126,12 @@ public sealed class StationaryCovarianceTests
     public void EmptyInputsWriteNothing()
     {
         var kernel = new StationaryCovariance(lengthScale: 1, variance: 1);
-        double[] none = [];
-        kernel.Fill([], new TensorSpan<double>(none, [0, 0]));
-        kernel.Cross([], [1], new TensorSpan<double>(none, [0, 1]));
-        kernel.Cross([1], [], new TensorSpan<double>(none, [1, 0]));
-        kernel.Diagonal([], none);
+        double[] output = [7];
+        kernel.Fill([], new TensorSpan<double>(output, [0, 0]));
+        kernel.Cross([], [1], new TensorSpan<double>(output, [0, 1]));
+        kernel.Cross([1], [], new TensorSpan<double>(output, [1, 0]));
+        kernel.Diagonal([], output);
+        Assert.Equal([7.0], output);
     }
 
     [Theory]

@@ -43,6 +43,18 @@ if (failure != "rank deficient")
 
 Console.WriteLine($"aliased design: {failure}");
 
+// A program for the browser has one thread, so there the calling thread must run every replicate.
+var one = Resample(1);
+if (one != Resample(-1) || !(one.StandardError > 0))
+{
+    throw new InvalidOperationException("seeded bootstrap: the number of workers changed the result.");
+}
+
+Console.WriteLine("seeded bootstrap: the same for any number of workers");
+
+BootstrapResult Resample(int workers) => Bootstrap.ConfidenceInterval(
+    x, values => SpanPrimitives.Mean(values), iterations: 199, seed: 811, maxDegreeOfParallelism: workers);
+
 void Check(string label, RegressionSpec spec)
 {
     var schema = spec.Design.Schema;

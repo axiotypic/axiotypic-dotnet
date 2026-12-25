@@ -74,12 +74,17 @@ let ``statistics read the input without copying or changing it`` () =
     Assert.Equal<float<s> array>(before, values)
 
 [<Fact>]
-let ``a null array is rejected`` () =
+let ``a null array is rejected under its own name`` () =
     let floats: float<s> array = Unchecked.defaultof<_>
     let decimals: decimal<s> array = Unchecked.defaultof<_>
-    Assert.Throws<ArgumentNullException>(fun () -> Measured.mean floats |> ignore) |> ignore
-    Assert.Throws<ArgumentNullException>(fun () -> Measured.correlation [| 1.0<s> |] floats |> ignore) |> ignore
-    Assert.Throws<ArgumentNullException>(fun () -> Measured.meanDecimal decimals |> ignore) |> ignore
+    let rejects name action = Assert.Equal(name, Assert.Throws<ArgumentNullException>(Action action).ParamName)
+    rejects "values" (fun () -> Measured.mean floats |> ignore)
+    rejects "values" (fun () -> Measured.median floats |> ignore)
+    rejects "values" (fun () -> Measured.standardDeviation floats |> ignore)
+    rejects "values" (fun () -> Measured.variance floats |> ignore)
+    rejects "values" (fun () -> Measured.meanDecimal decimals |> ignore)
+    rejects "x" (fun () -> Measured.correlation floats [| 1.0<s> |] |> ignore)
+    rejects "y" (fun () -> Measured.correlation [| 1.0<s> |] floats |> ignore)
 
 [<Fact>]
 [<Trait("Tier", "Functional")>]
