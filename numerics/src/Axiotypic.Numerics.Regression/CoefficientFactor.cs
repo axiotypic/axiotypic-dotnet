@@ -52,6 +52,33 @@ internal sealed class CoefficientFactor(CoefficientVector coefficients, ReadOnly
         return rows;
     }
 
+    /// <summary>Gets an orthonormal basis for the rows of L B, one vector in each row.</summary>
+    /// <exception cref="ArgumentException">The rows of L B are dependent.</exception>
+    /// <exception cref="InvalidOperationException">The standard error of a single row is zero, apart from rounding.</exception>
+    internal double[] GetRowSpace(Contrast contrast, string parameter)
+    {
+        // The size of a row does not change what the rows span.
+        var count = contrast.RowCount;
+        var sizes = new Scaled[count];
+        MeasureTerms(contrast, [], sizes);
+        var rows = GetRows(contrast);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var size = sizes[i / Rank].Normalize();
+            rows[i] = size.Value == 0 ? 0 : new Scaled(rows[i], 0).Ratio(size);
+        }
+
+        // The decomposition completes the basis with an arbitrary vector for each singular value of zero.
+        var decomposition = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(rows, [count, Rank]));
+        if (!(decomposition.SingularValues[^1] > RegressionFit.GetRoundingLimit(count, Rank)))
+        {
+            throw count > 1 ? RegressionFit.DependentRows(parameter)
+                : new InvalidOperationException("The contrast variance is not estimable.");
+        }
+
+        return decomposition.GetVT();
+    }
+
     /// <summary>Gets the products of all pairs of rows, which are L V Lᵀ for the rows of L B.</summary>
     internal static double[] GetCovariance(ReadOnlySpan<double> rows, int count)
     {

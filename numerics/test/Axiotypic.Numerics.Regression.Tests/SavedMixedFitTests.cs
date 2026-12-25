@@ -277,6 +277,7 @@ public sealed class SavedMixedFitTests
     [InlineData("indefinite", "not positive definite")]
     [InlineData("outOfRange", "Could not evaluate")]
     [InlineData("unidentified", "not locally identifiable")]
+    [InlineData("lostDigits", "Subtract an origin")]
     public void AReloadedFitGivesTheReasonForNoTests(string word, string reason)
     {
         var arrays = Arrays();
@@ -347,6 +348,52 @@ public sealed class SavedMixedFitTests
             arrays[name] = (values, shape);
             return arrays;
         }
+    }
+
+    [Fact]
+    public void ANegativeVarianceOfACoefficientFails()
+    {
+        // The rounding that the reader allows is larger than the smallest double.
+        foreach (var method in (string[])["", "kenwardRoger."])
+        {
+            var arrays = Arrays();
+            arrays[method + "covarianceFactor"] = (new[] { 0d }, [1, 1]);
+            arrays[method + "covariance"] = (new[] { -double.Epsilon }, [1, 1]);
+            AssertWord("InvalidValue", Wrap(VersionTwo, arrays, "derived"));
+            arrays[method + "covariance"] = (new[] { 0d }, [1, 1]);
+            Assert.NotNull(Load(Wrap(VersionTwo, arrays, "derived")));
+        }
+    }
+
+    [Fact]
+    public void AnAdjustedTestNeedsAnEstimableVarianceBeforeTheAdjustment()
+    {
+        // The reader does not compare the adjustment with the fit, so a file can have an adjusted variance without a
+        // usual one. The degrees of freedom come from the usual one.
+        var arrays = Arrays();
+        arrays["covariance"] = arrays["covarianceFactor"] = (new[] { 0d }, [1, 1]);
+        var fit = Load(Wrap(VersionTwo, arrays, "derived"));
+        var error = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger.GetCoefficientTest(0));
+        Assert.Equal("The contrast variance is not estimable.", error.Message);
+
+        // Here both coefficients have a variance, but their usual errors are the same.
+        var content = Replace(Replace(VersionTwo, "\"unstructured\"", "\"diagonal\""), "\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]",
+            "\"inputs\":[{\"name\":\"x\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}],\"terms\":[[0]],\"columns\":[\"Intercept\",\"x\"]");
+        double[] identity = [1, 0, 0, 1];
+        double[] larger = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        arrays["coefficients"] = (new[] { 4d, 1 }, [2]);
+        arrays["covariance"] = (new[] { 1d, 1, 1, 1 }, [2, 2]);
+        arrays["covarianceFactor"] = (new[] { 1d, 0, 1, 0 }, [2, 2]);
+        arrays["satterthwaite.root"] = arrays["kenwardRoger.covariance"] = arrays["kenwardRoger.covarianceFactor"] = (identity, [2, 2]);
+        arrays["satterthwaite.products"] = arrays["kenwardRoger.derivatives"] = (new[] { 1d, 0, 0, 0, 0, 0, 0, 1 }, [2, 2, 2]);
+        arrays["satterthwaite.information"] = arrays["kenwardRoger.weights"] = (larger, [3, 3]);
+        arrays["satterthwaite.scales"] = (new[] { 1d, 1, 1 }, [3]);
+        arrays["varying.0.covariance"] = (identity, [2, 2]);
+        arrays["varying.0.modes"] = (new double[8], [4, 2]);
+        fit = Load(Wrap(content, arrays, "derived"));
+        Assert.Equal(4, fit.KenwardRoger.GetCoefficientTest(0).Statistic);
+        var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1])).EqualTo();
+        Assert.Throws<ArgumentException>("hypothesis", () => fit.KenwardRoger.WaldTest(both));
     }
 
     [Fact]

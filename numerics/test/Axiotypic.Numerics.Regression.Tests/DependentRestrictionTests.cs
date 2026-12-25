@@ -188,6 +188,34 @@ public sealed class DependentRestrictionTests
         Assert.Equal(family == "gaussian" ? 1 : 0.5, test.Statistic, 1e-12);
     }
 
+    [Theory]
+    [InlineData("gaussian", 1e-120, 1e-200)]
+    [InlineData("gaussian", 1e-10, 1e-305)]
+    [InlineData("gaussian", 1, 1e-310)]
+    [InlineData("poisson", 1, 1e-310)]
+    public void VerySmallTermsDoNotHideDependentRows(string family, double scale, double unit)
+    {
+        // A term is a weight times a standard error. These terms are below 1e-308, where a double has fewer digits. The
+        // responses of a Gaussian fit set the size of its standard errors.
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("time", [0, 1, 2, 3, 4]).Build();
+        int[] counts = [8, 4, 3, 5, 3];
+        var fit = family == "poisson" ? Fit(family, design, counts)
+            : GeneralizedLinearModel.Fit(new RegressionSpec(design,
+                Response.Gaussian(Array.ConvertAll(counts, count => count * scale)), Link.Identity)).GetFitOrThrow();
+        var robust = fit.WithErrors(ErrorMethod.UnequalVariance());
+        foreach (var multiple in (double[])[2, .. s_multiples])
+        {
+            var dependent = Stack(fit.Schema, [unit, 0], [multiple * unit, 0]).EqualTo();
+            Assert.Throws<ArgumentException>("hypothesis", () => fit.WaldTest(dependent));
+            Assert.Throws<ArgumentException>("hypothesis", () => robust.WaldTest(dependent));
+        }
+
+        var small = Stack(fit.Schema, [unit, 0], [0, unit]).EqualTo();
+        var plain = Stack(fit.Schema, [1, 0], [0, 1]).EqualTo();
+        Assert.Equal(1, fit.WaldTest(small).Statistic / fit.WaldTest(plain).Statistic, 1e-10);
+        Assert.Equal(1, robust.WaldTest(small).Statistic / robust.WaldTest(plain).Statistic, 1e-10);
+    }
+
     [Fact]
     public void TermsBelowTheRangeOfADoubleDoNotStopTheTest()
     {

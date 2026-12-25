@@ -17,9 +17,12 @@ public sealed partial class KenwardRogerInference
     internal KenwardRogerInference(MixedModelFit fit, KenwardRogerSummary summary) =>
         (_fit, _summary, _adjusted) = (fit, summary, new CoefficientFactor(fit.Coefficients, summary.AdjustedFactor));
 
-    internal static string Describe(SmallSampleProblem problem) => problem == SmallSampleProblem.Singular
-        ? "Kenward-Roger inference requires an interior covariance estimate."
-        : "The REML variance components are not identifiable.";
+    internal static string Describe(SmallSampleProblem problem) => problem switch
+    {
+        SmallSampleProblem.Singular => "Kenward-Roger inference requires an interior covariance estimate.",
+        SmallSampleProblem.LostDigits => MixedModelFit.LostDigits,
+        _ => "The REML variance components are not identifiable.",
+    };
 
     /// <summary>Whether the calculation needs a matrix with more elements than an array can have.</summary>
     internal static bool IsTooLarge(MixedModelFit fit)
@@ -38,6 +41,11 @@ public sealed partial class KenwardRogerInference
         if (fit.IsSingular)
         {
             return new(SmallSampleProblem.Singular);
+        }
+
+        if (fit.LosesDigits())
+        {
+            return new(SmallSampleProblem.LostDigits);
         }
 
         var design = new MixedDesign(fit.Specification, fit.Factorization);

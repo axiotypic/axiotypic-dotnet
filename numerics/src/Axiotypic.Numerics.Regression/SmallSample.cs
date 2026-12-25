@@ -16,6 +16,8 @@ internal enum SmallSampleProblem
     OutOfRange,
     /// <summary>The variance parameters cannot be told apart.</summary>
     Unidentified,
+    /// <summary>The fitted values add up from terms that are far larger than the residuals.</summary>
+    LostDigits,
 }
 
 /// <summary>The matrices that every small-sample test of a fit needs, or the reason why there are none.</summary>

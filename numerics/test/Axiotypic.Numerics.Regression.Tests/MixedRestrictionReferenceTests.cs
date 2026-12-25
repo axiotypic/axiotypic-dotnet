@@ -107,6 +107,62 @@ public sealed class MixedRestrictionReferenceTests
         Assert.Empty(answered);
     }
 
+    [Theory]
+    [InlineData(4e6, 0, 1)]
+    [InlineData(4e6, 2021, 1)]
+    [InlineData(4, 1.75e9, 1)]
+    public void ATrendDoesNotChangeAComparisonOfArms(double trend, double origin, double step)
+    {
+        // The model has a slope, so it takes up any trend. The terms are at most about 1e13 residual standard deviations.
+        var plain = Fit(s_scores, 0, 1);
+        var steep = Fit(WithTrend(trend), origin, step);
+        var (expected, actual) = (plain.WaldTest(FirstTwo(plain)), steep.WaldTest(FirstTwo(steep)));
+        Close([expected.Statistic, expected.DenominatorDegreesOfFreedom], [actual.Statistic, actual.DenominatorDegreesOfFreedom], 0.01);
+        var (adjusted, steepAdjusted) = (plain.KenwardRoger.WaldTest(FirstTwo(plain)), steep.KenwardRoger.WaldTest(FirstTwo(steep)));
+        Close([adjusted.Statistic, adjusted.DenominatorDegreesOfFreedom], [steepAdjusted.Statistic, steepAdjusted.DenominatorDegreesOfFreedom], 0.01);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASteepTrendFarFromZeroHasNoSmallSampleTests(bool reload)
+    {
+        // The coefficients of the arms are about 7e15, where neighboring doubles differ by one. That is close to the
+        // residual standard deviation, so rounding moves the fitted values by about as much as the errors do. The schools
+        // differ by more here, because rounding could otherwise make their variance zero.
+        double[] scores = [.. WithTrend(4e6).Select((score, row) => score + (s_schools[row] % 2 == 0 ? -1 : 1))];
+        var fit = Fit(scores, 1.75e9, 1);
+        if (reload)
+        {
+            using var stream = new MemoryStream();
+            fit.Save(stream, includeKenwardRoger: true);
+            stream.Position = 0;
+            fit = GeneralizedLinearMixedModel.Load(stream);
+        }
+
+        Func<object>[] tests =
+        [
+            () => fit.GetCoefficientTest(0),
+            () => fit.TTest(Contrast.Linear(fit.Schema, [1, -1, 0, 0]).EqualTo()),
+            () => fit.WaldTest(FirstTwo(fit)),
+            () => fit.Estimate(AgainstMean(fit.Schema)),
+            () => fit.KenwardRoger,
+        ];
+        foreach (var test in tests)
+        {
+            var exception = Assert.Throws<InvalidOperationException>(test);
+            Assert.Contains("Subtract an origin", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    private static double[] WithTrend(double trend) => [.. s_scores.Select((score, row) => score + trend * s_times[row])];
+
+    private static LinearHypothesis FirstTwo(MixedModelFit fit)
+    {
+        var all = AgainstMean(fit.Schema);
+        return Contrast.Stack(Contrast.Linear(fit.Schema, all.RowSpan(0)), Contrast.Linear(fit.Schema, all.RowSpan(1))).EqualTo();
+    }
+
     // The search for the variances stops within about 1e-6 of the maximum. The terms of a contrast are larger than its
     // standard error by about the distance of the times from zero, in steps. Each rounds by up to 2^-53 of its size, and this
     // allows for 32 of them.

@@ -496,7 +496,7 @@ covariance of the responses, X the population design and E the derivative of V f
 | | `weights` | `[s + 1, s + 1]` | The inverse of the expected information |
 
 A fit can have no such tests. The field then has only `unavailable`, with the reason: `singular`, `notInterior`,
-`indefinite`, `outOfRange` or `unidentified`. A loaded fit gives the same error as the original.
+`indefinite`, `outOfRange`, `unidentified` or `lostDigits`. A loaded fit gives the same error as the original.
 
 **Training data.** A Gaussian mixed fit says `derived`, and the others say `none`. The matrices for the tests are sums
 over all rows, and none has a value for each row or each group. They add 8 ((s + 1) p² + s + 1 + (s + 1)²) bytes for
@@ -508,12 +508,12 @@ with one group for each row, the file and the other inputs (predictors, offsets 
 back, although the file says `none`. Do not share such a file if no single response may be known.
 
 **Checks.** Every number must be finite, and each covariance symmetric. The two covariances of the coefficients must
-match their factors, as in a fixed-effect fit. The covariance of a group has no factor in the file, so it has rules of
-its own. It must have no negative variance. A pair can exceed the product of its two standard errors only by a relative
-1e-9. No combination of its q columns can have a negative variance, except for an allowance of 1e-9 q on the diagonal of
-the correlations. The reader checks neither rule for a variance below 1e-290, because such a number has lost digits. A
-diagonal block must have no covariance between its columns. `root` needs a positive diagonal. `information` and
-`weights` must be positive definite.
+match their factors, as in a fixed-effect fit, and have no negative variance. The covariance of a group has no factor in
+the file, so it has rules of its own. It must have no negative variance. A pair can exceed the product of its two
+standard errors only by a relative 1e-9. No combination of its q columns can have a negative variance, except for an
+allowance of 1e-9 q on the diagonal of the correlations. The reader checks neither rule for a variance below 1e-290,
+because such a number has lost digits. A diagonal block must have no covariance between its columns. `root` needs a
+positive diagonal. `information` and `weights` must be positive definite.
 
 Each block needs at least two group keys and as many observations as columns, with a minimum of 2. The minimum is 3
 for a Gaussian block with an intercept. Keys without observations are valid. If a group and a predictor have the same

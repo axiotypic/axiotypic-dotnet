@@ -180,18 +180,20 @@ public sealed class RobustInference
                 $"The {Method.Name} errors can test at most {most} restrictions together, not {count}."), nameof(hypothesis));
         }
 
+        var restrictions = RegressionFit.KeepInRange(hypothesis, count > 1 ? MeasureTerms(hypothesis.Contrast) : []);
+
         // The statistic divides each restriction by its error, and the rounding that it carries grows as much.
         var tolerance = 1e-10;
         var errors = new double[count];
         for (var i = 0; i < count; i++)
         {
-            var (_, error, limit) = EstimateError(hypothesis.Contrast.RowSpan(i), $"'{hypothesis.Contrast.Labels[i]}'");
+            var (_, error, limit) = EstimateError(restrictions.Contrast.RowSpan(i), $"'{hypothesis.Contrast.Labels[i]}'");
             tolerance = Math.Max(tolerance, limit / error);
             errors[i] = error;
         }
 
-        var sum = RegressionFit.WaldStatistic(hypothesis, _width, EstimateRow, tolerance,
-            count > 1 ? GetSizes(hypothesis.Contrast, errors, tolerance) : []) ??
+        AllowForErrors(restrictions.Sizes, errors, tolerance);
+        var sum = RegressionFit.WaldStatistic(restrictions, _width, EstimateRow, tolerance) ??
             throw new ArgumentException($"The restrictions are dependent, or the {Method.Name} errors cannot tell them " +
                 "apart. " + RegressionFit.OriginAdvice, nameof(hypothesis));
         if (DegreesOfFreedom is not int degrees)
@@ -297,8 +299,7 @@ public sealed class RobustInference
         return (estimate, error, limit);
     }
 
-    // The size of a row is its error, or more if rounding in the terms of the row could exceed the limit for that error.
-    private Scaled[] GetSizes(Contrast contrast, double[] errors, double tolerance)
+    private Scaled[] MeasureTerms(Contrast contrast)
     {
         // Transform adds a multiple of each column of the parts, so rounding in the usual factor of a row grows by the
         // lengths of the columns.
@@ -309,17 +310,21 @@ public sealed class RobustInference
             scales[k % p] = double.Hypot(scales[k % p], _parts[k]);
         }
 
-        var sizes = new Scaled[errors.Length];
+        var sizes = new Scaled[contrast.RowCount];
         _fit.MeasureTerms(contrast, scales, sizes);
-        var share = RegressionFit.GetRoundingLimit(errors.Length, p) / tolerance;
+        return sizes;
+    }
+
+    // The size of a row is its error, or more if rounding in the terms of the row could exceed the limit for that error.
+    private void AllowForErrors(Scaled[] sizes, double[] errors, double tolerance)
+    {
+        var share = RegressionFit.GetRoundingLimit(errors.Length, _fit.Rank) / tolerance;
         for (var i = 0; i < sizes.Length; i++)
         {
             var error = new Scaled(errors[i], 0);
             var terms = new Scaled(sizes[i].Value * share, sizes[i].Exponent);
             sizes[i] = terms.Ratio(error) > 1 ? terms : error;
         }
-
-        return sizes;
     }
 
     private double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)

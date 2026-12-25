@@ -33,6 +33,20 @@ internal readonly record struct Scaled(double Value, int Exponent)
         return Math.ScaleB(a.Value / b.Value, a.Exponent - b.Exponent);
     }
 
+    /// <summary>Subtracts a value of any size, with one rounding.</summary>
+    public Scaled Subtract(Scaled other)
+    {
+        var a = Normalize();
+        var b = other.Normalize();
+        if (a.Value == 0 || b.Value == 0)
+        {
+            return b.Value == 0 ? a : new Scaled(-b.Value, b.Exponent);
+        }
+
+        var exponent = Math.Max(a.Exponent, b.Exponent);
+        return new Scaled(a.Restore(-exponent) - b.Restore(-exponent), exponent);
+    }
+
     /// <summary>Adds the magnitudes of the products of two sequences of any size.</summary>
     public static Scaled SumOfMagnitudes(ReadOnlySpan<Scaled> x, ReadOnlySpan<Scaled> y)
     {

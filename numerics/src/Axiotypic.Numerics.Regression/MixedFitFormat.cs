@@ -30,6 +30,7 @@ internal static class MixedFitFormat
         (SmallSampleProblem.Indefinite, "indefinite"),
         (SmallSampleProblem.OutOfRange, "outOfRange"),
         (SmallSampleProblem.Unidentified, "unidentified"),
+        (SmallSampleProblem.LostDigits, "lostDigits"),
     ];
 
     private static readonly string[] s_fields =

@@ -36,6 +36,10 @@ public sealed class MixedContrastEstimate
         _values = contrast.Evaluate(fit.Coefficients);
         _rows = _factor.GetRows(contrast);
         _covariance = CoefficientFactor.GetCovariance(_rows, _values.Length);
+        if (!VectorKernels.AllFinite(_covariance))
+        {
+            throw new OverflowException("Contrast covariance overflowed.");
+        }
     }
 
     /// <summary>Gets the labeled linear combinations in schema order.</summary>

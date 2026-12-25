@@ -773,6 +773,10 @@ A request also throws when the fit is too far from the maximum, or when the maxi
 variance of zero that the fit did not reach. An identified model can fail in this way after a fit
 with a loose `tolerance`. Refit it with a smaller one before you remove a term.
 
+A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
+whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
+change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
+
 A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
 t statistic. For multiple restrictions, each row and target are divided by the largest
 absolute coefficient in the row before the covariance is decomposed. Changing the units of a

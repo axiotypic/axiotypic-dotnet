@@ -61,7 +61,7 @@ public sealed partial class KenwardRogerInference
             throw new InvalidOperationException("The contrast variance is not estimable.");
         }
 
-        var (df, _) = Reference(contrast);
+        var (df, _) = Reference(contrast, nameof(hypothesis));
         var t = (estimate - hypothesis.Target[0] / scales[0]) / error;
         return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
     }
@@ -83,21 +83,21 @@ public sealed partial class KenwardRogerInference
 
         // This refuses dependent restrictions, so it comes before the reference distribution.
         var statistic = _adjusted.WaldStatistic(contrast.EqualTo(targets));
-        var (df, scaling) = Reference(contrast);
+        var (df, scaling) = Reference(contrast, nameof(hypothesis));
         var f = scaling * statistic / q;
         return new(f, q, df, new FDistribution(q, df).UpperProbability(f), scaling);
     }
 
     // Moment matching uses the original covariance Phi = B B'. The adjusted covariance
-    // enters only the Wald statistic. With L B = R Q' for orthonormal columns of Q, the
-    // matrices U_i = (L Phi L')^-1 L (d Phi / d theta_i) L' are R^-T (Q' M_i Q) R' for the
-    // middle matrix M_i of each derivative. Their traces do not depend on R.
-    private (double Degrees, double Scaling) Reference(Contrast contrast)
+    // enters only the Wald statistic, whose check for dependent rows does not cover the original.
+    // With L B = R Q' for orthonormal columns of Q, the matrices
+    // U_i = (L Phi L')^-1 L (d Phi / d theta_i) L' are R^-T (Q' M_i Q) R' for the middle matrix M_i
+    // of each derivative. Their traces do not depend on R.
+    private (double Degrees, double Scaling) Reference(Contrast contrast, string parameter)
     {
         var q = contrast.RowCount;
         var p = _fit.Rank;
-        var rows = _fit.CoefficientFactor.GetRows(contrast);
-        var basis = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(rows, [q, p])).GetVT();
+        var basis = _fit.CoefficientFactor.GetRowSpace(contrast, parameter);
         var s = _summary.Components + 1;
         var weights = _summary.Weights.Span;
         var products = new double[s][];

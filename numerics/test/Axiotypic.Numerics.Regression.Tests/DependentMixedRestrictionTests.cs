@@ -137,6 +137,14 @@ public sealed class DependentMixedRestrictionTests
         static LinearHypothesis Coefficients(MixedModelFit fit) => Stack(fit, [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1]);
     }
 
+    [Fact]
+    public void AnEstimateWhoseVarianceOverflowsFails()
+    {
+        var fit = Fit(0, -2, 1);
+        var error = Assert.Throws<OverflowException>(() => fit.Estimate(Contrast.Linear(fit.Schema, [1e160, 0, 0, 0, 0, 0])));
+        Assert.Equal("Contrast covariance overflowed.", error.Message);
+    }
+
     private static (double Statistic, double Degrees) Test(MixedModelFit fit, bool kenwardRoger, LinearHypothesis hypothesis)
     {
         if (kenwardRoger)
