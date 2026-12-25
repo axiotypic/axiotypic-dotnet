@@ -95,7 +95,7 @@ internal static partial class PosteriorFormat
             var variables = ReadVariables(parameters, schemas, dimensions);
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
-            var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps) : null;
+            var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
                 importance, _lineage, ReadRowIds(original), import);
             return kind switch
@@ -702,10 +702,10 @@ internal static partial class PosteriorFormat
             return (int)Whole(field, known, update?.Update > (import?.UpdateCount ?? 0) + 1 ? int.MaxValue : known);
         }
 
-        private MoveDiagnostics ReadMoves(SavedField field)
+        private MoveDiagnostics ReadMoves(SavedField field, ParameterBlock[] parameters)
         {
             field.CheckObject("movesPerParticle", "stepSize", "maxDepth", "transitions", "divergences", "maximumDepthHits",
-                "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass");
+                "meanAcceptance", "parentAcceptanceRate", "distinctParents", "rejectedStarts", "rejectedMass", "tuning");
             var sweeps = Whole(field.Required("movesPerParticle"), 1);
             var particles = (long)_chains * _draws;
             var transitions = Whole(field.Required("transitions"), 1, long.MaxValue);
@@ -721,7 +721,25 @@ internal static partial class PosteriorFormat
             {
                 RejectedStarts = Whole(field.Required("rejectedStarts"), 0),
                 RejectedMass = Fraction(field.Required("rejectedMass")),
+                Tuning = field.Optional("tuning") is { } tuning ? ReadTuning(tuning, parameters) : null,
             };
+        }
+
+        private MoveTuning ReadTuning(SavedField field, ParameterBlock[] parameters)
+        {
+            field.CheckObject("succeeded", "transitions", "divergences", "meanAcceptance", "distinctStarts", "newParameters",
+                "scales");
+
+            // An update adds its new parameters after all the others.
+            var added = parameters[^Whole(field.Required("newParameters"), 1, parameters.Length)..];
+            var values = Values<double>(field.Required("scales"), [added.Sum(parameter => parameter.Length)],
+                value => double.IsFinite(value) && value > 0, "positive numbers");
+            var names = added.SelectMany(parameter => Enumerable.Range(0, parameter.Length).Select(element => (parameter.Name, element)));
+            var transitions = Whole(field.Required("transitions"), 0);
+            return new MoveTuning(field.Required("succeeded").Boolean(), transitions,
+                Whole(field.Required("divergences"), 0, transitions), Fraction(field.Required("meanAcceptance")),
+                Whole(field.Required("distinctStarts"), 1, MoveTuning.Runs),
+                Array.AsReadOnly(names.Zip(values, (name, value) => new MoveScale(name.Name, name.element, value)).ToArray()));
         }
 
         private ParticleLineage? ReadSources(int originalDraws)

@@ -12,6 +12,7 @@ namespace Axiotypic.Bayesian;
 public sealed record ResamplingDiagnostics(ulong Seed, int Particles, int DistinctAncestors);
 
 /// <summary>Diagnostics of the new transitions, separate from the original sampler and the weight check.</summary>
+/// <remarks><c>StepSize</c> is the step of every recorded move, whether the caller fixed it or the call tuned it.</remarks>
 public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int MaxDepth, long Transitions,
     long Divergences, long MaximumDepthHits, double MeanAcceptance, double ParentAcceptanceRate, int DistinctParents)
 {
@@ -20,6 +21,10 @@ public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int 
 
     /// <summary>Gets the fraction of raw selection mass excluded by the conditional target check.</summary>
     public double RejectedMass { get; internal init; }
+
+    /// <summary>Gets how the call chose the step size and the scales, or null if the caller fixed the step size.</summary>
+    /// <remarks>With a fixed step size every new parameter has a scale of one.</remarks>
+    public MoveTuning? Tuning { get; internal init; }
 }
 
 /// <summary>Equally weighted particles after resampling and optional conditional MCMC sweeps.</summary>

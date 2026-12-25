@@ -548,6 +548,26 @@ internal static partial class PosteriorFormat
             json.WriteNumber("distinctParents", moves.DistinctParents);
             json.WriteNumber("rejectedStarts", moves.RejectedStarts);
             SavedJson.WriteFiniteNumber(json, "rejectedMass", moves.RejectedMass);
+            if (moves.Tuning is { } tuning)
+            {
+                WriteTuning(tuning);
+            }
+
+            json.WriteEndObject();
+        }
+
+        private void WriteTuning(MoveTuning tuning)
+        {
+            json.WriteStartObject("tuning");
+            json.WriteBoolean("succeeded", tuning.Succeeded);
+            json.WriteNumber("transitions", tuning.Transitions);
+            json.WriteNumber("divergences", tuning.Divergences);
+            SavedJson.WriteFiniteNumber(json, "meanAcceptance", tuning.MeanAcceptance);
+            json.WriteNumber("distinctStarts", tuning.DistinctStarts);
+            json.WriteNumber("newParameters", tuning.Scales.DistinctBy(scale => scale.Parameter).Count());
+
+            // One array for all of them, because a file has a limit on the number of arrays.
+            WriteArray<double>("scales", "moves.scales", [.. tuning.Scales.Select(scale => scale.Value)], [tuning.Scales.Count]);
             json.WriteEndObject();
         }
 

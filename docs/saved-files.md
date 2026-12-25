@@ -776,6 +776,19 @@ A file of kind `imported` has only imported variables. It has `weights` and `wei
 weights, and then `moves` is 0. The library calculates that check from the raw weights, because the original file has
 none.
 
+**Tuned moves.** `moves` has the optional part `tuning` if the call chose its own step size. A file without it holds moves
+with a step size that the caller fixed.
+
+| Field | Content |
+| --- | --- |
+| `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws |
+| `transitions`, `divergences`, `meanAcceptance` | The discarded transitions, how many of them diverged, and their average acceptance |
+| `distinctStarts` | How many different draws the tuning started from, from 1 to 8 |
+| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. |
+| `scales` | An array with one positive scale for each element of the new parameters, in order |
+
+The text of `Warning` is not saved, because the library makes it from `succeeded` and `distinctStarts`.
+
 **Weights and sources.** These parts let a later update continue in the same way:
 
 - **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` are the weights before any

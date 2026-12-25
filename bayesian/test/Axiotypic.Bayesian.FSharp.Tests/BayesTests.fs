@@ -75,6 +75,28 @@ let ``Summaries show group keys and element names`` () =
         )
 
 [<Fact>]
+let ``Moves tune themselves unless the caller fixes the step size`` () =
+    let model = Model()
+    model.Parameter("center", prior) |> ignore
+    let batch = model.SamplePrior(200, 61UL).BeginUpdate()
+    let effect = batch.Parameter("effect", Normal(batch.Retain "center", Expr.FromDouble 1.))
+    batch.Observe("y", Normal(effect, Expr.FromDouble 0.1), ReadOnlySpan<float>([| 1.5 |]))
+    let updated = batch.Update()
+
+    let moved = batch.ResampleAndMove(updated, moves = 2)
+    let tuning = nonNull (nonNull moved.MoveDiagnostics).Tuning
+    Assert.True tuning.Succeeded
+    Assert.Null tuning.Warning
+    let scale = Assert.Single tuning.Scales
+    Assert.Equal(("effect", 0), (scale.Parameter, scale.Element))
+    Assert.InRange(scale.Value, 0.05, 0.2)
+
+    let fixedStep = batch.ResampleAndMove(updated, moves = 2, stepSize = 0.05)
+    let diagnostics = nonNull fixedStep.MoveDiagnostics
+    Assert.Equal(0.05, diagnostics.StepSize)
+    Assert.Null diagnostics.Tuning
+
+[<Fact>]
 let ``A failed graph does not poison a reusable component`` () =
     let declare = parameter "a" prior
     let repeated =

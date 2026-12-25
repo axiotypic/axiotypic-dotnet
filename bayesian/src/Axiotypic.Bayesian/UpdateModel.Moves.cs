@@ -9,12 +9,22 @@ public sealed partial class UpdateModel
 {
     /// <summary>Resamples a completed batch and moves its new parameters and fitted draw indices.</summary>
     /// <remarks>
-    /// Use the same batch and retain every new parameter. Each sweep applies a unit-mass NUTS
-    /// transition with a fixed step size, then an independence Metropolis step for the parent.
+    /// Use the same batch and retain every new parameter. Each sweep applies a NUTS transition with a
+    /// fixed step size, then an independence Metropolis step for the parent.
     /// The fitted values remain restricted to the empirical support of the source draws.
     /// See Chopin (2002), https://doi.org/10.1093/biomet/89.3.539.
+    /// Without <paramref name="stepSize"/>, the call first tunes one step size and a scale for each new
+    /// parameter on separate runs, which it discards. Neither changes during the recorded moves.
+    /// <see cref="MoveDiagnostics.Tuning"/> reports them, and <see cref="MoveTuning.Warning"/> says when tuning failed.
+    /// The same seed gives the same draws. The call uses one thread.
     /// </remarks>
-    public ResampledPosterior ResampleAndMove(UpdatedPosterior updated, int moves, double stepSize,
+    /// <param name="updated">The weighted draws that this batch made.</param>
+    /// <param name="moves">The number of recorded sweeps for each draw.</param>
+    /// <param name="stepSize">A step size to use as given with the same scale for every parameter, or null to tune both.</param>
+    /// <param name="maxDepth">The limit on doublings of a trajectory, from 1 to 30. It also applies during tuning.</param>
+    /// <param name="seed">The seed for selection, tuning and moves, or null to use the seed of the update.</param>
+    /// <param name="cancellationToken">Stops the call before its next leapfrog step.</param>
+    public ResampledPosterior ResampleAndMove(UpdatedPosterior updated, int moves, double? stepSize = null,
         int maxDepth = 8, ulong? seed = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(updated);
@@ -47,7 +57,7 @@ public sealed partial class UpdateModel
         var graph = new CompiledModel(plan with { Outputs = outputs });
         var target = new ConditionalTarget(graph, plan, _source.Draws);
         var integrator = new LeapfrogIntegrator(target);
-        var trajectory = new NutsTrajectory(integrator, stepSize, maxDepth);
+        var trajectory = new NutsTrajectory(integrator, stepSize ?? 1, maxDepth);
         var key = seed ?? updated.UpdateDiagnostics.Seed;
         var copies = updated.Draws / _source.Draws;
         var position = new double[target.CoordinateCount];
@@ -77,6 +87,7 @@ public sealed partial class UpdateModel
         var removed = 0.0;
         var total = 0.0;
         var firstRejected = -1;
+        var proposals = stepSize is null ? new RunningVariance(target.CoordinateCount) : null;
         for (var i = 0; i < raw.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -99,7 +110,10 @@ public sealed partial class UpdateModel
                 eligible[i] = double.NegativeInfinity;
                 removed += mass;
                 rejected++;
+                continue;
             }
+
+            proposals?.Add(position);
         }
 
         if (eligible is not null && double.IsNegativeInfinity(eligible.Max()))
@@ -109,6 +123,18 @@ public sealed partial class UpdateModel
         }
 
         var ancestors = updated.SelectAncestors(key, cancellationToken, eligible);
+        MoveTuning? tuning = null;
+        if (proposals is not null)
+        {
+            // Recorded moves use one stream per chain. The next child index is free, so tuning takes nothing from them.
+            var stream = InferenceStreams.Create(key, InferenceOperation.Move, updated.UpdateCount, updated.Chains);
+            var rows = new ParticleDistribution(updated, eligible).Systematic(MoveTuning.Runs, stream, cancellationToken);
+            var starts = Array.ConvertAll(rows, row => (Restore(row), position.ToArray()));
+            (trajectory, tuning) = new MoveTuner(target, plan.Parameters, maxDepth, stream, cancellationToken)
+                .Tune(starts, proposals, rows.Select(updated.RowId).Distinct().Count());
+            integrator = trajectory.Integrator;
+        }
+
         var proposal = new ParticleDistribution(_source);
         var selected = new HashSet<int>(SeededEqualityComparer<int>.Instance);
         var finalSources = new int[ancestors.Length];
@@ -116,6 +142,8 @@ public sealed partial class UpdateModel
         var scratch = new double[graph.OutputWorkspaceLength];
         var acceptance = 0.0;
         long accepted = 0, divergences = 0, depthHits = 0;
+        var origin = new double[target.CoordinateCount];
+        var unmoved = 0;
 
         for (var c = 0; c < updated.Chains; c++)
         {
@@ -125,6 +153,7 @@ public sealed partial class UpdateModel
                 cancellationToken.ThrowIfCancellationRequested();
                 var ancestor = ancestors[c * draws + d];
                 var parent = Restore(ancestor);
+                position.CopyTo(origin, 0);
                 for (var sweep = 0; sweep < moves; sweep++)
                 {
                     // A changed parent changes the gradient even at the same continuous position.
@@ -151,6 +180,15 @@ public sealed partial class UpdateModel
                     }
                 }
 
+                for (var j = 0; j < origin.Length; j++)
+                {
+                    if (position[j] == origin[j])
+                    {
+                        unmoved++;
+                        break;
+                    }
+                }
+
                 selected.Add(_source.RowId(parent));
                 finalSources[c * draws + d] = _source.SourceId(parent);
                 foreach (var variable in retained)
@@ -168,12 +206,20 @@ public sealed partial class UpdateModel
             }
         }
 
+        // The tuning runs can settle where the density is much flatter than at the starts. A step size that suits them can
+        // then reject every recorded transition.
+        if (tuning is not null && unmoved > MoveTuning.UnmovedLimit * ancestors.Length)
+        {
+            tuning = tuning with { Succeeded = false };
+        }
+
         var transitions = (long)moves * ancestors.Length;
-        var diagnostics = new MoveDiagnostics(moves, stepSize, maxDepth, transitions, divergences, depthHits,
+        var diagnostics = new MoveDiagnostics(moves, trajectory.StepSize, maxDepth, transitions, divergences, depthHits,
             acceptance / transitions, (double)accepted / transitions, selected.Count)
         {
             RejectedStarts = rejected,
             RejectedMass = removed / total,
+            Tuning = tuning,
         };
         return new ResampledPosterior(updated, updated.Variables.Select(v => destination[v.Name]).ToArray(),
             key, ancestors, diagnostics, finalSources);

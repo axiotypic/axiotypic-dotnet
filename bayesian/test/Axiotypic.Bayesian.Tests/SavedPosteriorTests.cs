@@ -30,6 +30,7 @@ public sealed class SavedPosteriorTests
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
         ["latentProcess"] = () => Fit(LatentProcess()),
+        ["tuned"] = Tuned,
         ["weighted"] = () => Weighted(Fit(Mixed())),
         ["weightedPrior"] = () => Weighted(Mixed().SamplePrior(60, 11, Token)),
         ["emptyChain"] = () => Expand(Fit(Mixed()).Reweight(draw => draw.Chain == 0 ? double.NegativeInfinity : 0,
@@ -185,6 +186,62 @@ public sealed class SavedPosteriorTests
         Assert.Equal(["rawLogWeights", "normalized"], Names("weights"));
 
         string[] Names(string part) => [.. content[part]!.AsObject().Select(field => field.Key)];
+    }
+
+    [Fact]
+    public void ATunedFileHasOneArrayOfScalesForTheLastParameters()
+    {
+        var moved = Tuned();
+        var (manifest, arrays) = Parts(Save(moved));
+        var tuning = manifest["content"]!["moves"]!["tuning"]!.AsObject();
+        Assert.Equal(["succeeded", "transitions", "divergences", "meanAcceptance", "distinctStarts", "newParameters", "scales"],
+            tuning.Select(field => field.Key));
+        var names = manifest["content"]!["parameters"]!.AsArray().Select(item => (string)item!["name"]!).ToArray();
+        Assert.Equal(["added.width", "added.share", "added"], names[^(int)tuning["newParameters"]!..]);
+
+        // A file has a limit on arrays, so the scales take one, whatever the number of parameters.
+        var name = Assert.Single(arrays.Keys, key => key.StartsWith("moves.", StringComparison.Ordinal));
+        Assert.Equal(name, (string)tuning["scales"]!["array"]!);
+        var scales = moved.MoveDiagnostics!.Tuning!.Scales;
+        Assert.Equal([scales.Count], arrays[name].Shape);
+        for (var i = 0; i < scales.Count; i++)
+        {
+            Assert.Equal(scales[i].Value, BinaryPrimitives.ReadDoubleLittleEndian(arrays[name].Bytes.AsSpan(8 * i)));
+        }
+    }
+
+    [Fact]
+    public void TunedMovesSurviveAReload()
+    {
+        var moved = Tuned();
+        AssertSame(moved, Reload(moved));
+        var kept = moved.Keep("added");
+        AssertSame(kept, Reload(kept));
+
+        // The scales follow the elements of a parameter that has several.
+        var batch = Fit(Mixed()).BeginUpdate();
+        batch.Parameter("vector", new Normal(0, 1), new Dimension("part", 3));
+        batch.Parameter("scalar", new HalfNormal(1));
+        var wide = batch.ResampleAndMove(batch.Update(cancellationToken: Token), 1, cancellationToken: Token);
+        Assert.Equal([("vector", 0), ("vector", 1), ("vector", 2), ("scalar", 0)],
+            Reload(wide).MoveDiagnostics!.Tuning!.Scales.Select(scale => (scale.Parameter, scale.Element)));
+        AssertSame(wide, Reload(wide));
+    }
+
+    [Fact]
+    public void AFailedTuningKeepsTheFailedWeightCheckAfterAReload()
+    {
+        var batch = FailedCheck().BeginUpdate();
+        batch.Parameter("added", new Normal(0, 1));
+        var moved = batch.ResampleAndMove(batch.Update(cancellationToken: Token), 1, cancellationToken: Token);
+        Assert.True(moved.UpdateDiagnostics.RefitRecommended);
+        foreach (var succeeded in (bool[])[true, false])
+        {
+            var loaded = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, _) =>
+                manifest["content"]!["moves"]!["tuning"]!["succeeded"] = succeeded)());
+            Assert.Equal(succeeded, loaded.MoveDiagnostics!.Tuning!.Succeeded);
+            Assert.Equal(!succeeded, loaded.Reweight(_ => 0, cancellationToken: Token).UpdateDiagnostics.EarlierWeightFailure);
+        }
     }
 
     [Fact]
@@ -877,6 +934,16 @@ public sealed class SavedPosteriorTests
     [InlineData("moved", "InvalidValue", "", "moveCount", "1")]
     [InlineData("resampled", "InvalidValue", "resampling", "distinctAncestors", "1")]
     [InlineData("moved", "MissingField", "", "moves", null)]
+    [InlineData("tuned", "MissingField", "moves.tuning", "succeeded", null)]
+    [InlineData("tuned", "UnknownField", "moves.tuning", "other", "1")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "divergences", "801")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "meanAcceptance", "1.5")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "distinctStarts", "0")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "distinctStarts", "9")]
+    [InlineData("tuned", "MissingField", "moves.tuning", "newParameters", null)]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "newParameters", "0")]
+    [InlineData("tuned", "InvalidValue", "moves.tuning", "newParameters", "99")]
+    [InlineData("tuned", "DimensionMismatch", "moves.tuning", "newParameters", "2")]
     [InlineData("imported", "MissingField", "", "import", null)]
     [InlineData("imported", "InvalidValue", "", "kind", "\"posterior\"")]
     [InlineData("imported", "InvalidValue", "", "parameters", "[{\"name\":\"p\",\"length\":1,\"transform\":\"identity\"}]")]
@@ -1048,7 +1115,7 @@ public sealed class SavedPosteriorTests
     {
         // The checksum is correct each time, so the checks of the format must find the damage or accept the value.
         var random = new Philox(20261223);
-        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "weightedParticles",
+        foreach (var name in new[] { "posterior", "scored", "hierarchical", "expanded", "moved", "tuned", "weightedParticles",
             "importedWeights", "importedAndMoved", "importedMoves", "importedMovesAndMoved" })
         {
             var bytes = Save(s_examples[name]());
@@ -1176,6 +1243,12 @@ public sealed class SavedPosteriorTests
 
     internal static ResampledPosterior Move((UpdateModel Batch, UpdatedPosterior Updated) step) =>
         step.Batch.ResampleAndMove(step.Updated, 2, 0.2, cancellationToken: Token);
+
+    private static ResampledPosterior Tuned()
+    {
+        var step = Expand(Weighted(Fit(Mixed())));
+        return step.Batch.ResampleAndMove(step.Updated, 2, cancellationToken: Token);
+    }
 
     private static Predictions PredictFrom(ParameterDraws draws)
     {

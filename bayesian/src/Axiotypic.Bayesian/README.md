@@ -1305,17 +1305,35 @@ counts for the new trial counts. Poisson predictions include the new exposure.
 ### Resample and move
 
 Inspect `expanded.UpdateDiagnostics` first. If the new effect has poor coverage, the same
-batch can resample and run conditional MCMC. For example, the following uses a fixed step
-size of 0.1 on the unconstrained scale and 10 sweeps for every selected particle. A trajectory has at most 8 doublings
-unless you pass `maxDepth`.
+batch can resample and run conditional MCMC. This call makes 10 recorded sweeps for every
+selected particle, and tunes its own step size first.
+A trajectory has at most 8 doublings unless you pass `maxDepth`.
 
 ```csharp
-var moved = group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1, seed: 131);
+var moved = group.ResampleAndMove(expanded, moves: 10, seed: 131);
 var selection = moved.ResamplingDiagnostics;
 var transitions = moved.MoveDiagnostics!;
+var tuning = transitions.Tuning!;
+Console.WriteLine($"Step {transitions.StepSize}, acceptance {transitions.MeanAcceptance}. {tuning.Warning}");
+foreach (var scale in tuning.Scales)
+{
+    Console.WriteLine($"{scale.Parameter}[{scale.Element}]: {scale.Value}");
+}
+
 var afterMoves = group.Simulate(moved, seed: 132)["nextVisit"].Summary();
 var followingBatch = moved.BeginUpdate();
 ```
+
+```fsharp
+let moved = group.ResampleAndMove(expanded, moves = 10, seed = 131UL)
+let tuning = nonNull (nonNull moved.MoveDiagnostics).Tuning
+
+for scale in tuning.Scales do
+    printfn "%s[%d]: %g" scale.Parameter scale.Element scale.Value
+```
+
+To fix the step size, pass it: `group.ResampleAndMove(expanded, moves: 10, stepSize: 0.1)`. Every new
+parameter then moves on the same scale, and `Tuning` is null.
 
 For selection alone call `expanded.Resample(seed: 131)`. This also works with direct
 `Reweight` results and batches without new parameters. Both paths use one global
@@ -1340,7 +1358,7 @@ original weighted draws are unchanged.
 
 Each sweep
 
-1. holds the fitted row fixed and runs one unit-mass NUTS transition on the new parameters,
+1. holds the fitted row fixed and runs one NUTS transition on the new parameters,
    including their priors, transformation Jacobians and new evidence, then
 2. proposes a fitted row from the source's raw mass. This proposal cancels the source mass
    in the Metropolis ratio. The conditional priors and new likelihood still enter the ratio.
@@ -1355,13 +1373,47 @@ source. When those draws miss a population region, refit jointly with all the da
   reports the distinct final fitted rows, acceptance for each kernel, divergences and depth
   limits. Copies of the same row count once, even across successive resampling steps.
   Move diagnostics are null after selection alone. `MoveCount` accumulates sweeps per particle.
-- The step size is fixed without warm-up. Check divergences and compare results across seeds
-  and sweep counts. A high parent acceptance rate can include rediscovering the same row.
+- Check divergences and compare results across seeds and sweep counts. A high parent acceptance rate can include
+  rediscovering the same row.
   Resampling alone can duplicate a single row many times.
 - Particles share ancestors. Storage order does not define a Markov chain, so R-hat, chain
   ESS and Monte Carlo standard error are NaN for these rows, their predictions and later
   reweightings. The weight ESS measures concentration of mass only.
   [Imported draws that moved](#import-a-fit-from-netmc) keep their chains apart, so they do have R-hat.
+
+**How the call tunes itself.** Unless you pass `stepSize`, eight separate runs choose one step size, and one scale for
+each element of each new parameter. The recorded sweeps start again from the selected rows, and no draw of a tuning run
+is in the result. The settings never change during the recorded sweeps, because settings that follow the draws they move
+could bias them.
+
+- Each run starts from a weighted draw, picked in proportion to its raw weight, and keeps its fitted row. The step size
+  follows the [warm-up](#adapt-the-step-size-during-warm-up), with a target acceptance of 0.8.
+- The scales start from the spread of the new parameters in `expanded`. Each run takes 100 transitions. Two windows, 16
+  to 35 and 36 to 75, replace the scales with the standard deviation inside the runs.
+- A scale is on the unconstrained scale: the logarithm of a positive value, or the log odds of a value between 0 and 1.
+  The step size is a multiple of it.
+- One scale for each element cannot follow a strong correlation. The step size then shrinks. Raise `maxDepth` if
+  `MaximumDepthHits` is high.
+- Tuning takes 800 transitions, whatever the number of draws, and less than twice that if some runs stay in place. A
+  sweep takes one for each draw. In an example with 4,000 draws and one new effect, tuning added 7 to 24 ms. With 1,000
+  draws and 50 new effects it added about 50 ms. Neither was longer than three recorded sweeps, so tuning matters only
+  for a call with few draws and few sweeps.
+
+**When tuning fails.** The call still returns. `Tuning.Succeeded` is false, `Tuning.Warning` says so in a sentence, and
+the next update keeps the failed weight check. There are two causes:
+
+- More than a fifth of the runs stayed in place, in any element of a new parameter, during their last 25 transitions.
+  The recorded sweeps then use the settings of the other runs, if there are any.
+- The recorded sweeps left more than a quarter of the draws where they started. The selected draws can lie far out in a
+  steep tail, where the density needs much smaller steps than near the posterior. The summaries are then wrong.
+
+Refit the model with the new parameters and all the data. More sweeps rarely help. In one example, a new group had no
+events in 10,000 units of exposure. After 50 sweeps, none of the 4,000 draws had moved, and the mean of its log rate was
+-5.1 instead of -7.9.
+
+Tuning can also succeed when the sweeps are too few. If `ResamplingDiagnostics.DistinctAncestors` is low, run the call
+again with more sweeps and compare the results. `Tuning.DistinctStarts` counts the different draws that the runs started
+from.
 
 ### Supply log importance ratios directly
 
@@ -1743,6 +1795,9 @@ value and then a uniform one. A shape below 1 takes one more uniform value after
 is drawn again. A correlation prior draws one logit per partial correlation, in element order. Each logit takes two
 uniform values for every try, and one more for its sign after the accepted try. A beta-binomial outcome takes a beta draw
 and then a binomial count for each row.
+
+`ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
+which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
 
 Global resampling uses child zero. Update prediction uses the declaring batch's update number.
 For `OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per
