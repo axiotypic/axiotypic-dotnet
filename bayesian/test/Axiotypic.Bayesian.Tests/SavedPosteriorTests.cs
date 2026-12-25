@@ -271,6 +271,68 @@ public sealed class SavedPosteriorTests
         }
     }
 
+    // The sources give the fitted rows after the last swap, so only the ancestors show where a draw started.
+    [Fact]
+    public void AStartInAnotherChainContradictsSeparateChains()
+    {
+        var moved = Tuned();
+        Assert.Equal((20, 80), (moved.Draws, moved.UpdateDiagnostics.OutputDraws));
+        AssertNotSeparate(Save(moved), SwapStarts);
+
+        // Earlier builds selected across all chains and wrote no such field.
+        var earlier = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, arrays) =>
+        {
+            SwapStarts(manifest, arrays);
+            manifest["content"]!.AsObject().Remove("separateChains");
+        })());
+        Assert.False(earlier.HasSeparateChains);
+        Assert.Equal((moved.Ancestors[20], moved.Ancestors[0]), (earlier.Ancestors[0], earlier.Ancestors[20]));
+
+        static void SwapStarts(JsonObject manifest, Dictionary<string, FileArray> arrays)
+        {
+            var ancestors = arrays["resampling.ancestors"].Bytes;
+            var (first, second) = (ancestors[..4], ancestors[80..84]);
+            second.CopyTo(ancestors, 0);
+            first.CopyTo(ancestors, 80);
+        }
+    }
+
+    // With equal weights, a selection from one pool copies no draw. The sources of the chains then stay apart, and only
+    // the row numbers or the count of moves show that selection.
+    [Fact]
+    public void ASelectionFromOnePoolContradictsSeparateChains()
+    {
+        var imported = NetMCImportTests.Import("moved");
+        ParameterDraws[] histories =
+        [
+            Equal(Pool(Fit(Mixed()))),
+            Expand(Pool(Fit(Mixed()))).Updated,
+            Equal(Pool(Tuned())),
+            Equal(Pool(imported)),
+            Expand(Pool(imported)).Updated,
+        ];
+        Assert.All(histories, draws =>
+        {
+            AssertSame(draws, Reload(draws));
+            AssertNotSeparate(Save(draws), (manifest, _) => manifest["content"]!["separateChains"] = true);
+        });
+
+        // Moves after the import keep its chains apart.
+        var moved = Equal(Move(Expand(imported)));
+        Assert.True((bool)Parts(Save(moved)).Manifest["content"]!["separateChains"]!);
+        AssertSame(moved, Reload(moved));
+
+        static UpdatedPosterior Equal(ParameterDraws draws) => draws.Reweight(_ => 0, cancellationToken: Token);
+        static ResampledPosterior Pool(ParameterDraws draws) => Equal(draws).Resample(5, Token);
+    }
+
+    private static void AssertNotSeparate(byte[] bytes, Action<JsonObject, Dictionary<string, FileArray>> change)
+    {
+        var error = Assert.Throws<FormatException>(Change(bytes, change));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("separateChains", error.Message, StringComparison.Ordinal);
+    }
+
     // NetMC selects inside each chain, so the chains of an import share no draws.
     [Theory]
     [InlineData("imported")]

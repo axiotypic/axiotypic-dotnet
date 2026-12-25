@@ -97,7 +97,7 @@ internal static partial class PosteriorFormat
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
-                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains());
+                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import));
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -769,11 +769,19 @@ internal static partial class PosteriorFormat
         }
 
         // R-hat would compare a draw with its own copy if two chains shared a source.
-        private bool ReadSeparateChains()
+        private bool ReadSeparateChains(ImportedRun? import)
         {
             if (_content.Optional("separateChains") is not { } field || !field.Boolean())
             {
                 return false;
+            }
+
+            // Only moves keep the chains apart, and they make new rows. After a selection from all chains, no two chains need
+            // share a source, so the row numbers and the count of moves must agree too.
+            if (_content.Optional("rowIds") is not null ||
+                _content.Required("moveCount").Integer<int>() <= (import?.MoveCount ?? 0))
+            {
+                throw field.Invalid("false, because a selection from all chains came after any moves");
             }
 
             var groups = _lineage!.Groups;
@@ -841,6 +849,12 @@ internal static partial class PosteriorFormat
                 {
                     throw count.Invalid("the number of different row numbers");
                 }
+            }
+
+            // The sources give the fitted rows after the last swap, so they do not show where a draw started.
+            if (saved.SeparateChains && ancestors.Where((ancestor, i) => ancestor / update.OutputDraws != i / _draws).Any())
+            {
+                throw _content.Required("separateChains").Invalid("false, because a draw started from another chain");
             }
 
             var resampling = new ResamplingDiagnostics(field.Required("seed").Integer<ulong>(), ancestors.Length, distinct);
