@@ -272,20 +272,26 @@ class _Posterior:
         names = {variable["name"] for variable in variables}
         if len(names) != len(variables):
             raise SavedDrawsError("RepeatedKey", "Two variables have the same name.")
-        # A calculation cannot have the name of a parameter either, even of one that was not kept.
+        # A parameter keeps its name even when the caller left its values out.
+        parameter_names = {parameter["name"] for parameter in parameters}
+        if len(parameter_names) != len(parameters):
+            raise SavedDrawsError("RepeatedKey", "Two parameters have the same name.")
         calculations = {variable["name"] for variable in variables if variable["calculated"]}
-        if calculations & {parameter["name"] for parameter in parameters}:
+        if calculations & parameter_names:
             raise SavedDrawsError("RepeatedKey", "A parameter and a calculation have the same name.")
+        self._check_training_data()
 
         # A dataset has one list of names for its variables and its dimensions. Name the variables first.
         taken = set(RESERVED_NAMES)
+        suffixes = {}
         for variable in variables:
-            variable["new_name"] = _free_name(variable["name"], taken, names)
+            variable["new_name"] = _free_name(variable["name"], taken, names, suffixes)
             if variable["new_name"] != variable["name"]:
                 message = f"The variable {variable['name']!r} has the name {variable['new_name']!r} in the tree."
                 warnings.warn(message, stacklevel=4)
 
         reserved = {variable["dimension"].name for variable in variables if variable["dimension"]}
+        suffixes.clear()  # The reserved names have changed.
         dimensions = {}
         coordinates = self._sample_coordinates()
         data = {}
@@ -295,7 +301,7 @@ class _Posterior:
             if variable["dimension"]:
                 name, length, labels, saved_labels, identity = variable["dimension"]
                 if identity not in dimensions:
-                    new_name = dimensions[identity] = _free_name(name, taken, reserved)
+                    new_name = dimensions[identity] = _free_name(name, taken, reserved, suffixes)
                     values = np.arange(length) if labels is None else labels
                     attributes = {} if saved_labels is None else {"saved_labels": saved_labels}
                     coordinates[new_name] = (new_name, values, attributes)
@@ -308,6 +314,18 @@ class _Posterior:
                 attributes["design_column"] = variable["column"]
             data[variable["new_name"]] = (axes, variable["values"].reshape(shape), attributes)
         return xr.Dataset(data, coordinates, self._attributes)
+
+    def _check_training_data(self):
+        """Checks the file's mark after validating the references. Only retained values count."""
+
+        def has_training_rows(variable):
+            if "parameter" in variable:
+                variable = self._content["parameters"][variable["parameter"]]
+            return "dimension" in variable and "trainingRows" in self._content["dimensions"][variable["dimension"]]
+
+        derived = _items(self._content, "logLikelihoods") or any(map(has_training_rows, self._content["variables"]))
+        if self._attributes["training_data"] != ("derived" if derived else "none"):
+            raise SavedDrawsError("InvalidValue", "The trainingData field does not match the saved draws.")
 
     def _parameter(self, item, index):
         where = f"parameters[{index}]"
@@ -379,8 +397,10 @@ class _Posterior:
                 raise SavedDrawsError("DimensionMismatch", f"{where} and its groups have different names.")
         elif "elementNames" in item:
             names = item["elementNames"]
-            if not isinstance(names, list) or not all(isinstance(text, str) for text in names):
+            if not isinstance(names, list):
                 raise SavedDrawsError("InvalidValue", f"The element names of {where} are not a list of text.")
+            for text in names:
+                _text(text, where)
             if len(set(names)) != len(names):
                 raise SavedDrawsError("RepeatedKey", f"{where} repeats an element name.")
             labels = _text_labels(names)
@@ -579,7 +599,7 @@ def _labeled(name, labels):
     return _Dimension(name, len(labels.values), labels.values, labels.saved, (name, labels.identity))
 
 
-def _free_name(name, taken, reserved):
+def _free_name(name, taken, reserved, suffixes):
     """Returns the name, or the first of name_2, name_3 and so on that is free, and marks it as taken.
 
     A tree cannot hold a slash or a null character in a name, netCDF cannot hold the name ".", and ".." means the
@@ -590,10 +610,15 @@ def _free_name(name, taken, reserved):
     # The hyphen also keeps the letters around this text from making it again.
     clean = clean.replace("_nc4_non_coord_", "_nc4-non_coord_")
     candidate = clean
-    number = 1
-    while candidate in taken or (candidate != name and candidate in reserved):
-        number += 1
-        candidate = f"{clean}_{number}"
+    if candidate in taken or (candidate != name and candidate in reserved):
+        # Many names can give the same text. Each earlier suffix is still taken or reserved.
+        number = suffixes.get(clean, 1)
+        while True:
+            number += 1
+            candidate = f"{clean}_{number}"
+            if candidate not in taken and candidate not in reserved:
+                break
+        suffixes[clean] = number
     taken.add(candidate)
     return candidate
 
