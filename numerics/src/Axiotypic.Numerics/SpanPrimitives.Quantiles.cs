@@ -222,7 +222,9 @@ public static partial class SpanPrimitives
             // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
             var index = probabilities.IsEmpty
                 ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
-                : QuantileIndex(values.Length, probabilities[i], 1.0, method);
+                : method == QuantileMethod.Linear
+                    ? probabilities[i] * (values.Length - 1)
+                    : QuantileIndex(values.Length, probabilities[i], 1.0, method);
 
             if (!sort)
             {
@@ -340,8 +342,18 @@ public static partial class SpanPrimitives
     private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var (lower, upper) = Neighbors(index, sorted.Length);
-        return Interpolate(sorted[lower], sorted[upper], index - Math.Floor(index));
+        if (index <= 0)
+        {
+            return sorted[0];
+        }
+
+        if (index >= sorted.Length - 1)
+        {
+            return sorted[^1];
+        }
+
+        var lower = (int)index;
+        return Interpolate(sorted[lower], sorted[lower + 1], index - lower);
     }
 
     private static T Interpolate<T>(T a, T b, double fraction)
