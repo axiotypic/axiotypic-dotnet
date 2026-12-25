@@ -462,16 +462,21 @@ each permutation uses an independent Philox child, with 0x5045524D in the high s
 Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
 (extreme + 1) / (permutations + 1), following
 [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
-Statistics within 1e-8 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
+Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
 stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
 
 ### Ties between statistics
 
 Two orders of the data can have the same statistic on paper, and slightly different ones after rounding. A `double`
 cannot hold most decimals exactly, and the error grows with the size of the value. For example, 2020.1 has a larger error
-than 0.1. The permutation test and the parametric bootstrap allow for this with values up to about ten million times their
-smallest step, such as 1,000,000.1. For larger values, a test can miss ties and give a p-value that is too small. Subtract
-a common origin before you convert such values to `double`, if the model permits it.
+than 0.1. Both tests allow for this. The allowance of the permutation test suits values up to about 100,000 times their
+smallest step, such as 10,000.1. The allowance of the bootstrap suits values ten times as large. Beyond that, a test can
+miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to `double`, if the
+model permits it.
+
+A permutation test of counts can also treat different statistics as ties, if a predictor and the counts both have an
+outlier more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too
+large.
 
 ## Estimate contrasts of an aliased design
 

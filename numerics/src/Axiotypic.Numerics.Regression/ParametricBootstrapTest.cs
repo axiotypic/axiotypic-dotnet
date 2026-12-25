@@ -21,7 +21,7 @@ public sealed partial class ParametricBootstrapTest
         Statistic = statistic;
         Seed = seed;
         Replicates = Array.AsReadOnly(replicates);
-        var cutoff = StatisticTies.GetCutoff(statistic);
+        var cutoff = StatisticTies.GetCutoff(statistic, StatisticTies.BootstrapTolerance);
         foreach (var replicate in replicates)
         {
             if (!replicate.Succeeded)

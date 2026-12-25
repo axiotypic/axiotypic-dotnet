@@ -31,7 +31,7 @@ public sealed class RegressionPermutationTest
         Seed = seed;
         IsExact = exact;
         Statistics = Array.AsReadOnly(statistics);
-        var cutoff = StatisticTies.GetCutoff(observed);
+        var cutoff = StatisticTies.GetCutoff(observed, StatisticTies.PermutationTolerance);
         Failed = statistics.Count(double.IsNaN);
         Extreme = statistics.Count(x => x >= cutoff);
     }
