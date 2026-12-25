@@ -420,7 +420,8 @@ With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `cov
 `statistics` are absent.
 
 **Training data.** A fixed-effect fit always says `none`. It has no value for each row, so fitted values, residuals
-and leverages are not saved. Everything else in the file is still calculated from the rows:
+and leverages are not saved. `WithErrors` reads the rows again, so it needs a new fit. Everything else in the file is
+still calculated from the rows:
 
 - The covariance factor and the residual norm come from the training predictors and responses, as the coefficients and
   the covariance do. They summarize all rows.
