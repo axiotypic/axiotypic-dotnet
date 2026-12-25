@@ -1,17 +1,20 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Checks the school model of docs/bayesian-fsharp-api.md, and passes models and components between F# and C#.
+// Checks the school model of docs/bayesian-fsharp-api.md, passes models and components between F# and C#, and saves and
+// loads a fit.
 
 open System
 open System.Collections.Generic
 open System.Globalization
+open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
 open Axiotypic.Numerics
 open SchoolMethods
 open SchoolModel
+open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 // Rounding only. The largest value is a log density near 22, where doubles are 4e-15 apart, and it is a sum of about 30
 // terms.
@@ -332,3 +335,133 @@ for enabled in [ true; false ] do
     same "recorded variables" (if enabled then 2 else 1) draws.Variables.Count
 
 passed "examples of the guide"
+
+// Save the fit, load it and declare the model again from new data that shares no object with the first.
+let saveTo (draws: ParameterDraws) =
+    let file = new MemoryStream()
+    draws.Save file
+    file.ToArray()
+
+let load (file: byte array) =
+    use stream = new MemoryStream(file, false)
+    Methods.Load stream
+
+let bits (values: float array) = Array.map BitConverter.DoubleToInt64Bits values
+
+let sameDraws name (expected: DrawSet) (actual: DrawSet) =
+    sameList (name + ", variables") [ for v in expected.Variables -> v.Name ] [ for v in actual.Variables -> v.Name ]
+
+    for variable in expected.Variables do
+        let other = actual[variable.Name]
+        same (name + ", length of " + variable.Name) variable.Length other.Length
+
+        for element in 0 .. variable.Length - 1 do
+            if bits (variable.Draws element) <> bits (other.Draws element) then
+                failwith (name + ": " + variable.Name + " " + string element + " has other draws.")
+
+let declareAgain (declared: string array) =
+    let age = Series.Create(Array.copy ages, name = "age10")
+    let counts = Series.Create(Array.copy hits, name = "successes")
+    let trials = Series.Create(Array.create 6 10, name = "trials")
+    let spec = Binomial(counts, trials).On(Intercept + Effect age, Link.Logit)
+    let groups = GroupIndex.Create(named (Array.copy rowKeys), declared)
+    let x = designColumn spec.Design spec.Design.Schema.Columns[1]
+
+    bayes {
+        let! beta = coefficients "beta" spec.Design.Schema (Normal(0., 1.))
+        let! delta = scope "school" (schoolEffects groups x)
+        do! observeWithEffects "successes" spec beta delta
+    }
+    |> build
+
+let file = saveTo posterior
+let loaded = load file
+sameDraws "reloaded draws" posterior loaded
+
+let savedSchools term =
+    match loaded["school." + term + ".effect"].Dimension with
+    | null -> failwith (term + ": the dimension is missing.")
+    | dimension ->
+        match dimension.Groups with
+        | :? GroupIndex<string> as groups -> groups
+        | _ -> failwith (term + ": the school keys are missing.")
+
+for term in [ "intercept"; "slope" ] do
+    let name = "school." + term + ".effect"
+    sameList (name + ", saved keys") [ "A"; "B"; "C" ] (savedSchools term).Keys
+
+    sameList
+        (name + ", saved labels")
+        [ for key in [ "A"; "B"; "C" ] -> name + "[" + key + "]" ]
+        (loaded[name].Summaries() |> Seq.map _.Name)
+
+passed "labels after a reload"
+
+// The model must be declared with the same schools in the same order.
+let again = declareAgain [| "A"; "B"; "C" |]
+sameDraws "predictions after a reload" (model.Predict posterior) (again.Predict loaded)
+sameDraws "simulations after a reload" (model.Simulate(posterior, 5UL)) (again.Simulate(loaded, 5UL))
+passed "predictions after a reload"
+
+for name, declared in
+    [
+        "reordered schools after a reload", [| "C"; "A"; "B" |]
+        "another school after a reload", [| "A"; "B"; "C"; "D" |]
+    ] do
+    let message =
+        try
+            (declareAgain declared).Predict loaded |> ignore
+            "no error"
+        with :? ArgumentException as error ->
+            error.Message
+
+    if not (message.Contains("school.intercept.z", StringComparison.Ordinal)) then
+        failwith (name + ": expected an error about the schools, found " + message)
+
+    passed (name + ": " + message)
+
+// New rows find the effects of their school by its key. The expected values come from the draws before the save.
+let newKeys = [| "C"; "A"; "C" |]
+let newAges = [| 2.; -1.; 0.5 |]
+let rows = (savedSchools "intercept").Map(ReadOnlySpan<string> newKeys)
+let batch = loaded.BeginUpdate()
+
+let frame = DataFrame()
+frame.Add(Series.Create(newAges, name = "age10"))
+let design = (nonNull loaded["beta"].Schema).Transform frame
+
+let eta =
+    Functions.Dot(design, batch.FittedCoefficients "beta")
+    + byRow rows (batch.Fitted "school.intercept.effect")
+    + designColumn design design.Schema.Columns[1] * byRow rows (batch.Fitted "school.slope.effect")
+
+batch.Deterministic("eta", eta) |> ignore
+let predicted = (batch.Predict loaded)["eta"]
+
+for row in 0..2 do
+    let position = Array.IndexOf([| "A"; "B"; "C" |], newKeys[row])
+    let intercept = posterior["school.intercept.effect"].Draws position
+    let slope = posterior["school.slope.effect"].Draws position
+
+    let expected =
+        Array.init commonIntercept.Length (fun draw ->
+            commonIntercept[draw] + intercept[draw] + newAges[row] * (commonSlope[draw] + slope[draw]))
+
+    nearAll ("new row " + string row + ", draw") tolerance expected (predicted.Draws row)
+
+passed "new rows after a reload"
+
+let savedKeys = savedSchools "intercept"
+rejects "an unknown key after a reload" "values" (fun () -> savedKeys.Map(ReadOnlySpan<string> [| "D" |]))
+rejects "a missing key after a reload" "values" (fun () -> savedKeys.Map(ReadOnlySpan<string> [| "A"; missing |]))
+
+// A comparer that ignores case must survive too.
+let anyCase =
+    Methods.Fit(schoolModel ignoringCase, NutsOptions(1UL, Chains = 2, Warmup = 30, Draws = 20)) |> saveTo |> load
+
+match (nonNull anyCase["school.slope.effect"].Dimension).Groups with
+| :? GroupIndex<string> as groups ->
+    sameList "saved keys without case" [ 2; 1 ] (groups.Map(ReadOnlySpan<string> [| "c"; "b" |]).Codes.ToArray())
+| _ -> failwith "The school keys are missing."
+
+passed "keys that ignore case after a reload"
