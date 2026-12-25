@@ -1,0 +1,54 @@
+{
+  // Compare each package's API with this release. It did not publish either package, so there is nothing to compare yet.
+  "baseline": "v0.22.0",
+
+  // Both projects still set IsPackable to false. The checks pack them anyway, and the release leaves them out.
+  "releaseOrder": ["Axiotypic.Bayesian", "Axiotypic.Bayesian.FSharp"],
+
+  // The SDK promotes these centrally pinned dependencies into each manifest.
+  "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
+  "packages": {
+    "Axiotypic.Bayesian": [
+      "Axiotypic.Modeling",
+      "Axiotypic.Numerics",
+      "Axiotypic.Numerics.GaussianProcesses",
+      "System.Numerics.Tensors"
+    ],
+    "Axiotypic.Bayesian.FSharp": ["Axiotypic.Bayesian", "FSharp.Core", "System.Numerics.Tensors"]
+  },
+
+  // The packages from other families that the consumers restore, by family directory. Validation builds them from the
+  // checkout at the shared version.
+  "families": {
+    "collections": ["Axiotypic.Collections"],
+    "core": ["Axiotypic.Core"],
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses", "Axiotypic.Modeling"]
+  },
+
+  // Every consumer must resolve exactly the common graph plus its own additions. Gaussian.Tests adds nothing, so it
+  // shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the
+  // companion, so they show that it brings in the core.
+  "commonGraph": [
+    "Axiotypic.Bayesian",
+    "Axiotypic.Modeling",
+    "Axiotypic.Numerics",
+    "Axiotypic.Numerics.GaussianProcesses",
+    "Axiotypic.Collections",
+    "Axiotypic.Core",
+    "System.Numerics.Tensors"
+  ],
+  "consumers": {
+    "Gaussian.Tests": [],
+    "Gaussian.FSharp.Tests": ["Axiotypic.Bayesian.FSharp", "FSharp.Core"],
+    "Schools.FSharp.Tests": ["Axiotypic.Bayesian.FSharp", "FSharp.Core"]
+  },
+
+  // The check in Numerics must also reach a program that gets Numerics through this package.
+  "failingBuilds": [
+    {
+      "consumer": "Gaussian.Tests",
+      "property": "IsBrowserConsumer",
+      "error": "error AXNU0001:.*UseMonoRuntime to false"
+    }
+  ]
+}

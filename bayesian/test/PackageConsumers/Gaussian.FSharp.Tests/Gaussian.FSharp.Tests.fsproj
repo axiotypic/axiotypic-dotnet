@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The companion is the only reference, so the core and FSharp.Core must both come through it. -->
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <PackageReference Include="Axiotypic.Bayesian.FSharp" />
+  </ItemGroup>
+</Project>
