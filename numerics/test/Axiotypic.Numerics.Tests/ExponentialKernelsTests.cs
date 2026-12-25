@@ -92,6 +92,19 @@ public sealed class ExponentialKernelsTests
     }
 
     [Fact]
+    public void SinglePrecisionSigmoidRoundsOnlyTheResultToFloat()
+    {
+        float[] input = [float.NegativeInfinity, -104, -103, -90, -88, -8, -1, 0, 1, 8, 88, float.PositiveInfinity];
+        var actual = Series.Create(input).Sigmoid();
+        for (var i = 0; i < input.Length; i++)
+        {
+            // Use the smaller exponential on each side of zero, so it cannot overflow.
+            var exp = Math.Exp(-Math.Abs((double)input[i]));
+            Assert.Equal((float)((input[i] < 0 ? exp : 1) / (1 + exp)), actual[i]);
+        }
+    }
+
+    [Fact]
     public void EachOfSeveralExtremeValuesIsCorrected()
     {
         Assert.Equal([0, 0, 0.5], Series.Create([-1000.0, -1000, 0]).Sigmoid());

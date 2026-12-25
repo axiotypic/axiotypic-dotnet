@@ -66,19 +66,21 @@ internal static class ExponentialKernels
             }
         }
 
-        TensorPrimitives.Sigmoid(x, destination);
         if (typeof(T) == typeof(float))
         {
-            // exp(-x) can overflow while exp(x) still fits. In that tail 1 + exp(x) rounds to one.
+            // Round only the result to float. By the time exp(-x) overflows in double, the result
+            // already rounds to zero in float.
             var values = SpanViews.As<T, float>(x);
             var output = SpanViews.As<T, float>(destination)[..x.Length];
-            for (var i = output.IndexOf(0f); i >= 0; i = output.IndexOf(0f))
+            for (var i = 0; i < values.Length; i++)
             {
-                output[i] = (float)Math.Exp(values[i]);
-                output = output[(i + 1)..];
-                values = values[(i + 1)..];
+                output[i] = (float)(1 / (1 + Math.Exp(-values[i])));
             }
+
+            return;
         }
+
+        TensorPrimitives.Sigmoid(x, destination);
     }
 
     // MaxAbs returns NaN if there is one, which is not ordinary.
