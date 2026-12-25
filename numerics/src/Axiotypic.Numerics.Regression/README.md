@@ -502,9 +502,9 @@ cannot save it or compare it with another fit.
 - **Models.** Gaussian, binomial and Poisson models work. Mixed-effects models do not. Binomial and Poisson models use
   the default iteration limit and tolerance. To change them, build the design without the columns in `AliasedColumns`,
   and call `FitBinomial` or `FitPoisson`.
-- **Degrees of freedom.** A Gaussian fit needs more rows than `DesignRank.Rank`. If it has no more, `Estimate` and
-  `WaldTest` throw an `InvalidOperationException`, even if `IsEstimable` is true. A design with more columns than rows
-  often has no more.
+- **Degrees of freedom.** In a Gaussian model, `Estimate` and `WaldTest` need more rows than `DesignRank.Rank`. Without
+  them, both throw an `InvalidOperationException`, even if `IsEstimable` is true. `FitEstimable` still gives a fit, so
+  you can read its `DesignRank`. A design with more columns than rows often has too few rows.
 
 To check a design without fitting it, call `DesignRank.Find(design)`.
 
@@ -525,8 +525,9 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   a row number beside a clock that adds 0.1 for each of 100,000 rows. Calculate each value directly, for example from
   the row number.
 - **Time stamps that hardly vary.** Beside an intercept, the check can report times that are very close together, although
-  they differ. Times in 2025 that are spread evenly must span at least 1.2 ms in Unix time, or 44 ms in .NET ticks.
-  Subtract the first value before you convert to `double`.
+  they differ. The limit depends on how far the times are from their mean. As a rough guide for many evenly spaced times
+  in 2025, at the default tolerance, they must span about 1.2 ms in Unix time or 44 ms in .NET ticks. A few times can
+  span less. Subtract the first value before you convert to `double`.
 - **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
   microseconds about 100 µs apart. With their midpoint as a third column, this can happen with durations spread over up
   to about 2,500 µs. In some column orders, the check then accepts a change in one of the three alone. Use the duration

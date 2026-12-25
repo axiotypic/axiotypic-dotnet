@@ -75,19 +75,29 @@ public sealed class DesignRankTests
         Assert.Equal(3, DesignRank.Find(Build(("start", start), ("duration", duration))).Rank);
     }
 
-    // The documented limits for times that are spread evenly are 1.2 ms for Unix time and 44 ms for .NET ticks. These spans
-    // are half and twice as long.
+    // The documented guide for many times that are spread evenly is 1.2 ms for Unix time and 44 ms for .NET ticks. These
+    // spans are half and twice as long.
     [Theory]
     [InlineData(1.766e18, 1e9, 0.6e-3, false)]
     [InlineData(1.766e18, 1e9, 2.4e-3, true)]
     [InlineData(6.39e17, 1e7, 22e-3, false)]
     [InlineData(6.39e17, 1e7, 88e-3, true)]
-    public void TimesThatHardlyVaryHaveTheDocumentedLimit(double origin, double unitsPerSecond, double seconds, bool independent)
+    public void TimesThatHardlyVaryFollowTheDocumentedGuide(double origin, double unitsPerSecond, double seconds, bool independent)
     {
         var random = new Philox(11);
         var time = Fill(1000, _ => origin + Math.Round(random.NextDouble() * seconds * unitsPerSecond));
         Assert.Equal(independent ? [] : ["time"], Names(DesignRank.Find(Build(("time", time)))));
         Assert.Empty(DesignRank.Find(Build(("elapsed", Fill(1000, i => time[i] - time[0])))).AliasedColumns);
+    }
+
+    [Theory]
+    [InlineData(3, 1e-3, true)]
+    [InlineData(1001, 1.2e-3, false)]
+    public void AFewTimesNeedLessThanTheDocumentedSpan(int times, double seconds, bool independent)
+    {
+        // Unix microseconds with equal steps. Over the same span, three times lie further from their mean than many do.
+        var time = Fill(times, i => 1.766e15 + Math.Round(i * seconds * 1e6 / (times - 1)));
+        Assert.Equal(independent ? [] : ["time"], Names(DesignRank.Find(Build(("time", time)))));
     }
 
     [Theory]

@@ -196,9 +196,11 @@ public sealed class DesignRank
     /// <param name="contrast">The contrast.</param>
     /// <param name="schema">The schema of the reduced specification.</param>
     /// <param name="parameter">The parameter through which the caller of the public member gave the contrast.</param>
+    /// <param name="target">The target of each row, which must stay in range when it has the scale of its row. It is empty
+    /// if there are none.</param>
     /// <returns>The new contrast, and the power of two that multiplies each of its rows to give the original.</returns>
     internal (Contrast Contrast, int[] Exponents) Reduce(Contrast contrast, DesignSchema schema,
-        string parameter = "contrast")
+        string parameter = "contrast", ReadOnlySpan<double> target = default)
     {
         CheckSchema(contrast, parameter);
         var exponents = new int[contrast.RowCount];
@@ -225,6 +227,12 @@ public sealed class DesignRank
             // limits of a double needs a power of two of its own. A row of zeros has none.
             var largest = LargestExponent(row, _independent);
             exponents[i] = Math.Abs(largest) > 900 && row.IndexOfAnyExcept(0d) >= 0 ? largest : 0;
+            if (!target.IsEmpty && target[i] != 0)
+            {
+                // A target can be far larger than the entries. Then leave the entries small, so that it stays below 2^1001.
+                exponents[i] = Math.Max(exponents[i], Math.ILogB(target[i]) - 1000);
+            }
+
             for (var k = 0; k < weights.Length; k++)
             {
                 var j = _independent[k];

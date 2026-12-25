@@ -282,6 +282,32 @@ public sealed class EstimableFitTests
         Assert.Equal(49, fit.WaldTest(difference.EqualTo([size * length])).Statistic, 1e-8);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1e307, 1e307)]
+    [InlineData(1e-307, 1e-307)]
+    [InlineData(1e307, 1e300)]
+    [InlineData(1e-300, 1e-307)]
+    public void ATargetFarFromTheEstimateKeepsItsTestInAnyUnits(double unitOfX, double unitOfY)
+    {
+        // Both columns repeat x. The slope for y = 1, 3, 4, 6, 8 is 1.7 with a standard error of 0.1, and the mean of y at
+        // x = 0 is 1. A target of 10 is 83 standard errors away.
+        var x = Array.ConvertAll([0d, 1, 2, 3, 4], value => value * unitOfX);
+        var y = Response.Gaussian(Array.ConvertAll([1d, 3, 4, 6, 8], value => value * unitOfY));
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("again", x).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, y, Link.Identity)).GetFitOrThrow();
+        var slope = Contrast.Linear(design.Schema, [0, 1, 1]);
+        var unit = unitOfY / unitOfX;
+        Assert.Equal(1.7 * unit, fit.Estimate(slope)[0].Estimate, 1e-12 * unit);
+        Assert.Equal(83 * 83, fit.WaldTest(slope.EqualTo([10 * unit])).Statistic, 1e-8);
+
+        // The intercept alone, and with the slope. Their variances are 0.06 and 0.01, and their covariance is -0.02.
+        var both = Contrast.Stack(Contrast.Linear(design.Schema, [1, 0, 0]), slope);
+        double first = 1 - 5, second = 1.7 - 10, determinant = 0.06 * 0.01 - 0.02 * 0.02;
+        var expected = (0.01 * first * first + 2 * 0.02 * first * second + 0.06 * second * second) / determinant / 2;
+        Assert.Equal(expected, fit.WaldTest(both.EqualTo([5 * unitOfY, 10 * unit])).Statistic, 1e-8);
+    }
+
     [Fact]
     public void FailuresKeepTheirReason()
     {

@@ -22,8 +22,8 @@ public sealed class EstimableFit
     public RegressionSpec Specification { get; }
     /// <summary>Gets the rank, the columns that are combinations of others, and the tolerance used.</summary>
     /// <remarks>
-    /// Its <see cref="DesignRank.IsEstimable(Contrast)"/> says which contrasts the data can estimate. A Gaussian fit also
-    /// needs more rows than <see cref="DesignRank.Rank"/>.
+    /// Its <see cref="DesignRank.IsEstimable(Contrast)"/> says which contrasts the data can estimate. In a Gaussian fit,
+    /// <see cref="Estimate"/> and <see cref="WaldTest"/> also need more rows than <see cref="DesignRank.Rank"/>.
     /// </remarks>
     public DesignRank DesignRank { get; }
     /// <summary>Gets the number of observations less the rank.</summary>
@@ -48,8 +48,8 @@ public sealed class EstimableFit
     public WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
-        var (reduced, exponents) = DesignRank.Reduce(hypothesis.Contrast, _fit.Schema, nameof(hypothesis));
         var target = hypothesis.Target.ToArray();
+        var (reduced, exponents) = DesignRank.Reduce(hypothesis.Contrast, _fit.Schema, nameof(hypothesis), target);
         for (var i = 0; i < target.Length; i++)
         {
             target[i] = Math.ScaleB(target[i], -exponents[i]);
