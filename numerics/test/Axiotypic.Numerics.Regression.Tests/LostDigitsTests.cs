@@ -86,11 +86,12 @@ public sealed class LostDigitsTests
     [Fact]
     public void TheOverallTestNeedsNoCheck()
     {
-        // Rounding makes this statistic too small, and it is still far beyond every critical value.
+        // Rounding makes this statistic too small, by an amount that depends on the processor. It is still far beyond every
+        // critical value. With 4 and 36 degrees of freedom, a statistic of 1e10 has a p-value of 2.9e-162.
         var y = Steep(1e9);
         var overall = Fit(Groups(Origin), y).OverallTest!.Value;
         Assert.InRange(overall.Statistic, 1e10, Fit(Groups(0), y).OverallTest!.Value.Statistic);
-        Assert.True(overall.PValue < 1e-300);
+        Assert.True(overall.PValue < 1e-161);
     }
 
     [Fact]
