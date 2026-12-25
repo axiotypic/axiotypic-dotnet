@@ -58,6 +58,8 @@ public sealed class PairsBootstrap
     /// invalidates the BCa limits. See Efron and Tibshirani (1993), An Introduction to the Bootstrap,
     /// chapters 9 and 14.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file. Or the terms of a contrast are so much larger
+    /// than its standard error that rounding could change the interval.</exception>
     public static PairsBootstrap ConfidenceIntervals(RegressionFit fit, int replicates, ulong seed,
         Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
@@ -136,6 +138,10 @@ public sealed class PairsBootstrap
             CopyColumn(jackknife, j, deleted);
             intervals[j] = Bootstrap.ConfidenceIntervalFromReplicates(estimates[j], column,
                 level, method, alternative, deleted);
+            if (contrast is not null)
+            {
+                RequireDigits(fit.Coefficients.AsReadOnlySpan(), contrast, j, estimates[j], intervals[j].StandardError);
+            }
         }
 
         return new PairsBootstrap(seed, labels, intervals, samples, jackknife);
@@ -151,6 +157,28 @@ public sealed class PairsBootstrap
 
     private static double[] Evaluate(RegressionFit fit, Contrast? contrast) =>
         contrast is null ? fit.Coefficients.AsReadOnlySpan().ToArray() : contrast.Evaluate(fit.Coefficients);
+
+    // Each replicate adds up rounded coefficients, and their rounding stays when large terms cancel. Failed replicates give
+    // a standard error of NaN, which passes.
+    private static void RequireDigits(ReadOnlySpan<double> coefficients, Contrast contrast, int row, double estimate,
+        double error)
+    {
+        var rounding = 0.0;
+        var weights = contrast.RowSpan(row);
+        for (var j = 0; j < weights.Length; j++)
+        {
+            rounding += Math.Abs(weights[j] * coefficients[j]) * RegressionFit.UnitRoundoff;
+        }
+
+        // If the model fits almost exactly, the interval has no width to compare with. The terms then have to cancel two
+        // digits of the estimate before the rounding counts.
+        if (rounding > RegressionFit.LargestMovement * error &&
+            rounding * RegressionFit.LargestMovement > RegressionFit.UnitRoundoff * Math.Abs(estimate))
+        {
+            throw new InvalidOperationException($"Rounding could change the interval of '{contrast.Labels[row]}'. It adds " +
+                "up terms that are far larger than its standard error. " + RegressionFit.OriginAdvice);
+        }
+    }
 
     private static PairsBootstrapReplicate Refit(RegressionSpec spec, ReadOnlySpan<int> indices, Contrast? contrast)
     {

@@ -15,6 +15,79 @@ public readonly record struct FittedInterval(double Mean, double Lower, double U
 
 public sealed partial class GaussianFit
 {
+    // A predictor is the usual cause. The last sentences are for a fit without one.
+    private const string LostGaussianDigits = LostDigits + " If no predictor is far from zero, subtract an origin from the " +
+        "response. If the response is not far from zero either, the model fits it almost exactly.";
+
+    /// <summary>Gets how far rounding in the coefficients could move the fitted values, in residual standard deviations.</summary>
+    /// <remarks>
+    /// In these units, the length of the movement limits the change in any estimate, in its standard errors. The solver
+    /// calculates the residuals from the rounded coefficients, so rounding also makes the residuals longer. That cannot hide
+    /// a large movement. If the residuals are mostly rounding, the result is at least the square root of the residual degrees
+    /// of freedom.
+    /// </remarks>
+    internal double Movement => _movement.Value;
+
+    /// <summary>Gets how far rounding could move the difference from a nested fit, whose own movement has other units.</summary>
+    internal double GetMovement(GaussianFit reduced) => Movement + reduced.Movement * reduced.Sigma.Ratio(Sigma);
+
+    private double MeasureMovement()
+    {
+        if (IsExact)
+        {
+            // The rounded coefficients give every response exactly, so they are the least-squares solution.
+            return 0;
+        }
+
+        if (State.Slopes is not { } slopes)
+        {
+            // The design is a column of ones.
+            return Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff;
+        }
+
+        // Rounding the weight w_j moves the fitted values by at most 2⁻⁵³ |w_j| times the length of column j of the design
+        // that the solver used, whose predictors have other origins and units. The covariance factor is P R⁻¹ for the QR
+        // factorization A P = Q R of that design. Its inverse is R Pᵀ, whose columns have the lengths of those of A. A loaded
+        // fit has no rows, and this gives it the same result.
+        var p = Rank;
+        var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
+        if (factor.HasZeroPivot)
+        {
+            return double.PositiveInfinity;
+        }
+
+        var inverse = new double[checked(p * p)];
+        for (var j = 0; j < p; j++)
+        {
+            inverse[j * p + j] = 1;
+        }
+
+        factor.SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+
+        // If a few responses are more than 2⁹⁰⁰ times as large as others, the solver finds a second set of weights for those
+        // below one. A rounded weight of the first set would leave residuals of about 2⁻⁵³ or more. Far smaller residuals
+        // show that the first set has no rounding.
+        var estimates = slopes.Predictor.Estimates;
+        var first = State.ResidualNorm.Normalize().Exponent < -Scaled.SplitExponent && estimates.SmallWeights is not null
+            ? 0 : 1;
+        var weights = new Scaled[p];
+        var lengths = new Scaled[p];
+        for (var j = 0; j < p; j++)
+        {
+            var norm = new ScaledNorm();
+            for (var i = 0; i < p; i++)
+            {
+                norm.Add(new Scaled(inverse[i * p + j], 0).Normalize());
+            }
+
+            lengths[j] = norm.Length;
+            weights[j] = new Scaled(first * estimates.Weights[j], estimates.ResponseExponent)
+                .AddSmall(estimates.SmallWeights?[j] ?? 0);
+        }
+
+        return Scaled.SumOfMagnitudes(weights, lengths).Ratio(Sigma) * UnitRoundoff;
+    }
+
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
         ApplyFactor(weights, factor);
@@ -143,6 +216,8 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Tests one coefficient against zero in the fitted schema's column order.</summary>
+    /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
+    /// test.</exception>
     public TTestResult GetCoefficientTest(int index)
     {
         RequireInference();
@@ -165,6 +240,8 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Tests one linear restriction against its specified value.</summary>
+    /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
+    /// test.</exception>
     public TTestResult TTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -197,6 +274,9 @@ public sealed partial class GaussianFit
 
     /// <summary>Tests the additional columns in this fit against a nested reduction with the same observations.</summary>
     /// <remarks>Pass a fit of a specification derived with Without. Rows, offsets and retained columns must match.</remarks>
+    /// <exception cref="ArgumentException">The other fit is not a reduction of this one.</exception>
+    /// <exception cref="InvalidOperationException">There is no residual variance, a fit was loaded from a file, or rounding could
+    /// change the test.</exception>
     public FTestResult CompareNested(GaussianFit reduced)
     {
         ArgumentNullException.ThrowIfNull(reduced);
@@ -206,6 +286,8 @@ public sealed partial class GaussianFit
         RequireFTest();
         var omitted = CheckNested(reduced);
 
+        RequireDigits(GetMovement(reduced));
+
         // Orthogonal projections give RSS(reduced) - RSS(full) = ||e(reduced) - e(full)||².
         // Accumulate the norm directly to avoid subtracting nearly equal sums of squares.
         var ratio = Solution.RelativeResidualDifference(reduced.Solution);
@@ -214,10 +296,14 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Calculates pointwise t intervals for the conditional means of new rows.</summary>
+    /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
+    /// intervals.</exception>
     public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
         => Intervals(rows, offset, level, observation: false);
 
     /// <summary>Calculates pointwise t intervals for independent future observations, including residual variance.</summary>
+    /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
+    /// intervals.</exception>
     public FittedInterval[] GetPredictionIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
         => Intervals(rows, offset, level, observation: true);
 
@@ -270,6 +356,16 @@ public sealed partial class GaussianFit
         if (DegreesOfFreedom == 0)
         {
             throw new InvalidOperationException("Variance-based inference requires residual degrees of freedom.");
+        }
+
+        RequireDigits(Movement);
+    }
+
+    internal static void RequireDigits(double movement)
+    {
+        if (!(movement <= LargestMovement))
+        {
+            throw new InvalidOperationException(LostGaussianDigits);
         }
     }
 }

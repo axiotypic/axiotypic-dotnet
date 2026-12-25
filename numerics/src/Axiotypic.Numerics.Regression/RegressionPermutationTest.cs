@@ -67,6 +67,7 @@ public sealed class RegressionPermutationTest
     /// Supply one block label per row or omit blocks for a single exchangeable sample.
     /// Freedman-Lane is generally approximate with nuisance predictors, even after complete enumeration.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The observed statistic is undefined, or rounding could change it.</exception>
     public static RegressionPermutationTest Compare(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks = default, PermutationScheme scheme = PermutationScheme.ExchangeableResponses,
         int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
@@ -116,6 +117,13 @@ public sealed class RegressionPermutationTest
 
             large.CheckNested(small);
             observed = GaussianStatistic(small.Solution, large.Solution);
+            if (double.IsFinite(observed))
+            {
+                // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
+                var root = Math.Sqrt(observed * (large.Rank - small.Rank));
+                GaussianFit.RequireDigits(large.GetMovement(small) / Math.Max(1, root));
+            }
+
             evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
         }
 

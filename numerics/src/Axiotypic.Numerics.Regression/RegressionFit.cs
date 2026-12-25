@@ -105,6 +105,9 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     private protected virtual void RequireInference() { }
 
     /// <summary>Estimates linear functions with their full covariance, excluding fixed offsets.</summary>
+    /// <exception cref="ArgumentException">The contrast belongs to another schema.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual degrees of freedom, or rounding could change
+    /// its tests.</exception>
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
@@ -174,7 +177,8 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <exception cref="ArgumentException">The hypothesis belongs to another schema, or its rows are dependent. Independent
     /// rows are also refused if rounding hides that they are. To avoid that, subtract an origin from a predictor that is far
     /// from zero, such as a year.</exception>
-    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance.</exception>
+    /// <exception cref="InvalidOperationException">A Gaussian fit has no residual variance, or rounding could change its
+    /// tests.</exception>
     public abstract WaldTestResult WaldTest(LinearHypothesis hypothesis);
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
@@ -220,6 +224,20 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <summary>What to do when the terms of a contrast row are far larger than its standard error.</summary>
     internal const string OriginAdvice =
         "Subtract an origin from each predictor that is far from zero, such as a year, and fit the model again.";
+
+    /// <summary>What a Gaussian fit says if its movement is more than <see cref="LargestMovement"/>.</summary>
+    internal const string LostDigits = "The fitted values add up from terms that are so much larger than the residuals " +
+        "that rounding could change the tests. " + OriginAdvice;
+
+    /// <summary>How far rounding in the coefficients may move the fitted values before the tests are refused.</summary>
+    /// <remarks>
+    /// The unit is the residual standard deviation. An estimate then moves by at most this many of its standard errors. If the
+    /// movement is m, the standard error itself becomes too large by a part m² / (2 d), for d degrees of freedom.
+    /// </remarks>
+    internal const double LargestMovement = 0.01;
+
+    /// <summary>The largest relative error of rounding to a double, 2⁻⁵³.</summary>
+    internal const double UnitRoundoff = 1.0 / (1L << 53);
 
     /// <summary>Gets how large the smallest singular value of dependent rows of L B can be, in units of their terms.</summary>
     internal static double GetRoundingLimit(int count, int width) => count * width * (double.BitIncrement(1) - 1);

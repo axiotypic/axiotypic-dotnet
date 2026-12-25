@@ -20,7 +20,7 @@ public sealed partial class KenwardRogerInference
     internal static string Describe(SmallSampleProblem problem) => problem switch
     {
         SmallSampleProblem.Singular => "Kenward-Roger inference requires an interior covariance estimate.",
-        SmallSampleProblem.LostDigits => MixedModelFit.LostDigits,
+        SmallSampleProblem.LostDigits => RegressionFit.LostDigits,
         _ => "The REML variance components are not identifiable.",
     };
 

@@ -109,6 +109,8 @@ public abstract class ErrorMethod
         internal override ErrorParts GetParts(FitScores scores)
         {
             var parts = scores.GetProducts();
+            var factors = new double[scores.Rows];
+            var largest = 0.0;
             for (var i = 0; i < scores.Rows; i++)
             {
                 var leverage = scores.Leverage[i];
@@ -118,7 +120,7 @@ public abstract class ErrorMethod
                         $"{Name} divides by zero at row {i}, because its leverage is 1. The fit always passes through this row, so its error cannot be estimated. Remove the row and the coefficient that only it determines."));
                 }
 
-                var factor = correction switch
+                factors[i] = correction switch
                 {
                     LeverageCorrection.HC0 => 1,
                     LeverageCorrection.HC1 => Math.Sqrt((double)scores.Rows / scores.DegreesOfFreedom),
@@ -126,10 +128,17 @@ public abstract class ErrorMethod
                     _ => 1 / (1 - leverage),
                 };
                 var part = parts.AsSpan(i * scores.Rank, scores.Rank);
-                TensorPrimitives.Multiply(part, factor, part);
+                TensorPrimitives.Multiply(part, factors[i], part);
+
+                // If the fitted values move by a length of one, the residual of a row moves by at most the root of its
+                // leverage. A residual near zero is then divided by a number near zero, and so is its rounding.
+                factors[i] *= Math.Sqrt(leverage);
+                largest = Math.Max(largest, factors[i]);
             }
 
-            return new(parts, scores.IsGaussian ? scores.DegreesOfFreedom : null);
+            // Count fits do not check the movement.
+            return scores.IsGaussian ? new(parts, scores.DegreesOfFreedom, largest > 1 ? scores.Multiply(factors) : null)
+                : new(parts, null);
         }
     }
 
@@ -225,7 +234,8 @@ internal sealed class FitScores
     /// <summary>Multiplies each row by the size of the numbers that its score is the difference of.</summary>
     internal double[] GetSizes() => Multiply(_sizes);
 
-    private double[] Multiply(double[] factors)
+    /// <summary>Multiplies each row by a number of its own.</summary>
+    internal double[] Multiply(double[] factors)
     {
         var products = new double[_rows.Length];
         for (var i = 0; i < Rows; i++)
@@ -312,4 +322,7 @@ internal sealed class RoundingLimit
 /// <summary>A matrix M, with a column for each coefficient. The covariance is F Mᵀ M Fᵀ, where F is the fit's factor.</summary>
 /// <param name="Values">The matrix by rows.</param>
 /// <param name="DegreesOfFreedom">The degrees of freedom of a t test, or null for a normal distribution.</param>
-internal sealed record ErrorParts(double[] Values, int? DegreesOfFreedom);
+/// <param name="Movements">Another matrix by rows, or null. Suppose that rounding moves the fitted values by a length of one,
+/// in residual standard deviations. The error F Mᵀ then moves by at most the length of F times this matrix, or by about the
+/// length of F if there is none.</param>
+internal sealed record ErrorParts(double[] Values, int? DegreesOfFreedom, double[]? Movements = null);

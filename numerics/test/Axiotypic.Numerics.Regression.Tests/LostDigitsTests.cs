@@ -1,0 +1,292 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>Gaussian fits whose terms are so large that rounding the coefficients could change a test.</summary>
+/// <remarks>
+/// Three groups share a slope over 40 seconds, and the time is in Unix seconds. Without an intercept the solver cannot
+/// subtract an origin, so the mean of a group is a coefficient of about -1.75e9 slopes plus the time in slopes. The exact
+/// statistics come from rational arithmetic in Python on the same doubles.
+/// </remarks>
+public sealed class LostDigitsTests
+{
+    private const int Count = 40;
+    private const double Origin = 1_750_000_000;
+    private const double Middle = Origin + 20;
+
+    [Theory]
+    [InlineData(5e3)]
+    [InlineData(1e6)]
+    [InlineData(1e9)]
+    [InlineData(1e14)]
+    public void EveryTestOfASteepSlopeIsRefused(double slope)
+    {
+        // From about 1e8, the three stored means are often the same number, and rounding makes the residuals longer. The
+        // tests must not take that for a large variance.
+        var design = Groups(Origin);
+        var fit = Fit(design, Steep(slope));
+        var difference = Differences(fit.Schema);
+        var one = Contrast.Linear(fit.Schema, [-1, 1, 0, 0]);
+        var reduced = GeneralizedLinearModel.FitGaussian(fit.Specification.Without(fit.Schema.Term("group"))).GetFitOrThrow();
+        IsRefused(() => fit.WaldTest(difference.EqualTo()));
+        IsRefused(() => fit.TTest(one.EqualTo()));
+        IsRefused(() => fit.Estimate(one));
+        IsRefused(() => fit.GetCoefficientTest(0));
+        IsRefused(() => fit.GetConfidenceIntervals(design));
+        IsRefused(() => fit.GetPredictionIntervals(design));
+        IsRefused(() => fit.CompareNested(reduced));
+        IsRefused(() => fit.WithErrors(ErrorMethod.UnequalVariance()));
+        IsRefused(() => fit.WithErrors(ErrorMethod.Groups(Series.Create(Enumerable.Range(0, Count).Select(i => i / 5).ToArray()))));
+        IsRefused(() => ParametricBootstrapTest.Compare(reduced, fit, 10, 1, cancellationToken: TestContext.Current.CancellationToken));
+
+        // A saved fit has no rows, and makes the same decision.
+        var loaded = Reload(fit);
+        IsRefused(() => loaded.WaldTest(Differences(loaded.Schema).EqualTo()));
+        IsRefused(() => loaded.GetConfidenceIntervals(design));
+
+        var estimable = GeneralizedLinearModel.FitEstimable(fit.Specification).GetFitOrThrow();
+        IsRefused(() => estimable.Estimate(one));
+        IsRefused(() => estimable.WaldTest(difference.EqualTo()));
+    }
+
+    [Theory]
+    [InlineData(0, 3.530652645191923, 1.68073932207201, 3.266274445496198)]
+    [InlineData(1e3, 3.530652645184894, 1.6807393220695197, 3.26627444548989)]
+    [InlineData(2e3, 3.5306526451727853, 1.6807393220692763, 3.2662744454793753)]
+    public void AnAcceptedTestIsNearTheExactOne(double slope, double joint, double single, double robust)
+    {
+        var fit = Fit(Groups(Origin), Steep(slope));
+        var difference = Differences(fit.Schema).EqualTo();
+        Assert.Equal(joint, fit.WaldTest(difference).Statistic, 0.01);
+        Assert.Equal(single, fit.TTest(Contrast.Linear(fit.Schema, [-1, 1, 0, 0]).EqualTo()).Statistic, 0.01);
+        Assert.Equal(robust, fit.WithErrors(ErrorMethod.UnequalVariance()).WaldTest(difference).Statistic, 0.01);
+
+        var loaded = Reload(fit);
+        Assert.Equal(fit.WaldTest(difference), loaded.WaldTest(Differences(loaded.Schema).EqualTo()));
+    }
+
+    [Theory]
+    [InlineData(1e6, 3.530652642146712, 3.2662744434975566)]
+    [InlineData(1e9, 3.5306520875985608, 3.2662734598511727)]
+    public void SubtractingAnOriginGivesTheTests(double slope, double joint, double robust)
+    {
+        var y = Steep(slope);
+        foreach (var fit in new[] { Fit(Groups(0), y), Fit(Groups(Origin, intercept: true), y) })
+        {
+            // The solver subtracts an origin itself if there is an intercept.
+            var difference = Differences(fit.Schema).EqualTo();
+            Assert.Equal(joint, fit.WaldTest(difference).Statistic, 1e-4);
+            Assert.Equal(robust, fit.WithErrors(ErrorMethod.UnequalVariance()).WaldTest(difference).Statistic, 1e-4);
+        }
+    }
+
+    [Fact]
+    public void TheOverallTestNeedsNoCheck()
+    {
+        // Rounding makes this statistic too small, and it is still far beyond every critical value.
+        var y = Steep(1e9);
+        var overall = Fit(Groups(Origin), y).OverallTest!.Value;
+        Assert.InRange(overall.Statistic, 1e10, Fit(Groups(0), y).OverallTest!.Value.Statistic);
+        Assert.True(overall.PValue < 1e-300);
+    }
+
+    [Fact]
+    public void ALargeResponseIsRefusedOnlyWithoutPredictors()
+    {
+        // Doubles of this size are 1/8 apart. The mean of the reduced fit has that rounding, but the full fit subtracts
+        // an origin.
+        var y = Steep(0).Select(value => Math.ScaleB(1, 49) + Math.Round(8 * value) / 8).ToArray();
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("t", Enumerable.Range(0, Count).Select(i => (double)i).ToArray()).Build();
+        var full = Fit(design, y);
+        var reduced = GeneralizedLinearModel.FitGaussian(full.Specification.Without(design.Schema.Term("t"))).GetFitOrThrow();
+        Assert.True(full.GetCoefficientTest(1).StandardError > 0);
+        IsRefused(() => reduced.GetCoefficientTest(0));
+        var error = Assert.Throws<InvalidOperationException>(() => full.CompareNested(reduced));
+        Assert.Contains("subtract an origin from the response", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ErrorsOfQuietGroupsHaveALimitOfTheirOwn()
+    {
+        // The first two groups have a ten thousandth of the noise of the third, which sets the residual variance. Rounding
+        // is far below that, but not below the errors of the quiet groups.
+        var fit = Fit(Lines(Origin), Steep(1, quiet: 1e-4));
+        double[] first = [1, 0, 0, Middle, 0, 0];
+        double[] second = [0, 1, 0, 0, Middle, 0];
+        double[] third = [0, 0, 1, 0, 0, Middle];
+        var quiet = Difference(first, second);
+        Assert.True(fit.TTest(quiet.EqualTo()).StandardError > 0.1);
+
+        var errors = fit.WithErrors(ErrorMethod.UnequalVariance());
+        IsRefused(() => errors.TTest(quiet.EqualTo()));
+        IsRefused(() => errors.GetConfidenceIntervals(fit.Specification.Design));
+
+        // Each of these two differences has the noise of the third group. Only a joint test compares the quiet ones.
+        var noisy = Contrast.Stack(Difference(first, third), Difference(second, third));
+        Assert.All(errors.Estimate(noisy), test => Assert.True(test.StandardError > 0.1));
+        IsRefused(() => errors.WaldTest(noisy.EqualTo()));
+
+        var centered = Fit(Lines(0), Steep(1, quiet: 1e-4));
+        var expected = centered.WithErrors(ErrorMethod.UnequalVariance())
+            .TTest(Contrast.Linear(centered.Schema, [-1, 1, 0, -20, 20, 0]).EqualTo());
+        Assert.InRange(expected.StandardError, 1e-6, 1e-3);
+
+        Contrast Difference(double[] from, double[] to) =>
+            Contrast.Linear(fit.Schema, to.Zip(from, (a, b) => a - b).ToArray());
+    }
+
+    [Theory]
+    [InlineData(LeverageCorrection.HC2)]
+    [InlineData(LeverageCorrection.HC3)]
+    public void ACorrectionForLeverageAlsoCorrectsTheRounding(LeverageCorrection correction)
+    {
+        // One row is so far from the others that the fit almost passes through it. The correction divides its residual, and
+        // the rounding in it, by a number near zero. That matters for the mean at the time of that row.
+        const double Far = 1e5;
+        const double Last = Count - 1 + Far;
+        var y = Steep(300);
+        y[^1] += 300 * Far;
+        var fit = Fit(Groups(Origin, last: Far), y);
+        var centered = Fit(Groups(0, last: Far), y);
+        var method = ErrorMethod.UnequalVariance(correction);
+        IsRefused(() => fit.WithErrors(method).Estimate(Contrast.Linear(fit.Schema, [1, 0, 0, Origin + Last])));
+        Assert.True(centered.WithErrors(method).Estimate(Contrast.Linear(centered.Schema, [1, 0, 0, Last]))[0].StandardError > 0);
+
+        // The difference between two groups hardly uses that row.
+        Assert.Equal(GetDifference(centered), GetDifference(fit), 0.01);
+
+        static double GetDifference(GaussianFit fit) =>
+            fit.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC0))
+                .TTest(Contrast.Linear(fit.Schema, [-1, 1, 0, 0]).EqualTo()).Statistic;
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(1e6, true)]
+    [InlineData(1e9, true)]
+    public void APermutationTestChecksItsFits(double slope, bool refused)
+    {
+        var y = Steep(slope);
+        if (refused)
+        {
+            IsRefused(() => Compare(Origin));
+        }
+        else
+        {
+            Assert.Equal(Compare(0).Statistic, Compare(Origin).Statistic, 0.01);
+            Assert.Equal(Compare(0).PValue, Compare(Origin).PValue);
+        }
+
+        Assert.True(Compare(0).PValue > 0);
+
+        RegressionPermutationTest Compare(double origin)
+        {
+            var extra = Enumerable.Range(0, Count).Select(i => i * 0.5698402909980532 % 1).ToArray();
+            var spec = new RegressionSpec(Groups(origin, extra: extra), Response.Gaussian(y), Link.Identity);
+            var small = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("extra"))).GetFitOrThrow();
+            return RegressionPermutationTest.Compare(small, spec, 99, 5, scheme: PermutationScheme.FreedmanLane,
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APairsBootstrapChecksEachContrast(bool intercept)
+    {
+        // The replicates use the rounded coefficients, so the terms of a mean at a time cancel even with an intercept.
+        double[] row = intercept ? [1, 0, 0, Middle] : [-1, 1, 0, 0];
+        IsRefused(() => Interval(1e6, Origin, row));
+        IsRefused(() => Interval(1e14, Origin, row));
+        var expected = Interval(1, 0, intercept ? [1, 0, 0, 20] : row);
+        var interval = Interval(1, Origin, row);
+        Assert.Equal(expected.Lower, interval.Lower, 0.01 * expected.StandardError);
+        Assert.Equal(expected.Upper, interval.Upper, 0.01 * expected.StandardError);
+
+        // One coefficient has no terms that cancel.
+        Assert.True(Interval(1e14, Origin, null).StandardError > 0);
+
+        BootstrapResult Interval(double slope, double origin, double[]? weights)
+        {
+            var fit = Fit(Groups(origin, intercept), Steep(slope));
+            return PairsBootstrap.ConfidenceIntervals(fit, 99, 8,
+                weights is null ? null : Contrast.Linear(fit.Schema, weights),
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        }
+    }
+
+    [Fact]
+    public void APairsBootstrapOfAnExactLineHasAnInterval()
+    {
+        double[] x = [0, 1, 2, 3, 4, 5];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+        var fit = Fit(design, [.. x.Select(value => 0.3 + 0.7 * value)]);
+        var interval = PairsBootstrap.ConfidenceIntervals(fit, 99, 8, Contrast.Linear(fit.Schema, [1, 3]),
+            cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        Assert.Equal(2.4, interval.Lower, 1e-13);
+        Assert.Equal(2.4, interval.Upper, 1e-13);
+    }
+
+    private static void IsRefused(Func<object?> test)
+    {
+        var error = Assert.Throws<InvalidOperationException>(test);
+        Assert.Contains("Subtract an origin from each predictor", error.Message, StringComparison.Ordinal);
+    }
+
+    private static Contrast Differences(DesignSchema schema)
+    {
+        var first = schema.Terms[0].Kind == TermKind.Intercept ? 0 : -1;
+        return Contrast.Stack(Contrast.Linear(schema, [first, 1, 0, 0]), Contrast.Linear(schema, [first, 0, 1, 0]));
+    }
+
+    private static double[] Steep(double slope, double quiet = 1)
+    {
+        var y = new double[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            var group = i % 3;
+            y[i] = slope * i + (4 * (i * 0.7548776662466927 % 1) - 2 + 0.5 * group) * (group == 2 ? 1 : quiet);
+        }
+
+        return y;
+    }
+
+    private static DesignMatrix Groups(double origin, bool intercept = false, double last = 0, double[]? extra = null)
+    {
+        var group = Enumerable.Range(0, Count).Select(i => i % 3).ToArray();
+        var time = Enumerable.Range(0, Count).Select(i => origin + i).ToArray();
+        time[^1] += last;
+        var builder = new DesignMatrixBuilder();
+        builder = intercept ? builder.Intercept().Categorical<int>("group", group, [0, 1, 2])
+            : builder.Categorical<int>("group", group, [0, 1, 2], Coding.Indicators());
+        builder.Continuous("t", time);
+        return (extra is null ? builder : builder.Continuous("extra", extra)).Build();
+    }
+
+    private static DesignMatrix Lines(double origin)
+    {
+        var group = Enumerable.Range(0, Count).Select(i => i % 3).ToArray();
+        var builder = new DesignMatrixBuilder().Categorical<int>("group", group, [0, 1, 2], Coding.Indicators());
+        for (var k = 0; k < 3; k++)
+        {
+            builder.Continuous($"t{k}", Enumerable.Range(0, Count).Select(i => i % 3 == k ? origin + i : 0).ToArray());
+        }
+
+        return builder.Build();
+    }
+
+    private static GaussianFit Reload(GaussianFit fit)
+    {
+        using var stream = new MemoryStream();
+        fit.Save(stream);
+        stream.Position = 0;
+        return GeneralizedLinearModel.Load<GaussianFit>(stream);
+    }
+
+    private static GaussianFit Fit(DesignMatrix design, double[] y) =>
+        GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+}

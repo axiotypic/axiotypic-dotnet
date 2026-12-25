@@ -86,12 +86,16 @@ public sealed class RobustInference
 
     private readonly RoundingLimit _limit;
 
+    // The smallest error to accept, as a part of the length that GetMovable returns for the same function.
+    private readonly double _smallest;
+    private readonly double[] _movements;
+
     internal RobustInference(RegressionFit fit, ErrorMethod method)
     {
         _fit = fit;
         Method = method;
         var scores = new FitScores(fit);
-        var (parts, degreesOfFreedom) = method.GetParts(scores);
+        var (parts, degreesOfFreedom, movements) = method.GetParts(scores);
         DegreesOfFreedom = degreesOfFreedom;
         var p = fit.Rank;
         var count = parts.Length / p;
@@ -103,6 +107,12 @@ public sealed class RobustInference
         // MᵀM = RᵀR, so the triangle can replace a longer M.
         _parts = RoundingLimit.Triangle(parts, p);
         _limit = new RoundingLimit(scores);
+
+        // The fit compares the movement with the usual errors, which pool all rows. An error that depends on a few rows with
+        // little variance can be far smaller, and the same movement then matters more. The tests of a count model lose less
+        // than the limit even if the counts are near 2³¹, the largest that a response can hold.
+        _smallest = fit is GaussianFit gaussian ? gaussian.Movement / RegressionFit.LargestMovement : 0;
+        _movements = movements is null || _smallest == 0 ? [] : RoundingLimit.Triangle(movements, p);
         _width = Math.Min(count, p);
 
         _covariance = new double[checked(p * p)];
@@ -132,13 +142,15 @@ public sealed class RobustInference
 
     /// <summary>Tests one coefficient against zero.</summary>
     /// <param name="index">The position of the coefficient in the schema.</param>
-    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate this error from.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate this error from, or
+    /// rounding could change the test.</exception>
     public RobustTest GetCoefficientTest(int index) => Test(Contrast.ForColumn(_fit.Schema.Columns[index]), 0, 0);
 
     /// <summary>Tests each row of a contrast against zero, on its own.</summary>
     /// <param name="contrast">Linear functions of the coefficients, from the schema of the fit.</param>
     /// <exception cref="ArgumentException">The contrast is from another schema.</exception>
-    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from, or rounding could
+    /// change a test.</exception>
     public IReadOnlyList<RobustTest> Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
@@ -149,7 +161,8 @@ public sealed class RobustInference
     /// <summary>Tests one linear restriction against the value that it gives.</summary>
     /// <param name="hypothesis">A single nonzero row and its target.</param>
     /// <exception cref="ArgumentException">There is more than one row, the row is zero or it is from another schema.</exception>
-    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate this error from.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate this error from, or
+    /// rounding could change the test.</exception>
     public RobustTest TTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -167,7 +180,8 @@ public sealed class RobustInference
     /// <param name="hypothesis">No more rows than <see cref="DegreesOfFreedom"/>, each with its target.</param>
     /// <exception cref="ArgumentException">The restrictions are dependent, there are too many for the method, or they are
     /// from another schema.</exception>
-    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from, or rounding could
+    /// change a test.</exception>
     public RobustWaldTest WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -196,6 +210,11 @@ public sealed class RobustInference
         var sum = RegressionFit.WaldStatistic(restrictions, _width, EstimateRow, tolerance) ??
             throw new ArgumentException($"The restrictions are dependent, or the {Method.Name} errors cannot tell them " +
                 "apart. " + RegressionFit.OriginAdvice, nameof(hypothesis));
+        if (count > 1 && !(GetSmallestRatio(restrictions.Contrast) >= _smallest))
+        {
+            throw LostDigits("the joint test");
+        }
+
         if (DegreesOfFreedom is not int degrees)
         {
             return new RobustWaldTest(sum, count, null, 1, Method.Name);
@@ -213,8 +232,8 @@ public sealed class RobustInference
     /// <param name="rows">Rows that the schema of the fit has encoded.</param>
     /// <param name="offset">The known part of each mean, if the fit has an offset.</param>
     /// <param name="level">The confidence level, between 0 and 1.</param>
-    /// <exception cref="InvalidOperationException">The fit is not Gaussian, or the method leaves nothing to estimate an
-    /// error from.</exception>
+    /// <exception cref="InvalidOperationException">The fit is not Gaussian, the method leaves nothing to estimate an
+    /// error from, or rounding could change an interval.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
     public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
     {
@@ -250,7 +269,8 @@ public sealed class RobustInference
     /// infinite for a normal distribution.</returns>
     /// <param name="level">The confidence level of the limits, between 0 and 1.</param>
     /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
-    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from.</exception>
+    /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from, or rounding could
+    /// change a test.</exception>
     public ReadOnlyDataFrame ToDataFrame(double level = 0.95)
     {
         var tests = Enumerable.Range(0, _fit.Rank).Select(GetCoefficientTest).ToArray();
@@ -290,13 +310,79 @@ public sealed class RobustInference
         Transform(usual, factor);
         var error = Length(factor);
         var limit = _limit.Get(usual);
-        if (error <= limit && weights.IndexOfAnyExcept(0d) >= 0)
+        if (weights.IndexOfAnyExcept(0d) < 0)
+        {
+            return (estimate, error, limit);
+        }
+
+        if (error <= limit)
         {
             throw new InvalidOperationException(
                 $"The {Method.Name} error of {what} cannot be estimated. The residuals that it depends on add up to zero, apart from rounding, as they do for a category that only one group or one row has.");
         }
 
+        if (!(error >= _smallest * Length(GetMovable(usual))))
+        {
+            throw LostDigits($"the test of {what}");
+        }
+
         return (estimate, error, limit);
+    }
+
+    private InvalidOperationException LostDigits(string what) => new($"Rounding could change {what} with {Method.Name} " +
+        "errors. The fitted values add up from terms that are far larger than the residuals that those errors depend on. " +
+        RegressionFit.OriginAdvice);
+
+    // A vector as long as the estimate and its error can move, if rounding moves the fitted values by one residual standard
+    // deviation. The first part is for the estimate, and the second is for the error.
+    private double[] GetMovable(ReadOnlySpan<double> usual)
+    {
+        var p = usual.Length;
+        var movable = new double[p + _movements.Length / p];
+        usual.CopyTo(movable);
+        for (var k = p; k < movable.Length; k++)
+        {
+            movable[k] = TensorPrimitives.Dot(_movements.AsSpan((k - p) * p, p), usual);
+        }
+
+        return movable;
+    }
+
+    // The smallest error that any combination of independent rows has, as a part of the length from GetMovable.
+    private double GetSmallestRatio(Contrast contrast)
+    {
+        var p = _fit.Rank;
+        var count = contrast.RowCount;
+        var height = p + _movements.Length / p;
+        var movable = new double[checked(count * height)];
+        var usual = new double[p];
+        for (var i = 0; i < count; i++)
+        {
+            _ = _fit.EstimateRow(contrast.RowSpan(i), usual);
+            var row = GetMovable(usual);
+            TensorPrimitives.Divide(row, Length(row), movable.AsSpan(i * height, height));
+        }
+
+        // Each column of Q belongs to a combination of the rows. The lengths of the combinations are one, and they are at
+        // right angles. The first p numbers of a column are the usual factor of its combination.
+        var q = QrFactorization.Create(new ReadOnlyTensorSpan<double>(movable, [height, count], [1, height]), pivotColumns: true).GetQ();
+        var errors = new double[checked(_width * count)];
+        var factor = new double[_width];
+        for (var j = 0; j < count; j++)
+        {
+            for (var i = 0; i < p; i++)
+            {
+                usual[i] = q[i * count + j];
+            }
+
+            Transform(usual, factor);
+            for (var k = 0; k < _width; k++)
+            {
+                errors[k * count + j] = factor[k];
+            }
+        }
+
+        return SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(errors, [_width, count]))[^1];
     }
 
     private Scaled[] MeasureTerms(Contrast contrast)

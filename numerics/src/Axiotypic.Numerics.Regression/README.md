@@ -121,6 +121,45 @@ The solver retains residual and predictor scales through likelihoods, tests and 
 `ResidualStandardDeviation` and marginal standard errors can remain finite when squaring them
 produces infinity or zero in double precision. Read these errors directly for inference.
 
+### When rounding could change a test
+
+A model without an intercept can have large terms that cancel. Suppose that three groups share a slope over a time
+in Unix seconds. The coefficient of a group is then its mean in 1970, about 1.75 billion seconds before the data. If
+the response changes by a million residual standard deviations each second, rounding to a `double` moves such a
+coefficient by up to an eighth of one standard deviation. The groups can then seem to differ, or to be equal, only
+because of rounding.
+
+A Gaussian fit therefore calculates how far rounding of its coefficients could move the fitted values. If that is
+more than 0.01 residual standard deviations, its tests and intervals throw `InvalidOperationException`. In a test
+that it accepts, rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by
+at most about 1%.
+
+Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
+model again. With an intercept, the solver subtracts origins itself, so this error is rare. If only the response is
+far from zero, subtract an origin from it. A model that fits almost exactly gives the same error, because its
+residuals are mostly rounding.
+
+- The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
+  ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
+  near 1.
+- `CompareNested` and `RegressionPermutationTest` check both fits. `PairsBootstrap` adds up rounded coefficients, so
+  it checks each contrast on its own, even if the model has an intercept.
+- A loaded fit gives the same result as the original, because the [saved
+  file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
+
+These are not checked:
+
+- **`OverallTest`.** It compares the residuals with the fitted values as a whole, and not with a difference of large
+  terms. Rounding matters only if the fitted values are far larger than the residuals. The statistic is then very
+  large. It can be too small, but the p-value is very small all the same.
+- **Logistic and Poisson fits.** A count is below 2³¹, which limits the terms. In tests with counts up to 1.5
+  billion, rounding changed a statistic by less than 0.005.
+- **A target far from zero.** If a target is more than about 1e14 standard errors from zero, then the target, the
+  estimate and the responses all have rounding of about 0.01 standard errors or more. Subtract an origin from the
+  response to test it.
+- **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. Rounding can make
+  the residual standard deviation too large.
+
 ## Choose standard errors
 
 A standard error says how far an estimate may be from the truth. The usual one assumes that every row is independent and
