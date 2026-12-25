@@ -22,6 +22,8 @@ const double Tolerance = 1e-12;
 const double StandardErrors = 4;
 const double LeastEffectiveSampleSize = 8000;
 const double LargestRHat = 1.01;
+const ulong SamplingSeed = 20261225;
+const ulong SimulationSeed = 20261226;
 
 var x = Series.Create([-1d, 0, 1], name: "x");
 var y = Series.Create([1d, 4, 4], name: "y");
@@ -78,7 +80,11 @@ void CheckDraws(RegressionSpec spec)
     var (model, beta) = Declare(spec);
     model.Outcome("future", spec, spec.Design.Schema.Transform(future), beta, standardDeviation: 1);
 
-    var fit = model.Sample(new NutsOptions(20261225) { Chains = 4, Warmup = 1000, Draws = 20_000 });
+    // Print the seeds first, so that they also show if the library itself throws.
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+        $"draws, seeds: {SamplingSeed} for the sampler and {SimulationSeed} for the simulation"));
+
+    var fit = model.Sample(new NutsOptions(SamplingSeed) { Chains = 4, Warmup = 1000, Draws = 20_000 });
     if (fit.Divergences != 0 || fit.MaximumDepthHits != 0)
     {
         throw new InvalidOperationException(
@@ -88,7 +94,7 @@ void CheckDraws(RegressionSpec spec)
     var intercept = fit["beta"].ByChain(0);
     var slope = fit["beta"].ByChain(1);
     var mean = model.Predict(fit)["future"].ByChain();
-    var observation = model.Simulate(fit, seed: 20261226)["future"].ByChain();
+    var observation = model.Simulate(fit, SimulationSeed)["future"].ByChain();
 
     // Each prediction must use the two coefficients of its own draw.
     foreach (var (chain, values) in mean.Index())
@@ -112,6 +118,12 @@ void CheckDraws(RegressionSpec spec)
     Average("covariance of intercept and slope", product, 0, Math.Sqrt(1d / 12));
     Moments("mean at 2", mean, 17d / 4, 19d / 12);
     Moments("new observation at 2", observation, 17d / 4, 31d / 12);
+
+    // Each observation must belong to the draw with the same indices. Observations from other draws have the same mean
+    // and variance, but lie further from the mean of this draw.
+    var noise = observation.Zip(mean, (left, right) =>
+        left.Zip(right, (u, v) => (u - v) * (u - v)).ToArray()).ToArray();
+    Average("variance of the new observation about the mean of its draw", noise, 1, Math.Sqrt(2));
 }
 
 static (Model Model, CoefficientExpr Beta) Declare(RegressionSpec spec)

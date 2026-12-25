@@ -33,14 +33,14 @@ density at one point and the prediction there may differ from the expected value
 Then they check the draws, the predicted means and the simulated observations at x = 2. These rules were fixed before the
 first run, and follow the [check against published posteriors][published]:
 
-- **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds.
+- **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds that each program prints.
 - **Mixing.** No divergences and no trajectory at the depth limit. Each quantity needs an R-hat of at most 1.01 and at
   least 8,000 effective draws, which is one in ten.
 - **Bounds.** Each average may differ from its exact value by four standard errors. The standard error is the exact
   standard deviation of the quantity divided by √8000, so no bound depends on the draws. A variance is the average of
   the squared deviations from the exact mean. For a normal quantity with variance v, one such square has the standard
   deviation √2 v.
-- **False alarms.** A normal value is more than four standard errors away with probability 0.00006. There are nine
+- **False alarms.** A normal value is more than four standard errors away with probability 0.00006. There are ten
   comparisons, so a correct sampler fails with a nominal chance below 0.001.
 
 | Quantity | Mean | Bound | Variance | Bound |
@@ -52,6 +52,10 @@ first run, and follow the [check against published posteriors][published]:
 
 The ninth comparison is the covariance of the intercept and the slope, which must be within 0.013 of 0. The bounds are
 narrow enough to tell the two coefficient variances apart, and the variance of the mean from that of a new observation.
+
+The tenth checks that each new observation belongs to the draw with the same indices. Its squared distance from the mean
+at x = 2 of that draw must average 1, the observation variance, to within 0.063. The table cannot show this fault,
+because observations from other draws have the same mean and variance.
 
 If a check fails, look for the cause. Another seed would hide it.
 

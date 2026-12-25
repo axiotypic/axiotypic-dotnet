@@ -222,15 +222,20 @@ passed "labels of a fit from C#"
 // The likelihood has the name successes. Its mean must use the effects of the school of each row, draw by draw.
 let means = model.Predict(posterior)["successes"]
 same "rows" 6 means.Length
-let drawsOf name element = posterior[name].Draws element
+
+// Draws copies every draw, so get each array once.
+let commonIntercept = posterior["beta"].Draws 0
+let commonSlope = posterior["beta"].Draws 1
 
 for row in 0..5 do
     let code = schools.Codes[row]
+    let interceptEffect = posterior["school.intercept.effect"].Draws code
+    let slopeEffect = posterior["school.slope.effect"].Draws code
 
     let expected =
         Array.init (posterior.Chains * posterior.Draws) (fun draw ->
-            let intercept = (drawsOf "beta" 0)[draw] + (drawsOf "school.intercept.effect" code)[draw]
-            let slope = (drawsOf "beta" 1)[draw] + (drawsOf "school.slope.effect" code)[draw]
+            let intercept = commonIntercept[draw] + interceptEffect[draw]
+            let slope = commonSlope[draw] + slopeEffect[draw]
             10. / (1. + exp (-intercept - ages[row] * slope)))
 
     nearAll ("mean of row " + string row + ", draw") tolerance expected (means.Draws row)

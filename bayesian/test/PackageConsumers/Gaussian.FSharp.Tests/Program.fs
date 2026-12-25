@@ -20,6 +20,8 @@ let tolerance = 1e-12
 let standardErrors = 4.
 let leastEffectiveSampleSize = 8000.
 let largestRHat = 1.01
+let samplingSeed = 20261225UL
+let simulationSeed = 20261226UL
 
 let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
 
@@ -118,7 +120,12 @@ let moments name mean variance (chains: float array array) =
 
 let checkDraws spec =
     let model = build (program spec)
-    let fit = model.Sample(NutsOptions(20261225UL, Chains = 4, Warmup = 1000, Draws = 20000))
+    // Print the seeds first, so that they also show if the library itself throws.
+    let sampling = samplingSeed.ToString CultureInfo.InvariantCulture
+    let simulation = simulationSeed.ToString CultureInfo.InvariantCulture
+    Console.WriteLine("draws, seeds: " + sampling + " for the sampler and " + simulation + " for the simulation")
+
+    let fit = model.Sample(NutsOptions(samplingSeed, Chains = 4, Warmup = 1000, Draws = 20000))
 
     if fit.Divergences <> 0 || fit.MaximumDepthHits <> 0 then
         let divergences = fit.Divergences.ToString CultureInfo.InvariantCulture
@@ -142,7 +149,7 @@ let checkDraws spec =
     // An update declares the new observation, because a computation expression cannot.
     let next = fit.BeginUpdate()
     next.Outcome("future", Normal(next.Fitted "mean", Expr.FromDouble 1.), 1)
-    let observation = byChain (next.Simulate(fit, 20261226UL)["future"]) 0
+    let observation = byChain (next.Simulate(fit, simulationSeed)["future"]) 0
 
     moments "intercept" (9. / 4.) (1. / 4.) intercept
     moments "slope" 1. (1. / 3.) slope
@@ -154,6 +161,12 @@ let checkDraws spec =
 
     moments "mean at 2" (17. / 4.) (19. / 12.) mean
     moments "new observation at 2" (17. / 4.) (31. / 12.) observation
+
+    // Each observation must belong to the draw with the same indices. Observations from other draws have the same mean
+    // and variance, but lie further from the mean of this draw.
+    (observation, mean)
+    ||> Array.map2 (Array.map2 (fun u v -> (u - v) * (u - v)))
+    |> average "variance of the new observation about the mean of its draw" 1. (sqrt 2.)
 
 let design = DesignMatrixBuilder().Intercept().Continuous(x).Build()
 let built = RegressionSpec(design, Response.Gaussian(y), Link.Identity)
