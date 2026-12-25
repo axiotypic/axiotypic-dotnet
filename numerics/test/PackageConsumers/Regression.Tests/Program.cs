@@ -25,11 +25,11 @@ Check("series formula", Gaussian(y).On(Intercept + x, Link.Identity));
 Check("frame formula", Formula.Gaussian("y")
     .On(Formula.Intercept + Formula.Continuous<double>("x"), Link.Identity).Bind(observations));
 
-// The compiler warns if this switch misses a case, and this project treats warnings as errors.
+// The compiler warns if this switch misses a case or a type of fit, and this project treats warnings as errors.
 var aliased = new DesignMatrixBuilder().Intercept().Continuous(x).Continuous("copy", [-1d, 0, 1]).Build();
 var failure = GeneralizedLinearModel.Fit(new RegressionSpec(aliased, Response.Gaussian(y), Link.Identity)) switch
 {
-    RegressionFit => "fit",
+    GaussianFit or BinomialFit or PoissonFit => "fit",
     MissingData => "missing data",
     RankDeficient => "rank deficient",
     Separated => "separated",

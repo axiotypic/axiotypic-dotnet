@@ -89,6 +89,101 @@ public sealed class EstimableFitTests
     }
 
     [Fact]
+    public void ErrorsNameTheParameterOfTheCallerAndTheReason()
+    {
+        var design = EveryGroup();
+        var schema = design.Schema;
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, Response.Gaussian(s_y), Link.Identity)).GetFitOrThrow();
+        var single = Contrast.ForColumn(schema.Columns[1]);
+        Contrast first = Contrast.Linear(schema, [0, 1, -1, 0]), second = Contrast.Linear(schema, [0, 0, 1, -1]),
+            third = Contrast.Linear(schema, [0, 1, 0, -1]), mean = Contrast.Linear(schema, [1, 1, 0, 0]);
+        var other = Contrast.Linear(EveryGroup().Schema, [0, 1, -1, 0]);
+        var zero = Contrast.Linear(schema, [0, 0, 0, 0]);
+
+        Assert.Throws<ArgumentNullException>("contrast", () => fit.Estimate(null!));
+        Assert.Throws<ArgumentNullException>("hypothesis", () => fit.WaldTest(null!));
+        Assert.Throws<ArgumentException>("contrast", () => fit.Estimate(single));
+        Assert.Throws<ArgumentException>("contrast", () => fit.Estimate(other));
+        Refuses("'in A' is not estimable", single.EqualTo());
+        Refuses("schema of the design", other.EqualTo());
+        Refuses("independent contrast rows", Contrast.Stack(first, second, third).EqualTo());
+
+        // There are four restrictions and four coefficients, but only three independent columns.
+        Refuses("more restrictions than independent columns", Contrast.Stack(first, second, third, mean).EqualTo());
+
+        // Zero cannot be equal to 1, and a test that it is zero says nothing.
+        Refuses("positive standard error", zero.EqualTo([1]));
+        Refuses("positive standard error", zero.EqualTo());
+        var marginal = fit.Estimate(zero)[0];
+        Assert.Equal((0, 0), (marginal.Estimate, marginal.StandardError));
+        Assert.Equal((double.NaN, double.NaN), (marginal.Statistic, marginal.PValue));
+
+        void Refuses(string reason, LinearHypothesis restrictions) => Assert.Contains(reason,
+            Assert.Throws<ArgumentException>("hypothesis", () => fit.WaldTest(restrictions)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AColumnOfZerosIsRefusedForWhatItIs()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("zero", [0, 0, 0]).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, Response.Gaussian([1d, 2, 4]), Link.Identity)).GetFitOrThrow();
+        var error = Assert.Throws<ArgumentException>(() => fit.Estimate(Contrast.ForColumn(design.Schema.Columns[1])));
+        Assert.Contains("the column 'zero' is zero in every row", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheNamesOfTheDataDoNotMatter()
+    {
+        // The fit makes up names for the columns that it keeps. They must differ from the names of the response, the trials
+        // and the offset.
+        int[] successes = [1, 2, 1, 3, 2, 4, 3, 5], trials = [6, 7, 5, 8, 6, 9, 7, 8];
+        foreach (var name in new[] { "0", "1", "|0", "||0", "0|0" })
+        {
+            var offset = Offset.Fixed(ReadOnlySeries.Create(Array.ConvertAll(s_y, value => value / 10), name: name + "|"));
+            Assert.Equal(3, Rank(Response.Gaussian(ReadOnlySeries.Create(s_y, name: name)), Link.Identity, offset));
+            Assert.Equal(3, Rank(Response.Binomial(ReadOnlySeries.Create(successes, name: name),
+                ReadOnlySeries.Create(trials, name: name + "0")), Link.Logit, offset));
+        }
+
+        static int Rank(Response response, Link link, Offset offset) =>
+            GeneralizedLinearModel.FitEstimable(new(EveryGroup(), response, link, offset)).GetFitOrThrow().DesignRank.Rank;
+    }
+
+    [Fact]
+    public void TheOrderOfTheColumnsCanDecideWhetherACountModelFits()
+    {
+        // The documented limit: requests over one day in .NET ticks, which take 50 to 500 ms. The start and the end are too
+        // close together for the solver, whose limit grows with the number of rows.
+        const int Rows = 5000;
+        var random = new Philox(3);
+        double[] start = new double[Rows], end = new double[Rows], duration = new double[Rows];
+        var counts = new int[Rows];
+        for (var i = 0; i < Rows; i++)
+        {
+            start[i] = 6.39e17 + Math.Round(8.64e11 * random.NextDouble() / 128) * 128;
+            duration[i] = Math.Round(5e5 + 4.5e6 * random.NextDouble());
+            end[i] = start[i] + duration[i];
+            counts[i] = random.NextInt32(0, 5);
+        }
+
+        var refused = Fit(("start", start), ("end", end), ("duration", duration));
+        Assert.IsType<RankDeficient>(refused.Value);
+        Assert.Contains("too close to it for the solver", Assert.Throws<InvalidOperationException>(refused.GetFitOrThrow).Message, StringComparison.Ordinal);
+        Assert.Equal(3, Fit(("start", start), ("duration", duration), ("end", end)).GetFitOrThrow().DesignRank.Rank);
+
+        FitResult<EstimableFit> Fit(params (string Name, double[] Values)[] columns)
+        {
+            var builder = new DesignMatrixBuilder().Intercept();
+            foreach (var (name, values) in columns)
+            {
+                builder.Continuous(name, values);
+            }
+
+            return GeneralizedLinearModel.FitEstimable(new(builder.Build(), Response.Poisson(counts), Link.Log));
+        }
+    }
+
+    [Fact]
     public void ASlopeOverTimeStampsMatchesTheSlopeOverElapsedTime()
     {
         double[] elapsed = [0, 7_000, 12_000, 21_000, 33_000, 45_000, 52_000, 59_000];
@@ -185,6 +280,32 @@ public sealed class EstimableFitTests
         Assert.Equal(17, actual.Statistic, 1e-10);
         Assert.Equal(289, fit.WaldTest(difference.EqualTo()).Statistic, 1e-8);
         Assert.Equal(49, fit.WaldTest(difference.EqualTo([size * length])).Statistic, 1e-8);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1e307, 1e307)]
+    [InlineData(1e-307, 1e-307)]
+    [InlineData(1e307, 1e300)]
+    [InlineData(1e-300, 1e-307)]
+    public void ATargetFarFromTheEstimateKeepsItsTestInAnyUnits(double unitOfX, double unitOfY)
+    {
+        // Both columns repeat x. The slope for y = 1, 3, 4, 6, 8 is 1.7 with a standard error of 0.1, and the mean of y at
+        // x = 0 is 1. A target of 10 is 83 standard errors away.
+        var x = Array.ConvertAll([0d, 1, 2, 3, 4], value => value * unitOfX);
+        var y = Response.Gaussian(Array.ConvertAll([1d, 3, 4, 6, 8], value => value * unitOfY));
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("again", x).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, y, Link.Identity)).GetFitOrThrow();
+        var slope = Contrast.Linear(design.Schema, [0, 1, 1]);
+        var unit = unitOfY / unitOfX;
+        Assert.Equal(1.7 * unit, fit.Estimate(slope)[0].Estimate, 1e-12 * unit);
+        Assert.Equal(83 * 83, fit.WaldTest(slope.EqualTo([10 * unit])).Statistic, 1e-8);
+
+        // The intercept alone, and with the slope. Their variances are 0.06 and 0.01, and their covariance is -0.02.
+        var both = Contrast.Stack(Contrast.Linear(design.Schema, [1, 0, 0]), slope);
+        double first = 1 - 5, second = 1.7 - 10, determinant = 0.06 * 0.01 - 0.02 * 0.02;
+        var expected = (0.01 * first * first + 2 * 0.02 * first * second + 0.06 * second * second) / determinant / 2;
+        Assert.Equal(expected, fit.WaldTest(both.EqualTo([5 * unitOfY, 10 * unit])).Statistic, 1e-8);
     }
 
     [Fact]

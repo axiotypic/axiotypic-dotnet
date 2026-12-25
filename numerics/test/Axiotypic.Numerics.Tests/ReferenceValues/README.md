@@ -108,6 +108,9 @@ our results, and they add two relative errors:
 - **`arithmeticError`** allows for rounding the mean once, rounding each deviation from it by half a unit in the last
   place, and adding n terms. The last part is the square root of n half units.
 
+The joint test in `NistAnovaTests` allows two half units for each row instead, so it requires fewer digits for SmLs01,
+SmLs02 and SmLs03.
+
 The allowance is an estimate that depends on the data, not a limit on the error of our method. It ignores terms that
 cancel. The PiDigits autocorrelation is a small sum of large terms of both signs, and its error is more than twice the
 allowance on some processors. The regression fit adds each term to the length of a vector, which rounds more often than

@@ -405,6 +405,15 @@ internal static class SchemaFormat
             numbers.Add(design, terms);
         }
 
+        // A group can have the name of a predictor only if a row can agree with both.
+        foreach (var group in schema.Varying.Select(block => block.Groups).Distinct())
+        {
+            if (inputs.TryGetValue(group.Name, out var shared) && !group.CanMatch(shared.Input))
+            {
+                return (SavedFileError.InvalidValue, "A group and a predictor of the same name have no key in common.");
+            }
+        }
+
         // Many blocks can share one wide design, so limit their total width as well.
         var width = 0L;
         var used = new HashSet<(GroupIndex Group, int Term)>();

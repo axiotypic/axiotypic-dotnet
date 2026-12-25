@@ -3,24 +3,40 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Estimated Gaussian deviations for one varying block.</summary>
 public sealed class FittedGroupEffects
 {
-    private readonly double[] _covariance;
-    private readonly double[] _modes;
+    private readonly VaryingBlock? _block;
 
     internal FittedGroupEffects(VaryingBlock block, double[] covariance, double[] modes, bool singular)
-        => (Block, _covariance, _modes, IsSingular) = (block, covariance, modes, singular);
+        : this(new VaryingSchema(block.Groups, block.Design.Schema, block.Covariance), covariance, modes, singular)
+        => _block = block;
+
+    internal FittedGroupEffects(VaryingSchema block, ReadOnlyMemory<double> covariance, ReadOnlyMemory<double> modes, bool singular)
+        => (Groups, Schema, Structure, CovarianceMemory, ModeMemory, IsSingular) =
+            (block.Groups, block.Design, block.Covariance, covariance, modes, singular);
+
+    internal ReadOnlyMemory<double> CovarianceMemory { get; }
+    internal ReadOnlyMemory<double> ModeMemory { get; }
 
     /// <summary>Gets the training design, group lookup and covariance structure.</summary>
-    public VaryingBlock Block { get; }
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    public VaryingBlock Block => _block ?? throw FitSummary.TrainingDataRequired();
+    /// <summary>Gets the encoding of the local columns. Use it to transform new rows for <see cref="ForRows"/>.</summary>
+    public DesignSchema Schema { get; }
+    /// <summary>Gets the fitted group levels. Map the keys of new rows with <see cref="GroupIndex{T}.Map"/>.</summary>
+    /// <remarks>After the fit is loaded from a file, this has the levels but no training rows.</remarks>
+    public GroupIndex Groups { get; }
+    /// <summary>Gets the covariance structure that the fit used.</summary>
+    public Covariance Structure { get; }
     /// <summary>Gets the estimated group covariance in local column order on the linear predictor scale.</summary>
-    public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [Block.Design.ColumnCount, Block.Design.ColumnCount]);
+    public ReadOnlyTensorSpan<double> Covariance => new(CovarianceMemory.Span, [Schema.ColumnCount, Schema.ColumnCount]);
     /// <summary>Gets deviations indexed by fitted group and local column. Unobserved levels have zero mode.</summary>
-    public ReadOnlyTensorSpan<double> Modes => new(_modes, [Block.Groups.Count, Block.Design.ColumnCount]);
+    public ReadOnlyTensorSpan<double> Modes => new(ModeMemory.Span, [Groups.Count, Schema.ColumnCount]);
     /// <summary>Whether a fitted factor diagonal is near zero after scaling by the local column magnitude.</summary>
     public bool IsSingular { get; }
 
@@ -29,7 +45,7 @@ public sealed class FittedGroupEffects
     {
         ArgumentNullException.ThrowIfNull(design);
         ArgumentNullException.ThrowIfNull(groups);
-        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesLevels(groups))
+        if (design.Schema != Schema || groups.RowCount != design.RowCount || !Groups.SharesLevels(groups))
         {
             throw new ArgumentException("Use the fitted local schema and one mapped group per prediction row.");
         }
@@ -75,31 +91,36 @@ public sealed class GroupPredictionRows
     }
 }
 
-internal sealed record MixedEstimates(CoefficientVector Beta, double[] Covariance, double Dispersion,
-    double LogLikelihood, IReadOnlyList<FittedGroupEffects> Varying, double[] Factors, MixedModelFactorization Factorization);
+internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<double> Covariance, double Dispersion,
+    double LogLikelihood, IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
 public sealed partial class MixedModelFit
 {
-    private readonly double[] _fitted;
-    private readonly double[] _residuals;
+    // A loaded fit has none of these. The arrays have one entry for each training row.
+    private readonly RegressionSpec? _specification;
+    private readonly double[]? _factors;
+    private readonly double[]? _fitted;
+    private readonly double[]? _residuals;
+    private readonly ModelSchema? _modelSchema;
 
     internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int iterations, double gradient,
-        MixedEstimates estimates)
+        MixedEstimates estimates, double[] factors)
     {
-        Specification = spec;
+        _specification = spec;
+        _factors = factors;
+        Summary = new FitSummary(spec.Design.Schema, spec.Link, spec.Offset?.IsLogExposure, spec.Design.RowCount, iterations);
         Method = method;
-        Iterations = iterations;
         ProjectedGradientNorm = gradient;
         Estimates = estimates;
         if (method != MixedModelMethod.Laplace)
         {
-            _inference = new(() => new SatterthwaiteInference(this));
+            _satterthwaite = new(() => SatterthwaiteInference.Evaluate(this));
         }
 
         if (method == MixedModelMethod.RestrictedMaximumLikelihood)
         {
-            _kenwardRoger = new(() => new KenwardRogerInference(this));
+            _kenwardRoger = new(() => KenwardRogerInference.Evaluate(this));
         }
 
         var training = Varying.Select(e => e.ForRows(e.Block.Design, e.Block.Groups)).ToArray();
@@ -111,27 +132,49 @@ public sealed partial class MixedModelFit
             {
                 GaussianResponse g => g.Values[i],
                 BinomialResponse b => (double)b.Successes[i] / b.Trials[i],
-                _ => ((PoissonResponse)spec.Response).Counts[i],
+                PoissonResponse p => p.Counts[i],
             };
             _residuals[i] = observed - _fitted[i];
         }
     }
 
-    internal ReadOnlySpan<double> Factors => Estimates.Factors;
+    internal MixedModelFit(FitSummary summary, ModelSchema schema, MixedModelMethod method, double gradient,
+        MixedEstimates estimates, SmallSampleOutcome<SatterthwaiteSummary>? satterthwaite,
+        SmallSampleOutcome<KenwardRogerSummary>? kenwardRoger)
+    {
+        Summary = summary;
+        _modelSchema = schema;
+        Method = method;
+        ProjectedGradientNorm = gradient;
+        Estimates = estimates;
+        _satterthwaite = satterthwaite is null ? null : new(satterthwaite);
+        if (method == MixedModelMethod.RestrictedMaximumLikelihood)
+        {
+            _kenwardRoger = kenwardRoger is not null ? new(kenwardRoger) : new(() => throw FitSummary.TrainingDataRequired(
+                "To use the Kenward-Roger adjustment after a reload, save the fit with includeKenwardRoger."));
+        }
+    }
+
+    internal FitSummary Summary { get; }
+    internal ModelSchema ModelSchema => _modelSchema ?? ModelSchema.From(Specification);
+    internal bool IsLoaded => _specification is null;
+    internal ReadOnlySpan<double> Factors => _factors ?? throw FitSummary.TrainingDataRequired();
+    internal ReadOnlyMemory<double> CovarianceMemory => Estimates.Covariance;
     private MixedEstimates Estimates { get; }
 
     /// <summary>Gets the fitted specification, including the original group lookups.</summary>
-    public RegressionSpec Specification { get; }
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file, which holds no training rows.</exception>
+    public RegressionSpec Specification => _specification ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets the fitted population encoding.</summary>
-    public DesignSchema Schema => Specification.Design.Schema;
+    public DesignSchema Schema => Summary.Schema;
     /// <summary>Gets the estimation method after resolving the family default.</summary>
     public MixedModelMethod Method { get; }
     /// <summary>Gets the factorization used after resolving automatic selection.</summary>
     public MixedModelFactorization Factorization => Estimates.Factorization;
     /// <summary>Gets the number of training rows.</summary>
-    public int ObservationCount => Specification.Design.RowCount;
+    public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of accepted outer optimization steps.</summary>
-    public int Iterations { get; }
+    public int Iterations => Summary.Iterations;
     /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates.</summary>
     public double ProjectedGradientNorm { get; }
     /// <summary>Gets the fitted population coefficients in schema order.</summary>
@@ -139,7 +182,7 @@ public sealed partial class MixedModelFit
     /// <summary>Gets the population design rank.</summary>
     public int Rank => Coefficients.Length;
     /// <summary>Gets the population coefficient covariance at the fitted variance parameters, using working weights for counts.</summary>
-    public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance, [Rank, Rank]);
+    public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance.Span, [Rank, Rank]);
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
     public double Dispersion => Estimates.Dispersion;
     /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for Laplace.</summary>
@@ -149,15 +192,42 @@ public sealed partial class MixedModelFit
     /// <summary>Whether any estimated group covariance is near a rank boundary.</summary>
     public bool IsSingular => Varying.Any(x => x.IsSingular);
     /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>
-    public ReadOnlySpan<double> FittedValues => _fitted;
+    public ReadOnlySpan<double> FittedValues => _fitted ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets observed means less conditional fitted means.</summary>
-    public ReadOnlySpan<double> Residuals => _residuals;
+    public ReadOnlySpan<double> Residuals => _residuals ?? throw FitSummary.TrainingDataRequired();
+    /// <summary>Gets what a saved file of this fit keeps from the training rows.</summary>
+    /// <remarks>
+    /// This is <see cref="SavedTrainingData.Derived"/> for a Gaussian fit, whose file has matrices for small-sample tests,
+    /// and <see cref="SavedTrainingData.None"/> for counts. Neither means that the rows are private. A group mode describes
+    /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
+    /// other inputs (predictors, offsets and trial counts) give back every response.
+    /// </remarks>
+    public SavedTrainingData TrainingData => Method == MixedModelMethod.Laplace ? SavedTrainingData.None : SavedTrainingData.Derived;
+
+    /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The file has no training rows. For a Gaussian fit this first prepares the small-sample tests, as the first call
+    /// to <see cref="GetCoefficientTest"/> does.
+    /// </remarks>
+    /// <param name="destination">Receives nothing if the fit cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <param name="includeKenwardRoger">
+    /// Whether <see cref="KenwardRoger"/> works after a reload. Its preparation needs memory that grows with the square
+    /// of the number of group effects, so it is left out by default. It cannot work for more than 46,340 of them.
+    /// </param>
+    /// <exception cref="ArgumentException">The adjustment is requested for a fit that is not Gaussian REML.</exception>
+    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, the file exceeds a limit, or
+    /// there are too many group effects for the adjustment. The message starts with <c>InvalidValue</c> if a number in the
+    /// file would not be finite, as when the squares of a predictor overflow.</exception>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file without the requested adjustment.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null, bool includeKenwardRoger = false) =>
+        MixedFitFormat.Save(destination, this, includeKenwardRoger, limits ?? SavedFileLimits.Default);
 
     /// <summary>Predicts with group deviations set to zero. Nonlinear links give a different result from integrating over groups.</summary>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        Specification.ValidatePopulationRows(rows, offset);
+        RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
         return Predict(rows, [], offset);
     }
 
@@ -165,7 +235,7 @@ public sealed partial class MixedModelFit
     public double[] PredictMean(DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        Specification.ValidatePopulationRows(rows, offset);
+        RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
         if (varying.Length != Varying.Count)
         {
             throw new ArgumentException("Supply one group mapping per fitted block.", nameof(varying));
@@ -228,7 +298,7 @@ public sealed partial class MixedModelFit
                 continue;
             }
 
-            result[i] = RegressionSpec.Mean(Specification.Link, eta);
+            result[i] = RegressionSpec.Mean(Summary.Link, eta);
             if (!double.IsFinite(result[i]))
             {
                 throw new OverflowException($"The prediction overflowed at row {i}.");

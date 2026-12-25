@@ -32,7 +32,8 @@ internal sealed record CountState(ReadOnlyMemory<double> Coefficients, ReadOnlyM
     ReadOnlyMemory<double> Covariance, double Deviance, double LogLikelihood);
 
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
-public abstract class CountFit : RegressionFit
+/// <remarks>Every one is a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>.</remarks>
+public closed class CountFit : RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     // A loaded fit has none of these arrays, which have one entry for each training row.
     private readonly double[]? _means;
@@ -153,6 +154,30 @@ public abstract class CountFit : RegressionFit
             var count = Specification.Response is BinomialResponse binomial
                 ? binomial.Trials[i] : ((PoissonResponse)Specification.Response).Counts[i];
             sizes[i] = Math.Abs(scores[i]) + count;
+        }
+    }
+
+    private protected override void MeasureTerms(Contrast contrast, Span<Scaled> sizes)
+    {
+        var p = Rank;
+        var lengths = new Scaled[p];
+        var factor = new double[p];
+        for (var j = 0; j < p; j++)
+        {
+            CopyFactorRow(j, factor);
+            lengths[j] = GetLength(factor);
+        }
+
+        var weights = new Scaled[p];
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            var row = contrast.RowSpan(i);
+            for (var j = 0; j < p; j++)
+            {
+                weights[j] = new Scaled(row[j], 0);
+            }
+
+            sizes[i] = Scaled.SumOfMagnitudes(weights, lengths);
         }
     }
 

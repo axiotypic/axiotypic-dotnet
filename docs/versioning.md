@@ -30,18 +30,34 @@ behave differently from its documentation. Examples include:
 - removing or renaming a public type or member, or changing its signature;
 - changing documented behavior, other than to fix a defect;
 - dropping a target framework, or moving a dependency to a new major version;
-- changing a stored or exchanged format, such as a Measurements catalog, so that existing data no longer reads.
+- changing a stored or exchanged format, such as a Measurements catalog, so that existing data no longer reads;
+- adding a case to a union, or a class that derives from a `closed` class such as `Response`, because a caller's
+  `switch` over the present ones is then incomplete.
 
 The [public API baselines](../CONTRIBUTING.md#public-api-baselines) show every API change in its pull request, which
-helps to tell a breaking change from an addition.
+helps to tell a breaking change from an addition. They do not show a change between `abstract` and `closed`, so
+describe one in the pull request.
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) record the size of each change. `feat`
 means a new feature, `fix` and `perf` mean a fix, and `!` after the type or a `BREAKING CHANGE:` footer means a
 breaking change. The most significant commit since the last release decides the next version.
 
-Before 1.0.0 the APIs are still settling, so a breaking change only increments MINOR. It is still marked and
-described in the release notes. Only the latest release is supported. Fixes go into the next release, and there are
-no maintenance branches.
+Only the latest release is supported. Fixes go into the next release, and there are no maintenance branches.
+
+### Breaking changes before 1.0.0
+
+The APIs are still settling, so until 1.0.0 a breaking change is acceptable. Document each one, so that callers know
+what to change:
+
+- Put `!` after the type in the commit message and in the pull request's title.
+- Add a `BREAKING CHANGE:` footer to the commit message. Say what stops working and how to update the code.
+- Say the same in the pull request, under "Public API changes".
+- Describe it in the [release notes](#publish-a-release).
+
+Saved files keep a stronger promise at any version: a newer library
+[reads every version that a stable release has written](saved-files.md#versions).
+
+From 1.0.0, a breaking change waits for the next MAJOR version.
 
 ## Pre-releases
 

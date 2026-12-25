@@ -175,8 +175,22 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     {
         var rank = weights.Length;
         Span<Scaled> scaled = rank <= 128 ? stackalloc Scaled[rank] : new Scaled[rank];
+        ScaleWeights(weights, scaled, origins, exponents, sigma, hasIntercept);
+
+        // SpectralProduct retains exceptional exponents and retries overflowing products exactly.
+        for (var j = 0; j < rank; j++)
+        {
+            destination[j] = SpectralProduct.Combine(factor, j, rank, scaled);
+        }
+    }
+
+    // Writes the number that multiplies each row of the factor: the weight, moved to the origins of the predictors if
+    // there is an intercept, in units of the residual standard deviation and the scale of the predictor.
+    internal static void ScaleWeights(ReadOnlySpan<double> weights, Span<Scaled> scaled, double[] origins, int[] exponents,
+        Scaled sigma, bool hasIntercept)
+    {
         var interceptWeight = hasIntercept ? weights[0] : 0;
-        for (var i = 0; i < rank; i++)
+        for (var i = 0; i < weights.Length; i++)
         {
             if (!double.IsFinite(weights[i]))
             {
@@ -199,12 +213,6 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             var product = new Scaled(term.Value * sigma.Value, term.Exponent + sigma.Exponent);
             var value = product.Restore();
             scaled[i] = double.IsNormal(value) || product.Value == 0 ? new Scaled(value, 0) : product;
-        }
-
-        // SpectralProduct retains exceptional exponents and retries overflowing products exactly.
-        for (var j = 0; j < rank; j++)
-        {
-            destination[j] = SpectralProduct.Combine(factor, j, rank, scaled);
         }
     }
 
