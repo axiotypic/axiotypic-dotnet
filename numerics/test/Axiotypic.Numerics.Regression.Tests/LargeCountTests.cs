@@ -1,0 +1,92 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Numerics.Regression;
+
+/// <summary>Count models with counts so large that rounding in a fitted log mean shows in the deviance.</summary>
+public sealed class LargeCountTests
+{
+    private static RegressionSpec Example()
+    {
+        int[] events = [29424, 25530, 59149, 50535, 117004, 100040, 232790, 199115, 463818, 394805, 917809, 785287,
+            1829058, 1561273, 3632343, 3102142, 7211268];
+        var rows = Enumerable.Range(0, events.Length).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", rows)
+            .Continuous("even", rows.Select(i => 1 - i % 2).ToArray()).Build();
+        return new RegressionSpec(design, Response.Poisson(events), Link.Log);
+    }
+
+    [Fact]
+    public void RoundingInTheDevianceDoesNotPreventAFit()
+    {
+        var fit = GeneralizedLinearModel.FitPoisson(Example()).GetFitOrThrow();
+        // Newton's method in mpmath with 60 significant digits.
+        double[] expected = [9.7980547670798041, 0.34329296780978876, 0.50073314952713361];
+        double[] errors = [0.0011291052556531414, 8.0945293864127336e-5, 0.00048578351299639983];
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], fit.Coefficients[i], 1e-11);
+            Assert.Equal(1, Math.Sqrt(fit.Covariance[i, i]) / errors[i], 1e-9);
+        }
+
+        Assert.InRange(fit.Iterations, 1, 12);
+    }
+
+    [Fact]
+    public void AStepThatOvershootsIsStillShortened()
+    {
+        // The first full step adds about 99 to the log mean of the last row. Later full steps lower it by only about 1
+        // each, so without a shorter step the fit would need more than the 50 iterations allowed.
+        var rows = Enumerable.Range(1, 100).ToArray();
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous("last", rows.Select(i => i == 100 ? 1 : 0).ToArray()).Build();
+        var events = rows.Select(i => i == 100 ? 1000000 : 2).ToArray();
+        var fit = GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson(events), Link.Log)).GetFitOrThrow();
+        Assert.Equal(Math.Log(2), fit.Coefficients[0], 1e-11);
+        Assert.Equal(Math.Log(500000), fit.Coefficients[1], 1e-11);
+    }
+
+    [Fact]
+    public void AGroupWithoutEventsIsStillSeparated()
+    {
+        var rows = Enumerable.Range(0, 12).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", rows)
+            .Categorical("g", rows.Select(i => i % 3).ToArray(), [0, 1, 2]).Build();
+        int[] events = [1003960, 998213, 0, 1012377, 987654, 0, 1001876, 1009341, 0, 995128, 1004417, 0];
+        Assert.IsType<Separated>(GeneralizedLinearModel.FitPoisson(
+            new RegressionSpec(design, Response.Poisson(events), Link.Log)).Value);
+        Assert.IsType<Separated>(GeneralizedLinearModel.FitBinomial(
+            new RegressionSpec(design, Response.Binomial(events, 3000000), Link.Logit)).Value);
+    }
+
+    [Fact]
+    public void ADesignThatLosesRankStillDoesNotConverge()
+    {
+        // Every trial succeeds in the first row and none does in the others, so there is no finite maximum. The first
+        // step does not show that. The second starts where the weights are too small to give two independent columns.
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [-2, -1, -1, -1, -1, -1, 0, 1, 1, 2]).Build();
+        const int Trials = 100000000;
+        var spec = new RegressionSpec(design, Response.Binomial([Trials, 0, 0, 0, 0, 0, 0, 0, 0, 0], Trials), Link.Logit);
+        Assert.IsType<NotConverged>(GeneralizedLinearModel.FitBinomial(spec).Value);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000000)]
+    public void AModelWithoutAFiniteMaximumIsNeverFitted(int events)
+    {
+        // A change of the coefficients in proportion to (-1, -1, 0, 0) lowers the means of four rows without events and
+        // leaves the others alone. The deviance therefore falls ever more slowly and never reaches its limit. Either
+        // result is right, because the solver need not notice the separation.
+        var design = new DesignMatrixBuilder().Intercept().Continuous("a", [-1, -1, 0, 0, 2, -1, 0])
+            .Continuous("b", [2, 2, 1, 1, -2, 2, 2]).Continuous("c", [1, 1, -2, 1, -2, 2, 2]).Build();
+        var spec = new RegressionSpec(design, Response.Poisson([0, events, 0, 0, 0, 0, 0]), Link.Log);
+        Assert.True(GeneralizedLinearModel.FitPoisson(spec).Value is Separated or NotConverged);
+    }
+
+    [Fact]
+    public void TheIterationLimitStillApplies() =>
+        Assert.Equal(new NotConverged(4), GeneralizedLinearModel.FitPoisson(Example(), maxIterations: 4).Value);
+}

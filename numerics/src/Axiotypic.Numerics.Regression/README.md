@@ -148,8 +148,8 @@ uses iteratively reweighted least squares. It scales columns by their maximum ab
 the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
 predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
 finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
-for a change in coefficients and halves the step if deviance increases. The default relative rank
-threshold is the larger matrix dimension times machine epsilon. A singular original design fails
+for a change in coefficients and halves the step if deviance increases by more than rounding can explain. The default
+relative rank threshold is the larger matrix dimension times machine epsilon. A singular original design fails
 before iteration. Loss of numerical rank during iteration prevents inference.
 
 Rounding can still prevent a fit in extreme cases. Center predictors whose origin is many millions

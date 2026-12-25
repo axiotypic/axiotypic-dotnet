@@ -177,10 +177,12 @@ internal sealed class CountSolver
             }
 
             var largest = 0.0;
+            var scores = 0.0;
             Predict(direction, _change);
             for (var i = 0; i < _n; i++)
             {
                 largest = Math.Max(largest, Math.Abs(_change[i]));
+                scores += Math.Abs(_rows[i].Score);
             }
 
             if (!double.IsFinite(largest))
@@ -192,6 +194,10 @@ internal sealed class CountSolver
             {
                 return new Separated(iteration);
             }
+
+            // An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large
+            // counts this exceeds the rounding of the deviance itself, so the allowance covers both.
+            var allowance = 1e-13 * Math.Max(1, deviance + scores);
 
             // Backtrack on the deviance. A shortened step cannot establish convergence.
             var step = 1.0;
@@ -205,7 +211,7 @@ internal sealed class CountSolver
                 var candidate = Evaluate(next, update: false, out _);
                 // A step within the tolerance can change the deviance by less than its rounding error.
                 if (double.IsFinite(candidate) &&
-                    (largest <= tolerance || candidate <= deviance + 1e-13 * Math.Max(1, deviance)))
+                    (largest <= tolerance || candidate <= deviance + allowance))
                 {
                     break;
                 }
