@@ -142,6 +142,20 @@ public abstract class CountFit : RegressionFit
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
+    private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
+        Span<double> leverage)
+    {
+        CountSolver.GetUnweightedRows(Specification, Rows).CopyTo(rows);
+        Leverage.CopyTo(leverage);
+        for (var i = 0; i < scores.Length; i++)
+        {
+            scores[i] = Rows[i].Score;
+            var count = Specification.Response is BinomialResponse binomial
+                ? binomial.Trials[i] : ((PoissonResponse)Specification.Response).Counts[i];
+            sizes[i] = Math.Abs(scores[i]) + count;
+        }
+    }
+
     private protected override void MeasureTerms(Contrast contrast, Span<double> sizes)
     {
         sizes.Clear();
