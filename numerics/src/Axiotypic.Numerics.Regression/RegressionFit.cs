@@ -103,7 +103,7 @@ public abstract class RegressionFit
         CheckContrast(contrast);
         if (count > Rank)
         {
-            throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
+            throw new ArgumentException("There are more restrictions than independent columns in the design.", nameof(hypothesis));
         }
 
         // Let B Bᵀ = V. Normalize each row of L B and the corresponding difference by

@@ -21,7 +21,8 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
     {
         MissingData missing => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. Missing input values: {missing.Observations.Count}."),
-        RankDeficient => "The model was not fitted. The design has linearly dependent columns, or more columns than rows.",
+        RankDeficient => "The model was not fitted. The columns are linearly dependent, or too close to it for the solver, " +
+            "or there are more columns than rows.",
         Separated separated => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. The likelihood has no finite maximum. Iterations: {separated.Iterations}."),
         NotConverged stopped => string.Create(CultureInfo.InvariantCulture,
