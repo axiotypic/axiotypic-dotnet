@@ -22,7 +22,7 @@ internal static class TensorViews
     }
 
     public static (int Rows, int Columns) Dimensions<T>(
-        ReadOnlyTensorSpan<T> values, [CallerArgumentExpression(nameof(values))] string? name = null)
+        in ReadOnlyTensorSpan<T> values, [CallerArgumentExpression(nameof(values))] string? name = null)
     {
         if (values.Rank != 2)
         {

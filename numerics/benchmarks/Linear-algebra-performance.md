@@ -109,21 +109,34 @@ entries about 5.6e-309. Each time is the median of three runs.
 
 | Order | `Create` before (µs) | `Create` now (µs) | `CreatePivoted` before (µs) | `CreatePivoted` now (µs) |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.120 | 0.121 | 0.201 | 0.168 |
-| 2 | 0.262 | 0.268 | 0.435 | 0.331 |
-| 16 | 33.2 | 11.8 | 38.5 | 12.2 |
-| 64 | 1,165 | 210 | 865 | 194 |
-| 256 | 33,027 | 3,509 | 29,871 | 3,656 |
-| 512 | 242,332 | 15,087 | 211,118 | 16,637 |
+| 1 | 0.120 | 0.127 | 0.201 | 0.170 |
+| 2 | 0.262 | 0.274 | 0.431 | 0.333 |
+| 16 | 33.1 | 11.5 | 38.5 | 12.2 |
+| 64 | 1,159 | 193 | 859 | 195 |
+| 256 | 32,785 | 3,511 | 29,589 | 3,608 |
+| 512 | 236,885 | 15,112 | 211,273 | 17,112 |
 
 The processor is slow with numbers below 2.2e-308, and the scaling avoids most of the
-work on them. `Create` takes up to 6 ns longer at orders 1 and 2.
+work on them. `Create` takes up to 12 ns longer at orders 1 and 2.
 
-If no diagonal entry is below 1e-302, both methods only check the diagonal. A program that
-holds both versions timed them at orders 1, 4, 8 and 16. The runtime compiles the code to suit
-the first matrices that a program factors, so the test began with four different sets of them.
-The median time of `CreatePivoted` changed by -4% to +4%. That of `Create` rose by 1% to 16%,
-which is 3 to 28 ns.
+If no diagonal entry is below 1e-302, both methods only check the diagonal. They also do
+less other work than at commit `3460621`, which saves more time than the check takes. The
+median times changed as follows:
+
+| Order | `Create` | `CreatePivoted` |
+| ---: | ---: | ---: |
+| 1 | -16% to -14% | -9% to -4% |
+| 4 | -8% to -5% | -4% to -2% |
+| 8 | -14% to -9% | -3% to -1% |
+| 16 | -26% to -22% | -3% to -1% |
+| 40 | -43% to -39% | -4% to -1% |
+
+The runtime compiles the code to suit the first matrices that a program factors, so each range
+covers four starts. The test program first factored many matrices of order 8, of order 100, of
+orders 4 and 64, or of orders 2, 8, 40 and 100. It holds three copies of each version, because
+the place of the code in memory also changes its speed. It times all the copies in short
+batches, in a random order, and takes the lower quartile of the batches for each copy. The
+median is over six runs and three copies.
 
 ## Sparse right-hand sides
 
