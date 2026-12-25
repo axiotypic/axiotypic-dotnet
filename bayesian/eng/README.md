@@ -19,7 +19,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- | --- |
 | Gaussian.Tests | Axiotypic.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
 | Gaussian.FSharp.Tests | Axiotypic.Bayesian.FSharp | The same test with a model from `bayes` |
-| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], and models and components that F# and C# exchange |
+| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, and a fit that is saved and loaded |
 
 The graph of Gaussian.Tests shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers
 reference only the companion, so they show that the core and FSharp.Core come through it.
@@ -75,6 +75,10 @@ guides change. The consumer checks:
 - **Errors.** Unknown keys, missing keys and effects of other groups with the same length are refused.
 - **Both languages.** C# methods fit a model from F#, build one with an F# component and evaluate an F# component. An F#
   model uses a C# component. F# then inspects each result.
+- **Saved fits.** A fit that is saved and loaded has the same draws, bit for bit, and its effects keep the school keys in
+  their order. A model that is declared again from new data gives the same predictions and simulations, bit for bit. A
+  model with the schools in another order, or with one more school, is refused. New rows find the effects of their school
+  by its key, also when the keys ignore case.
 
 The package checks reject a project reference, so this consumer cannot reference a C# project. Its project file runs the
 C# compiler on SchoolMethods.cs instead. That compiler gets neither the companion nor FSharp.Core, so the C# code can use
@@ -82,7 +86,8 @@ only the core.
 
 ## What the checks leave out
 
-- Saved draws. No consumer saves or loads a file, and the contract has no `fixtures`.
+- Files from another program or an earlier release. Schools.FSharp.Tests loads only the files that it has just saved in
+  memory, and the contract has no `fixtures`, because Bayesian has no release yet.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
   reaches a program that gets Numerics through Axiotypic.Bayesian.
