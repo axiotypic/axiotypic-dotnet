@@ -55,7 +55,9 @@ public sealed partial class ParametricBootstrapTest
     /// <summary>Simulates from the restricted fit and refits both models to each shared response.</summary>
     /// <remarks>
     /// Fixed designs, offsets and trial counts are retained. Gaussian noise uses the reduced residual
-    /// standard deviation. Each replicate uses its own Philox stream. Both refits use the default controls.
+    /// standard deviation. If the solver had to correct an observed Gaussian fit for rounding, the simulated responses are the
+    /// noise alone, without the means or the offsets. The F statistic does not depend on the means of the reduced model.
+    /// Each replicate uses its own Philox stream. Both refits use the default controls.
     /// See Davison and Hinkley (1997), Bootstrap Methods and their Application, chapter 4.
     /// </remarks>
     // The other overload compares mixed-model fits. No fit is of both types, so a call can match only one of them.
@@ -86,12 +88,14 @@ public sealed partial class ParametricBootstrapTest
             throw new InvalidOperationException("The expected count exceeds the supported simulation range.");
         }
 
+        // The means of a corrected fit are so large that a simulated response could not hold the digits that the test needs.
+        var noiseOnly = reduced is GaussianFit { IsCorrected: true } || full is GaussianFit { IsCorrected: true };
         var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {
             // Use a separate seed domain from inference and an independent child per replicate.
             var rng = new Philox(((UInt128)0x42535450 << 96) | seed, (uint)i);
-            results[i] = Refit(reduced, full.Specification, rng);
+            results[i] = Refit(reduced, full.Specification, rng, noiseOnly);
         });
         return new ParametricBootstrapTest(observed, seed, results);
     }
@@ -101,16 +105,20 @@ public sealed partial class ParametricBootstrapTest
             ? large.CompareSimulated(small).Statistic
             : LikelihoodRatioTest.Compare(reduced, full).Statistic;
 
-    private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng)
+    private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng,
+        bool noiseOnly)
     {
         FitStatus? small = null;
         FitStatus? large = null;
         try
         {
-            var response = Simulate(reduced, rng);
-            var a = GeneralizedLinearModel.Fit(reduced.Specification.WithResponse(response));
+            var spec = reduced.Specification;
+            var response = Simulate(spec.Response, noiseOnly ? new double[reduced.ObservationCount] : reduced.FittedValues,
+                reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng);
+            var offset = noiseOnly ? null : spec.Offset;
+            var a = GeneralizedLinearModel.FitCore(spec.WithResponse(response, offset), correct: noiseOnly);
             small = a.Status;
-            var b = GeneralizedLinearModel.Fit(full.WithResponse(response));
+            var b = GeneralizedLinearModel.FitCore(full.WithResponse(response, offset), correct: noiseOnly);
             large = b.Status;
             if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {
@@ -130,12 +138,6 @@ public sealed partial class ParametricBootstrapTest
         }
 
         return new(small, large, double.NaN);
-    }
-
-    private static Response Simulate(RegressionFit reduced, IRandomSource rng)
-    {
-        return Simulate(reduced.Specification.Response, reduced.FittedValues,
-            reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng);
     }
 
     private static Response Simulate(Response response, ReadOnlySpan<double> means, double scale, IRandomSource rng)

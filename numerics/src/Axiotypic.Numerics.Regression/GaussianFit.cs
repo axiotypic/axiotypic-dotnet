@@ -11,8 +11,8 @@ public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
     private readonly double[]? _restored;
-    private readonly Lazy<RoundingError> _rounding;
-    private readonly Lazy<RoundingError> _roundingLimit;
+    private readonly Lazy<RegressionRounding> _rounding;
+    private readonly Lazy<RegressionRounding> _roundingLimit;
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
