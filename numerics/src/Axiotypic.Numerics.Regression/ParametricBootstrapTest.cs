@@ -55,8 +55,8 @@ public sealed partial class ParametricBootstrapTest
     /// <summary>Simulates from the restricted fit and refits both models to each shared response.</summary>
     /// <remarks>
     /// Fixed designs, offsets and trial counts are retained. Gaussian noise uses the reduced residual
-    /// standard deviation. If the solver had to correct an observed Gaussian fit for rounding, the simulated responses are the
-    /// noise alone, without the means or the offsets. The F statistic does not depend on the means of the reduced model.
+    /// standard deviation. If the means or the offsets are so large that rounding could change the test, the simulated Gaussian
+    /// responses are the noise alone, without either. The F statistic does not depend on the means of the reduced model.
     /// Each replicate uses its own Philox stream. Both refits use the default controls.
     /// See Davison and Hinkley (1997), Bootstrap Methods and their Application, chapter 4.
     /// </remarks>
@@ -88,8 +88,10 @@ public sealed partial class ParametricBootstrapTest
             throw new InvalidOperationException("The expected count exceeds the supported simulation range.");
         }
 
-        // The means of a corrected fit are so large that a simulated response could not hold the digits that the test needs.
-        var noiseOnly = reduced is GaussianFit { IsCorrected: true } || full is GaussianFit { IsCorrected: true };
+        // If the means are too large, a simulated response could not hold the digits that the test needs. A model without an
+        // intercept can also have large terms that cancel in the means.
+        var noiseOnly = reduced is GaussianFit { IsCorrected: true } or GaussianFit { LosesMeans: true } ||
+            full is GaussianFit { IsCorrected: true };
         var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {

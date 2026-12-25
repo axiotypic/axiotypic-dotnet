@@ -13,6 +13,10 @@ public enum PermutationScheme
     /// <summary>Shuffle outcomes within sets of identical null predictors, offsets and trial counts.</summary>
     ExchangeableResponses,
     /// <summary>Shuffle Gaussian residuals from the reduced fit and restore the reduced means.</summary>
+    /// <remarks>
+    /// If the means or the offsets are so large that rounding could change the test, it does not restore them. The F statistic
+    /// does not depend on the means of the reduced model.
+    /// </remarks>
     FreedmanLane,
 }
 
@@ -118,14 +122,27 @@ public sealed class RegressionPermutationTest
             large.CheckNested(small);
             // The permutations keep one number for each weight. The original order must tie with itself, so the observed fits do
             // the same.
-            (small, large) = (Uncorrected(small), Uncorrected(large));
-            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
+            (small, large) = (small.IsCorrected ? Uncorrected(small.Specification) : small,
+                large.IsCorrected ? Uncorrected(large.Specification) : large);
             observed = GaussianStatistic(small.Solution, large.Solution);
             if (double.IsFinite(observed))
             {
                 // Only the order of the statistics counts, so what matters is the change relative to a large statistic.
                 large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
             }
+
+            if (residuals && !double.IsNaN(observed) && small.LosesMeans)
+            {
+                // A sum of these means and a residual loses digits of the means. Both models contain the means, so the residuals
+                // alone give the same statistics. The original order must tie with itself, so the observed fits also use them.
+                var response = Response.Gaussian(Series.Create(small.Residuals.ToArray(), name: full.Response.Name));
+                (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
+                    Uncorrected(large.Specification.WithResponse(response, offset: null)));
+                full = large.Specification;
+                observed = GaussianStatistic(small.Solution, large.Solution);
+            }
+
+            evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -170,8 +187,8 @@ public sealed class RegressionPermutationTest
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
     }
 
-    private static GaussianFit Uncorrected(GaussianFit fit) => !fit.IsCorrected ? fit
-        : (GaussianFit)GeneralizedLinearModel.FitCore(fit.Specification, correct: false).GetFitOrThrow();
+    private static GaussianFit Uncorrected(RegressionSpec spec) =>
+        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {
