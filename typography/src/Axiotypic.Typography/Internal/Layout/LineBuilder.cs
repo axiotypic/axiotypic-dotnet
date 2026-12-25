@@ -33,9 +33,6 @@ internal sealed class LineBuilder(string text, TextStyle style)
     private readonly List<ShapedGlyph> _glyphs = [];
     private readonly List<TextRange> _ranges = [];
 
-    // A text can change script at every letter, and a glyph can come back many times, so find each plan and shape once.
-    private readonly Dictionary<string, ShapePlan> _plans = [];
-    private readonly Dictionary<int, Ink?> _glyphInk = [];
     private readonly ShapeBuffer _buffer = new();
     private long _pen;
     private Ink? _ink;
@@ -145,7 +142,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
         if (_replaces && !characters.All(character => UnicodeLookup.IsRightToLeft(character.Scalar)
             || UnicodeLookup.IsForOtherScripts(character.Scalar, s_scripts, out _)))
         {
-            _ = PlanFor(run);
+            _ = style.PlanFor(run);
         }
 
         var shapedTo = 0;
@@ -287,7 +284,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
 
         var part = run.Slice(first, last);
         var font = style.Face.ShapingFont;
-        var plan = PlanFor(run.Run);
+        var plan = style.PlanFor(run.Run);
         _buffer.Clear();
         part.AddTo(_buffer);
         var glyphs = RunShaper.Shape(font, plan, _buffer);
@@ -308,7 +305,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
             {
                 Replace(sources[i], NoGlyph("The font has no glyph for these characters together.", sources[i]));
             }
-            else if (isInvisible && cluster.Any(glyph => glyph.Advance != 0 || InkOf(glyph.GlyphId) is not null))
+            else if (isInvisible && cluster.Any(glyph => glyph.Advance != 0 || style.Face.GetInk(glyph.GlyphId) is not null))
             {
                 // FindProblem checked the glyph of the character, but a rule can change it or its advance.
                 Replace(sources[i], NoGlyph("The font shows characters that are invisible in a line.", sources[i]));
@@ -353,17 +350,6 @@ internal sealed class LineBuilder(string text, TextStyle style)
         return isInvisible;
     }
 
-    private ShapePlan PlanFor(ScriptRun run)
-    {
-        if (!_plans.TryGetValue(run.Script, out var plan))
-        {
-            plan = ShapePlanner.Create(style.Face.ShapingFont, style, run);
-            _plans.Add(run.Script, plan);
-        }
-
-        return plan;
-    }
-
     private void Add(ShapedGlyph glyph, SourceRange source)
     {
         _glyphs.Add(glyph);
@@ -378,7 +364,7 @@ internal sealed class LineBuilder(string text, TextStyle style)
             var start = _pen;
             foreach (var glyph in _glyphs)
             {
-                if (InkOf(glyph.GlyphId) is { } ink)
+                if (style.Face.GetInk(glyph.GlyphId) is { } ink)
                 {
                     _ink = ink.Move(_pen + glyph.OffsetX, glyph.OffsetY).Union(_ink);
                 }
@@ -404,20 +390,9 @@ internal sealed class LineBuilder(string text, TextStyle style)
         _ranges.Clear();
     }
 
-    private Ink? InkOf(int glyph)
-    {
-        if (!_glyphInk.TryGetValue(glyph, out var ink))
-        {
-            ink = Ink.Of(style.Face.GetOutline(glyph));
-            _glyphInk.Add(glyph, ink);
-        }
-
-        return ink;
-    }
-
     private bool IsVisible(int glyph)
     {
-        return style.Face.GetAdvance(glyph) != 0 || InkOf(glyph) is not null;
+        return style.Face.GetAdvance(glyph) != 0 || style.Face.GetInk(glyph) is not null;
     }
 
     private bool IsRejected => !_replaces && _problems.Count > 0;

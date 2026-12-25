@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Axiotypic.Values;
 
 /// <summary>
@@ -48,9 +50,7 @@ public static class ValueParser
         where T : IEquatable<T>, ISpanParsable<T>
         where TValue : struct, IValue<TValue, T>
     {
-        if ((typeof(T) == typeof(AsciiString) || typeof(T) == typeof(CharSequence) || typeof(T) == typeof(string))
-            && TValue.MaxSerializedCharLength > 0
-            && s.Length > TValue.MaxSerializedCharLength)
+        if (IsTooLong<TValue, T>(s.Length))
         {
             result = default;
             return false;
@@ -76,12 +76,48 @@ public static class ValueParser
     {
         ArgumentNullException.ThrowIfNull(s);
 
-        if (TValue.TryParse(s, provider, out var result))
+        if (TryParseText<TValue>(s, provider, out var result))
         {
             return result;
         }
 
         return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
+
+        // On IValue, the span overload hides the string overload inherited from IParsable.
+        static bool TryParseText<TSelf>(string text, IFormatProvider? formatProvider, out TSelf value)
+            where TSelf : struct, IParsable<TSelf> => TSelf.TryParse(text, formatProvider, out value);
+    }
+
+    /// <summary>
+    /// Attempts to parse a <typeparamref name="TValue"/> from the specified string using the supplied format provider,
+    /// without copying the string if <typeparamref name="T"/> can keep it.
+    /// </summary>
+    /// <typeparam name="TValue">The value type to parse.</typeparam>
+    /// <typeparam name="T">The underlying type, whose <see cref="IParsable{TSelf}"/> method for strings reads
+    /// <paramref name="s"/>.</typeparam>
+    /// <param name="s">The text to parse. With an underlying type of <see cref="CharSequence"/> or <see cref="string"/>,
+    /// the result refers to this string.</param>
+    /// <param name="provider">The format provider for the underlying type, or <see langword="null"/>.</param>
+    /// <param name="result">The parsed value, or the default value if parsing fails.</param>
+    /// <returns><see langword="true"/> if <paramref name="s"/> is a valid <typeparamref name="TValue"/>, or
+    /// <see langword="false"/> if it is not valid or is <see langword="null"/>.</returns>
+    public static bool TryParseString<TValue, T>(
+        [NotNullWhen(true)] string? s,
+        IFormatProvider? provider,
+        out TValue result)
+        where T : IEquatable<T>, IParsable<T>
+        where TValue : struct, IValue<TValue, T>
+    {
+        if (s is not null
+            && !IsTooLong<TValue, T>(s.Length)
+            && T.TryParse(s, provider, out var valueResult)
+            && TValue.TryFromValue(valueResult, out result))
+        {
+            return true;
+        }
+
+        result = default;
+        return false;
     }
 
     /// <summary>
@@ -144,5 +180,15 @@ public static class ValueParser
         }
 
         return ThrowHelper.ThrowFormatException<TValue>($"Invalid {typeof(TValue).Name} value.");
+    }
+
+    // These underlying types hold the characters of the text, so text above the limit cannot be a valid value.
+    private static bool IsTooLong<TValue, T>(int length)
+        where T : IEquatable<T>
+        where TValue : struct, IValue<TValue, T>
+    {
+        return (typeof(T) == typeof(AsciiString) || typeof(T) == typeof(CharSequence) || typeof(T) == typeof(string))
+            && TValue.MaxSerializedCharLength > 0
+            && length > TValue.MaxSerializedCharLength;
     }
 }

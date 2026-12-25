@@ -298,13 +298,7 @@ public sealed partial class MixedModelFit
                 continue;
             }
 
-            result[i] = Summary.Link switch
-            {
-                Link.Log => Math.Exp(eta),
-                Link.Logit when eta < 0 => Math.Exp(eta) / (1 + Math.Exp(eta)),
-                Link.Logit => 1 / (1 + Math.Exp(-eta)),
-                _ => eta,
-            };
+            result[i] = RegressionSpec.Mean(Summary.Link, eta);
             if (!double.IsFinite(result[i]))
             {
                 throw new OverflowException($"The prediction overflowed at row {i}.");

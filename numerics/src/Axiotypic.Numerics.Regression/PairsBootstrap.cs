@@ -71,10 +71,7 @@ public sealed class PairsBootstrap
             throw new ArgumentException("Use a contrast from the fitted schema.", nameof(contrast));
         }
 
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         if (!Enum.IsDefined(method))
         {

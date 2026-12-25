@@ -30,11 +30,11 @@ internal sealed class SatterthwaiteSummary
     internal ReadOnlyMemory<double> Scales { get; }
     internal ReadOnlyMemory<double> Information { get; }
 
-    internal double DegreesOfFreedom(ReadOnlySpan<double> weights, double variance)
+    internal double DegreesOfFreedom(ReadOnlySpan<double> weights, double variance, string parameter)
     {
         if (!(variance > 0) || !double.IsFinite(variance))
         {
-            throw new ArgumentException("Supply a contrast with finite positive variance.", nameof(weights));
+            throw new ArgumentException("Supply a contrast with finite positive variance.", parameter);
         }
 
         var root = Root.Span;

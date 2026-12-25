@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -78,7 +79,12 @@ public abstract class RegressionFit
     public ContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
-        return new ContrastEstimate(CheckContrast(contrast), this);
+        return Estimate(contrast, nameof(contrast));
+    }
+
+    private protected ContrastEstimate Estimate(Contrast contrast, string parameter)
+    {
+        return new ContrastEstimate(CheckContrast(contrast, parameter), this);
     }
 
     /// <summary>Returns a view of this fit whose standard errors, tests and intervals use another method.</summary>
@@ -122,12 +128,14 @@ public abstract class RegressionFit
     }
 
     /// <summary>Returns the contrast if this fit can evaluate it.</summary>
-    internal Contrast CheckContrast(Contrast contrast)
+    /// <param name="contrast">The contrast.</param>
+    /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>
+    internal Contrast CheckContrast(Contrast contrast, string parameter)
     {
         RequireInference();
         if (contrast.Schema != Schema)
         {
-            throw new ArgumentException("Use a contrast from the fitted schema.", nameof(contrast));
+            throw new ArgumentException("Use a contrast from the fitted schema.", parameter);
         }
 
         return contrast;
@@ -138,7 +146,7 @@ public abstract class RegressionFit
 
     private protected double WaldStatistic(LinearHypothesis hypothesis)
     {
-        CheckContrast(hypothesis.Contrast);
+        CheckContrast(hypothesis.Contrast, nameof(hypothesis));
         if (hypothesis.Contrast.RowCount > Rank)
         {
             throw new ArgumentException("There are more restrictions than coefficients.", nameof(hypothesis));
@@ -264,8 +272,15 @@ public abstract class RegressionFit
         {
             // Only a variance that a double cannot hold is infinite. A sum for two coefficients can also leave the
             // range on the way to a result within it, and then it can be infinite or not a number.
-            var magnitude = 0.0;
-            for (var k = 0; k < row.Length; k++)
+            var sums = Vector<double>.Zero;
+            var k = 0;
+            for (; k <= row.Length - Vector<double>.Count; k += Vector<double>.Count)
+            {
+                sums += Vector.Abs(new Vector<double>(row[k..]) * new Vector<double>(other[k..]));
+            }
+
+            var magnitude = Vector.Sum(sums);
+            for (; k < row.Length; k++)
             {
                 magnitude += Math.Abs(row[k] * other[k]);
             }

@@ -538,6 +538,46 @@ let priors =
 `BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
 give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
 
+### Pair the inputs of a distribution
+
+An input with one value for each element pairs with the elements by position. If the input and the new parameter have the
+same element names in different orders, `Parameter` throws an `ArgumentException` and the model does not change. Use
+`Functions.Gather` to change the order of an input.
+
+```csharp
+var towns = new Model();
+var town = new Dimension("town", ["Leeds", "York", "Hull"]);
+var byName = new Dimension("town", ["Hull", "Leeds", "York"]);
+var level = towns.Parameter("level", new Normal(0, 1), town);
+// towns.Parameter("next", new Normal(level, 0.1), byName) throws, because next[Hull] would use level[Leeds].
+var next = towns.Parameter("next", new Normal(Functions.Gather(level, [2, 0, 1]), 0.1), byName);
+```
+
+```fsharp
+let towns =
+    bayes {
+        let town = Dimension("town", [| "Leeds"; "York"; "Hull" |])
+        let byName = Dimension("town", [| "Hull"; "Leeds"; "York" |])
+        let! level = parameterOn "level" town (Normal(0., 1.))
+        // parameterOn "next" byName (Normal(level, Expr.FromDouble 0.1)) throws when the model is built.
+        let sorted = Functions.Gather(level, ReadOnlySpan [| 2; 0; 1 |])
+        return! parameterOn "next" byName (Normal(sorted, Expr.FromDouble 0.1))
+    }
+```
+
+- Group keys count as names. An input with group keys can be out of order with a parameter that has names, and the
+  other way round.
+- Two inputs of one distribution, such as a mean and a standard deviation, also need the same order. This applies to
+  `Observe` and `Outcome` too. Observed values have no names, so check yourself that they are in the order of the inputs.
+- A calculation keeps the names of the parameters in it. If you give it names of its own with `Deterministic`, the
+  expression that `Deterministic` returns has those too. The expression that you passed does not, so use the returned one
+  as the input. A result of `Functions.Gather` has no names.
+- Names that differ, or that only overlap, pair by position. So do elements without names.
+- Arithmetic such as `level + other` pairs by position and compares no names. If it combines two orders of the same names,
+  the result has no order of its own, so it is not compared with another input. `new Normal(sum, sum)` and
+  `new Normal(sum, Functions.Exp(sum))` are therefore accepted. A new parameter with those names still needs every
+  parameter in the calculation to have its order.
+
 ### Estimate the scale of several positive values
 
 Pass an expression as the scale to estimate it. Pass a `Dimension` to declare one value per element.
@@ -553,7 +593,8 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 ```
 
 - A scale with one value applies to every element. A scale with one value per element pairs with
-  them in order. Any other length is an error.
+  them in order. Any other length is an error. If both have names, the names must be [in the same
+  order](#pair-the-inputs-of-a-distribution).
 - A constant scale must be positive and finite in every element, or the call throws. If an expression gives a
   scale that is not positive, the density rejects that position and a prior draw throws `ArithmeticException`.
   `Normal` treats its standard deviation in the same way.
@@ -983,8 +1024,8 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
   give the same text, the summary shows positions for all of them.
 - A saved file keeps the names and the keys.
-- If a calculation has the same names as a parameter in it, or the same group keys, they must be in the same order.
-  Another order gives an error. To change the order of the values, use `Functions.Gather`.
+- If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
+  in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
 ## Check convergence and sampling precision
 

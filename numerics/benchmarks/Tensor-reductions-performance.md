@@ -15,7 +15,9 @@ At length 16 the contiguous mean took 442 ns and the scalar loop 484 ns.
 
 The variance adds the squared deviations in eight running sums with SIMD. For length 1,024 the
 contiguous variance took 24.55 µs, close to the 25.04 µs for calling the span kernel once per
-vector. The strided variance took 106.00 µs.
+vector. The strided variance took 106.00 µs with a copy of each vector in pooled storage. Strided
+vectors of doubles that start at neighboring elements, as here, are reduced together without that
+copy, and these measurements do not include that.
 
 | Method | Length | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |

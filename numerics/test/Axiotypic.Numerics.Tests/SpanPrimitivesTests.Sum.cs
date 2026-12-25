@@ -28,4 +28,16 @@ public partial class SpanPrimitivesTests
         _ = Assert.Throws<OverflowException>(
             () => SpanPrimitives.SumChecked<double, long>(values));
     }
+
+    [Fact]
+    public void SumChecked_Double_WithoutAMethod_AddsFromLeftToRight()
+    {
+        // The first two values overflow, although the whole sum fits.
+        double[] values = [double.MaxValue, double.MaxValue, -double.MaxValue];
+
+        Assert.Equal(double.PositiveInfinity, SpanPrimitives.SumChecked<double>(values));
+        Assert.Equal(double.PositiveInfinity, SpanPrimitives.SumChecked<double, double>(values));
+        Assert.Equal(double.MaxValue, SpanPrimitives.SumChecked<double>(values, SummationCompensation.None));
+        Assert.Equal(double.MaxValue, SpanPrimitives.SumChecked<double, double>(values, SummationCompensation.None));
+    }
 }

@@ -36,7 +36,7 @@ public sealed class NumericsRegressionTests
     }
 
     [Fact]
-    public void SeriesCreate_WrapsArrayByReference_AndCachesReadOnlySeries()
+    public void SeriesCreate_WrapsArrayByReference()
     {
         int[] backing = [10, 20, 30];
         var series = Series.Create(backing, "shared");

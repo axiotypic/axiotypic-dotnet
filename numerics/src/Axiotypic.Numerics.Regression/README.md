@@ -247,8 +247,8 @@ uses iteratively reweighted least squares. It scales columns by their maximum ab
 the design by SVD and iterates on coefficients of the orthonormal left factor. This preserves precision when
 predictors have large origins, such as calendar years, or are strongly correlated. The start is a projection of
 finite empirical logits after subtracting offsets. Each iteration factors the square-root weighted design by SVD, solves
-for a change in coefficients and halves the step if deviance increases. The default relative rank
-threshold is the larger matrix dimension times machine epsilon. A singular original design fails
+for a change in coefficients and halves the step if deviance increases by more than rounding can explain. The default
+relative rank threshold is the larger matrix dimension times machine epsilon. A singular original design fails
 before iteration. Loss of numerical rank during iteration prevents inference.
 
 Rounding can still prevent a fit in extreme cases. Center predictors whose origin is many millions
@@ -258,8 +258,10 @@ of times their spread, and remove the common part of offsets larger than about 1
 a full step whose largest change in fitted log odds is at most the tolerance. A direction that
 improves at least one pure row and worsens no observed outcome indicates
 [complete or quasi-complete separation](https://search.r-project.org/CRAN/refmans/detectseparation/html/detect_separation.html).
-This check uses the scoring directions. It can miss separating directions, in which case the
-iteration limit or loss of rank can yield `NotConverged`. Examine the design in either case.
+Moving a predictor further from zero affects this check only through the rounding of its values. A value that is not
+whole, such as 2000.1, is stored rounded, so an observation that opposes the direction by no more than that rounding
+counts as none. The check uses the scoring directions, so it can miss other separating directions. The iteration limit
+or loss of rank can then yield `NotConverged`. Examine the design in either case.
 
 The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion
 is fixed at one. Inference remains available for a full-rank saturated fit with a finite maximum.
@@ -506,20 +508,28 @@ To check a design without fitting it, call `DesignRank.Find(design)`.
   Size is the square root of the sum of squares. The answer does not depend on units or on the number of rows.
 - **Rule for a contrast.** Each aliased column implies a value for its entry: the sum of the other entries times their
   coefficients in the combination. The contrast is estimable if each entry is close enough to that value. If the
-  difference is more than 1% of the terms in that sum, it is not.
+  difference is more than 1% of the terms in that sum, it is not, unless the difference is only rounding.
   [The API documentation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/DesignRank.cs)
   gives both limits.
 - **Tolerance.** The default is 1e-13, and `DesignRank.Tolerance` reports the value used. It assumes that the data have
   about 15 correct digits. If a combination was first rounded to 12 digits or to single precision, the check misses it
   unless you pass a larger `rankTolerance`.
 - **Time stamps that are very close together.** The check can call a start and an end the same column, for example in Unix
-  microseconds about 100 µs apart. Use the duration instead of the end time, or a smaller tolerance.
+  microseconds about 100 µs apart. With their midpoint as a third column, this can happen with durations spread over up
+  to about 2,500 µs. In some column orders, the check then accepts a change in one of the three alone. Use the duration
+  instead of the end time, or a smaller tolerance.
 - **Columns that nearly repeat each other.** If the design keeps two such columns, the check can accept a contrast with
   a small part that the data cannot estimate. For example, take a start, an end and their midpoint in Unix microseconds,
   with durations spread over 2,000 µs. The check refuses the coefficient of the start alone. It can accept that
   coefficient beside an entry 100 times as large. Use the duration instead of the end time, or a tolerance of 1e-14.
 - **Rows that are almost equal.** Use `Contrast.Difference` to compare them. It keeps both rows, so the check can allow
-  for their rounding. If you subtract the rows yourself and pass the result to `Contrast.Linear`, the check can refuse it.
+  for their rounding. If you subtract or average rows yourself and pass the result to `Contrast.Linear`, the check can
+  refuse a result that is small next to those rows.
+- **Small parts beside large entries.** The check allows for rounding relative to the largest entry in the contrast. With
+  times in Unix microseconds, a change of up to a few hundred microseconds in one of a start, an end and their midpoint
+  can pass beside a difference between groups. On its own, the check refuses it.
+- **Rounded data with no spare rows.** If the design has as many independent columns as rows, the check sometimes refuses
+  a coefficient that the combination does not use.
 - **Large designs.** The fit uses the ordinary solver on the independent columns. The limit of that solver grows with the
   number of rows. With a million rows it can refuse columns that differ by less than about 2e-10 of their size, and
   `FitEstimable` then gives `RankDeficient`. `DesignRank.Find` still reports the rank.
@@ -647,14 +657,12 @@ var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
 var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
     categories: new CategorySet<int>([1, 2, 3, 4]));
 var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
-if (GeneralizedLinearMixedModel.Fit(spec) is MixedModelFit fit)
-{
-    var population = fit.Coefficients[0];             // 4
-    var schools = fit.Varying[0];
-    var variance = schools.Covariance[0, 0];         // 19 / 3
-    var deviation = schools.Modes[0, 0];             // -2.85
-    var conditional = fit.FittedValues[0];           // 1.15
-}
+var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+var population = fit.Coefficients[0];     // 4
+var schools = fit.Varying[0];
+var variance = schools.Covariance[0, 0];  // 19 / 3
+var deviation = schools.Modes[0, 0];      // -2.85
+var conditional = fit.FittedValues[0];    // 1.15
 ```
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated

@@ -311,17 +311,22 @@ public sealed class LogNormalDistributionTests
     [Fact]
     public void Calls_AllocateNoMoreThanTheNormalDistribution()
     {
-        // A debug build allocates when it reads a table of coefficients, which both distributions do equally often.
-        var allocated = CountBytes(new LogNormalDistribution(4.6, 0.3), Math.Exp(4.5), Math.Exp(4.8));
-        Assert.Equal(CountBytes(new NormalDistribution(4.6, 0.3), 4.5, 4.8), allocated);
+        // A debug build allocates when it reads a table of coefficients. Both distributions do that equally often if there
+        // are few draws. For more, the normal distribution reads a table once for many of them.
+        var normal = new NormalDistribution(4.6, 0.3);
+        var logNormal = new LogNormalDistribution(4.6, 0.3);
+        var allocated = CountBytes(logNormal, Math.Exp(4.5), Math.Exp(4.8), count: 8);
+        Assert.Equal(CountBytes(normal, 4.5, 4.8, count: 8), allocated);
 #if !DEBUG
         Assert.Equal(0, allocated);
+        Assert.Equal(0, CountBytes(normal, 4.5, 4.8, count: 300));
+        Assert.Equal(0, CountBytes(logNormal, Math.Exp(4.5), Math.Exp(4.8), count: 300));
 #endif
 
-        static long CountBytes(ContinuousDistribution distribution, double below, double above)
+        static long CountBytes(ContinuousDistribution distribution, double below, double above, int count)
         {
             var rng = new Pcg64Dxsm(238);
-            var draws = new double[16];
+            var draws = new double[count];
             Run();
 
             var before = AllocationCounter.Start();

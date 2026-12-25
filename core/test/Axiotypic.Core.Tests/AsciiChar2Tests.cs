@@ -132,6 +132,17 @@ public class AsciiChar2Tests
         Assert.Equal("ab", new AsciiChar2("aB").ToStringLower());
     }
 
+    [Fact]
+    public void GetHashCode_DiffersForEveryPairOfCharacters()
+    {
+        var hashes = new HashSet<int>();
+
+        for (var i = 0; i < 128 * 128; i++)
+        {
+            Assert.True(hashes.Add(new AsciiChar2((char)(i / 128), (char)(i % 128)).GetHashCode()));
+        }
+    }
+
     [Theory]
     [InlineData("ab", "ab", 0, 0)]
     [InlineData("ab", "ac", -1, -1)]

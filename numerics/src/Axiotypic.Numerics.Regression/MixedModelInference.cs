@@ -31,17 +31,7 @@ public sealed class MixedContrastEstimate
         Contrast = contrast;
         _inference = inference;
         _values = contrast.Evaluate(fit.Coefficients);
-        var n = contrast.RowCount;
-        _covariance = new double[checked(n * n)];
-        contrast.TransformCovariance(fit.Covariance, new TensorSpan<double>(_covariance, [n, n]));
-        for (var i = 0; i < n; i++)
-        {
-            for (var j = 0; j < i; j++)
-            {
-                var average = 0.5 * (_covariance[i * n + j] + _covariance[j * n + i]);
-                _covariance[i * n + j] = _covariance[j * n + i] = average;
-            }
-        }
+        _covariance = KenwardRogerInference.Transform(contrast, fit.Covariance);
     }
 
     /// <summary>Gets the labeled linear combinations in schema order.</summary>
@@ -51,24 +41,24 @@ public sealed class MixedContrastEstimate
     /// <summary>Gets the row-by-row covariance at the fitted variance components.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_values.Length, _values.Length]);
     /// <summary>Tests one contrast against zero using its own degrees of freedom.</summary>
-    public SatterthwaiteTTest this[int row] => Test(row, 0);
+    public SatterthwaiteTTest this[int row] => Test(row, 0, nameof(row));
 
-    internal SatterthwaiteTTest Test(int row, double target)
+    internal SatterthwaiteTTest Test(int row, double target, string parameter)
     {
         var weights = Contrast.RowSpan(row);
         var variance = Covariance[row, row];
-        var df = _inference.DegreesOfFreedom(weights, variance);
+        var df = _inference.DegreesOfFreedom(weights, variance, parameter);
         var error = Math.Sqrt(variance);
         var t = (_values[row] - target) / error;
         return new(_values[row], error, t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
     }
 
-    internal SatterthwaiteFTest Joint(ReadOnlySpan<double> target)
+    internal SatterthwaiteFTest Joint(ReadOnlySpan<double> target, string parameter)
     {
         var n = Contrast.RowCount;
         if (n == 1)
         {
-            var test = Test(0, target[0]);
+            var test = Test(0, target[0], parameter);
             return new(test.Statistic * test.Statistic, 1, test.DegreesOfFreedom, test.PValue);
         }
 
@@ -77,7 +67,7 @@ public sealed class MixedContrastEstimate
         var eigenvalues = decomposition.Eigenvalues;
         if (!(eigenvalues[0] > n * (Math.BitIncrement(1.0) - 1) * eigenvalues[^1]))
         {
-            throw new ArgumentException("Supply linearly independent restrictions.", nameof(target));
+            throw new ArgumentException("Supply linearly independent restrictions.", parameter);
         }
 
         var vectors = decomposition.GetEigenvectors();
@@ -99,7 +89,7 @@ public sealed class MixedContrastEstimate
                 }
             }
 
-            degrees[k] = _inference.DegreesOfFreedom(weights, eigenvalues[k]);
+            degrees[k] = _inference.DegreesOfFreedom(weights, eigenvalues[k], parameter);
             var t = difference / Math.Sqrt(eigenvalues[k]);
             statistic += t * t;
         }
@@ -121,9 +111,14 @@ public sealed partial class MixedModelFit
     public MixedContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
+        return Estimate(contrast, nameof(contrast));
+    }
+
+    private MixedContrastEstimate Estimate(Contrast contrast, string parameter)
+    {
         if (contrast.Schema != Schema)
         {
-            throw new ArgumentException("Use a contrast from the fitted population schema.", nameof(contrast));
+            throw new ArgumentException("Use a contrast from the fitted population schema.", parameter);
         }
 
         if (_satterthwaite is null)
@@ -146,7 +141,7 @@ public sealed partial class MixedModelFit
             throw new ArgumentException("Supply a single restriction.", nameof(hypothesis));
         }
 
-        return Estimate(hypothesis.Contrast).Test(0, hypothesis.Target[0]);
+        return Estimate(hypothesis.Contrast, nameof(hypothesis)).Test(0, hypothesis.Target[0], nameof(hypothesis));
     }
 
     /// <summary>Tests independent Gaussian population restrictions using a small-sample F reference.</summary>
@@ -160,7 +155,7 @@ public sealed partial class MixedModelFit
 
         if (hypothesis.Contrast.RowCount == 1)
         {
-            return Estimate(hypothesis.Contrast).Joint(hypothesis.Target);
+            return Estimate(hypothesis.Contrast, nameof(hypothesis)).Joint(hypothesis.Target, nameof(hypothesis));
         }
 
         // Normalize the coefficients before forming L V Lᵀ. This keeps the eigenspaces
@@ -169,7 +164,7 @@ public sealed partial class MixedModelFit
         var (contrast, scales) = NormalizeRestrictions(hypothesis);
         var targets = hypothesis.Target.ToArray();
         TensorPrimitives.Divide<double>(targets, scales, targets);
-        return Estimate(contrast).Joint(targets);
+        return Estimate(contrast, nameof(hypothesis)).Joint(targets, nameof(hypothesis));
     }
 
     internal (Contrast Contrast, double[] Scales) NormalizeRestrictions(LinearHypothesis hypothesis)
@@ -200,10 +195,7 @@ public sealed partial class MixedModelFit
 
     internal static (double Lower, double Upper) ConfidenceInterval(double estimate, double error, double degrees, double level)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
+        StudentTInference.ValidateLevel(level);
 
         var critical = new StudentTDistribution(degrees).UpperQuantile((1 - level) / 2);
         return (Math.FusedMultiplyAdd(-critical, error, estimate), Math.FusedMultiplyAdd(critical, error, estimate));

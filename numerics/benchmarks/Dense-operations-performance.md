@@ -125,6 +125,12 @@ All solves use double precision. Each column of B is one right-hand side.
   of C. `MatrixVector` multiplies B by a vector of matching length.
   `LogDeterminant` always reads the same factor, independent of column count.
 
+The times of the batches come from an earlier loop, which read and wrote the sums of an
+equation once for each row already solved. The current loop does that only for the first
+few equations and where the processor has no fused multiply-add for vectors. For the
+others it keeps the sums of up to eight vectors of columns in registers while it goes
+through all of the solved rows.
+
 ## Reproduce
 
 Run from a clean checkout. BenchmarkDotNet searches by project name, so an

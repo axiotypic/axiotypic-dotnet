@@ -491,6 +491,29 @@ public sealed class RobustErrorTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    [InlineData(1e6)]
+    public void RowsWithEqualWeightsKeepTheirErrors(double origin)
+    {
+        // Each pair of rows has a mean count of 5, so both fits have equal means and the same residuals. The weights are
+        // then equal, and no axis of the weighted design is special. The errors are right only if both of their
+        // factorizations choose the same axes.
+        double[] y = [4, 6, 1, 9, 3, 7, 5, 5, 0, 10, 2, 8];
+        var x = Array.ConvertAll([0.0, 0, 1, 1, 3, 3, 4, 4, 7, 7, 9, 9], value => value + origin);
+        var z = Array.ConvertAll([5.0, 5, 2, 2, 8, 8, 1, 1, 6, 6, 3, 3], value => value + origin);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("z", z).Build();
+        var counts = GeneralizedLinearModel.FitPoisson(
+            new RegressionSpec(design, Response.Poisson(Counts(y)), Link.Log)).GetFitOrThrow().WithErrors(ErrorMethod.UnequalVariance());
+        var normal = FitGaussian(y, terms => terms.Continuous("x", x).Continuous("z", z))
+            .WithErrors(ErrorMethod.UnequalVariance());
+        for (var i = 1; i < 3; i++)
+        {
+            Assert.Equal(1, 5 * counts.GetCoefficientTest(i).StandardError / normal.GetCoefficientTest(i).StandardError, 1e-9);
+        }
+    }
+
     [Fact]
     public void AMeanOfANewRowHasTheIntervalOfItsContrast()
     {

@@ -227,7 +227,7 @@ var predictors = Intercept
 | `IReadOnlySeries<T>` | Infer each element type independently for mutable and read-only series. |
 | `IsCategorical`, `Categories` | Keep all declared levels, including absent ones. Numeric codes stay categorical. |
 | `IsNumeric` without categories | Use a continuous term in the original units. |
-| `ValueLabels` | Supply display text. Key identity and coding come from the categories. |
+| `ValueLabels` | Not used. Column names show the category keys. |
 
 The [coding defaults](#coding-categorical-inputs) make A the reference for these unordered string keys.
 A string series without categories needs an explicit categorical declaration and levels. Report a missing
@@ -318,8 +318,8 @@ var named = Include(Intercept, Cross(age, group));
 - **Small public surface.** The static `Formula` factories produce descriptors. A `MainEffect` is a
   single-term `TermSet`. Define `TermSet + TermSet` on `TermSet` and `MainEffect * MainEffect` on
   `MainEffect`, both returning a new `TermSet`. The operators delegate to `Include` and `Cross`.
-  This keeps `age * group * site` out of the two-way API. A bound `Term` has column indices and a schema ID.
-  An unbound descriptor has neither.
+  This keeps `age * group * site` out of the two-way API. A bound `Term` has column indices and belongs to one
+  schema. An unbound descriptor has neither.
 - **Identity.** Reusing a declaration is idempotent. For example, `age + age * group` includes age once.
   Compare source names, types, transforms, levels, coding and equality rules. Reject conflicting definitions
   of the same source. Recognize a reversed interaction as the same pair and retain its first ordering.
@@ -342,7 +342,7 @@ model.Observe("successes", spec, beta);
 
 Test equality of the expanded, crossed and named forms and the equivalent builder output. Compare term order,
 numeric columns, response counts, prediction rows and contrasts. A separate bind can produce equivalent
-columns with different schema IDs. Pass the same bound object to both fits when sharing contrasts.
+columns in a different schema. Pass the same bound object to both fits when sharing contrasts.
 
 ### Varying intercepts and slopes
 
@@ -498,8 +498,7 @@ var fromSeries = new RegressionSpec(fromFrame, grouped, Link.Logit);
   align by position. Callers must join or reorder independently collected columns before building a design.
 - **Meaning.** [Series metadata](../numerics/src/Axiotypic.Numerics/IReadOnlySeries.cs) describes the source.
   Integer group codes can be both `IsNumeric` and `IsCategorical`. Categorization takes precedence. Reject
-  continuous use of a categorical series until the caller supplies numeric scores. A value label can improve
-  a display name. It cannot define a level, a coefficient ID or a comparison.
+  continuous use of a categorical series until the caller supplies numeric scores. Value labels are not used.
 - **Ownership.** Resolve typed series once and read `AsReadOnlySpan()`. Snapshot the values and the metadata
   needed for encoding when added. Editing the source or its category set later must leave the design unchanged.
   At prediction use the training keys, order and comparer even if the new frame has different display labels.
@@ -507,7 +506,7 @@ var fromSeries = new RegressionSpec(fromFrame, grouped, Link.Logit);
 ### Numeric storage and tensor axes
 
 Use generic inputs with checked conversions to `double` for the initial fitting path. Recognize missing values
-in their original type before conversion. A category retains its original key type. Value labels are for display.
+in their original type before conversion. A category retains its original key type.
 Use a dense rank-2 tensor with observations along dimension 0 and coefficients along dimension 1.
 `AsTensorSpan()` returns a borrowed `ReadOnlyTensorSpan<double>` over owned row-major storage.
 `RowSpan(i)` returns a `ReadOnlySpan<double>`. Allow `schema.TransformInto(data, destination)` to fill a

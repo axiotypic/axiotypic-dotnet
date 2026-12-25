@@ -113,7 +113,33 @@ public sealed class GaussianFitTests
         Assert.Equal(8, mean.Mean, 12);
         Assert.Equal(8 - Math.Sqrt(3.5), mean.Lower, 12);
         Assert.Equal(8 + Math.Sqrt(5), observation.Upper, 12);
-        Assert.Throws<ArgumentOutOfRangeException>(() => fit.GetPredictionIntervals(rows, shifts, double.NaN));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(-0.5)]
+    [InlineData(95)]
+    [InlineData(double.NaN)]
+    public void EveryIntervalRejectsALevelThatIsNotBetweenZeroAndOne(double level)
+    {
+        var design = new DesignMatrixBuilder(3).Intercept().Build();
+        var fit = GeneralizedLinearModel.FitGaussian(new(design, Response.Gaussian([1, 2, 3]), Link.Identity)).GetFitOrThrow();
+        Action[] intervals =
+        [
+            () => fit.GetConfidenceIntervals(design, level: level),
+            () => fit.GetPredictionIntervals(design, level: level),
+            () => new MarginalEstimate(2, 1, 2, 5, 0.1).GetConfidenceInterval(level),
+            () => new SatterthwaiteTTest(2, 1, 2, 5, 0.1).GetConfidenceInterval(level),
+            () => PairsBootstrap.ConfidenceIntervals(fit, 10, 1, level: level,
+                cancellationToken: TestContext.Current.CancellationToken),
+        ];
+
+        foreach (var interval in intervals)
+        {
+            var exception = Assert.Throws<ArgumentOutOfRangeException>(nameof(level), interval);
+            Assert.Equal<object>(level, exception.ActualValue);
+        }
     }
 
     [Theory]

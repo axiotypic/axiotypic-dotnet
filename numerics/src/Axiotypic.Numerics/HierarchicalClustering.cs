@@ -38,8 +38,8 @@ public static class HierarchicalClustering
     }
 
     /// <summary>Clusters a copy of a condensed distance vector. For Ward linkage supply observations to Fit.</summary>
-    /// <exception cref="NumericsArgumentException">The length is not a number of pairs, a distance is negative or not
-    /// finite, or the method is Ward linkage.</exception>
+    /// <exception cref="NumericsArgumentException">There are no distances, the length is not a number of pairs, a
+    /// distance is negative or not finite, or the method is Ward linkage.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named one.</exception>
     public static Dendrogram FromDistances(ReadOnlySpan<double> distances, LinkageMethod method = LinkageMethod.Single)
     {
@@ -74,6 +74,16 @@ public static class HierarchicalClustering
             }
         }
 
+        // The distance between slots i < j is at offsets[i] + j.
+        var offsets = new int[n];
+        // The slots of the clusters that remain. They stay in ascending order, so that the lowest one wins a tie.
+        var slots = new int[n];
+        for (var i = 0; i < n; i++)
+        {
+            offsets[i] = (int)((long)i * (2 * n - i - 1) / 2) - i - 1;
+            slots[i] = i;
+        }
+
         var sizes = new int[n];
         Array.Fill(sizes, 1);
         var chain = new int[n];
@@ -81,9 +91,10 @@ public static class HierarchicalClustering
         var joins = new (ClusterMerge Merge, int Step)[n - 1];
         for (var step = 0; step < joins.Length; step++)
         {
+            var active = slots.AsSpan(0, n - step);
             if (length == 0)
             {
-                chain[length++] = Array.FindIndex(sizes, static size => size != 0);
+                chain[length++] = active[0];
             }
 
             // Extend until the last two clusters are mutual nearest neighbors. Keeping the prefix
@@ -94,15 +105,15 @@ public static class HierarchicalClustering
             {
                 a = chain[length - 1];
                 b = length > 1 ? chain[length - 2] : -1;
-                height = b < 0 ? double.PositiveInfinity : distances[Index(a, b, n)];
-                for (var k = 0; k < n; k++)
+                height = b < 0 ? double.PositiveInfinity : distances[Index(offsets, a, b)];
+                foreach (var k in active)
                 {
-                    if (sizes[k] == 0 || k == a)
+                    if (k == a)
                     {
                         continue;
                     }
 
-                    var candidate = distances[Index(a, k, n)];
+                    var candidate = distances[Index(offsets, a, k)];
                     if (candidate < height)
                     {
                         b = k;
@@ -124,20 +135,21 @@ public static class HierarchicalClustering
                 (a, b) = (b, a);
             }
 
-            for (var k = 0; k < n; k++)
+            foreach (var k in active)
             {
-                if (sizes[k] == 0 || k == a || k == b)
+                if (k == a || k == b)
                 {
                     continue;
                 }
 
-                var target = Index(b, k, n);
-                distances[target] = Update(method, distances[Index(a, k, n)], distances[target],
+                var target = Index(offsets, b, k);
+                distances[target] = Update(method, distances[Index(offsets, a, k)], distances[target],
                     height, sizes[a], sizes[b], sizes[k]);
             }
 
             sizes[b] += sizes[a];
-            sizes[a] = 0;
+            var position = active.BinarySearch(a);
+            active[(position + 1)..].CopyTo(active[position..]);
             joins[step] = (new ClusterMerge(a, b, height, sizes[b]), step);
         }
 
@@ -168,12 +180,7 @@ public static class HierarchicalClustering
         return new Dendrogram(merges);
     }
 
-    private static int Index(int a, int b, int n)
-    {
-        var i = Math.Min(a, b);
-        var j = Math.Max(a, b);
-        return (int)((long)i * (2 * n - i - 1) / 2) + (j - i - 1);
-    }
+    private static int Index(int[] offsets, int a, int b) => a < b ? offsets[a] + b : offsets[b] + a;
 
     private static double Update(LinkageMethod method, double x, double y, double height, int a, int b, int k)
     {

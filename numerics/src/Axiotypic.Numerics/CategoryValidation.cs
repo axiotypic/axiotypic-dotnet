@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 namespace Axiotypic.Numerics;
 
@@ -44,23 +43,6 @@ internal static class CategoryValidation
     [DoesNotReturn]
     public static void ThrowNotCategory<T>(T value)
     {
-        NumericsArgumentException.Throw($"Value {(value is null ? "null" : Describe($"{value}"))} is not in the set.");
-    }
-
-    // The value may come from a document. Do not let it add lines or long text to a log.
-    private static string Describe(string value)
-    {
-        const int MaxLength = 64;
-        var text = new StringBuilder();
-
-        foreach (var c in value.AsSpan(0, Math.Min(value.Length, MaxLength)))
-        {
-            _ = char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
-                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
-                ? text.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:x4}")
-                : text.Append(c);
-        }
-
-        return value.Length > MaxLength ? $"{text}..." : text.ToString();
+        NumericsArgumentException.Throw($"Value {MessageText.Describe(value)} is not in the set.");
     }
 }

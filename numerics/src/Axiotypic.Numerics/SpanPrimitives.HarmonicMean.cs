@@ -26,8 +26,8 @@ public static partial class SpanPrimitives
     /// Gets the harmonic mean <c>n / Σ(1/xᵢ)</c> of a non-empty sequence.
     /// </summary>
     /// <remarks>
-    /// A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is computed in
-    /// <see cref="double"/>. For an IEEE 754 result, a zero gives a mean of zero, and zeros of both signs give NaN.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/>. For an IEEE 754 result, a zero gives a mean of zero, and zeros of both signs give NaN.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="DivideByZeroException"><typeparamref name="TResult"/> is <see cref="decimal"/>, and a value or

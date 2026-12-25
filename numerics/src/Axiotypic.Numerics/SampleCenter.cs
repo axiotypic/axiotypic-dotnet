@@ -9,12 +9,19 @@ namespace Axiotypic.Numerics;
 /// Measures how far each value of a sample lies from the mean, divided by a power of two that brings the largest
 /// values near one. Skewness, kurtosis and correlation do not depend on the scale, and their powers stay in range.
 /// </summary>
+/// <remarks>
+/// Doubles take faster steps that give the same bits as the general ones. Each test for them spells out the types,
+/// because the JIT then removes the steps that do not apply before it decides what to inline.
+/// </remarks>
 internal readonly struct SampleCenter<T, TResult>
     where T : struct, INumberBase<T>
     where TResult : struct, IFloatingPointIeee754<TResult>
 {
     private readonly T _origin;
     private readonly TResult _mean;
+
+    // Two to the power of -Exponent for a sample of doubles, or zero if GetValue has to call ScaleB.
+    private readonly TResult _scale;
 
     public SampleCenter(ReadOnlySpan<T> span, bool aboutZero = false)
     {
@@ -34,14 +41,25 @@ internal readonly struct SampleCenter<T, TResult>
             ? largest - smallest <= magnitude / TResult.CreateChecked(2)
             : (smallest > TResult.Zero || largest < TResult.Zero) && IsFinite(span)))
         {
-            _origin = span[0];
-            foreach (var item in span)
+            if (typeof(T) == typeof(double) && typeof(TResult) == typeof(double))
             {
-                _origin = T.MinMagnitude(_origin, item);
+                // The value nearest zero is one of the ends, and they stay the ends after the subtraction.
+                var nearest = largest < TResult.Zero ? largest : smallest;
+                _origin = T.CreateChecked(nearest);
+                (smallest, largest) = (smallest - nearest, largest - nearest);
+            }
+            else
+            {
+                _origin = span[0];
+                foreach (var item in span)
+                {
+                    _origin = T.MinMagnitude(_origin, item);
+                }
+
+                ExceedsResult = !TResult.IsFinite(magnitude);
+                (smallest, largest) = GetRange(span);
             }
 
-            ExceedsResult = !TResult.IsFinite(magnitude);
-            (smallest, largest) = GetRange(span);
             magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
         }
 
@@ -53,12 +71,27 @@ internal readonly struct SampleCenter<T, TResult>
         if (TResult.IsFinite(magnitude) && !TResult.IsZero(magnitude))
         {
             Exponent = TResult.ILogB(magnitude);
+
+            // Multiplying by a power of two rounds as ScaleB does and takes less time. A double cannot hold 2^1024.
+            if (typeof(T) == typeof(double) && typeof(TResult) == typeof(double) && Exponent >= -1023)
+            {
+                _scale = TResult.ScaleB(TResult.One, -Exponent);
+            }
         }
 
         // A line constrained to pass through zero uses the same scaling without subtracting a mean.
         if (aboutZero)
         {
             _mean = TResult.Zero;
+            return;
+        }
+
+        if (typeof(T) == typeof(double) && typeof(TResult) == typeof(double)
+            && _scale != TResult.Zero)
+        {
+            var total = SumScaled(
+                SpanViews.As<T, double>(span), double.CreateChecked(_origin), double.CreateChecked(_scale));
+            _mean = TResult.CreateChecked(total / span.Length);
             return;
         }
 
@@ -99,7 +132,29 @@ internal readonly struct SampleCenter<T, TResult>
     /// <summary>Gets the scaled offset from the origin.</summary>
     public TResult GetValue(T item)
     {
-        return TResult.ScaleB(NumericsNumberHelper.ConvertInputChecked<T, TResult>(item - _origin), -Exponent);
+        var offset = NumericsNumberHelper.ConvertInputChecked<T, TResult>(item - _origin);
+        return typeof(T) == typeof(double) && typeof(TResult) == typeof(double) && _scale != TResult.Zero
+            ? offset * _scale
+            : TResult.ScaleB(offset, -Exponent);
+    }
+
+    // Adds as FloatingPointSummation does, but without its branches. The scaled values are at most two in size, so
+    // nothing overflows, and this form of the rounding error is exact too.
+    private static double SumScaled(ReadOnlySpan<double> values, double origin, double scale)
+    {
+        var sum = 0.0;
+        var correction = 0.0;
+
+        foreach (var item in values)
+        {
+            var value = (item - origin) * scale;
+            var next = sum + value;
+            var addend = next - sum;
+            correction += (sum - (next - addend)) + (value - addend);
+            sum = next;
+        }
+
+        return sum + correction;
     }
 
     private static bool IsFinite(ReadOnlySpan<T> span)
@@ -117,6 +172,12 @@ internal readonly struct SampleCenter<T, TResult>
 
     private (TResult Smallest, TResult Largest) GetRange(ReadOnlySpan<T> span)
     {
+        if (typeof(T) == typeof(double) && typeof(TResult) == typeof(double))
+        {
+            var (low, high) = VectorKernels.GetRange(SpanViews.As<T, double>(span));
+            return (TResult.CreateChecked(low), TResult.CreateChecked(high));
+        }
+
         var smallest = GetValue(span[0]);
         var largest = smallest;
 

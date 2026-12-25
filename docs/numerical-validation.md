@@ -78,7 +78,7 @@ order of addition and makes no second pass. `StandardDeviation` allows for the r
 
 The starting points matter. The trial also started every chain at zero, which is too far away at these offsets. The
 posterior standard deviation then came out as 0.45 at 1e8 and 47,000 at 1e12. R-hat stayed near 1 in both runs, so it did
-not reveal the failure. By default each chain now starts at a random point within 2 of zero, which is just as far from
+not reveal the failure. By default each chain starts at a random point within 2 of zero, which is just as far from
 the data. Pass `initialPositions` near the data for these fits.
 
 ## Work in priority order
@@ -232,7 +232,7 @@ run. Each has 11 values with 9 to 14 constant leading digits.
 - **Comparisons.** NIST certifies ten results for each dataset, which makes 60 comparisons.
 - **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
   explains how the digits to require follow from the rounding of the data and from Monte Carlo error. The mean of `mu` may
-  differ by 0.0015 for the first four datasets and by 0.0033 for the last. The posterior standard deviation is 0.034.
+  differ by 0.0015 for the first four datasets and by 0.0034 for the last. The posterior standard deviation is 0.034.
 - **What limits the digits.** Monte Carlo error decides the threshold for the first five datasets. In the last one,
   rounding adds as much again for the mean of `mu`, and half as much for the mean of `sigma`. The results for `sigma`
   must have one or two correct digits. To require more, the test would need more draws.

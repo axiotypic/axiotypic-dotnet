@@ -20,11 +20,11 @@ throughput decisions.
 | Write frame JSON | 37.58 µs | 18.50 µs | 5,248 B | 5,248 B |
 | Read frame JSON | 31.24 µs | 31.75 µs | 8,800 B | 16,992 B |
 
-`Unsafe.SizeOf<SeriesValue>()` was 24 bytes both in 0.9.0 and with decimal support.
+A `SeriesValue` takes 24 bytes.
 Decimal cells use the existing reference field and box once per read in this benchmark.
 Choose a typed span for repeated calculations on the same column.
 
 The mean benchmark used 1,024 copies of 1.0000000000000001. The raw decimal span kernel
-took 2.10 µs and allocated no memory. The F# `Measured.meanDecimal` call took 3.19 µs
-and allocated 16,408 B for its temporary decimal array. This preserves the caller's array
-and restores the compile-time unit on the result.
+took 2.10 µs and allocated no memory. The F# `Measured.meanDecimal` call runs the same kernel
+on the caller's array, without a copy, so it also allocates no memory. It leaves the array
+unchanged and restores the compile-time unit on the result.

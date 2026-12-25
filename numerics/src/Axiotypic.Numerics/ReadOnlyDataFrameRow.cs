@@ -69,11 +69,7 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
         {
             get
             {
-                if ((uint)_index >= (uint)_row.Count)
-                {
-                    RowEnumeration.ThrowInvalid();
-                }
-
+                RowEnumeration.ThrowIfInvalid(_index, _row.Count);
                 return _row[_index];
             }
         }
@@ -83,15 +79,7 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
         /// <summary>Advances the enumerator to the next cell.</summary>
         public bool MoveNext()
         {
-            var next = _index + 1;
-            if (next < _row.Count)
-            {
-                _index = next;
-                return true;
-            }
-
-            _index = _row.Count;
-            return false;
+            return RowEnumeration.MoveNext(ref _index, _row.Count);
         }
 
         void IEnumerator.Reset()

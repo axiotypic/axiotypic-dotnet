@@ -46,17 +46,28 @@ let ``The short call equals the explicit composition`` () =
 let ``Every short call equals its explicit composition`` () =
     let x = [| 1.; 2.; 4. |]
     let y = [| 3.; 5.; 8. |]
-    let columns = Column.ofArray x, Column.ofArray y
-    let points = columns ||> Mark.pointsColumns |> Panel.single
-    let line = columns ||> Mark.lineColumns |> Panel.single
+    let columnX, columnY = Column.ofArray x, Column.ofArray y
+    let seriesX, seriesY = Series<float>(x), Series<float>(y)
+    let points = Mark.pointsColumns columnX columnY |> Panel.single
+    let line = Mark.lineColumns columnX columnY |> Panel.single
 
     Assert.Equal(points, Plot.points x y)
-    Assert.Equal(points, columns ||> Plot.pointsColumns)
+    Assert.Equal(points, Plot.pointsColumns columnX columnY)
+    Assert.Equal(points, Plot.pointsSeries seriesX seriesY)
     Assert.Equal(points, Array.map2 (fun x y -> DataPoint<float>(x, y)) x y |> Plot.ofPoints)
     Assert.Equal(points, Seq.zip x y |> Plot.pointsBy fst snd)
     Assert.Equal(line, Plot.line x y)
-    Assert.Equal(line, Plot.lineSeries (Series<float>(x)) (Series<float>(y)))
+    Assert.Equal(line, Plot.lineColumns columnX columnY)
+    Assert.Equal(line, Plot.lineSeries seriesX seriesY)
     Assert.NotEqual(line, points)
+
+    // F# also finds each C# method from the types of the arguments.
+    Assert.Equal(points, Plot.Points(x, y))
+    Assert.Equal(points, Plot.Points(columnX, columnY))
+    Assert.Equal(points, Plot.Points(seriesX, seriesY))
+    Assert.Equal(line, Plot.Line(x, y))
+    Assert.Equal(line, Plot.Line(columnX, columnY))
+    Assert.Equal(line, Plot.Line(seriesX, seriesY))
 
 [<Fact>]
 let ``The functions that make a span work with any number of layers`` () =
@@ -117,6 +128,8 @@ let ``Different lengths are rejected`` () =
     check (fun () -> Plot.line x [| 1 |])
     check (fun () -> Plot.lineSeries (Series<int>(x)) (Series<int>([| 1 |])))
     check (fun () -> Plot.pointsColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
+    check (fun () -> Plot.pointsSeries (Series<int>(x)) (Series<int>([| 1 |])))
+    check (fun () -> Plot.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
 
 [<Fact>]
 let ``A missing argument is rejected`` () =

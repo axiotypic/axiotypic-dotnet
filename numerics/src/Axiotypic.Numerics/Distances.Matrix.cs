@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
@@ -91,8 +90,14 @@ public static partial class Distances
             GuardMatrix.EnsureNoOverlap(y, destination[..required]);
         }
 
-        if (isAngle && required > 1 && TryComputeAngles(a, b, destination, metric, triangular))
+        if (isAngle && required > 1 && TryComputeAngles(a, b, destination, required, metric, triangular))
         {
+            return;
+        }
+
+        if (!isAngle && CanUseLanes<T>(a.Count, b.Count, required, a.Length))
+        {
+            ComputeInLanes(a, b, destination, metric, triangular);
             return;
         }
 
@@ -108,9 +113,9 @@ public static partial class Distances
     }
 
     // For cosine and correlation, scaling and centering are properties of a row, independent of its
-    // partner. Store the squared length after the row to keep the same arithmetic as the span kernels.
+    // partner. Prepare the rows and their squared lengths with the same arithmetic as for a single pair.
     private static bool TryComputeAngles<T>(in MatrixLanes<T> a, in MatrixLanes<T> b, Span<double> destination,
-        DistanceMetric metric, bool triangular) where T : struct, INumberBase<T>
+        int pairs, DistanceMetric metric, bool triangular) where T : struct, INumberBase<T>
     {
         // Limit the pooled workspace to 8 MiB. Very wide inputs can still use the pair-at-a-time path.
         var needed = (a.Count + (triangular ? 0L : b.Count)) * (a.Length + 1L);
@@ -119,66 +124,71 @@ public static partial class Distances
             return false;
         }
 
-        var width = a.Length + 1;
-        var buffer = ArrayPool<double>.Shared.Rent((int)needed);
-        try
+        var length = a.Length;
+        using var buffer = new PooledBuffer<double>((int)needed);
+        var squares = buffer.Values[^(triangular ? a.Count : a.Count + b.Count)..];
+        var squaresA = squares[..a.Count];
+        var squaresB = triangular ? squaresA : squares[a.Count..];
+        var x = buffer.Values[..(a.Count * length)];
+        var y = triangular ? x : buffer.Values.Slice(x.Length, b.Count * length);
+        PrepareRows(a, x, squaresA, metric);
+        if (!triangular)
         {
-            var x = buffer.AsSpan(0, a.Count * width);
-            var y = triangular ? x : buffer.AsSpan(x.Length, b.Count * width);
-            PrepareRows(a, x, metric);
-            if (!triangular)
-            {
-                PrepareRows(b, y, metric);
-            }
+            PrepareRows(b, y, squaresB, metric);
+        }
 
-            var index = 0;
-            for (var i = 0; i < a.Count; i++)
-            {
-                var left = x.Slice(i * width, width);
-                for (var j = triangular ? i + 1 : 0; j < b.Count; j++)
-                {
-                    var right = y.Slice(j * width, width);
-                    double dot = 0;
-                    for (var k = 0; k < width - 1; k++)
-                    {
-                        dot += left[k] * right[k];
-                    }
-
-                    destination[index++] = 1 - Math.Clamp(dot / Math.Sqrt(left[^1] * right[^1]), -1, 1);
-                }
-            }
-
+        if (CanUseLanes<double>(a.Count, b.Count, pairs, length))
+        {
+            using var rowsA = new MatrixLanes<double>(new ReadOnlyTensorSpan<double>(x, [a.Count, length]), reread: true);
+            using var rowsB = new MatrixLanes<double>(new ReadOnlyTensorSpan<double>(y, [b.Count, length]), reread: true);
+            ComputeInLanes(rowsA, rowsB, destination, metric, triangular, squaresA, squaresB);
             return true;
         }
-        finally
+
+        var index = 0;
+        for (var i = 0; i < a.Count; i++)
         {
-            ArrayPool<double>.Shared.Return(buffer);
+            var left = x.Slice(i * length, length);
+            for (var j = triangular ? i + 1 : 0; j < b.Count; j++)
+            {
+                var right = y.Slice(j * length, length);
+                double dot = 0;
+                for (var k = 0; k < left.Length; k++)
+                {
+                    dot += left[k] * right[k];
+                }
+
+                destination[index++] = FinishAngle(dot, squaresA[i], squaresB[j]);
+            }
         }
+
+        return true;
     }
 
-    private static void PrepareRows<T>(in MatrixLanes<T> matrix, Span<double> output, DistanceMetric metric)
-        where T : struct, INumberBase<T>
+    private static void PrepareRows<T>(in MatrixLanes<T> matrix, Span<double> output, Span<double> squares,
+        DistanceMetric metric) where T : struct, INumberBase<T>
     {
         var index = 0;
         for (var i = 0; i < matrix.Count; i++)
         {
             var row = matrix.Get(i);
             var center = new SampleCenter<T, double>(row, aboutZero: metric == DistanceMetric.Cosine);
-            double squares = 0;
+            double sum = 0;
             foreach (var item in row)
             {
                 var value = center.GetDeviation(item);
                 output[index++] = value;
-                squares += value * value;
+                sum += value * value;
             }
 
-            output[index++] = metric == DistanceMetric.Correlation && center.IsConstant ? double.NaN : squares;
+            squares[i] = metric == DistanceMetric.Correlation && center.IsConstant ? double.NaN : sum;
         }
     }
 
     /// <summary>Expands a condensed vector into a row-major symmetric matrix with a zero diagonal.</summary>
     /// <exception cref="NumericsArgumentException">The input length is not a number of pairs, or the destination is
     /// too short or overlaps the input.</exception>
+    /// <exception cref="OverflowException">There are more than 46,340 rows.</exception>
     public static void ToSquare(ReadOnlySpan<double> condensed, Span<double> destination)
     {
         var n = RowCount(condensed, nameof(condensed));

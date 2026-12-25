@@ -165,7 +165,7 @@ public sealed partial class KenwardRogerInference
         }
 
         var matrix = new ReadOnlyTensorSpan<double>(information, [n, n]);
-        var values = SymmetricEigenDecomposition.Create(matrix).Eigenvalues;
+        var values = SymmetricEigenDecomposition.ComputeEigenvalues(matrix);
         if (!(values[0] > 1e-10 * values[^1]))
         {
             return null;

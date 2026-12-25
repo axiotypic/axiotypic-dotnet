@@ -346,6 +346,100 @@ public sealed class DesignRankTests
         Assert.False(result.IsEstimable(Contrast.Difference(row, 1, 0)));
     }
 
+    [Theory]
+    [InlineData(5_000, 100)]
+    [InlineData(5_000, 1_000_000)]
+    [InlineData(20_000, 1_000)]
+    [InlineData(1_000_000, 1_000)]
+    public void NewRowsCannotHideACoefficientBehindLargeEntries(int spread, double later)
+    {
+        // Unix microseconds. The rows differ by less than the limit for each row, but they are whole numbers. A later end
+        // needs a later midpoint too, and without one the difference is a multiple of a single coefficient.
+        var random = new Philox(11);
+        var half = Fill(200, _ => random.NextInt32(0, spread / 2));
+        var start = Fill(200, _ => 1.766e15 + Math.Floor(3.15e13 * random.NextDouble()));
+        var end = Fill(200, i => start[i] + 2 * half[i]);
+        var middle = Fill(200, i => start[i] + half[i]);
+        foreach (var design in new[]
+        {
+            Build(("start", start), ("end", end), ("middle", middle)),
+            Build(("start", start), ("middle", middle), ("end", end)),
+            Build(("end", end), ("middle", middle), ("start", start)),
+        })
+        {
+            var result = DesignRank.Find(design);
+            Assert.False(result.IsEstimable(Later(0)));
+            Assert.True(result.IsEstimable(Later(later / 2)));
+
+            Contrast Later(double shift) => Contrast.Difference(design.Schema.Transform(new DataFrame([
+                Series.Create([start[0], start[0]], name: "start"), Series.Create([start[0], start[0] + later], name: "end"),
+                Series.Create([start[0], start[0] + shift], name: "middle")])), 1, 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(40)]
+    [InlineData(1000)]
+    public void RoundingInAveragesDoesNotHideADifferenceBetweenGroups(int size)
+    {
+        // Both groups have the same heights in another order, so only rounding is left of their mean difference in height.
+        var random = new Philox(12);
+        var left = 0;
+        for (var repeat = 0; repeat < 20; repeat++)
+        {
+            var heights = Fill(size, _ => Math.Round(150 + 40 * random.NextDouble(), 1));
+            var order = Enumerable.Range(0, size).OrderBy(_ => random.NextDouble()).ToArray();
+            var cm = Fill(2 * size, i => i < size ? heights[i] : heights[order[i - size]]);
+            var design = Build(("group", Fill(2 * size, i => i < size ? 0 : 1)), ("cm", cm),
+                ("inches", Fill(2 * size, i => cm[i] / 2.54)));
+            var result = DesignRank.Find(design);
+            var weights = Fill(4, j => Fill(size, i => design[size + i, j]).Sum() / size - Fill(size, i => design[i, j]).Sum() / size);
+            left += weights[2] != 0 || weights[3] != 0 ? 1 : 0;
+            Assert.True(result.IsEstimable(Contrast.Linear(design.Schema, weights)), string.Join(", ", weights));
+            Assert.False(result.IsEstimable(Contrast.Linear(design.Schema, [0, 1, 1, 0])));
+        }
+
+        Assert.NotEqual(0, left);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(20)]
+    public void RoundedDataLeaveOtherCoefficientsEstimableWithFewSpareRows(int spare)
+    {
+        // With few spare rows, the weights of the combination take up almost all of the rounding in the sum.
+        const int Columns = 8;
+        var random = new Philox(13);
+        for (var repeat = 0; repeat < 50; repeat++)
+        {
+            var values = Enumerable.Range(0, Columns).Select(_ => Fill(Columns + 1 + spare, _ => random.NextDouble())).ToArray();
+            var sum = Fill(Columns + 1 + spare, i => Math.Round(values[0][i] + values[1][i], 13));
+            var design = Build([.. values.Select((column, j) => ($"x{j}", column)), ("sum", sum)]);
+            var result = DesignRank.Find(design, 1e-12);
+            Assert.Equal(["sum"], Names(result));
+            Assert.Equal(["Intercept", "x2", "x3", "x4", "x5", "x6", "x7"], design.Schema.Columns
+                .Where(column => result.IsEstimable(Contrast.ForColumn(column))).Select(column => column.DisplayName));
+        }
+    }
+
+    [Fact]
+    public void ManyCloseColumnsLeaveTheOthersEstimable()
+    {
+        // Each of the first 20 columns has another that differs from it by about 1e-11 and takes no part in the total.
+        const int Rows = 200;
+        var random = new Philox(14);
+        var values = Enumerable.Range(0, 60).Select(_ => Fill(Rows, _ => random.NextDouble())).ToArray();
+        var near = values.Take(20).Select(column => Fill(Rows, i => column[i] + 4e-11 * random.NextDouble())).ToArray();
+        var design = Build([.. values.Select((column, j) => ($"x{j}", column)), .. near.Select((column, j) => ($"near{j}", column)),
+            ("total", Fill(Rows, i => values.Take(30).Sum(column => column[i])))]);
+        var result = DesignRank.Find(design);
+        Assert.Equal(["total"], Names(result));
+        Assert.Equal(["Intercept", .. Enumerable.Range(30, 30).Select(j => $"x{j}"), .. Enumerable.Range(0, 20).Select(j => $"near{j}")],
+            design.Schema.Columns.Where(column => result.IsEstimable(Contrast.ForColumn(column))).Select(column => column.DisplayName));
+    }
+
     [Fact]
     public void ADifferenceCanBeEstimableWhenItsRowsAreNot()
     {

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
@@ -241,8 +242,8 @@ internal static class FitFormat
     {
         var p = summary.Schema.ColumnCount;
         CheckDegreesOfFreedom(content, summary, p);
-        return new CountState(FiniteArray(file, content.Required("coefficients"), p),
-            FiniteArray(file, content.Required("covarianceFactor"), p, p), ReadCovariance(file, content, p),
+        return new CountState(Finite(file, content.Required("coefficients"), p),
+            Finite(file, content.Required("covarianceFactor"), p, p), ReadCovariance(file, content, p),
             content.Required("deviance").FiniteNumber() is >= 0 and var deviance ? deviance
                 : throw content.Required("deviance").Invalid("a number that is not negative"),
             content.Required("logLikelihood").FiniteNumber());
@@ -268,8 +269,8 @@ internal static class FitFormat
         }
 
         var covariance = freedom > 0 ? ReadCovariance(file, content, p)
-            : file.Values<double>(content.Required("covariance"), p, p).ToArray();
-        if (freedom == 0 && !Array.TrueForAll(covariance, double.IsNaN))
+            : file.Values<double>(content.Required("covariance"), p, p);
+        if (freedom == 0 && !TensorPrimitives.IsNaNAll(covariance.Span))
         {
             throw content.Required("covariance").Invalid("only NaN without residual degrees of freedom");
         }
@@ -381,6 +382,7 @@ internal static class FitFormat
         Finite(file, field, shape).ToArray();
 
     /// <summary>Gets the values of an array without a copy, and checks their type, shape and range.</summary>
+    /// <remarks>A file refers to each array exactly once, so nothing else holds these values and a fit can keep them.</remarks>
     internal static ReadOnlyMemory<double> Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
     {
         var values = file.Values<double>(field, shape);
@@ -403,11 +405,11 @@ internal static class FitFormat
     }
 
     /// <summary>Reads a symmetric matrix. <see cref="RegressionFit.CovarianceMatchesFactor"/> checks its values.</summary>
-    private static double[] ReadCovariance(SavedFile file, SavedField content, int p)
+    private static ReadOnlyMemory<double> ReadCovariance(SavedFile file, SavedField content, int p)
     {
         var field = content.Required("covariance");
-        var values = file.Values<double>(field, p, p).ToArray();
-        CheckSymmetric(field, values, p);
+        var values = file.Values<double>(field, p, p);
+        CheckSymmetric(field, values.Span, p);
         return values;
     }
 }

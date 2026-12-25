@@ -127,6 +127,18 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     }
 
     /// <summary>
+    /// Returns a writable rank-two view sharing this matrix's storage. If the rows might be padded, call
+    /// <see cref="TryAsTensorSpan"/> instead.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The rows are not contiguous.</exception>
+    public TensorSpan<T> AsTensorSpan() => TryAsTensorSpan(out var view)
+        ? view
+        : throw new InvalidOperationException(ReadOnlyNumericMatrix<T>.PaddedStorage);
+
+    /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.AsReadOnlyTensorSpan"/>
+    public ReadOnlyTensorSpan<T> AsReadOnlyTensorSpan() => ((ReadOnlyNumericMatrix<T>)this).AsReadOnlyTensorSpan();
+
+    /// <summary>
     /// Gets or sets the value at the specified row and column of the matrix.
     /// </summary>
     public T this[int row, int column]

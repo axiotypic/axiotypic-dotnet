@@ -21,9 +21,9 @@ public static partial class SpanPrimitives
     /// Summarizes a non-empty sequence of numbers, computed in <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// The method applies to the quartiles and the median. See <see cref="DescriptiveStatistics{T}"/> for small
-    /// samples and missing values. A <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="float"/> result is
-    /// computed in <see cref="double"/> and converted.
+    /// The method applies to the quartiles and the median. See <see cref="DescriptiveStatistics{T}"/> for small samples
+    /// and missing values. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/>
+    /// result is computed in <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
@@ -43,7 +43,9 @@ public static partial class SpanPrimitives
             return new DescriptiveStatistics<TResult>
             {
                 Count = wide.Count,
-                Mean = TResult.CreateChecked(wide.Mean),
+                Mean = NumericsNumberHelper.IsMeanComputedInDecimal128<T, TResult>()
+                    ? Mean<T, TResult>(span)
+                    : TResult.CreateChecked(wide.Mean),
                 StandardDeviation = TResult.CreateChecked(wide.StandardDeviation),
                 Minimum = TResult.CreateChecked(wide.Minimum),
                 LowerQuartile = TResult.CreateChecked(wide.LowerQuartile),

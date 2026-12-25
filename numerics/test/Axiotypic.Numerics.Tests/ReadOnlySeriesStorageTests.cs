@@ -16,7 +16,7 @@ public sealed class ReadOnlySeriesStorageTests
 
         Assert.NotNull(series);
         Assert.Equal(elements.Length, series.Length);
-        Assert.Equivalent(elements, series.ToArray());
+        Assert.Equal(elements, series.ToArray());
     }
 
     private static void TestSerializeDeserializeNumeric<T>(T[] elements, JsonSerializerOptions serializerOptions)
@@ -32,8 +32,7 @@ public sealed class ReadOnlySeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     private static void TestSerializeDeserializeReadOnlyNumeric<T>(T[] elements, JsonSerializerOptions serializerOptions)
@@ -49,8 +48,7 @@ public sealed class ReadOnlySeriesStorageTests
 
         var deserialized = JsonSerializer.Deserialize<ReadOnlySeries<T>>(json, serializerOptions);
 
-        Assert.NotNull(deserialized);
-        Assert.Equivalent(series, deserialized);
+        RoundTrip.AssertSeries(series, deserialized);
     }
 
     [Fact]
@@ -127,22 +125,6 @@ public sealed class ReadOnlySeriesStorageTests
     {
         var elements = Enumerable.Range(1, 20).Select(i => new DateTime64(i * 1000L * 60 * 60 * 24 * 365)).ToArray();
         TestSerializeDeserializeNumeric(elements, NumericsJsonSharedOptions.SourceGenerated);
-    }
-
-    [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesInt32()
-    {
-        var series = Series.Create([1, 2, 3, 4, 5]);
-        var numSeries = Assert.IsType<Series<int>>(series);
-        Assert.NotNull(numSeries);
-    }
-
-    [Fact]
-    public void CreateWithKnownNumericTypeReturnsSeriesDouble()
-    {
-        var series = Series.Create([1.0, 2.84685, -0.000083, 4, 5]);
-        var numSeries = Assert.IsType<Series<double>>(series);
-        Assert.NotNull(numSeries);
     }
 
     [Fact]

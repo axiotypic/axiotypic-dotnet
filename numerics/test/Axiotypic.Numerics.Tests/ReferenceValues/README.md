@@ -14,7 +14,8 @@ uv run --locked statistical_resampling.py
 
 To move to newer Python packages, edit `pyproject.toml`, run `uv lock`, and then run every script in the table.
 uv installs the Python version and the packages that the project names. With nothing changed, a script should leave
-its files as they were.
+its files as they were, apart from the last digits, and the signs of singular vectors and eigenvectors, on another
+platform. Do not commit those differences.
 
 Commit `uv.lock` and the JSON files with the change, and check any value that moved. Numerics follows
 NumPy's random streams, so review a change to `random_sequences.json` separately. It affects reproducibility.
@@ -33,7 +34,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `triangular_log_normal.py` | `triangular_log_normal.json` | Probabilities, densities, quantiles and moments of the triangular and log-normal distributions, and log-normal parameters from a mean and a spread, which mpmath calculates to 700 digits. It stops if SciPy disagrees, and it prints how many values SciPy could check. |
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
-| `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, and NumPy's jackknife estimates. |
+| `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, NumPy's jackknife estimates, and NumPy resampling with a child stream per replicate. |
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
