@@ -3,7 +3,6 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
-using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 
 namespace Axiotypic.Numerics;
@@ -12,12 +11,6 @@ public sealed partial class CholeskyFactorization
 {
     // The number of columns to factor before their products are subtracted from the rest of the matrix.
     private const int PivotedBlockWidth = 48;
-
-    // A tile is four rows by three vectors, so it has 6, 12 or 24 columns. The number of columns after each block is a
-    // multiple of 24, so whole tiles always cover them.
-    private const int TileRows = 4;
-    private const int TileVectors = 3;
-    private const int MostTileColumns = 24;
 
     // Each entry of L starts as an entry of the matrix. The products of the earlier columns are subtracted one at a
     // time, in order, with one rounding each. The blocks change only when that happens. The factor, the choice of each
@@ -103,7 +96,7 @@ public sealed partial class CholeskyFactorization
         // Without vectors the blocks cost more than they save.
         var width = isValid && Vector128.IsHardwareAccelerated ? PivotedBlockWidth : n;
         var start = 0;
-        var end = Math.Min(n, width + n % MostTileColumns);
+        var end = Math.Min(n, width + n % TrailingBlock.ColumnMultiple);
         while (true)
         {
             for (var i = start; i < end; i++)
@@ -146,19 +139,7 @@ public sealed partial class CholeskyFactorization
                 break;
             }
 
-            if (Vector512.IsHardwareAccelerated)
-            {
-                SubtractBlock<Vector512<double>, Lanes512>(values, n, start, end, cancellationToken);
-            }
-            else if (Vector256.IsHardwareAccelerated)
-            {
-                SubtractBlock<Vector256<double>, Lanes256>(values, n, start, end, cancellationToken);
-            }
-            else
-            {
-                SubtractBlock<Vector128<double>, Lanes128>(values, n, start, end, cancellationToken);
-            }
-
+            TrailingBlock.Subtract(values, n, start, end, n, toDiagonal: true, cancellationToken);
             start = end;
             end = Math.Min(n, start + width);
         }
@@ -319,97 +300,5 @@ public sealed partial class CholeskyFactorization
                 }
             }
         }
-    }
-
-    // Subtracts the products of a block of columns of L from the part of the matrix that remains. Each tile of columns
-    // needs the rows down to its own diagonal. The entries below it in the last tiles are not used again.
-    private static void SubtractBlock<TVector, TLanes>(double[] values, int n, int start, int end,
-        CancellationToken cancellationToken)
-        where TVector : struct where TLanes : IDoubleLanes<TVector>
-    {
-        var terms = end - start;
-        var width = TLanes.Count;
-        using var panel = new PooledBuffer<TVector>(TileVectors * terms);
-        for (var column = end; column < n; column += TileVectors * width)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // Copy the columns of the tile to adjacent storage, because each of these rows is in another page.
-            for (var k = 0; k < terms; k++)
-            {
-                var row = values.AsSpan((start + k) * n + column, TileVectors * width);
-                for (var j = 0; j < TileVectors; j++)
-                {
-                    panel.Values[j * terms + k] = TLanes.Load(row[(j * width)..]);
-                }
-            }
-
-            for (var i = end; i < column + TileVectors * width; i += TileRows)
-            {
-                SubtractTile<TVector, TLanes>(panel.Values, values.AsSpan(i * n + start),
-                    values.AsSpan(i * n + column), n);
-            }
-        }
-    }
-
-    // Large factorizations spend most of their time here. Every span that the loop reads is as long as the first one,
-    // so it needs no bounds checks. In a method of its own, the sums also stay in registers.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void SubtractTile<TVector, TLanes>(ReadOnlySpan<TVector> panel, ReadOnlySpan<double> lower,
-        Span<double> output, int stride)
-        where TVector : struct where TLanes : IDoubleLanes<TVector>
-    {
-        var right0 = panel[..(panel.Length / TileVectors)];
-        var right1 = panel.Slice(right0.Length, right0.Length);
-        var right2 = panel.Slice(2 * right0.Length, right0.Length);
-        var left0 = lower[..right0.Length];
-        var left1 = lower.Slice(stride, right0.Length);
-        var left2 = lower.Slice(2 * stride, right0.Length);
-        var left3 = lower.Slice(3 * stride, right0.Length);
-        var (sum00, sum01, sum02) = LoadRow<TVector, TLanes>(output);
-        var (sum10, sum11, sum12) = LoadRow<TVector, TLanes>(output[stride..]);
-        var (sum20, sum21, sum22) = LoadRow<TVector, TLanes>(output[(2 * stride)..]);
-        var (sum30, sum31, sum32) = LoadRow<TVector, TLanes>(output[(3 * stride)..]);
-        for (var k = 0; k < right0.Length; k++)
-        {
-            var b0 = right0[k];
-            var b1 = right1[k];
-            var b2 = right2[k];
-            var a = TLanes.Create(-left0[k]);
-            sum00 = TLanes.FusedMultiplyAdd(b0, a, sum00);
-            sum01 = TLanes.FusedMultiplyAdd(b1, a, sum01);
-            sum02 = TLanes.FusedMultiplyAdd(b2, a, sum02);
-            a = TLanes.Create(-left1[k]);
-            sum10 = TLanes.FusedMultiplyAdd(b0, a, sum10);
-            sum11 = TLanes.FusedMultiplyAdd(b1, a, sum11);
-            sum12 = TLanes.FusedMultiplyAdd(b2, a, sum12);
-            a = TLanes.Create(-left2[k]);
-            sum20 = TLanes.FusedMultiplyAdd(b0, a, sum20);
-            sum21 = TLanes.FusedMultiplyAdd(b1, a, sum21);
-            sum22 = TLanes.FusedMultiplyAdd(b2, a, sum22);
-            a = TLanes.Create(-left3[k]);
-            sum30 = TLanes.FusedMultiplyAdd(b0, a, sum30);
-            sum31 = TLanes.FusedMultiplyAdd(b1, a, sum31);
-            sum32 = TLanes.FusedMultiplyAdd(b2, a, sum32);
-        }
-
-        StoreRow<TVector, TLanes>(output, sum00, sum01, sum02);
-        StoreRow<TVector, TLanes>(output[stride..], sum10, sum11, sum12);
-        StoreRow<TVector, TLanes>(output[(2 * stride)..], sum20, sum21, sum22);
-        StoreRow<TVector, TLanes>(output[(3 * stride)..], sum30, sum31, sum32);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static (TVector, TVector, TVector) LoadRow<TVector, TLanes>(ReadOnlySpan<double> row)
-        where TVector : struct where TLanes : IDoubleLanes<TVector>
-        => (TLanes.Load(row), TLanes.Load(row[TLanes.Count..]), TLanes.Load(row[(2 * TLanes.Count)..]));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void StoreRow<TVector, TLanes>(Span<double> row, TVector x, TVector y, TVector z)
-        where TVector : struct where TLanes : IDoubleLanes<TVector>
-    {
-        TLanes.Store(x, row);
-        TLanes.Store(y, row[TLanes.Count..]);
-        TLanes.Store(z, row[(2 * TLanes.Count)..]);
     }
 }

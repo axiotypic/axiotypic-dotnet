@@ -137,6 +137,29 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
         return value.ToString();
     }
 
+    /// <inheritdoc/>
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        // The generated method would copy the string that the label holds, because GetString takes a span.
+        return _value.ToString(format, formatProvider);
+    }
+
+    /// <summary>
+    /// Returns the string representation using the specified format and the invariant culture.
+    /// </summary>
+    public string ToStringInvariant(string? format)
+    {
+        return ToString(format, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Returns the string representation using the default format and the invariant culture.
+    /// </summary>
+    public string ToStringInvariant()
+    {
+        return ToStringInvariant(default);
+    }
+
     /// <summary>
     /// Explicitly converts a string to a <see cref="Label"/>.
     /// </summary>

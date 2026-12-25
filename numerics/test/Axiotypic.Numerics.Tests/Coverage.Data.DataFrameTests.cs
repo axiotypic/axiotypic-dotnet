@@ -95,6 +95,59 @@ public class CoverageDataDataFrameTests
     }
 
     [Fact]
+    public void Create_WithColumns_SharesTheSeriesAndCopiesTheArray()
+    {
+        var a = Series.Create([1, 2], "a");
+        var b = Series.Create([1.5, 2.5]);
+        Series[] columns = [a, b];
+
+        var frame = DataFrame.Create(columns);
+        columns[0] = Series.Create([9, 9], "z");
+
+        Assert.Null(frame.Name);
+        Assert.Equal([a, b], frame);
+        Assert.Equal("1", b.Name);
+        Assert.Equal([a, b], DataFrame.Create(a, b));
+        Assert.Same(a, Assert.Single(DataFrame.Create(a)));
+        Assert.Empty(DataFrame.Create());
+    }
+
+    [Fact]
+    public void Create_WithColumns_RejectsANullColumnAndColumnsOfDifferentLengths()
+    {
+        var a = Series.Create([1, 2], "a");
+
+        _ = Assert.Throws<ArgumentNullException>(() => DataFrame.Create(a, null!));
+        _ = Assert.Throws<NumericsArgumentException>(() => DataFrame.Create(a, Series.Create([1, 2, 3])));
+    }
+
+    [Fact]
+    public void Create_AcceptsEveryKindOfColumnList()
+    {
+        // An overload can make a call ambiguous, or choose another method for it, so this has one call of each form.
+        var a = Series.Create([1, 2], "a");
+        var b = Series.Create([1.5, 2.5], "b");
+        Series[] columns = [a, b];
+        Series<int>[] sameType = [a, a];
+        List<Series> list = [a, b];
+        Series[]? none = null;
+        DataFrame expression = [a, b];
+
+        Assert.Equal([a, b], expression);
+        Assert.Equal([a, b], DataFrame.Create([a, b]));
+        Assert.Equal([a, b], DataFrame.Create([.. list]));
+        Assert.Equal([a, b], DataFrame.Create(list.ToArray()));
+        Assert.Equal([a, b], DataFrame.Create(columns: columns));
+        Assert.Equal([a, b], DataFrame.Create(columns.AsSpan()));
+        Assert.Equal([a, a], DataFrame.Create(sameType));
+        Assert.Equal("named", DataFrame.Create([a, b], "named").Name);
+        Assert.Equal([a, b], DataFrame.Create(new() { a, b }, null));
+        Assert.Equal([a, b], DataFrame.Create(new(list), default));
+        Assert.Empty(DataFrame.Create([]));
+        Assert.Empty(DataFrame.Create(none));
+    }
+
+    [Fact]
     public void Add_RejectsNullAndAColumnOfADifferentLength()
     {
         var frame = new DataFrame { Series.Create([1, 2], "a") };
@@ -470,6 +523,59 @@ public class CoverageDataReadOnlyDataFrameTests
 
         Assert.Null(frame.Name);
         Assert.Equal(["a", "b"], frame.Select(static column => column.Name));
+    }
+
+    [Fact]
+    public void Create_WithColumns_SharesTheSeriesAndCopiesTheArray()
+    {
+        var a = ReadOnlySeries.Create([1, 2], "a");
+        var b = ReadOnlySeries.Create([1.5, 2.5]);
+        ReadOnlySeries[] columns = [a, b];
+
+        var frame = ReadOnlyDataFrame.Create(columns);
+        columns[0] = ReadOnlySeries.Create([9, 9], "z");
+
+        Assert.Null(frame.Name);
+        Assert.Equal([a, b], frame);
+        Assert.Null(b.Name);
+        Assert.Equal([a, b], ReadOnlyDataFrame.Create(a, b));
+        Assert.Same(a, Assert.Single(ReadOnlyDataFrame.Create(a)));
+        Assert.Empty(ReadOnlyDataFrame.Create());
+    }
+
+    [Fact]
+    public void Create_WithColumns_RejectsANullColumnAndColumnsOfDifferentLengths()
+    {
+        var a = ReadOnlySeries.Create([1, 2], "a");
+
+        _ = Assert.Throws<ArgumentNullException>(() => ReadOnlyDataFrame.Create(a, null!));
+        _ = Assert.Throws<NumericsArgumentException>(
+            () => ReadOnlyDataFrame.Create(a, ReadOnlySeries.Create([1, 2, 3])));
+    }
+
+    [Fact]
+    public void Create_AcceptsEveryKindOfColumnList()
+    {
+        // An overload can make a call ambiguous, or choose another method for it, so this has one call of each form.
+        var a = ReadOnlySeries.Create([1, 2], "a");
+        var b = ReadOnlySeries.Create([1.5, 2.5], "b");
+        ReadOnlySeries[] columns = [a, b];
+        ReadOnlySeries<int>[] sameType = [a, a];
+        List<ReadOnlySeries> list = [a, b];
+        ReadOnlySeries[]? none = null;
+        ReadOnlyDataFrame expression = [a, b];
+
+        Assert.Equal([a, b], expression);
+        Assert.Equal([a, b], ReadOnlyDataFrame.Create([a, b]));
+        Assert.Equal([a, b], ReadOnlyDataFrame.Create([.. list]));
+        Assert.Equal([a, b], ReadOnlyDataFrame.Create(list.ToArray()));
+        Assert.Equal([a, b], ReadOnlyDataFrame.Create(columns: columns));
+        Assert.Equal([a, b], ReadOnlyDataFrame.Create(columns.AsSpan()));
+        Assert.Equal([a, a], ReadOnlyDataFrame.Create(sameType));
+        Assert.Empty(ReadOnlyDataFrame.Create([]));
+        Assert.Empty(ReadOnlyDataFrame.Create(none));
+        Assert.Empty(ReadOnlyDataFrame.Create(null));
+        Assert.Empty(ReadOnlyDataFrame.Create(default));
     }
 
     [Fact]

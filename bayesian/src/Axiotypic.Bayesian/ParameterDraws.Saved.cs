@@ -5,7 +5,7 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian;
 
-public abstract partial class ParameterDraws
+public closed partial class ParameterDraws
 {
     private protected ParameterDraws(SavedDraws saved)
         : base(saved.Variables, saved.Importance, saved.Lineage is not null ? RowOrder.SelectedAcrossChains

@@ -71,7 +71,7 @@ public abstract class AsciiChar3Comparer : IComparer<AsciiChar3>, IEqualityCompa
 
         public override int GetHashCode(AsciiChar3 obj)
         {
-            return HashCode.Combine(obj._chars[0].ToUpper(), obj._chars[1].ToUpper(), obj._chars[2].ToUpper());
+            return obj.ToUpper().GetHashCode();
         }
     }
 }

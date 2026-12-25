@@ -33,7 +33,7 @@ public sealed record UpdateDiagnostics(uint Update, int OriginalDraws, int Input
     public bool RefitRecommended => EarlierWeightFailure || !WeightCheck.Passed;
 }
 
-public abstract partial class ParameterDraws
+public closed partial class ParameterDraws
 {
     /// <summary>Gets the number of evidence updates since the original draws.</summary>
     public uint UpdateCount => this switch

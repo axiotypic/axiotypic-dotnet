@@ -25,6 +25,13 @@ internal static class SvgNumber
     // The largest double has 309 digits before the point, so no scale needs more decimals than that.
     private const int MaximumExtra = 309;
 
+    // Below this, doubles are at most one apart, so a product keeps its whole part.
+    private const double WholeLimit = 1L << 53;
+
+    // A double holds each of these exactly.
+    private static ReadOnlySpan<double> PowersOfTen =>
+        [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12];
+
     /// <summary>Finds the decimals for positions and lengths that are drawn enlarged by a scale.</summary>
     internal static int PositionDecimals(double scale)
     {
@@ -71,6 +78,11 @@ internal static class SvgNumber
     /// <returns>The number of characters.</returns>
     internal static int Format(double value, int decimals, Span<char> destination)
     {
+        if (TryFormatWhole(value, decimals, destination, out var written))
+        {
+            return written;
+        }
+
         Span<char> format = stackalloc char[4];
         format[0] = 'F';
         _ = decimals.TryFormat(format[1..], out var digits, provider: CultureInfo.InvariantCulture);
@@ -85,6 +97,61 @@ internal static class SvgNumber
         }
 
         return text.Length;
+    }
+
+    /// <summary>
+    /// Writes the same characters as <see cref="Format(double, int, Span{char})"/>, but faster, by counting in units of the
+    /// last decimal. It returns false for a number that is too large or has too many decimals.
+    /// </summary>
+    internal static bool TryFormatWhole(double value, int decimals, Span<char> destination, out int length)
+    {
+        length = 0;
+        if (decimals >= PowersOfTen.Length)
+        {
+            return false;
+        }
+
+        var power = PowersOfTen[decimals];
+        var magnitude = Math.Abs(value);
+        var product = magnitude * power;
+
+        // NaN fails this too.
+        if (!(product < WholeLimit))
+        {
+            return false;
+        }
+
+        // The product and what its rounding took away add up to the exact value. The distance from the middle of two whole
+        // numbers is exact wherever it is small enough to matter. The F format rounds a tie to the even number, so this does.
+        var lost = Math.FusedMultiplyAdd(magnitude, power, -product);
+        var count = (long)product;
+        var aboveMiddle = product - count - 0.5;
+        if (aboveMiddle > -lost || (aboveMiddle == -lost && long.IsOddInteger(count)))
+        {
+            count++;
+        }
+
+        if (value < 0 && count != 0)
+        {
+            destination[length++] = '-';
+        }
+
+        var (whole, fraction) = long.DivRem(count, (long)power);
+        _ = whole.TryFormat(destination[length..], out var digits, provider: CultureInfo.InvariantCulture);
+        length += digits;
+        if (fraction != 0)
+        {
+            destination[length] = '.';
+            for (var place = length + decimals; place > length; place--)
+            {
+                (fraction, var digit) = long.DivRem(fraction, 10);
+                destination[place] = (char)('0' + digit);
+            }
+
+            length = destination[..(length + decimals + 1)].TrimEnd('0').Length;
+        }
+
+        return true;
     }
 
     internal static string Format(double value, int decimals)

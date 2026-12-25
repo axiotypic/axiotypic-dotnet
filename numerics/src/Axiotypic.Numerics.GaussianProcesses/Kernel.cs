@@ -88,11 +88,15 @@ public abstract class Kernel
         using var y = new MatrixLanes<double>(features, reread: true);
         for (var i = 0; i < rows; i++)
         {
-            var row = x.Get(i);
-            for (var j = 0; j <= i; j++)
+            var row = destination.Slice(i * rows, i + 1);
+            if (!TryFill(x.Get(i), y, row))
             {
-                var covariance = CheckResult(Evaluate(row, y.Get(j)));
-                destination[i * rows + j] = destination[j * rows + i] = covariance;
+                throw CovarianceOverflow();
+            }
+
+            for (var j = 0; j < i; j++)
+            {
+                destination[j * rows + i] = row[j];
             }
         }
     }
@@ -186,7 +190,7 @@ public abstract class Kernel
                 continue;
             }
 
-            var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(row));
+            var largest = VectorKernels.MaxAbs(row);
             if (largest < minimumCrossMagnitude && LosesRange(features, right, row))
             {
                 // Even one lost term can dominate the projection after the
@@ -255,8 +259,9 @@ public abstract class Kernel
         return true;
     }
 
-    // Writes one row of the cross-covariance matrix. Stops at the first entry that is not finite.
-    private bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
+    // Writes the covariances of one row with the leading rows of y, with the same bits as Evaluate. Returns false if
+    // one is not finite, and can then leave other values in the rest of the destination.
+    private protected virtual bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
         for (var j = 0; j < row.Length; j++)
         {

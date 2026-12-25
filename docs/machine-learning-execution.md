@@ -88,7 +88,8 @@ splits do not guarantee bitwise floating-point agreement across hardware or runt
 
 Use `FitOptions.Seed` as the single seed for a Learning run. Validation uses it to split the rows
 and passes it to every fit. The worker limit applies to the folds, so each fit gets a limit of one.
-Standalone fits and neural training take the same options. When the seed is omitted, generate it
+Standalone fits and neural training take the same options. A standalone ridge fit can use several workers.
+When the seed is omitted, generate it
 once at the outer call and record it with the results.
 
 [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) owns the versioned operation

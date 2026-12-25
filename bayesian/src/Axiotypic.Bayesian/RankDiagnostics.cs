@@ -22,8 +22,11 @@ public static partial class ChainDiagnostics
     /// pooled median and quantiles. R-hat needs four draws per chain and ESS needs six.
     /// Non-finite draws or constant retained draws give undefined diagnostics. If folding
     /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone.</remarks>
-    public static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains) =>
-        RankEstimates(chains, rHat: true, bulk: true, tail: true);
+    public static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains) => EvaluateRanks(chains, null);
+
+    // Samples of the same shape can share the normal scores of their ranks. The array starts with zeros.
+    internal static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains, double[]? knownScores) =>
+        RankEstimates(chains, rHat: true, bulk: true, tail: true, knownScores);
 
     /// <summary>Computes all three rank diagnostics for equal-length chains.</summary>
     public static RankDiagnostics EvaluateRanks(IReadOnlyList<double[]> chains) => EvaluateRanks(Pack(chains));
@@ -51,7 +54,8 @@ public static partial class ChainDiagnostics
     /// <summary>Estimates tail ESS for equal-length chains.</summary>
     public static double TailEffectiveSampleSize(IReadOnlyList<double[]> chains) => TailEffectiveSampleSize(Pack(chains));
 
-    private static RankDiagnostics RankEstimates(ReadOnlyTensorSpan<double> chains, bool rHat, bool bulk, bool tail)
+    private static RankDiagnostics RankEstimates(ReadOnlyTensorSpan<double> chains, bool rHat, bool bulk, bool tail,
+        double[]? knownScores = null)
     {
         var (count, draws) = Shape(chains);
         if (draws < 4)
@@ -61,15 +65,14 @@ public static partial class ChainDiagnostics
 
         var sorted = new double[checked(count * draws)];
         var indices = new int[sorted.Length];
-        for (var i = 0; i < sorted.Length; i++)
+        chains.FlattenTo(sorted);
+        if (!VectorKernels.AllFinite(sorted))
         {
-            var value = chains[i / draws, i % draws];
-            if (!double.IsFinite(value))
-            {
-                return RankDiagnostics.Undefined;
-            }
+            return RankDiagnostics.Undefined;
+        }
 
-            sorted[i] = value;
+        for (var i = 0; i < indices.Length; i++)
+        {
             indices[i] = i;
         }
 
@@ -120,7 +123,8 @@ public static partial class ChainDiagnostics
             }
         }
 
-        NormalScores(sorted.AsSpan(0, length), indices, transformed);
+        var known = (knownScores ?? new double[length]).AsSpan(0, length);
+        NormalScores(sorted.AsSpan(0, length), indices, transformed, known);
         var scores = Calculate(matrix, bulk, rankEstimate: true);
         var maximum = double.NaN;
         if (rHat)
@@ -137,8 +141,7 @@ public static partial class ChainDiagnostics
                 sorted[i] = Math.Abs(overflow ? value / 2 - endpoint / 2 : value - endpoint);
             }
 
-            Array.Sort(sorted, indices, 0, length);
-            NormalScores(sorted.AsSpan(0, length), indices, transformed);
+            FoldedScores(sorted.AsSpan(0, length), indices, transformed, known);
             // Constant folded scores must not mask disagreement in the ranked chains.
             maximum = double.MaxNumber(scores.RHat, Calculate(matrix, false).RHat);
         }
@@ -146,7 +149,8 @@ public static partial class ChainDiagnostics
         return new RankDiagnostics(maximum, scores.EffectiveSampleSize, tailSize);
     }
 
-    private static void NormalScores(ReadOnlySpan<double> sorted, int[] indices, double[] destination)
+    private static void NormalScores(ReadOnlySpan<double> sorted, ReadOnlySpan<int> indices, Span<double> destination,
+        Span<double> known)
     {
         for (var start = 0; start < sorted.Length;)
         {
@@ -156,15 +160,63 @@ public static partial class ChainDiagnostics
                 end++;
             }
 
-            // Blom plotting positions using the average one-based rank of each tie.
-            var rank = start + (end - start + 1.0) / 2;
-            var score = NormalDistribution.Standard.Quantile((rank - 0.375) / (sorted.Length + 0.25));
-            for (var i = start; i < end; i++)
-            {
-                destination[indices[i]] = score;
-            }
-
+            Assign(NormalScore(start, end, known), indices[start..end], destination);
             start = end;
         }
+    }
+
+    // Scores the distances of the sorted draws from the median. They fall and then rise, because rounding keeps their
+    // order. So the largest of those that remain are at the two ends, and no second sort is necessary. The loop ends
+    // because no distance is NaN: the caller has rejected draws that are not finite.
+    private static void FoldedScores(ReadOnlySpan<double> distances, ReadOnlySpan<int> indices, Span<double> destination,
+        Span<double> known)
+    {
+        var (low, high) = (0, distances.Length);
+        while (low < high)
+        {
+            var (start, end) = (low, high);
+            var distance = Math.Max(distances[low], distances[high - 1]);
+            while (low < high && distances[low] == distance)
+            {
+                low++;
+            }
+
+            while (low < high && distances[high - 1] == distance)
+            {
+                high--;
+            }
+
+            var score = NormalScore(high - low, end - start, known);
+            Assign(score, indices[start..low], destination);
+            Assign(score, indices[high..end], destination);
+        }
+    }
+
+    private static void Assign(double score, ReadOnlySpan<int> indices, Span<double> destination)
+    {
+        foreach (var index in indices)
+        {
+            destination[index] = score;
+        }
+    }
+
+    // Returns the score of the ordered draws from start up to end, which are equal. The known scores are those of the
+    // draws without a tie, or zero if not computed yet.
+    private static double NormalScore(int start, int end, Span<double> known)
+    {
+        if (end - start == 1 && known[start] != 0)
+        {
+            return known[start];
+        }
+
+        // Blom plotting positions using the average one-based rank of each tie.
+        var rank = start + (end - start + 1.0) / 2;
+        var score = NormalDistribution.Standard.Quantile((rank - 0.375) / (known.Length + 0.25));
+        if (end - start == 1)
+        {
+            known[start] = score;
+        }
+
+        return score;
     }
 }
