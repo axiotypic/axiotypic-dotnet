@@ -15,9 +15,18 @@ namespace Axiotypic.Numerics;
 /// <para>
 /// A statistic ties with the observed one if they differ by at most 1e-10 of the size of the observed one, or of the
 /// range of all the statistics if that is smaller. This allows for the rounding of decimals such as 1000.2. Different
-/// whole numbers below about 4e13 do not tie. The test can still miss ties if the observed statistic is zero apart from
-/// rounding, and the p-value is then too small. Round the statistic in the callback, or test integers, such as tenths
-/// instead of decimals.
+/// whole numbers below about 4e13 do not tie.
+/// </para>
+/// <para>
+/// The test can still miss ties if the observed statistic is zero apart from rounding, and the p-value is then too
+/// small. Round the statistic in the callback, or test integers, such as tenths instead of decimals. The same can
+/// happen for a difference of very large numbers, such as 6.022e23, because a <see cref="double"/> of that size is
+/// always a whole number. Use a larger unit for them.
+/// </para>
+/// <para>
+/// If both samples of an association have an extreme outlier, most pairings differ only slightly. The test can then
+/// count different statistics as ties, and the p-value is too large. Test integers with a statistic that is a whole
+/// number below about 4e13, such as the sum of products.
 /// </para>
 /// </remarks>
 public static partial class PermutationTest
