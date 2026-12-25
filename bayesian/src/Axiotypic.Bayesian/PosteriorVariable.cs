@@ -291,7 +291,7 @@ public sealed partial class PosteriorVariable
 
         var values = Draws(element);
         return _weights is null ? SpanPrimitives.Quantile<double>(values, probability)
-            : ImportanceWeights.Quantiles(values, _weights, probability, probability).Lower;
+            : ImportanceWeights.Quantiles(values, _weights.ToArray(), probability, probability).Lower;
     }
 
     /// <summary>Estimates the probability of an event for a single element.</summary>
@@ -299,21 +299,30 @@ public sealed partial class PosteriorVariable
     {
         ArgumentNullException.ThrowIfNull(predicate);
         CheckElement(element);
-        var count = new CompensatedSum();
+        var weights = _weights;
+        var mass = new EventMass();
+        long count = 0;
         for (var c = 0; c < Chains; c++)
         {
             var chain = _values[c];
             for (var d = 0; d < DrawsPerChain; d++)
             {
-                var weight = _weights?[c * DrawsPerChain + d] ?? 1;
-                if (weight > 0 && predicate(chain[d * Length + element]))
+                if (weights is null)
                 {
-                    count.Add(weight);
+                    count += predicate(chain[d * Length + element]) ? 1 : 0;
+                }
+                else
+                {
+                    var weight = weights[c * DrawsPerChain + d];
+                    if (weight > 0)
+                    {
+                        mass.Add(weight, predicate(chain[d * Length + element]));
+                    }
                 }
             }
         }
 
-        return _weights is null ? count.Value / ((double)Chains * DrawsPerChain) : Math.Clamp(count.Value, 0, 1);
+        return weights is null ? count / ((double)Chains * DrawsPerChain) : mass.Probability;
     }
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
@@ -349,10 +358,13 @@ public sealed partial class PosteriorVariable
         var tail = (1 - level) / 2;
         if (_weights is not null)
         {
+            // Once ESS has consumed the residuals, reuse their space for the weights sorted with the draws.
+            var scratch = new double[values.Length];
             var size = _order != RowOrder.Steps ? double.NaN
-                : ChainDiagnostics.EffectiveSampleSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths));
+                : ChainDiagnostics.WeightedSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths), scratch);
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
-            var (lower, upper) = ImportanceWeights.Quantiles(values, _weights, tail, 1 - tail);
+            _weights.CopyTo(scratch, 0);
+            var (lower, upper) = ImportanceWeights.Quantiles(values, scratch, tail, 1 - tail);
             return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
         }
 

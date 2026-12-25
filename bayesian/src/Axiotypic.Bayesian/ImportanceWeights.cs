@@ -159,6 +159,23 @@ public sealed partial class UpdatedPosterior : ParameterDraws
         => new(this, Select(names));
 }
 
+// Only positive weights reach this accumulator. Track whether the event covers the whole
+// support, since even the exact sum of the rounded weights can be less than one.
+internal struct EventMass
+{
+    private CompensatedSum _mass;
+    private bool _missed;
+
+    internal void Add(double weight, bool included)
+    {
+        // Multiplication by zero or one is exact and avoids branching on an unpredictable predicate.
+        _missed |= !included;
+        _mass.Add(weight * (included ? 1 : 0));
+    }
+
+    internal readonly double Probability => _missed ? Math.Min(_mass.Value, 1) : 1;
+}
+
 // Vehtari et al. (2024), Algorithm 1, https://jmlr.org/papers/v25/19-556.html.
 // Raw log weights carry evidence between updates. Smoothing affects estimates only.
 internal sealed class ImportanceWeights
@@ -314,10 +331,9 @@ internal sealed class ImportanceWeights
     }
 
     // The weighted empirical distribution is discrete. Zero-mass extremes do not define its endpoints.
-    internal static (double Lower, double Upper) Quantiles(double[] values, double[] weights, double lower, double upper)
+    internal static (double Lower, double Upper) Quantiles(double[] values, double[] sortedWeights, double lower, double upper)
     {
-        // The values are a private export. Sort the corresponding weights in the same pass.
-        var sortedWeights = weights.ToArray();
+        // Both arrays are private copies. Keep each weight with its draw.
         Array.Sort(values, sortedWeights);
         var mass = 0.0;
         var correction = 0.0;
@@ -371,36 +387,48 @@ internal sealed class ImportanceWeights
             return (minimum, support == 1 ? double.NaN : 0);
         }
 
-        // Near a large offset the mean can lie between adjacent doubles. Subtract a common origin
-        // exactly when the draws are within a factor of two. Scale by a power of two before squaring.
         var magnitude = Math.Max(Math.Abs(minimum), Math.Abs(maximum));
-        var origin = maximum - minimum <= magnitude / 2 ? Math.MinMagnitude(minimum, maximum) : 0;
         // At 2^53 even a one-step difference has magnitude at least one, so multiplying it by a
         // tiny weight need not underflow. Limit the multiplier itself to a finite power of two.
         var scale = Math.ScaleB(1, Math.Min(1023, 53 - Math.ILogB(magnitude)));
+        var (center, variance) = CenteredMoments(values, weights, total.Value, scale, 0);
+        // The squared rounding error of a mean between adjacent doubles can affect the variance
+        // when the spread is below about sqrt(epsilon) times the mean. Recenter on that mean,
+        // even if a distant draw of negligible weight makes the overall range large.
+        if (variance <= DoubleConstants.MachineEpsilon * center * center)
+        {
+            var (offset, corrected) = CenteredMoments(values, weights, total.Value, scale, center);
+            center += offset;
+            variance = corrected;
+        }
+
+        return (Math.Clamp(center / scale, minimum, maximum), Math.Sqrt(variance) / scale);
+    }
+
+    private static (double Center, double Variance) CenteredMoments(double[] values, double[] weights,
+        double mass, double scale, double origin)
+    {
         var sum = new CompensatedSum();
         for (var i = 0; i < values.Length; i++)
         {
             if (weights[i] > 0)
             {
-                sum.Add(weights[i] * ((values[i] - origin) * scale));
+                sum.Add(weights[i] * (values[i] * scale - origin));
             }
         }
 
         // A running mean can round to the last draw and erase all earlier contributions to the spread.
-        var mass = total.Value;
         var center = sum.Value / mass;
         var squares = new CompensatedSum();
         for (var i = 0; i < values.Length; i++)
         {
             if (weights[i] > 0)
             {
-                var delta = (values[i] - origin) * scale - center;
+                var delta = values[i] * scale - origin - center;
                 squares.Add(weights[i] * delta * delta);
             }
         }
 
-        var mean = Math.Clamp(origin + center / scale, minimum, maximum);
-        return (mean, Math.Sqrt(squares.Value / mass) / scale);
+        return (center, squares.Value / mass);
     }
 }

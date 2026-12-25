@@ -237,6 +237,10 @@ public static partial class ChainDiagnostics
     /// <remarks>Uses the ratio-estimator variance in Owen (2013), Monte Carlo theory, methods and examples,
     /// section 9.2, with the serial correlation of the linearized weighted residuals.</remarks>
     public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
+        => WeightedSize(chains, weights, null);
+
+    internal static double WeightedSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights,
+        double[]? workspace)
     {
         var (count, draws) = Shape(chains);
         if (!chains.Lengths.SequenceEqual(weights.Lengths))
@@ -274,9 +278,11 @@ public static partial class ChainDiagnostics
             return double.NaN;
         }
 
+        // Precompute the power of two unless the multiplier itself would overflow.
         var shift = magnitude == 0 ? 0 : -Math.ILogB(magnitude);
+        var scale = Math.ScaleB(1, shift);
         anchor = Math.ScaleB(anchor, shift);
-        var centered = new double[checked(count * draws)];
+        var centered = workspace ?? new double[checked(count * draws)];
         var mass = 0.0;
         var sum = 0.0;
         for (var c = 0; c < count; c++)
@@ -284,13 +290,17 @@ public static partial class ChainDiagnostics
             for (var d = 0; d < draws; d++)
             {
                 var w = weights[c, d] / maximum;
-                if (w > 0)
+                if (w == 0)
                 {
-                    var delta = Math.ScaleB(chains[c, d], shift) - anchor;
-                    centered[c * draws + d] = delta;
-                    sum += w * delta;
-                    mass += w;
+                    centered[c * draws + d] = 0;
+                    continue;
                 }
+
+                var value = chains[c, d];
+                var delta = (shift <= 1023 ? value * scale : Math.ScaleB(value, shift)) - anchor;
+                centered[c * draws + d] = delta;
+                sum += w * delta;
+                mass += w;
             }
         }
 
@@ -301,12 +311,16 @@ public static partial class ChainDiagnostics
 
         var mean = sum / mass;
         var variance = 0.0;
-        for (var i = 0; i < centered.Length; i++)
+        for (var c = 0; c < count; c++)
         {
-            var residual = centered[i] - mean;
-            var probability = weights[i / draws, i % draws] / maximum / mass;
-            centered[i] = probability * residual;
-            variance += centered[i] * residual;
+            for (var d = 0; d < draws; d++)
+            {
+                var i = c * draws + d;
+                var residual = centered[i] - mean;
+                var probability = weights[c, d] / maximum / mass;
+                centered[i] = probability * residual;
+                variance += centered[i] * residual;
+            }
         }
 
         // A heavy draw close to the mean barely affects the ratio. The Kish size 1 / Σp² is at most

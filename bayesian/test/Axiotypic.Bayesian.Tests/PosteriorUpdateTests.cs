@@ -83,16 +83,36 @@ public sealed class PosteriorUpdateTests
         Assert.InRange(Math.Abs(summary.StandardDeviation - refit["p"].Summary().StandardDeviation), 0, 0.005);
     }
 
-    [Fact]
-    public void AnEventContainingEveryEquallyWeightedDrawHasProbabilityOne()
+    [Theory]
+    [InlineData(49)]
+    [InlineData(10_000)]
+    public void AnEventContainingEveryEquallyWeightedDrawHasProbabilityOne(int count)
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
         model.Parameter("x", new Normal(0, 1));
-        var draws = model.SamplePrior(10_000, 13, token).Reweight(_ => 0, cancellationToken: token);
+        // Even a perfect sum of 49 copies of the rounded 1/49 falls short of one.
+        var draws = model.SamplePrior(count, 13, token).Reweight(_ => 0, cancellationToken: token);
 
         Assert.Equal(1, draws.Probability(_ => true));
         Assert.Equal(1, draws["x"].Probability(_ => true));
+    }
+
+    [Fact]
+    public void SummaryAndQuantileKeepTheOriginalDrawWeights()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var draws = model.SamplePrior(32, 19, token).Reweight(d => d.Draw % 3 == 0 ? double.NegativeInfinity : d["x"],
+            smooth: false, cancellationToken: token);
+        var weights = draws.Weights();
+        var variable = draws["x"];
+        var first = variable.Summary();
+        var lower = variable.Quantile((1 - 0.9) / 2);
+        Assert.Equal(first.Lower, lower);
+        Assert.Equal(first, variable.Summary());
+        Assert.Equal(weights, draws.Weights());
     }
 
     [Fact]

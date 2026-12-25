@@ -79,23 +79,31 @@ public closed class DrawSet
     public double Probability(Func<PosteriorDraw, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        var count = new CompensatedSum();
         var weights = Importance?.Normalized;
         var chains = Chains;
         var draws = Draws;
+        var mass = new EventMass();
+        long count = 0;
         for (var c = 0; c < chains; c++)
         {
             for (var d = 0; d < draws; d++)
             {
-                var weight = weights?[c * draws + d] ?? 1;
-                if (weight > 0 && predicate(new PosteriorDraw(this, c, d)))
+                if (weights is null)
                 {
-                    count.Add(weight);
+                    count += predicate(new PosteriorDraw(this, c, d)) ? 1 : 0;
+                }
+                else
+                {
+                    var weight = weights[c * draws + d];
+                    if (weight > 0)
+                    {
+                        mass.Add(weight, predicate(new PosteriorDraw(this, c, d)));
+                    }
                 }
             }
         }
 
-        return weights is null ? count.Value / ((double)chains * draws) : Math.Clamp(count.Value, 0, 1);
+        return weights is null ? count / ((double)chains * draws) : mass.Probability;
     }
 
     /// <summary>Summarizes all elements with equal-tailed intervals and diagnostics for the current weights.</summary>

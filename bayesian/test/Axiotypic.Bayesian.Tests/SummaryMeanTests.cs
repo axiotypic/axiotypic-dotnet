@@ -26,6 +26,19 @@ public sealed class SummaryMeanTests
     [InlineData(-900)]
     [InlineData(0)]
     [InlineData(1000)]
+    public void ARemoteDrawWithTinyMassCannotDistortTheSpread(int exponent)
+    {
+        // The remote draw contributes less than 2^-90 of the variance of the adjacent pair.
+        var a = Math.ScaleB(1, exponent);
+        var b = Math.BitIncrement(a);
+        var summary = Variable([a, b, 3 * a], [0.5, 0.5, Math.ScaleB(1, -200)]).Summary();
+        Assert.Equal((b - a) / 2, summary.StandardDeviation);
+    }
+
+    [Theory]
+    [InlineData(-900)]
+    [InlineData(0)]
+    [InlineData(1000)]
     public void AdjacentDrawsHaveHalfAStepOfWeightedSpread(int exponent)
     {
         var a = Math.ScaleB(1, exponent);
