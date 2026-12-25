@@ -697,7 +697,9 @@ change. The message gives the index of a finite value.
 - Each input has one value for all rows or one per row. If an expression gives a scale or a shape that is not positive,
   a fit rejects the position. An update, `Predict` and `Simulate` throw `ArithmeticException`.
 - `Predict` returns the mean of each row. The mean of a log-normal value is exp(μ + σ²/2), which overflows for a large
-  μ or σ and then throws `ArithmeticException`. `Simulate` fails only if a simulated value overflows.
+  μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
+  prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
+  `Simulate`, which fails only if a simulated value overflows.
 - A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
 
 ## Fit counts with any probability
