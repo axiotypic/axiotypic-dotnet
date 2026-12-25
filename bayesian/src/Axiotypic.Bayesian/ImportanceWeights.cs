@@ -241,7 +241,7 @@ internal sealed class ImportanceWeights
             }
         }
 
-        var mass = weights.Sum();
+        var mass = SpanPrimitives.SumChecked<double, double>(weights, SummationCompensation.KahanBabushkaNeumaier);
         var squares = 0.0;
         for (var i = 0; i < n; i++)
         {
@@ -351,88 +351,56 @@ internal sealed class ImportanceWeights
 
     internal static (double Mean, double StandardDeviation) Moments(double[] values, double[] weights)
     {
-        // Scale before subtracting and squaring, including for nearly constant large values.
-        var scale = 0.0;
+        var minimum = double.PositiveInfinity;
+        var maximum = double.NegativeInfinity;
         var support = 0;
-        var last = 0.0;
+        var total = new CompensatedSum();
         for (var i = 0; i < values.Length; i++)
         {
             if (weights[i] > 0)
             {
                 support++;
-                last = values[i];
-                scale = Math.Max(scale, Math.Abs(values[i]));
+                total.Add(weights[i]);
+                minimum = Math.Min(minimum, values[i]);
+                maximum = Math.Max(maximum, values[i]);
             }
         }
 
-        if (support == 1)
+        if (minimum == maximum)
         {
-            return (last, double.NaN);
+            return (minimum, support == 1 ? double.NaN : 0);
         }
 
-        if (scale == 0)
-        {
-            return (0, 0);
-        }
-
-        var center = 0.0;
-        var mass = 0.0;
-        var sum = 0.0;
+        // Near a large offset the mean can lie between adjacent doubles. Subtract a common origin
+        // exactly when the draws are within a factor of two. Scale by a power of two before squaring.
+        var magnitude = Math.Max(Math.Abs(minimum), Math.Abs(maximum));
+        var origin = maximum - minimum <= magnitude / 2 ? Math.MinMagnitude(minimum, maximum) : 0;
+        // At 2^53 even a one-step difference has magnitude at least one, so multiplying it by a
+        // tiny weight need not underflow. Limit the multiplier itself to a finite power of two.
+        var scale = Math.ScaleB(1, Math.Min(1023, 53 - Math.ILogB(magnitude)));
+        var sum = new CompensatedSum();
         for (var i = 0; i < values.Length; i++)
         {
-            var w = weights[i];
-            if (w > 0)
+            if (weights[i] > 0)
             {
-                var value = values[i] / scale;
-                var delta = value - center;
-                mass += w;
-                center += (w / mass) * delta;
-                sum += w * delta * (value - center);
+                sum.Add(weights[i] * ((values[i] - origin) * scale));
             }
         }
 
-        // Each step above rounds the center.
-        var mean = center * scale;
-        var deviation = Math.Sqrt(Math.Max(0, sum / mass)) * scale;
-        return (CorrectMean(mean, deviation, values, weights, mass), deviation);
-    }
-
-    /// <summary>Adds the average deviation from a rounded mean to it, which puts back what rounding lost.</summary>
-    /// <param name="mean">The rounded mean.</param>
-    /// <param name="standardDeviation">The standard deviation, or NaN for a single draw.</param>
-    /// <param name="values">The draws.</param>
-    /// <param name="weights">The weights, or null if all are equal.</param>
-    /// <param name="mass">The sum of the weights, or the number of draws.</param>
-    internal static double CorrectMean(double mean, double standardDeviation, double[] values, double[]? weights, double mass)
-    {
-        // The deviations round too. If they are larger than the mean, that can add more error than it removes.
-        // The comparison is false for NaN.
-        if (!(Math.Abs(mean) >= standardDeviation))
+        // A running mean can round to the last draw and erase all earlier contributions to the spread.
+        var mass = total.Value;
+        var center = sum.Value / mass;
+        var squares = new CompensatedSum();
+        for (var i = 0; i < values.Length; i++)
         {
-            return mean;
-        }
-
-        // A power of two near the mean keeps the sum in range for very large draws, and the products with the weights
-        // for very small ones. It changes no digits otherwise. The limits keep the unit and its reciprocal finite.
-        var unit = Math.ScaleB(1, -Math.Clamp(Math.ILogB(mean), -1000, 1000));
-        var sum = 0.0;
-        if (weights is null)
-        {
-            sum = InterleavedSums.Deviations(values, mean, unit).Sum;
-        }
-        else
-        {
-            for (var i = 0; i < values.Length; i++)
+            if (weights[i] > 0)
             {
-                if (weights[i] > 0)
-                {
-                    sum += weights[i] * ((values[i] - mean) * unit);
-                }
+                var delta = (values[i] - origin) * scale - center;
+                squares.Add(weights[i] * delta * delta);
             }
         }
 
-        // A single deviation can still overflow, if draws near the largest double have both signs.
-        var corrected = mean + sum / mass / unit;
-        return double.IsFinite(corrected) ? corrected : mean;
+        var mean = Math.Clamp(origin + center / scale, minimum, maximum);
+        return (mean, Math.Sqrt(squares.Value / mass) / scale);
     }
 }

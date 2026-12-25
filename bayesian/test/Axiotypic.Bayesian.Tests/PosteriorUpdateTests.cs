@@ -84,6 +84,18 @@ public sealed class PosteriorUpdateTests
     }
 
     [Fact]
+    public void AnEventContainingEveryEquallyWeightedDrawHasProbabilityOne()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var draws = model.SamplePrior(10_000, 13, token).Reweight(_ => 0, cancellationToken: token);
+
+        Assert.Equal(1, draws.Probability(_ => true));
+        Assert.Equal(1, draws["x"].Probability(_ => true));
+    }
+
+    [Fact]
     public void TensorRatiosPreserveChainOrderAndAllowWeightsToRecoverAfterUnderflow()
     {
         var token = TestContext.Current.CancellationToken;

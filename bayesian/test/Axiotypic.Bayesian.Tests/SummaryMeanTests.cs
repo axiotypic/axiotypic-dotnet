@@ -10,6 +10,29 @@ public sealed class SummaryMeanTests
 {
     private const int Draws = 20_000;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADrawWithTinyMassStillContributesToTheSpread(bool first)
+    {
+        // For a zero and a one the variance is p(1 - p). Here 1 - p rounds to one.
+        var p = Math.ScaleB(1, -80);
+        var summary = first ? Variable([1, 0], [p, 1]).Summary() : Variable([0, 1], [1, p]).Summary();
+        Assert.Equal(p, summary.Mean);
+        Assert.Equal(Math.ScaleB(1, -40), summary.StandardDeviation);
+    }
+
+    [Theory]
+    [InlineData(-900)]
+    [InlineData(0)]
+    [InlineData(1000)]
+    public void AdjacentDrawsHaveHalfAStepOfWeightedSpread(int exponent)
+    {
+        var a = Math.ScaleB(1, exponent);
+        var b = Math.BitIncrement(a);
+        Assert.Equal((b - a) / 2, Variable([a, b], [0.5, 0.5]).Summary().StandardDeviation);
+    }
+
     // The draws are whole multiples of the spacing between doubles at the offset, and the weights are whole numbers over
     // their sum. The exact mean therefore comes from integers. The nearest double is within half a step of it. The other
     // half allows for the rounding of the correction.

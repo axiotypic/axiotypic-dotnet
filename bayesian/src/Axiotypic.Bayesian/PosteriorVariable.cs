@@ -299,28 +299,31 @@ public sealed partial class PosteriorVariable
     {
         ArgumentNullException.ThrowIfNull(predicate);
         CheckElement(element);
-        var count = 0.0;
+        var count = new CompensatedSum();
         for (var c = 0; c < Chains; c++)
         {
             var chain = _values[c];
-            for (var i = element; i < chain.Length; i += Length)
+            for (var d = 0; d < DrawsPerChain; d++)
             {
-                var weight = _weights?[c * DrawsPerChain + i / Length] ?? 1;
-                if (weight > 0 && predicate(chain[i]))
+                var weight = _weights?[c * DrawsPerChain + d] ?? 1;
+                if (weight > 0 && predicate(chain[d * Length + element]))
                 {
-                    count += weight;
+                    count.Add(weight);
                 }
             }
         }
 
-        return _weights is null ? count / ((double)Chains * DrawsPerChain) : Math.Clamp(count, 0, 1);
+        return _weights is null ? count.Value / ((double)Chains * DrawsPerChain) : Math.Clamp(count.Value, 0, 1);
     }
 
     /// <summary>Gets summaries in element order, with a central interval of the specified probability.</summary>
     public IReadOnlyList<ElementSummary> Summaries(double level = 0.9) =>
-        Summaries(level, new double[checked(Chains * DrawsPerChain)]).ToArray();
+        Summaries(level, CreateRankCache()).ToArray();
 
-    internal IEnumerable<ElementSummary> Summaries(double level, double[] knownScores) =>
+    internal double[]? CreateRankCache() => _weights is null && _order == RowOrder.Steps && DrawsPerChain >= 4
+        ? new double[checked(Chains * DrawsPerChain)] : null;
+
+    internal IEnumerable<ElementSummary> Summaries(double level, double[]? knownScores) =>
         Enumerable.Range(0, Length).Select(i => Summary(i, level, knownScores));
 
     /// <summary>Summarizes one element, retaining chain boundaries for R-hat and ESS.</summary>
@@ -364,7 +367,7 @@ public sealed partial class PosteriorVariable
             _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
         };
         var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
-        var average = ImportanceWeights.CorrectMean(SpanPrimitives.Mean<double>(values), spread, values, null, values.Length);
+        var average = CorrectedMean(values, spread);
         return new ElementSummary(Name, average, spread,
             SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
@@ -374,6 +377,23 @@ public sealed partial class PosteriorVariable
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
+    }
+
+    private static double CorrectedMean(ReadOnlySpan<double> values, double standardDeviation)
+    {
+        // Adding the average deviation from the rounded mean restores lost digits, unless the
+        // deviations are larger than the mean and their own rounding can add more error.
+        var mean = SpanPrimitives.Mean<double>(values);
+        if (!(Math.Abs(mean) >= standardDeviation))
+        {
+            return mean;
+        }
+
+        // A power of two keeps the sum in range. A single deviation can still overflow for opposite signs.
+        var unit = Math.ScaleB(1, -Math.Clamp(Math.ILogB(mean), -1000, 1000));
+        var sum = InterleavedSums.Deviations(values, mean, unit).Sum;
+        var corrected = mean + sum / values.Length / unit;
+        return double.IsFinite(corrected) ? corrected : mean;
     }
 
     private void CheckElement(int element)
