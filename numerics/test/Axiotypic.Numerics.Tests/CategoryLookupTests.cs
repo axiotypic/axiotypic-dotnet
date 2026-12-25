@@ -5,6 +5,21 @@ namespace Axiotypic.Numerics;
 
 public sealed class CategoryLookupTests
 {
+    [Fact]
+    public void KeysCannotBeReplacedThroughTheCollection()
+    {
+        var lookup = new CategoryLookup<string>(["A", "B"]);
+        if (lookup.Keys is System.Collections.ICollection collection)
+        {
+            Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+        }
+
+        if (lookup.Keys is IList<string> list)
+        {
+            Assert.Throws<NotSupportedException>(() => list[0] = "B");
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

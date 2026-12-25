@@ -8,6 +8,61 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed class GaussianRangeTests
 {
+    [Fact]
+    public void TheInterceptErrorCanFitWhenTheResidualStandardDeviationOverflows()
+    {
+        // For two opposite observations, the sample deviation is √2 times their magnitude and the mean's error
+        // is the magnitude itself.
+        var large = Math.ScaleB(1.5, 1023);
+        var fit = Fit(new DesignMatrixBuilder(2).Intercept().Build(), [-large, large]);
+        Assert.Equal(double.PositiveInfinity, fit.ResidualStandardDeviation);
+        Assert.Equal(1, fit.GetCoefficientTest(0).StandardError / large, 14);
+
+        using var file = new MemoryStream();
+        fit.Save(file);
+        file.Position = 0;
+        var loaded = GeneralizedLinearModel.Load<GaussianFit>(file);
+        Assert.Equal(fit.GetCoefficientTest(0), loaded.GetCoefficientTest(0));
+    }
+
+    [Fact]
+    public void AScaledInterceptContrastKeepsTheDigitsOfASubnormalError()
+    {
+        // The sample deviation is one unit of the smallest double. The mean's error is that divided by √3.
+        var fit = Fit(new DesignMatrixBuilder(3).Intercept().Build(), [-double.Epsilon, 0, double.Epsilon]);
+        var contrast = Contrast.Linear(fit.Schema, [Math.ScaleB(1, 1023)]);
+        Assert.Equal(1 / Math.Sqrt(3), Math.ScaleB(fit.Estimate(contrast)[0].StandardError, 51), 14);
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(1e-9)]
+    [InlineData(1e-20)]
+    [InlineData(double.Epsilon)]
+    public void SmallConfidenceLevelsKeepTheirWidth(double level)
+    {
+        // With one degree of freedom the central t quantile is tan(π level / 2). Scale the level first if it
+        // is subnormal, where tan(x) and x agree to far more than double precision.
+        var scale = Math.ScaleB(1, 512);
+        var expected = double.IsSubnormal(level) ? scale * level * (Math.PI / 2) : scale * Math.Tan(level * (Math.PI / 2));
+        // Only the first row contributes to the estimate, so its value is exactly zero.
+        var design = new DesignMatrixBuilder().Continuous<double>("x", [1, 0]).Build();
+        var fit = Fit(design, [0, scale]);
+        var test = fit.GetCoefficientTest(0);
+        var interval = test.GetConfidenceInterval(level);
+        Assert.Equal(1, interval.Upper / expected, 1e-13);
+        Assert.Equal(-1, interval.Lower / expected, 1e-13);
+        Assert.Equal(1, fit.GetConfidenceIntervals(design, level: level)[0].Upper / expected, 1e-13);
+        Assert.Equal(1, new SatterthwaiteTTest(0, scale, 0, 1, 1).GetConfidenceInterval(level).Upper / expected, 1e-13);
+
+        if (level < 1e-7)
+        {
+            // The central normal quantile near zero is level times √(π / 2), with relative error of order level².
+            var normal = new MarginalEstimate(0, scale, 0, null, 1).GetConfidenceInterval(level);
+            Assert.Equal(1, normal.Upper / (scale * level * Math.Sqrt(Math.PI / 2)), 1e-13);
+        }
+    }
+
     [Theory]
     [InlineData(-800)]
     [InlineData(800)]

@@ -1,7 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
+using Axiotypic.Collections.Generic;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
@@ -103,7 +106,8 @@ public sealed class DesignSchema
     {
         _inputs = inputs;
         _intercept = intercept;
-        Inputs = Array.AsReadOnly(inputs);
+        // A read-only wrapper would expose the array through ICollection.SyncRoot.
+        Inputs = ImmutableCollectionsMarshal.AsImmutableArray(inputs);
         _starts = new int[inputs.Length];
         var columns = new List<DesignColumn>();
         var assignments = new List<Term>();
@@ -111,7 +115,7 @@ public sealed class DesignSchema
         {
             columns.Add(new(this, 0, 0, Array.Empty<ColumnComponent>(), names?[0] ?? "Intercept"));
             assignments.Add(
-                new(this, 0, TermKind.Intercept, Array.Empty<DesignInput>(), Array.AsReadOnly<int>([0])));
+                new(this, 0, TermKind.Intercept, [], ImmutableArray.Create(0)));
         }
 
         // A formula may declare a product before its main effects. Resolve every input's
@@ -136,12 +140,12 @@ public sealed class DesignSchema
             {
                 for (var j = 0; j < a.ColumnCount; j++)
                 {
-                    var components = Array.AsReadOnly<ColumnComponent>([new(a, j)]);
+                    var components = ImmutableArray.Create(new ColumnComponent(a, j));
                     columns.Add(new(this, columns.Count, id, components, names?[columns.Count] ?? a.Label(j)));
                 }
 
                 assignments.Add(
-                    new(this, id, a.TermKind, Array.AsReadOnly([a]), Indices(start, a.ColumnCount)));
+                    new(this, id, a.TermKind, ImmutableArray.Create(a), Indices(start, a.ColumnCount)));
             }
             else
             {
@@ -152,21 +156,22 @@ public sealed class DesignSchema
                 {
                     for (var k = 0; k < b.ColumnCount; k++)
                     {
-                        var components = Array.AsReadOnly<ColumnComponent>([new(a, j), new(b, k)]);
+                        var components = ImmutableArray.Create(new ColumnComponent(a, j), new ColumnComponent(b, k));
                         columns.Add(new(this, columns.Count, id, components,
                             names?[columns.Count] ?? $"{a.Label(j)}:{b.Label(k)}"));
                     }
                 }
 
                 assignments.Add(
-                    new(this, id, TermKind.Interaction, Array.AsReadOnly([a, b]), Indices(start, count)));
+                    new(this, id, TermKind.Interaction, ImmutableArray.Create(a, b), Indices(start, count)));
             }
         }
 
-        Terms = assignments.AsReadOnly();
-        Columns = columns.AsReadOnly();
+        // Transfer ownership and keep List's argument checks for coefficient lookups.
+        Terms = ReadOnlyListCollection.CreateUnsafe(assignments);
+        Columns = ReadOnlyListCollection.CreateUnsafe(columns);
 
-        static IReadOnlyList<int> Indices(int start, int count) => Array.AsReadOnly(Enumerable.Range(start, count).ToArray());
+        static IReadOnlyList<int> Indices(int start, int count) => Enumerable.Range(start, count).ToImmutableArray();
     }
 
     /// <summary>Gets the source predictors in registration order.</summary>

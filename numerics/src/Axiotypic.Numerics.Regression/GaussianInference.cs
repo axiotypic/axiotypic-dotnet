@@ -283,7 +283,9 @@ public sealed partial class GaussianFit
         }
         else
         {
-            factor[0] = weights[0] * State.InterceptStandardError;
+            var weight = new Scaled(weights[0], 0).Normalize();
+            var error = State.InterceptStandardError;
+            factor[0] = Math.ScaleB(weight.Value * error.Value, weight.Exponent + error.Exponent);
         }
     }
 
@@ -363,8 +365,9 @@ public sealed partial class GaussianFit
     {
         if (State.Slopes is not { } slopes)
         {
-            row[0] = State.InterceptStandardError;
-            return 0;
+            var error = State.InterceptStandardError;
+            row[0] = error.Value;
+            return error.Exponent;
         }
 
         var p = row.Length;
@@ -506,7 +509,7 @@ public sealed partial class GaussianFit
         StudentTInference.ValidateLevel(level);
 
         var means = PredictMean(rows, offset);
-        var critical = new StudentTDistribution(DegreesOfFreedom).UpperQuantile((1 - level) / 2);
+        var critical = StudentTInference.GetCentralQuantile(new StudentTDistribution(DegreesOfFreedom), level);
         var result = new FittedInterval[means.Length];
         var factor = new double[Rank];
         for (var i = 0; i < means.Length; i++)
@@ -524,8 +527,8 @@ public sealed partial class GaussianFit
                 error = double.Hypot(error, component);
             }
 
-            result[i] = new(means[i], Math.FusedMultiplyAdd(-critical, error, means[i]),
-                Math.FusedMultiplyAdd(critical, error, means[i]));
+            var (lower, upper) = StudentTInference.GetCentralInterval(means[i], error, critical);
+            result[i] = new(means[i], lower, upper);
         }
 
         return result;

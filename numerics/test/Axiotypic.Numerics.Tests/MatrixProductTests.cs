@@ -118,6 +118,7 @@ public sealed class MatrixProductTests
     [InlineData(5, 32)]
     [InlineData(5, 70)]
     [InlineData(2049, 3)]
+    [InlineData(1025, 33)]
     public void StridedOperandsOfAnyShapeMatchTheScalarProduct(int inner, int columns)
     {
         // Every second element of each view is padding. Small integers keep every sum exact.
@@ -147,6 +148,11 @@ public sealed class MatrixProductTests
 
         Matrix.Multiply<double>(left, right, output);
         Matrix.Multiply<double>(left, right, output, 3, -1);
+        var dense = new double[Rows * columns];
+        var contiguous = new TensorSpan<double>(dense, [Rows, columns]);
+        Matrix.Multiply<double>(left, right, contiguous, 2, 0);
+        var transposed = new TensorSpan<double>(new double[Rows * columns], [Rows, columns], [1, columns == 1 ? 0 : Rows]);
+        Matrix.Multiply<double>(left, right, transposed, 2, 0);
         for (var i = 0; i < Rows; i++)
         {
             for (var j = 0; j < columns; j++)
@@ -158,6 +164,8 @@ public sealed class MatrixProductTests
                 }
 
                 Assert.Equal(2 * sum, output[i, j]);
+                Assert.Equal(output[i, j], contiguous[i, j]);
+                Assert.Equal(output[i, j], transposed[i, j]);
                 Assert.True(double.IsNaN(c[2 * (i * columns + j) + 1]));
             }
         }

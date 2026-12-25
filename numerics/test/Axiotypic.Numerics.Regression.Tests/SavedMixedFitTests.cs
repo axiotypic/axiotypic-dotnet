@@ -533,7 +533,22 @@ public sealed class SavedMixedFitTests
                 if (value is System.Collections.IEnumerable list)
                 {
                     Assert.False(list is Array { Length: > 0 } || list is System.Collections.IList { IsReadOnly: false } and not Array, $"{item.GetType().Name}.{property.Name} can be changed.");
-                    foreach (var element in list.Cast<object>().Where(element => element.GetType().Namespace == typeof(MixedModelFit).Namespace))
+                    // A read-only wrapper can expose its backing list through the non-generic collection interface.
+                    if (list is System.Collections.ICollection { Count: > 0 } collection)
+                    {
+                        try
+                        {
+                            Assert.False(collection.SyncRoot is System.Collections.IList { IsReadOnly: false },
+                                $"{item.GetType().Name}.{property.Name} can be changed through SyncRoot.");
+                        }
+                        catch (NotSupportedException)
+                        {
+                            // Immutable arrays have no synchronization object.
+                        }
+                    }
+
+                    foreach (var element in list.Cast<object>().Where(element =>
+                        element.GetType().Namespace is "Axiotypic.Modeling" or "Axiotypic.Numerics.Regression"))
                     {
                         Check(element, seen);
                     }

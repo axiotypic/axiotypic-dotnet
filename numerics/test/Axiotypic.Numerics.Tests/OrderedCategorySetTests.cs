@@ -64,11 +64,11 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void RemovingManyCategoriesTakesOnePass()
     {
-        // One removal at a time moves the later categories each time. The three calls then take at least 8 seconds.
+        // Removing one category at a time moves every later category for each removal.
         const int Count = 80_000;
         var half = Enumerable.Range(0, Count / 2).ToArray();
         var rest = Enumerable.Range(Count / 2, Count / 2).ToArray();
-        var watch = Stopwatch.StartNew();
+        var watch = new Stopwatch();
         AssertRest(set => set.ExceptWith(half));
         AssertRest(set => set.IntersectWith(rest));
         AssertRest(set => set.SymmetricExceptWith(half));
@@ -77,7 +77,10 @@ public sealed class OrderedCategorySetTests
         void AssertRest(Action<CategorySet<int>> change)
         {
             var set = new CategorySet<int>(Enumerable.Range(0, Count).ToArray(), true);
+            // Time only the bulk operations. Comparing the results can dominate on a busy machine.
+            watch.Start();
             change(set);
+            watch.Stop();
             Assert.Equal(rest, set);
         }
     }

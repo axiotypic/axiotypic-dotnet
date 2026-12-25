@@ -123,13 +123,13 @@ both tails. The randomized test adds one to both the count and the denominator t
 assignment. The default two-sided p-value is twice the smaller tail probability, capped at one.
 
 Two assignments can have the same statistic on paper, and slightly different ones after rounding,
-because a `double` cannot hold a value such as 1000.2 exactly. A statistic therefore ties with the
-observed one if they differ by at most 1e-10 of the size of the observed one, or of the range of all
-the statistics if that is smaller. The range matters for a statistic that is large itself, such as
-a sum of products.
+because a `double` cannot hold a value such as 1000.2 exactly. As in SciPy, a difference of up to
+about 2e-14 times the absolute observed statistic always counts as a tie. Unless both statistics are
+whole numbers, the test also counts differences up to 1e-10 times the smaller of that absolute value
+and the range of all the statistics, including the observed one. The range matters for a statistic
+that is large itself, such as a sum of products.
 
-This allowance is wider than the one in SciPy, which is about 2e-14 of the observed statistic. For
-decimals, SciPy can miss ties and give a smaller p-value. The allowance suits values up to about
+For decimals, SciPy can miss ties and give a smaller p-value. The wider allowance suits values up to about
 100,000 times their smallest step, such as 10,000.1. Four cases need care:
 
 - For larger values, the test can miss ties, and the p-value is then too small.
@@ -213,9 +213,9 @@ An F# function that passes on both a generator and a level must state the type o
   permutation `i` from the same call with `NumericsPermutation`. Use that generator to replay one replicate.
 - **An exact permutation test makes no draws**, so it gives the result of the form that takes a generator. The workers
   share its assignments too, and the delete-one estimates of BCa.
-- **Exceptions.** If the statistic throws, later replicates do not start, and you get the exception from the earliest
-  replicate that fails. If you cancel the `cancellationToken`, you get an `OperationCanceledException`, unless the
-  statistic has already thrown.
+- **Exceptions.** If the statistic throws, you get the exception from the lowest-numbered replicate that failed.
+  Other workers may already have started later replicates. Cancellation gives an `OperationCanceledException`
+  unless a call to the statistic throws.
 
 For a cheap statistic of a small sample, a generator can be faster than one worker, because each replicate has to set up
 its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#several-workers) show where workers help.
@@ -246,18 +246,20 @@ The [forms that take a seed](#use-several-processor-cores) do this for each repl
 
 ## Choosing a budget
 
-For `B` bootstrap replicates of `n` observations, an interval uses space proportional to
-`B + n`. It takes `B` evaluations of the statistic in addition to the original estimate,
+For `B` bootstrap replicates of `n` observations, an interval stores `B` results in total and one
+sample of size `n` per worker. It takes `B` evaluations of the statistic in addition to the original estimate,
 then sorts the `B` replicate values. BCa adds up to `n` jackknife evaluations. A statistic
 such as the mean that scans the whole sample makes the delete-one jackknife quadratic in
-`n`. Each subsequent omission changes just one element of the scratch sample.
+`n`. With a generator, each subsequent omission changes one element of the scratch sample.
+With a seed, workers copy the retained observations for each omission.
 
-Permutation tests keep running tail counts, so scratch space grows with the sample sizes
-alone. Exact enumeration can be expensive even for small samples. For example, two groups
+Permutation tests keep running tail counts and sample buffers per worker. They also store one
+difference per possible tie that depends on the final range, up to one per assignment.
+Exact enumeration can be expensive even for small samples. For example, two groups
 of 15 have 155,117,520 possible assignments. A randomized test with 9,999 draws limits the
 work and has a minimum one-sided p-value of 0.0001.
 
-The interval calculation sorts a pooled buffer in place. It measures each quantile
+The interval calculation sorts its own buffer in place. It measures each quantile
 from the nearer end of the distribution so a small tail probability stays available.
 If interpolation or reflection nearly cancels, the calculation uses integer arithmetic
 before rounding the result to a double. Jackknife bias also uses integer storage for

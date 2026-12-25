@@ -13,9 +13,10 @@ namespace Axiotypic.Numerics;
 /// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
 /// tail probability, capped at one. A nonfinite statistic gives a NaN p-value without skipping draws.
 /// <para>
-/// A statistic ties with the observed one if they differ by at most 1e-10 of the size of the observed one, or of the
-/// range of all the statistics if that is smaller. This allows for the rounding of decimals such as 1000.2. Different
-/// whole numbers below about 4e13 do not tie.
+/// Differences up to about 2e-14 times the absolute observed statistic count as ties. Unless both statistics are
+/// whole numbers, so do differences up to 1e-10 times the smaller of that absolute value and the range of all the
+/// statistics. This allows for the rounding of decimals such as 1000.2. The test stores each difference that needs
+/// the final range to decide the tie.
 /// </para>
 /// <para>
 /// The test can still miss ties if the observed statistic is zero apart from rounding, and the p-value is then too
@@ -431,7 +432,7 @@ public static partial class PermutationTest
             _highest = Math.Max(_highest, difference);
             var tied = value >= observed - _rounding && value <= observed + _rounding;
 
-            // Two whole numbers this close have no rounding error, so they are different.
+            // Keep distinct whole numbers outside the narrower rounding allowance separate.
             if (!tied && Math.Abs(difference) <= Allowance * Math.Abs(observed)
                 && !(double.IsInteger(observed) && double.IsInteger(value)))
             {

@@ -108,22 +108,10 @@ public static partial class SpanPrimitives
         where T : struct
         where TResult : struct
     {
-        if (destination.Length < values.Length || OverlapsElsewhere(values, destination[..values.Length]))
+        if (destination.Length < values.Length || SpanViews.OverlapsAtOffset(values, destination[..values.Length]))
         {
             throw new NumericsArgumentException("Supply space for every result, separately or in place.",
                 nameof(destination));
         }
-    }
-
-    // Returns whether two spans of the same length share memory without having the same type and first element.
-    private static bool OverlapsElsewhere<T, TResult>(ReadOnlySpan<T> values, ReadOnlySpan<TResult> destination)
-        where T : struct
-        where TResult : struct
-    {
-        return typeof(T) == typeof(TResult)
-            ? SpanViews.As<T, TResult>(values).Overlaps(destination, out var offset) && offset != 0
-            : !values.IsEmpty
-                && !MatrixOutput.Before(in values[^1], in destination[0])
-                && !MatrixOutput.Before(in destination[^1], in values[0]);
     }
 }

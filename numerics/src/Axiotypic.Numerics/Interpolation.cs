@@ -145,8 +145,7 @@ public sealed partial class Interpolation
         Extrapolation extrapolation = Extrapolation.None)
     {
         Validate(extrapolation);
-        if (destination.Length < points.Length ||
-            (points.Overlaps(destination[..points.Length], out var offset) && offset != 0))
+        if (destination.Length < points.Length || SpanViews.OverlapsAtOffset(points, destination[..points.Length]))
         {
             throw new NumericsArgumentException("Supply space for every query, separately or in place.",
                 nameof(destination));
