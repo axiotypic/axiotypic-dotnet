@@ -37,6 +37,41 @@ public sealed partial class GaussianFit
         }
     }
 
+    private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
+        Span<double> leverage)
+    {
+        if (IsExact)
+        {
+            throw new InvalidOperationException("Every residual is zero, so no method can estimate an error from them.");
+        }
+
+        var design = Specification.Design;
+        var offset = Specification.Offset;
+        var sigma = Sigma;
+        for (var i = 0; i < scores.Length; i++)
+        {
+            scores[i] = Standardize(Solution.Residuals[i]);
+            sizes[i] = Math.Abs(scores[i]) + Math.Abs(Standardize(Solution.FittedValues[i])) +
+                (offset is null ? 0 : Math.Abs(Standardize(offset.Values[i])));
+            var row = rows.Slice(i * Rank, Rank);
+            if (State.Slopes is { } slopes)
+            {
+                // With a residual standard deviation of one, the covariance factor gives the rows of Q.
+                var model = slopes.Predictor;
+                MultipleLinearRegressionResult.ApplyCovarianceFactor(design.RowSpan(i), row, slopes.Factor.Span,
+                    model.Origins, model.Exponents, new Scaled(1, 0), model.HasIntercept);
+            }
+            else
+            {
+                row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
+            }
+
+            leverage[i] = TensorPrimitives.Dot<double>(row, row);
+        }
+
+        double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
+    }
+
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
     private Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);

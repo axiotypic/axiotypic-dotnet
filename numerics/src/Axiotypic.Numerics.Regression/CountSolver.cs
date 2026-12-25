@@ -237,6 +237,52 @@ internal sealed class CountSolver
         return new NotConverged(maxIterations);
     }
 
+    /// <summary>
+    /// Repeats the last factorization of a fit, and gives each row of the design in the coordinates of the covariance
+    /// factor. Their products with the scores of the rows add up to zero.
+    /// </summary>
+    /// <remarks>
+    /// The weighted rows are orthonormal. These have no weight, because a weight can round to zero beside a score that
+    /// does not.
+    /// </remarks>
+    internal static double[] GetUnweightedRows(RegressionSpec spec, ReadOnlySpan<CountRow> rows)
+    {
+        var solver = new CountSolver(spec);
+        var (n, p) = (solver._n, solver._p);
+        if (solver.TryFactor(solver._design) is { } design)
+        {
+            // Repeat the numbers of the fit exactly. If the weights are equal, rounding alone settles the axes, and other
+            // axes than those of the covariance factor would give wrong errors.
+            solver.Rotate(design);
+            for (var i = 0; i < n; i++)
+            {
+                TensorPrimitives.Multiply(solver.Row(i), rows[i].RootWeight, solver._weighted.AsSpan(i * p, p));
+            }
+        }
+        else
+        {
+            throw NotRepeated();
+        }
+
+        var svd = solver.TryFactor(solver._weighted) ?? throw NotRepeated();
+
+        // sqrt(W) D = U S Vᵀ, so the row d of the design has the coordinates d V S⁻¹.
+        var vt = svd.GetVT();
+        var result = new double[solver._design.Length];
+        for (var i = 0; i < n; i++)
+        {
+            for (var k = 0; k < p; k++)
+            {
+                result[i * p + k] =
+                    TensorPrimitives.Dot(solver.Row(i), vt.AsSpan(k * p, p)) / svd.SingularValues[k];
+            }
+        }
+
+        return result;
+
+        static InvalidOperationException NotRepeated() => new("The weighted design could not be factored again.");
+    }
+
     // Replaces the design X = U S Vᵀ by XW, where W = V S⁻¹. This is U apart from rounding. The computed U spans the
     // columns of X only to rounding error times the condition of X, which can hide a separating direction or invent one.
     // XW spans them for any nonsingular W, so rounding in W does no harm, but the product itself must be accurate.

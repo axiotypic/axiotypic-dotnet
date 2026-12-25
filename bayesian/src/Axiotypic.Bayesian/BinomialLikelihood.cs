@@ -52,7 +52,7 @@ public sealed class BinomialLikelihood : CountDistribution
     internal Expr Probability { get; }
 
     internal void Validate(object owner, int count, string parameter) =>
-        DistributionInputs.Validate(owner, count, null, parameter, Probability);
+        DistributionInputs.Validate(owner, count, null, parameter, ("probability", Probability));
 
     internal Expr LogTerms(BinomialResponse counts)
     {
