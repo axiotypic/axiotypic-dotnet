@@ -17,6 +17,9 @@ public static class ChiSquaredTest
     // SciPy allows the same difference between the totals.
     private const double TotalTolerance = 1.4901161193847656E-08;
 
+    // A double can represent every whole number up to this one.
+    private const double WholeNumberLimit = 1L << 53;
+
     /// <summary>Tests whether every category is equally likely.</summary>
     /// <param name="observed">The number of observations in each of at least two categories. If all are zero, the
     /// statistic is NaN.</param>
@@ -26,16 +29,22 @@ public static class ChiSquaredTest
         where T : struct, INumber<T>
     {
         ValidateCategories(observed.Length, 1);
-        var expected = SpanPrimitives.Mean<T, double>(observed);
-        var statistic = 0.0;
+
+        // Rounding the mean before subtraction can turn a perfect fit into a rejection. Measure the
+        // deviations from a common origin and keep the squares in range until the final division.
+        var center = new SampleCenter<T, double>(observed);
+        var expected = Math.ScaleB(GetCount(center.Origin), -center.Exponent) + center.MeanOffset;
+        var squares = 0.0;
 
         foreach (var item in observed)
         {
-            var distance = GetCount(item) - expected;
-            statistic += distance / expected * distance;
+            ValidateCount(item);
+            var deviation = center.GetDeviation(item);
+            squares += deviation * deviation;
         }
 
-        return CreateResult(statistic, observed.Length - 1, expected);
+        return CreateResult(Math.ScaleB(squares / expected, center.Exponent),
+            observed.Length - 1, Math.ScaleB(expected, center.Exponent));
     }
 
     /// <summary>Tests equal category probabilities for a rank-one tensor of counts.</summary>
@@ -87,7 +96,11 @@ public static class ChiSquaredTest
         {
             var count = GetCount(observed[i]);
             var expectation = GetCount(expected[i]);
-            var distance = count - expectation;
+            // A large integer can round to its expectation even when the two differ.
+            var distance = !NumericsNumberHelper.ConvertsExactlyToDouble<T>() && count >= WholeNumberLimit
+                && double.IsFinite(count) && double.IsFinite(expectation) && ExactUnits<T>.IsExact
+                ? ExactUnits.Subtract(observed[i], expectation, 1.0)
+                : count - expectation;
             statistic += distance / expectation * distance;
             smallest = Math.Min(smallest, expectation);
         }
@@ -133,6 +146,10 @@ public static class ChiSquaredTest
     /// <summary>
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
+    /// <remarks>
+    /// With a total of at least 2⁵³ or a positive count below 1e-145, the test uses extra storage proportional
+    /// to the number of cells. It keeps the margins and the differences from the expected counts in whole units.
+    /// </remarks>
     /// <param name="observed">The number of observations in each cell, with at least two rows and two columns. If a
     /// row or column is all zeros, the statistic is NaN, so leave it out.</param>
     /// <param name="continuityCorrection">Whether to apply Yates's correction to a table of two rows and two columns,
@@ -174,24 +191,30 @@ public static class ChiSquaredTest
         }
 
         var degrees = checked((observed.RowCount - 1) * (observed.ColumnCount - 1));
-        var exponent = GetExponent(observed);
-        var scale = double.ScaleB(1.0, -exponent);
         var rows = new double[observed.RowCount];
         var columns = new double[observed.ColumnCount];
+        var isCorrected = continuityCorrection && rows.Length == 2 && columns.Length == 2;
         var total = 0.0;
 
         for (var row = 0; row < rows.Length; row++)
         {
             for (var column = 0; column < columns.Length; column++)
             {
-                var count = GetCount(observed[row, column]) * scale;
+                var item = observed[row, column];
+                var count = GetCount(item);
                 rows[row] += count;
                 columns[column] += count;
                 total += count;
+
+                // Smaller whole totals are exact. At the other end of the range, even the smallest positive
+                // expected count stays normal when it is at least (1e-145)² / 2⁵³.
+                if (total >= WholeNumberLimit || (count < 1e-145 && !T.IsZero(item)))
+                {
+                    return ExactIndependence(ContingencyTableStatistics.ExactCounts.Read(observed), degrees, isCorrected);
+                }
             }
         }
 
-        var isCorrected = continuityCorrection && rows.Length == 2 && columns.Length == 2;
         var statistic = 0.0;
         var smallest = double.PositiveInfinity;
 
@@ -204,11 +227,11 @@ public static class ChiSquaredTest
                 var product = rows[row] * columns[column];
                 var lost = Math.FusedMultiplyAdd(rows[row], columns[column], -product);
                 var distance = Math.Abs(
-                    Math.FusedMultiplyAdd(GetCount(observed[row, column]) * scale, total, -product) - lost) / total;
+                    Math.FusedMultiplyAdd(GetCount(observed[row, column]), total, -product) - lost) / total;
 
                 if (isCorrected)
                 {
-                    distance -= Math.Min(distance, 0.5 * scale);
+                    distance -= Math.Min(distance, 0.5);
                 }
 
                 var expected = product / total;
@@ -217,10 +240,7 @@ public static class ChiSquaredTest
             }
         }
 
-        return CreateResult(
-            double.ScaleB(statistic, exponent),
-            degrees,
-            double.ScaleB(smallest, exponent));
+        return CreateResult(statistic, degrees, smallest);
     }
 
     /// <inheritdoc cref="Independence{T}(ReadOnlyNumericMatrix{T}, bool)"/>
@@ -250,44 +270,57 @@ public static class ChiSquaredTest
         }
     }
 
-    /// <summary>
-    /// Gets the power of two to divide counts by, so that the product of two totals fits in a <see cref="double"/>.
-    /// It is zero for counts of any ordinary size.
-    /// </summary>
-    private static int GetExponent<T>(CountTable<T> observed)
-        where T : struct, INumber<T>
+    private static ChiSquaredTestResult ExactIndependence(
+        ContingencyTableStatistics.ExactCounts? table, int degrees, bool isCorrected)
     {
-        // A total has fewer than 2³¹ counts, so this leaves room for the product of two.
-        const int Limit = 400;
-        var largest = 0.0;
-
-        for (var row = 0; row < observed.RowCount; row++)
+        if (table is null || table.Total.IsZero)
         {
-            for (var column = 0; column < observed.ColumnCount; column++)
-            {
-                var count = GetCount(observed[row, column]);
+            return CreateResult(double.NaN, degrees, double.NaN);
+        }
 
-                if (count > largest && double.IsFinite(count))
+        var smallest = table.Rows.Min() * table.Columns.Min();
+        if (smallest.IsZero)
+        {
+            return CreateResult(double.NaN, degrees, 0.0);
+        }
+
+        // In units of 1 / scale the expected count is the product of the two margins.
+        var scale = table.Total * table.PerOne;
+        var statistic = 0.0;
+        for (var row = 0; row < table.Rows.Length; row++)
+        {
+            for (var column = 0; column < table.Columns.Length; column++)
+            {
+                var product = table.Rows[row] * table.Columns[column];
+                var distance = BigInteger.Abs((table[row, column] * table.Total) - product);
+                var divisor = scale * product;
+                if (isCorrected)
                 {
-                    largest = count;
+                    // Twice the corrected distance remains integral even for an odd total.
+                    distance = BigInteger.Max(BigInteger.Zero, (2 * distance) - scale);
+                    divisor *= 4;
                 }
+
+                statistic += ExactUnits.Divide(distance * distance, divisor);
             }
         }
 
-        var exponent = largest > 0.0 ? Math.ILogB(largest) : 0;
-        return exponent - Math.Clamp(exponent, -Limit, Limit);
+        return CreateResult(statistic, degrees, ExactUnits.Divide(smallest, scale));
     }
 
     private static double GetCount<T>(T item)
         where T : struct, INumber<T>
     {
-        var count = NumericsNumberHelper.ConvertInputChecked<T, double>(item);
+        ValidateCount(item);
+        return NumericsNumberHelper.ConvertInputChecked<T, double>(item);
+    }
 
-        if (count < 0.0)
+    private static void ValidateCount<T>(T item)
+        where T : struct, INumber<T>
+    {
+        if (item < T.Zero)
         {
             NumericsArgumentException.Throw("A count cannot be negative.");
         }
-
-        return count;
     }
 }

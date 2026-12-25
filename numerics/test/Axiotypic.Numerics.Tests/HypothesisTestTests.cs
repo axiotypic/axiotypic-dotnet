@@ -780,6 +780,67 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void GoodnessOfFit_EqualCountsGiveAnExactFitEvenWhenTheirSumRounds()
+    {
+        var result = ChiSquaredTest.GoodnessOfFit(Enumerable.Repeat(1e40, 7).ToArray());
+        Assert.Equal((0.0, 1.0, 1e40), (result.Statistic, result.PValue, result.SmallestExpectedCount));
+    }
+
+    [Fact]
+    public void GoodnessOfFit_KeepsTheDifferencesBetweenLargeCounts()
+    {
+        // Each count differs from the expectation by one. Both round to that expectation as doubles.
+        const long Expected = 1L << 60;
+        long[] observed = [Expected - 1, Expected + 1];
+        Assert.Equal(2.0 / Expected, ChiSquaredTest.GoodnessOfFit(observed).Statistic);
+        Assert.Equal(2.0 / Expected, ChiSquaredTest.GoodnessOfFit(observed, [Expected, Expected]).Statistic);
+    }
+
+    [Fact]
+    public void Independence_EqualCountsGiveAnExactFitEvenWhenTheirSumRounds()
+    {
+        var table = new NumericMatrix<double>(Enumerable.Repeat(1e40, 8).ToArray(), 2, 4);
+        var result = ChiSquaredTest.Independence(table);
+        Assert.Equal((0.0, 1.0, 1e40), (result.Statistic, result.PValue, result.SmallestExpectedCount));
+    }
+
+    [Theory]
+    [InlineData(false, 4.0)]
+    [InlineData(true, 1.0)]
+    public void Independence_KeepsTheDifferencesBetweenLargeCounts(bool corrected, double sumOfSquares)
+    {
+        const long Expected = 1L << 60;
+        var table = new NumericMatrix<long>([Expected - 1, Expected + 1, Expected + 1, Expected - 1], 2, 2);
+        var result = ChiSquaredTest.Independence(table, corrected);
+        Assert.Equal(sumOfSquares / Expected, result.Statistic);
+    }
+
+    [Theory]
+    [InlineData(false, 9.0)]
+    [InlineData(true, 4.0)]
+    public void Independence_AppliesTheCorrectionInTheOriginalUnits(bool corrected, double sumOfSquares)
+    {
+        // The deviations have size 1.5, or 1.0 after correction.
+        const long Expected = 1L << 60;
+        const decimal Low = Expected - 1.5m;
+        const decimal High = Expected + 1.5m;
+        var table = new NumericMatrix<decimal>([High, Low, Low, High], 2, 2);
+        var result = ChiSquaredTest.Independence(table, corrected);
+        Assert.Equal(Expected, result.SmallestExpectedCount);
+        Assert.Equal(sumOfSquares / Expected, result.Statistic);
+    }
+
+    [Fact]
+    public void Independence_KeepsContributionsFromExpectedCountsThatRoundToZero()
+    {
+        // A diagonal table has chi-squared equal to its total. The first cell has expectation about 1e-400.
+        var table = new NumericMatrix<double>([1e-200, 0, 0, 1], 2, 2);
+        var result = ChiSquaredTest.Independence(table, continuityCorrection: false);
+        Assert.Equal(0.0, result.SmallestExpectedCount);
+        Assert.Equal(1.0, result.Statistic);
+    }
+
+    [Fact]
     public void ChiSquaredTests_OfCountsWhoseTotalsOverflow_GiveTheirResults()
     {
         double[] large = [1e308, 1e308];
