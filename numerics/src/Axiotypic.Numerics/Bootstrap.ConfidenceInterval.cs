@@ -266,12 +266,16 @@ public static partial class Bootstrap
         var resample = buffer.Values;
         for (var i = 0; i < values.Length; i++)
         {
-            foreach (ref var item in resample)
-            {
-                item = sample[rng.NextInt32(sample.Length)];
-            }
-
+            Draw(sample, resample, rng);
             values[i] = statistic(resample);
+        }
+    }
+
+    private static void Draw<T>(ReadOnlySpan<T> sample, Span<T> resample, IRandomSource rng)
+    {
+        for (var i = 0; i < resample.Length; i++)
+        {
+            resample[i] = sample[rng.NextInt32(sample.Length)];
         }
     }
 

@@ -341,6 +341,14 @@ public sealed class StatisticalResamplingTests
         Assert.True(decimals.IsExact);
         Assert.Equal(659.0 / 924, decimals.PValue);
 
+        // Each worker sees only some of the statistics.
+        foreach (var workers in new[] { 1, 3 })
+        {
+            var shared = PermutationTest.TwoSample(Tenths(x, origin), Tenths(y, origin), Difference, 924, seed: 1, workers,
+                AlternativeHypothesis.Greater, TestContext.Current.CancellationToken);
+            Assert.Equal(659.0 / 924, shared.PValue);
+        }
+
         // Random assignments depend only on the stream, so both samples see the same ones.
         Assert.Equal(
             PermutationTest.TwoSample(x, y, IntegerDifference, 500, new Philox(4)).PValue,

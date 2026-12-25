@@ -652,7 +652,8 @@ Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so
 controls the stream. Pass the same instance through the entire calculation.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for
-one indexed job. Bayesian inference and Learning use separate `RandomStreamOperation` values.
+one indexed job. Bayesian inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests)
+use separate `RandomStreamOperation` values.
 Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
 
 ```csharp
@@ -757,6 +758,28 @@ Use `PermutationTest.TwoSample` for independent groups. Each permutation test en
 all assignments when they fit the iteration budget and consumes no random words in that
 case. Otherwise it samples assignments with replacement and includes the observation
 in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
+
+To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
+for any number of workers. The statistic then runs on several threads at the same time, so it must not change anything
+that the calls share.
+
+```csharp
+var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),
+    iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1); // -1 means no limit.
+```
+
+```fsharp
+let median =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> SpanPrimitives.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+See [when this helps and how to replay one replicate](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#use-several-processor-cores).
 
 ## Optimization and root finding
 

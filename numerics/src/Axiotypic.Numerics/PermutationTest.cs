@@ -20,7 +20,7 @@ namespace Axiotypic.Numerics;
 /// instead of decimals.
 /// </para>
 /// </remarks>
-public static class PermutationTest
+public static partial class PermutationTest
 {
     /// <summary>Tests whether observations are exchangeable between two independent samples.</summary>
     /// <remarks>
@@ -51,7 +51,7 @@ public static class PermutationTest
         var first = pooled[..x.Length];
         var second = pooled[x.Length..];
 
-        var exact = CanEnumeratePartitions(length, Math.Min(x.Length, y.Length), iterations);
+        var exact = PartitionCount(length, Math.Min(x.Length, y.Length), iterations).HasValue;
         if (exact)
         {
             // Select positions for the first group, leaving the complement for the second.
@@ -223,7 +223,7 @@ public static class PermutationTest
         var counts = new TailCounts(statistic(x, y));
         using var buffer = new PooledBuffer<T>(y.Length);
         var shuffled = buffer.Values;
-        var exact = CanEnumeratePairings(y.Length, iterations);
+        var exact = PairingCount(y.Length, iterations).HasValue;
         if (exact)
         {
             using var indices = new PooledBuffer<int>(y.Length);
@@ -295,6 +295,14 @@ public static class PermutationTest
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
+        Validate(x, y, statistic, iterations, alternative, paired);
+    }
+
+    private static void Validate<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic, int iterations,
+        AlternativeHypothesis alternative, bool paired)
+    {
+        ArgumentNullException.ThrowIfNull(statistic);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
         StudentTInference.Validate(alternative);
         EmptySequenceException.ThrowIfEmpty(x);
@@ -305,7 +313,8 @@ public static class PermutationTest
         }
     }
 
-    private static bool CanEnumeratePairings(int length, int iterations)
+    // The number of pairings, or null if it exceeds the budget.
+    private static int? PairingCount(int length, int iterations)
     {
         // Divide the budget before multiplying so the factorial never overflows.
         var count = 1;
@@ -313,13 +322,13 @@ public static class PermutationTest
         {
             if (count > iterations / i)
             {
-                return false;
+                return null;
             }
 
             count *= i;
         }
 
-        return true;
+        return count;
     }
 
     private static bool NextPairing(Span<int> order)
@@ -345,7 +354,8 @@ public static class PermutationTest
         return false;
     }
 
-    private static bool CanEnumeratePartitions(int length, int smaller, int iterations)
+    // The number of partitions, or null if it exceeds the budget.
+    private static int? PartitionCount(int length, int smaller, int iterations)
     {
         // C(length, k) increases up to the smaller group size. Stop as soon as it exceeds
         // the budget, so even the intermediate product fits in a long.
@@ -355,11 +365,11 @@ public static class PermutationTest
             partitions = partitions * (length - k + 1) / k;
             if (partitions > iterations)
             {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        return (int)partitions;
     }
 
     private static bool NextPartition(Span<int> positions, int length)
@@ -434,6 +444,20 @@ public static class PermutationTest
             if (tied || difference > 0)
             {
                 _greater++;
+            }
+        }
+
+        public void Add(in TailCounts other)
+        {
+            _total += other._total;
+            _invalid |= other._invalid;
+            _less += other._less;
+            _greater += other._greater;
+            _lowest = Math.Min(_lowest, other._lowest);
+            _highest = Math.Max(_highest, other._highest);
+            if (other._undecided is { } undecided)
+            {
+                (_undecided ??= []).AddRange(undecided);
             }
         }
 

@@ -1,0 +1,75 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Numerics.FSharp.Tests.ResamplingTests
+
+open System
+open Axiotypic.Numerics
+open Xunit
+
+let private x = [| 4.0; 9.0; 1.0; 5.0; 7.0; 2.0; 8.0; 3.0 |]
+let private y = [| 2.0; 2.0; 1.0; 3.0; 6.0; 2.0; 4.0; 1.0 |]
+
+let private difference (a: ReadOnlySpan<float>) (b: ReadOnlySpan<float>) =
+    SpanPrimitives.Mean<float> a - SpanPrimitives.Mean<float> b
+
+[<Fact>]
+let ``a seed gives the same result for any number of workers`` () =
+    let interval workers =
+        Bootstrap.ConfidenceInterval(
+            ReadOnlySpan x,
+            (fun sample -> SpanPrimitives.Median<float> sample),
+            999,
+            seed = 811UL,
+            maxDegreeOfParallelism = workers
+        )
+
+    let test workers =
+        PermutationTest.TwoSample(
+            ReadOnlySpan x,
+            ReadOnlySpan y,
+            difference,
+            999,
+            seed = 292UL,
+            maxDegreeOfParallelism = workers,
+            alternative = AlternativeHypothesis.Greater
+        )
+
+    Assert.Equal(interval 1, interval -1)
+    Assert.Equal(test 1, test -1)
+    Assert.InRange((test 1).PValue, 0.001, 0.5)
+
+[<Fact>]
+let ``a helper need not state the type of its generator`` () =
+    // Each of these compiles only while F# can tell the two forms apart without the type of the generator. A helper that
+    // also leaves out the type of the level has to state one of them.
+    let means rng = Bootstrap.Mean(ReadOnlySpan x, 20, rng)
+
+    let interval rng =
+        Bootstrap.ConfidenceInterval(ReadOnlySpan x, (fun sample -> SpanPrimitives.Mean<float> sample), 20, rng)
+
+    let intervalAt (level: float) rng =
+        Bootstrap.ConfidenceInterval(
+            ReadOnlySpan x,
+            (fun sample -> SpanPrimitives.Mean<float> sample),
+            20,
+            rng,
+            level = level
+        )
+
+    let twoSample rng = PermutationTest.TwoSample(ReadOnlySpan x, ReadOnlySpan y, difference, 20, rng)
+
+    let oneSided rng alternative =
+        PermutationTest.TwoSample(ReadOnlySpan x, ReadOnlySpan y, difference, 20, rng, alternative)
+
+    let paired rng = PermutationTest.Paired(ReadOnlySpan x, ReadOnlySpan y, difference, 20, rng)
+
+    let pairings rng = PermutationTest.Pairings(ReadOnlySpan x, ReadOnlySpan y, difference, 20, rng)
+
+    Assert.Equal(20, (means (Philox 5)).Length)
+    Assert.Equal(20, (interval (Philox 5)).Iterations)
+    Assert.Equal(0.8, (intervalAt 0.8 (Philox 5)).Level)
+    Assert.Equal(20, (twoSample (Philox 5)).Permutations)
+    Assert.Equal(AlternativeHypothesis.Less, (oneSided (Philox 5) AlternativeHypothesis.Less).Alternative)
+    Assert.Equal(20, (paired (Philox 5)).Permutations)
+    Assert.Equal(20, (pairings (Philox 5)).Permutations)

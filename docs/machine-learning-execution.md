@@ -104,6 +104,9 @@ operation once per run and reports its seed. Assign each new operation a permane
 | Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256. Proposed initialization 257, shuffle 258, bootstrap 259, dropout 260 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
+The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Numerics uses operation 512 for
+a bootstrap and 513 for a permutation test. The child index is the replicate, and bits 64–95 are zero.
+
 Assign child indices by a checked enumeration of the relevant dimensions, such as fold,
 candidate, tree, epoch and batch. Exclude candidate and fold from the initial split operation so
 all candidates use the same partitions. Record the scheme, dimensions and index order. Reject
