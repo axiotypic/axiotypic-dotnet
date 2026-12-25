@@ -29,6 +29,22 @@ public sealed class SeparateChainTests
         Assert.True(double.IsFinite(group.Simulate(moved, 3, Token)["e.next"].Summary().RHat));
     }
 
+    // With a table of every row for each chain, the cost would grow with the square of the number of chains.
+    [Fact]
+    public void AChainTakesMemoryOnlyForItsOwnRows()
+    {
+        var weighted = Fit().Reweight(draw => draw["c"], cancellationToken: Token);
+        _ = new ParticleDistribution(weighted, chain: 0);
+        var before = AllocationCounter.Start();
+        var distribution = new ParticleDistribution(weighted, chain: 2);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 8 * Draws, (8 * Draws) + 1000);
+
+        // The rows still count from the first chain.
+        var rng = InferenceStreams.Create(1, InferenceOperation.Resample, 0, 0);
+        Assert.All(distribution.Systematic(Draws, rng, Token), row => Assert.Equal(2, row / Draws));
+        Assert.All(Enumerable.Range(0, Draws), _ => Assert.Equal(2, distribution.Sample(rng) / Draws));
+    }
+
     // Every parameter is normal given the fitted row, so the target of a chain is a weighted sum over its rows, with no
     // sampling error. The weights of the source are uneven, and the scales of the new parameters differ by about 1,000.
     // The standard error of a mean of 500 draws is 0.045 standard deviations, and that of a standard deviation is 3%.

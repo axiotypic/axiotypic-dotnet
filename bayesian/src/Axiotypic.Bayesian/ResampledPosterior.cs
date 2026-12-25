@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -181,21 +182,20 @@ public sealed partial class UpdatedPosterior
 internal sealed class ParticleDistribution
 {
     private readonly double[] _cumulative;
+    private readonly int _first;
 
-    // With a chain, only its draws have mass. The largest weight of the chain then sets the scale.
+    // With a chain, only its draws have mass, and the table holds no others. The largest weight of the chain sets the scale.
     internal ParticleDistribution(ParameterDraws source, double[]? selectionLogs = null, int? chain = null)
     {
-        var logs = selectionLogs ?? source.Importance?.Raw;
-        var first = (chain ?? 0) * source.Draws;
-        var end = chain is null ? source.Chains * source.Draws : first + source.Draws;
-        var peak = logs?.Take(first..end).Max() ?? 0;
-        _cumulative = new double[checked(source.Chains * source.Draws)];
+        _first = (chain ?? 0) * source.Draws;
+        _cumulative = new double[chain is null ? checked(source.Chains * source.Draws) : source.Draws];
+        var logs = (selectionLogs ?? source.Importance?.Raw) is { } all ? all.AsSpan(_first, _cumulative.Length) : [];
+        var peak = logs.IsEmpty ? 0 : TensorPrimitives.Max(logs);
         var total = 0.0;
         var correction = 0.0;
         for (var i = 0; i < _cumulative.Length; i++)
         {
-            var weight = i < first || i >= end || double.IsNegativeInfinity(peak) ? 0
-                : logs is null ? 1 : Math.Exp(logs[i] - peak);
+            var weight = logs.IsEmpty ? 1 : double.IsNegativeInfinity(peak) ? 0 : Math.Exp(logs[i] - peak);
             if (weight > 0)
             {
                 var increment = weight - correction;
@@ -229,7 +229,7 @@ internal sealed class ParticleDistribution
             }
         }
 
-        return low;
+        return _first + low;
     }
 
     internal int[] Systematic(int count, IRandomSource rng, CancellationToken token)
@@ -248,7 +248,7 @@ internal sealed class ParticleDistribution
                 index++;
             }
 
-            selected[i] = index;
+            selected[i] = _first + index;
         }
 
         return selected;
