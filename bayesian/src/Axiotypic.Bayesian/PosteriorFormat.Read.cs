@@ -331,8 +331,8 @@ internal static partial class PosteriorFormat
         private ImportanceWeights ReadWeights(SavedField field, WeightCheck check, int original, bool independent)
         {
             field.CheckObject("rawLogWeights", "normalized");
-            var raw = Values<double>(field.Required("rawLogWeights"), Rows);
-            var normalized = Values<double>(field.Required("normalized"), Rows);
+            var raw = Values<double>(field.Required("rawLogWeights"), Rows).ToArray();
+            var normalized = Values<double>(field.Required("normalized"), Rows).ToArray();
             var excluded = Array.ConvertAll(raw, double.IsNegativeInfinity);
             if (Array.Exists(raw, value => double.IsNaN(value) || double.IsPositiveInfinity(value)) ||
                 Array.TrueForAll(excluded, value => value))
@@ -632,7 +632,7 @@ internal static partial class PosteriorFormat
                     _ => throw Unknown(kindField, "kind of likelihood"),
                 };
                 var length = Whole(item.Required("length"), 1);
-                var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]) : null;
+                var groups = item.Optional("groups") is { } reference ? Values<int>(reference, [length]).ToArray() : null;
                 if (groups is not null && CountDistinct(groups) != length)
                 {
                     throw item.Required("groups").Invalid("a different key for each group");
@@ -640,7 +640,7 @@ internal static partial class PosteriorFormat
 
                 var values = Values<double>(item.Required("values"), [_chains, _draws, length], double.IsFinite, "finite numbers");
                 return new PointwiseLogLikelihood(source, item.Required("name").NonblankText(),
-                    item.Required("distribution").NonblankText(), kind, values, length, groups);
+                    item.Required("distribution").NonblankText(), kind, values.ToArray(), length, groups);
             });
             return items.DistinctBy(item => item.Name, StringComparer.Ordinal).Count() == items.Length
                 ? source.WithLogLikelihoods(items)
@@ -743,7 +743,7 @@ internal static partial class PosteriorFormat
                 next += source == next ? 1 : 0;
             }
 
-            return new ParticleLineage(sources);
+            return new ParticleLineage(sources.ToArray());
         }
 
         private int[]? ReadRowIds(int originalDraws)
@@ -753,7 +753,7 @@ internal static partial class PosteriorFormat
                 return null;
             }
 
-            var rows = Values<int>(field, Rows, value => value >= 0, "numbers of zero or more");
+            var rows = Values<int>(field, Rows, value => value >= 0, "numbers of zero or more").ToArray();
             CheckCopies(field, rows, _lineage!.Groups, _draws / originalDraws, "one source for all copies of a row");
             return rows;
         }
@@ -781,7 +781,7 @@ internal static partial class PosteriorFormat
             field.CheckObject("seed", "distinctAncestors", "ancestors");
             var candidates = (long)_chains * update.OutputDraws;
             var ancestors = Values<int>(field.Required("ancestors"), Rows, value => value >= 0 && value < candidates,
-                "positions of draws before the selection");
+                "positions of draws before the selection").ToArray();
             var count = field.Required("distinctAncestors");
             var distinct = Whole(count, 1, CountDistinct(ancestors));
 
@@ -817,11 +817,23 @@ internal static partial class PosteriorFormat
             }
         }
 
-        private T[] Values<T>(SavedField field, int[] shape, Predicate<T>? valid = null, string expected = "")
+        // Borrow the columns while assembling diagnostic records. Only arrays that the draws keep need a copy.
+        private ReadOnlySpan<T> Values<T>(SavedField field, int[] shape, Predicate<T>? valid = null, string expected = "")
             where T : unmanaged
         {
-            var values = file.Values<T>(field, shape).ToArray();
-            return valid is null || Array.TrueForAll(values, valid) ? values : throw field.Invalid(expected);
+            var values = file.Values<T>(field, shape).Span;
+            if (valid is not null)
+            {
+                foreach (var value in values)
+                {
+                    if (!valid(value))
+                    {
+                        throw field.Invalid(expected);
+                    }
+                }
+            }
+
+            return values;
         }
 
         private static T[] ReadItems<T>(SavedField? list, Func<SavedField, T> read)

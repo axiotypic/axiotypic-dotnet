@@ -24,12 +24,12 @@ public closed partial class ParameterDraws
 
     /// <summary>Gets what a saved file keeps from the training rows.</summary>
     /// <remarks>
-    /// This is <see cref="SavedTrainingData.Derived"/> if the draws include a latent curve or a log likelihood, which has
-    /// a value for each training row, and <see cref="SavedTrainingData.None"/> otherwise. A curve counts under any name if you
-    /// record its <c>Values</c>. A curve from <c>At</c> does not count, and neither does a calculation of your own with a
-    /// value for each row, such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not
-    /// anonymous. Group keys can be names, and a group effect describes one group. An imported variable always counts as
-    /// <see cref="SavedTrainingData.Derived"/>, because its file does not say what it is.
+    /// This is <see cref="SavedTrainingData.Derived"/> for a latent curve, a log likelihood by row or group, or an
+    /// imported variable, and <see cref="SavedTrainingData.None"/> otherwise. Imported variables count because their
+    /// file does not say what they represent. A curve counts under any name if you record its <c>Values</c>.
+    /// A curve from <c>At</c> does not count, and neither does a calculation of your own with a value for each row,
+    /// such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not anonymous. Group keys
+    /// can be names, and a group effect describes one group.
     /// </remarks>
     public SavedTrainingData TrainingData => this is Posterior { LogLikelihoods.Count: > 0 } ||
         Variables.Any(variable => variable.IsImported || variable.Dimension is { HasTrainingRows: true })
