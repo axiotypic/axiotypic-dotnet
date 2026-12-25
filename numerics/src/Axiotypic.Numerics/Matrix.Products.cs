@@ -157,6 +157,7 @@ public static partial class Matrix
         var copied = (width + 1) * stride;
         using var scratch = new PooledBuffer<T>(inner == stride ? copied : checked(copied + rows * width));
         var buffer = scratch.Values;
+        var stored = TensorViews.TryGetStorageRange(destination.Strides[1..], width, out var step, out var size);
         for (var start = 0; start < inner;)
         {
             var end = start + Math.Min(stride, inner - start);
@@ -170,6 +171,17 @@ public static partial class Matrix
             for (var i = 0; i < rows; i++)
             {
                 var row = ReadVector(block, leftDimension, i, buffer.Slice(width * stride, end - start));
+                Span<T> output = default;
+                if (end == inner && stored)
+                {
+                    // SAFETY: the range ends at the last column of this panel. Only logical elements
+                    // at multiples of the column stride are written, even on a padded or transposed view.
+                    unsafe
+                    {
+                        output = MemoryMarshal.CreateSpan(ref destination[i, first], size);
+                    }
+                }
+
                 for (var j = 0; j < width; j++)
                 {
                     var sum = TensorPrimitives.Dot(row, buffer.Slice(j * stride, end - start));
@@ -181,6 +193,10 @@ public static partial class Matrix
                     if (end < inner)
                     {
                         buffer[copied + i * width + j] = sum;
+                    }
+                    else if (!output.IsEmpty)
+                    {
+                        WriteProduct(ref output[j * step], sum, alpha, beta);
                     }
                     else
                     {
