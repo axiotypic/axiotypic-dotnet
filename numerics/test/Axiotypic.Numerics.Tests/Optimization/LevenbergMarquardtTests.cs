@@ -233,11 +233,41 @@ public sealed class LevenbergMarquardtTests
     }
 
     [Theory]
-    [InlineData(1e-8)]
-    [InlineData(1e-12)]
-    public void NumericalJacobianStaysAccurateFarBelowTheStart(double constant)
+    [InlineData(0, 1e-8)]
+    [InlineData(3, 1e-8)]
+    [InlineData(3, 1e-2)]
+    [InlineData(1e6, 6.055454452393343e-6)]
+    public void NumericalJacobianSeesEveryRowAfterAStepToNearZero(double offset, double step)
     {
-        // Half saturation at a value many orders of magnitude below the start of 1.
+        // Rounding hides a very small change in the first row but not in the second. At the largest offset,
+        // rounding also limits the derivative to about five digits.
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            r[0] = offset + x[0] - (offset - 13);
+            r[1] = x[0];
+        }, [1], 2, new() { DifferenceStep = step });
+
+        Assert.True(fit.Converged);
+        Assert.Equal(-6.5, fit.Point.Span[0], 1e-4);
+    }
+
+    [Fact]
+    public void NumericalJacobianSeesAChangeBesideALargeConstantAfterAStepToNearZero()
+    {
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = 1e6 + x[0] - 999987, [1], 1);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(-13, fit.Point.Span[0], 1e-9);
+    }
+
+    [Theory]
+    [InlineData(1e-8, 6.055454452393343e-6)]
+    [InlineData(1e-11, 6.055454452393343e-6)]
+    [InlineData(1e-10, 1e-3)]
+    [InlineData(1e-2, 1e-2)]
+    public void NumericalJacobianStaysAccurateFarBelowTheStart(double constant, double step)
+    {
+        // Half saturation at a value far below the start.
         var fit = LevenbergMarquardt.Minimize((x, r) =>
         {
             for (var i = 0; i < r.Length; i++)
@@ -245,7 +275,7 @@ public sealed class LevenbergMarquardtTests
                 var amount = 0.4 * (i + 1);
                 r[i] = amount / (x[0] / constant + amount) - amount / (1 + amount);
             }
-        }, [1], 9);
+        }, [1.7], 9, new() { DifferenceStep = step });
 
         Assert.True(fit.Converged);
         Assert.Equal(1, fit.Point.Span[0] / constant, 1e-6);

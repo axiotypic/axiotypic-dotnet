@@ -24,10 +24,12 @@ public sealed record LevenbergMarquardtOptions
 
     /// <summary>
     /// Relative difference step for numerical Jacobians. Multiplies the absolute parameter,
-    /// or one at zero. A parameter that a fit brings close to zero gets a wider step, based on
-    /// the largest value it has had. If a smaller nonzero parameter gives no difference in any
-    /// residual, the solver retries using this step directly. Defaults to the cube root of
-    /// double-precision machine epsilon.
+    /// or one at zero. If a fit step cancels nearly all of a parameter, the size from before that
+    /// step takes its place, with at most the default relative step. If a smaller nonzero parameter
+    /// gives no difference in any residual, the solver retries using this step directly. Defaults to
+    /// the cube root of double-precision machine epsilon.
     /// </summary>
-    public double DifferenceStep { get; init; } = 6.055454452393343e-6;
+    public double DifferenceStep { get; init; } = DefaultDifferenceStep;
+
+    internal const double DefaultDifferenceStep = 6.055454452393343e-6;
 }
