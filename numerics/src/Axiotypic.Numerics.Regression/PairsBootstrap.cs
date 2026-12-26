@@ -108,6 +108,7 @@ public sealed class PairsBootstrap
         var estimates = Evaluate(fit, contrast);
         var estimatesAgain = fit.EstimateAgain(contrast);
         var labels = contrast?.Labels ?? fit.Schema.Columns.Select(c => c.DisplayName).ToImmutableArray();
+        var restore = fit is GaussianFit { RestoresOffset: true };
         var samples = new PairsBootstrapReplicate[replicates];
         var jackknife = new PairsBootstrapReplicate[bca ? n : 0];
         var samplesAgain = new double[]?[samples.Length];
@@ -122,7 +123,7 @@ public sealed class PairsBootstrap
                 indices[j] = rng.NextInt32(n);
             }
 
-            (samples[i], samplesAgain[i]) = Refit(spec, indices, contrast);
+            (samples[i], samplesAgain[i]) = Refit(spec, indices, contrast, restore);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
@@ -133,7 +134,7 @@ public sealed class PairsBootstrap
                 indices[j] = j < omitted ? j : j + 1;
             }
 
-            (jackknife[omitted], jackknifeAgain[omitted]) = Refit(spec, indices, contrast);
+            (jackknife[omitted], jackknifeAgain[omitted]) = Refit(spec, indices, contrast, restore);
         });
 
         var intervals = new BootstrapResult[estimates.Length];
@@ -226,14 +227,14 @@ public sealed class PairsBootstrap
     }
 
     private static (PairsBootstrapReplicate Replicate, double[]? Again) Refit(RegressionSpec spec, ReadOnlySpan<int> indices,
-        Contrast? contrast)
+        Contrast? contrast, bool restore)
     {
         FitStatus? status = null;
         try
         {
             // The coefficients keep one number each, whether or not the fit to all the rows has a correction. The interval
             // is refused if that matters.
-            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false);
+            var fit = GeneralizedLinearModel.FitCore(spec.SelectRows(indices), correct: false, restore);
             status = fit.Status;
             return fit.Value is RegressionFit refit
                 ? (new(status, Evaluate(refit, contrast)), refit.EstimateAgain(contrast)) : (new(status, null), null);

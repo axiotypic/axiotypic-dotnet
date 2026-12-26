@@ -33,6 +33,13 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
     /// </summary>
     public const double Unfinished = Largest / 16;
 
+    /// <summary>The largest residuals of a fit that is still perfect, as a part of its terms.</summary>
+    /// <remarks>
+    /// Rounding of the response can hide them, and the residuals of the rounded response are then zero. This is half of the
+    /// digits of a double. The hidden residuals of a perfect fit to decimal numbers of ordinary size are far smaller.
+    /// </remarks>
+    public const double PerfectFit = 1.0 / (1 << 26);
+
     /// <summary>What to do when terms are far larger than what they add up to.</summary>
     public const string OriginAdvice =
         "Subtract an origin from each predictor that is far from zero, such as a year, and fit the model again.";
@@ -77,6 +84,15 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
     public static double GetMovement(in LeastSquares.Estimates estimates, ReadOnlySpan<Scaled> lengths, Scaled residualNorm,
         int degreesOfFreedom)
     {
+        var sigma = residualNorm.Normalize();
+        sigma = sigma with { Value = sigma.Value / Math.Sqrt(degreesOfFreedom) };
+        return GetTerms(estimates, lengths, residualNorm).Ratio(sigma) * UnitRoundoff +
+            (IsCorrected(estimates) ? 2 * Unfinished : 0);
+    }
+
+    /// <summary>Adds up the lengths of the terms whose weights have rounding.</summary>
+    public static Scaled GetTerms(in LeastSquares.Estimates estimates, ReadOnlySpan<Scaled> lengths, Scaled residualNorm = default)
+    {
         var (_, large, small, _, exponent) = estimates;
         var corrected = IsCorrected(estimates);
 
@@ -90,10 +106,19 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
             weights[j] = new Scaled(first ? large[j] : 0, exponent).AddSmall(small?[j] ?? 0);
         }
 
-        var sigma = residualNorm.Normalize();
-        sigma = sigma with { Value = sigma.Value / Math.Sqrt(degreesOfFreedom) };
-        return Scaled.SumOfMagnitudes(weights, lengths).Ratio(sigma) * UnitRoundoff +
-            (corrected ? 2 * Unfinished : 0);
+        return Scaled.SumOfMagnitudes(weights, lengths);
+    }
+
+    /// <summary>Gets the length of a vector whose values can be of any size.</summary>
+    public static Scaled GetLength(ReadOnlySpan<double> values)
+    {
+        var norm = new ScaledNorm();
+        foreach (var value in values)
+        {
+            norm.Add(new Scaled(value, 0).Normalize());
+        }
+
+        return norm.Length;
     }
 
     /// <summary>Whether the terms are small enough for the residuals of a corrected fit.</summary>

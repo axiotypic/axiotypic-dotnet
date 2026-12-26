@@ -237,26 +237,53 @@ public sealed class LeastSquares
         return Solve(sample.Values);
     }
 
-    // The caller can have rounded each response. A correction then uses the part that the rounding removed, if there is one.
+    // The caller can have rounded each response, and then supplies what the rounding removed. A correction always uses that.
+    // Without a correction, the solver uses it if it could matter, or as the last argument says.
     internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
-        ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
+        ReadOnlySpan<double> removed = default, bool? restore = null) where T : struct, INumberBase<T>
     {
         var solution = SolveCore(response, regression: true);
         var lengths = MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
-        if (correct && degreesOfFreedom > 0 && solution.ResidualNorm.Value != 0 && solution.Estimates.SmallWeights is null &&
-            !(GetMovement(solution) <= RegressionRounding.Largest) &&
-            FindCorrection(response, removed, solution.Estimates) is { } correction)
+        var restored = false;
+        var lost = 0.0;
+
+        // Without an origin, the terms are as large as the response, so the movement also covers its rounding. The distances
+        // from an origin can be far smaller. They then have room for the digits that the response lost.
+        if (solution.Estimates.ResponseOrigin != 0 && removed.ContainsAnyExcept(0))
+        {
+            var length = RegressionRounding.GetLength(removed);
+            lost = degreesOfFreedom > 0 ? length.Ratio(solution.ResidualNorm) * Math.Sqrt(degreesOfFreedom) : 0;
+
+            // If the residuals are zero, compare the digits with the terms.
+            restored = !NeedsCorrection(solution) && (restore ?? (lost > RegressionRounding.Largest &&
+                length.Ratio(RegressionRounding.GetTerms(solution.Estimates, lengths)) > RegressionRounding.PerfectFit));
+            if (restored)
+            {
+                solution = SolveCore(response, regression: true, removed);
+                lost = 0;
+            }
+        }
+
+        if (NeedsCorrection(solution) && FindCorrection(response, removed, solution.Estimates) is { } correction)
         {
             var corrected = EvaluateRows(correction.Estimates, correction.Response, correction.Removed, 0, regression: true);
             // The residuals can still lose digits if they are about 1e24 times smaller than the terms.
             if (RegressionRounding.KeepsResiduals(GetMovement(corrected), ColumnCount))
             {
                 solution = corrected;
+                lost = 0;
             }
         }
 
-        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths);
+        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths)
+        {
+            LostResponse = lost,
+            RestoresResponse = restored,
+        };
+
+        bool NeedsCorrection(in Solution fit) => correct && degreesOfFreedom > 0 && fit.ResidualNorm.Value != 0 &&
+            fit.Estimates.SmallWeights is null && !(GetMovement(fit) <= RegressionRounding.Largest);
 
         double GetMovement(in Solution fit) => RegressionRounding.GetMovement(fit.Estimates with { SmallWeights = null }, lengths,
             fit.ResidualNorm, degreesOfFreedom);
@@ -374,7 +401,7 @@ public sealed class LeastSquares
         Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm);
 
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
-        ReadOnlySpan<T> response) where T : struct, INumberBase<T>
+        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
     {
         if (response.Length != _observations)
         {
@@ -396,7 +423,9 @@ public sealed class LeastSquares
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
         var split = scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900;
-        var exponent = split ? Scaled.SplitExponent : scale.Exponent;
+        // If only the removed parts differ, they are at most 2⁻⁵³ of the origin.
+        var exponent = split ? Scaled.SplitExponent
+            : scale.IsConstant && !removed.IsEmpty ? Math.ILogB(scale.Origin) - 53 : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
         for (var i = 0; i < _observations; i++)
@@ -408,7 +437,9 @@ public sealed class LeastSquares
             }
             else
             {
-                fitted[i] = Math.ScaleB(fitted[i] - scale.Origin, -exponent);
+                // The first subtraction is exact, because the values are within a factor of two of the origin.
+                var distance = fitted[i] - scale.Origin;
+                fitted[i] = Math.ScaleB(removed.IsEmpty ? distance : distance + removed[i], -exponent);
             }
         }
 
@@ -416,7 +447,7 @@ public sealed class LeastSquares
         var weights = SolveAndRefine(fitted, step);
         var rest = small is null ? null : SolveAndRefine(small, step);
         return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), fitted,
-            small, scale.MeanOffset);
+            small, removed.IsEmpty ? scale.MeanOffset : SpanPrimitives.Mean<double, double>(fitted));
     }
 
     private double[] RestoreCoefficients(double[] weights, double[]? rest, double origin, int exponent)
@@ -442,9 +473,10 @@ public sealed class LeastSquares
         return coefficients;
     }
 
-    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression) where T : struct, INumberBase<T>
+    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression, ReadOnlySpan<double> removed = default)
+        where T : struct, INumberBase<T>
     {
-        var (estimates, scaled, small, mean) = SolveCoefficients(response);
+        var (estimates, scaled, small, mean) = SolveCoefficients(response, removed);
         return EvaluateRows(estimates, scaled, small, mean, regression);
     }
 

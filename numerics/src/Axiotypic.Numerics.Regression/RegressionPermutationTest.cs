@@ -118,7 +118,21 @@ public sealed class RegressionPermutationTest
             large.CheckNested(small);
             // The permutations keep one number for each weight. The original order must tie with itself, so the observed fits do
             // the same.
-            (small, large) = (Uncorrected(small), Uncorrected(large));
+            large = Uncorrected(large);
+            if (large.RestoresOffset || large.LostOffset > StatisticTies.PermutationTolerance / 8)
+            {
+                // The response can lose digits with its offset. Far fewer than would change the statistic can break a tie. So
+                // measure it from an origin and then subtract the offset, for the observed order and for the others. The origin
+                // does not change the statistic, because only a fit with an intercept reports lost digits.
+                full = full.WithResponse(SubtractOffset(full), offset: null);
+                large = Refit(full);
+                small = Refit(small.Specification.WithResponse(full.Response, offset: null));
+            }
+            else
+            {
+                small = Uncorrected(small.RestoreOffset(false));
+            }
+
             evaluate = new GaussianPermutations(small, full, residuals).Evaluate;
             observed = GaussianStatistic(small.Solution, large.Solution);
             if (double.IsFinite(observed))
@@ -170,8 +184,23 @@ public sealed class RegressionPermutationTest
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics);
     }
 
-    private static GaussianFit Uncorrected(GaussianFit fit) => !fit.IsCorrected ? fit
-        : (GaussianFit)GeneralizedLinearModel.FitCore(fit.Specification, correct: false).GetFitOrThrow();
+    private static GaussianFit Uncorrected(GaussianFit fit) => !fit.IsCorrected ? fit : Refit(fit.Specification);
+
+    private static GaussianFit Refit(RegressionSpec spec) =>
+        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
+
+    // Measures the response from its first value and subtracts the offsets, with one rounding.
+    private static GaussianResponse SubtractOffset(RegressionSpec spec)
+    {
+        var values = ((GaussianResponse)spec.Response).Values;
+        var differences = new double[values.Length];
+        for (var i = 0; i < differences.Length; i++)
+        {
+            differences[i] = LeastSquares.Difference(values[i], [1], [values[0]], -spec.OffsetAt(i));
+        }
+
+        return Response.Gaussian(Series.Create(differences, name: spec.Response.Name));
+    }
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {

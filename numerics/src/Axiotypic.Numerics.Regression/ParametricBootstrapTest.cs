@@ -78,6 +78,12 @@ public sealed partial class ParametricBootstrapTest
         cancellationToken.ThrowIfCancellationRequested();
         var observed = reduced is GaussianFit small && full is GaussianFit large
             ? large.CompareNested(small).Statistic : CompareStatistic(reduced, full);
+        var restore = full is GaussianFit { RestoresOffset: true };
+        if (reduced is GaussianFit nested)
+        {
+            reduced = ((GaussianFit)full).Match(nested);
+        }
+
         if (!double.IsFinite(observed) || (reduced is GaussianFit gaussian &&
             (!(gaussian.ResidualStandardDeviation > 0) || !double.IsFinite(gaussian.ResidualStandardDeviation))))
         {
@@ -96,7 +102,7 @@ public sealed partial class ParametricBootstrapTest
         {
             // Use a separate seed domain from inference and an independent child per replicate.
             var rng = new Philox(((UInt128)0x42535450 << 96) | seed, (uint)i);
-            results[i] = Refit(reduced, full.Specification, rng, noiseOnly);
+            results[i] = Refit(reduced, full.Specification, rng, noiseOnly, restore);
         });
         return new ParametricBootstrapTest(observed, seed, results);
     }
@@ -107,7 +113,7 @@ public sealed partial class ParametricBootstrapTest
             : LikelihoodRatioTest.Compare(reduced, full).Statistic;
 
     private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng,
-        bool noiseOnly)
+        bool noiseOnly, bool restore)
     {
         FitStatus? small = null;
         FitStatus? large = null;
@@ -117,9 +123,9 @@ public sealed partial class ParametricBootstrapTest
             var response = Simulate(spec.Response, noiseOnly ? new double[reduced.ObservationCount] : reduced.FittedValues,
                 reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng);
             var offset = noiseOnly ? null : spec.Offset;
-            var a = GeneralizedLinearModel.FitCore(spec.WithResponse(response, offset), correct: noiseOnly);
+            var a = GeneralizedLinearModel.FitCore(spec.WithResponse(response, offset), correct: noiseOnly, restore);
             small = a.Status;
-            var b = GeneralizedLinearModel.FitCore(full.WithResponse(response, offset), correct: noiseOnly);
+            var b = GeneralizedLinearModel.FitCore(full.WithResponse(response, offset), correct: noiseOnly, restore);
             large = b.Status;
             if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {

@@ -30,6 +30,22 @@ public sealed partial class GaussianFit
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
+    /// <summary>Gets the length of the digits that the response lost with its offset, in residual standard deviations.</summary>
+    /// <remarks>It is zero if the fit uses them, if <see cref="Movement"/> covers them, or if the fit is from a file.</remarks>
+    internal double LostOffset => (_solution as MultipleLinearRegressionResult)?.LostResponse ?? 0;
+
+    /// <summary>Whether the fit uses the digits that the response lost with its offset, because they could matter.</summary>
+    internal bool RestoresOffset => _solution is MultipleLinearRegressionResult { RestoresResponse: true };
+
+    /// <summary>Fits the same model with or without the digits that the response lost with its offset.</summary>
+    internal GaussianFit RestoreOffset(bool restore) => restore == RestoresOffset || IsCorrected ? this
+        : (GaussianFit)GeneralizedLinearModel.FitCore(Specification, correct: true, restore).GetFitOrThrow();
+
+    /// <summary>Fits a nested model again if it does not treat the digits that the response lost as this fit does.</summary>
+    /// <remarks>Otherwise, the difference of the residuals would contain those digits.</remarks>
+    internal GaussianFit Match(GaussianFit reduced) => reduced.RestoreOffset(RestoresOffset || (IsCorrected &&
+        (reduced.RestoresOffset || reduced.LostOffset * reduced.Sigma.Ratio(Sigma) > LargestMovement)));
+
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
     internal RegressionRounding RoundingLimit => _roundingLimit.Value;
 
@@ -170,6 +186,18 @@ public sealed partial class GaussianFit
 
         var sigma = Sigma;
         var residuals = Solution.Residuals;
+        if (Specification.Offset is { } offset && !RestoresOffset && !IsCorrected)
+        {
+            var complete = residuals.ToArray();
+            var response = ((GaussianResponse)Specification.Response).Values;
+            for (var i = 0; i < complete.Length; i++)
+            {
+                complete[i] += GeneralizedLinearModel.GetRemoved(response[i], offset.Values[i]);
+            }
+
+            residuals = complete;
+        }
+
         if (State.Slopes is not { } slopes)
         {
             foreach (var residual in residuals)
@@ -485,7 +513,7 @@ public sealed partial class GaussianFit
     {
         // Orthogonal projections give RSS(reduced) - RSS(full) = ||e(reduced) - e(full)||².
         // Accumulate the norm directly to avoid subtracting nearly equal sums of squares.
-        var ratio = Solution.RelativeResidualDifference(reduced.Solution);
+        var ratio = Solution.RelativeResidualDifference(Match(reduced).Solution);
         var scaled = ratio * Math.Sqrt((double)DegreesOfFreedom / omitted);
         return FTest(scaled * scaled, omitted);
     }

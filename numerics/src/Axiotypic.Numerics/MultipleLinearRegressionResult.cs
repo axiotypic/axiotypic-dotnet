@@ -79,6 +79,13 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     // The same as FStatistic, but a number even if the tests are refused. A saved file needs it.
     internal double RawFStatistic { get; }
 
+    // The length of what the caller's rounding removed from the responses and the fit does not use, in residual standard
+    // deviations.
+    internal double LostResponse { get; init; }
+
+    // Whether the fit uses what that rounding removed.
+    internal bool RestoresResponse { get; init; }
+
     /// <summary>Whether the first coefficient is a fitted intercept.</summary>
     public bool HasIntercept => _predictor.HasIntercept;
 
