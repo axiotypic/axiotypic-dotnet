@@ -143,7 +143,9 @@ internal static class BetaKernels
                 term = BetaDensity.ShapeTerm(a, b);
             }
 
-            output[i] = BetaDensity.LogCount(successes[i], failures[i], a, b, countTerms[i], term);
+            // Without trials the terms cancel, but only up to rounding.
+            output[i] = successes[i] == 0 && failures[i] == 0 ? 0
+                : BetaDensity.LogCount(successes[i], failures[i], a, b, countTerms[i], term);
         }
     }
 
@@ -160,6 +162,11 @@ internal static class BetaKernels
             if (i == 0 || shapes.Vary)
             {
                 remainders = BetaDensity.DigammaRemainders(a, b);
+            }
+
+            if (successes[i] == 0 && failures[i] == 0)
+            {
+                continue;
             }
 
             var (first, second) = BetaDensity.CountGradient(successes[i], failures[i], a, b, remainders);

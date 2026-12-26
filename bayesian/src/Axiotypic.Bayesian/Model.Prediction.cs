@@ -38,7 +38,7 @@ public sealed partial class Model
     /// <summary>Declares prediction rows of successes in known trials, without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
     /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
-    /// <param name="trials">The positive number of trials in each row.</param>
+    /// <param name="trials">The number of trials in each row, which can be zero.</param>
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials)
     {
         ArgumentNullException.ThrowIfNull(distribution);
@@ -74,9 +74,9 @@ public sealed partial class Model
 
     private static void CheckTrials(ReadOnlySpan<int> trials)
     {
-        if (trials.IsEmpty || trials.ContainsAnyExceptInRange(1, int.MaxValue))
+        if (trials.IsEmpty || trials.ContainsAnyExceptInRange(0, int.MaxValue))
         {
-            throw new ArgumentException("Supply a positive trial count per prediction row.", nameof(trials));
+            throw new ArgumentException("Supply one trial count, of zero or more, per prediction row.", nameof(trials));
         }
     }
 
@@ -95,7 +95,7 @@ public sealed partial class Model
     /// <param name="rows">The new rows, encoded with the training schema.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
     /// <param name="offset">The offsets of the new rows. Supply them only if training used the same kind of offset.</param>
-    /// <param name="trials">The positive number of trials in each row. Supply it only for binomial data.</param>
+    /// <param name="trials">The number of trials in each row, which can be zero. Supply it only for binomial data.</param>
     /// <param name="standardDeviation">
     /// The standard deviation, common to all rows or with one value per row. Supply it only for Gaussian data.
     /// </param>
@@ -132,9 +132,9 @@ public sealed partial class Model
         var mean = spec.Mean(rows, coefficients, offset, additionalPredictor, varying);
         if (spec.Response is BinomialResponse)
         {
-            if (trials.Length != rows.RowCount || trials.ContainsAnyExceptInRange(1, int.MaxValue))
+            if (trials.Length != rows.RowCount || trials.ContainsAnyExceptInRange(0, int.MaxValue))
             {
-                throw new ArgumentException("Supply a positive trial count per prediction row.", nameof(trials));
+                throw new ArgumentException("Supply one trial count, of zero or more, per prediction row.", nameof(trials));
             }
         }
         else if (!trials.IsEmpty)

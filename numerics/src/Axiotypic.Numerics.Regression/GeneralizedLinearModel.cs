@@ -93,6 +93,7 @@ public static class GeneralizedLinearModel
 
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
     /// <remarks>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</remarks>
+    /// <exception cref="ArgumentException">The response is not binomial, or a row has no trials.</exception>
     public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec, int maxIterations = 50, double tolerance = 1e-9)
     {
         RequireFixedEffects(spec);

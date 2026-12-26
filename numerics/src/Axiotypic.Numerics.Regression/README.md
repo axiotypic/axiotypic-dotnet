@@ -330,11 +330,11 @@ var oddsRatio = Math.Exp(logOddsRatio.Estimate);
 var difference = full.FittedValues[5] - full.FittedValues[2];
 ```
 
-Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets
-add to log odds. `FittedValues` and `PredictMean` give probabilities per trial and `Residuals`
-gives the observed proportion less that probability. Multiply predictions by fresh denominators
-for expected counts. The estimated probability for B at 12 is 0.7. Use the two predicted
-probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
+Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets add to log odds.
+`FittedValues` and `PredictMean` give probabilities per trial and `Residuals` gives the observed proportion less that
+probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
+predictions by fresh denominators for expected counts. The estimated probability for B at 12 is 0.7. Use the two
+predicted probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
 
 The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs)
 uses iteratively reweighted least squares. It scales columns by their maximum absolute entries, factors
