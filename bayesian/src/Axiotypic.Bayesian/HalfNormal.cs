@@ -16,18 +16,17 @@ public sealed class HalfNormal : RealDistribution
 {
     private readonly Normal _normal;
 
-    /// <summary>Specifies a fixed positive scale.</summary>
+    /// <summary>Specifies a positive scale.</summary>
     /// <param name="scale">The standard deviation before the sign is dropped.</param>
-    public HalfNormal(double scale) : this(DistributionInputs.Constant(scale, nameof(scale)))
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or the constant scale is not positive.
+    /// </exception>
+    public HalfNormal(DistributionInput scale)
+        : base(scale.Named(nameof(scale)))
     {
-    }
-
-    /// <summary>Specifies a scale that can depend on other parameters.</summary>
-    /// <param name="scale">The standard deviation before the sign is dropped.</param>
-    public HalfNormal(Expr scale) : base((nameof(scale), scale))
-    {
-        DistributionInputs.CheckPositive(scale, nameof(scale));
-        _normal = new Normal(0, scale);
+        DistributionInputs.CheckPositive(Inputs[0], nameof(scale));
+        _normal = new Normal(0, Inputs[0]);
     }
 
     internal override string Name => "HalfNormal";

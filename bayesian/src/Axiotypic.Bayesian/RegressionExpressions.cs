@@ -6,6 +6,12 @@ using Axiotypic.Modeling;
 namespace Axiotypic.Bayesian;
 
 /// <summary>Differentiable versions of the modeling operations for regression.</summary>
+/// <remarks>
+/// Every <c>PredictMean</c> overload applies the inverse link after adding the offset, group effects and any
+/// additional predictor. The result is a Gaussian mean, an expected Poisson count including exposure, or a binomial
+/// probability per trial. For a registered binomial response, <see cref="Model.PredictExpected"/> gives the
+/// expected number of successes at each draw and <see cref="Model.Simulate"/> draws a count.
+/// </remarks>
 public static class RegressionExpressions
 {
     /// <summary>Evaluates all rows of Lβ in the contrast's label order.</summary>
@@ -21,19 +27,21 @@ public static class RegressionExpressions
         return Functions.Dot(contrast.AsTensorSpan(), coefficients.Values);
     }
 
-    /// <summary>Builds the population mean for the training rows with the training offsets.</summary>
+    /// <summary>Builds training means with the original offsets.</summary>
+    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
     public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return spec.Mean(spec.Design, coefficients, spec.Offset, null, [], training: true);
     }
 
-    /// <summary>Builds the mean for the training rows with deviations of your own.</summary>
+    /// <summary>Builds training means with additional deviations.</summary>
     /// <param name="spec">The training specification.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
     /// <param name="additionalPredictor">
     /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
     /// </param>
+    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
     public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor)
     {
         ArgumentNullException.ThrowIfNull(spec);
@@ -41,10 +49,11 @@ public static class RegressionExpressions
         return spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, [], training: true);
     }
 
-    /// <summary>Conditions training means on the declared group deviations.</summary>
+    /// <summary>Builds training means conditional on the supplied group effects.</summary>
     /// <param name="spec">The training specification.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
     /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
     public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, IReadOnlyList<GroupEffect> varying)
     {
         ArgumentNullException.ThrowIfNull(spec);
@@ -52,13 +61,14 @@ public static class RegressionExpressions
         return spec.Mean(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
     }
 
-    /// <summary>Conditions training means on the declared group deviations and on deviations of your own.</summary>
+    /// <summary>Builds training means given group effects and additional deviations.</summary>
     /// <param name="spec">The training specification.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
     /// <param name="additionalPredictor">
     /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
     /// </param>
     /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
     public static Expr PredictMean(this RegressionSpec spec, CoefficientExpr coefficients, Expr additionalPredictor,
         IReadOnlyList<GroupEffect> varying)
     {
@@ -68,7 +78,7 @@ public static class RegressionExpressions
         return spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, [.. varying], training: true);
     }
 
-    /// <summary>Builds a mean or probability for prediction rows, using only the supplied prediction offsets.</summary>
+    /// <summary>Builds means for new rows using only the supplied prediction offsets.</summary>
     /// <param name="spec">The training specification.</param>
     /// <param name="rows">The new rows, encoded with the training schema.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
@@ -80,6 +90,7 @@ public static class RegressionExpressions
     /// One fitted group effect for each varying block of the specification, in the same order. Map each to the new rows
     /// with <see cref="GroupEffect.ForRows"/>. Omit it if there are no blocks.
     /// </param>
+    /// <returns>One value per row. For binomial data this is the probability of success per trial.</returns>
     /// <exception cref="ArgumentException">An argument does not fit the specification or the rows.</exception>
     /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public static Expr PredictMean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,

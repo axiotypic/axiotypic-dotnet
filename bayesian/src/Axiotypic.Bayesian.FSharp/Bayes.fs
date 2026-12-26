@@ -37,6 +37,19 @@ type BayesBuilder internal () =
             first.Run(context)
             second.Run(context))
 
+[<NoEquality; NoComparison>]
+type OutcomeOptions =
+    {
+        Offset: Offset option
+        Trials: int array
+        StandardDeviation: Expr option
+        AdditionalPredictor: Expr option
+        Varying: GroupEffect array
+    }
+
+    static member Default =
+        { Offset = None; Trials = [||]; StandardDeviation = None; AdditionalPredictor = None; Varying = [||] }
+
 [<AutoOpen>]
 module ModelProgram =
     let bayes = BayesBuilder()
@@ -47,6 +60,10 @@ module ModelProgram =
         model
 
     let scope name (program: Step<'T>) = Step(fun context -> program.Run(context.Scope(name)))
+
+    let freeParameter name = Step(fun context -> context.FreeParameter(name))
+    let freeParameterOn name dimension = Step(fun context -> context.FreeParameter(name, dimension))
+    let addLogDensity factor = Step(fun context -> context.AddLogDensity(factor))
 
     let parameter name prior = Step(fun context -> context.Parameter(name, prior))
     let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
@@ -91,3 +108,29 @@ module ModelProgram =
     let observeGaussianMixed name spec beta sd (varying: GroupEffect array) =
         let effects = Array.copy varying
         Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
+
+    let outcomeValues name (distribution: RealDistribution) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =
+        let totals = Array.copy trials
+        Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
+
+    let outcomeCounts name (distribution: CountDistribution) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcome name spec rows beta (options: OutcomeOptions) =
+        let trials = Array.copy options.Trials
+        let effects = Array.copy options.Varying
+        Step(fun context ->
+            context.Outcome(
+                name,
+                spec,
+                rows,
+                beta,
+                ?offset = options.Offset,
+                trials = ReadOnlySpan<int>(trials),
+                ?standardDeviation = options.StandardDeviation,
+                ?additionalPredictor = options.AdditionalPredictor,
+                varying = effects
+            ))

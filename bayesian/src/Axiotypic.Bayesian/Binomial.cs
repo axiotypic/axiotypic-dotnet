@@ -28,8 +28,12 @@ public sealed class Binomial : SuccessDistribution
     /// on the result, such as a product with a sensitivity, uses the rounded probability.
     /// </remarks>
     /// <param name="probability">A probability from 0 to 1. A constant outside that range throws.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The expression is a constant outside the range 0 to 1.</exception>
-    public Binomial(Expr probability) : this(Resolve(probability))
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or a constant is outside 0 to 1.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">The probability is a null expression.</exception>
+    public Binomial(DistributionInput probability)
+        : this(Resolve(probability.AsExpression(nameof(probability))))
     {
     }
 
@@ -40,7 +44,6 @@ public sealed class Binomial : SuccessDistribution
     // Finds the log odds or the logarithm that the probability was calculated from, before it rounds.
     private static (Expr Probability, Expr? Logit, Expr? LogProbability) Resolve(Expr probability)
     {
-        ArgumentNullException.ThrowIfNull(probability);
         if (probability.Operation == Operation.Constant && Array.Exists(probability.Data!, p => p is not (>= 0 and <= 1)))
         {
             throw new ArgumentOutOfRangeException(nameof(probability), "The probability must be between 0 and 1.");
@@ -166,6 +169,13 @@ internal static class BinomialKernels
             if (i < input.Length)
             {
                 (success, failure) = isLog ? FromLog(input[i]) : FromProbability(input[i]);
+            }
+
+            if (data[i] == 0 && data[rows + i] == 0)
+            {
+                // A row without trials adds nothing, but still needs a probability.
+                output[i] = double.IsNaN(success) ? double.NaN : 0;
+                continue;
             }
 
             if (isLog && success < SmallLogProbability && data[i] == 0)
