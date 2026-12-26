@@ -134,7 +134,7 @@ public sealed partial class Model
         return new CorrelationExpr(lower, packed);
     }
 
-    private static Expr Pack(ReadOnlySpan<Expr> entries)
+    internal static Expr Pack(ReadOnlySpan<Expr> entries)
     {
         if (entries.Length == 1)
         {

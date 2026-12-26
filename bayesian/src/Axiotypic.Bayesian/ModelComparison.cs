@@ -21,7 +21,8 @@ public readonly record struct PointwiseScore(int Unit, double Elpd, double Effec
 
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
 // The data are null after a reload, because a file does not hold them.
-internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups)
+internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
+    int Columns = 1)
 {
     internal string? Mismatch(ScoringTarget other)
     {
@@ -36,7 +37,7 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
             return "One model gives probabilities and the other gives densities.";
         }
 
-        if (!Data.AsSpan().SequenceEqual(other.Data))
+        if (Columns != other.Columns || !Data.AsSpan().SequenceEqual(other.Data))
         {
             return "The observed values or their order differ.";
         }

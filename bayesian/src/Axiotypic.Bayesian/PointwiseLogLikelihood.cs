@@ -100,7 +100,8 @@ public sealed partial class PointwiseLogLikelihood
         _values = values;
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
-        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups);
+        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups,
+            observed.Terms.Multivariate?.Columns ?? 1);
         IsGrouped = groups is not null;
         Units = Array.AsReadOnly(Enumerable.Range(0, observed.Terms.Length).ToArray());
     }
@@ -121,7 +122,7 @@ public sealed partial class PointwiseLogLikelihood
     public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
-    /// Built-in likelihoods give Normal, HalfNormal, LogNormal, Beta, Binomial, BetaBinomial, Poisson or
+    /// Built-in likelihoods give Normal, MultivariateNormal, HalfNormal, LogNormal, Beta, Binomial, BetaBinomial, Poisson or
     /// GaussianProcess. Do not use the name to decide whether two models can be compared.
     /// </remarks>
     public string Distribution { get; }

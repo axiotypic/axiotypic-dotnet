@@ -422,11 +422,12 @@ public sealed partial class CompiledModel
             _inputs = new double[spec.Inputs.Length];
             // A random value needs no mean, which can overflow on its own. The mean of a count must fit an integer.
             // Only compile the process hyperparameters, never its observed residuals.
-            Expr[] inputs = spec.Inputs.Length != 0
+            Expr[] inputs = spec.Multivariate is { } normal ? [spec.Mean, normal.Parameters]
+                : spec.Inputs.Length != 0
                     ? draws && spec.Counts is null ? spec.Inputs : [.. spec.Inputs, spec.Mean]
                 : spec.ProcessTerms?.Right is { } parameters ? [spec.Mean, parameters] : [spec.Mean];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
-            Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
+            Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? spec.Multivariate?.WorkspaceLength ?? 0));
             foreach (var step in _plan)
             {
                 if (step.Node.Operation == Operation.PredictiveNormal)
@@ -466,6 +467,18 @@ public sealed partial class CompiledModel
                         ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
                         : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
                 }
+            }
+
+            if (_spec.Multivariate is { } normal)
+            {
+                if (!normal.Generate(workspace.Slice(_offsets[0], normal.Mean.Length),
+                    workspace.Slice(_offsets[1], normal.Parameters.Length), workspace[(Size - normal.WorkspaceLength)..Size],
+                    values, rng))
+                {
+                    throw Refused("covariance", _spec.Name, chain, draw, 0);
+                }
+
+                return;
             }
 
             if (_spec.ProcessTerms?.Process is { } process)

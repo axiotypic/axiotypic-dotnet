@@ -9,7 +9,7 @@ namespace Axiotypic.Bayesian;
 /// <remarks>One distribution is set, except for a Gaussian process. Successes also need their trials.</remarks>
 internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
-    CountDistribution? Counts = null)
+    CountDistribution? Counts = null, MultivariateNormal? Multivariate = null)
 {
     internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? [];
 }

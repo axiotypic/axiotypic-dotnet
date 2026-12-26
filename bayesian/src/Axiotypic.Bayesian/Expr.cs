@@ -9,7 +9,7 @@ namespace Axiotypic.Bayesian;
 internal enum Operation
 {
     Parameter, Fitted, Constant, Add, Subtract, Multiply, Divide, Negate, Exp, Log, Logistic, LogLogistic, Sum, Gather, Dot,
-    PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess,
+    PartialCorrelation, LogSechSquaredHalf, Concat, PredictiveNormal, GaussianProcess, MultivariateNormal,
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
 }
 
@@ -44,6 +44,7 @@ public sealed class Expr
         Dimension = value.Dimension;
         Operation = value.Operation;
         Process = value.Process;
+        Multivariate = value.Multivariate;
         Weights = value.Weights;
         Length = value.Length;
         Left = value.Left;
@@ -89,6 +90,7 @@ public sealed class Expr
     internal Dimension? GroupDimension => Dimension?.Groups is null ? null : Dimension;
     internal Operation Operation { get; }
     internal GaussianProcessNode? Process { get; init; }
+    internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
     internal Expr? Left { get; }
     internal Expr? Right { get; }

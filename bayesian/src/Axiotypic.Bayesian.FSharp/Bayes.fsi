@@ -72,6 +72,9 @@ module ModelProgram =
     /// Register a likelihood with any continuous distribution for a snapshot of an array.
     val observeValues: name: string -> distribution: RealDistribution -> observed: float array -> Step<unit>
 
+    /// Copy a matrix and give each row one joint normal likelihood. NaN marks a missing measurement.
+    val observeMultivariateNormal: name: string -> distribution: MultivariateNormal -> observed: float[,] -> Step<unit>
+
     /// Register a likelihood with any continuous distribution for a snapshot of an array of any number type.
     /// The values become floats, which can round, for example a large int64 or a decimal.
     val observeNumeric:
@@ -118,6 +121,9 @@ module ModelProgram =
 
     /// Predict continuous values without adding observations.
     val outcomeValues: name: string -> distribution: RealDistribution -> count: int -> Step<unit>
+
+    /// Predict complete normal rows without adding observations. Predictions list the values in row order.
+    val outcomeMultivariateNormal: name: string -> distribution: MultivariateNormal -> count: int -> Step<unit>
 
     /// Predict counts of successes. The step copies the trial counts at creation.
     val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>

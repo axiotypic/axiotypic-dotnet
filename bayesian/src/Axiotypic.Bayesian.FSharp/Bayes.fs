@@ -5,6 +5,7 @@ namespace Axiotypic.Bayesian.FSharp
 
 open System
 open System.Numerics
+open System.Numerics.Tensors
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 
@@ -74,6 +75,10 @@ module ModelProgram =
         let data = Array.copy observed
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
 
+    let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
+        let data = Array2D.copy observed
+        Step(fun context -> context.Observe(name, distribution, ReadOnlyTensorSpan<float>(data)))
+
     let observeNumeric name (distribution: RealDistribution) (observed: 'T array) =
         let data = Array.copy observed
         Step(fun context -> context.Observe<'T>(name, distribution, ReadOnlySpan<'T>(data)))
@@ -110,6 +115,9 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
 
     let outcomeValues name (distribution: RealDistribution) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcomeMultivariateNormal name (distribution: MultivariateNormal) count =
         Step(fun context -> context.Outcome(name, distribution, count))
 
     let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =
