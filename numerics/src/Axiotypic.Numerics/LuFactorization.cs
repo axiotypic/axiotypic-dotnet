@@ -145,7 +145,7 @@ public sealed class LuFactorization
     /// <summary>True if an exact zero was found on the diagonal of U.</summary>
     /// <remarks>
     /// Rounding usually turns the zero pivot of a singular matrix into a small number, so false does not show that a
-    /// solution is accurate. Use <see cref="EstimateReciprocalConditionNumber"/> to find out.
+    /// solution is accurate. <see cref="EstimateReciprocalConditionNumber"/> is small for most such matrices.
     /// </remarks>
     public bool HasZeroPivot { get; }
 
@@ -196,17 +196,25 @@ public sealed class LuFactorization
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The 1-norm ‖A‖₁ is the largest sum of the absolute values in a column. A small change in the matrix or in the
-    /// right-hand side, relative to its size, can change the solution by up to about that proportion divided by the
-    /// result. At 2⁻⁵² (2.2e-16) or less, rounding alone can change every digit of a solution. The result is zero if a
-    /// pivot is zero, or if the condition number exceeds the range of double precision.
+    /// The 1-norm ‖A‖₁ is the largest sum of the absolute values in a column. A small result is a warning. To judge
+    /// roughly how far a small change in the matrix or in the right-hand side can change the solution, divide its
+    /// relative size by the result. At 2⁻⁵² (2.2e-16) or less, rounding alone can change every digit of a solution.
     /// </para>
     /// <para>
-    /// The estimate is not below the true value, except by rounding, and is seldom more than three times as large. It
-    /// depends on the units of the rows and columns, so a system with very different units can have a small value and an
-    /// accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
+    /// A large result does not show that a solution is accurate. The method tries a few directions, and can miss one in
+    /// which the matrix is nearly singular. It is not below the true value, except by rounding, and is seldom more than
+    /// three times as large. A solution can also be inaccurate for a matrix that is far from singular, if entries of U
+    /// are much larger than those of the matrix.
     /// </para>
-    /// <para>The method takes about as long as a few solves with one right-hand side, and does not keep the result.</para>
+    /// <para>
+    /// The result depends on the units of the rows and columns, so a system with very different units can have a small
+    /// value and an accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
+    /// </para>
+    /// <para>
+    /// The result is zero if a pivot is zero, or if the condition number exceeds the range of double precision. If ‖A‖₁
+    /// is below 1e-270, it can also be zero for a condition number above 1e250.
+    /// </para>
+    /// <para>The method takes as long as several solves with one right-hand side, and does not keep the result.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The matrix is rectangular.</exception>
     public double EstimateReciprocalConditionNumber()

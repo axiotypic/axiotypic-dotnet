@@ -56,6 +56,17 @@ def hilbert(n):
     return [[1 / (i + j + 1) for j in range(n)] for i in range(n)]
 
 
+def growth(n, above):
+    """Return a matrix whose U has 1 on its diagonal, the given value above it and 2^i in its last column."""
+    lower = np.eye(n) - np.tril(np.ones((n, n)), -1)
+    upper = np.eye(n) + np.diag(np.full(n - 1, above), 1)
+    upper[:, -1] = 0
+    a = lower @ upper
+    a[:, -1] = 1
+    a[-2:, -1] += [above, -above]
+    return a
+
+
 def general(rng):
     yield case("scalar", [[-7]])
     yield case("diagonal", np.diag([4, -0.25, 1, 1e-6]))
@@ -75,6 +86,11 @@ def general(rng):
     for n in (2, 3, 5, 17, 80):
         yield case(f"random-{n}", rng.integers(-9, 10, size=(n, n)))
 
+    # Rounding ruins the solves with these factors unless the sums run in a certain order. The first needs it for L and
+    # the second for U.
+    yield case("growth-lower", growth(64, 0))
+    yield case("growth-upper", growth(40, 0.25))
+
 
 def positive_definite(rng):
     yield case("scalar", [[7]], True)
@@ -85,10 +101,18 @@ def positive_definite(rng):
         yield case(f"random-{n}", x.T @ x + np.eye(n), True)
 
 
+def missed():
+    """Return a matrix that almost sends (1, 0, -2, 0, 1) to zero, which no step from its Cholesky factor shows."""
+    t = 2.0**-40
+    return case("missed", [[2 + t, 0, 1, 0, 0], [0, 2.99, 0, 0, 0], [1, 0, 1 + t, 0, 1], [0, 0, 0, 2.99, 0],
+                           [0, 0, 1, 0, 2 + t]], True)
+
+
 def main():
     rng = np.random.Generator(np.random.PCG64DXSM(674))
     result = dict(numpy=version("numpy"), scipy=version("scipy"),
-                  general=list(general(rng)), positive_definite=list(positive_definite(rng)))
+                  general=list(general(rng)), positive_definite=list(positive_definite(rng)),
+                  missed=[missed()])
     lines = []
     for key, value in result.items():
         if isinstance(value, list):

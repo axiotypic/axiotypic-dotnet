@@ -11,17 +11,24 @@ public sealed partial class CholeskyFactorization
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The 1-norm ‖A‖₁ is the largest sum of the absolute values in a column. A small change in the matrix or in the
-    /// right-hand side, relative to its size, can change the solution by up to about that proportion divided by the
-    /// result. At 2⁻⁵² (2.2e-16) or less, rounding alone can change every digit of a solution. The result is zero if
-    /// the condition number exceeds the range of double precision.
+    /// The 1-norm ‖A‖₁ is the largest sum of the absolute values in a column. A small result is a warning. To judge
+    /// roughly how far a small change in the matrix or in the right-hand side can change the solution, divide its
+    /// relative size by the result. At 2⁻⁵² (2.2e-16) or less, rounding alone can change every digit of a solution.
     /// </para>
     /// <para>
-    /// The estimate is not below the true value, except by rounding, and is seldom more than three times as large. It
-    /// depends on the units of the rows and columns, so a system with very different units can have a small value and an
-    /// accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
+    /// A large result does not show that a solution is accurate. The method tries a few directions, and can miss one in
+    /// which the matrix is nearly singular. It is not below the true value, except by rounding, and is seldom more than
+    /// three times as large.
     /// </para>
-    /// <para>The method takes about as long as a few solves with one right-hand side, and does not keep the result.</para>
+    /// <para>
+    /// The result depends on the units of the rows and columns, so a system with very different units can have a small
+    /// value and an accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
+    /// </para>
+    /// <para>
+    /// The result is zero if the condition number exceeds the range of double precision. If ‖A‖₁ is below 1e-270, it can
+    /// also be zero for a condition number above 1e250.
+    /// </para>
+    /// <para>The method takes as long as several solves with one right-hand side, and does not keep the result.</para>
     /// </remarks>
     public double EstimateReciprocalConditionNumber() =>
         ConditionEstimate.GetReciprocal(_factor, Order, _norm, isSymmetric: true);
