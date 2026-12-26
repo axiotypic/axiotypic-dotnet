@@ -86,7 +86,9 @@ public sealed class ModelScopeTests
         var rows = design.Schema.Transform(1);
         scope.Outcome("next", spec, rows, beta, Offset.Fixed([2d]), standardDeviation: 1, additionalPredictor: 0.5);
         Assert.Throws<ArgumentException>(() => model.Outcome("station.first.next", new Normal(0, 1), 1));
-        Assert.Throws<ArgumentException>(() => scope.Outcome("bad.name", new Normal(0, 1), 1));
+        Assert.Throws<ArgumentException>("name", () => scope.Outcome("bad.name", new Normal(0, 1), 1));
+        Assert.Throws<ArgumentException>("name", () => scope.FreeParameter(" "));
+        Assert.Throws<ArgumentException>("segment", () => scope.Scope("bad.name"));
         var token = TestContext.Current.CancellationToken;
         var prior = model.SamplePrior(1, 15, token);
         var means = model.PredictExpected(prior, token);

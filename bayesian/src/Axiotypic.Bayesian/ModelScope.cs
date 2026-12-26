@@ -138,12 +138,12 @@ public sealed partial class ModelScope
         _model.ObserveGaussianProcess(Qualify(name), inputs, observed, lengthScale, variance, noiseVariance,
             mean, kernel, jitter);
 
-    private string Qualify(string segment)
+    private string Qualify(string segment, [CallerArgumentExpression(nameof(segment))] string? parameterName = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(segment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(segment, parameterName);
         if (segment.Contains('.', StringComparison.Ordinal) || segment.Any(char.IsControl))
         {
-            throw new ArgumentException("Use a single name without dots or control characters.", nameof(segment));
+            throw new ArgumentException("Use a single name without dots or control characters.", parameterName);
         }
 
         return _prefix + segment;

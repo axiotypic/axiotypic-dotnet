@@ -71,7 +71,7 @@ let sensors =
 
 let fit = sensors.Sample(NutsOptions(11UL))
 let means = sensors.PredictExpected(fit)
-let readings = sensors.Simulate(fit, 12UL)
+let simulatedReadings = sensors.Simulate(fit, 12UL)
 ```
 
 The two scopes declare `left.next` and `right.next` without adding observations. Each conditional mean uses the
