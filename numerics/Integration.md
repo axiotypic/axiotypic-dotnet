@@ -128,6 +128,11 @@ The solver bisects the subinterval with the largest estimated error and replaces
 its contribution with those of its two children. A split costs 30 calls. Before it returns,
 it adds up the remaining subintervals again, so no rounding error from a replaced one is left.
 
+The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both
+rules are then near zero, and so is their difference. If they differ by at least a 200th of the
+absolute deviation, the solver tries a split before it accepts the estimate.
+[QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check.
+
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian
 `1/(1-t)²`. At the first split, the half nearest infinity switches to
 `s = 1-t`, with `x = a ± (1-s)/s` and absolute Jacobian `1/s²`. This keeps
@@ -144,7 +149,14 @@ on each tail. This routine does not compute a Cauchy principal value.
 
 The solver accepts a total estimated error at most
 `max(AbsoluteTolerance, RelativeTolerance * abs(Value))`. Keep at least one tolerance
-positive. Use an absolute tolerance when the integral may be near zero.
+positive. Use an absolute tolerance when the integral may be near zero. For a density, or
+another integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small first
+estimate cannot meet it. Without an absolute tolerance, an integral that is zero because
+its parts cancel does not converge, and usually stops with `RoundoffLimit`.
+
+A result with n subintervals takes at most 30n − 15 calls. The default `MaxIntervals` therefore
+stops the solver at 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set
+`MaxEvaluations` below that.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
@@ -164,9 +176,30 @@ calling the function. Only the adaptive rule accepts infinite limits.
 
 **Error estimates are heuristic.** Both rules can miss a narrow peak, especially on
 a very wide interval. Split the integral at known discontinuities, peaks and interior
-singularities. For endpoint singularities, prefer the adaptive rule, which samples
-only the interior, or use a change of variable. Check difficult results at a second
-tolerance or against a different method.
+singularities. Check difficult results at a second tolerance or against a different method.
+
+**Peaks far from zero.** The first nodes on an infinite range lie mostly near zero, or near the
+finite limit. If every one of them misses the peak, the result is 0 with the status `Converged`,
+whatever the tolerance. Split at the peak, which puts nodes close to it on both sides.
+
+```csharp
+// A normal density with mean 1000 and standard deviation 1. In one call, the result is 0.
+Func<double, double> density = x => Math.Exp(-0.5 * (x - 1000) * (x - 1000)) / Math.Sqrt(2 * Math.PI);
+var below = Integrate.GaussKronrod(density, double.NegativeInfinity, 1000); // 0.5
+var above = Integrate.GaussKronrod(density, 1000, double.PositiveInfinity); // 0.5
+```
+
+**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be
+infinite at a limit. Doubles are closest together near zero, so the solver can refine further
+there than near any other limit. At the default tolerances it converges for 1/√x on [0, 1],
+but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move the singularity to zero with a
+change of variable, and write the integrand in the new variable. Do not calculate x − 1 from x,
+because that brings the rounding back.
+
+```csharp
+// 1/√(x − 1) on [1, 2], with u = x − 1.
+var root = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u), 0, 1); // 2
+```
 
 ## Validation
 

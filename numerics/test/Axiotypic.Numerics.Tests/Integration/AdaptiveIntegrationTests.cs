@@ -91,6 +91,59 @@ public sealed class AdaptiveIntegrationTests
         Assert.True(result.EstimatedAbsoluteError > 1);
     }
 
+    [Theory]
+    [InlineData(double.NegativeInfinity, double.PositiveInfinity, 25, 1)]
+    [InlineData(double.NegativeInfinity, double.PositiveInfinity, 30, 1)]
+    [InlineData(double.NegativeInfinity, double.PositiveInfinity, -30, 1)]
+    [InlineData(0, double.PositiveInfinity, 30, 1)]
+    [InlineData(0, 10, 0.37, 0.01)]
+    [InlineData(10, 0, 0.37, 0.01)]
+    public void APeakThatTheFirstRulesBarelyTouchIsNotTakenForZero(double a, double b, double mean, double deviation)
+    {
+        // The first estimate is below 1e-13, and so is its error, although the integral is 1. The range leaves out
+        // less than 1e-190 of the density.
+        var result = Integrate.GaussKronrod(NormalDensity(mean, deviation), a, b);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(a < b ? 1 : -1, result.Value, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(1, 1000, IntegrationStatus.IntervalLimit)]
+    [InlineData(1000, 15, IntegrationStatus.EvaluationLimit)]
+    public void AnUnresolvedFirstEstimateDoesNotConvergeWhenNoWorkIsLeft(int intervals, int budget,
+        IntegrationStatus status)
+    {
+        var result = Integrate.GaussKronrod(NormalDensity(0.37, 0.01), 0, 10,
+            new() { MaxIntervals = intervals, MaxEvaluations = budget });
+        Assert.Equal(status, result.Status);
+        Assert.Equal(15, result.Evaluations);
+        Assert.InRange(result.EstimatedAbsoluteError, 0, 1e-10);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.3)]
+    [InlineData(1000)]
+    public void RoundingInTheSamplesDoesNotCountAsAnUnresolvedEstimate(double constant)
+    {
+        // The samples differ from the constant only by rounding, so both rules give it to the last digits.
+        var result = Integrate.GaussKronrod(x => x + constant - x, 0, 7);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(15, result.Evaluations);
+        Assert.Equal(7 * constant, result.Value, 1e-14 * constant);
+    }
+
+    [Fact]
+    public void AnUnresolvedEstimateConvergesWhereTheRangeIsTooNarrowToSplit()
+    {
+        // This range holds the rule, and its halves do not.
+        const double width = 128 * DoubleConstants.MachineEpsilon;
+        var result = Integrate.GaussKronrod(x => x > 1 + 0.3 * width ? 1 : 0, 1, 1 + width);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(15, result.Evaluations);
+        Assert.Equal(0.7 * width, result.Value, result.EstimatedAbsoluteError);
+    }
+
     [Fact]
     public void SlowNegativeTailConvergesAtDefaultTolerance()
     {
@@ -177,6 +230,12 @@ public sealed class AdaptiveIntegrationTests
         Assert.Equal(IntegrationStatus.NonFiniteValue, result.Status);
         Assert.InRange(result.Evaluations, 16, int.MaxValue);
     }
+
+    private static Func<double, double> NormalDensity(double mean, double deviation) => x =>
+    {
+        var z = (x - mean) / deviation;
+        return Math.Exp(-0.5 * z * z) / (deviation * Math.Sqrt(2 * Math.PI));
+    };
 
     // The centers of the first panels to be split. Single points do not change the integral.
     private static double Spike(double position) => position switch
