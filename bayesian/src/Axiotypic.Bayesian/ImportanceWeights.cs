@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -46,10 +47,29 @@ public closed partial class ParameterDraws
     /// <summary>Begins a graph for new observations and optional new conditional parameters.</summary>
     public UpdateModel BeginUpdate() => new(this);
 
+    /// <summary>Applies an incremental log ratio to each joint draw with Pareto smoothing.</summary>
+    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio) =>
+        Reweight(logRatio, smooth: true, CancellationToken.None);
+
+    /// <summary>Applies an incremental log ratio to each joint draw with optional Pareto smoothing.</summary>
+    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth) =>
+        Reweight(logRatio, smooth, CancellationToken.None);
+
+    /// <summary>Applies an incremental log ratio to each joint draw with Pareto smoothing.</summary>
+    // As for the tensor overload, an untyped default in the second position means smooth: false.
+    [OverloadResolutionPriority(-1)]
+    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, CancellationToken cancellationToken) =>
+        Reweight(logRatio, smooth: true, cancellationToken);
+
     /// <summary>Applies an incremental log likelihood or log importance ratio to each joint draw.</summary>
-    /// <remarks>Supply only the increment. Negative infinity excludes a draw. NaN and positive infinity are invalid.</remarks>
-    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth = true,
-        CancellationToken cancellationToken = default)
+    /// <param name="logRatio">Returns the increment for one joint draw.</param>
+    /// <param name="smooth">Whether to use Pareto smoothing for estimates.</param>
+    /// <param name="cancellationToken">Stops the calculation.</param>
+    /// <remarks>
+    /// Supply only the increment. Negative infinity excludes a draw. NaN and positive infinity are invalid.
+    /// The callback skips excluded draws. If it throws, the exception propagates and the source draws are unchanged.
+    /// </remarks>
+    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(logRatio);
         cancellationToken.ThrowIfCancellationRequested();
@@ -67,9 +87,25 @@ public closed partial class ParameterDraws
         return new UpdatedPosterior(this, Variables.ToArray(), Parameters, raw, Seed, smooth, cancellationToken);
     }
 
+    /// <summary>Applies a [chain, draw] tensor of incremental log ratios with Pareto smoothing.</summary>
+    public UpdatedPosterior Reweight(ReadOnlyTensorSpan<double> logRatios) =>
+        Reweight(logRatios, smooth: true, CancellationToken.None);
+
+    /// <summary>Applies a [chain, draw] tensor of incremental log ratios with optional Pareto smoothing.</summary>
+    public UpdatedPosterior Reweight(ReadOnlyTensorSpan<double> logRatios, bool smooth) =>
+        Reweight(logRatios, smooth, CancellationToken.None);
+
+    /// <summary>Applies a [chain, draw] tensor of incremental log ratios with Pareto smoothing.</summary>
+    // Keep Reweight(ratios, default) binding to the Boolean overload, where default turns smoothing off.
+    [OverloadResolutionPriority(-1)]
+    public UpdatedPosterior Reweight(ReadOnlyTensorSpan<double> logRatios, CancellationToken cancellationToken) =>
+        Reweight(logRatios, smooth: true, cancellationToken);
+
     /// <summary>Applies a [chain, draw] tensor of incremental log ratios, including strided views.</summary>
-    public UpdatedPosterior Reweight(ReadOnlyTensorSpan<double> logRatios, bool smooth = true,
-        CancellationToken cancellationToken = default)
+    /// <param name="logRatios">One increment per draw. Negative infinity excludes a draw.</param>
+    /// <param name="smooth">Whether to use Pareto smoothing for estimates.</param>
+    /// <param name="cancellationToken">Stops the calculation.</param>
+    public UpdatedPosterior Reweight(ReadOnlyTensorSpan<double> logRatios, bool smooth, CancellationToken cancellationToken)
     {
         if (!logRatios.Lengths.SequenceEqual([Chains, Draws]))
         {

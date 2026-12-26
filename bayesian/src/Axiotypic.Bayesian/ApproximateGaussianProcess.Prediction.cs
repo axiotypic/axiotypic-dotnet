@@ -9,6 +9,11 @@ namespace Axiotypic.Bayesian;
 public closed partial class ParameterDraws
 {
     /// <summary>Evaluates an approximate curve at new inputs for every joint draw, without the model.</summary>
+    /// <inheritdoc cref="PredictCurve(string, ReadOnlySpan{double}, CancellationToken)" path="/returns|/remarks"/>
+    public Predictions PredictCurve(string name, ReadOnlySpan<double> inputs) =>
+        PredictCurve(name, inputs, CancellationToken.None);
+
+    /// <summary>Evaluates an approximate curve at new inputs for every joint draw, without the model.</summary>
     /// <param name="name">The name that declared the curve. The draws must hold name.coefficients.</param>
     /// <param name="inputs">Any inputs in the interval of the curve, in any order and with repeats.</param>
     /// <param name="cancellationToken">Stops the calculation.</param>
@@ -20,7 +25,7 @@ public closed partial class ParameterDraws
     /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval, or there are too
     /// many distinct inputs for one array of basis functions.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled, before the call or during it.</exception>
-    public Predictions PredictCurve(string name, ReadOnlySpan<double> inputs, CancellationToken cancellationToken = default)
+    public Predictions PredictCurve(string name, ReadOnlySpan<double> inputs, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var coefficients = CurveCoefficients(name);
@@ -55,9 +60,15 @@ public closed partial class ParameterDraws
     }
 
     /// <summary>Evaluates an approximate curve at new inputs of any number type, after converting them to doubles.</summary>
+    /// <inheritdoc cref="PredictCurve(string, ReadOnlySpan{double})"/>
+    [OverloadResolutionPriority(-1)]
+    public Predictions PredictCurve<T>(string name, ReadOnlySpan<T> inputs) where T : struct, INumberBase<T> =>
+        PredictCurve(name, inputs, CancellationToken.None);
+
+    /// <summary>Evaluates an approximate curve at new inputs of any number type, after converting them to doubles.</summary>
     /// <inheritdoc cref="PredictCurve(string, ReadOnlySpan{double}, CancellationToken)"/>
     [OverloadResolutionPriority(-1)]
-    public Predictions PredictCurve<T>(string name, ReadOnlySpan<T> inputs, CancellationToken cancellationToken = default)
+    public Predictions PredictCurve<T>(string name, ReadOnlySpan<T> inputs, CancellationToken cancellationToken)
         where T : struct, INumberBase<T>
     {
         cancellationToken.ThrowIfCancellationRequested();

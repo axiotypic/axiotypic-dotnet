@@ -21,6 +21,20 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``Reweight accepts a function or a tensor with the same smoothing and cancellation choices`` () =
+    let model = Model()
+    model.Parameter("x", prior) |> ignore
+    let draws = model.SamplePrior(200, 19UL)
+    let ratio = Func<JointDraw, float>(fun draw -> draw["x"])
+    let token = TestContext.Current.CancellationToken
+    let raw = draws.Reweight(ratio, smooth = false)
+    let ratios = raw.RawLogWeights()
+    let expected = draws.Reweight(ratio).Weights()
+    Assert.Equal<float>(expected, draws.Reweight(ratios).Weights())
+    Assert.Equal<float>(expected, draws.Reweight(ratios, cancellationToken = token).Weights())
+    Assert.Equal<float>(raw.Weights(), draws.Reweight(ratios, false, token).Weights())
+
+[<Fact>]
 let ``Declarations are delayed and a bound expression is shared once per build`` () =
     let mutable executions = 0
     let part =

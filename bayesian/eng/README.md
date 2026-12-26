@@ -7,10 +7,9 @@ runs. From the root of a Git checkout with the release tags, run:
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages bayesian
 ```
 
-Neither library is published yet. Both projects set `IsPackable` to `false`, so the checks pack them
-[as they would after their first release](../../eng/packages/README.md#libraries-that-are-not-published-yet), and a
-release leaves them out. There is no earlier package to compare the API with, so that check prints a warning and skips
-them.
+The solution packs both libraries. The release orders the core after Modeling, Numerics and Numerics.GaussianProcesses,
+then the F# companion after the core. The baseline release has neither Bayesian package, so the checks skip only the
+comparison with an earlier API.
 
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
@@ -30,8 +29,10 @@ Both Gaussian consumers check the exact posterior first. The log density of a no
 gradient at three points gives the posterior means, variances and covariance without any sampling. These values, the log
 density at one point and the prediction there may differ from the expected value by at most 1e-12.
 
-Then they check the draws, the predicted means and the simulated observations at x = 2. These rules were fixed before the
-first run, and follow the [check against published posteriors][published]:
+Then they check the draws, the predicted means and the simulated observations at x = 2. The C# model declares the new
+row with `Outcome`. The F# model declares `future.y` with `scope` and `outcomeValues` inside `bayes`. Both use
+`PredictExpected` and `Simulate` on the original model. These rules were fixed before the first run and follow the
+[check against published posteriors][published].
 
 - **Chains.** Four chains of 20,000 draws after a warm-up of 1,000, with fixed seeds that each program prints.
 - **Mixing.** No divergences and no trajectory at the depth limit. Each quantity needs an R-hat of at most 1.01 and at
@@ -87,7 +88,7 @@ only the core.
 ## What the checks leave out
 
 - Files from another program or an earlier release. Schools.FSharp.Tests loads only the files that it has just saved in
-  memory, and the contract has no `fixtures`, because Bayesian has no release yet.
+  memory. The baseline release has no Bayesian files to use as fixtures.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
   reaches a program that gets Numerics through Axiotypic.Bayesian.

@@ -244,6 +244,8 @@ public sealed class RebuiltCurveTests
         var posterior = Fit(draws: 5);
         int[] days = [2, 0, 2];
         var expected = posterior.PredictCurve("trend", [2.0, 0, 2], Token)["trend"];
+        Func<string, ReadOnlySpan<int>, Predictions> predict = posterior.PredictCurve;
+        AssertSameBits(expected, predict("trend", days)["trend"]);
         AssertSameBits(expected, posterior.PredictCurve("trend", days, Token)["trend"]);
         var update = posterior.BeginUpdate();
         update.Deterministic("rebuilt", update.FittedCurve("trend", days).Values);

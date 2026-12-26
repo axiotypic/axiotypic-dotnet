@@ -374,6 +374,30 @@ public sealed class PosteriorUpdateTests
     }
 
     [Fact]
+    public void TensorReweightingHasTheSameDefaultsAsAFunction()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var prior = model.SamplePrior(900, 87, token);
+        var reference = ParetoSmoothingReference.Find(prior.Draws, 0.82, 1);
+        var ratios = Array.ConvertAll(reference.Numbers("logLikelihood"), x => -x);
+        var tensor = new ReadOnlyTensorSpan<double>(ratios, [1, prior.Draws]);
+        var smoothed = prior.Reweight(draw => ratios[draw.Draw], cancellationToken: token);
+        var raw = prior.Reweight(draw => ratios[draw.Draw], smooth: false, token);
+        Assert.NotEqual(smoothed.Weights()[0], raw.Weights()[0]);
+
+        Func<ReadOnlyTensorSpan<double>, UpdatedPosterior> reweight = prior.Reweight;
+        Func<ReadOnlyTensorSpan<double>, bool, UpdatedPosterior> withSmoothing = prior.Reweight;
+        Assert.Equal(smoothed.Weights(), reweight(tensor).Weights());
+        Assert.Equal(smoothed.Weights(), prior.Reweight(tensor, token).Weights());
+        Assert.Equal(raw.Weights(), withSmoothing(tensor, false).Weights());
+        Assert.Equal(raw.Weights(), prior.Reweight(tensor, smooth: false, token).Weights());
+        Assert.Throws<OperationCanceledException>(() =>
+            prior.Reweight(new ReadOnlyTensorSpan<double>(ratios, [1, prior.Draws]), new CancellationToken(true)));
+    }
+
+    [Fact]
     public void SmoothingDoesNotFeedBackIntoTheNextUpdate()
     {
         var token = TestContext.Current.CancellationToken;

@@ -2,7 +2,7 @@
   // Compare each package's API with this release. It did not publish either package, so there is nothing to compare yet.
   "baseline": "v0.22.0",
 
-  // Both projects still set IsPackable to false. The checks pack them anyway, and the release leaves them out.
+  // The companion depends on the core. The release also orders the core after its dependencies in other families.
   "releaseOrder": ["Axiotypic.Bayesian", "Axiotypic.Bayesian.FSharp"],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.

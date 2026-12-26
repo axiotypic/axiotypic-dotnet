@@ -84,6 +84,7 @@ let ``Draws rebuild a curve for a prediction and an update`` () =
     let predicted = draws.PredictCurve("trend", [| 0.; 2.; 0. |])
     let days = [| 0; 2; 0 |]
     let converted = draws.PredictCurve("trend", ReadOnlySpan days)
+    let cancelable = draws.PredictCurve("trend", ReadOnlySpan days, TestContext.Current.CancellationToken)
     let next = draws.BeginUpdate()
     next.RetainAll()
     let curve = next.FittedCurve("trend", [| 0.; 2.; 0. |])
@@ -95,6 +96,7 @@ let ``Draws rebuild a curve for a prediction and an update`` () =
         let expected = draws["values"].Draws(i)
         Assert.Equal<float>(expected, predicted["trend"].Draws(i))
         Assert.Equal<float>(expected, converted["trend"].Draws(i))
+        Assert.Equal<float>(expected, cancelable["trend"].Draws(i))
         Assert.Equal<float>(expected, updated["rebuilt"].Draws(i))
 
     Assert.Throws<ArgumentOutOfRangeException>(fun () -> draws.PredictCurve("trend", [| 5.1 |]) |> ignore) |> ignore
