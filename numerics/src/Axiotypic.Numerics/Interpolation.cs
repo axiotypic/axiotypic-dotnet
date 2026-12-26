@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics;
@@ -175,9 +176,16 @@ public sealed partial class Interpolation
         }
     }
 
-    // The interval that holds a scaled coordinate within the samples, or the one on the right of a knot. Dense
-    // sorted grids usually stay in the same interval as the last query or advance by one.
-    private int Locate(double x, int previous)
+    // The interval that holds a point within the samples, or the one on the right of a knot.
+    private int Locate(double point, int previous)
+    {
+        var interval = Search(point * _xScale, previous);
+        // A point just left of a knot at zero can round to it when the axis is scaled down.
+        return _xScale < 1 && point < _x[interval] / _xScale ? interval - 1 : interval;
+    }
+
+    // Dense sorted grids usually stay in the same interval as the last query or advance by one.
+    private int Search(double x, int previous)
     {
         var knots = _x;
         if (x >= knots[previous])
@@ -232,7 +240,7 @@ public sealed partial class Interpolation
         }
         else
         {
-            interval = Locate(x, interval);
+            interval = Locate(point, interval);
         }
 
         var x0 = _x[interval];
@@ -374,9 +382,7 @@ public sealed partial class Interpolation
     // so neither t nor any power of it needs to fit in a double.
     private double Exact(double point, double x0, double x1, double y0, double y1, double a, double b, int order)
     {
-        var width = x1 - x0;
-        var linear = _preserveShape ? a == b && a == (y1 - y0) / width : a == 0 && b == 0;
-        if (linear)
+        if (IsLinear(x0, x1, y0, y1, a, b))
         {
             return order switch
             {
@@ -389,23 +395,11 @@ public sealed partial class Interpolation
         var start = InSubnormalUnits(x0 / _xScale);
         var offset = InSubnormalUnits(point) - start;
         var span = InSubnormalUnits(x1 / _xScale) - start;
-
-        // Convert slopes times width, or curvatures times width squared,
-        // to a common integer scale with the two ordinates.
-        var unit = InSubnormalUnits(1);
-        var w = InSubnormalUnits(width);
-        var scale = _preserveShape ? unit : unit * unit;
-        var factor = _preserveShape ? w : w * w;
-        var left = InSubnormalUnits(a) * factor;
-        var right = InSubnormalUnits(b) * factor;
-        var c0 = InSubnormalUnits(y0) * scale;
-        var delta = InSubnormalUnits(y1) * scale - c0;
-        var c1 = _preserveShape ? left : delta - 2 * left - right;
-        var c2 = _preserveShape ? 3 * delta - 2 * left - right : 3 * left;
-        var c3 = _preserveShape ? left + right - 2 * delta : right - left;
+        var (c0, c1, c2, c3, scale) = ExactCoefficients(x0, x1, y0, y1, a, b);
         var square = span * span;
         var cube = square * span;
         // Each derivative divides by the interval once more. The interval is in subnormal units.
+        var unit = InSubnormalUnits(1);
         var numerator = order switch
         {
             0 => ((c3 * offset + c2 * span) * offset + c1 * square) * offset + c0 * cube,
@@ -415,6 +409,27 @@ public sealed partial class Interpolation
         };
         var shift = Math.ILogB(_yScale);
         return DivideInSubnormalUnits(numerator << Math.Max(0, -shift), (cube * scale) << Math.Max(0, shift));
+    }
+
+    private bool IsLinear(double x0, double x1, double y0, double y1, double a, double b) =>
+        _preserveShape ? a == b && a == (y1 - y0) / (x1 - x0) : a == 0 && b == 0;
+
+    // Coefficients of the powers of the interval fraction. Convert slopes times width, or curvatures
+    // times width squared, to a common integer scale with the two ordinates.
+    private (BigInteger C0, BigInteger C1, BigInteger C2, BigInteger C3, BigInteger Scale) ExactCoefficients(
+        double x0, double x1, double y0, double y1, double a, double b)
+    {
+        var unit = InSubnormalUnits(1);
+        var w = InSubnormalUnits(x1 - x0);
+        var scale = _preserveShape ? unit : unit * unit;
+        var factor = _preserveShape ? w : w * w;
+        var left = InSubnormalUnits(a) * factor;
+        var right = InSubnormalUnits(b) * factor;
+        var c0 = InSubnormalUnits(y0) * scale;
+        var delta = InSubnormalUnits(y1) * scale - c0;
+        return _preserveShape
+            ? (c0, left, 3 * delta - 2 * left - right, left + right - 2 * delta, scale)
+            : (c0, delta - 2 * left - right, 3 * left, right - left, scale);
     }
 
     // The fraction or its product can underflow before the ordinate

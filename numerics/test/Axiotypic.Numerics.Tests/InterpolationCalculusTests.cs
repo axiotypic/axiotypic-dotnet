@@ -212,6 +212,31 @@ public sealed class InterpolationCalculusTests
     }
 
     [Fact]
+    public void Derivative_KeepsItsDigitsCloseToAKnotAtZeroOnAWideAxis()
+    {
+        // In units of the width the curve is t² on both sides of zero. Scaled down, these queries lose digits or vanish.
+        var width = Math.ScaleB(1, 664);
+        var height = Math.ScaleB(1, 1000);
+        var curve = Interpolation.Pchip([-width, 0, width], [height, 0, height]);
+        foreach (var query in new[] { 1e-115, -1e-120, 1e-125, -1e-125 })
+        {
+            var expected = 2 * (height / width / width) * query;
+            Assert.Equal(expected, curve.Derivative(query), 1e-15 * Math.Abs(expected));
+        }
+    }
+
+    [Fact]
+    public void Derivative_KeepsASlopeThatScalingTakesBelowTheNormalRange()
+    {
+        // One cubic, k x (x - h) (x - 2L), passes through these knots. Its slope is 2khL at zero and -2khL + kh² at h.
+        const double Narrow = 1e-305;
+        const double Wide = 1e5;
+        var curve = Interpolation.CubicSpline([0, Narrow, Wide, 2 * Wide], [0, 0, 1e300, 0]);
+        Assert.Equal(-2e-15, curve.Derivative(0), 1e-29);
+        Assert.Equal(-1e-15, curve.Derivative(0.25 * Narrow), 1e-29);
+    }
+
+    [Fact]
     public void Pchip_NeverHasASlopeAgainstTheSamples()
     {
         var rng = new Pcg64Dxsm(948);
@@ -252,6 +277,95 @@ public sealed class InterpolationCalculusTests
         Assert.Equal(0, curve.Integral(1.3, 1.3));
         Assert.Equal(double.MaxValue, Interpolation.Linear([double.MinValue, double.MaxValue], [0.5, 0.5])
             .Integral(double.MinValue, double.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(1.7e9)]
+    [InlineData(-1.7e12)]
+    [InlineData(1e15)]
+    public void Integral_KeepsItsDigitsFarFromZero(double origin)
+    {
+        // Seconds or milliseconds since 1970 are this far from zero. Subtracting the origin from a limit is exact.
+        var cubic = Interpolation.CubicSpline(Shift([0, 1, 2, 3, 4]), [0, 1, 8, 27, 64]);
+        var line = Interpolation.Linear(Shift([0, 1, 2]), [0, 1, 2]);
+        var pchip = Interpolation.Pchip(Shift([0, 1, 2]), [0, 1, 1]);
+        foreach (var (lower, upper) in new[] { (0.1, 0.9), (0.3, 0.7), (0.9, 0.2), (0, 0.6), (0.7, 1) })
+        {
+            var from = origin + lower;
+            var to = origin + upper;
+            var u = from - origin;
+            var v = to - origin;
+            Close((v * v - u * u) / 2, line.Integral(from, to));
+            Close((v * v * v * v - u * u * u * u) / 4, cubic.Integral(from, to));
+
+            // Between the first two knots this PCHIP is (3x - x³) / 2.
+            Close(v * v * (0.75 - v * v / 8) - u * u * (0.75 - u * u / 8), pchip.Integral(from, to));
+
+            // Beyond the last knot the cubic goes on, or follows its tangent 64 + 48 (x - 4).
+            Close(Math.Pow(4 + v, 4) / 4 - Math.Pow(4 + u, 4) / 4, cubic.Integral(from + 4, to + 4, Extrapolation.Extend));
+            Close((v - u) * (64 + 24 * (u + v)), cubic.Integral(from + 4, to + 4, Extrapolation.Tangent));
+        }
+
+        double[] Shift(double[] knots) => [.. knots.Select(knot => origin + knot)];
+
+        // The limits of the last two are about 4 and the powers about 100.
+        static void Close(double expected, double actual) =>
+            Assert.Equal(expected, actual, 1e-15 + 4e-15 * Math.Abs(expected));
+    }
+
+    [Fact]
+    public void Integral_FitsAlthoughAPartOfItOverflows()
+    {
+        // With s = 8x the values are s(3 - s) - 1 times the largest double, so the curve rises above that in the middle.
+        const double M = double.MaxValue;
+        var arch = Interpolation.CubicSpline([0, 0.125, 0.25, 0.375], [-M, M, M, -M]);
+        Assert.Equal(double.PositiveInfinity, arch.Evaluate(0.1875));
+        Assert.Equal(1.5 / 8 * M, arch.Integral(0, 0.375), 1e-15 * M);
+        Assert.Equal(7 / 48.0 * M, arch.Integral(0.125, 0.25), 1e-15 * M);
+        Assert.Equal(59 / 768.0 * M, arch.Integral(1.25 / 8, 1.75 / 8), 1e-15 * M);
+        Assert.Equal(-59 / 768.0 * M, arch.Integral(1.75 / 8, 1.25 / 8), 1e-15 * M);
+
+        // The parts are M, M, 0, -M and -M.
+        var line = Interpolation.Linear([0, 1, 2, 3, 4, 5], [M, M, M, -M, -M, -M]);
+        Assert.Equal(0, line.Integral(0, 5));
+        Assert.Equal(M, line.Integral(0, 4));
+        Assert.Equal(double.PositiveInfinity, line.Integral(0, 2));
+    }
+
+    [Fact]
+    public void Integral_KeepsTheDigitsOfTheSmallestValues()
+    {
+        // The usual average of zero and the smallest double rounds to zero.
+        var width = Math.ScaleB(1, 1000);
+        var line = Interpolation.Linear([0, width], [0, double.Epsilon]);
+        Assert.Equal(Math.ScaleB(1, -75), line.Integral(0, width));
+        Assert.Equal(Math.ScaleB(1, -77), line.Integral(0, width / 2));
+        Assert.Equal(Math.ScaleB(-3, -77), line.Integral(width, width / 2));
+
+        // See the test of the Hermite cubic for these areas.
+        var pchip = Interpolation.Pchip([0, width, 2 * width], [0, double.Epsilon, double.Epsilon]);
+        Assert.Equal(Math.ScaleB(0.625, -74), pchip.Integral(0, width), 1e-37);
+        Assert.Equal(Math.ScaleB(1.625, -74), pchip.Integral(0, 2 * width), 1e-37);
+        Assert.Equal(Math.ScaleB(0.1796875, -74), pchip.Integral(0, width / 2), 1e-37);
+    }
+
+    [Fact]
+    public void Integral_ReachesFarBeyondTheRangeOfTheIntervalFraction()
+    {
+        // The parabola x² continues over 2^400 intervals. Its tangent at h is 2hx - h².
+        var h = Math.ScaleB(1, -200);
+        var far = Math.ScaleB(1, 200);
+        var curve = Interpolation.CubicSpline([-h, 0, h], [h * h, 0, h * h]);
+        Assert.Equal(Math.ScaleB(1, 600) / 3, curve.Integral(h, far, Extrapolation.Extend), Math.ScaleB(1, 550));
+        Assert.Equal(-Math.ScaleB(1, 600) / 3, curve.Integral(-h, -far, Extrapolation.Extend), Math.ScaleB(1, 550));
+        Assert.Equal(Math.ScaleB(1, 200), curve.Integral(h, far, Extrapolation.Tangent), Math.ScaleB(1, 150));
+        Assert.Equal(far * h * h, curve.Integral(h, far, Extrapolation.Clamp));
+
+        // Here the fraction itself is beyond the largest double.
+        h = Math.ScaleB(1, -500);
+        far = Math.ScaleB(1, 600);
+        curve = Interpolation.CubicSpline([-h, 0, h], [h * h, 0, h * h]);
+        Assert.Equal(Math.ScaleB(1, 700), curve.Integral(h, far, Extrapolation.Tangent), Math.ScaleB(1, 650));
     }
 
     [Fact]

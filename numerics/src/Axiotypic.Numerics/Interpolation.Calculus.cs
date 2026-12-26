@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics.Integration;
+using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics;
 
@@ -102,35 +104,15 @@ public sealed partial class Interpolation
             return double.NaN;
         }
 
-        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        if (from < _start)
+        var area = Area(from, to, extrapolation, exponent: 0);
+        if (!double.IsFinite(area))
         {
-            sum.Add(PartialArea(from, Math.Min(to, _start), extrapolation));
+            // One part or a running total can overflow although the area fits. Repeat with every part much smaller.
+            const int Headroom = 1100;
+            area = Math.ScaleB(Area(from, to, extrapolation, -Headroom), Headroom);
         }
 
-        if (to > _end)
-        {
-            sum.Add(PartialArea(Math.Max(from, _end), to, extrapolation));
-        }
-
-        from = Math.Max(from, _start);
-        to = Math.Min(to, _end);
-        if (from < to)
-        {
-            var first = Locate(from * _xScale, 0);
-            var last = Locate(to * _xScale, first);
-            var left = _x[first] / _xScale;
-            for (var i = first; i <= last; i++)
-            {
-                var right = _x[i + 1] / _xScale;
-                var whole = (i != first || from == left) && (i != last || to == right);
-                sum.Add(whole ? Integrate.Area(left, right, Mean(i))
-                    : PartialArea(i == first ? from : left, i == last ? to : right, extrapolation));
-                left = right;
-            }
-        }
-
-        return lower <= upper ? sum.GetSum() : 0 - sum.GetSum();
+        return lower <= upper ? area : 0 - area;
     }
 
     private double DerivativeCore(double point, int order, Extrapolation extrapolation, ref int interval)
@@ -165,12 +147,7 @@ public sealed partial class Interpolation
         }
         else
         {
-            interval = Locate(point * _xScale, interval);
-            // A query just left of a knot can round to it when the axis is scaled down.
-            if (_xScale < 1 && point < _x[interval] / _xScale)
-            {
-                interval--;
-            }
+            interval = Locate(point, interval);
         }
 
         if (order > 3)
@@ -231,8 +208,10 @@ public sealed partial class Interpolation
             };
         }
 
-        // An intermediate value can overflow, and a small secant can underflow, although the derivative fits.
+        // An intermediate value can overflow or underflow, and so can the scaled query, although the derivative fits.
+        var unscaled = _xScale == 1 && _yScale == 1;
         result = double.IsFinite(result) && (double.IsNormal(secant) || y0 == y1)
+            && (unscaled || (double.IsNormal(result) && x / _xScale == point))
             ? Math.ScaleB(result, order * Math.ILogB(_xScale) - Math.ILogB(_yScale))
             : Exact(point, x0, x1, y0, y1, a, b, order);
 
@@ -241,33 +220,160 @@ public sealed partial class Interpolation
             && Math.Sign(result) * Math.Sign(y1 - y0) * Math.Sign(width) < 0 ? 0 : result;
     }
 
-    // Average height of the fitted polynomial over a whole interval.
-    private double Mean(int interval)
+    // The area between two limits in increasing order, times 2^exponent.
+    private double Area(double from, double to, Extrapolation extrapolation, int exponent)
     {
-        var y0 = _y[interval];
-        var y1 = _y[interval + 1];
-        var total = y0 + y1;
-        var mean = double.IsFinite(total) ? 0.5 * total : 0.5 * y0 + 0.5 * y1;
-        if (_coefficients is null)
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        if (from < _start)
         {
-            return mean;
+            sum.Add(Area(0, from, Math.Min(to, _start), extrapolation, exponent));
         }
 
-        // The rest of the integral of a cubic depends on the coefficients at both ends.
-        var width = _x[interval + 1] - _x[interval];
-        var a = width * _coefficients[interval];
-        var b = width * _coefficients[interval + 1];
-        return (_preserveShape ? mean + (a - b) / 12 : mean - width * (0.25 * a + 0.25 * b)) / _yScale;
+        if (to > _end)
+        {
+            sum.Add(Area(_x.Length - 2, Math.Max(from, _end), to, extrapolation, exponent));
+        }
+
+        from = Math.Max(from, _start);
+        to = Math.Min(to, _end);
+        if (from < to)
+        {
+            var first = Locate(from, 0);
+            var last = Locate(to, first);
+            for (var i = first; i <= last; i++)
+            {
+                var right = i == last ? to : _x[i + 1] / _xScale;
+                sum.Add(Area(i, from, right, extrapolation, exponent));
+                from = right;
+            }
+        }
+
+        return sum.GetSum();
     }
 
-    // Area over part of an interval, or beyond the samples. One polynomial covers
-    // it, and Simpson's rule is exact for a polynomial of degree three or less.
-    private double PartialArea(double from, double to, Extrapolation extrapolation)
+    // The area over an interval or part of it, or beyond the samples on its side, times 2^exponent.
+    private double Area(int interval, double from, double to, Extrapolation extrapolation, int exponent)
     {
-        var middle = Evaluate(Integrate.Midpoint(from, to), extrapolation);
-        var left = Evaluate(from, extrapolation) - middle;
-        var right = Evaluate(to, extrapolation) - middle;
-        // Differences from the middle value preserve constants and lines.
-        return Integrate.Area(from, to, middle + (left + right) / 6);
+        var x0 = _x[interval];
+        var x1 = _x[interval + 1];
+        var y0 = _y[interval];
+        var y1 = _y[interval + 1];
+        double a = 0;
+        double b = 0;
+        if (_coefficients is null)
+        {
+            // Fitting scales the values of a cubic, but not those of straight segments.
+            var scale = Integrate.NormalizationExponent(Math.Max(Math.Abs(y0), Math.Abs(y1)));
+            if (scale != 0)
+            {
+                y0 = Math.ScaleB(y0, -scale);
+                y1 = Math.ScaleB(y1, -scale);
+                exponent += scale;
+            }
+        }
+        else
+        {
+            a = _coefficients[interval];
+            b = _coefficients[interval + 1];
+            exponent -= Math.ILogB(_yScale);
+        }
+
+        var outside = from < _start || to > _end;
+        if (outside && extrapolation == Extrapolation.Clamp)
+        {
+            return Integrate.ScaleByHalfWidth(from, to, 2 * (from < _start ? y0 : y1), exponent);
+        }
+
+        var tangent = outside && extrapolation == Extrapolation.Tangent;
+        var left = x0 / _xScale;
+        var right = x1 / _xScale;
+        // Twice the average height, because halving a tiny one could lose a digit.
+        double height;
+        var distant = false;
+        if (from == left && to == right)
+        {
+            height = y0 + y1;
+            if (_coefficients is not null)
+            {
+                var width = x1 - x0;
+                height += _preserveShape ? (width * a - width * b) / 6
+                    : -width * (0.5 * (width * a) + 0.5 * (width * b));
+            }
+        }
+        else
+        {
+            // As for a value, work from the nearer end. Measure both limits from there. A point halfway between
+            // them can need more digits than a double has when the knots are far from zero.
+            if (Integrate.Midpoint(from, to) > Integrate.Midpoint(left, right))
+            {
+                (left, right) = (right, left);
+                (x0, x1) = (x1, x0);
+                (y0, y1) = (y1, y0);
+                (a, b) = (b, a);
+            }
+
+            var u = Fraction(from, left, right);
+            var v = Fraction(to, left, right);
+            height = 2 * y0 + (u + v) * (y1 - y0);
+            if (_coefficients is not null)
+            {
+                // The curve is a line from y0 to y1 plus c1 * t + c2 * t^2 + c3 * t^3. Differences from the secant
+                // are zero for PCHIP on a line.
+                var width = x1 - x0;
+                var secant = (y1 - y0) / width;
+                var p = width * (_preserveShape ? a - secant : width * a);
+                var q = width * (_preserveShape ? b - secant : width * b);
+                height += (u + v) * (_preserveShape ? p : -2 * p - q);
+                if (!tangent)
+                {
+                    var c2 = _preserveShape ? -2 * p - q : 3 * p;
+                    var c3 = _preserveShape ? p + q : width * (width * (b - a));
+                    height += (u * u + u * v + v * v) * c2 * (2.0 / 3) + (u + v) * (u * u + v * v) * c3 * 0.5;
+                    distant = Math.Min(u, v) < -(1 << 26);
+                }
+            }
+        }
+
+        return double.IsFinite(height) && !double.IsSubnormal(height) && !distant
+            ? Integrate.ScaleByHalfWidth(from, to, height, exponent)
+            : ExactArea(from, to, x0, x1, y0, y1, a, b, tangent, exponent);
+    }
+
+    // Where a point lies in an interval, from zero at one end to one at the other.
+    private static double Fraction(double point, double left, double right)
+    {
+        var offset = point - left;
+        var width = right - left;
+        return double.IsFinite(offset) && double.IsFinite(width) ? offset / width
+            : (0.5 * point - 0.5 * left) / (0.5 * right - 0.5 * left);
+    }
+
+    // The difference between two values of the antiderivative, rounded once.
+    private double ExactArea(double from, double to, double x0, double x1, double y0, double y1, double a, double b,
+        bool tangent, int exponent)
+    {
+        var start = InSubnormalUnits(x0 / _xScale);
+        var span = InSubnormalUnits(x1 / _xScale) - start;
+        var linear = IsLinear(x0, x1, y0, y1, a, b);
+        var (c0, c1, c2, c3, scale) = linear
+            ? (InSubnormalUnits(y0), InSubnormalUnits(y1) - InSubnormalUnits(y0), 0, 0, 1)
+            : ExactCoefficients(x0, x1, y0, y1, a, b);
+        if (tangent)
+        {
+            c2 = c3 = 0;
+        }
+
+        var square = span * span;
+        var cube = square * span;
+        var numerator = Antiderivative(to) - Antiderivative(from);
+        var divisor = 12 * cube * scale * InSubnormalUnits(1);
+        return DivideInSubnormalUnits(numerator << Math.Max(0, exponent), divisor << Math.Max(0, -exponent));
+
+        // Times twelve, to clear the denominators.
+        BigInteger Antiderivative(double point)
+        {
+            var offset = InSubnormalUnits(point) - start;
+            return (((3 * c3 * offset + 4 * c2 * span) * offset + 6 * c1 * square) * offset + 12 * c0 * cube) * offset;
+        }
     }
 }

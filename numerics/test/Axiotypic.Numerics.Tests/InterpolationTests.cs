@@ -201,6 +201,18 @@ public sealed class InterpolationTests
     }
 
     [Fact]
+    public void Pchip_KeepsValuesOnBothSidesOfAKnotAtZeroWhenScalingDown()
+    {
+        // The curve is a line. Scaled down, each query rounds to the knot at zero, but it must not take the range of the
+        // interval on the other side.
+        var width = Math.ScaleB(1, 664);
+        var curve = Interpolation.Pchip([-width, 0, width], [-width, 0, width]);
+        double[] points = [0.5 * width, -1e-125, -0.5 * width, 1e-125, -1e-130];
+        Assert.Equal(points, curve.Evaluate(points));
+        Assert.All(points, point => Assert.Equal(point, curve.Evaluate(point)));
+    }
+
+    [Fact]
     public void Extend_DistinguishesInfiniteQueriesFromOverflowInScaledCoordinates()
     {
         var h = Math.ScaleB(1, -1000);
