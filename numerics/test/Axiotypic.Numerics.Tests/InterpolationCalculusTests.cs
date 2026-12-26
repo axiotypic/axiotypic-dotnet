@@ -445,6 +445,37 @@ public sealed class InterpolationCalculusTests
     }
 
     [Fact]
+    public void Integral_KeepsTheAreaNearAZeroCrossing()
+    {
+        // The line is y = x. Both limits round to the same fraction of the interval between the knots.
+        double[] knots = [-1e20, 1e20];
+        var line = Interpolation.Linear(knots, knots);
+        Assert.Equal(0.5, line.Integral(0, 1));
+        Assert.Equal(-1.5, line.Integral(2, 1));
+    }
+
+    [Fact]
+    public void Integral_KeepsBothEndpointValuesWhenTheirScalesDiffer()
+    {
+        // Over [0, h] the line rises from h to 2h to double precision.
+        var h = Math.ScaleB(1, -400);
+        var far = Math.ScaleB(1, 1020);
+        var line = Interpolation.Linear([0, far], [h, far]);
+        Assert.Equal(1.5 * h * h, line.Integral(0, h));
+    }
+
+    [Fact]
+    public void Integral_ClampsToTheSmallEndpointRegardlessOfTheOtherValue()
+    {
+        const double Small = double.Epsilon;
+        const double Large = double.MaxValue;
+        var left = Interpolation.Linear([0, 1], [Small, Large]);
+        var right = Interpolation.Linear([0, 1], [Large, Small]);
+        Assert.Equal(2 * Small, left.Integral(-2, 0, Extrapolation.Clamp));
+        Assert.Equal(-2 * Small, right.Integral(3, 1, Extrapolation.Clamp));
+    }
+
+    [Fact]
     public void Integral_KeepsTheAreaOfATinyPartOfAWideInterval()
     {
         // Each curve is a line through zero, so the area is half the slope times the square of the limit. As a fraction

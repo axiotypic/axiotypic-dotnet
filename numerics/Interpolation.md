@@ -175,9 +175,9 @@ decides whether `Solve` finds no point, one point or two close together.
 
 Fitting takes linear time and storage. A scalar query uses binary search. Batch evaluation accepts any query order and
 reuses the previous interval for nearby points. Cubic fits scale extreme axes by powers of two. If this loses a sample
-value or a slope, or a fitted coefficient is not finite, fitting throws `ArithmeticException`. Results follow
-double-precision rounding and may overflow, particularly during extrapolation. Extreme fractions, some linear results
-near a zero crossing and distant extrapolation use exact integer arithmetic, which allocates memory.
+value or a slope, or a fitted coefficient is not finite, fitting throws `ArithmeticException`. Results can overflow,
+particularly during extrapolation. The library uses exact integer arithmetic for extreme fractions, distant
+extrapolation and some values and integrals near a zero crossing. This can allocate memory.
 
 A query with `Periodic` keeps its digits far from the samples, because the matching point in the first period is found
 with extra precision.
