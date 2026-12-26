@@ -198,7 +198,8 @@ let interval =
     )
 ```
 
-`Bootstrap.Mean`, `Replicates` and `ConfidenceInterval`, and all three permutation tests, have this form.
+`Bootstrap.Mean`, `Replicates`, `ConfidenceInterval`, `BlockReplicates` and `BlockConfidenceInterval`, and all three
+permutation tests, have this form.
 
 An F# function that passes on both a generator and a level must state the type of one of them, for example
 `(rng: IRandomSource)`, or name the argument, as in `level = level`. Otherwise F# cannot choose between the two forms of

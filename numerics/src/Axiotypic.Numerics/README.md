@@ -788,7 +788,7 @@ in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
 
 To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
 for any number of workers if the statistic is deterministic. Calls can run concurrently, so the statistic must
-be safe to call from several threads.
+be safe to call from several threads. `BlockReplicates` and `BlockConfidenceInterval` take a seed in the same way.
 
 ```csharp
 var median = Bootstrap.ConfidenceInterval(sample, x => SpanPrimitives.Median(x),

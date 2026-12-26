@@ -555,6 +555,8 @@ let slope = blocks.Intervals[1]
 - **Result.** In the simulation of [120 dependent months](#choose-standard-errors), blocks of ten held the true slope in
   87% of 1,000 cases, and the usual errors in 65%. That is still less than 95%. Prefer the cosine method for a
   coefficient. It is faster, needs no length and did at least as well.
+- **Rounding.** An interval that rounding could change is refused, as for the pairs bootstrap. For example, subtract an
+  origin from a time in seconds since 1970.
 - **Order.** `months` is a `PeriodSequence`, so rows that are out of order, or skip or repeat a period, are refused.
 - **Replay.** Philox child i uses the seed in the low 64 bits and 0x424C4F4B in the high 32 bits. The draws do not depend
   on the number of threads. `Failed`, `Replicates` and failed refits work as for the pairs bootstrap.

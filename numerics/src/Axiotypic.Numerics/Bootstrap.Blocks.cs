@@ -52,9 +52,13 @@ public static partial class Bootstrap
         return values;
     }
 
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // Here a generator or a seed separates the two.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+
     /// <summary>Computes a confidence interval for a statistic from samples made of blocks of neighboring values.</summary>
     /// <remarks>
-    /// <para>The samples are those of <see cref="BlockReplicates"/>. The limits are quantiles of their statistics, as
+    /// <para>The samples are those of <see cref="BlockReplicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, PeriodSequence, int, int, IRandomSource)"/>. The limits are quantiles of their statistics, as
     /// in the methods for single values. A nonfinite estimate or replicate gives NaN limits and standard error.</para>
     /// <para>If the blocks are too short to hold the dependence, or too few, the interval is too short.</para>
     /// </remarks>
@@ -90,6 +94,112 @@ public static partial class Bootstrap
         {
             BlockLength = blockLength,
         };
+    }
+    /// <summary>Evaluates a statistic on samples of blocks drawn from a seed, on one or more workers.</summary>
+    /// <remarks>
+    /// <para>The number of workers does not change a result. The blocks follow the rules of the overload that takes a
+    /// generator. Sample i draws from <c>PhiloxStreams.Create(seed, RandomStreamOperation.NumericsBootstrap, job: i)</c>. With
+    /// blocks of one value, the samples are those of
+    /// <see cref="Replicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, int, ulong, int, CancellationToken)"/>.</para>
+    /// <para>With more than one worker, the statistic runs on several threads at the same time, so it must not change
+    /// anything that the calls share. If it throws, the exception from the lowest-numbered sample that failed
+    /// propagates.</para>
+    /// </remarks>
+    /// <typeparam name="T">The type of a value.</typeparam>
+    /// <param name="sample">The values in the order of their periods, which are copied once.</param>
+    /// <param name="statistic">Receives each sample, and is called once for each.</param>
+    /// <param name="periods">The period of each value.</param>
+    /// <param name="blockLength">The number of values in a block. At least two whole blocks must fit in the sample.</param>
+    /// <param name="iterations">The number of samples.</param>
+    /// <param name="seed">The seed that replays the draws.</param>
+    /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the calculation between samples.</param>
+    /// <exception cref="EmptySequenceException">The sample is empty.</exception>
+    /// <exception cref="ArgumentException">There is not one period for each value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The iteration count is negative, the block length is below 1, two blocks
+    /// do not fit, or the number of workers is neither positive nor -1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static double[] BlockReplicates<T>(ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic,
+        PeriodSequence periods, int blockLength, int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(statistic);
+        ArgumentNullException.ThrowIfNull(periods);
+        ArgumentOutOfRangeException.ThrowIfNegative(iterations);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        EmptySequenceException.ThrowIfEmpty(sample);
+        ValidateBlocks(sample.Length, periods, blockLength);
+        cancellationToken.ThrowIfCancellationRequested();
+        return iterations == 0
+            ? [] : FillBlocks(sample.ToArray(), statistic, blockLength, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+    }
+
+    /// <summary>Computes a confidence interval from samples of blocks drawn from a seed, on one or more workers.</summary>
+    /// <remarks>
+    /// The number of workers does not change a result. The limits follow the rules of the overload that takes a generator. With
+    /// more than one worker, the statistic runs on several threads at the same time, so it must not change anything that
+    /// the calls share.
+    /// </remarks>
+    /// <typeparam name="T">The type of a value.</typeparam>
+    /// <param name="sample">The values in the order of their periods, which are copied once.</param>
+    /// <param name="statistic">Receives the sample first and then each new one.</param>
+    /// <param name="periods">The period of each value.</param>
+    /// <param name="blockLength">The number of values in a block. At least two whole blocks must fit in the sample.</param>
+    /// <param name="iterations">The number of samples, at least 2.</param>
+    /// <param name="seed">The seed that replays the draws.</param>
+    /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
+    /// <param name="level">The confidence level, between 0 and 1.</param>
+    /// <param name="method">Percentile or basic. BCa is refused, because it leaves out single values.</param>
+    /// <param name="alternative">Greater gives a lower bound and Less an upper bound.</param>
+    /// <param name="cancellationToken">Stops the calculation between samples.</param>
+    /// <exception cref="EmptySequenceException">The sample is empty.</exception>
+    /// <exception cref="ArgumentException">There is not one period for each value, or the method is BCa.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two iterations, the level is not between 0 and 1,
+    /// the block length is below 1, two blocks do not fit, the method or the alternative is unknown, or the number of workers
+    /// is neither positive nor -1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static BootstrapResult BlockConfidenceInterval<T>(ReadOnlySpan<T> sample,
+        Func<ReadOnlySpan<T>, double> statistic, PeriodSequence periods, int blockLength, int iterations, ulong seed,
+        int maxDegreeOfParallelism, double level = 0.95,
+        BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(statistic);
+        ArgumentNullException.ThrowIfNull(periods);
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 2);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        EmptySequenceException.ThrowIfEmpty(sample);
+        ValidateBlocks(sample.Length, periods, blockLength);
+        ValidateBlockInterval(level, method, alternative);
+        cancellationToken.ThrowIfCancellationRequested();
+        var observations = sample.ToArray();
+        var estimate = statistic(observations);
+        var values = FillBlocks(observations, statistic, blockLength, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        return ConfidenceIntervalFromReplicates(estimate, values, level, method, alternative) with
+        {
+            BlockLength = blockLength,
+        };
+    }
+
+#pragma warning restore RS0026
+
+    private static double[] FillBlocks<T>(T[] sample, Func<ReadOnlySpan<T>, double> statistic, int blockLength, int iterations,
+        ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken)
+    {
+        var values = new double[iterations];
+        ReplicateLoop.Run(iterations, maxDegreeOfParallelism, () => Tuple.Create(new int[sample.Length], new T[sample.Length]),
+            (i, worker) =>
+            {
+                var (rows, resample) = worker;
+                DrawBlocks(rows, blockLength, Stream(seed, i));
+                for (var j = 0; j < rows.Length; j++)
+                {
+                    resample[j] = sample[rows[j]];
+                }
+
+                values[i] = statistic(resample);
+            }, null, cancellationToken);
+        return values;
     }
 
     /// <summary>Draws the rows of one sample of circular blocks.</summary>

@@ -40,6 +40,37 @@ let ``a seed gives the same result for any number of workers`` () =
     Assert.InRange((test 1).PValue, 0.001, 0.5)
 
 [<Fact>]
+let ``blocks take a generator or a seed`` () =
+    let dates = Array.init 8 (fun i -> DateTime(2024, 1, 1).AddMonths i)
+    let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+
+    let seeded workers =
+        Bootstrap.BlockConfidenceInterval(
+            ReadOnlySpan x,
+            (fun sample -> SpanPrimitives.Mean<float> sample),
+            months,
+            2,
+            999,
+            seed = 811UL,
+            maxDegreeOfParallelism = workers
+        )
+
+    // This compiles only while F# can tell the two forms apart without the type of the generator.
+    let single rng =
+        Bootstrap.BlockConfidenceInterval(
+            ReadOnlySpan x,
+            (fun sample -> SpanPrimitives.Mean<float> sample),
+            months,
+            2,
+            20,
+            rng
+        )
+
+    Assert.Equal(seeded 1, seeded -1)
+    Assert.Equal(Nullable 2, (seeded 1).BlockLength)
+    Assert.Equal(20, (single (Philox 5)).Iterations)
+
+[<Fact>]
 let ``a helper need not state the type of its generator`` () =
     // Each of these compiles only while F# can tell the two forms apart without the type of the generator. A helper that
     // also leaves out the type of the level has to state one of them.

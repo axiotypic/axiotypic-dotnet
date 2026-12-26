@@ -82,6 +82,69 @@ public sealed class BlockBootstrapTests
             s_values, SpanPrimitives.Mean, Months(months), length, 5, new Philox(1));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(-1)]
+    public void TheNumberOfWorkersDoesNotChangeBlocksFromASeed(int workers)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var expected = Bootstrap.BlockReplicates<double>(s_values, SpanPrimitives.Mean, Months(12), 5, 2_000, 7, 1, token);
+        Assert.Equal(expected,
+            Bootstrap.BlockReplicates<double>(s_values, SpanPrimitives.Mean, Months(12), 5, 2_000, 7, workers, token));
+        foreach (var method in new[] { BootstrapIntervalMethod.Percentile, BootstrapIntervalMethod.Basic })
+        {
+            var limits = Bootstrap.ConfidenceIntervalFromReplicates(
+                SpanPrimitives.Mean<double>(s_values), expected, 0.9, method, AlternativeHypothesis.Less);
+            Assert.Equal(limits with { BlockLength = 5 }, Bootstrap.BlockConfidenceInterval<double>(s_values, SpanPrimitives.Mean,
+                Months(12), 5, 2_000, 7, workers, 0.9, method, AlternativeHypothesis.Less, token));
+        }
+    }
+
+    [Fact]
+    public void BlocksFromASeedUseTheSameStreamsAsSingleValues()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Assert.Equal(Bootstrap.Replicates<double>(s_values, SpanPrimitives.Mean, 60, 811, -1, token),
+            Bootstrap.BlockReplicates<double>(s_values, SpanPrimitives.Mean, Months(12), 1, 60, 811, -1, token));
+
+        // One stream replays one sample.
+        var values = Bootstrap.BlockReplicates<double>(s_values, SpanPrimitives.Mean, Months(12), 5, 60, 811, -1, token);
+        var rng = PhiloxStreams.Create(811, RandomStreamOperation.NumericsBootstrap, job: 37);
+        Assert.Equal(values[37], Bootstrap.BlockReplicates<double>(s_values, SpanPrimitives.Mean, Months(12), 5, 1, rng)[0]);
+    }
+
+    [Fact]
+    public void BlocksFromASeedRefuseWhatCannotWork()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () => Replicates(3, 0, token));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () => Replicates(3, -2, token));
+        Assert.Throws<ArgumentOutOfRangeException>("blockLength", () => Replicates(7, 1, token));
+        Assert.Throws<ArgumentException>("method", () => Interval(99, 1, BootstrapIntervalMethod.BiasCorrectedAndAccelerated));
+        Assert.Throws<ArgumentOutOfRangeException>("iterations", () => Interval(1, 1, BootstrapIntervalMethod.Basic));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () => Interval(99, 0, BootstrapIntervalMethod.Basic));
+        Assert.Empty(Bootstrap.BlockReplicates<double>(s_values, SpanPrimitives.Mean, Months(12), 3, 0, 1, 1, token));
+
+        foreach (var workers in new[] { 1, 4 })
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => Replicates(3, workers, new CancellationToken(true)));
+            using var source = new CancellationTokenSource();
+            Assert.ThrowsAny<OperationCanceledException>(() => Bootstrap.BlockReplicates<double>(s_values,
+                _ => { source.Cancel(); return 0; }, Months(12), 3, 500, 1, workers, source.Token));
+
+            // The statistic's own exception arrives, and nothing wraps it.
+            Assert.Throws<InvalidOperationException>(() => Bootstrap.BlockReplicates<double>(s_values,
+                _ => throw new InvalidOperationException(), Months(12), 3, 500, 1, workers, token));
+        }
+
+        static double[] Replicates(int length, int workers, CancellationToken token) => Bootstrap.BlockReplicates<double>(
+            s_values, SpanPrimitives.Mean, Months(12), length, 5, 1, workers, token);
+        static BootstrapResult Interval(int iterations, int workers, BootstrapIntervalMethod method) =>
+            Bootstrap.BlockConfidenceInterval<double>(s_values, SpanPrimitives.Mean, Months(12), 3, iterations, 1, workers,
+                method: method, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Reproduces a trial with 120 values, whose result is in the issue that asked for the blocks.</summary>
     [Fact]
     [Trait("Tier", "Slow")]

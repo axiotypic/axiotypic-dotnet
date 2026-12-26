@@ -428,6 +428,32 @@ public sealed class LostDigitsTests
         }
     }
 
+    [Theory]
+    [InlineData(false, BootstrapIntervalMethod.Percentile)]
+    [InlineData(true, BootstrapIntervalMethod.Percentile)]
+    [InlineData(false, BootstrapIntervalMethod.Basic)]
+    [InlineData(true, BootstrapIntervalMethod.Basic)]
+    public void ABlockBootstrapChecksEachContrast(bool intercept, BootstrapIntervalMethod method)
+    {
+        // The refits lose the same digits as those of single rows, so the same contrasts are refused.
+        double[] row = intercept ? [1, 0, 0, Middle] : [-1, 1, 0, 0];
+        IsRefused(() => Interval(1e6, Origin, row));
+        IsRefused(() => Interval(1e14, Origin, row));
+        var expected = Interval(1, 0, intercept ? [1, 0, 0, 20] : row);
+        var interval = Interval(1, Origin, row);
+        Assert.Equal(expected.Lower, interval.Lower, 0.01 * expected.StandardError);
+        Assert.Equal(expected.Upper, interval.Upper, 0.01 * expected.StandardError);
+        Assert.Equal(4, interval.BlockLength);
+
+        BootstrapResult Interval(double slope, double origin, double[] weights)
+        {
+            var fit = Fit(Groups(origin, intercept), Steep(slope));
+            return BlockBootstrap.ConfidenceIntervals(fit, CosineErrorTests.Months(Count), 4, 99, 8,
+                Contrast.Linear(fit.Schema, weights), method: method,
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
+        }
+    }
+
     [Fact]
     public void APairsBootstrapOfOneCoefficientAllowsForTheSolver()
     {
