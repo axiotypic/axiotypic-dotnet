@@ -1326,6 +1326,45 @@ draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memo
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
 
+### Predict with an earlier fit
+
+Adding `Deterministic`, `Outcome` or `OutcomeWithNewGroups` leaves the fitted density unchanged. Adding data with
+`Observe` or a factor with `AddLogDensity` changes it. After such a change, `PredictExpected`,
+`PredictExpectedWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with `ArgumentException`.
+`Keep` preserves this check. To predict from the original fit, keep the compiled model that you fitted.
+
+For example, with a standard normal prior on the mean and unit observation variance, observing 0 gives a posterior
+mean of 0 and variance of 1/2. Observing 9 as well gives a posterior mean of 3 and variance of 1/3. Prediction alone
+cannot make that change. Here we refit to include both observations.
+
+```csharp
+var experiment = new Model();
+var mu = experiment.Parameter("mu", new Normal(0, 1));
+var response = new Normal(mu, 1);
+experiment.Observe("first", response, [0d]);
+var original = experiment.Compile();
+var earlier = original.Sample(new NutsOptions(12));
+experiment.Observe("second", response, [9d]);
+var firstOnly = original.PredictExpected(earlier);
+var both = experiment.Sample(new NutsOptions(13));
+```
+
+```fsharp
+let experiment = Model()
+let mu = experiment.Parameter("mu", Normal(0., 1.))
+let response = Normal(mu, Expr.FromDouble 1.)
+experiment.Observe("first", response, System.ReadOnlySpan<float>([| 0. |]))
+let original = experiment.Compile()
+let earlier = original.Sample(NutsOptions(12UL))
+experiment.Observe("second", response, System.ReadOnlySpan<float>([| 9. |]))
+let firstOnly = original.PredictExpected(earlier)
+let both = experiment.Sample(NutsOptions(13UL))
+```
+
+Prior draws ignore observations. For [updated draws](#update-a-posterior-with-new-evidence) and resampled draws,
+prediction uses the supplied rows and weights. Check which evidence the update included. A saved file cannot establish
+that you used the same training data. [After reloading](#save-and-reload-draws), check the data and priors yourself.
+
 ### Predict at new rows
 
 Declare `Outcome` on the same model to add future responses without dummy observations.

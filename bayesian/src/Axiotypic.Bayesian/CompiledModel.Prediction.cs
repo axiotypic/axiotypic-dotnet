@@ -50,16 +50,25 @@ public sealed partial class CompiledModel
     }
 
     /// <summary>Returns named calculations and conditional response means in the original joint draw order.</summary>
+    /// <exception cref="ArgumentException">
+    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// </exception>
     public Predictions PredictExpected(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
 
     /// <summary>Returns expected responses conditional on seeded draws of previously unseen group effects.</summary>
     /// <remarks>Use the same seed as Simulate to reuse the group draws without adding observation noise.</remarks>
+    /// <exception cref="ArgumentException">
+    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// </exception>
     public Predictions PredictExpectedWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken, groupSeed: seed);
 
     /// <summary>Simulates each outcome conditional on a joint draw, preserving within-process covariance.</summary>
+    /// <exception cref="ArgumentException">
+    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// </exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
 
@@ -281,6 +290,13 @@ public sealed partial class CompiledModel
             }
 
             CheckSavedOutputs(source, inputs, token);
+        }
+        else if (source is Posterior posterior && posterior.DensityId != DensityId)
+        {
+            // Adding evidence changes the density even when every parameter block is still the same.
+            throw new ArgumentException("The posterior and the model have different densities. Use the original " +
+                "compiled model or declare prediction rows with Outcome. To include new evidence, update or refit.",
+                nameof(source));
         }
 
         return inputs;

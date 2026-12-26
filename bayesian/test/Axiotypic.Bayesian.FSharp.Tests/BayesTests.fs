@@ -157,6 +157,26 @@ let ``Array observations are captured when the step is made and seeded sampling 
     let changes = energies |> Array.pairwise |> Array.sumBy (fun (a, b) -> (b - a) ** 2.)
     Assert.Equal(changes / Array.sumBy (fun energy -> (energy - mean) ** 2.) energies, actual.Ebfmi 1, 12)
 
+[<Fact>]
+let ``A fitted snapshot still predicts after another observation changes the model`` () =
+    let program =
+        bayes {
+            let! mu = parameter "mu" prior
+            let response = Normal(mu, Expr.FromDouble 1.)
+            do! observeValues "first" response [| 0. |]
+            return response
+        }
+    let model = Model()
+    let response = (Step.toFunc program).Invoke(model.Root)
+    let original = model.Compile()
+    let fit = original.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    model.Outcome("future", response, 1)
+    Assert.Equal<float>(fit["mu"].Draws(), model.PredictExpected(fit).["future"].Draws())
+
+    model.Observe("second", response, ReadOnlySpan<float>([| 9. |]))
+    Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpected(fit) |> ignore)) |> ignore
+    Assert.Equal<float>(fit["mu"].Draws(), original.PredictExpected(fit).["first"].Draws())
+
 let private age = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age")
 let private school =
     Series.Create(
