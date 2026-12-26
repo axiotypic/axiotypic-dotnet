@@ -774,12 +774,13 @@ public Bayesian graph owns the group dimension, gather and observation operation
 can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
 components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
-Use [SamplePrior, Predict and Simulate](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
-on the model or compiled graph. `Predict` returns conditional means of outcomes and named calculations.
+Use
+[SamplePrior, PredictExpected and Simulate](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
+on the model or compiled graph. `PredictExpected` returns conditional means of outcomes and named calculations.
 `Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome`
 for new rows without adding evidence. This makes the distinction between
 [predicting and simulating](https://mc-stan.org/docs/stan-users-guide/posterior-prediction.html)
-visible. `PredictMean` applies the inverse link. For grouped binomial data `Predict` multiplies that
+visible. `PredictMean` applies the inverse link. For grouped binomial data `PredictExpected` multiplies that
 probability by trials. An update conditions on new evidence. To use saved draws with new predictor data, restore
 the schema and check its compatibility first.
 Keep raw observations out of the saved schema. Record the link, family and offset convention in the model

@@ -70,7 +70,7 @@ public sealed class PosteriorUpdateTests
 
         Assert.Equal(joint.Weights(), second.Weights());
 
-        var expected = model.Predict(second, token);
+        var expected = model.PredictExpected(second, token);
         var replicated = model.Simulate(second, 33, token);
         Assert.Equal(second.Weights(), expected.Weights());
         Assert.Equal(second.Weights(), replicated.Weights());
@@ -140,7 +140,7 @@ public sealed class PosteriorUpdateTests
         Array.Fill(weights, small, 64, 5);
         weights[0] = 0.5;
         weights[miss] = 1 - Math.BitIncrement(0.5);
-        var variable = new PosteriorVariable(2, 64, "x", 1, null, null, false);
+        var variable = new VariableDraws(2, 64, "x", 1, null, null, false);
         variable.Store(miss / 64, miss % 64, [1], ParameterTransform.Identity);
         var weighted = variable.WithEstimation(weights, RowOrder.Steps);
 
@@ -383,7 +383,7 @@ public sealed class PosteriorUpdateTests
         // The draws of the joint prior are independent, so their relative efficiency is one.
         var reference = ParetoSmoothingReference.Find(prior.Draws, 0.82, 1);
         var logLikelihood = reference.Numbers("logLikelihood");
-        double Ratio(PosteriorDraw d) => -logLikelihood[d.Draw];
+        double Ratio(JointDraw d) => -logLikelihood[d.Draw];
         var weighted = prior.Reweight(Ratio, cancellationToken: token);
         var raw = prior.Reweight(Ratio, smooth: false, cancellationToken: token);
         Assert.True(weighted.UpdateDiagnostics.WeightCheck.Smoothed);

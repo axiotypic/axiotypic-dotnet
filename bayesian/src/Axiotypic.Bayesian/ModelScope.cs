@@ -50,8 +50,8 @@ public sealed partial class ModelScope
 
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
-    public void Observe(string name, RealDistribution likelihood, ReadOnlySpan<double> observed) =>
-        _model.Observe(Qualify(name), likelihood, observed);
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _model.Observe(Qualify(name), distribution, observed);
 
     /// <summary>Converts observations of any number type to doubles and adds them in this scope.</summary>
     /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
@@ -59,19 +59,19 @@ public sealed partial class ModelScope
     /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
     /// </exception>
     [OverloadResolutionPriority(-1)]
-    public void Observe<T>(string name, RealDistribution likelihood, ReadOnlySpan<T> observed)
+    public void Observe<T>(string name, RealDistribution distribution, ReadOnlySpan<T> observed)
         where T : struct, INumberBase<T> =>
-        _model.Observe(Qualify(name), likelihood, observed);
+        _model.Observe(Qualify(name), distribution, observed);
 
     /// <summary>Adds independent counts of successes in known trials in this scope.</summary>
     /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
-    public void Observe(string name, SuccessDistribution likelihood, BinomialResponse counts) =>
-        _model.Observe(Qualify(name), likelihood, counts);
+    public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
 
     /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
-    public void Observe(string name, CountDistribution likelihood, PoissonResponse counts) =>
-        _model.Observe(Qualify(name), likelihood, counts);
+    public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
 
     /// <summary>Adds the likelihood of a regression in this scope.</summary>
     /// <param name="name">The name of the observations.</param>

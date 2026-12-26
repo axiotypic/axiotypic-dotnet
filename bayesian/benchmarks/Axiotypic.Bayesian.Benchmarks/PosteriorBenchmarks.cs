@@ -11,7 +11,7 @@ namespace Axiotypic.Bayesian.Benchmarks;
 public class PosteriorBenchmarks
 {
     private UpdatedPosterior _weighted = null!;
-    private PosteriorVariable _variable = null!;
+    private VariableDraws _variable = null!;
     private PointwiseLogLikelihood _scores = null!;
     private int[] _groups = null!;
     private int[] _irregular = null!;

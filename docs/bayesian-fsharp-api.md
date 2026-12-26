@@ -276,13 +276,14 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   needs an expression, so pass `Expr.FromDouble 1.`.
 - `HalfNormal` takes a float or an expression. Give the type of an argument that you pass on to it, as `varying` does
   with `priorScale`. Without the type, F# cannot choose between the two (FS0041).
-- `BetaBinomial` and `BinomialLikelihood` have another base type, `SuccessDistribution`, for successes in known numbers
-  of trials. `PoissonLikelihood` is a `CountDistribution`, for counts with no known upper limit. A model accepts both types
-  for data and not as a prior.
-- `observeSuccesses` takes any `SuccessDistribution`: a `BinomialLikelihood` whose logit or probability is [any
+- `BetaBinomial` and `Binomial` have another base type, `SuccessDistribution`, for successes in known numbers of trials.
+  `Poisson` is a `CountDistribution`, for counts with no known upper limit. A model accepts both types for data and not
+  as a prior. After `open type` of `SeriesFormula`, write `new Binomial(p)` and `new Poisson(rate)`, because that type
+  has a `Binomial` and a `Poisson` too.
+- `observeSuccesses` takes any `SuccessDistribution`: a `Binomial` whose probability is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability), or a `BetaBinomial` for
   [counts that vary more](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
-- `observeCounts` takes any `CountDistribution`, such as a `PoissonLikelihood` whose rate or logarithm is [any
+- `observeCounts` takes any `CountDistribution`, such as a `Poisson` whose rate is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core

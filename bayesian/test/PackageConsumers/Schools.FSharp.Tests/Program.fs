@@ -78,7 +78,7 @@ let sameDraws name (expected: DrawSet) (actual: DrawSet) =
                 failwith (name + ": element " + string element + " of " + variable.Name + " has other draws.")
 
 /// The schools that the draws keep with an effect.
-let schoolsOf (effect: PosteriorVariable) =
+let schoolsOf (effect: VariableDraws) =
     match effect.Dimension with
     | null -> failwith (effect.Name + ": the dimension is missing.")
     | dimension ->
@@ -86,7 +86,7 @@ let schoolsOf (effect: PosteriorVariable) =
         | :? GroupIndex<string> as groups -> groups
         | _ -> failwith (effect.Name + ": the school keys are missing.")
 
-let checkLabels name (effect: PosteriorVariable) =
+let checkLabels name (effect: VariableDraws) =
     let keys = [ "A"; "B"; "C" ]
     sameList (name + ", keys of " + effect.Name) keys (schoolsOf effect).Keys
     let labels = [ for key in keys -> effect.Name + "[" + key + "]" ]
@@ -246,7 +246,7 @@ for term in [ "intercept"; "slope" ] do
 passed "labels of a fit from C#"
 
 // The likelihood has the name successes. Its mean must use the effects of the school of each row, draw by draw.
-let means = model.Predict(posterior)["successes"]
+let means = model.PredictExpected(posterior)["successes"]
 same "rows" 6 means.Length
 
 // Draws copies every draw, so get each array once.
@@ -385,7 +385,7 @@ let eta =
     + designColumn newDesign newDesign.Schema.Columns[1] * byRow rowSchools (next.Fitted "school.slope.effect")
 
 next.Deterministic("eta", eta) |> ignore
-let predicted = (next.Predict loaded)["eta"]
+let predicted = (next.PredictExpected loaded)["eta"]
 same "new rows" newKeys.Length predicted.Length
 
 for row in 0 .. newKeys.Length - 1 do
@@ -420,7 +420,7 @@ let declareAgain (keys: string array) =
     |> build
 
 let again = declareAgain [| "A"; "B"; "C" |]
-sameDraws "means after a reload" (model.Predict posterior) (again.Predict loaded)
+sameDraws "means after a reload" (model.PredictExpected posterior) (again.PredictExpected loaded)
 sameDraws "simulated counts after a reload" (model.Simulate(posterior, 5UL)) (again.Simulate(loaded, 5UL))
 passed "the model declared again"
 
@@ -431,7 +431,7 @@ for name, keys in
     ] do
     let error =
         try
-            (declareAgain keys).Predict loaded |> ignore
+            (declareAgain keys).PredictExpected loaded |> ignore
             "no error"
         with :? ArgumentException as error ->
             error.Message

@@ -167,7 +167,7 @@ public sealed partial class Model
 
     /// <summary>Declares a future outcome with a prediction mapping for each varying block.</summary>
     /// <remarks>
-    /// Call PredictWithNewGroups for conditional means or Simulate for replicated observations.
+    /// Call PredictExpectedWithNewGroups for conditional means or Simulate for replicated observations.
     /// One new deviation vector is shared by matching keys within each fitted effect and joint draw.
     /// </remarks>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
@@ -198,6 +198,7 @@ public sealed partial class Model
     }
 
     /// <summary>Draws deviations for new groups and returns conditional means without observation noise.</summary>
-    public Predictions PredictWithNewGroups(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
-        => Compile().PredictWithNewGroups(source, seed, cancellationToken);
+    public Predictions PredictExpectedWithNewGroups(ParameterDraws source, ulong seed,
+        CancellationToken cancellationToken = default)
+        => Compile().PredictExpectedWithNewGroups(source, seed, cancellationToken);
 }

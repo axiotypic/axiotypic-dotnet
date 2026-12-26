@@ -8,6 +8,7 @@
 open System
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 open Axiotypic.Numerics.FSharp
 
 let check label condition =

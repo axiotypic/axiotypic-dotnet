@@ -6,6 +6,7 @@ namespace Axiotypic.Plot.FSharp
 open System.Numerics
 open Axiotypic
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
 /// Makes and changes the layers of a panel.

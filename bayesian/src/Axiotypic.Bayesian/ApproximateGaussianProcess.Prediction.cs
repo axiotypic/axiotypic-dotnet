@@ -27,11 +27,11 @@ public closed partial class ParameterDraws
         return EvaluateCurve(name, coefficients, new CurvePoints(coefficients.Dimension!.Basis!, inputs), cancellationToken);
     }
 
-    internal Predictions EvaluateCurve(string name, PosteriorVariable coefficients, CurvePoints points,
+    internal Predictions EvaluateCurve(string name, VariableDraws coefficients, CurvePoints points,
         CancellationToken cancellationToken)
     {
         var count = points.RowCount;
-        var variable = new PosteriorVariable(Chains, Draws, name, count, new Dimension("query", count), null, true);
+        var variable = new VariableDraws(Chains, Draws, name, count, new Dimension("query", count), null, true);
         var vector = new double[coefficients.Length];
         var values = new double[count];
         for (var chain = 0; chain < Chains; chain++)
@@ -64,7 +64,7 @@ public closed partial class ParameterDraws
         return PredictCurve(name, NumericValues.ToDoubles(inputs, nameof(inputs)), cancellationToken);
     }
 
-    internal PosteriorVariable CurveCoefficients(string name)
+    internal VariableDraws CurveCoefficients(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var full = name + Model.CoefficientSuffix;

@@ -36,7 +36,7 @@ public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int 
 /// </remarks>
 public sealed partial class ResampledPosterior : ParameterDraws
 {
-    internal ResampledPosterior(UpdatedPosterior source, PosteriorVariable[] variables, ulong seed,
+    internal ResampledPosterior(UpdatedPosterior source, VariableDraws[] variables, ulong seed,
         int[] ancestors, MoveDiagnostics? moves, int[]? finalSources = null, bool separateChains = false)
         : base(source.Seed, variables, source.Parameters, source: source,
             selection: separateChains ? RowOrder.SelectedWithinChains : RowOrder.SelectedAcrossChains,
@@ -53,7 +53,7 @@ public sealed partial class ResampledPosterior : ParameterDraws
         MoveDiagnostics = moves;
     }
 
-    private ResampledPosterior(ResampledPosterior source, PosteriorVariable[] variables)
+    private ResampledPosterior(ResampledPosterior source, VariableDraws[] variables)
         : base(source.Seed, variables, source.Parameters, source: source)
     {
         OriginalFit = source.OriginalFit;
