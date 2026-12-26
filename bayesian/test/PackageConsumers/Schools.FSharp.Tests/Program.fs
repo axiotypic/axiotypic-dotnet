@@ -1,13 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Checks the school model of docs/bayesian-fsharp-api.md, passes models and components between F# and C#, and saves and
-// loads a fit.
+// Checks the school model of docs/bayesian-fsharp-api.md, passes models and components between F# and C#, saves and loads
+// a fit, and loads one that an earlier build saved.
 
 open System
 open System.Collections.Generic
 open System.Globalization
 open System.IO
+open System.Reflection
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
@@ -86,8 +87,7 @@ let schoolsOf (effect: VariableDraws) =
         | :? GroupIndex<string> as groups -> groups
         | _ -> failwith (effect.Name + ": the school keys are missing.")
 
-let checkLabels name (effect: VariableDraws) =
-    let keys = [ "A"; "B"; "C" ]
+let checkLabels name keys (effect: VariableDraws) =
     sameList (name + ", keys of " + effect.Name) keys (schoolsOf effect).Keys
     let labels = [ for key in keys -> effect.Name + "[" + key + "]" ]
     sameList (name + ", labels of " + effect.Name) labels (effect.Summaries() |> Seq.map _.Name)
@@ -232,7 +232,7 @@ sameList
 
 for term in [ "intercept"; "slope" ] do
     let effect = posterior["school." + term + ".effect"]
-    checkLabels "a fit from C#" effect
+    checkLabels "a fit from C#" [ "A"; "B"; "C" ] effect
 
     for group in 0..2 do
         let scale = posterior["school." + term + ".scale"].Draws()
@@ -363,7 +363,7 @@ let loaded =
 sameDraws "a reloaded fit" posterior loaded
 
 for term in [ "intercept"; "slope" ] do
-    checkLabels "a reloaded fit" loaded["school." + term + ".effect"]
+    checkLabels "a reloaded fit" [ "A"; "B"; "C" ] loaded["school." + term + ".effect"]
 
 let savedSchools = schoolsOf loaded["school.intercept.effect"]
 rejects "an unknown key after a reload" "values" (fun () -> savedSchools.Map(ReadOnlySpan<string> [| "D" |]))
@@ -458,3 +458,47 @@ sameList
     (mixedCaseSchools.Map(ReadOnlySpan<string> [| "c"; "b" |]).Codes.ToArray())
 
 passed "key order and keys that ignore case after a reload"
+
+// An earlier build saved this file. The checks above load only what this build has just saved, so they still pass if a
+// change to the format breaks older files. A reader that uses no library code took these values from the file.
+let earlier =
+    match Assembly.GetExecutingAssembly().GetManifestResourceStream "posterior-v1.axiotypic" with
+    | null -> failwith "The program does not hold the earlier file."
+    | resource ->
+        use file = resource
+        Methods.Load file
+
+sameList "an earlier file, chains and draws" [ 4; 200 ] [ earlier.Chains; earlier.Draws ]
+same "an earlier file, seed" 123UL earlier.Seed
+
+for term, column in [ "intercept", "Intercept"; "slope1", "age"; "slope2", "income" ] do
+    let effect = earlier["school." + term + ".effect"]
+    checkLabels "an earlier file" [ "C"; "A"; "B"; "D" ] effect
+    same ("an earlier file, column of " + effect.Name) column (nonNull effect.EffectColumn).DisplayName
+
+// One draw, not the first of its chain and not in the first chain, so that swapped axes give other values.
+let draw = earlier.GetDraw(2, 57)
+
+let values =
+    [
+        "beta", [ -0.21805608223575762; 0.5065768898368134; -0.5322490037557623 ]
+        "school.intercept.scale", [ 1.198573982261744 ]
+        "school.correlation", [ -0.5360382395879273; 0.032308016611997316; -0.5549598154414621 ]
+        "school.intercept.effect", [ 0.8124596422122338; -0.46988756197706244; -0.36229230354049907; 1.606677644854199 ]
+        "school.slope1.effect",
+        [ -0.21964515887478975; -0.021743871143555575; -0.002176619461650871; -0.1123037424541974 ]
+        "school.slope2.effect", [ 0.04725204857716236; 0.006162589719685613; 0.030351066564541666; 0.04915318129128907 ]
+    ]
+
+sameList "an earlier file, variables" (List.map fst values) (earlier.Variables |> Seq.map _.Name)
+
+for name, expected in values do
+    sameList ("an earlier file, draw of " + name) expected [ for i in 0 .. earlier[name].Length - 1 -> draw[name, i] ]
+
+let transition = earlier.Statistics(2)[57]
+sameList
+    "an earlier file, log density and energy"
+    [ -43.585837993459705; 56.70427259633647 ]
+    [ transition.LogDensity; transition.Energy ]
+same "an earlier file, leapfrog steps" 15 transition.LeapfrogSteps
+passed "a file from an earlier build"

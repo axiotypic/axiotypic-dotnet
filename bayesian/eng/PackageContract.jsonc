@@ -25,6 +25,8 @@
     "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses", "Axiotypic.Modeling"]
   },
 
+  "fixtures": "test/Fixtures",
+
   // Every consumer must resolve exactly the common graph plus its own additions. Gaussian.Tests adds nothing, so it
   // shows that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the
   // companion, so they show that it brings in the core.
