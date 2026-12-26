@@ -1,7 +1,7 @@
 # Reference values
 
-The Regression tests compare their results with the JSON files in this directory. R scripts write them. The .NET build
-and tests only read the files, so they do not need R or Julia. The F# examples
+The Regression tests compare their results with the JSON files in this directory. R and Julia scripts write them. The
+.NET build and tests only read the files, so they need neither program. The F# examples
 [`logistic-regression.fsx`](../../../../docs/logistic-regression.fsx) and
 [`poisson-regression.fsx`](../../../../docs/poisson-regression.fsx) read `linear_models.json` too.
 
@@ -12,6 +12,8 @@ and tests only read the files, so they do not need R or Julia. The F# examples
 | `robust_errors.R` | `robust_errors.json` | Standard errors for unequal variance and for groups, from [sandwich](https://zeileis.codeberg.page/sandwich/), with t, F, normal and chi-squared tests, for a Gaussian fit, one with an offset and no intercept, a logistic and a Poisson fit. |
 | `real_data.R` | `real_data.json` | Six [published datasets](#published-datasets), with logistic and Poisson regressions from `glm`. |
 | `check_real_data.py` | Nothing | Compares `real_data.json` with fits that mpmath makes to 50 digits. |
+| `gaussian_mixed.R` | `gaussian_mixed.json` | Three [NIST datasets](#gaussian-mixed-models) and fits from `nlme` and `lme4`. |
+| `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
 | `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
 
 The data in the first three files are synthetic, and each script makes its own. The C# tests repeat the same numbers or
@@ -39,10 +41,12 @@ Rscript linear_models.R --check
 Rscript mixed_models.R --check
 Rscript robust_errors.R --check
 Rscript real_data.R --check
+Rscript gaussian_mixed.R --check
 ```
 
-This writes nothing. It lists each difference and then fails. A script stops if R or a package does not have the
-locked version, or if R gives a warning.
+These checks leave the files unchanged. They list each difference and then fail. A script stops if R or a package does
+not have the locked version, or if R gives a warning. The last script downloads three files from NIST and checks their
+SHA-256 hashes before it reads the measurements.
 
 The check allows for rounding, which differs between processors and between linear algebra libraries:
 
@@ -55,6 +59,8 @@ The check allows for rounding, which differs between processors and between line
 | Coefficients and standard errors in `real_data.json` | 5e-13 standard errors |
 | Deviance and log likelihood in `real_data.json` | 5e-13 of the value |
 | Everything else in `real_data.json` | None |
+| Gaussian mixed models on NIST data | [Limits for both programs](#gaussian-mixed-models) |
+| Poisson mixed models on published counts | [Limits for both programs](#poisson-mixed-models) |
 
 The likelihood of a mixed model is nearly flat at its maximum, so a search that only compares likelihoods stops at a
 point that can change with the platform. `mixed_models.R` therefore ends each search with a Newton step. Every tolerance
@@ -132,6 +138,51 @@ of cells, not a row for each square. The years in India count from 1887, and the
 calendar years. The .NET tests use the 1,600 rows and the calendar years. With OpenBLAS, MKL, BLIS and the reference
 BLAS on Linux, every result was within 1.1e-13 of the exact one.
 
+## Gaussian mixed models
+
+Use the Julia version in `Manifest.toml`. The first command installs the locked packages. The second checks the fits.
+
+```shell
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=. gaussian_mixed.jl --check
+```
+
+To regenerate both files, run `Rscript gaussian_mixed.R` first, then
+`julia --startup-file=no --project=. gaussian_mixed.jl`. Julia reads the rows in the R file and checks the fits against
+R before it writes its own results. The .NET tests check the two sets of results against each other before they compare
+the library with each one.
+
+NIST gives no separate license in these files. We follow the [rule for NIST data](../../../../docs/numerical-validation.md#licensing).
+Each entry records the source URL, the retrieval date and the checksum that identifies the version. The script keeps
+the decimal places in each published response after subtracting a constant to reduce rounding error.
+
+| NIST measurements | Response and groups | Fit in R |
+| --- | --- | --- |
+| [Mass calibration](https://www.itl.nist.gov/div898/handbook/mpc/section3/mpc3521.htm), 217 rows | Check standard value plus 19.5. Each of 14 years has one or two observed half-years. The 24 half-years have 1 to 36 readings each. | `nlme`, with random intercepts for year and half-year within year |
+| [Resistivity](https://www.itl.nist.gov/div898/handbook/mpc/section6/mpc6111.htm), 300 rows | Daily average minus 100. Each of five probes measures each of five wafers on six days in each of two runs. | `lme4`, with crossed random intercepts for wafer and probe and a fixed difference between runs |
+| [Resistance](https://www.itl.nist.gov/div898/strd/anova/SiRstv.dat), 25 rows | Resistance minus 196. Each of five instruments has five readings. | `lme4`, with a random intercept for instrument |
+
+The first two fits use restricted maximum likelihood (REML). For the crossed fit, R also checks the estimates by
+analysis of variance. The likelihood changes little near its maximum. With `minqa::bobyqa`, the wafer variance differed
+from the direct calculation by about 1.22e-5 of its value. The difference was below 3e-7 for the default optimizer in
+`lme4` and below 1.1e-6 for Julia.
+
+The instrument fit uses maximum likelihood. The sum of squares between instruments divided by five is 0.01022925232.
+It is less than the within-instrument mean square, 0.010831828. The unconstrained estimate of the instrument variance
+is their difference divided by five, so the fit must return zero. REML would divide the first sum by four and give a
+positive variance.
+
+**Tolerances.** Each limit is a fraction of the absolute reference value. The scripts and the comparison between
+engines use the same limits. The .NET fits allow ten times as much. Zero must match exactly. We set these limits from
+the differences between the two programs before comparing the library with either one.
+
+| Results | Largest relative difference, rounded up | Limit |
+| --- | --- | --- |
+| All results for instruments | 1.5e-15 | 1e-12 |
+| Log likelihood for the other fits | 7.2e-13 | 1e-10 |
+| Group variances and standard errors for the crossed fit | 1.4e-6 | 2e-5 |
+| Remaining coefficients, standard errors, variances and first fitted values | 1.8e-8 | 1e-7 |
+
 ## Poisson mixed models
 
 Both scripts read the [published tables](#published-datasets) in `real_data.json`. Each table has its citation, scan,
@@ -181,7 +232,7 @@ To move to newer packages, change the date in the repository URL in `renv.lock`,
 
 ```shell
 Rscript -e 'renv::load()' -e 'renv::update(prompt = FALSE)' -e 'options(renv.lockfile.version = 1)' \
-  -e 'renv::snapshot(packages = c("codetools", "glmmTMB", "jsonlite", "lmerTest", "pbkrtest", "renv", "sandwich"), prompt = FALSE)'
+  -e 'renv::snapshot(packages = c("codetools", "glmmTMB", "jsonlite", "lme4", "lmerTest", "nlme", "pbkrtest", "renv", "sandwich"), prompt = FALSE)'
 ```
 
 Run the checks next, and explain any value that moved before you write the files. Commit `renv.lock` and the JSON

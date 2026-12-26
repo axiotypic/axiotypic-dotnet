@@ -49,7 +49,7 @@ public sealed class SvdFactorization
     /// <summary>Numerical rank at the default relative tolerance.</summary>
     public int Rank => GetRank();
 
-    /// <summary>Copies and decomposes a nonempty finite rectangular matrix in double precision.</summary>
+    /// <summary>Copies and decomposes a nonempty, real, finite rectangular matrix in double precision.</summary>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static SvdFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>

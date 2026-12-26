@@ -72,24 +72,34 @@ The baseline, ordinary least squares, ridge, the pipeline and the exact GP share
 ```csharp
 public interface IRegressor<out TModel> where TModel : IRegressionModel
 {
+    bool AcceptsMissingFeatures => false;
     TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
                CancellationToken cancellationToken = default);
 }
 
 public interface IRegressionModel
 {
+    bool AcceptsMissingFeatures => false;
     int FeatureCount { get; }
     double[] Predict(Tensor<double> features);
     void PredictInto(in ReadOnlyTensorSpan<double> features, Span<double> destination);
 }
 ```
 
-Features that are mostly zero have the same two contracts with a `SparseMatrix<double>` in place of the tensor:
+Validation asks the plan whether it accepts missing features before it checks the rows. By default, it rejects NaN.
+For a regressor that handles missing values, return `true` from `AcceptsMissingFeatures` on both the regressor and
+its fitted model. The base classes `Regressor<TModel>` and `RegressionModel` then pass NaN to `FitCore` and
+`PredictCore`. Validation never fills in a missing value or drops a row. A pipeline accepts missing features only if
+every step does. `Standardize` requires finite values, even if the final regressor accepts NaN. Always reject infinite
+features and nonfinite targets. Report the original row and, for a feature, its column.
+
+Features that are mostly zero have separate contracts with a `SparseMatrix<double>` in place of the tensor:
 `ISparseRegressor<TModel>` and `ISparseRegressionModel`. They are separate, because an estimator that needs every value
 of a dense tensor cannot accept a sparse matrix without filling in the zeros. `Validation.CrossValidate` accepts either
 kind of plan and runs the folds with the same code. `SparsePipeline` joins `Transforms.ScaleSparse()` to a sparse
 regressor. It has its own name, because F# 11 cannot choose between two overloads of `Pipeline.Start` when a function
-passes on a parameter without a type.
+passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A stored NaN
+means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
 
 `FitOptions` supplies the worker limit and [run seed](machine-learning-execution.md#random-streams).
 Memory budgets and reproducibility modes are planned. Algorithm-specific settings such as the penalty
@@ -207,6 +217,12 @@ var folds = Splits.KFold(folds: 3);
 var report = Validation.CrossValidate(plan, x, y, folds, Metrics.RootMeanSquaredError, options);
 var outOfFold = report.Predictions;
 ```
+
+`CrossValidate` keeps no models in its result. To inspect or reuse the fitted models, call
+`CrossValidateWithModels` with the same arguments. Its `CrossValidationResult<TModel>` adds a read-only list of the
+models that made the predictions. The list follows fold number, regardless of which worker finished first.
+For a held-out row `i`, use `FoldModels[FoldAssignments[i]]`. Skip rows with assignment −1. A holdout has one model.
+Keep the whole fitted pipeline so the model uses the same training means and scales when it predicts again.
 
 1. A [split](#divide-the-rows) such as `KFold` says which rows to hold out. Validation uses the run seed to split row
    indices once. Apply each selection to every aligned input. Keep stable row IDs. Reuse the same splits across

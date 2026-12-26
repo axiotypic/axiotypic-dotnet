@@ -50,7 +50,7 @@ public sealed class LeastSquares
 
     /// <summary>Copies and factors a nonempty, finite design in double precision.</summary>
     /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
-    /// is not finite.</exception>
+    /// is not real and finite.</exception>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     public static LeastSquares Create<T>(in ReadOnlyTensorSpan<T> design) where T : struct, INumberBase<T>
         => CreateCore(design, includeIntercept: false, [], nameof(design));
@@ -142,7 +142,7 @@ public sealed class LeastSquares
     /// <summary>Minimizes the Euclidean norm of response minus design times coefficients.</summary>
     /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
     /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
-    /// is not finite, or the response has the wrong length or a value that is not finite.</exception>
+    /// is not real and finite, or the response has the wrong length or such a value.</exception>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public static LeastSquaresResult Solve<TX, TY>(in ReadOnlyTensorSpan<TX> design, ReadOnlySpan<TY> response)
@@ -164,7 +164,7 @@ public sealed class LeastSquares
     /// The rank cutoff follows <see cref="SvdFactorization.GetRank"/>.
     /// </summary>
     /// <exception cref="NumericsArgumentException">The design does not have two dimensions, is empty, or has a value that
-    /// is not finite, or the response has the wrong length or a value that is not finite.</exception>
+    /// is not real and finite, or the response has the wrong length or such a value.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is negative or not finite.</exception>
     /// <exception cref="OverflowException">A coefficient, fitted value or residual is outside the range of a
     /// double.</exception>
@@ -225,7 +225,7 @@ public sealed class LeastSquares
     /// <summary>Solves for another finite response using the stored factors.</summary>
     /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
     /// <exception cref="NumericsArgumentException">The response has the wrong length or a value that is not
-    /// finite.</exception>
+    /// real and finite.</exception>
     /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public LeastSquaresResult Solve<T>(ReadOnlySpan<T> response) where T : struct, INumberBase<T>
         => new(SolveCore(response, regression: false));

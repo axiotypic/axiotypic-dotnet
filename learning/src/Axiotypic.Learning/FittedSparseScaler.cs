@@ -47,7 +47,7 @@ public sealed class FittedSparseScaler
 
         var scaled = SparseMatrix.FromCompressedRows<double>(features.RowCount, FeatureCount, features.RowOffsets,
             columns, values);
-        if (SparseData.FindNonfinite(scaled) is var (row, column))
+        if (SparseData.FindInvalidFeature(scaled) is var (row, column))
         {
             throw new OverflowException($"Scaled value at row {row}, column {column} is outside the finite double range.");
         }
