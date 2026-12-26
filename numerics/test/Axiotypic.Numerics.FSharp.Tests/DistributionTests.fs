@@ -45,3 +45,26 @@ let ``log densities compare two distributions on the same values`` () =
     let t = changes |> Array.sumBy (StudentTDistribution(degreesOfFreedom = 3.).LogDensity)
     Assert.Equal(-1016.5057541328187, normal, 1e-11)
     Assert.Equal(-17.449095503719192, t, 1e-13)
+
+[<Fact>]
+let ``a Poisson distribution answers questions about counts`` () =
+    let calls = PoissonDistribution(mean = 6.)
+    // The probability of k is exp(-6) times the k-th power of 6, over the factorial of k.
+    let probabilities = Array.scan (fun p k -> p * 6. / float k) (exp -6.) [| 1..100 |]
+    Assert.Equal(probabilities[10], calls.Probability 10, 1e-15)
+    Assert.Equal(Array.sum probabilities[11..], calls.UpperProbability 10, 1e-15)
+    Assert.Equal(Array.sum probabilities[10..], calls.UpperProbability 9, 1e-15)
+    Assert.Equal(12, calls.UpperQuantile 0.01)
+
+    let hours = calls.Sample(1000, Philox(seed = 42))
+    let rng = Philox(seed = 42)
+    Assert.Equal<int>(Array.init 1000 (fun _ -> rng.NextPoisson 6.), hours)
+
+[<Fact>]
+let ``log probabilities compare two distributions on the same counts`` () =
+    let counts = [| 3; 0; 5; 300 |]
+    let logLikelihood (d: DiscreteDistribution) = counts |> Array.sumBy d.LogProbability
+    let few, many = PoissonDistribution 2., PoissonDistribution 52.
+    Assert.Equal(0., few.Probability 300)
+    Assert.True(System.Double.IsFinite(logLikelihood few))
+    Assert.True(logLikelihood few < logLikelihood many)

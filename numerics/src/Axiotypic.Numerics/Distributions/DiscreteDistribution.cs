@@ -1,0 +1,249 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Numerics.Distributions;
+
+/// <summary>
+/// A probability distribution of a count, which is 0, 1, 2 and so on. Each instance is immutable, so it can be reused
+/// and shared between threads.
+/// </summary>
+/// <remarks>
+/// Each tail is calculated directly, so a small probability keeps its precision. Use <see cref="UpperProbability"/>
+/// and not 1 - <see cref="CumulativeProbability"/>, which loses it.
+/// </remarks>
+public abstract class DiscreteDistribution
+{
+    private protected DiscreteDistribution()
+    {
+    }
+
+    /// <summary>Gets the mean.</summary>
+    public abstract double Mean { get; }
+
+    /// <summary>Gets the variance.</summary>
+    public abstract double Variance { get; }
+
+    /// <summary>Gets the square root of the variance.</summary>
+    public virtual double StandardDeviation => Math.Sqrt(Variance);
+
+    /// <summary>Gets the largest count that is possible, or null if there is no limit.</summary>
+    private protected abstract int? LargestCount { get; }
+
+    /// <summary>Gets the third central moment over the variance, which says how far the distribution leans.</summary>
+    private protected abstract double Lean { get; }
+
+    /// <summary>Draws one count.</summary>
+    /// <remarks>The source belongs to the caller. Reusing it continues the stream across distributions.</remarks>
+    /// <exception cref="OverflowException">The count is more than <see cref="int.MaxValue"/>.</exception>
+    public abstract int Sample(IRandomSource rng);
+
+    /// <summary>Draws the same counts as <paramref name="count"/> calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number of draws is negative.</exception>
+    /// <exception cref="OverflowException">A count is more than <see cref="int.MaxValue"/>.</exception>
+    public int[] Sample(int count, IRandomSource rng)
+    {
+        ArgumentNullException.ThrowIfNull(rng);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var values = new int[count];
+        Sample(values, rng);
+        return values;
+    }
+
+    /// <summary>Fills a span with the same counts as repeated calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <exception cref="OverflowException">A count is more than <see cref="int.MaxValue"/>.</exception>
+    public void Sample(Span<int> destination, IRandomSource rng)
+    {
+        ArgumentNullException.ThrowIfNull(rng);
+        foreach (ref var value in destination)
+        {
+            value = Sample(rng);
+        }
+    }
+
+    /// <summary>
+    /// Fills a tensor in row-major order with the same counts as repeated calls to <see cref="Sample(IRandomSource)"/>.
+    /// </summary>
+    /// <exception cref="NumericsArgumentException">Multiple elements share a destination.</exception>
+    /// <exception cref="OverflowException">A count is more than <see cref="int.MaxValue"/>.</exception>
+    [OverloadResolutionPriority(-1)]
+    public void Sample(TensorSpan<int> destination, IRandomSource rng)
+    {
+        ArgumentNullException.ThrowIfNull(rng);
+        TensorViews.ValidateDestination(destination);
+        foreach (ref var value in destination)
+        {
+            value = Sample(rng);
+        }
+    }
+
+    /// <summary>Gets the probability of exactly <paramref name="k"/>, which is zero for a count that is not possible.</summary>
+    public double Probability(int k)
+    {
+        return IsPossible(k) ? GetProbability(k) : 0.0;
+    }
+
+    /// <summary>
+    /// Gets the natural logarithm of the probability of exactly <paramref name="k"/>. It stays finite where
+    /// <see cref="Probability"/> is too small for a <see cref="double"/>.
+    /// </summary>
+    /// <remarks>
+    /// Add these to get the log likelihood of independent counts. The result is minus infinity for a count that is not
+    /// possible.
+    /// </remarks>
+    public double LogProbability(int k)
+    {
+        return IsPossible(k) ? GetLogProbability(k) : double.NegativeInfinity;
+    }
+
+    /// <summary>Gets the probability of <paramref name="k"/> or less.</summary>
+    public double CumulativeProbability(int k)
+    {
+        return GetTailsAt(k).Lower;
+    }
+
+    /// <summary>
+    /// Gets the probability of more than <paramref name="k"/>, which leaves out <paramref name="k"/> itself. For the
+    /// probability of at least <paramref name="k"/>, pass <paramref name="k"/> - 1.
+    /// </summary>
+    public double UpperProbability(int k)
+    {
+        return GetTailsAt(k).Upper;
+    }
+
+    /// <summary>
+    /// Gets the smallest count whose <see cref="CumulativeProbability"/> is at least <paramref name="probability"/>.
+    /// </summary>
+    /// <remarks>
+    /// The quantile of 0 is 0, the smallest count. The quantile of 1 is the largest count that is possible.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1.</exception>
+    /// <exception cref="OverflowException">
+    /// The quantile is more than <see cref="int.MaxValue"/>, or the probability is 1 and there is no largest count.
+    /// </exception>
+    public int Quantile(double probability)
+    {
+        ValidateProbability(probability);
+        return probability == 0.0 ? 0
+            : probability == 1.0 ? GetLargestCount()
+            : FindCount(probability, upper: false);
+    }
+
+    /// <summary>
+    /// Gets the smallest count whose <see cref="UpperProbability"/> is at most <paramref name="probability"/>. For a
+    /// small p it is more precise than the quantile of 1 - p.
+    /// </summary>
+    /// <remarks>
+    /// The upper quantile of 1 is 0, the smallest count. The upper quantile of 0 is the largest count that is possible.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1.</exception>
+    /// <exception cref="OverflowException">
+    /// The quantile is more than <see cref="int.MaxValue"/>, or the probability is 0 and there is no largest count.
+    /// </exception>
+    public int UpperQuantile(double probability)
+    {
+        ValidateProbability(probability);
+        return probability == 1.0 ? 0
+            : probability == 0.0 ? GetLargestCount()
+            : FindCount(probability, upper: true);
+    }
+
+    /// <summary>Gets the probability of a count from 0 to <see cref="LargestCount"/>.</summary>
+    private protected abstract double GetProbability(int k);
+
+    /// <summary>
+    /// Gets the logarithm of the probability of a count from 0 to <see cref="LargestCount"/>, without calculating the
+    /// probability, which can be too small.
+    /// </summary>
+    private protected abstract double GetLogProbability(int k);
+
+    /// <summary>
+    /// Gets the probability of a count or less, and of more, for a count from 0 to one below <see cref="LargestCount"/>.
+    /// </summary>
+    private protected abstract (double Lower, double Upper) GetTails(int k);
+
+    private static void ValidateProbability(double probability)
+    {
+        if (probability is not (>= 0.0 and <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(probability), probability, "The probability must be between 0 and 1.");
+        }
+    }
+
+    private bool IsPossible(int k)
+    {
+        return k >= 0 && !(k > LargestCount);
+    }
+
+    private (double Lower, double Upper) GetTailsAt(int k)
+    {
+        return k < 0 ? (0.0, 1.0)
+            : k >= LargestCount ? (1.0, 0.0)
+            : GetTails(k);
+    }
+
+    private int GetLargestCount()
+    {
+        return LargestCount ?? throw new OverflowException("The distribution has no largest count.");
+    }
+
+    /// <summary>
+    /// Finds the smallest count whose tail reaches a probability between 0 and 1. It compares the tails that callers
+    /// see, so that a quantile gives back the count that a probability came from.
+    /// </summary>
+    private int FindCount(double probability, bool upper)
+    {
+        // Every count up to low falls short, and high reaches the probability or is one more than any int.
+        var low = -1L;
+        var high = (LargestCount ?? int.MaxValue) + 1L;
+        var k = EstimateCount(probability, upper, high - 1);
+        var step = 1L;
+
+        while (true)
+        {
+            var (lowerTail, upperTail) = GetTailsAt((int)k);
+
+            // Step away from the estimate, twice as far each time, until the answer is between two counts.
+            if (upper ? upperTail <= probability : lowerTail >= probability)
+            {
+                high = k;
+                k -= step;
+            }
+            else
+            {
+                low = k;
+                k += step;
+            }
+
+            if (high - low == 1)
+            {
+                return high <= int.MaxValue
+                    ? (int)high
+                    : throw new OverflowException("The quantile is too large for an Int32.");
+            }
+
+            step *= 2;
+
+            if (k <= low || k >= high)
+            {
+                k = low + ((high - low) / 2);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Estimates a quantile from the normal distribution with the same mean and variance. The first term of Cornish and
+    /// Fisher's expansion corrects it for a distribution that leans to one side.
+    /// </summary>
+    private long EstimateCount(double probability, bool upper, long largest)
+    {
+        // 1 - p is exact for a p over 0.5.
+        var isInUpperTail = upper == (probability <= 0.5);
+        var z = NormalFunctions.UpperQuantile(Math.Min(probability, 1.0 - probability));
+        var center = Mean + ((isInUpperTail ? z : -z) * StandardDeviation) + (Lean * ((z * z) - 1.0) / 6.0);
+        return (long)Math.Clamp(Math.Ceiling(center - 0.5), 0.0, largest);
+    }
+}
