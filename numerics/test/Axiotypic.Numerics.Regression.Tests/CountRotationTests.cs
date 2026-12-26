@@ -42,7 +42,7 @@ public sealed class CountRotationTests
                     // Mostly zeros of both signs, as for a category.
                     2 => random.NextInt32(5) == 0 ? Value(random, 3) : random.NextInt32(2) == 0 ? 0.0 : -0.0,
                     // Products that round to zero or to a subnormal number.
-                    _ => Value(random, 3) * Math.ScaleB(1, -1040),
+                    _ => Value(random, 3) * Math.ScaleB(1, -1055),
                 };
             }
         }
@@ -86,6 +86,25 @@ public sealed class CountRotationTests
             rotation.AsSpan(count, count).Fill(1 + Math.ScaleB(1, -29));
             CountSolver.MultiplyRows(row, rotation, count);
             Assert.All(row, value => Assert.Equal(Math.ScaleB(1, -60), value));
+        }
+    }
+
+    [Fact]
+    public void ProductsAtTheSmallestNumberRoundToEven()
+    {
+        // Half of the smallest number is a tie, which rounds to zero. Anything larger rounds to the smallest number.
+        for (var count = 1; count <= 19; count++)
+        {
+            var row = new double[count];
+            var rotation = new double[count * count];
+            row[0] = double.Epsilon;
+            for (var m = 0; m < count; m++)
+            {
+                rotation[m] = m % 2 == 0 ? 0.5 : Math.BitIncrement(0.5);
+            }
+
+            CountSolver.MultiplyRows(row, rotation, count);
+            Assert.Equal(Enumerable.Range(0, count).Select(m => (long)(m % 2)), row.Select(BitConverter.DoubleToInt64Bits));
         }
     }
 
