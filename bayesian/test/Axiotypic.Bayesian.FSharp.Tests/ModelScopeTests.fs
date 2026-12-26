@@ -60,7 +60,7 @@ let ``A vector with a custom log factor belongs to the component`` () =
 
 [<Fact>]
 let ``Prediction steps copy trial counts before the build`` () =
-    let trials = [| 5; 10 |]
+    let trials = [| 5; 0 |]
     let chance = Expr.FromDouble 0.5
     let rate = Expr.FromDouble 2.
     let future = outcomeSuccesses "hits" (Binomial chance) trials
@@ -82,6 +82,9 @@ let ``Prediction steps copy trial counts before the build`` () =
     let draws = model.SamplePrior(5, 1UL)
     let means = model.PredictExpected(draws)
     Assert.All(means["site.hits"].Draws(0), (fun x -> Assert.Equal(2.5, x)))
+    Assert.All(means["site.hits"].Draws(1), (fun x -> Assert.Equal(0., x)))
+    let simulated = model.Simulate(draws, 2UL)
+    Assert.All(simulated["site.hits"].Draws(1), (fun x -> Assert.Equal(0., x)))
     Assert.All(means["site.visits"].Draws(1), (fun x -> Assert.Equal(2., x)))
     for beta, count in Seq.zip (draws["site.beta"].Draws()) (means["site.next"].Draws(1)) do
         Assert.Equal(12. / (1. + exp (-beta)), count, 1e-12)

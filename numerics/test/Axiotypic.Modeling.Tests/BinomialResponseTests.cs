@@ -59,6 +59,27 @@ public sealed class BinomialResponseTests
     }
 
     [Fact]
+    public void ARowCanHaveNoTrials()
+    {
+        var y = Series.Create<NaInt<int>>([0, 2, 0], name: "hits");
+        var n = Series.Create<NaInt<int>>([0, 5, NaInt<int>.Na], name: "total");
+        DataFrame frame = [y, n];
+        foreach (var spec in new[] { Binomial(y, n).On(Intercept),
+            Formula.Binomial<NaInt<int>, NaInt<int>>("hits", "total").On(Formula.Intercept).Bind(frame) })
+        {
+            // Zero is a known number of trials, so it differs from a missing one.
+            Assert.Equal([new MissingObservation("total", 2)], spec.Missing);
+            var response = Assert.IsType<BinomialResponse>(spec.Response);
+            Assert.Equal([false, false, true], response.MissingTrials.ToArray());
+            Assert.Equal(0, response.Trials[0]);
+            Assert.Equal(0, response.LogCombinations(0));
+        }
+
+        var complete = Binomial(Series.Create([0, 2], name: "hits"), Series.Create([0, 5], name: "total")).On(Intercept);
+        Assert.Equal([5, 0], Assert.IsType<BinomialResponse>(complete.SelectRows([1, 0]).Response).Trials.ToArray());
+    }
+
+    [Fact]
     public void BernoulliIsOneTrialAndLogitIsStableInBothTails()
     {
         var y = Series.Create([0, 1], name: "y");
@@ -88,7 +109,9 @@ public sealed class BinomialResponseTests
         Assert.Throws<ArgumentException>(() => Response.Bernoulli([2]));
         Assert.Throws<ArgumentException>(() => Response.Binomial([-1], 1));
         Assert.Throws<ArgumentException>(() => Response.Binomial([2], [1]));
-        Assert.Throws<ArgumentException>(() => Response.Binomial([0], [0]));
+        Assert.Contains("0 ≤ 'successes' ≤ 'trials' at row 1",
+            Assert.Throws<ArgumentException>(() => Response.Binomial([0, 1], [0, 0])).Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => Response.Binomial([0], [-1]));
         Assert.Throws<ArgumentException>(() => Response.Binomial([0, 1], [1]));
         Assert.Throws<ArgumentException>(() => Response.Binomial<double>([1.5], 2));
         Assert.Throws<ArgumentException>(() => Response.Binomial<long>([2147483648L], 2));

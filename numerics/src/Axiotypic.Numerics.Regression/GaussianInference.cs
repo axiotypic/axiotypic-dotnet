@@ -24,6 +24,10 @@ public sealed partial class GaussianFit
     // An overall test with a smaller p-value than this rejects at any level in use.
     private const double NegligiblePValue = 1e-10;
 
+    /// <summary>A change of an estimate that is negligible in a refit, in standard errors of the refit.</summary>
+    /// <remarks>It is small, because the standard error of a bootstrap can be far smaller than that of one refit.</remarks>
+    internal const double SmallError = LargestMovement / 100;
+
     internal double Movement => _rounding.Value.Movement;
 
     /// <summary>Gets how rounding could change the fit.</summary>
@@ -31,6 +35,19 @@ public sealed partial class GaussianFit
 
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
+
+    /// <summary>Gets the coefficients that the solver had before a correction, with one number for each.</summary>
+    internal CoefficientVector GetFirstCoefficients()
+    {
+        if (!IsCorrected || State.Slopes?.Predictor is not { } model)
+        {
+            return Coefficients;
+        }
+
+        var (_, weights, _, origin, exponent) = model.Estimates;
+        return new(Schema, LeastSquares.RestoreCoefficients(weights, null, origin, exponent, model.HasIntercept, model.Origins,
+            model.Exponents));
+    }
 
     /// <summary>Whether the residuals have the digits that the response lost when the offsets were subtracted.</summary>
     internal bool KeepsOffsets => Specification.Offset is not null && Solution.IsComplete;
@@ -99,13 +116,29 @@ public sealed partial class GaussianFit
             return new(movement, 0);
         }
 
+        return MeasureColumns(slopes) is { } lengths ? Measure(slopes, lengths)
+            : new(double.PositiveInfinity, double.PositiveInfinity);
+    }
+
+    /// <summary>Gets the factor of <see cref="Rounding"/> from the design alone.</summary>
+    /// <remarks>An exact fit has no rounding, but fits of the same design to other responses can have it.</remarks>
+    internal double GetDesignFactor()
+    {
+        return State.Slopes is not { } slopes ? UnitRoundoff
+            : MeasureColumns(slopes) is { } lengths ? RegressionRounding.GetFactorChange(lengths, slopes.Factor.Span)
+            : double.PositiveInfinity;
+    }
+
+    // Gets the length of each column of the design that the solver used, or null if the covariance factor is singular.
+    private Scaled[]? MeasureColumns(GaussianSlopes slopes)
+    {
         // The covariance factor is P R⁻¹ for the QR factorization A P = Q R of the design that the solver used. Its inverse is
         // R Pᵀ, whose columns have the lengths of those of A. A loaded fit has no rows, and this gives it the same result.
         var p = Rank;
         var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
         if (factor.HasZeroPivot)
         {
-            return new(double.PositiveInfinity, double.PositiveInfinity);
+            return null;
         }
 
         var inverse = new double[checked(p * p)];
@@ -127,7 +160,7 @@ public sealed partial class GaussianFit
             lengths[j] = norm.Length;
         }
 
-        return Measure(slopes, lengths);
+        return lengths;
     }
 
     private RegressionRounding Measure(GaussianSlopes slopes, Scaled[] lengths) => RegressionRounding.Measure(
@@ -162,41 +195,184 @@ public sealed partial class GaussianFit
         return largest - smallest <= LargestMovement * test.PValue;
     }
 
-    internal override double[] EstimateAgain(Contrast? contrast)
+    internal override double[] EstimateDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
     {
+        errors.Clear();
+        if (State.Slopes is not { } slopes)
+        {
+            return EstimateMeanDifferences(contrast, origins, errors);
+        }
+
         var p = Rank;
-        var step = GetNextStep();
+        var model = slopes.Predictor;
+        var (error, takesStep) = LimitEstimateError();
+        var step = takesStep ? GetNextStep(slopes) : new double[p];
+        var missed = HasResidualVariance ? null : FitMissedPart(slopes.Predictor);
         var unit = new double[p];
         var scaled = new Scaled[p];
-        var estimates = new double[contrast?.RowCount ?? p];
-        for (var i = 0; i < estimates.Length; i++)
+        var combined = new double[p];
+        var differences = new double[origins.Length];
+        for (var i = 0; i < differences.Length; i++)
         {
             Array.Clear(unit);
             unit[contrast is null ? i : 0] = 1;
             var weights = contrast is null ? unit : contrast.RowSpan(i);
-            if (State.Slopes?.Predictor is not { } model)
-            {
-                estimates[i] = weights[0] * (Coefficients[0] + step[0] * ResidualStandardDeviation);
-                continue;
-            }
-
             MultipleLinearRegressionResult.ScaleWeights(weights, scaled, model.Origins, model.Exponents, Sigma,
                 model.HasIntercept);
+            Array.Clear(combined);
             var correction = 0.0;
-            for (var j = 0; j < p; j++)
+            if (error != 0)
             {
-                correction += new Scaled(scaled[j].Value * step[j], scaled[j].Exponent).Restore();
+                var isLarge = false;
+                for (var j = 0; j < p; j++)
+                {
+                    if (scaled[j].Value != 0)
+                    {
+                        correction += new Scaled(scaled[j].Value * step[j], scaled[j].Exponent).Restore();
+                        TensorPrimitives.MultiplyAdd(slopes.Factor.Span.Slice(j * p, p), scaled[j].Value, combined, combined);
+                        isLarge |= scaled[j].Exponent != 0;
+                    }
+                }
+
+                // A weight can be outside the range of a double although its product with the factor is not.
+                if (isLarge || !double.IsFinite(TensorPrimitives.Sum(combined)))
+                {
+                    MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, combined, slopes.Factor.Span, model.Origins,
+                        model.Exponents, Sigma, model.HasIntercept);
+                }
             }
 
-            estimates[i] = Evaluate(model, weights) + correction;
+            // The length of the combined rows is the standard error of the estimate.
+            errors[i] = missed is null ? error * RobustInference.Length(combined) : 2 * Math.Abs(Evaluate(missed, weights));
+            differences[i] = Evaluate(model, weights, origins[i]) + correction;
         }
 
-        return estimates;
+        return differences;
+    }
+
+    // A fit with as many coefficients as rows passes through every response. So what is left at the rows is only rounding, and a
+    // fit to that shows how far rounding moved each coefficient.
+    private MultipleLinearRegressionPredictor FitMissedPart(MultipleLinearRegressionPredictor model)
+    {
+        var values = ((GaussianResponse)Specification.Response).Values;
+        var offsets = Specification.Offset is { } offset ? offset.Values : default;
+        var missed = new double[values.Length];
+        for (var i = 0; i < missed.Length; i++)
+        {
+            var (value, removed) = offsets.IsEmpty ? (values[i], 0) : GeneralizedLinearModel.SubtractOffset(values[i], offsets[i]);
+            missed[i] = removed - Evaluate(model, Specification.Design.RowSpan(i), value);
+        }
+
+        var spec = new RegressionSpec(Specification.Design, Response.Gaussian(missed), Link.Identity);
+        var fit = (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false).GetFitOrThrow();
+        return fit.State.Slopes!.Predictor;
+    }
+
+    // Without predictors, an estimate is a multiple of the mean of the responses less their offsets. This adds those up again,
+    // because one number for the mean does not have room for all the digits. Samples with the same sum have the same difference.
+    private double[] EstimateMeanDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
+    {
+        var values = ((GaussianResponse)Specification.Response).Values;
+        var offsets = Specification.Offset is { } offset ? offset.Values : default;
+        var n = values.Length;
+        var total = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var size = 0.0;
+        foreach (var value in values)
+        {
+            total.Add(value);
+            size += Math.Abs(value) / n;
+        }
+
+        foreach (var value in offsets)
+        {
+            total.Add(-value);
+            size += Math.Abs(value) / n;
+        }
+
+        // The total as two numbers. What they leave out is second order in the unit roundoff (Ogita, Rump and Oishi, 2005).
+        var sum = total.GetSum();
+        total.Add(-sum);
+        var rest = total.GetSum();
+        var roundoff = 2 * (n + offsets.Length) * UnitRoundoff;
+        var differences = new double[origins.Length];
+        for (var i = 0; i < differences.Length; i++)
+        {
+            var weight = contrast is null ? 1 : contrast.RowSpan(i)[0];
+            var products = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            if (TryAddProduct(ref products, weight, sum) && TryAddProduct(ref products, -origins[i], n) &&
+                TryAddProduct(ref products, weight, rest))
+            {
+                differences[i] = products.GetSum() / n;
+            }
+            else
+            {
+                var exact = new ExactProductSum();
+                foreach (var value in values)
+                {
+                    exact.AddProduct(weight, value);
+                }
+
+                foreach (var value in offsets)
+                {
+                    exact.AddProduct(-weight, value);
+                }
+
+                exact.AddProduct(-origins[i], n);
+                differences[i] = exact.GetSum(n);
+            }
+
+            errors[i] = 2 * UnitRoundoff * Math.Abs(differences[i]) + Math.Abs(weight) * (roundoff * (roundoff * size));
+        }
+
+        return differences;
+    }
+
+    // Adds a product and its rounding error, unless that needs a number outside the normal range.
+    private static bool TryAddProduct(ref FloatingPointSummation<double> sum, double a, double b)
+    {
+        var product = a * b;
+        if (!double.IsNormal(product))
+        {
+            return a == 0 || b == 0;
+        }
+
+        sum.Add(product);
+        sum.Add(Math.FusedMultiplyAdd(a, b, -product));
+        return true;
+    }
+
+    /// <summary>Gets the most that rounding of the weights could change an estimate, in its standard errors.</summary>
+    /// <returns>The change, and whether one more step of the solver is needed for it.</returns>
+    internal (double Error, bool TakesStep) LimitEstimateError()
+    {
+        if (IsExact || !HasResidualVariance || State.Slopes is null)
+        {
+            return default;
+        }
+
+        var limit = LimitEstimateError(RoundingLimit);
+        return limit.Error <= SmallError ? limit : LimitEstimateError(Rounding);
+    }
+
+    private (double Error, bool TakesStep) LimitEstimateError(RegressionRounding rounding)
+    {
+        // The movement is all that is left after a correction. Otherwise the solver corrects its first solution once. In
+        // simulations, the error that is left was at most three times this part of the first error, which comes from the
+        // coefficients and from the residuals.
+        var (movement, factor) = rounding;
+        var root = Math.Sqrt(DegreesOfFreedom);
+        var error = IsCorrected ? movement : movement + 4 * factor * (movement + factor * root);
+
+        // One more step takes out most of that. But rounding also changes the step, because it uses the rounded residuals. If the
+        // columns nearly depend on each other, that can do more harm than good. The step also adds the digits that the offsets
+        // took from the response.
+        var next = 4 * factor * (movement + root);
+        return next < error || (Specification.Offset is not null && !KeepsOffsets) ? (next, true) : (error, false);
     }
 
     // What one more correction would add to the weights of the solver, in residual standard deviations. The solution is
     // exact if the columns of the design are orthogonal to the residuals, so this shows what rounding did to the weights.
-    private double[] GetNextStep()
+    private double[] GetNextStep(GaussianSlopes slopes)
     {
         var p = Rank;
         var step = new double[p];
@@ -218,16 +394,6 @@ public sealed partial class GaussianFit
             }
 
             residuals = complete;
-        }
-
-        if (State.Slopes is not { } slopes)
-        {
-            foreach (var residual in residuals)
-            {
-                step[0] += new Scaled(residual, 0).Ratio(sigma) / ObservationCount;
-            }
-
-            return step;
         }
 
         var design = Specification.Design;
@@ -259,7 +425,44 @@ public sealed partial class GaussianFit
         return step;
     }
 
-    internal override double GetRoundingNoise(ReadOnlySpan<double> weights)
+    internal override double GetRoundingNoise(ReadOnlySpan<double> weights) =>
+        GetRoundingNoise(weights, ((GaussianResponse)Specification.Response).Values);
+
+    /// <summary>Gets the sizes of the responses whose rounding can separate two samples of the rows.</summary>
+    /// <remarks>
+    /// A whole number has no rounding. A row with a leverage near 1 has nearly the same weight in every sample that has it, so its
+    /// rounding cancels in the difference of two estimates.
+    /// </remarks>
+    internal double[] GetRoundedSizes()
+    {
+        var responses = ((GaussianResponse)Specification.Response).Values;
+        var offsets = Specification.Offset is { } offset ? offset.Values : default;
+        var p = Rank;
+        var row = new double[p];
+        var sizes = new double[responses.Length];
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            var leverage = 1.0 / sizes.Length;
+            if (State.Slopes is { } slopes)
+            {
+                for (var j = 0; j < p; j++)
+                {
+                    row[j] = ScaledDot(i, slopes.Factor.Span.Slice(j * p, p), slopes.Predictor);
+                }
+
+                leverage = TensorPrimitives.Dot<double>(row, row);
+            }
+
+            sizes[i] = Math.Max(0, 1 - leverage) * (GetSize(responses[i]) + (offsets.IsEmpty ? 0 : GetSize(offsets[i])));
+        }
+
+        return sizes;
+
+        static double GetSize(double value) =>
+            Math.Abs(value) < 1L << 53 && value == Math.Truncate(value) ? 0 : Math.Abs(value);
+    }
+
+    internal double GetRoundingNoise(ReadOnlySpan<double> weights, ReadOnlySpan<double> responses)
     {
         if (!HasResidualVariance)
         {
@@ -269,11 +472,10 @@ public sealed partial class GaussianFit
         // The estimate is a weighted sum of the responses. For the scaled design A, the covariance factor F, and f = l F for
         // the contrast l, the weights are A F f.
         var p = Rank;
-        var fitted = Solution.FittedValues;
         var noise = 0.0;
         if (State.Slopes is not { } slopes)
         {
-            foreach (var value in fitted)
+            foreach (var value in responses)
             {
                 noise = double.Hypot(noise, weights[0] / ObservationCount * value);
             }
@@ -290,9 +492,9 @@ public sealed partial class GaussianFit
                 combined[j] = TensorPrimitives.Dot(slopes.Factor.Span.Slice(j * p, p), factor);
             }
 
-            for (var i = 0; i < fitted.Length; i++)
+            for (var i = 0; i < responses.Length; i++)
             {
-                noise = double.Hypot(noise, ScaledDot(i, combined, model) * fitted[i]);
+                noise = double.Hypot(noise, ScaledDot(i, combined, model) * responses[i]);
             }
         }
 
@@ -320,8 +522,8 @@ public sealed partial class GaussianFit
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
-    private static double Evaluate(MultipleLinearRegressionPredictor model, ReadOnlySpan<double> weights) =>
-        model.HasIntercept ? model.Evaluate(weights[1..], weights[0]) : model.Evaluate(weights, 0);
+    private static double Evaluate(MultipleLinearRegressionPredictor model, ReadOnlySpan<double> weights, double subtracted = 0) =>
+        model.HasIntercept ? model.Evaluate(weights[1..], weights[0], subtracted) : model.Evaluate(weights, 0, subtracted);
 
     private void ApplyFactor(ReadOnlySpan<double> weights, Span<double> factor)
     {
@@ -678,28 +880,46 @@ public sealed partial class GaussianFit
 
     /// <summary>Refuses a test that rounding could change.</summary>
     /// <param name="reduced">A nested fit, if the test compares it with this one.</param>
-    /// <param name="statistic">The root of the statistic, if only a change relative to it matters.</param>
-    internal void RequireDigits(GaussianFit? reduced = null, double statistic = 1)
+    private void RequireDigits(GaussianFit? reduced = null)
     {
-        if (!HasDigits(reduced, statistic))
+        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
+        if (!(Add(RoundingLimit, reduced?.RoundingLimit) <= LargestMovement) &&
+            !(Add(Rounding, reduced?.Rounding) <= LargestMovement))
         {
             throw new InvalidOperationException(LostGaussianDigits);
         }
+
+        double Add(RegressionRounding own, RegressionRounding? nested) =>
+            nested is { } other ? own.Movement + reduced!.GetNestedMovement(other, Sigma) : own.Movement;
     }
 
-    /// <summary>Whether rounding is too small to change a test.</summary>
-    /// <inheritdoc cref="RequireDigits"/>
-    internal bool HasDigits(GaussianFit? reduced = null, double statistic = 1)
+    /// <summary>Gets how far rounding can move the fitted values of this model when a test compares it with a larger one.</summary>
+    /// <param name="rounding">The rounding of this fit, or its limit.</param>
+    /// <param name="unit">The residual standard deviation of the larger model.</param>
+    internal double GetNestedMovement(RegressionRounding rounding, Scaled unit)
     {
-        // The limit settles nearly every fit, and the movement itself needs the inverse of a matrix.
-        var largest = LargestMovement * Math.Max(1, statistic);
-        return Add(RoundingLimit, reduced?.RoundingLimit) <= largest || Add(Rounding, reduced?.Rounding) <= largest;
+        // If the model has only an intercept, its movement is the rounding of that. The residuals do not have this error if an
+        // origin was subtracted first, and the comparison needs only them.
+        return State.Slopes is null && KeepsOffsets ? 0 : rounding.Movement * Sigma.Ratio(unit);
+    }
 
-        // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
-        // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.
-        double Add(RegressionRounding own, RegressionRounding? nested) =>
-            nested is { } other && !(reduced!.State.Slopes is null && reduced.KeepsOffsets)
-                ? own.Movement + other.Movement * reduced.Sigma.Ratio(Sigma)
-                : own.Movement;
+    /// <summary>Whether the residuals of this fit are no longer than the rounding error of the original data and of this fit.</summary>
+    /// <param name="original">The specification before its means were subtracted from the responses.</param>
+    /// <remarks>
+    /// Decimal numbers on a straight line have such residuals, because each number is rounded once. An F test of these residuals has
+    /// no meaning. Whole numbers near 4.5e15 can have real residuals of this length, but nothing tells them apart.
+    /// </remarks>
+    internal bool HasOnlyRounding(RegressionSpec original)
+    {
+        var length = GetLength(((GaussianResponse)original.Response).Values, Sigma);
+        // If all offsets are equal, so is their rounding error, and that adds no noise.
+        if (original.Offset is { } offset && offset.Values.IndexOfAnyExcept(offset.Values[0]) >= 0)
+        {
+            length += GetLength(offset.Values, Sigma);
+        }
+
+        // The data can also be exact. The residuals are then the rounding of this fit, and the 10 is a margin.
+        var own = GetLength(((GaussianResponse)Specification.Response).Values, Sigma);
+        return !(Math.Sqrt(DegreesOfFreedom) > UnitRoundoff * length + 10 * Rounding.Factor * own);
     }
 }

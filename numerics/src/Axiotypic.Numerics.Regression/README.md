@@ -168,23 +168,29 @@ subtract an origin from the response first.
   this most, because they divide by 1 − h for the leverage h of a row, and h can be near 1. A count fit does not need it.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
-- `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
-  coefficient. If a fit needs two, the test [leaves out the means](#resampling-tests-with-large-means) of the smaller
-  model and checks the new fits. It throws if they also need two, or if the larger model fits exactly. It also throws if
-  the columns depend on each other so much that rounding could separate permutations with the same statistic. Without an
-  intercept, an example is Unix times in milliseconds that are only a few milliseconds apart. A permutation counts as
-  failed if rounding could hide that the smaller model fits it exactly. If the statistic is so large that rounding cannot
-  change which permutations exceed it, the test uses the first fits.
+- `RegressionPermutationTest` solves again for each permutation and keeps one number for each coefficient. To keep the
+  rounding small, it can [leave out the means](#resampling-tests-with-large-means) of the smaller model. If that model
+  has a constant but no intercept, for example one column for each group, the test also measures columns such as Unix
+  times from their own origin. Neither changes F. The test then finds the lowest and the highest F that rounding could
+  hide. A permutation counts as failed if these do not show whether its F is at least the observed one, or if F could be
+  0/0. This is most likely if columns nearly repeat each other. Without a constant, an example is two columns of Unix
+  times in milliseconds that are only a few milliseconds apart. A tie can also be undecided if F is very large, such
+  as 1e9. A permutation that only exchanges responses between rows with the same predictors is always a tie. The test
+  throws if the residuals of the smaller model could be only rounding. An example is decimal numbers on a straight
+  line, which a computer rounds one by one.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
   for [large means](#resampling-tests-with-large-means).
 - `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
   do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
   above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
-- `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
-  coefficients, one number for each. It calculates the estimates of each refit again, with nearly all of the rounding
-  taken out. It throws if that changes the estimate, its standard error or a limit by more than 0.01 standard errors.
-  A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend.
+- `PairsBootstrap` checks each interval on its own, even if the model has an intercept. It first uses one number for
+  each coefficient. It then calculates how far each refit is from the estimate, with a second number for each
+  coefficient if the refit needs one. If that changes the estimate, its standard error or a limit by more than 0.01
+  standard errors, the interval and the replicates come from the more accurate differences. A steep trend can make each
+  refit take about three times as long. It throws if rounding could still change a refit by more than 0.01 standard
+  errors. It also throws if a BCa interval needs the more accurate differences, but rounding hides whether a refit is
+  above or below the estimate, and that could move a limit by as much.
 - A loaded fit gives the same result as the original, because the [saved
   file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
 
@@ -195,10 +201,15 @@ These are not checked:
 - **A target far from zero.** If a target is more than about 1e14 standard errors from zero, then the target, the
   estimate and the responses all have rounding of about 0.01 standard errors or more. Subtract an origin from the
   response to test it.
-- **The last digits in `PairsBootstrap`.** If an estimate is more than about 1e14 times its standard error, or the model
-  fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
-  the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
-  digits, rounding can change that count and move the limits.
+- **The last digits in `PairsBootstrap`.** If an estimate is more than about 1e14 times its standard error, the interval
+  is only a few `double` values wide. The standard error is right, but each limit and replicate is rounded to the nearest
+  `double`. If the model fits almost exactly, the standard error only measures rounding.
+- **Ties in `PairsBootstrap` with BCa.** BCa counts the refits below the estimate, and counts one that equals it as half.
+  Rounding can separate two estimates that would be equal, and that can move a limit even with ordinary data. This is
+  most common for the mean of a few decimal responses, because a number such as 0.1 has rounding of its own. In
+  simulations with responses in tenths and 999 replicates, it moved a limit by more than 0.01 standard errors in 6% of
+  the samples of 6 rows, 3% of those of 10 to 20 rows and fewer than 1% of those of 50 rows. With responses that have
+  many digits it was fewer than 1%, mostly with fewer than 12 rows.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
   refused, rounding can change the residual standard deviation.
 
@@ -224,8 +235,8 @@ also count. Each test has its own limit:
   and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
 
 The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
-With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if a fit
-[needs a second number](#when-rounding-could-change-a-test).
+With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if the
+rounding of the coefficients could move the fitted values of the smaller model by more than that limit.
 
 ## Choose standard errors
 
@@ -345,11 +356,11 @@ var oddsRatio = Math.Exp(logOddsRatio.Estimate);
 var difference = full.FittedValues[5] - full.FittedValues[2];
 ```
 
-Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets
-add to log odds. `FittedValues` and `PredictMean` give probabilities per trial and `Residuals`
-gives the observed proportion less that probability. Multiply predictions by fresh denominators
-for expected counts. The estimated probability for B at 12 is 0.7. Use the two predicted
-probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
+Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets add to log odds.
+`FittedValues` and `PredictMean` give probabilities per trial and `Residuals` gives the observed proportion less that
+probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
+predictions by fresh denominators for expected counts. The estimated probability for B at 12 is 0.7. Use the two
+predicted probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
 
 The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs)
 uses iteratively reweighted least squares. It scales columns by their maximum absolute entries, factors
@@ -552,7 +563,8 @@ Gaussian comparisons use the partial F statistic. Both schemes permute only the 
 designs are factored once and each permuted response is solved against them. The residuals match those of a fresh
 fit. A perfect full fit with positive residual variation under the null gives positive infinity. We treat a full
 residual norm within eight machine epsilons of zero relative to the reduced norm as perfect. If the reduced residual
-norm is zero, the comparison is undefined.
+norm is zero, the comparison is undefined. Rounding can leave a longer residual in a perfect fit. If it could explain all
+of the residuals of a permutation, that [comparison fails](#when-rounding-could-change-a-test).
 
 Binomial and Poisson comparisons use Rao's score statistic. The null fit and information matrix stay fixed under the
 allowed shuffles. With an intercept the score calculation removes common predictor offsets before scaling. Without an
@@ -562,8 +574,9 @@ intercept, shifting a predictor changes the model, and a large origin relative t
 first and the p-value is the fraction in the upper tail. Otherwise each permutation uses an independent Philox child,
 with 0x5045524D in the high seed word. Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value
 is (extreme + 1) / (permutations + 1), following [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
-Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
-stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
+Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Failed comparisons
+stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`. The bounds are the
+p-values if none or all of the failed comparisons were extreme.
 
 ### Ties between statistics
 

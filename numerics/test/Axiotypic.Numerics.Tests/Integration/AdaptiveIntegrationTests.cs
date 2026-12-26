@@ -189,6 +189,36 @@ public sealed class AdaptiveIntegrationTests
     }
 
     [Fact]
+    public void ASplitThatFailsCallsNothing()
+    {
+        // Doubles are twice as far apart above 1 as below it. The lower half holds the rule, and the upper half does not.
+        const double half = 90 * DoubleConstants.MachineEpsilon;
+        var result = Integrate.GaussKronrod(x => x > 1 ? 1 : 0, 1 - half, 1 + half);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(15, result.Evaluations);
+        Assert.Equal(15, Integrate.GaussKronrod(x => x, 1 - half, 1).Evaluations);
+        Assert.Equal(IntegrationStatus.RoundoffLimit,
+            Integrate.GaussKronrod(x => x, 1 + half / 2, 1 + half).Status);
+    }
+
+    [Fact]
+    public void APanelTooNarrowToSplitDoesNotStopTheOthers()
+    {
+        // The panel beside the singularity ends too narrow to split. Its error is within this tolerance, but not within
+        // the smaller one.
+        static double Singular(double x) => Math.Pow(x - 1, -0.3);
+        var options = new IntegrationOptions { AbsoluteTolerance = 1.172e-10, RelativeTolerance = 0 };
+        var result = Integrate.GaussKronrod(Singular, 1, 2, options);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(1 / 0.7, result.Value, 1.172e-10);
+        var strict = Integrate.GaussKronrod(Singular, 1, 2, options with { AbsoluteTolerance = 1e-11 });
+        Assert.Equal(IntegrationStatus.RoundoffLimit, strict.Status);
+        Assert.Equal(1 / 0.7, strict.Value, strict.EstimatedAbsoluteError);
+        // More splits cannot help once the error of that panel alone is over the tolerance.
+        Assert.InRange(strict.Evaluations, 15, result.Evaluations - 1);
+    }
+
+    [Fact]
     public void SlowNegativeTailConvergesAtDefaultTolerance()
     {
         var result = Integrate.GaussKronrod(x => Math.Pow(-x, -1.1), double.NegativeInfinity, -1);

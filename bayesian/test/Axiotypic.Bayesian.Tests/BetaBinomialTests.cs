@@ -174,7 +174,7 @@ public sealed class BetaBinomialTests
         Assert.Throws<ArgumentException>(() => model.Outcome("hits", foreign, [3]));
         Assert.Throws<ArgumentException>(() => model.Outcome("hits", three, [3, 4]));
         Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", new BetaBinomial(x, 1), []));
-        Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", new BetaBinomial(x, 1), [3, 0]));
+        Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", new BetaBinomial(x, 1), [3, -1]));
         Assert.Equal(before, model.Compile().Evaluate([0.2], new double[1]));
         model.Scope("study").Observe("hits", new BetaBinomial(x, 1), counts);
         model.Observe("hits", new BetaBinomial(x, 1), counts);

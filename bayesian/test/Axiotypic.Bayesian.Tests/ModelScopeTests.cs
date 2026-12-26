@@ -47,7 +47,8 @@ public sealed class ModelScopeTests
                 var mu = draws.GetDraw(0, i)[prefix + ".mu"];
                 var expected = means.GetDraw(0, i);
                 Assert.Equal(mu, expected[prefix + ".next"]);
-                Assert.Equal(5 / (1 + Math.Exp(-mu)), expected[prefix + ".hits"], 1e-12);
+                Assert.Equal(5 / (1 + Math.Exp(-mu)), expected[prefix + ".hits", 0], 1e-12);
+                Assert.Equal(0d, expected[prefix + ".hits", 1]);
                 Assert.Equal(Math.Exp(mu), expected[prefix + ".events"], 1e-12);
             }
         }
@@ -66,7 +67,7 @@ public sealed class ModelScopeTests
                 if (predict)
                 {
                     scope.Outcome("next", new Normal(mu, 1), 1);
-                    int[] trials = [5];
+                    int[] trials = [5, 0];
                     scope.Outcome("hits", new Binomial(Functions.Logistic(mu)), trials);
                     trials[0] = 20;
                     scope.Outcome("events", new Poisson(Functions.Exp(mu)), 1);
