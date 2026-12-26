@@ -9,7 +9,7 @@ namespace Axiotypic.Numerics.Statistics;
 /// <summary>Ordinary least squares with one or more predictors and an optional intercept.</summary>
 /// <remarks>
 /// Each row contains one observation. Supply only the predictors when estimating an intercept.
-/// All inputs must be finite. Inference assumes independent normal errors with a common variance.
+/// All inputs must be real and finite. Inference assumes independent normal errors with a common variance.
 /// </remarks>
 public static class MultipleLinearRegression
 {
@@ -18,8 +18,8 @@ public static class MultipleLinearRegression
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Fits a model with an estimated intercept by default, or through the origin if disabled.</summary>
-    /// <exception cref="NumericsArgumentException">The predictors are empty or have a value that is not finite, or the response has
-    /// the wrong length or a value that is not finite.</exception>
+    /// <exception cref="NumericsArgumentException">The predictors do not form a nonempty matrix, the response length
+    /// differs from its row count, or an input value is not real and finite.</exception>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public static MultipleLinearRegressionResult Fit<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
@@ -33,7 +33,7 @@ public static class MultipleLinearRegression
         in ReadOnlyTensorSpan<TY> response, bool includeIntercept = true)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
     {
-        using var sample = new TensorSample<TY>(response);
+        using var sample = LeastSquares.ReadResponse(response, TensorViews.Dimensions(predictors).Rows);
         return Fit(predictors, sample.Values, includeIntercept);
     }
 
@@ -49,8 +49,8 @@ public static class MultipleLinearRegression
     /// Uses the same scaled, pivoted QR solve as the full regression. The predictor owns only
     /// coefficient and scaling information, with storage proportional to the predictor count.
     /// </remarks>
-    /// <exception cref="NumericsArgumentException">The predictors are empty or have a value that is not finite, or the response has
-    /// the wrong length or a value that is not finite.</exception>
+    /// <exception cref="NumericsArgumentException">The predictors do not form a nonempty matrix, the response length
+    /// differs from its row count, or an input value is not real and finite.</exception>
     /// <exception cref="InvalidOperationException">The design is wide or numerically rank deficient.</exception>
     /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
     public static MultipleLinearRegressionPredictor FitPredictor<TX, TY>(in ReadOnlyTensorSpan<TX> predictors,
@@ -71,7 +71,7 @@ public static class MultipleLinearRegression
         in ReadOnlyTensorSpan<TY> response, bool includeIntercept)
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
     {
-        using var sample = new TensorSample<TY>(response);
+        using var sample = LeastSquares.ReadResponse(response, TensorViews.Dimensions(predictors).Rows);
         return FitPredictor(predictors, sample.Values, includeIntercept);
     }
 

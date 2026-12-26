@@ -21,10 +21,8 @@ internal readonly ref struct MatrixLanes<T>
     public MatrixLanes(ReadOnlyTensorSpan<T> matrix, bool reread,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
     {
-        Validate(matrix, name);
+        (Count, Length) = Dimensions(matrix, name);
         _matrix = matrix;
-        Count = checked((int)matrix.Lengths[0]);
-        Length = checked((int)matrix.Lengths[1]);
         var elements = (long)Count * Length;
         if (Count == 0 || (elements <= int.MaxValue && matrix.TryGetSpan([0, 0], (int)elements, out _rows))
             || matrix.Strides[1] == 1)
@@ -54,13 +52,15 @@ internal readonly ref struct MatrixLanes<T>
     // Every row in order, or empty if the rows are apart and were not copied.
     public ReadOnlySpan<T> Rows => _rows;
 
-    public static void Validate(ReadOnlyTensorSpan<T> matrix,
+    public static (int Rows, int Columns) Dimensions(ReadOnlyTensorSpan<T> matrix,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
     {
         if (matrix.Rank != 2 || matrix.Lengths[1] == 0)
         {
             throw new NumericsArgumentException("Expected a rank-two tensor with nonempty rows.", name);
         }
+
+        return (checked((int)matrix.Lengths[0]), checked((int)matrix.Lengths[1]));
     }
 
     public ReadOnlySpan<T> Get(int index)
