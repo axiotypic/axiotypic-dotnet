@@ -63,6 +63,15 @@ dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c R
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
 ```
 
+Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
+saved draws. Run either as above, replacing `QuickStart` with the name of the sample.
+
+- **GrowthCurve** ([C#][growth-curve-csharp], [F#][growth-curve-fsharp]) fits a straight line plus a smooth
+  departure. Compare the log odds, the expected score and one child's score at each age. The file keeps the curve
+  at the seven reporting ages, so it can answer the same questions after loading.
+- **Updating** ([C#][updating-csharp], [F#][updating-fsharp]) predicts for a new child before any tests and again
+  after each of three tests. Compare the last prediction with a fit that includes all the children.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -2083,6 +2092,10 @@ exact and published posteriors. The [validation page][validation] says what thes
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
 [quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
 [quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
+[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs
+[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
+[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
+[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
 [basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs

@@ -44,6 +44,9 @@ Check [sampling diagnostics][core-convergence] before using the draws. The poste
 expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
 observation noise. See the [executable checks][globe-tests] and the [multilevel QuickStart][quickstart].
 
+[GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
+score after each visit and compares the last update with a joint refit.
+
 ## Compose model fragments
 
 ```fsharp
@@ -292,6 +295,8 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
+[growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
+[updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
 [core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
 [core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
