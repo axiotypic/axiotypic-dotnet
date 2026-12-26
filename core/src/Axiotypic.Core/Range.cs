@@ -13,8 +13,13 @@ using Axiotypic.Text.Json.Serialization;
 namespace Axiotypic;
 
 /// <summary>
-/// Specifies a range of numeric values given an inclusive <see cref="Start"/> and inclusive <see cref="End"/>.
+/// A closed interval with inclusive bounds, or an empty range.
 /// </summary>
+/// <remarks>
+/// An empty string denotes the empty range. Otherwise parsing tries the first seven colons in order
+/// and accepts the first that separates two valid bounds in ascending order. A decimal separator of
+/// <c>:</c> can make the text ambiguous. Use invariant formatting for a round trip.
+/// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "The bounds and parsing rules depend on the numeric type.")]
 [JsonConverter(typeof(JsonStringRangeConverterFactory))]
@@ -33,8 +38,8 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
     public static readonly Range<T> Empty;
 
     /// <summary>
-    /// Gets an unbounded range value - that is a range with <c>T.MinValue</c> for
-    /// <see cref="Start"/> and <c>T.MaxValue</c> for <see cref="End"/>.
+    /// Gets the range from <c>T.MinValue</c> to <c>T.MaxValue</c>. For floating-point types
+    /// with finite limits, this excludes both infinities.
     /// </summary>
     public static readonly Range<T> Unbounded = new(T.MinValue, T.MaxValue);
 
@@ -191,6 +196,12 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
             return true;
         }
 
+        // Writing the start must not change the format used for the end.
+        if (format.Overlaps(destination))
+        {
+            format = format.ToString();
+        }
+
         if (!Start.TryFormat(destination, out var charsWritten1, format, provider))
         {
             charsWritten = 0;
@@ -224,8 +235,7 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
             return true;
         }
 
-        // An endpoint can hold colons of its own, as the time in an ISO 8601 date does. The separator is the first colon
-        // that has a value on each side.
+        // The time and offset of an ISO 8601 timestamp can contain colons of their own.
         var separator = -1;
 
         for (var i = 0; i < MaxColonCount; i++)
@@ -240,13 +250,9 @@ public readonly record struct Range<T> : ISpanFormattable, ISpanParsable<Range<T
             separator += next + 1;
 
             if (T.TryParse(s[..separator], provider, out var start)
-                && T.TryParse(s[(separator + 1)..], provider, out var end))
+                && T.TryParse(s[(separator + 1)..], provider, out var end)
+                && !T.IsNaN(start) && !T.IsNaN(end) && start <= end)
             {
-                if (T.IsNaN(start) || T.IsNaN(end) || start > end)
-                {
-                    break;
-                }
-
                 result = new(start, end);
                 return true;
             }

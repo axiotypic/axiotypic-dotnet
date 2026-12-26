@@ -144,6 +144,30 @@ public class UnboundedRangeTests
     }
 
     [Fact]
+    public void DecimalFloatingPointRanges_RejectNaN()
+    {
+        AssertNaNExcluded(Decimal32.NaN);
+        AssertNaNExcluded(Decimal64.NaN);
+        AssertNaNExcluded(Decimal128.NaN);
+
+        static void AssertNaNExcluded<T>(T nan) where T : struct, IComparable<T>
+        {
+            Assert.False(UnboundedRange<T>.Infinite.Includes(nan));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("start", () => new UnboundedRange<T>(nan, null));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("end", () => new UnboundedRange<T>(null, nan));
+        }
+    }
+
+    [Fact]
+    public void Factories_NameTheInvalidArgument()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("minimum", () => UnboundedRange.Between(2, 1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("minimum", () => UnboundedRange.GreaterThanOrEqual(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("maximum", () => UnboundedRange.LessThanOrEqual(double.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("maximum", () => UnboundedRange.Between(1.0, double.NaN));
+    }
+
+    [Fact]
     public void LessThanOrEqual_RejectsNaNBoundsAndExcludesNaNValues()
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnboundedRange.LessThanOrEqual(double.NaN));

@@ -46,13 +46,15 @@ public readonly struct AsciiChar2
 
     /// <summary>Initializes a new <see cref="AsciiChar2"/> from two ASCII bytes.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if any value is not an ASCII character.</exception>
-    public AsciiChar2(byte c0, byte c1) : this((AsciiChar)c0, (AsciiChar)c1)
+    public AsciiChar2(byte c0, byte c1)
+        : this(new AsciiChar(c0, nameof(c0)), new AsciiChar(c1, nameof(c1)))
     {
     }
 
     /// <summary>Initializes a new <see cref="AsciiChar2"/> from two characters in the ASCII range.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if any value is not an ASCII character.</exception>
-    public AsciiChar2(char c0, char c1) : this((AsciiChar)c0, (AsciiChar)c1)
+    public AsciiChar2(char c0, char c1)
+        : this(new AsciiChar(c0, nameof(c0)), new AsciiChar(c1, nameof(c1)))
     {
     }
 
@@ -63,13 +65,15 @@ public readonly struct AsciiChar2
 
     /// <summary>Initializes a new <see cref="AsciiChar2"/> from a tuple of two ASCII bytes.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if any value is not an ASCII character.</exception>
-    public AsciiChar2((byte c0, byte c1) value) : this(value.c0, value.c1)
+    public AsciiChar2((byte c0, byte c1) value)
+        : this(new AsciiChar(value.c0, nameof(value)), new AsciiChar(value.c1, nameof(value)))
     {
     }
 
     /// <summary>Initializes a new <see cref="AsciiChar2"/> from a tuple of two characters in the ASCII range.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if any value is not an ASCII character.</exception>
-    public AsciiChar2((char c0, char c1) value) : this(value.c0, value.c1)
+    public AsciiChar2((char c0, char c1) value)
+        : this(new AsciiChar(value.c0, nameof(value)), new AsciiChar(value.c1, nameof(value)))
     {
     }
 
@@ -112,8 +116,7 @@ public readonly struct AsciiChar2
             ThrowHelper.ThrowArgumentOutOfRangeException(nameof(span));
         }
 
-        // chars require per-element casting (narrowing), so delegate to the element constructor.
-        this = new((AsciiChar)span[0], (AsciiChar)span[1]);
+        this = new(new AsciiChar(span[0], nameof(span)), new AsciiChar(span[1], nameof(span)));
     }
 
     /// <summary>Deconstructs the value into its two component <see cref="AsciiChar"/> values.</summary>
@@ -228,7 +231,9 @@ public readonly struct AsciiChar2
     /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="value"/> is not exactly 2 ASCII characters.</exception>
     public static AsciiChar2 FromString(string value)
     {
-        return new(value.AsSpan());
+        return TryParse(value, null, out var result)
+            ? result
+            : throw new ArgumentOutOfRangeException(nameof(value));
     }
 
     /// <summary>Creates an <see cref="AsciiChar2"/> from a span of exactly two ASCII characters.</summary>
@@ -319,11 +324,13 @@ public readonly struct AsciiChar2
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (destination.Length >= 2)
+        var casing = AsciiChar.ParseFormat(format);
+
+        if (destination.Length >= CharCount)
         {
-            _ = _chars[0].TryFormat(destination, out _, format, provider);
-            _ = _chars[1].TryFormat(destination[1..], out _, format, provider);
-            charsWritten = 2;
+            destination[0] = (char)_chars[0].Format(casing);
+            destination[1] = (char)_chars[1].Format(casing);
+            charsWritten = CharCount;
             return true;
         }
 
@@ -385,7 +392,7 @@ public readonly struct AsciiChar2
     {
         if (s.Length == CharCount && AsciiChar.IsAscii(s[0]) && AsciiChar.IsAscii(s[1]))
         {
-            result = new(s[..2]);
+            result = new(s);
             return true;
         }
 
@@ -459,10 +466,12 @@ public readonly struct AsciiChar2
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        var casing = AsciiChar.ParseFormat(format);
+
         if (utf8Destination.Length >= MaxSerializedByteLength)
         {
-            _ = _chars[0].TryFormat(utf8Destination, out _, format, provider);
-            _ = _chars[1].TryFormat(utf8Destination[1..], out _, format, provider);
+            utf8Destination[0] = _chars[0].Format(casing);
+            utf8Destination[1] = _chars[1].Format(casing);
             bytesWritten = MaxSerializedByteLength;
             return true;
         }

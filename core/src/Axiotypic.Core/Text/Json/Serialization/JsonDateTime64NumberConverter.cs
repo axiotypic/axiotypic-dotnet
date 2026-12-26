@@ -7,8 +7,8 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Text.Json.Serialization;
 
 /// <summary>
-/// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="DateTime64"/> values
-/// as JSON numbers representing the total number of milliseconds.
+/// Reads and writes <see cref="DateTime64"/> as the number of milliseconds since the Unix epoch.
+/// A JSON number with a decimal point or exponent must still represent a whole number of milliseconds.
 /// </summary>
 public class JsonDateTime64NumberConverter : JsonConverter<DateTime64>
 {

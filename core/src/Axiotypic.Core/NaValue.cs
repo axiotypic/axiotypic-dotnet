@@ -8,8 +8,7 @@ using Axiotypic.Text.Json.Serialization;
 namespace Axiotypic;
 
 /// <summary>
-/// Static helpers for <see cref="NaValue{T}"/> — comparison, equality and the
-/// label that missing values share.
+/// Compares <see cref="NaValue{T}"/> values and defines the label for a missing value.
 /// </summary>
 public static class NaValue
 {
@@ -175,7 +174,7 @@ public readonly struct NaValue<T> :
         return IsNa || other.IsNa || _value.Equals(other._value);
     }
 
-    /// <summary>Compares this value to <paramref name="other"/>; NA sorts before all values and equals only itself.</summary>
+    /// <summary>Compares this value to <paramref name="other"/>. NA sorts before all known values.</summary>
     public int CompareTo(NaValue<T> other)
     {
         return NaValue.Compare(this, other);
@@ -241,13 +240,9 @@ public readonly struct NaValue<T> :
     /// <exception cref="FormatException"><paramref name="s"/> is not a valid representation.</exception>
     public static NaValue<T> Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var value))
-        {
-            return value;
-        }
-
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(NaValue)} value.");
-        return default; // unreachable
+        return TryParse(s, provider, out var value)
+            ? value
+            : ThrowHelper.ThrowFormatException<NaValue<T>>($"Invalid {nameof(NaValue)} value.");
     }
 
     /// <summary>

@@ -59,7 +59,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         TotalMilliseconds = dateTime.ToUnixTimeMilliseconds();
     }
 
-    /// <summary>Gets the date component (in UTC) of this value.</summary>
+    /// <summary>Gets the UTC calendar date at midnight, with <see cref="DateTimeKind.Unspecified"/>.</summary>
     public DateTime Date => DateTimeOffset.FromUnixTimeMilliseconds(TotalMilliseconds).Date;
 
     /// <summary>
@@ -87,9 +87,10 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     public static DateTime64 UtcNow => new(DateTimeOffset.UtcNow);
 
     /// <summary>Creates a <see cref="DateTime64"/> from the specified number of milliseconds since the Unix epoch.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is outside the supported range.</exception>
     public static DateTime64 FromUnixTimeMilliseconds(long milliseconds)
     {
-        return new(milliseconds);
+        return FromMilliseconds(milliseconds, nameof(milliseconds));
     }
 
     /// <summary>Creates a <see cref="DateTime64"/> from the specified number of seconds since the Unix epoch.</summary>
@@ -97,7 +98,14 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     /// <exception cref="OverflowException">The number of milliseconds does not fit in a <see cref="long"/>.</exception>
     public static DateTime64 FromUnixTimeSeconds(long seconds)
     {
-        return new(checked(seconds * 1000));
+        return FromMilliseconds(checked(seconds * 1000), nameof(seconds));
+    }
+
+    private static DateTime64 FromMilliseconds(long milliseconds, string parameterName)
+    {
+        return milliseconds is < MinMilliseconds or > MaxMilliseconds
+            ? throw new ArgumentOutOfRangeException(parameterName, $"The result is outside the range of {nameof(DateTime64)}.")
+            : new DateTime64(milliseconds);
     }
 
     static DateTime64 INumberBase<DateTime64>.One { get; } = new(1L);
@@ -235,8 +243,8 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     }
 
     /// <summary>
-    /// Parses an ISO 8601 date, or date and time, such as <c>2026-01-02T03:04:05.678Z</c>. Text without an offset is
-    /// read as UTC, and the instant is rounded down to a whole millisecond.
+    /// Parses a date or date and time, such as <c>2026-01-02T03:04:05.678Z</c>. See
+    /// <see cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out DateTime64)"/> for the accepted formats.
     /// </summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="provider">Not used, because ISO 8601 is the same in every culture.</param>
@@ -333,20 +341,17 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         IFormatProvider? provider,
         out DateTime64 result)
     {
-        if (long.TryParse(s, style, provider, out var ms) && ms is >= MinMilliseconds and <= MaxMilliseconds)
-        {
-            result = new DateTime64(ms);
-            return true;
-        }
-
-        result = default;
-        return false;
+        return TryParse(s.AsSpan(), style, provider, out result);
     }
 
     /// <summary>
-    /// Attempts to parse an ISO 8601 date, or date and time, such as <c>2026-01-02T03:04:05.678Z</c>. Text without an
-    /// offset is read as UTC, and the instant is rounded down to a whole millisecond.
+    /// Attempts to parse a date or date and time, such as <c>2026-01-02T03:04:05.678Z</c>.
     /// </summary>
+    /// <remarks>
+    /// The date is <c>yyyy-MM-dd</c>. An optional time starts with <c>THH:mm</c> and may include seconds and up to
+    /// seven fractional digits. The time can end with <c>Z</c> or a signed offset such as <c>+01:00</c>,
+    /// <c>+0100</c> or <c>+1:00</c>. Without an offset the time is UTC. The result rounds down to a whole millisecond.
+    /// </remarks>
     /// <param name="s">The text to parse.</param>
     /// <param name="provider">Not used, because ISO 8601 is the same in every culture.</param>
     /// <param name="result">The instant, or the default value if the text cannot be parsed.</param>
@@ -436,7 +441,7 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
 
         return obj is DateTime64 other
             ? CompareTo(other)
-            : ThrowHelper.ThrowArgumentException<int>($"Object must be of type {nameof(DateTime64)}.");
+            : throw new ArgumentException($"Object must be of type {nameof(DateTime64)}.", nameof(obj));
     }
 
     /// <inheritdoc/>
@@ -458,16 +463,14 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
     public DateTime64 Add(TimeSpan value)
     {
-        var (milliseconds, ticks) = Math.DivRem(value.Ticks, TimeSpan.TicksPerMillisecond);
-        return Offset(ticks < 0 ? milliseconds - 1 : milliseconds, nameof(value));
+        return Offset(value, subtract: false, nameof(value));
     }
 
     /// <summary>Returns the instant that is <paramref name="value"/> earlier, rounded down to a whole millisecond.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
     public DateTime64 Subtract(TimeSpan value)
     {
-        var (milliseconds, ticks) = Math.DivRem(value.Ticks, TimeSpan.TicksPerMillisecond);
-        return Offset(-(ticks > 0 ? milliseconds + 1 : milliseconds), nameof(value));
+        return Offset(value, subtract: true, nameof(value));
     }
 
     /// <summary>Returns the time from <paramref name="value"/> to this instant, which is negative if this is earlier.</summary>
@@ -476,27 +479,31 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
         return new((TotalMilliseconds - value.TotalMilliseconds) * TimeSpan.TicksPerMillisecond);
     }
 
-    private DateTime64 Offset(long milliseconds, string parameterName)
+    private DateTime64 Offset(TimeSpan value, bool subtract, string parameterName)
     {
-        var result = TotalMilliseconds + milliseconds;
+        // Negate the parts separately because the tick count of TimeSpan.MinValue cannot be negated.
+        var (milliseconds, ticks) = Math.DivRem(value.Ticks, TimeSpan.TicksPerMillisecond);
+        if (subtract)
+        {
+            milliseconds = -milliseconds;
+            ticks = -ticks;
+        }
 
-        return result is < MinMilliseconds or > MaxMilliseconds
-            ? throw new ArgumentOutOfRangeException(parameterName, $"The result is outside the range of {nameof(DateTime64)}.")
-            : new DateTime64(result);
+        return FromMilliseconds(TotalMilliseconds + (ticks < 0 ? milliseconds - 1 : milliseconds), parameterName);
     }
 
     /// <summary>Returns the instant that is <paramref name="right"/> later, rounded down to a whole millisecond.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
     public static DateTime64 operator +(DateTime64 left, TimeSpan right)
     {
-        return left.Add(right);
+        return left.Offset(right, subtract: false, nameof(right));
     }
 
     /// <summary>Returns the instant that is <paramref name="right"/> earlier, rounded down to a whole millisecond.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The result is outside the supported range.</exception>
     public static DateTime64 operator -(DateTime64 left, TimeSpan right)
     {
-        return left.Subtract(right);
+        return left.Offset(right, subtract: true, nameof(right));
     }
 
     /// <summary>Returns the time from <paramref name="right"/> to <paramref name="left"/>.</summary>
@@ -621,6 +628,17 @@ public readonly record struct DateTime64 : IBinaryInteger<DateTime64>, IMinMaxVa
     static DateTime64 IBinaryInteger<DateTime64>.PopCount(DateTime64 value)
     {
         return new DateTime64(long.PopCount(value.TotalMilliseconds));
+    }
+
+    // The default rotations combine two shifts. A shift alone can exceed the date range even when the result fits.
+    static DateTime64 IBinaryInteger<DateTime64>.RotateLeft(DateTime64 value, int rotateAmount)
+    {
+        return FromResult(long.RotateLeft(value.TotalMilliseconds, rotateAmount));
+    }
+
+    static DateTime64 IBinaryInteger<DateTime64>.RotateRight(DateTime64 value, int rotateAmount)
+    {
+        return FromResult(long.RotateRight(value.TotalMilliseconds, rotateAmount));
     }
 
     static DateTime64 IBinaryInteger<DateTime64>.TrailingZeroCount(DateTime64 value)

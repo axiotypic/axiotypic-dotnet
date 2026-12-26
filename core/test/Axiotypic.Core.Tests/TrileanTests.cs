@@ -63,11 +63,6 @@ public class TrileanTests
         Assert.Equal(expected, t.ToString());
     }
 
-    /*
-    If either operand is F → result F.
-    Else if both operands are T → result T.
-    Otherwise (the mixed / unknown cases) → result U.
-     */
     [Theory]
     [InlineData(0, 0, 0)] // F AND F -> F
     [InlineData(0, 2, 0)] // F AND U -> F
@@ -86,11 +81,6 @@ public class TrileanTests
         Assert.Equal(expectedVal, result.ToUnsignedNumber<byte>());
     }
 
-    /*
-    If either operand is T → result T.
-    Else if both operands are F → result F.
-    Otherwise (the mixed / unknown cases) → result U.
-     */
     [Theory]
     [InlineData(0, 0, 0)] // F OR F -> F
     [InlineData(0, 2, 2)] // F OR U -> U
@@ -343,7 +333,7 @@ public class TrileanTests
     }
 
     [Fact]
-    public void Parse_NullString_ReturnsNa()
+    public void Parse_TheWordNull_ReturnsNa()
     {
         var t = Trilean.Parse("Null", null);
         Assert.True(t.IsNa);
@@ -630,7 +620,7 @@ public class TrileanTests
     }
 
     [Fact]
-    public void TryParse_FalseString_ReturnsFalse()
+    public void TryParse_TheWordFalse_SucceedsWithFalse()
     {
         Assert.True(Trilean.TryParse("False".AsSpan(), null, out var result));
         Assert.True(result.IsFalse);

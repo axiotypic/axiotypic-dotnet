@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Runtime.Helpers;
 using CommunityToolkit.HighPerformance.Buffers;
 
@@ -14,7 +15,7 @@ namespace Axiotypic.Text.Json.Serialization;
 /// from <see cref="char"/> buffers. Also supports use as a JSON property name.
 /// </summary>
 /// <remarks>
-/// A derived converter therefore also formats and parses dictionary keys, for a type that .NET supports as a key too.
+/// This converter also formats and parses dictionary keys. Values and keys must contain well-formed UTF-16.
 /// To keep the .NET format for keys, override <see cref="ReadAsPropertyName"/> and <see cref="WriteAsPropertyName"/>,
 /// and forward them to the converter that <c>JsonSerializerOptions.Default.GetConverter</c> returns for the type.
 /// </remarks>
@@ -119,7 +120,7 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
         WriteCore(writer, value, asPropertyName: true);
     }
 
-    private void WriteCore(Utf8JsonWriter writer, TValue value, bool asPropertyName)
+    private protected virtual void WriteCore(Utf8JsonWriter writer, TValue value, bool asPropertyName)
     {
         ArgumentNullException.ThrowIfNull(writer);
 
@@ -142,16 +143,34 @@ public abstract class CharWritingJsonConverter<TValue> : JsonConverter<TValue>
             if (TryFormat(value, output, out var charsWritten))
             {
                 WriteText(writer, output[..charsWritten], asPropertyName);
-            }
-            else
-            {
-                ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
+                return;
             }
         }
+
+        var retryCount = GetRetryCharCount(value, charCount);
+        if (retryCount > charCount)
+        {
+            using var larger = SpanOwner<char>.Allocate(retryCount);
+            if (TryFormat(value, larger.Span, out var charsWritten))
+            {
+                WriteText(writer, larger.Span[..charsWritten], asPropertyName);
+                return;
+            }
+        }
+
+        ThrowHelper.ThrowFormatException($"Could not convert {typeof(TValue).Name} value.");
     }
 
-    private static void WriteText(Utf8JsonWriter writer, ReadOnlySpan<char> text, bool asPropertyName)
+    private protected virtual int GetRetryCharCount(TValue value, int initialCount) => 0;
+
+    private protected static void WriteText(Utf8JsonWriter writer, ReadOnlySpan<char> text, bool asPropertyName)
     {
+        // Replacing an unpaired surrogate could turn distinct keys into the same property name.
+        if (!Utf16.IsValid(text))
+        {
+            throw new JsonException("The formatted value contains an unpaired surrogate.");
+        }
+
         if (asPropertyName)
         {
             writer.WritePropertyName(text);

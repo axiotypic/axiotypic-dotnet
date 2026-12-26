@@ -13,13 +13,13 @@ public static class Ternary
     /// value indicating the result.
     /// </summary>
     /// <typeparam name="TSelf">The type that wraps the possibly missing value.</typeparam>
-    /// <typeparam name="T">The underlying data type of the Na values.</typeparam>
+    /// <typeparam name="T">The underlying data type of the NA values.</typeparam>
     /// <param name="left">The first value to compare.</param>
     /// <param name="right">The second value to compare.</param>
     /// <returns>A <see cref="Trilean"/> indicating the result of the comparison:
-    /// <see cref="Trilean.Na"/> if either value is Na, <see cref="Trilean.True"/>
-    /// if the values are not Na and equal, or <see cref="Trilean.False"/> if the
-    /// values are not Na and not equal.</returns>
+    /// <see cref="Trilean.Na"/> if either value is NA, <see cref="Trilean.True"/>
+    /// if the values are not NA and equal, or <see cref="Trilean.False"/> if the
+    /// values are not NA and not equal.</returns>
     public static Trilean Equals<TSelf, T>(TSelf left, TSelf right)
         where T : notnull, IEquatable<T>
         where TSelf : struct, INaValue<TSelf, T>
@@ -29,12 +29,7 @@ public static class Ternary
             return Trilean.Na;
         }
 
-        if (left.Value.Equals(right.Value))
-        {
-            return Trilean.True;
-        }
-
-        return Trilean.False;
+        return left.Value.Equals(right.Value);
     }
 
     /// <summary>
@@ -47,7 +42,7 @@ public static class Ternary
     /// <param name="right">The second value to compare. Can be <see langword="null"/>.</param>
     /// <returns>A <see cref="Trilean"/> indicating the result of the comparison:
     /// <see cref="Trilean.Na"/> if either value is <see langword="null"/>, <see cref="Trilean.True"/>
-    /// if the values are not null and equal, or  <see cref="Trilean.False"/> if the
+    /// if the values are not null and equal, or <see cref="Trilean.False"/> if the
     /// values are not null and not equal.</returns>
     public static Trilean Equals<T>(T? left, T? right)
         where T : struct, IEquatable<T>
@@ -57,12 +52,7 @@ public static class Ternary
             return Trilean.Na;
         }
 
-        if (left.Value.Equals(right.Value))
-        {
-            return Trilean.True;
-        }
-
-        return Trilean.False;
+        return left.Value.Equals(right.Value);
     }
 
     /// <summary>
@@ -88,7 +78,7 @@ public static class Ternary
     /// Returns <see langword="true"/> when both values have a value and are equal.
     /// </summary>
     /// <returns>
-    /// <see langword="true"/> if neither value is Na and the two values are equal,
+    /// <see langword="true"/> if neither value is NA and the two values are equal,
     /// otherwise <see langword="false"/>.
     /// </returns>
     public static bool EqualAndNeitherNa<T>(T left, T right)
@@ -132,7 +122,7 @@ public static class Ternary
 
     /// <summary>
     /// Compares two nullable value types for equality, treating <see langword="null"/>
-    /// as the unknown/Na signal.
+    /// as the missing value.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> if both values are equal or both values are <see langword="null"/>,
@@ -140,24 +130,14 @@ public static class Ternary
     /// </returns>
     /// <remarks>
     /// Only outer <see cref="Nullable{T}"/> nullability is inspected. If
-    /// <typeparamref name="T"/> itself implements <see cref="INaValue"/>, an inner Na
+    /// <typeparamref name="T"/> itself implements <see cref="INaValue"/>, an inner NA
     /// value is not detected. Use the
-    /// <see cref="EqualOrBothNa{T}(T, T)"/> overload for Na-aware comparison.
+    /// <see cref="EqualOrBothNa{T}(T, T)"/> overload for comparison of the inner values.
     /// </remarks>
     public static bool EqualOrBothNa<T>(T? left, T? right)
         where T : struct, IEquatable<T>
     {
-        if (left is null)
-        {
-            return right is null;
-        }
-
-        if (right is null)
-        {
-            return false;
-        }
-
-        return left.Value.Equals(right.Value);
+        return Nullable.Equals(left, right);
     }
 
     /// <summary>
@@ -179,7 +159,7 @@ public static class Ternary
 
     /// <summary>
     /// Compares two nullable value types for equality, treating <see langword="null"/>
-    /// as the unknown/Na signal.
+    /// as the missing value.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> if both values are equal or either value is <see langword="null"/>,
@@ -187,9 +167,9 @@ public static class Ternary
     /// </returns>
     /// <remarks>
     /// Only outer <see cref="Nullable{T}"/> nullability is inspected. If
-    /// <typeparamref name="T"/> itself implements <see cref="INaValue"/>, an inner Na
+    /// <typeparamref name="T"/> itself implements <see cref="INaValue"/>, an inner NA
     /// value is not detected. Use the
-    /// <see cref="EqualOrEitherNa{T}(T, T)"/> overload for Na-aware comparison.
+    /// <see cref="EqualOrEitherNa{T}(T, T)"/> overload for comparison of the inner values.
     /// </remarks>
     public static bool EqualOrEitherNa<T>(T? left, T? right)
         where T : struct, IEquatable<T>
