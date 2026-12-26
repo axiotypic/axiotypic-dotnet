@@ -5,6 +5,13 @@ Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Pearson = 0 -> Axiotypic.Numerics.CorrelationMethod
 Axiotypic.Numerics.CorrelationMethod.Spearman = 1 -> Axiotypic.Numerics.CorrelationMethod
+Axiotypic.Numerics.Extrapolation.Tangent = 3 -> Axiotypic.Numerics.Extrapolation
+Axiotypic.Numerics.Interpolation.Derivative(double point, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
+Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double[]!
+Axiotypic.Numerics.Interpolation.Derivative(System.ReadOnlySpan<double> points, System.Span<double> destination, int order = 1, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> void
+Axiotypic.Numerics.Interpolation.End.get -> double
+Axiotypic.Numerics.Interpolation.Integral(double lower, double upper, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
+Axiotypic.Numerics.Interpolation.Start.get -> double
 Axiotypic.Numerics.IntraclassCorrelationForm
 Axiotypic.Numerics.IntraclassCorrelationForm.AgreementAverage = 4 -> Axiotypic.Numerics.IntraclassCorrelationForm
 Axiotypic.Numerics.IntraclassCorrelationForm.AgreementSingle = 1 -> Axiotypic.Numerics.IntraclassCorrelationForm

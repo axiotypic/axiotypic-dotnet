@@ -17,12 +17,17 @@ and the exponential average uses a weight of 0.125. Savitzky–Golay uses a
   interpolate the ends. The first derivative uses a sample interval of 0.125.
 - `SmoothMirror` reflects the signal across both ends.
 
+`EvaluateLinearZeros` reads straight segments between 1 and −1 at their midpoints, where every
+result is exactly zero. `DifferentiateSpline` takes slopes at the ordered queries.
+`IntegrateSpline` returns one area over all the knots.
+
 ## Measurements
 
 Fitting the cubic spline to 4,096 knots took 48.4 µs. Evaluating 4,096 ordered
 queries took 15.3 µs, compared with 248.5 µs for random queries. Ordered queries
 can reuse the previous interval or advance to the next one. Scattered queries
-usually require a binary search.
+usually require a binary search. [A later change](#search-and-exact-zeros) made that search
+faster, so the random times in the table are older than the current code.
 
 On 4,096 samples the one-shot Savitzky–Golay smoother took 14.6 µs and allocated
 35,408 bytes. Reusing the filter and output buffer took 12.8 µs for smoothing
@@ -66,14 +71,53 @@ samples with a 101-sample window took 18 µs instead of 46 µs.
 | Differentiate | 4096 | 14,989.8 ns | 29.83 ns | 0 B |
 | SmoothMirror | 4096 | 14,990.9 ns | 71.04 ns | 0 B |
 
+### Search and exact zeros
+
+The search for an interval no longer branches on each comparison. A processor guesses the
+outcome of a branch in advance, and for scattered queries it often guesses wrong. A straight
+line that is exactly zero at the query no longer takes a slow, exact route.
+
+Two runs of each version on a shared x64 Linux machine gave these means in microseconds.
+
+| Method | Length | Before | After |
+| --- | ---: | ---: | ---: |
+| EvaluateLinear | 128 | 0.92, 0.94 | 0.91, 0.92 |
+| EvaluateSpline | 128 | 1.05, 1.04 | 1.03, 1.14 |
+| EvaluatePchip | 128 | 1.04, 1.22 | 1.14, 1.25 |
+| EvaluateSplineRandom | 128 | 2.55, 2.54 | 3.22, 3.26 |
+| EvaluateLinearZeros | 128 | 248, 232 | 1.29, 1.31 |
+| DifferentiateSpline | 128 | | 1.09, 1.17 |
+| IntegrateSpline | 128 | | 0.86, 0.87 |
+| EvaluateLinear | 4096 | 29.3, 29.3 | 29.0, 29.2 |
+| EvaluateSpline | 4096 | 33.0, 33.0 | 34.2, 33.6 |
+| EvaluatePchip | 4096 | 38.5, 38.7 | 38.1, 39.8 |
+| EvaluateSplineRandom | 4096 | 362, 422 | 205, 238 |
+| EvaluateLinearZeros | 4096 | 7,849, 6,439 | 33.8, 43.2 |
+| DifferentiateSpline | 4096 | | 37.2, 33.1 |
+| IntegrateSpline | 4096 | | 22.9, 25.3 |
+
+`EvaluateLinearZeros` allocated about 2,030 bytes per query before, and allocates nothing now.
+
+Random queries became slower at length 128. That case repeats the same 128 queries, so the
+processor learns the outcome of each branch. With 131,072 different queries the new search was
+faster for every curve measured. These are median times per query in nanoseconds.
+
+| Knots | 128 queries, repeated: before | After | 131,072 queries: before | After |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 11.6 | 17.6 | 40.7 | 32.0 |
+| 128 | 20.1 | 26.2 | 65.6 | 43.8 |
+| 1,024 | 25.4 | 34.5 | 71.5 | 55.1 |
+| 4,096 | 23.5 | 32.6 | 85.8 | 68.2 |
+
 ## Reproduce
 
 The [benchmark source](Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) runs in Release mode.
 Mean and standard deviation are per call. Allocation is managed memory per call after warmup.
-The measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64,
-SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two
-performance cores, which `--affinity 12288` selects on that processor. Leave that option out on
-another. This short run is a local baseline. Machine load and runtime changes can affect the timings.
+Except where the text names another machine, the measurements used an Intel Core Ultra 9 285H on
+Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in
+its own process on two performance cores, which `--affinity 12288` selects on that processor. Leave
+that option out on another. This short run is a local baseline. Machine load and runtime changes can
+affect the timings.
 
 From the repository root, run the following command.
 

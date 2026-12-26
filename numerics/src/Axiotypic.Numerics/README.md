@@ -556,10 +556,14 @@ using Axiotypic.Numerics;
 var curve = Interpolation.Pchip([0, 1, 3, 4, 6], [1, 2, 5, 5, 7]);
 double plateau = curve.Evaluate(3.5); // 5
 double[] estimates = curve.Evaluate([3.5, 0, 7], Extrapolation.Clamp); // [5, 1, 7]
+double slope = curve.Derivative(3.5); // 0
+double area = curve.Integral(3, 4); // 5
 ```
 
-The default result outside the domain is NaN. Use `Extrapolation.Clamp` to hold
-the nearest endpoint or `Extrapolation.Extend` to continue the end polynomial.
+The default result outside the samples is NaN, unlike SciPy's cubic interpolators, which
+continue the end polynomial. Use `Extrapolation.Extend` for that, `Extrapolation.Clamp` to
+hold the nearest endpoint or `Extrapolation.Tangent` for a straight line with the slope at
+the nearest endpoint. `Start` and `End` give the first and last knots.
 Cubic splines use not-a-knot conditions by default. Pass
 `SplineBoundaryCondition.Natural` for zero curvature at both ends.
 

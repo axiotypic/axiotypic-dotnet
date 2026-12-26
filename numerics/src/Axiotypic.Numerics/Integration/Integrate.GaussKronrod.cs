@@ -334,7 +334,7 @@ public static partial class Integrate
 
     private static FloatingPointSummation<double> NewSum() => new(SummationCompensation.KahanBabushkaNeumaier);
 
-    private static double Midpoint(double a, double b) =>
+    internal static double Midpoint(double a, double b) =>
         double.IsFinite(b - a) ? a + (b - a) * 0.5 : a * 0.5 + b * 0.5;
 
     private static double HalfWidth(double a, double b) =>

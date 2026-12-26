@@ -16,6 +16,9 @@ public enum Extrapolation
 
     /// <summary>Continue the polynomial from the nearest interval.</summary>
     Extend,
+
+    /// <summary>Continue in a straight line with the slope at the nearest endpoint.</summary>
+    Tangent,
 }
 
 /// <summary>Conditions at the ends of a cubic spline.</summary>
@@ -119,6 +122,12 @@ public sealed partial class Interpolation
     public static Interpolation Pchip(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         new(x, y, cubic: true, preserveShape: true);
 
+    /// <summary>The first knot. The samples say nothing about the curve before it.</summary>
+    public double Start => _start;
+
+    /// <summary>The last knot. The samples say nothing about the curve after it.</summary>
+    public double End => _end;
+
     /// <summary>Evaluates the curve at one point. Outside the samples the default result is NaN.</summary>
     /// <remarks>A NaN query always returns NaN. Only clamping gives a value for an infinite query.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The extrapolation is not a named one.</exception>
@@ -145,12 +154,7 @@ public sealed partial class Interpolation
         Extrapolation extrapolation = Extrapolation.None)
     {
         Validate(extrapolation);
-        if (destination.Length < points.Length || SpanViews.OverlapsAtOffset(points, destination[..points.Length]))
-        {
-            throw new NumericsArgumentException("Supply space for every query, separately or in place.",
-                nameof(destination));
-        }
-
+        ValidateDestination(points, destination);
         var interval = 0;
         for (var i = 0; i < points.Length; i++)
         {
@@ -159,8 +163,48 @@ public sealed partial class Interpolation
     }
 
     private static void Validate(Extrapolation extrapolation) =>
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)extrapolation, (uint)Extrapolation.Extend,
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)extrapolation, (uint)Extrapolation.Tangent,
             nameof(extrapolation));
+
+    private static void ValidateDestination(ReadOnlySpan<double> points, Span<double> destination)
+    {
+        if (destination.Length < points.Length || SpanViews.OverlapsAtOffset(points, destination[..points.Length]))
+        {
+            throw new NumericsArgumentException("Supply space for every query, separately or in place.",
+                nameof(destination));
+        }
+    }
+
+    // The interval that holds a scaled coordinate within the samples, or the one on the right of a knot. Dense
+    // sorted grids usually stay in the same interval as the last query or advance by one.
+    private int Locate(double x, int previous)
+    {
+        var knots = _x;
+        if (x >= knots[previous])
+        {
+            if (previous + 2 >= knots.Length || x < knots[previous + 1])
+            {
+                return previous;
+            }
+
+            if (previous + 3 >= knots.Length || x < knots[previous + 2])
+            {
+                return previous + 1;
+            }
+        }
+
+        // Multiply by the comparison instead of branching on it. A processor cannot predict that branch for
+        // scattered queries, and each wrong guess costs more than the rest of the step.
+        var first = 0;
+        for (var count = knots.Length - 1; count > 1;)
+        {
+            var half = count >> 1;
+            first += (knots[first + half] <= x ? 1 : 0) * half;
+            count -= half;
+        }
+
+        return first;
+    }
 
     private double EvaluateCore(double point, Extrapolation extrapolation, ref int interval)
     {
@@ -186,18 +230,9 @@ public sealed partial class Interpolation
 
             interval = point < _start ? 0 : _x.Length - 2;
         }
-        else if (x < _x[interval] || x > _x[interval + 1])
+        else
         {
-            // Dense sorted grids usually stay in the same interval or advance by one.
-            if (x > _x[interval + 1] && x <= _x[interval + 2])
-            {
-                interval++;
-            }
-            else
-            {
-                var index = Array.BinarySearch(_x, x);
-                interval = index >= 0 ? Math.Min(index, _x.Length - 2) : ~index - 1;
-            }
+            interval = Locate(x, interval);
         }
 
         var x0 = _x[interval];
@@ -232,7 +267,8 @@ public sealed partial class Interpolation
             }
 
             var value = Math.FusedMultiplyAdd(t, y1 - y0, y0);
-            if (double.IsNormal(t) && double.IsFinite(value) && Math.Abs(value) > 1e-8 * Math.Abs(y0))
+            if (double.IsNormal(t) && double.IsFinite(value)
+                && (Math.Abs(value) > 1e-8 * Math.Abs(y0) || IsRoundedOnce(x, x0, x1, y0, y1)))
             {
                 return value;
             }
@@ -243,12 +279,13 @@ public sealed partial class Interpolation
         var a = _coefficients[reverse ? interval + 1 : interval];
         var b = _coefficients[reverse ? interval : interval + 1];
         var delta = y1 - y0;
+        var tangent = extrapolation == Extrapolation.Tangent && (point < _start || point > _end);
         // From the nearer endpoint extrapolation has negative t. Beyond
         // 2^26 intervals, cancellation in the cubic terms can cost over
         // half the significand. Even x or t itself can overflow.
-        if (t < -(1 << 26))
+        if (t < -(1 << 26) && !tangent)
         {
-            return ExtendDistant(point, x0, x1, y0, y1, a, b);
+            return Exact(point, x0, x1, y0, y1, a, b, order: 0);
         }
 
         if (_xScale < 1 && !double.IsNormal(x))
@@ -261,24 +298,27 @@ public sealed partial class Interpolation
             }
         }
 
+        // The curve is y0 + t * change. For a tangent the change keeps its value at the endpoint.
         double change;
+        var position = tangent ? 0 : t;
         if (!_preserveShape)
         {
             // Spline coefficients are the knot curvatures divided by six. Multiply
             // each by the width before multiplying again to avoid squaring the width.
-            var correction = (2 - t) * (width * a) + (1 + t) * (width * b);
-            change = delta + (t - 1) * width * correction;
+            var correction = (2 - position) * (width * a) + (1 + position) * (width * b);
+            change = delta + (position - 1) * width * correction;
         }
         else
         {
             // PCHIP coefficients are first derivatives. Express them relative to t.
             a *= width;
             b *= width;
-            change = a + t * (3 * delta - 2 * a - b + t * (a + b - 2 * delta));
+            change = a + position * (3 * delta - 2 * a - b + position * (a + b - 2 * delta));
         }
 
         var result = y0 + t * change;
-        if ((!double.IsNormal(t) || (_yScale < 1 && !double.IsNormal(result))) && double.IsFinite(change))
+        if ((!double.IsNormal(t) || !double.IsFinite(result) || (_yScale < 1 && !double.IsNormal(result)))
+            && double.IsFinite(change))
         {
             return RestoreCubic(point, x0, x1, y0, y1, change);
         }
@@ -291,27 +331,59 @@ public sealed partial class Interpolation
         return result / _yScale;
     }
 
+    // Whether the fraction of the interval and the rise across it are exact, so that evaluating the line rounds
+    // only once. Then even a result near a zero crossing is correct. Samples on a regular grid are often like this.
+    private static bool IsRoundedOnce(double x, double x0, double x1, double y0, double y1)
+    {
+        var width = x1 - x0;
+        var offset = x - x0;
+        // The remainder of a tiny offset can underflow to zero and look exact.
+        return Math.Abs(offset) > 1e-290
+            && FloatingPointSummation<double>.RoundingError(x1, -x0, width) == 0
+            && FloatingPointSummation<double>.RoundingError(x, -x0, offset) == 0
+            && FloatingPointSummation<double>.RoundingError(y1, -y0, y1 - y0) == 0
+            && Math.FusedMultiplyAdd(offset / width, width, -offset) == 0;
+    }
+
     // An overflowing width, a subnormal fraction or cancellation at a
     // zero crossing can erase the result even when it is representable.
     private static double ExactLinear(double x, double x0, double x1, double y0, double y1)
     {
-        var point = InSubnormalUnits(x);
-        var left = InSubnormalUnits(x0);
-        var right = InSubnormalUnits(x1);
-        var numerator = (right - point) * InSubnormalUnits(y0) + (point - left) * InSubnormalUnits(y1);
-        return DivideInSubnormalUnits(numerator, right - left);
+        var numerator = new ExactProductSum();
+        numerator.AddProduct(x1, y0);
+        numerator.AddProduct(-x, y0);
+        numerator.AddProduct(x, y1);
+        numerator.AddProduct(-x0, y1);
+        return numerator.GetSum(ExactDifference(x1, x0));
     }
 
-    // Evaluate the fitted end polynomial in the original interval fraction
-    // t = offset / span. Clear its denominator before Horner evaluation so
-    // neither t nor any power of it needs to fit in a double.
-    private double ExtendDistant(double point, double x0, double x1, double y0, double y1, double a, double b)
+    // Either difference can overflow although the slope fits.
+    private static double ExactSlope(double x0, double x1, double y0, double y1) =>
+        ExactDifference(y1, y0).GetSum(ExactDifference(x1, x0));
+
+    private static ExactProductSum ExactDifference(double left, double right)
+    {
+        var difference = new ExactProductSum();
+        difference.AddProduct(left, 1);
+        difference.AddProduct(right, -1);
+        return difference;
+    }
+
+    // Evaluate the fitted polynomial or a derivative in the original interval
+    // fraction t = offset / span. Clear its denominator before Horner evaluation
+    // so neither t nor any power of it needs to fit in a double.
+    private double Exact(double point, double x0, double x1, double y0, double y1, double a, double b, int order)
     {
         var width = x1 - x0;
         var linear = _preserveShape ? a == b && a == (y1 - y0) / width : a == 0 && b == 0;
         if (linear)
         {
-            return ExactLinear(point, x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale);
+            return order switch
+            {
+                0 => ExactLinear(point, x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale),
+                1 => ExactSlope(x0 / _xScale, x1 / _xScale, y0 / _yScale, y1 / _yScale),
+                _ => 0,
+            };
         }
 
         var start = InSubnormalUnits(x0 / _xScale);
@@ -333,7 +405,14 @@ public sealed partial class Interpolation
         var c3 = _preserveShape ? left + right - 2 * delta : right - left;
         var square = span * span;
         var cube = square * span;
-        var numerator = ((c3 * offset + c2 * span) * offset + c1 * square) * offset + c0 * cube;
+        // Each derivative divides by the interval once more. The interval is in subnormal units.
+        var numerator = order switch
+        {
+            0 => ((c3 * offset + c2 * span) * offset + c1 * square) * offset + c0 * cube,
+            1 => ((3 * c3 * offset + 2 * c2 * span) * offset + c1 * square) * unit,
+            2 => (6 * c3 * offset + 2 * c2 * span) * unit * unit,
+            _ => 6 * c3 * unit * unit * unit,
+        };
         var shift = Math.ILogB(_yScale);
         return DivideInSubnormalUnits(numerator << Math.Max(0, -shift), (cube * scale) << Math.Max(0, shift));
     }

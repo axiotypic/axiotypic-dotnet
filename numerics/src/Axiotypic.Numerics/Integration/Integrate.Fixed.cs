@@ -204,6 +204,6 @@ public static partial class Integrate
         double.IsFinite(value) && double.IsFinite(error) ? new(value, error, evaluations)
             : new(double.NaN, double.NaN, evaluations);
 
-    private static double Area(double a, double b, double mean) =>
+    internal static double Area(double a, double b, double mean) =>
         double.IsFinite(b - a) ? (b - a) * mean : HalfWidth(a, b) * mean * 2;
 }
