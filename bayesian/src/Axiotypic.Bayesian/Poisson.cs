@@ -27,8 +27,9 @@ public sealed class Poisson : CountDistribution
     /// the count divided by it overflows.
     /// </remarks>
     /// <param name="rate">A value of 0 or more. A constant that is negative throws.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The expression is a constant with a negative value.</exception>
-    public Poisson(Expr rate) : this(Resolve(rate))
+    /// <exception cref="ArgumentOutOfRangeException">A number is not finite or a constant is negative.</exception>
+    /// <exception cref="ArgumentNullException">The rate is a null expression.</exception>
+    public Poisson(DistributionInput rate) : this(Resolve(rate.AsExpression(nameof(rate))))
     {
     }
 
@@ -37,7 +38,6 @@ public sealed class Poisson : CountDistribution
     // Finds the logarithm that the rate was calculated from, before it rounds.
     private static (Expr Rate, Expr? Log) Resolve(Expr rate)
     {
-        ArgumentNullException.ThrowIfNull(rate);
         if (rate.Operation == Operation.Constant && Array.Exists(rate.Data!, x => x < 0))
         {
             throw new ArgumentOutOfRangeException(nameof(rate), "The rate must be 0 or more.");

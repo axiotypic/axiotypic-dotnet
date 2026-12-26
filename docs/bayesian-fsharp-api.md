@@ -214,7 +214,7 @@ The same caller can use a centered component with the same result type.
 let centered groups (priorScale: float) =
     bayes {
         let! scale = parameter "scale" (HalfNormal priorScale)
-        let! effect = parameterBy "effect" groups (Normal(Expr.FromDouble 0., scale))
+        let! effect = parameterBy "effect" groups (Normal(0., scale))
         return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
     }
 ```
@@ -267,15 +267,21 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy` takes that
   dimension from the group's ordered keys. A scalar prior on a vector means a separate variate per coordinate. Validate
-  vector priors against the dimension. For a learned Gaussian scale use `Normal(Expr.FromDouble 0., scale)`.
+  vector priors against the dimension. For a learned Gaussian scale use `Normal(0., scale)`.
 - These functions take any `RealDistribution`: `Normal`, `HalfNormal`, `LogNormal` or `Beta`. The model chooses the
   [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values that the distribution allows.
   Each input of a distribution is one value for all elements, or one for each. The core README gives the [mean and
   variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors).
 - An operator takes a float on either side of an expression, as in `1. - rate`. A function such as `observeGaussian`
   needs an expression, so pass `Expr.FromDouble 1.`.
-- `HalfNormal` takes a float or an expression. Give the type of an argument that you pass on to it, as `varying` does
-  with `priorScale`. Without the type, F# cannot choose between the two (FS0041).
+- A distribution takes a number or an expression for each `DistributionInput`. Mix them in either order, for example
+  `Beta(2., 8.)`, `Beta(shape, 8.)` or `Beta(2., shape)`. A bad number raises an error naming its argument.
+- Bind arithmetic and overloaded calls before passing the result to a distribution. For example, use
+  `let mean = a + b` followed by `Normal(mean, 1.)`. In `Normal(a + b, 1.)`, F# can infer the wrong result type
+  for the addition. An explicit `DistributionInput.FromExpr(a + b)` also fixes the expected type.
+- In `let spread scale = HalfNormal scale`, F# infers `DistributionInput` for `scale`. Calling `spread 1.` then gives
+  warning FS3391. Write `let spread (scale: float) = HalfNormal scale` for a numeric helper, or use `(scale: Expr)`
+  to accept an expression.
 - `BetaBinomial` and `Binomial` have another base type, `SuccessDistribution`, for successes in known numbers of trials.
   `Poisson` is a `CountDistribution`, for counts with no known upper limit. A model accepts both types for data and not
   as a prior. After `open type` of `SeriesFormula`, write `new Binomial(p)` and `new Poisson(rate)`, because that type

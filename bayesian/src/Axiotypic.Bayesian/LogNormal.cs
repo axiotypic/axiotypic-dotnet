@@ -17,26 +17,20 @@ public sealed class LogNormal : RealDistribution
     private readonly Expr _logMean;
     private readonly Expr _logStandardDeviation;
 
-    /// <summary>Specifies a fixed mean and positive standard deviation of the logarithm.</summary>
+    /// <summary>Specifies the mean and positive standard deviation of the logarithm.</summary>
     /// <param name="logMean">The mean μ of the logarithm.</param>
     /// <param name="logStandardDeviation">The standard deviation σ of the logarithm.</param>
-    public LogNormal(double logMean, double logStandardDeviation)
-        : this(DistributionInputs.Constant(logMean, nameof(logMean)),
-            DistributionInputs.Constant(logStandardDeviation, nameof(logStandardDeviation)))
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or the constant standard deviation is not positive.
+    /// </exception>
+    public LogNormal(DistributionInput logMean, DistributionInput logStandardDeviation)
+        : base(logMean.Named(nameof(logMean)), logStandardDeviation.Named(nameof(logStandardDeviation)))
     {
-    }
-
-    /// <summary>Specifies a mean and standard deviation of the logarithm that can depend on other parameters.</summary>
-    /// <param name="logMean">The mean μ of the logarithm.</param>
-    /// <param name="logStandardDeviation">The standard deviation σ of the logarithm.</param>
-    public LogNormal(Expr logMean, Expr logStandardDeviation)
-        : base((nameof(logMean), logMean), (nameof(logStandardDeviation), logStandardDeviation))
-    {
-        ArgumentNullException.ThrowIfNull(logMean);
-        DistributionInputs.CheckPositive(logStandardDeviation, nameof(logStandardDeviation));
-        _normal = new Normal(logMean, logStandardDeviation);
-        _logMean = logMean;
-        _logStandardDeviation = logStandardDeviation;
+        _logMean = Inputs[0];
+        _logStandardDeviation = Inputs[1];
+        DistributionInputs.CheckPositive(_logStandardDeviation, nameof(logStandardDeviation));
+        _normal = new Normal(_logMean, _logStandardDeviation);
     }
 
     internal override string Name => "LogNormal";
