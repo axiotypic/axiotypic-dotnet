@@ -19,6 +19,7 @@ public class GeneralizedLinearModelBenchmarks
         new(512, 11, Categorical: true), new(2048, 51, Categorical: true),
         new(20_000, 11, Categorical: true), new(20_000, 51, Categorical: true),
         new(20_000, 101, Categorical: true), new(20_000, 201, Categorical: true),
+        new(20_000, 51), new(20_000, 201),
     ];
 
     [ParamsSource(nameof(Sizes))]
