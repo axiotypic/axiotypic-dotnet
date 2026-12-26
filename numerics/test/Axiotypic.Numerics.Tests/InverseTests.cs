@@ -175,6 +175,56 @@ public sealed class InverseTests
     }
 
     [Fact]
+    public void CholeskyInverseKeepsATinyIntermediateUntilTheSecondSolve()
+    {
+        // The first column of L⁻¹ ends in -2⁻¹¹³⁵. Dividing by the second diagonal brings it back into range.
+        var cross = Math.ScaleB(1, -560);
+        double[] matrix = [Math.ScaleB(1, 900), cross, cross, Math.ScaleB(1, -650)];
+        var inverse = CholeskyFactorization.Create(View(matrix, 2)).GetInverse();
+
+        Assert.Equal(Math.ScaleB(-1, -810), inverse[1, 0]);
+        Assert.Equal(inverse[1, 0], inverse[0, 1]);
+        AssertInverse(matrix, inverse, 0d);
+    }
+
+    [Fact]
+    public void LuInverseKeepsATinyIntermediateAcrossTheTwoSolves()
+    {
+        // The two multipliers of L are 2⁻⁵⁵⁰. Their product in L⁻¹ underflows before division by 2⁻¹⁰⁰⁰.
+        double[] matrix =
+        [
+            Math.ScaleB(1, 500), 0, 0,
+            Math.ScaleB(1, -50), 1, 0,
+            0, Math.ScaleB(1, -550), Math.ScaleB(1, -1000),
+        ];
+        var inverse = LuFactorization.Create(View(matrix, 3)).GetInverse();
+
+        Assert.Equal(Math.ScaleB(1, -100), inverse[2, 0]);
+        Assert.Equal(Math.ScaleB(-1, 450), inverse[2, 1]);
+        Assert.Equal(Math.ScaleB(1, 1000), inverse[2, 2]);
+    }
+
+    [Fact]
+    public void LuInverseKeepsATinyEntryUntilTheUpperSolveFinishes()
+    {
+        // In the one-column tail, x[31] rounds to zero but the first row still needs its value, -2⁻¹²⁰⁰.
+        const int order = 33;
+        var matrix = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            matrix[i * order + i] = 1;
+        }
+
+        matrix[0] = Math.ScaleB(1, -900);
+        matrix[31] = matrix[31 * order + 32] = Math.ScaleB(1, -200);
+        matrix[31 * order + 31] = matrix[32 * order + 32] = Math.ScaleB(1, 500);
+        var inverse = LuFactorization.Create(View(matrix, order)).GetInverse();
+
+        Assert.Equal(0d, inverse[31, 32]);
+        Assert.Equal(Math.ScaleB(1, -500), inverse[0, 32]);
+    }
+
+    [Fact]
     public void ChangingAnInverseDoesNotChangeTheFactorization()
     {
         double[] matrix = [4, 2, 2, 5];
