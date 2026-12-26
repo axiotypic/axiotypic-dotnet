@@ -56,9 +56,7 @@ public static partial class Integrate
             i = split.Parent;
         }
 
-        // The most that rounding can move x near the point.
-        var nearest = Math.Abs(segment.Tail == 0 ? point : segment.Anchor);
-        var rounding = 0.5 * (Math.BitIncrement(nearest) - nearest);
+        var rounding = segment.Rounding(point);
 
         // Row k % 4 holds the predictions that end at term k, with the intermediate values between them.
         const int Width = 2 * ExtrapolationPasses + 1;
