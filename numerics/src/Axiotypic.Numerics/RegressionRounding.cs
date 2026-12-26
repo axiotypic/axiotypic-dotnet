@@ -33,11 +33,10 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
     /// </summary>
     public const double Unfinished = Largest / 16;
 
-    /// <summary>The largest residuals of a fit that is still perfect, as a part of its terms.</summary>
-    /// <remarks>
-    /// Rounding of the response can hide them, and the residuals of the rounded response are then zero. This is half of the
-    /// digits of a double. The hidden residuals of a perfect fit to decimal numbers of ordinary size are far smaller.
-    /// </remarks>
+    /// <summary>
+    /// The most that the caller's rounding can remove from the responses of a perfect fit, as a part of the terms. It is half of
+    /// the digits of a double. Rounding of decimal numbers of ordinary size is far smaller.
+    /// </summary>
     public const double PerfectFit = 1.0 / (1 << 26);
 
     /// <summary>What to do when terms are far larger than what they add up to.</summary>

@@ -139,6 +139,12 @@ A second number does not help if the model fits the response exactly, with a coe
 example, each response is a third of its predictor. All of the residuals are then rounding, and the tests and
 intervals throw `InvalidOperationException`.
 
+An offset can also lose digits. Near 1e15 a `double` holds only multiples of 1/8, so subtracting an offset of 0.3
+from such a response really subtracts 0.25. The fit measures the root sum of squares of these errors over the rows. If
+that is more than 0.01 residual standard deviations, a model with an intercept solves again and uses the lost digits.
+Otherwise it leaves them out, and they change an estimate and its standard error by no more than the limits above.
+Without an intercept, the second number of each coefficient already includes them.
+
 The fit also checks the columns of its design, whatever the response is. If one column is almost a combination of the
 others, rounding changes the standard errors themselves. The rounding error of a `double` is at most about 1.1e-16 of
 its value, and the condition number of the design says how much the solver can magnify it. The tests throw the same
@@ -152,12 +158,13 @@ far from zero, subtract an origin from it.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
-  near 1.
+  near 1. If the digits that an offset lost could matter to such a test, that test uses them, even if the fit does not.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
   coefficient, so it refuses a fit that needs two. The exception is a statistic so large that rounding cannot change
-  which permutations exceed it.
+  which permutations exceed it. Many permutations can have the same statistic, and a tiny error separates them. So this
+  test uses the digits that an offset lost long before they reach 0.01 residual standard deviations.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one.
   If an observed fit needs a second number, a simulated response could not hold the trend and the noise. The test then
@@ -168,7 +175,8 @@ far from zero, subtract an origin from it.
 - `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
   coefficients, one number for each. It calculates the estimates of each refit again, with nearly all of the rounding
   taken out. It throws if that changes the estimate, its standard error or a limit by more than 0.01 standard errors.
-  A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend.
+  A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend. Without an intercept, a
+  refit cannot use the digits that an offset lost, so it throws if they matter.
 - A loaded fit gives the same result as the original, because the [saved
   file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
 
@@ -183,6 +191,10 @@ These are not checked:
   fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
   the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
   digits, rounding can change that count and move the limits.
+- **Noise that an offset hides.** If every residual is zero after the offset is subtracted, the fit has to decide if it is
+  perfect. It says so unless the offset lost more than about 1.5e-8 of the terms of the model. With a very steep trend, or if
+  every response less its offset is the same, noise below the last digit of the responses can therefore go unseen. The
+  t statistics are then infinite or NaN.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
   refused, rounding can make the residual standard deviation too large.
 

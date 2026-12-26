@@ -119,11 +119,13 @@ public sealed class RegressionPermutationTest
             // The permutations keep one number for each weight. The original order must tie with itself, so the observed fits do
             // the same.
             large = Uncorrected(large);
-            if (large.RestoresOffset || large.LostOffset > StatisticTies.PermutationTolerance / 8)
+            if (large.RestoresOffset || (large.LostOffset > StatisticTies.PermutationTolerance / 8 &&
+                large.Movement <= RegressionFit.LargestMovement))
             {
                 // The response can lose digits with its offset. Far fewer than would change the statistic can break a tie. So
                 // measure it from an origin and then subtract the offset, for the observed order and for the others. The origin
-                // does not change the statistic, because only a fit with an intercept reports lost digits.
+                // does not change the statistic, because only a fit with an intercept reports lost digits. If the terms are too
+                // large for one number each, the check below decides.
                 full = full.WithResponse(SubtractOffset(full), offset: null);
                 large = Refit(full);
                 small = Refit(small.Specification.WithResponse(full.Response, offset: null));

@@ -131,8 +131,10 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
 
     /// <summary>Returns a view of this fit whose standard errors, tests and intervals use another method.</summary>
     /// <remarks>
-    /// The estimates do not change, and neither does this fit. Every result of the view names the method. Each call
-    /// reads the training rows again, so keep the view if you need several results.
+    /// The estimates do not change, and neither does this fit. The exception is a Gaussian fit to very large responses with an
+    /// offset. Its estimates can then differ by less than 0.01 of their usual standard errors, if the view needs more digits
+    /// than the fit does. Every result of the view names the method. Each call reads the training rows again, so keep the view
+    /// if you need several results.
     /// </remarks>
     /// <param name="method">The method. The rows that it describes must be the training rows, in the same order.</param>
     /// <exception cref="ArgumentException">The method describes another number of rows.</exception>

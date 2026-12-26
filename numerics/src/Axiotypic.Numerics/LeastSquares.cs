@@ -250,14 +250,24 @@ public sealed class LeastSquares
 
         // Without an origin, the terms are as large as the response, so the movement also covers its rounding. The distances
         // from an origin can be far smaller. They then have room for the digits that the response lost.
-        if (solution.Estimates.ResponseOrigin != 0 && removed.ContainsAnyExcept(0))
+        if (degreesOfFreedom > 0 && solution.Estimates.ResponseOrigin != 0 && removed.ContainsAnyExcept(0))
         {
             var length = RegressionRounding.GetLength(removed);
-            lost = degreesOfFreedom > 0 ? length.Ratio(solution.ResidualNorm) * Math.Sqrt(degreesOfFreedom) : 0;
+            bool matters;
+            if (solution.ResidualNorm.Value != 0)
+            {
+                lost = length.Ratio(solution.ResidualNorm) * Math.Sqrt(degreesOfFreedom);
+                matters = lost > RegressionRounding.Largest;
+            }
+            else
+            {
+                // Either the rounding hides the residuals, or the fit is perfect and the digits are only the rounding of
+                // decimal numbers. The size of the terms tells the two apart. Without terms, every response is the same.
+                var terms = RegressionRounding.GetTerms(solution.Estimates, lengths);
+                matters = terms.Value != 0 && length.Ratio(terms) > RegressionRounding.PerfectFit;
+            }
 
-            // If the residuals are zero, compare the digits with the terms.
-            restored = !NeedsCorrection(solution) && (restore ?? (lost > RegressionRounding.Largest &&
-                length.Ratio(RegressionRounding.GetTerms(solution.Estimates, lengths)) > RegressionRounding.PerfectFit));
+            restored = !NeedsCorrection(solution) && (restore ?? (matters && !HasLargeTerms(solution)));
             if (restored)
             {
                 solution = SolveCore(response, regression: true, removed);
@@ -282,8 +292,10 @@ public sealed class LeastSquares
             RestoresResponse = restored,
         };
 
-        bool NeedsCorrection(in Solution fit) => correct && degreesOfFreedom > 0 && fit.ResidualNorm.Value != 0 &&
-            fit.Estimates.SmallWeights is null && !(GetMovement(fit) <= RegressionRounding.Largest);
+        bool NeedsCorrection(in Solution fit) => correct && fit.Estimates.SmallWeights is null && HasLargeTerms(fit);
+
+        bool HasLargeTerms(in Solution fit) => degreesOfFreedom > 0 && fit.ResidualNorm.Value != 0 &&
+            !(GetMovement(fit) <= RegressionRounding.Largest);
 
         double GetMovement(in Solution fit) => RegressionRounding.GetMovement(fit.Estimates with { SmallWeights = null }, lengths,
             fit.ResidualNorm, degreesOfFreedom);

@@ -120,9 +120,16 @@ public sealed class RobustInference
         if (fit is GaussianFit { LostOffset: > 0 } lossy)
         {
             // The same is true of the digits that the response lost with its offset. The fit can use them, so do that for the
-            // tests in which they could matter.
+            // tests in which they could matter. If the terms are too large for the fit to use them, refuse those tests.
             _smallestWithOffset = _smallest + lossy.LostOffset / RegressionFit.LargestMovement;
-            _restored = new(() => new RobustInference(lossy.RestoreOffset(true), method));
+            if (lossy.Movement <= RegressionFit.LargestMovement)
+            {
+                _restored = new(() => new RobustInference(lossy.RestoreOffset(true), method));
+            }
+            else
+            {
+                _smallest = _smallestWithOffset;
+            }
         }
 
         _movements = movements is null || _smallest == 0 ? [] : RoundingLimit.Triangle(movements, p);
