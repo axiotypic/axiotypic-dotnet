@@ -24,7 +24,10 @@ public static partial class Integrate
     /// If the two rules disagree on the first estimate, it tries to bisect before it accepts that estimate,
     /// whatever the tolerance. If both limits are infinite and no breakpoint lies between them, it splits the range at
     /// zero and checks each side separately.
-    /// Infinite tails use a rational transformation. Endpoints are never sampled.
+    /// Infinite tails use a rational transformation. Endpoints are never sampled, so the function can be infinite there.
+    /// If the interval beside a limit or a breakpoint is too narrow to split and its error is over the tolerance, the solver
+    /// predicts the integral there from those of the intervals next to it. It assumes that a trend which holds as close to
+    /// the point as doubles can show goes on up to the point.
     /// A narrow peak may be missed by both rules. Give known peaks, singularities and discontinuities in
     /// <see cref="IntegrationOptions.Breakpoints"/>. The solver then checks each interval between them separately.
     /// If a work or precision limit stops the search, the result holds the last complete estimate
@@ -105,6 +108,8 @@ public static partial class Integrate
         // The number of panels that are too narrow to split, and their total error.
         var narrow = 0;
         var narrowError = 0.0;
+        // Every split so far. Each panel names the one that made it.
+        List<Split>? splits = null;
         // Whether to add up the panels again before the search ends. The first ones can pass the largest double before
         // one of the other sign brings the total back.
         var recount = queue is not null && !double.IsFinite(total.GetSum());
@@ -157,9 +162,16 @@ public static partial class Integrate
                 }
                 else
                 {
+                    queue?.DequeueEnqueue(panel, double.PositiveInfinity);
                     narrow++;
                     narrowError += panel.Error;
-                    queue?.DequeueEnqueue(panel, double.PositiveInfinity);
+                    while (narrowError > tolerance && queue is not null && splits is not null &&
+                        TryExtrapolate(splits, ref queue, out narrow, out narrowError))
+                    {
+                        (total, error) = AddPanels(queue);
+                        count = queue.Count;
+                        recount = false;
+                    }
                 }
 
                 continue;
@@ -171,6 +183,7 @@ public static partial class Integrate
                 return Failure(IntegrationStatus.NonFiniteValue, evaluations);
             }
 
+            RaiseError(panel, ref left, ref right);
             var combined = left.Value + right.Value;
             // An unresolved oscillation can change very little on subdivision
             // even though its error is still far above floating-point noise.
@@ -186,12 +199,42 @@ public static partial class Integrate
             error.Add(right.Error);
             count++;
             recount = true;
+            splits ??= [];
+            var origin = 2 * splits.Count;
+            splits.Add(new(left.Value, right.Value, mid, panel.Origin));
             queue ??= new();
             // The first panel of a single interval was never in the queue.
             queue.TryDequeue(out _, out _);
-            queue.Enqueue(left, -left.Error);
-            queue.Enqueue(right, -right.Error);
+            queue.Enqueue(left with { Origin = origin }, -left.Error);
+            queue.Enqueue(right with { Origin = origin + 1 }, -right.Error);
         }
+    }
+
+    // Raises the error of one half of a split if later splits are likely to change the integral by more than its estimate.
+    //
+    // The estimate cannot exceed the deviation from the mean. If the integrand is infinite at one end and grows faster than
+    // about the power -0.9 of the distance, that is too small, because most of the integral lies between the end and the
+    // nearest node. Each split then multiplies the deviation by about the same ratio r, and also the change in the
+    // integral. All the later changes add up to r / (1 - r) times this one.
+    private static void RaiseError(in Panel panel, ref Panel left, ref Panel right)
+    {
+        if (panel.Deviation == 0)
+        {
+            return;
+        }
+
+        ref var end = ref left.Deviation > right.Deviation ? ref left : ref right;
+        var ratio = end.Deviation / panel.Deviation;
+        var later = Math.Abs(left.Value + right.Value - panel.Value) * ratio / (1 - ratio);
+        var segment = end.Segment;
+        if (ratio >= 1 || !double.IsFinite(later) || segment.B - segment.A < 8192 * segment.Rounding(segment.A))
+        {
+            // The sum has no limit, or the nodes are so close to the end that rounding x disturbs it. The error of the
+            // whole panel shrinks by the same ratio, and rounding does not build up when that is repeated.
+            later = panel.Error * ratio;
+        }
+
+        end = end with { Error = Math.Max(end.Error, later) };
     }
 
     // The breakpoints that divide (a, b), in ascending order. The array is a copy, because the integrand can change the
@@ -264,6 +307,16 @@ public static partial class Integrate
             ? this with { A = 0, B = 1 - mid, FromInfinity = true }
             : this with { A = mid };
 
+        public bool Covers(Segment other) => A <= other.A && other.B <= B &&
+            Anchor == other.Anchor && Tail == other.Tail && FromInfinity == other.FromInfinity;
+
+        // The most that rounding can move x near a point of the segment. Toward infinity, x has no fixed spacing.
+        public double Rounding(double point)
+        {
+            var nearest = FromInfinity ? 0 : Math.Abs(Tail == 0 ? point : Anchor);
+            return 0.5 * (Math.BitIncrement(nearest) - nearest);
+        }
+
         public double Transform(double x) => FromInfinity
             ? Anchor + Tail * (1 - x) / x
             : Anchor + Tail * x / (1 - x);
@@ -286,7 +339,10 @@ public static partial class Integrate
         }
     }
 
-    private readonly record struct Panel(Segment Segment, double Value, double Error);
+    // Origin is twice the index of the split that made the panel, plus one for the upper half. A first panel has -1.
+    // Deviation is the first error estimate if it stopped at the deviation from the mean, and zero if it did not.
+    private readonly record struct Panel(
+        Segment Segment, double Value, double Error, int Origin = -1, double Deviation = 0);
 
     // Reproduce the symmetric nodes and weights with integration.py --print-rule.
     // The center and every second positive node also belong to the Gauss rule.
@@ -399,7 +455,7 @@ public static partial class Integrate
             error = Math.Max(error, double.Epsilon);
         }
 
-        panel = new(segment, value, error);
+        panel = new(segment, value, error, Deviation: unresolved ? error : 0);
         return double.IsFinite(value) && double.IsFinite(error);
     }
 

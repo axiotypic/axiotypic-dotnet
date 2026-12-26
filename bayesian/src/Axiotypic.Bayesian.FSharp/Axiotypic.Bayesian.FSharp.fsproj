@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>F# computation expressions for the Axiotypic Bayesian graph.</Description>
-    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Bayes.fsi" />

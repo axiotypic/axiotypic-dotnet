@@ -5,7 +5,7 @@ apis:
   - Axiotypic.Bayesian.ModelComparison
 ---
 
-{{< include _no-package.qmd >}}
+{{< include _package.qmd >}}
 
 ## Definition
 

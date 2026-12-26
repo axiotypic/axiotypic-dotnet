@@ -374,7 +374,7 @@ public sealed partial class CompiledModel
         internal int Size => Law?.Size ?? 0;
     }
 
-    private static PriorSampler PriorLaw(ParameterBlock block, ParameterPrior prior)
+    private static PriorSampler PriorLaw(ModelParameter block, ParameterPrior prior)
     {
         if (prior.PartialShapes is { } shapes)
         {
@@ -386,7 +386,7 @@ public sealed partial class CompiledModel
             new(block.Name, block.Length, distribution.Mean, Distribution: distribution), draws: true), null);
     }
 
-    private static void DrawPrior(ParameterBlock block, PriorSampler law, VariableDraws variable, double[] position,
+    private static void DrawPrior(ModelParameter block, PriorSampler law, VariableDraws variable, double[] position,
         double[] workspace, IRandomSource rng, int chain, int draw)
     {
         var values = position.AsSpan(block.Offset, block.Length);

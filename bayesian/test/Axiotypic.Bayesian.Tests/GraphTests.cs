@@ -5,6 +5,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
+using Axiotypic.Numerics.Optimization;
 using static Axiotypic.Bayesian.Functions;
 
 namespace Axiotypic.Bayesian;
@@ -51,6 +52,31 @@ public sealed class GraphTests
             Assert.Equal(expected, target.Evaluate([u], gradient), 12);
             Assert.Equal((-variance / 4) - 1 + (5 / variance), gradient[0], 12);
         }
+    }
+
+    // The optimizers have a ParameterBlock, so this file compiles only if the type of a model's parameters has another name.
+    [Fact]
+    public void TheParametersOfAModelDivideTheVectorOfAnOptimizer()
+    {
+        var model = new Model();
+        var effects = model.FreeParameter("effects", new Dimension("school", 2));
+        var offset = model.FreeParameter("offset");
+        model.AddLogDensity((-0.5 * Sum(effects * effects)) - (0.5 * offset * offset));
+        var target = model.Compile();
+        ParameterBlock[] blocks = [.. target.Parameters.Select(Block)];
+
+        double[] start = [2, -4, 3];
+        var gradient = new double[3];
+        target.Evaluate(start, gradient);
+        // The optimizer minimizes, so give it the gradient of the negative log density.
+        TensorPrimitives.Negate(gradient, gradient);
+        var state = Optimizers.Sgd(0.25).Start<double>(start, blocks);
+        state.Step(gradient);
+
+        // The derivative of x² / 2 is x, so the step keeps 3/4 of each effect. The offset is frozen.
+        Assert.Equal([1.5, -3, 3], state.Parameters.ToArray());
+
+        static ParameterBlock Block(ModelParameter parameter) => new(parameter.Length, parameter.Name == "offset");
     }
 
     [Fact]
@@ -148,6 +174,46 @@ public sealed class GraphTests
         var options = new NutsOptions(19) { Chains = 1, Warmup = 10, Draws = 4 };
         var fit = model.Sample(options, [[0, 0]], TestContext.Current.CancellationToken);
         Assert.Equal(options.Draws, fit.Draws);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWholeVectorUseAvoidsTrackingGatherIndicesInEitherOrder(bool wholeFirst)
+    {
+        const int Count = 100_000;
+        var model = new Model();
+        var z = model.FreeParameter("z", new Dimension("site", Count));
+        var values = Gather(z, Enumerable.Range(0, Count).ToArray());
+        var whole = Sum(-0.5 * z * z);
+        var gathered = Sum(-0.5 * values * values);
+        model.AddLogDensity(wholeFirst ? whole + gathered : gathered + whole);
+        var target = model.Compile();
+
+        // Allow room for the graph walk. A Boolean array for this vector would take at least Count bytes.
+        var allocated = AllocationCounter.Allocated(() =>
+        {
+            target.CheckFreeVectors();
+            return target;
+        });
+        Assert.InRange(allocated, 0, Count - 1);
+    }
+
+    [Fact]
+    public void AWholeVectorUseLeavesOtherFreeVectorsToCheck()
+    {
+        var model = new Model();
+        var sites = new Dimension("site", 2);
+        var a = model.FreeParameter("a", sites);
+        var z = model.FreeParameter("z", sites);
+        model.AddLogDensity(Sum(-0.5 * a * a));
+        // Log simplifies the mean to a direct gather. Only the prediction reads the other element.
+        model.Observe("y", new Normal(Log(Gather(Exp(z), [0])), 1), [0d]);
+        model.Outcome("future", new Normal(Gather(z, [1]), 1), 1);
+        var options = new NutsOptions(3) { Chains = 1, Warmup = 2, Draws = 2 };
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            model.Sample(options, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("z[1]", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

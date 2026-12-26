@@ -21,7 +21,7 @@ internal static class PipelineFormat
 
     // Powers of two for the units of a column. The library writes values near those of a double, which lie between
     // -1074 and 1023. A wider range could make a prediction build very long integers.
-    private const int LargestExponent = 2048;
+    public const int LargestExponent = 2048;
 
     private static readonly SavedFormat s_format = new("axiotypic.pipeline", 1,
         SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
@@ -50,9 +50,7 @@ internal static class PipelineFormat
         {
             var writer = new StepWriter(json, arrays);
             json.WriteStartObject();
-            s_format.Write(json);
-            json.WriteNumber("features", standardizer.FeatureCount);
-            json.WriteString("elementType", ElementType);
+            WriteStart(json, s_format, standardizer.FeatureCount);
             json.WriteStartArray("steps");
             json.WriteStartObject();
             Write(writer, standardizer);
@@ -72,21 +70,7 @@ internal static class PipelineFormat
         where TModel : IRegressionModel
     {
         var file = SavedFile.Read(source, s_format, limits);
-        var content = file.Content;
-        content.CheckObject("format", "version", "features", "elementType", "steps");
-        var features = content.Required("features").Integer<int>();
-        if (features < 1)
-        {
-            throw content.Required("features").Invalid("a positive number");
-        }
-
-        var elementType = content.Required("elementType");
-        if (elementType.Text() != ElementType)
-        {
-            throw SavedFileError.Load(SavedFileError.UnknownType, $"Expected '{ElementType}' at {elementType.Path}.");
-        }
-
-        var steps = content.Required("steps");
+        var (features, steps) = ReadStart(file.Content);
         var count = steps.Count();
         var position = 0;
         foreach (var step in steps.Value.EnumerateArray())
@@ -107,16 +91,44 @@ internal static class PipelineFormat
             LeastSquaresKind => ReadLeastSquares(file, steps.At(1), features),
             _ => new MeanRegressionModel(features, ReadMean(steps.At(1))),
         };
-        if (file.TrainingData != TrainingDataOf(model))
-        {
-            throw SavedFileError.Load(SavedFileError.InvalidValue,
-                "The file does not say correctly what it keeps from the training rows.");
-        }
-
+        CheckTrainingData(file, TrainingDataOf(model));
         return model is TModel typed
             ? new FittedPipeline<TModel>(standardizer, typed)
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
+    }
+
+    /// <summary>Writes the fields before the steps, which are the same in both pipeline formats.</summary>
+    public static void WriteStart(Utf8JsonWriter json, SavedFormat format, int features)
+    {
+        format.Write(json);
+        json.WriteNumber("features", features);
+        json.WriteString("elementType", ElementType);
+    }
+
+    /// <summary>Reads what <see cref="WriteStart"/> writes, and finds the steps.</summary>
+    public static (int Features, SavedField Steps) ReadStart(SavedField content)
+    {
+        content.CheckObject("format", "version", "features", "elementType", "steps");
+        var features = content.Required("features").Integer<int>();
+        if (features < 1)
+        {
+            throw content.Required("features").Invalid("a positive number");
+        }
+
+        var elementType = content.Required("elementType");
+        return elementType.Text() == ElementType
+            ? (features, content.Required("steps"))
+            : throw SavedFileError.Load(SavedFileError.UnknownType, $"Expected '{ElementType}' at {elementType.Path}.");
+    }
+
+    public static void CheckTrainingData(SavedFile file, SavedTrainingData expected)
+    {
+        if (file.TrainingData != expected)
+        {
+            throw SavedFileError.Load(SavedFileError.InvalidValue,
+                "The file does not say correctly what it keeps from the training rows.");
+        }
     }
 
     /// <summary>Gets an array of finite numbers.</summary>
@@ -130,18 +142,20 @@ internal static class PipelineFormat
     public static double[]? OptionalFinite(SavedFile file, SavedField step, string name, int count) =>
         step.Optional(name) is { } field ? Finite(file, field, count) : null;
 
-    private static string KindOf(SavedField step) => step.Required("kind").Text();
+    public static string KindOf(SavedField step) => step.Required("kind").Text();
 
     private static void CheckKind(SavedField step)
     {
         var kind = KindOf(step);
         if (kind is not (StandardizerKind or RidgeKind or LeastSquaresKind or MeanKind))
         {
-            // Quote only a short, plain name, because the text can come from anyone.
-            throw SavedFileError.Load(SavedFileError.UnknownStep,
-                $"This library has no step '{(SavedArray.IsName(kind) ? kind : "?")}'. See {step.Path}.");
+            throw UnknownStep(step, kind);
         }
     }
+
+    // Quote only a short, plain name, because the text can come from anyone.
+    public static FormatException UnknownStep(SavedField step, string kind) => SavedFileError.Load(
+        SavedFileError.UnknownStep, $"This library has no step '{(SavedArray.IsName(kind) ? kind : "?")}'. See {step.Path}.");
 
     private static void Write(StepWriter writer, FittedStandardizer standardizer)
     {

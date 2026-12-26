@@ -10,7 +10,7 @@ in `Axiotypic.Bayesian`.
 | --- | --- | --- |
 | [Axiotypic.Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md) | Labeled series, data frames, statistics, linear algebra and optimization | Yes |
 | [Axiotypic.Numerics.FSharp](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.FSharp/README.md) | Reductions of F# arrays that keep units of measure | Yes |
-| [Axiotypic.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md) | Bayesian models and inference | No, it is in development |
+| [Axiotypic.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md) | Bayesian models and inference | Yes, after version 0.22.0 |
 
 The [API reference](api/index.html) describes every public type in these libraries. To install a package, follow
 [use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed).

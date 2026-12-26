@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Bayesian models and inference over Axiotypic numerical data.</Description>
-    <IsPackable>true</IsPackable>
     <!-- NumericValues uses MemoryMarshal to read query points that are doubles from generic code without a copy. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

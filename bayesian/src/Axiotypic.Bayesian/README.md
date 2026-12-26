@@ -1,13 +1,16 @@
 # Axiotypic.Bayesian
 
-Build a Bayesian model from expressions and sample it with NUTS. Then check the fit, predict, compare models, update
-with new data and save the draws. The [design builder][modeling] provides the shared schema, observations and contrasts.
+Build a Bayesian model from expressions and sample it with NUTS. Then check the fit, predict, compare models, update with
+new data and save the draws. See the [design builder][modeling] for the shared schema, observations and contrasts.
+Version 0.22.0 and earlier do not include this package.
 
-Reference `Axiotypic.Bayesian` to use the graph directly from C# or F#. The optional [F# companion][fsharp] adds a
-computation expression for composing models.
+F# callers can use the graph directly or compose models with the optional [computation expression][fsharp], which is in
+a package of its own.
 
-For a browser app on .NET 11, [set `UseMonoRuntime` to `false`][browser]. Otherwise the build fails with `AXNU0001`
-because the default runtime can give incorrect numerical results.
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
 
 ## Predict the next nine tosses
 
@@ -47,7 +50,7 @@ Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicate
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
-See the [F# version][globe-fsharp] and the [checks against exact results][globe-tests].
+See the [F# version][fsharp-globe] and the [checks against exact results][globe-tests].
 
 ## Start with a complete program
 
@@ -59,6 +62,15 @@ the rate of a new group, then saves the draws and loads them again. Read it in [
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart -c Release
 dotnet run --project bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp -c Release
 ```
+
+Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
+saved draws. Run either as above, replacing `QuickStart` with the name of the sample.
+
+- **GrowthCurve** ([C#][growth-curve-csharp], [F#][growth-curve-fsharp]) fits a straight line plus a smooth
+  departure. Compare the log odds, the expected score and one child's score at each age. The file keeps the curve
+  at the seven reporting ages, so it can answer the same questions after loading.
+- **Updating** ([C#][updating-csharp], [F#][updating-fsharp]) predicts for a new child before any tests and again
+  after each of three tests. Compare the last prediction with a fit that includes all the children.
 
 ## Compile Gaussian regression
 
@@ -252,7 +264,7 @@ remaining positive pivot with the original predictive variance at that query. A 
 have much more uncertainty than a nearby point.
 
 See [the conditioning equations][conditioning], [Murray's Cholesky derivatives](https://arxiv.org/abs/1602.07527) and
-[the independent checks][gp-tests].
+[the independent checks][curve-tests].
 
 ## Fit an approximate curve
 
@@ -461,10 +473,10 @@ standard normal priors. The graph gathers the relevant deviations by key and mul
 summary shows the key, such as `school.slope.effect[C]`. With several slopes the names use `slope1`, `slope2` and so on
 in local column order. Corresponding `.scale` and `.z` draws are available.
 
-The [LKJ construction][lkj] uses one logit per partial correlation. `school.correlation.logits` stores these
-coordinates. `school.correlation` stores ordinary correlations in strict lower-triangle row order. With three
-coefficients the pairs are (1,0), (2,0), (2,1). The transformed density includes the Jacobian once. Both prior
-simulation and NUTS use this parameterization.
+The [LKJ construction][lkj] uses one logit per partial
+correlation. `school.correlation.logits` stores these coordinates. `school.correlation` stores ordinary correlations
+in strict lower-triangle row order. With three coefficients the pairs are (1,0), (2,0), (2,1). The transformed density
+includes the Jacobian once. Both prior simulation and NUTS use this parameterization.
 
 ### Predict for fitted groups
 
@@ -482,14 +494,14 @@ var means = model.PredictExpected(fit)["next"];
 var simulated = model.Simulate(fit, seed: 456)["next"];
 ```
 
-Call `ForRows` explicitly for a new population design even when an intercept-only block keeps its original local design
-and membership. A predictor that doubles as a grouping must match the mapped keys on every row. The mapping rejects
-missing or unseen keys. Adding observations for genuinely new groups requires
+Call `ForRows` explicitly for a new population design even when an intercept-only block keeps its original
+local design and membership. A predictor that doubles as a grouping must match the mapped keys on every
+row. The mapping rejects missing or unseen keys. Adding observations for genuinely new groups requires
 [an explicit update model](#update-a-posterior-with-new-evidence). A plain prediction without the group terms is
 rejected. For reusable components, pass `model.Scope("school")` into an ordinary method. Nested scopes qualify parameter
-and output names on the same model. [The F# example][design-graph] checks a component against the diagonal formula, and
-[the C# tests][hierarchical-tests] compare a correlated component with the formula and the independent two-slope
-fixture.
+and output names on the same model. [The F# example][design-graph] checks a component against the
+diagonal formula, and [the C# tests][hierarchical-tests] compare a correlated
+component with the formula and the independent two-slope fixture.
 
 ### Predict for previously unseen groups
 
@@ -1013,8 +1025,8 @@ This section and the next three use the parts of the sampler directly. They are 
 `Axiotypic.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step. For a model,
 call [`Model.Sample`](#inspect-named-posterior-draws). It and `NutsOptions` are in `Axiotypic.Bayesian`.
 
-[LeapfrogIntegrator][integrator] advances a position and momentum for any [ILogDensity][density]. It uses the two half
-momentum updates and full position update in
+[LeapfrogIntegrator][leapfrog] advances a position and momentum for any
+[ILogDensity][log-density]. It uses the two half momentum updates and full position update in
 [Neal, MCMC Using Hamiltonian Dynamics, equations 2.28–2.30](https://arxiv.org/abs/1206.1901). The example uses the
 compiled regression above with a diagonal inverse mass. Omitting the second constructor argument gives unit mass.
 
@@ -1049,9 +1061,9 @@ enough to hide changes in the log density itself.
 
 ## Build a No-U-Turn trajectory
 
-Use the same integrator for successive [NUTS transitions][trajectory]. The starting state owns a cached evaluation of
-the Gaussian target above. Each `Transition` samples fresh Gaussian momentum with covariance equal to the mass, then
-reuses that evaluation.
+Use the same integrator for successive [NUTS transitions][trajectory]. The starting state
+owns a cached evaluation of the Gaussian target above. Each `Transition` samples fresh Gaussian
+momentum with covariance equal to the mass, then reuses that evaluation.
 
 ```csharp
 var nuts = new NutsTrajectory(integrator, stepSize: 0.4, maxDepth: 8);
@@ -1099,9 +1111,9 @@ var first = warm.Trajectory.Transition(warm.State, stream);
 var second = warm.Trajectory.Transition(first.State, stream);
 ```
 
-[Warm-up][warmup] leaves the caller's state and diagonal mass unchanged. It retains only the last endpoint and aggregate
-diagnostics. Exclude that endpoint and all adaptation transitions from posterior summaries. To skip adaptation entirely,
-construct a fixed-step trajectory directly.
+[Warm-up][warmup] leaves the caller's state and diagonal mass unchanged. It retains only
+the last endpoint and aggregate diagnostics. Exclude that endpoint and all adaptation transitions
+from posterior summaries. To skip adaptation entirely, construct a fixed-step trajectory directly.
 
 - Unless you pass `initialStepSize`, draw momentum once and try one leapfrog step of size 1. Double or halve the step
   until acceptance crosses 0.5. Every trial reuses the initial position and momentum. A non-finite proposal triggers a
@@ -1131,27 +1143,27 @@ sample.CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(
     buffer, [settings.Chains, settings.Draws, sample.CoordinateCount]));
 ```
 
-A [chain][sample] owns the retained unconstrained positions. Its read-only tensor view has axes `[draw, coordinate]`.
-Use the compiled model's parameter blocks to interpret coordinates, including any transformations. `CopyDrawsTo` writes
-a caller-owned `[chain, draw, coordinate]` tensor, including the final axis for a scalar. Every retained transition has
-a log density, energy, termination reason, depth, leapfrog count, mean acceptance and maximum energy increase. Inspect
-divergences and depth limits separately during warm-up and sampling. These diagnostics alone cannot establish
-convergence.
+A [chain][sample] owns the retained unconstrained positions. Its read-only tensor view has axes
+`[draw, coordinate]`. Use `Parameters` of the compiled model to interpret coordinates, including any transformations.
+`CopyDrawsTo` writes a caller-owned `[chain, draw, coordinate]` tensor, including the final axis for a scalar. Every
+retained transition has a log density, energy, termination reason, depth, leapfrog count, mean acceptance and maximum
+energy increase. Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics
+alone cannot establish convergence.
 
-[NutsSampler][sampler] starts each chain at its own random point, so that R-hat can show when chains disagree. It draws
-every unconstrained coordinate uniformly between −2 and 2. If the log density or its gradient is not finite there, the
-chain tries another point. After 100 tries, sampling stops with an error that names the chain and says which of the two
-was not finite. To choose the starting points yourself, pass one finite vector per chain as `initialPositions`. They are
-used exactly as given. Do so when the posterior lies far outside this range on the unconstrained scale. A compiled model
-supports concurrent evaluation. Use a worker limit of one for a custom target that requires serial evaluation. The seed
-and chain index determine each Philox stream. One stream per chain supplies its random start, its warm-up and its draws,
-in that order. Each chain takes one worker. If the limit is higher than the number of running chains, a compiled model
-with many rows shares the other workers between the chains and uses them inside each evaluation. By default the
-scheduler decides how many chains run at once, which can be more than the number of processors. The number of processors
-then sets how many workers the rows can use. Set a positive limit to cap both. Changing the worker limit preserves chain
-ordering and results for a deterministic target on the same runtime and hardware. Pass a cancellation token to stop
-between leapfrog steps. A canceled run returns no partial sample. An exception thrown while a chain runs stops the other
-chains and arrives inside an `AggregateException`.
+[NutsSampler][sampler] starts each chain at its own random point, so that R-hat can show when chains
+disagree. It draws every unconstrained coordinate uniformly between −2 and 2. If the log density or its gradient is not
+finite there, the chain tries another point. After 100 tries, sampling stops with an error that names the chain and says
+which of the two was not finite. To choose the starting points yourself, pass one finite vector per chain as
+`initialPositions`. They are used exactly as given. Do so when the posterior lies far outside this range on the
+unconstrained scale. A compiled model supports concurrent evaluation. Use a worker limit of one for a custom target that
+requires serial evaluation. The seed and chain index determine each Philox stream. One stream per chain supplies its
+random start, its warm-up and its draws, in that order. Each chain takes one worker. If the limit is higher than the
+number of running chains, a compiled model with many rows shares the other workers between the chains and uses them
+inside each evaluation. By default the scheduler decides how many chains run at once, which can be more than the number
+of processors. The number of processors then sets how many workers the rows can use. Set a positive limit to cap both.
+Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and
+hardware. Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample. An
+exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
 
 `NutsWarmup.RunAdaptive` exposes the same warm-up on one starting state. It estimates the diagonal
 **inverse mass** from the marginal variances of unconstrained positions. A wider coordinate gets a
@@ -1245,9 +1257,9 @@ var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
 var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 ```
 
-[ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]` view
-has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize` also
-accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
+[ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]`
+view has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize`
+also accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
 bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting
@@ -1261,12 +1273,12 @@ Fewer than four draws per chain, non-finite draws or no variation give undefined
 at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
 independent starts. Check divergences, depth limits and several parameters together.
 
-[Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221). Use
-`EvaluateRanks` for all three together, or request each by name. They also appear on each unweighted chain summary.
-Weighted draws and particles resampled across chains report `NaN` for all three. After
-[resampling and moving](#compare-chains-after-moves) or [importing moved draws](#import-a-fit-from-netmc),
-rank-normalized R-hat is available if the chains stayed separate. The Monte Carlo standard error of the mean uses mean
-ESS.
+[Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
+Use `EvaluateRanks` for all three together, or request each by name. They also appear
+on each unweighted chain summary. Weighted draws and particles resampled across chains report
+`NaN` for all three. After [resampling and moving](#compare-chains-after-moves) or
+[importing moved draws](#import-a-fit-from-netmc), rank-normalized R-hat is available
+if the chains stayed separate. The Monte Carlo standard error of the mean uses mean ESS.
 
 - `RankNormalizedRHat` takes the larger split R-hat from normal scores of the draws and of absolute deviations from the
   pooled median. Folding helps detect differences in scale even when chain means agree.
@@ -1320,26 +1332,26 @@ energies.
 
 ## Execution and validation
 
-[Expressions][expressions] support arithmetic, negation, scalar broadcasting, constants and the [functions][functions]
-for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers, design columns and fixed matrix
-products. Match vector lengths exactly except for single values. Keep all parameters in the same model and connect each
-to the target.
+[Expressions][expr] support arithmetic, negation, scalar broadcasting, constants and the
+[functions][functions] for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers,
+design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
+parameters in the same model and connect each to the target.
 
 Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. The graph also
 recognizes `Log(Logistic(x))`, `Log(1 - Logistic(x))` and `Log(Exp(x))` directly. This keeps log values
 and gradients finite even when a separately computed probability would round to zero or one.
 
-[Compilation][compilation] walks the graph iteratively and gives each distinct node one slice of storage. It evaluates
-nodes in dependency order and propagates derivatives in reverse order, as described by
-[Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs over its whole slice with
-`TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few units in the last
-place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
+[Compilation][compiled-model] walks the graph iteratively and gives each distinct node one slice of
+storage. It evaluates nodes in dependency order and propagates derivatives in reverse order, as described
+by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs over its whole slice
+with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
+units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
 
 A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
-in [blocks][row-blocks] of 1,024 rows instead. Each block runs forward and then backward while its values are still in
-the processor's cache. The model alone decides the blocks and the order in which their results are added, so the number
-of threads does not change the result. The [measurements][measurements] compare blocks with whole vectors. These always
-run as a whole:
+in [blocks][row-blocks] of 1,024 rows instead. Each block runs forward and then backward while its values
+are still in the processor's cache. The model alone decides the blocks and the order in which their results are added, so
+the number of threads does not change the result. The [measurements][row-block-timings] compare
+blocks with whole vectors. These always run as a whole:
 
 - a Gaussian process
 - a binomial likelihood of a probability that is not [converted to log odds](#fit-counts-with-any-probability)
@@ -1873,8 +1885,8 @@ file does not hold them, so it throws an exception that starts with `TrainingDat
 save. If you know that both files have the same rows in the same order, `Pointwise` gives the values to compare yourself.
 
 `Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
-damaged or unknown file throws `FormatException` with a word for the reason. The [file layout][layout] describes every
-field. It can still change before the first stable release.
+damaged or unknown file throws `FormatException` with a word for the reason. The [file layout][saved-fields] describes
+every field. It can still change before the first stable release.
 
 ### Import a fit from NetMC
 
@@ -1964,7 +1976,8 @@ the same as in NetMC, apart from rounding and the missing sample size of moved d
   down and Axiotypic rounds it up. The smoothed weights and Pareto k can therefore differ.
 
 **What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
-fixed words as for [other saved files][errors]. The largest file is 256 MiB unless you pass other `SavedFileLimits`.
+fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
 
 ## Compare predictive accuracy
 
@@ -2023,9 +2036,9 @@ so it cannot detect swapped units with identical responses and denominators.
 
 ## Random streams
 
-[InferenceStreams][streams] constructs a fresh Numerics Philox generator for each logical stream. Record the scheme
-`philox4x64-10-v1` and the four fields below. Bits are numbered from the least significant bit. Pack the fields
-numerically, independent of machine byte order.
+[InferenceStreams][streams] constructs a fresh Numerics Philox generator for each logical
+stream. Record the scheme `philox4x64-10-v1` and the four fields below. Bits are numbered from the
+least significant bit. Pack the fields numerically, independent of machine byte order.
 
 | Field | Location | Meaning |
 | --- | --- | --- |
@@ -2075,19 +2088,23 @@ exact and published posteriors. The [validation page][validation] says what thes
 
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md
 [fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md
-[globe-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
+[fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
 [quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs
 [quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
+[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve/Program.cs
+[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
+[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating/Program.cs
+[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
-[gp-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
+[curve-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
 [basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs
 [lkj]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/multiple-varying-slopes.md#implement-the-lkj-prior
 [design-graph]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx
 [hierarchical-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
-[integrator]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
-[density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/ILogDensity.cs
+[leapfrog]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
+[log-density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/ILogDensity.cs
 [trajectory]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
 [warmup]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSample.cs
@@ -2095,14 +2112,13 @@ exact and published posteriors. The [validation page][validation] says what thes
 [posterior]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Posterior.cs
 [chain-diagnostics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/ChainDiagnostics.cs
 [rank-diagnostics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/RankDiagnostics.cs
-[expressions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Expr.cs
+[expr]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Expr.cs
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/Functions.cs
-[compilation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/CompiledModel.cs
+[compiled-model]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/CompiledModel.cs
 [row-blocks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/CompiledModel.RowBlocks.cs
-[measurements]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/benchmarks/Row-blocks-performance.md
-[layout]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-posterior
-[errors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#errors
+[row-block-timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/benchmarks/Row-blocks-performance.md
+[saved-fields]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-posterior
+[saved-errors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#errors
 [streams]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs
-[tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests
+[tests]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/test/Axiotypic.Bayesian.Tests
 [validation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/numerical-validation.md
-[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app

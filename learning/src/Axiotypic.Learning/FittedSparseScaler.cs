@@ -18,6 +18,9 @@ public sealed class FittedSparseScaler
     /// <summary>Population standard deviations of the training columns, with scale one for constant columns.</summary>
     public ReadOnlySpan<double> Scales => _scales;
 
+    // A saved file reads this array without copying it. Do not change it.
+    internal double[] State => _scales;
+
     /// <summary>Divides each value by the scale of its column and returns the result as a new matrix.</summary>
     /// <remarks>The result stores the same entries as the input, so every other value stays zero.</remarks>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a
@@ -44,7 +47,7 @@ public sealed class FittedSparseScaler
 
         var scaled = SparseMatrix.FromCompressedRows<double>(features.RowCount, FeatureCount, features.RowOffsets,
             columns, values);
-        if (SparseData.FindNonfinite(scaled) is var (row, column))
+        if (SparseData.FindInvalidFeature(scaled) is var (row, column))
         {
             throw new OverflowException($"Scaled value at row {row}, column {column} is outside the finite double range.");
         }

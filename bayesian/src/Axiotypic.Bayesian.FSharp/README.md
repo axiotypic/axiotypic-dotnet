@@ -1,15 +1,17 @@
 # Axiotypic.Bayesian.FSharp
 
-Use `bayes` to compose reusable F# model fragments over the [Bayesian graph][core]. Reference
-`Axiotypic.Bayesian.FSharp` to get both the companion and the core. The core has no dependency on F#.
+Use `bayes` to compose reusable F# model fragments over the [Bayesian graph][core]. This package brings in the core
+package, `Axiotypic.Bayesian`, which has no dependency on F#. Version 0.22.0 and earlier do not include either package.
 
-For a browser app on .NET 11, [set `UseMonoRuntime` to `false`][browser]. Otherwise the build fails with `AXNU0001`
-because the default runtime can give incorrect numerical results.
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
 
 ## Predict the next nine tosses
 
-In [the globe example][globe], six of nine tosses land on water. Start with a uniform prior on the probability of water.
-Register the observed count inside `bayes`.
+In [the globe example][core-globe], six of nine tosses land on water. Start with a uniform prior on the probability of
+water. Register the observed count inside `bayes`.
 
 ```fsharp
 open System
@@ -38,9 +40,12 @@ printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average ex
 ```
 
 `SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
-Check [sampling diagnostics][diagnostics] before using the draws. The posterior mean probability is 7/11. The expected
-counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds observation
-noise. See the [executable checks][globe-tests] and the [multilevel QuickStart][quickstart].
+Check [sampling diagnostics][core-convergence] before using the draws. The posterior mean probability is 7/11. The
+expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
+observation noise. See the [executable checks][globe-tests] and the [multilevel QuickStart][quickstart].
+
+[GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
+score after each visit and compares the last update with a joint refit.
 
 ## Compose model fragments
 
@@ -81,11 +86,12 @@ Symbolic expressions belong to one graph.
 is created. Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating
 the program if subsequent builds should see the same values. Sampling is always explicit.
 
-`observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution
-can give. For example, a `Beta` value is more than 0 and less than 1. See the [limits of each distribution][continuous].
+`observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution can
+give. For example, a `Beta` value is more than 0 and less than 1. See the [limits of each
+distribution][core-continuous].
 
 Use `observeNumeric` for an array of another number type, such as `int` or `decimal`. It converts each value to a float
-when the program is built, which can round. See [other number types][numbers].
+when the program is built, which can round. See [other number types][core-numbers].
 
 ```fsharp
 let counts =
@@ -111,16 +117,16 @@ let spreads =
 
 To show names in a summary, give the dimension one name per element, such as
 `Dimension("site", [| "Leeds"; "York"; "Hull" |])`. The first line for `spread` is then `spread[Leeds]`. `parameterBy`
-shows the group keys. See [Name the elements in a summary][summary].
+shows the group keys. See [Name the elements in a summary][core-names].
 
 - If an input has the same element names as the new parameter in another order, building the model throws an
   `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. `coefficients` pairs
-  inputs with the columns by position and compares no names. See [Pair the inputs of a distribution][pairing].
-- A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly. For
-  arithmetic or an overloaded method, bind the result first. For example, use `let mean = a + b` followed by
-  `Normal(mean, 1.)`. F# can otherwise try to resolve the calculation as a `DistributionInput`. With
-  `let spread scale = HalfNormal scale`, F# infers `DistributionInput` and warns at `spread 1.` (FS3391). Give the
-  argument a type, as in `let spread (scale: float) = HalfNormal scale`.
+  inputs with the columns by position and compares no names. See [Pair the inputs of a distribution][core-pairs].
+- A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly.
+  For arithmetic or an overloaded method, bind the result first. For example, use `let mean = a + b` followed by
+  `Normal(mean, 1.)`. F# can otherwise try to resolve the calculation as a `DistributionInput`.
+  With `let spread scale = HalfNormal scale`, F# infers `DistributionInput` and warns at `spread 1.` (FS3391).
+  Give the argument a type, as in `let spread (scale: float) = HalfNormal scale`.
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
@@ -142,8 +148,8 @@ let passes (counts: BinomialResponse) =
     }
 ```
 
-See the core README for the [mean and variance][priors] of each prior and for the [beta-binomial][beta-binomial]
-distribution.
+See the core README for the [mean and variance][core-priors] of each prior and for the
+[beta-binomial][core-beta-binomial] distribution.
 
 ## Binomial counts with any probability
 
@@ -160,7 +166,7 @@ let cures (doses: Expr) (counts: BinomialResponse) =
     }
 ```
 
-The core README explains the [limits at 0 and 1][probability].
+The core README explains the [limits at 0 and 1][core-probability].
 
 The [formula factories][modeling] `Formula` and `SeriesFormula` also have a `Binomial` and a `Poisson`, which make a
 response from counts. F# uses the ones that you open last:
@@ -184,7 +190,7 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-The core README explains [rates of 0 and below][poisson].
+The core README explains [rates of 0 and below][core-rate].
 
 ## Smooth curves
 
@@ -206,9 +212,9 @@ let curve =
 ```
 
 `draws.PredictCurve("trend", [| 1.; 3. |])` evaluates the curve at new inputs, and `FittedCurve` gives it to an
-[update][update].
+[update][core-curve-update].
 
-See [how to choose the basis][basis].
+See [how to choose the basis][core-basis].
 
 ## Varying intercepts and slopes
 
@@ -236,8 +242,8 @@ For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution, use a population-only specification
 and `observeWithEffects` or `observeGaussianWithEffects`. The core adds any fixed offset once.
 
-See the [full school example][school], [public signatures][signatures] and [executable checks][tests]. Use `Step.ofFunc`
-and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
+See the [full school example][schools], [public signatures][signatures] and [executable checks][tests]. Use
+`Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
 
 ## Check the sampler
 
@@ -267,7 +273,7 @@ let check = updated.UpdateDiagnostics.WeightCheck
 ```
 
 The normalizing constant cancels. Both forms accept `smooth = false` and a `cancellationToken`. See the
-[weight checks][weights] before using the result.
+[weight checks][core-weights] before using the result.
 
 ## Save and reload draws
 
@@ -285,7 +291,7 @@ let load (path: string) =
     ParameterDraws.Load<Posterior> file
 ```
 
-To use LOO or WAIC after a reload, [save the log likelihoods][likelihoods] with the draws. The file then has values that
+To use LOO or WAIC after a reload, [save the log likelihoods][core-scores] with the draws. The file then has values that
 can reveal the responses:
 
 ```fsharp
@@ -295,8 +301,8 @@ let saveScored path (model: Model) (fit: Posterior) =
 let score path = (load path).LogLikelihood("y").Loo()
 ```
 
-Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to [predict without the model][reload]. Or build the model
-again and use it with the reloaded draws. It must match the file:
+Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to [predict without the model][core-saving]. Or build the
+model again and use it with the reloaded draws. It must match the file:
 
 ```fsharp
 open System
@@ -307,25 +313,26 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 ```
 
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md
-[globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses
-[diagnostics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
+[core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses
+[core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
-[continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
-[numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
-[summary]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
-[pairing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution
-[priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors
-[beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial
-[probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability
+[growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
+[updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
+[core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
+[core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
+[core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
+[core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution
+[core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors
+[core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial
+[core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md
-[poisson]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate
-[update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve
-[basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions
-[school]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-fsharp-api.md
+[core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate
+[core-curve-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve
+[core-basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions
+[schools]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-fsharp-api.md
 [signatures]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
-[likelihoods]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
-[reload]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
-[weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
-[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
+[core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
+[core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws

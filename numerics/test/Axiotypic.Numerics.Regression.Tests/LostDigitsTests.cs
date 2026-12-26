@@ -1085,11 +1085,15 @@ public sealed class LostDigitsTests
     [Fact]
     public void APairsBootstrapKeepsTheTiesOfAMean()
     {
-        // Half of the responses are 1, so many samples have exactly the same mean, and BCa counts each of them as half.
+        // Counting ones gives 425 samples below eight and 187 ties. The delete-one means are symmetric, so
+        // the acceleration is zero and the adjusted quantiles fall in the groups with four and twelve ones.
         var token = TestContext.Current.CancellationToken;
         var binary = Fit(Mean(16), [.. Enumerable.Range(0, 16).Select(i => i / 8.0 < 1 ? 0.0 : 1)]);
-        var interval = PairsBootstrap.ConfidenceIntervals(binary, 999, 8,
-            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: token).Intervals[0];
+        var result = PairsBootstrap.ConfidenceIntervals(binary, 999, 8,
+            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: token);
+        Assert.Equal(425, result.Replicates.Count(r => r.Estimates[0] < 0.5));
+        Assert.Equal(187, result.Replicates.Count(r => r.Estimates[0] == 0.5));
+        var interval = result.Intervals[0];
         Assert.Equal(0.25, interval.Lower);
         Assert.Equal(0.75, interval.Upper);
 
@@ -1109,6 +1113,21 @@ public sealed class LostDigitsTests
                 Assert.Equal(expected, bootstrap.Intervals[j]);
             }
         }
+    }
+
+    [Fact]
+    public void APairsBootstrapOfAMeanKeepsExactTiesWhenItReplacesTheInterval()
+    {
+        // The larger value occurs 0, 1, 2 or 3 times in 49, 93, 50 and 7 samples. The 93 ties count half.
+        // The delete-one means give acceleration 1 / (6 sqrt(6)), so both BCa limits fall in the extreme groups.
+        const double Shift = 1e14;
+        var fit = Fit(Mean(3), [Shift, Shift, Shift + 1]);
+        var result = PairsBootstrap.ConfidenceIntervals(fit, 199, 8, Contrast.Linear(fit.Schema, [2]),
+            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: TestContext.Current.CancellationToken);
+        var interval = result.Intervals[0];
+        Assert.Equal(2 * Math.Sqrt((199.0 * 356 - 214 * 214) / (199 * 198 * 9)), interval.StandardError, 1e-14);
+        Assert.Equal(2 * Shift, interval.Lower);
+        Assert.Equal(2 * (Shift + 1), interval.Upper);
     }
 
     [Fact]
@@ -1134,13 +1153,25 @@ public sealed class LostDigitsTests
     public void APairsBootstrapOfAMeanNeedsNoResidualDeviation()
     {
         // Without a second row there is no residual deviation. BCa leaves out one of two rows.
-        Assert.Equal([1, 0, 1, 1], Limits(Bootstrap(Fit(Mean(1), [1]), null)[0]));
-        var fit = Fit(Mean(2), [1, Math.BitIncrement(1.0)]);
+        var single = Fit(Mean(1), [1]);
+        foreach (var method in new[] { BootstrapIntervalMethod.Percentile, BootstrapIntervalMethod.Basic })
+        {
+            var result = PairsBootstrap.ConfidenceIntervals(single, 99, 8, method: method,
+                cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(0, result.Failed);
+            Assert.Equal([1, 0, 1, 1], Limits(result.Intervals[0]));
+        }
+
+        // In steps of one double the means are 0, 1/2 and 1, with frequencies 18, 53 and 28.
+        var next = Math.BitIncrement(1.0);
+        var fit = Fit(Mean(2), [1, next]);
         var bootstrap = PairsBootstrap.ConfidenceIntervals(fit, 99, 8, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated,
             cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal([1, Math.BitIncrement(1.0)], bootstrap.Jackknife.Select(refit => refit.Estimates![0]).Order());
+        Assert.Equal(0, bootstrap.FailedJackknife);
+        Assert.Equal([next, 1], bootstrap.Jackknife.Select(refit => refit.Estimates![0]));
+        Assert.Equal(0.3387774350284213, bootstrap.Intervals[0].StandardError / (next - 1), 1e-14);
         Assert.Equal(1, bootstrap.Intervals[0].Lower);
-        Assert.Equal(Math.BitIncrement(1.0), bootstrap.Intervals[0].Upper);
+        Assert.Equal(next, bootstrap.Intervals[0].Upper);
 
         static double[] Limits(BootstrapResult result) => [result.Estimate, result.StandardError, result.Lower, result.Upper];
     }
@@ -1168,6 +1199,12 @@ public sealed class LostDigitsTests
         var fit = Fit(new DesignMatrixBuilder().Continuous("one", [.. y.Select(_ => 1.0)]).Build(), y);
         var expected = Bootstrap(fit, null)[0];
         var actual = Bootstrap(fit, Contrast.Linear(fit.Schema, [1e308]))[0];
+
+        // Each coefficient is a sample mean. The 99 sample totals sum to -372 and their squares to 73584.
+        var deviation = Math.Sqrt((99.0 * 73584 - 372 * 372) / (99 * 98 * 100 * 100));
+        Assert.Equal(deviation, actual.StandardError / 1e308, 1e-14);
+        Assert.Equal(-0.513, actual.Lower / 1e308, 1e-14);
+        Assert.Equal(0.513, actual.Upper / 1e308, 1e-14);
         Assert.Equal(expected.StandardError, actual.StandardError / 1e308, 1e-12);
         Assert.Equal(expected.Lower, actual.Lower / 1e308, 1e-12);
         Assert.Equal(expected.Upper, actual.Upper / 1e308, 1e-12);
@@ -1274,6 +1311,27 @@ public sealed class LostDigitsTests
         Assert.InRange(corrected, 1, Count - 1);
     }
 
+    [Theory]
+    [InlineData(BootstrapIntervalMethod.Percentile)]
+    [InlineData(BootstrapIntervalMethod.Basic)]
+    [InlineData(BootstrapIntervalMethod.BiasCorrectedAndAccelerated)]
+    public void APairsBootstrapKeepsTheSpreadWhenTheOffsetDominatesTheSum(BootstrapIntervalMethod method)
+    {
+        // The 99 sample totals sum to 7869 and their squares to 632675. A constant offset leaves their
+        // variance unchanged even when the sum of the offsets overflows.
+        var y = Enumerable.Range(0, Count).Select(i => (double)(i % 5)).ToArray();
+        var expected = Math.Sqrt((99.0 * 632675 - 7869 * 7869) / (99 * 98 * Count * Count));
+        foreach (var shift in new[] { 1e30, 1e307 })
+        {
+            var fit = Fit(Mean(Count), y, Enumerable.Repeat(-shift, Count).ToArray());
+            var result = PairsBootstrap.ConfidenceIntervals(fit, 99, 8, method: method,
+                cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(expected, result.Intervals[0].StandardError, 1e-14);
+            Assert.Equal(shift, result.Intervals[0].Lower);
+            Assert.Equal(shift, result.Intervals[0].Upper);
+        }
+    }
+
     [Fact]
     public void APairsBootstrapOfASaturatedFitReportsItsFailures()
     {
@@ -1359,6 +1417,28 @@ public sealed class LostDigitsTests
         {
             var fit = Fit(Groups(origin, intercept: true, last: Far), response);
             return Bootstrap(fit, Contrast.Linear(fit.Schema, [1, 0, 0, origin + 20]))[0];
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 2.6031706038245235e-10)]
+    [InlineData(2, 1.882542450527117e-10)]
+    public void APairsBootstrapOfCountsChecksForSpreadHiddenByRounding(int seed, double expected)
+    {
+        // A two-group Poisson fit gives the log mean of the even rows at the first predictor value.
+        // The references are sample deviations of log(1 + mean(i % 3) / 1e9) over those rows in each draw.
+        // With the predictor far from zero the two rounded terms can give ten identical estimates.
+        var counts = Enumerable.Range(0, Count).Select(i => 1_000_000_000 + i % 2 * 500_000_000 + i % 3).ToArray();
+        Assert.Equal(expected, Interval(0).StandardError, 0.01 * expected);
+        IsRefused(() => Interval(1e9));
+
+        BootstrapResult Interval(double origin)
+        {
+            var t = Enumerable.Range(0, Count).Select(i => origin + i % 2).ToArray();
+            var design = new DesignMatrixBuilder().Intercept().Continuous("t", t).Build();
+            var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Poisson(counts), Link.Log)).GetFitOrThrow();
+            return PairsBootstrap.ConfidenceIntervals(fit, 10, (ulong)seed, Contrast.Linear(fit.Schema, [1, origin]),
+                cancellationToken: TestContext.Current.CancellationToken).Intervals[0];
         }
     }
 
