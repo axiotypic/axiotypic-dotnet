@@ -277,11 +277,54 @@ public sealed class LuFactorization
             unitDiagonal: true, solveUpper: true, permutation: _permutation);
     }
 
+    /// <summary>Returns a new matrix with the inverse of a nonsingular square matrix.</summary>
+    /// <remarks>
+    /// Use this to read entries of the inverse. To solve A x = b, use <see cref="Solve(ReadOnlySpan{double})"/>. It is
+    /// faster, and leaves a smaller residual b − A x if A is nearly singular.
+    /// <see cref="EstimateReciprocalConditionNumber"/> warns of most such matrices, and this method does not check it.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
+    /// <exception cref="OverflowException">An entry of the inverse exceeds the range of double precision.</exception>
+    public NumericMatrix<double> GetInverse()
+    {
+        EnsureSolvable();
+        var order = RowCount;
+        var inverse = new double[_packed.Length];
+        var factors = new ReadOnlyTensorSpan<double>(_packed, [order, order]);
+        using var buffer = new PooledBuffer<double>(order * Math.Min(order, SolvePanels.MaxWidth));
+        for (int first = 0, width; first < order; first += width)
+        {
+            // These columns of L⁻¹ are zero before the first row, so solve for the rest of them.
+            width = Math.Min(order - first, SolvePanels.MaxWidth);
+            var panel = buffer.Values[..(order * width)];
+            panel.Clear();
+            for (var j = 0; j < width; j++)
+            {
+                panel[(first + j) * width + j] = 1;
+            }
+
+            Triangular.SubstitutePanel(factors[first.., first..], panel[(first * width)..], width, Triangle.Lower,
+                unitDiagonal: true);
+            Triangular.SubstitutePanel(factors, panel, width, Triangle.Upper);
+
+            // The factors are those of the rows in another order, which is the order of the columns here.
+            for (var i = 0; i < order; i++)
+            {
+                for (var j = 0; j < width; j++)
+                {
+                    inverse[i * order + _permutation[first + j]] = panel[i * width + j];
+                }
+            }
+        }
+
+        return new(inverse, order, order);
+    }
+
     private void EnsureSolvable()
     {
         if (RowCount != ColumnCount || HasZeroPivot)
         {
-            throw new InvalidOperationException("An LU solve requires a square matrix with nonzero pivots.");
+            throw new InvalidOperationException("An LU solve or inverse requires a square matrix with nonzero pivots.");
         }
     }
 }

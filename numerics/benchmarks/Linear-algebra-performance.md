@@ -141,6 +141,30 @@ and 100. It holds three copies of each version, because the place of the code in
 times all the copies in short batches, in a random order, and takes the lower quartile of the batches for each copy.
 The median is over six runs and three copies.
 
+## Inverses
+
+[InverseBenchmarks](Axiotypic.Numerics.Benchmarks/InverseBenchmarks.cs) compares `GetInverse` with a call of `SolveMany`
+for the columns of the identity matrix, which gives the same inverse. The factorization is not part of the time. These
+times are for one thread of a shared 4-core Intel Xeon virtual machine at 2.80 GHz, with Linux x64, .NET 11.0.1 and
+512-bit vectors.
+
+| Order | Cholesky `SolveMany` (µs) | Cholesky `GetInverse` (µs) | LU `SolveMany` (µs) | LU `GetInverse` (µs) |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 0.841 ± 0.011 | 0.622 ± 0.009 | 0.903 ± 0.025 | 0.613 ± 0.007 |
+| 16 | 4.56 ± 0.22 | 4.59 ± 0.18 | 4.73 ± 0.04 | 4.53 ± 0.08 |
+| 64 | 78.0 ± 0.9 | 57.7 ± 0.7 | 78.1 ± 1.2 | 73.0 ± 4.1 |
+| 256 | 2,632 ± 28 | 1,474 ± 16 | 2,902 ± 97 | 2,029 ± 31 |
+| 1,024 | 166,359 ± 736 | 59,423 ± 1,004 | 157,511 ± 1,603 | 113,327 ± 1,977 |
+
+Both methods find 32 columns at a time, and use what is known about them:
+
+- **LU** solves with L and then with U. In column j of L⁻¹ every entry above the diagonal is zero, so the first solve
+  starts at the diagonal. That leaves two thirds of the operations, and does not change the result.
+- **Cholesky** finds only the entries on and below the diagonal, and copies them above it. Both solves can then ignore
+  the rows and columns before the first of the 32. That leaves one third of the operations.
+
+A matrix of order 32 or less is a single group of columns, so `GetInverse` does as many operations as `SolveMany`.
+
 ## Sparse right-hand sides
 
 The [triangular solve benchmark](Axiotypic.Numerics.Benchmarks/TriangularSolveBenchmarks.cs) uses a 512 by 512 upper
@@ -164,7 +188,8 @@ process on two performance cores, which `--affinity 12288` selects on that proce
 This short run is a local baseline. Machine load and runtime changes can affect the timings.
 
 From the repository root, run the following command. For the sparse comparison, replace `LinearAlgebraBenchmarks` with
-`TriangularSolveBenchmarks` in both places. For the large factorizations, replace it with `CholeskyBenchmarks`.
+`TriangularSolveBenchmarks` in both places. For the large factorizations, replace it with `CholeskyBenchmarks`, and for
+the inverses with `InverseBenchmarks`.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

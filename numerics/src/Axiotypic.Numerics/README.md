@@ -529,6 +529,10 @@ a permutation. Its solves expect the right-hand side and produce the solution in
 systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` reads only the selected triangle and supports
 transpose and unit-diagonal options.
 
+To read entries of an inverse, such as the variances in the inverse of an information matrix, call `GetInverse()` on an
+LU or Cholesky factorization. To solve a system, `Solve` is faster and safer. The guide explains
+[when to use an inverse](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#inverse-of-a-matrix).
+
 Use `SolveMany` to solve several columns at once with QR, LU, Cholesky or a
 triangular matrix. Cholesky also provides `SolveLower`, `SolveLowerMany` and
 `LogDeterminant()` without copying the lower factor. See

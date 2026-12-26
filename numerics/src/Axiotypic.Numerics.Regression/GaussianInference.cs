@@ -141,20 +141,14 @@ public sealed partial class GaussianFit
             return null;
         }
 
-        var inverse = new double[checked(p * p)];
-        for (var j = 0; j < p; j++)
-        {
-            inverse[j * p + j] = 1;
-        }
-
-        factor.SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var inverse = factor.GetInverse();
         var lengths = new Scaled[p];
         for (var j = 0; j < p; j++)
         {
             var norm = new ScaledNorm();
             for (var i = 0; i < p; i++)
             {
-                norm.Add(new Scaled(inverse[i * p + j], 0).Normalize());
+                norm.Add(new Scaled(inverse[i, j], 0).Normalize());
             }
 
             lengths[j] = norm.Length;
@@ -590,14 +584,7 @@ public sealed partial class GaussianFit
         var p = Rank;
         var products = new double[checked(p * p)];
         Matrix.Gram<double>(new ReadOnlyTensorSpan<double>(rows, [scores.Length, p]), new TensorSpan<double>(products, [p, p]));
-        var inverse = new double[products.Length];
-        for (var j = 0; j < p; j++)
-        {
-            inverse[j * p + j] = 1;
-        }
-
-        CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p]))
-            .SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var inverse = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p])).CopyInverse();
         var remaining = new double[p];
         var corrected = new double[p];
         for (var i = 0; i < scores.Length; i++)
