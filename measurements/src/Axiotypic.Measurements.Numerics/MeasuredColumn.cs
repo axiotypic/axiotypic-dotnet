@@ -150,7 +150,6 @@ public static class MeasuredColumn
         }
 
         var values = new TResult[count];
-        var indices = new List<int>(count);
         var excluded = new List<ProjectionExclusion>();
         bool[]? present = policy == MissingPolicy.Preserve ? new bool[count] : null;
         // The array overloads supply values and presence separately. Report the caller's parameter.
@@ -158,6 +157,7 @@ public static class MeasuredColumn
         string valueParameter = fromArrays ? "values" : nameof(source);
         string missingParameter = fromArrays ? "present" : nameof(source);
         int missing = 0;
+        int retained = 0;
         for (int index = 0; index < count; index++)
         {
             if (selection is not null && !selection[index])
@@ -169,8 +169,8 @@ public static class MeasuredColumn
             if (source.TryGetValue(index, out var value))
             {
                 Validate(definition, value, index, valueParameter);
-                values[indices.Count] = convert(value);
-                if (present is not null) present[indices.Count] = true;
+                values[retained] = convert(value);
+                if (present is not null) present[retained] = true;
             }
             else
             {
@@ -194,20 +194,19 @@ public static class MeasuredColumn
                 }
             }
 
-            indices.Add(index);
+            retained++;
         }
 
         // A slice avoids a second full-size copy for a handful of omissions. Compact sparse
         // selections so the result does not retain a large, mostly unused backing array.
-        if (indices.Count <= count / 2)
+        if (retained <= count / 2)
         {
-            Array.Resize(ref values, indices.Count);
-            indices.TrimExcess();
+            Array.Resize(ref values, retained);
         }
 
-        if (present is not null) Array.Resize(ref present, indices.Count);
-        var rows = new ProjectionRows(indices, excluded, present, policy, missing);
-        return (values.AsMemory(0, indices.Count), rows);
+        if (present is not null) Array.Resize(ref present, retained);
+        var rows = new ProjectionRows(excluded, present, policy, missing);
+        return (values.AsMemory(0, retained), rows);
     }
 
     private static VariableDefinition<T> CheckSource<T>(IMeasuredValues<T> source, string name)
