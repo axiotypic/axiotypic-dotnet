@@ -18,6 +18,7 @@ namespace Axiotypic.Bayesian;
 public sealed partial class CompiledModel : IDiagnosedLogDensity
 {
     private readonly Step[] _steps;
+    private readonly List<ParameterBlock>? _freeVectors;
     private readonly int _firstLate;
     private readonly int _size;
 
@@ -32,8 +33,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     { }
 
     internal CompiledModel(Expr root, int coordinateCount, ParameterBlock[] parameters, NamedOutput[] outputs,
-        ParameterPrior[]? priors, OutcomeSpec[] outcomes, ObservedFactor[] observations, object densityId)
+        ParameterPrior[]? priors, OutcomeSpec[] outcomes, ObservedFactor[] observations, object densityId,
+        List<ParameterBlock>? freeVectors = null)
     {
+        _freeVectors = freeVectors;
         _observations = observations;
         DensityId = densityId;
         _priors = priors;
@@ -94,6 +97,54 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         }
 
         return order;
+    }
+
+    // A flat coordinate omitted by every gather has infinite mass, even if it occurs in a named output.
+    // Walk the density from its root, since row blocks can hide gathers from the list of evaluation steps.
+    internal void CheckFreeVectors()
+    {
+        if (_freeVectors is null)
+        {
+            return;
+        }
+
+        var used = _freeVectors.ToDictionary(block => block.Offset, block => new bool[block.Length]);
+        foreach (var node in Order([_steps[^1].Node]))
+        {
+            if (node.Left is { Operation: Operation.Parameter } left && used.TryGetValue(left.Offset, out var seen))
+            {
+                if (node.Operation == Operation.Gather)
+                {
+                    foreach (var index in node.Indices!)
+                    {
+                        seen[index] = true;
+                    }
+                }
+                else
+                {
+                    // Any other use might read the whole vector.
+                    used.Remove(left.Offset);
+                }
+            }
+
+            if (node.Right is { Operation: Operation.Parameter } right)
+            {
+                used.Remove(right.Offset);
+            }
+        }
+
+        foreach (var block in _freeVectors)
+        {
+            if (used.TryGetValue(block.Offset, out var seen))
+            {
+                var index = Array.IndexOf(seen, false);
+                if (index >= 0)
+                {
+                    throw new InvalidOperationException(
+                        $"The log density leaves '{block.Name}[{index}]' unused. Give it a prior or remove it.");
+                }
+            }
+        }
     }
 
     // Finds the nodes that can be minus infinity, the log of zero, without rejecting the position. Every use of such a
@@ -230,6 +281,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     }
 
     /// <summary>Samples the compiled graph and materializes declared parameters and named outputs.</summary>
+    /// <exception cref="InvalidOperationException">Direct gathers in the density omit an element of a free vector
+    /// with no other use in the density.</exception>
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
         => NutsSampler.Sample(this, options, initialPositions, cancellationToken).ToPosterior(cancellationToken);
