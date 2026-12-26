@@ -225,6 +225,45 @@ public sealed class InverseTests
     }
 
     [Fact]
+    public void BothInversesRecoverTheCornersOfAWellConditionedMatrix()
+    {
+        // After dividing by d, the off-diagonals are 2⁻⁶⁵⁰. Each corner of the inverse rounds to (2⁻⁶⁵⁰)² / d.
+        var d = Math.ScaleB(1, -300);
+        var t = Math.ScaleB(1, -950);
+        var matrix = View([d, t, 0, t, d, t, 0, t, d], 3);
+        var cholesky = CholeskyFactorization.Create(matrix).GetInverse();
+        var lu = LuFactorization.Create(matrix).GetInverse();
+        var expected = Math.ScaleB(1, -1000);
+
+        Assert.Equal(expected, cholesky[0, 2]);
+        Assert.Equal(expected, cholesky[2, 0]);
+        Assert.Equal(expected, lu[0, 2]);
+        Assert.Equal(expected, lu[2, 0]);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void LuInverseAllowsAnIntermediateLargerThanDoubleMaxValue()
+    {
+        // Elimination doubles the last column on each step, starting at 1/16. Forward substitution
+        // for the first column ends at 2¹⁰²⁴. The last pivot is 2¹⁰²¹, so the quotient is exactly 8.
+        const int order = 1026;
+        var matrix = new double[order * order];
+        for (var i = 0; i < order; i++)
+        {
+            var row = matrix.AsSpan(i * order, order);
+            row[..i].Fill(-1);
+            row[i] = 1;
+            row[^1] = 1.0 / 16;
+        }
+
+        var inverse = LuFactorization.Create(View(matrix, order)).GetInverse();
+        Assert.Equal(8d, inverse[order - 1, 0]);
+        Assert.Equal(4d, inverse[order - 1, 1]);
+        Assert.Equal(0.5, inverse[0, 0]);
+    }
+
+    [Fact]
     public void ChangingAnInverseDoesNotChangeTheFactorization()
     {
         double[] matrix = [4, 2, 2, 5];

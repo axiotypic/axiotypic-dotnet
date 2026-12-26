@@ -144,7 +144,7 @@ The median is over six runs and three copies.
 ## Inverses
 
 [InverseBenchmarks](Axiotypic.Numerics.Benchmarks/InverseBenchmarks.cs) compares `GetInverse` with a call of `SolveMany`
-for the columns of the identity matrix, which gives the same inverse. The factorization is not part of the time. These
+for the columns of the identity matrix. The factorization is not part of the time. These
 times are for one thread of a shared 4-core Intel Xeon virtual machine at 2.80 GHz, with Linux x64, .NET 11.0.1 and
 512-bit vectors.
 
@@ -163,7 +163,9 @@ Both methods find 32 columns at a time, and use what is known about them:
 - **Cholesky** finds only the entries on and below the diagonal, and copies them above it. Both solves can then ignore
   the rows and columns before the first of the 32. That leaves one third of the operations.
 
-A matrix of order 32 or less is a single group of columns, so `GetInverse` does as many operations as `SolveMany`.
+A matrix of order 32 or less is a single group of columns, so the two methods do the same triangular solves.
+These timings predate the range checks. Underflow now causes a second pass over the affected column with separate
+exponents. Overflow interrupts the solve, so the second pass covers that entire group of at most 32 columns.
 
 ## Sparse right-hand sides
 

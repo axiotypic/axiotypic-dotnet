@@ -9,8 +9,8 @@ public sealed partial class CholeskyFactorization
     /// <remarks>
     /// <para>
     /// Use this to read entries of the inverse, such as the variances in the inverse of an information matrix. To solve
-    /// A x = b, use <see cref="Solve(ReadOnlySpan{double})"/>. It is faster, and leaves a smaller residual b − A x if A is
-    /// nearly singular. <see cref="EstimateReciprocalConditionNumber"/> warns of most such matrices.
+    /// A x = b, use <see cref="Solve(ReadOnlySpan{double})"/>. It is faster and can leave a smaller residual
+    /// b − A x if A is nearly singular. <see cref="EstimateReciprocalConditionNumber"/> warns of most such matrices.
     /// </para>
     /// <para>
     /// The factor from <see cref="CreatePivoted{T}(in System.Numerics.Tensors.ReadOnlyTensorSpan{T}, double)"/> is that
@@ -32,14 +32,7 @@ public sealed partial class CholeskyFactorization
             width = Math.Min(Order - first, SolvePanels.MaxWidth);
             var factor = FactorView[first.., first..];
             var panel = buffer.Values[..((Order - first) * width)];
-            panel.Clear();
-            for (var j = 0; j < width; j++)
-            {
-                panel[j * width + j] = 1;
-            }
-
-            Triangular.SubstitutePanel(factor, panel, width, Triangle.Lower);
-            Triangular.SubstitutePanel(factor, panel, width, Triangle.Upper);
+            Triangular.InvertPanel(factor, panel, width, first: 0, unitLower: false);
             for (var i = first; i < Order; i++)
             {
                 for (var j = first; j < Math.Min(first + width, i + 1); j++)

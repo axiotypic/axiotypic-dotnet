@@ -280,7 +280,7 @@ public sealed class LuFactorization
     /// <summary>Returns a new matrix with the inverse of a nonsingular square matrix.</summary>
     /// <remarks>
     /// Use this to read entries of the inverse. To solve A x = b, use <see cref="Solve(ReadOnlySpan{double})"/>. It is
-    /// faster, and leaves a smaller residual b − A x if A is nearly singular.
+    /// faster and can leave a smaller residual b − A x if A is nearly singular.
     /// <see cref="EstimateReciprocalConditionNumber"/> warns of most such matrices, and this method does not check it.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The matrix is rectangular or U has a zero pivot.</exception>
@@ -297,15 +297,7 @@ public sealed class LuFactorization
             // These columns of L⁻¹ are zero before the first row, so solve for the rest of them.
             width = Math.Min(order - first, SolvePanels.MaxWidth);
             var panel = buffer.Values[..(order * width)];
-            panel.Clear();
-            for (var j = 0; j < width; j++)
-            {
-                panel[(first + j) * width + j] = 1;
-            }
-
-            Triangular.SubstitutePanel(factors[first.., first..], panel[(first * width)..], width, Triangle.Lower,
-                unitDiagonal: true);
-            Triangular.SubstitutePanel(factors, panel, width, Triangle.Upper);
+            Triangular.InvertPanel(factors, panel, width, first, unitLower: true);
 
             // The factors are those of the rows in another order, which is the order of the columns here.
             for (var i = 0; i < order; i++)

@@ -162,7 +162,10 @@ let standardError = sqrt covariance[1, 1] // 0.5
 - **For a symmetric positive definite matrix, use Cholesky.** The two triangles of the result are exactly equal. At order
   1,024 it takes about [half the time of LU](benchmarks/Linear-algebra-performance.md#inverses).
 - **The inverse can be inaccurate.** `GetInverse` does not check for a
-  [nearly singular matrix](#nearly-singular-systems).
+  [nearly singular matrix](#nearly-singular-systems). If a component underflows during a triangular solve, `GetInverse`
+  repeats that column with a separate binary exponent for each component. If an intermediate overflows, it retries
+  the affected group of columns the same way. The factor and the returned inverse still have the range and precision
+  of `double`.
 - **LU needs a square matrix without a zero pivot.** Otherwise the method throws `InvalidOperationException`. For a
   rectangular or singular matrix, use the pseudoinverse from the
   [singular value decomposition](#singular-value-decomposition).
