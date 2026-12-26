@@ -51,9 +51,7 @@ public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObserv
             ObservationBatch<T> batch => batch.Count,
             _ => 0,
         });
-        // Comparing two definitions visits every category, so compare each copy only once.
-        VariableDefinition<T>? accepted = null;
-        HashSet<VariableDefinition<T>>? others = null;
+        var copies = new DefinitionCopies();
         foreach (var row in rows)
         {
             if (row is null)
@@ -61,8 +59,7 @@ public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObserv
                 throw new ObservationBatchException(items.Count, "A row is null.");
             }
 
-            if (!ReferenceEquals(row.Definition, definition) && !ReferenceEquals(row.Definition, accepted) &&
-                others?.Contains(row.Definition) != true)
+            if (copies.NeedsComparison(definition, row.Definition))
             {
                 if (row.Definition.Id != definition.Id)
                 {
@@ -73,16 +70,6 @@ public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObserv
                 if (!report.HasSameRepresentation)
                 {
                     throw new ObservationBatchException(items.Count, "The definition representation differs.", report);
-                }
-
-                if (accepted is null)
-                {
-                    accepted = row.Definition;
-                }
-                else
-                {
-                    others ??= new(ReferenceEqualityComparer.Instance);
-                    others.Add(row.Definition);
                 }
             }
 
