@@ -3,7 +3,6 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -17,10 +16,11 @@ internal static partial class ColumnRetirements
 {
     public static IReadOnlySet<string> Read(Dacpac dacpac, string marker)
     {
-        var steps = StepIds(dacpac.PostDeployment);
+        var steps = OnceOnlySteps.DeclaredIds(dacpac.PostDeployment, "the post-deployment script");
         var columns = new HashSet<string>(StringComparer.Ordinal);
         var state = default(SqlCmdLineState);
-        foreach (var line in dacpac.PreDeployment.TrimStart('\ufeff').Split('\n').Select(line => line.TrimEnd('\r')))
+        using var reader = new StringReader(dacpac.PreDeployment.TrimStart('\ufeff'));
+        while (reader.ReadLine() is { } line)
         {
             // Only a line that starts in code can be a comment line. Within a string or a block comment, the marker is text.
             var inCode = state.InCode;
@@ -31,16 +31,9 @@ internal static partial class ColumnRetirements
             }
 
             var (column, step) = ParseDeclaration(line[marker.Length..]);
-            if (column is null || step is null || !ColumnName().IsMatch(column) || !steps.TryGetValue(step, out var declaredAsVarChar128))
+            if (column is null || step is null || !ColumnName().IsMatch(column) || !steps.Contains(step))
             {
                 throw new SqlDeploymentException($"Invalid column retirement or missing post-deployment completion step: {line}");
-            }
-
-            if (!declaredAsVarChar128 || !OnceOnlySteps.IsValidId(step))
-            {
-                throw new SqlDeploymentException(
-                    $"The completion step of the column retirement of {column} has an invalid identity: declare @step_id varchar(128) " +
-                    $"as a yyyymmdd_snake_case_name in lowercase ASCII, at most {OnceOnlySteps.MaximumIdLength} characters. {line}");
             }
 
             if (!columns.Add(column))
@@ -70,39 +63,6 @@ internal static partial class ColumnRetirements
         }
     }
 
-    // A step's wrapper declares its identity as @step_id. Only a literal establishes it; an
-    // expression cannot be read statically, so it fails closed. Each id maps to whether every
-    // declaration of it is varchar(128), which keeps an identity from truncating or aliasing.
-    internal static Dictionary<string, bool> StepIds(string script)
-    {
-        var visitor = new StepIdVisitor();
-        foreach (var (_, fragment) in SqlCmdScript.Parse(script, "the post-deployment script"))
-        {
-            fragment.Accept(visitor);
-        }
-
-        return visitor.Ids;
-    }
-
     [GeneratedRegex(@"^\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\]\.\[(?:[^\]]|\]\])+\]\z", RegexOptions.CultureInvariant)]
     private static partial Regex ColumnName();
-
-    private sealed class StepIdVisitor : TSqlFragmentVisitor
-    {
-        public Dictionary<string, bool> Ids { get; } = new(StringComparer.Ordinal);
-
-        public override void Visit(DeclareVariableElement node)
-        {
-            if (!node.VariableName.Value.Equals("@step_id", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            var id = node.Value is StringLiteral literal
-                ? literal.Value
-                : throw new SqlDeploymentException("A once-only step declares @step_id with something other than a literal, so its identity cannot be read.");
-            var varChar128 = node.DataType is SqlDataTypeReference { SqlDataTypeOption: SqlDataTypeOption.VarChar, Parameters: [Literal { Value: "128" }] };
-            Ids[id] = varChar128 && Ids.GetValueOrDefault(id, true);
-        }
-    }
 }

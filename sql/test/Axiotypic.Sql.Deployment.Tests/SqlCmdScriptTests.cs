@@ -9,6 +9,8 @@ public sealed class SqlCmdScriptTests
     [Theory]
     [InlineData("select 1;\ngo\nselect 2;", new[] { "select 1;", "select 2;" })]
     [InlineData("select 1;\r\n  GO -- done\r\nselect 2;", new[] { "select 1;", "select 2;" })]
+    [InlineData("select 1;\rGO\rselect 2;", new[] { "select 1;", "select 2;" })]
+    [InlineData("select '$(note)';\ngo 2 /* continued\n*/ select 2;", new[] { "select '$(note)';", "select '$(note)';", "/*\n*/ select 2;" })]
     [InlineData("select 1;\ngo 2\n", new[] { "select 1;", "select 1;" })]
     [InlineData("select '\ngo\n';", new[] { "select '\ngo\n';" })]
     [InlineData("/* /* */\ngo\n*/ select 1;", new[] { "/* /* */\ngo\n*/ select 1;" })]
@@ -24,5 +26,13 @@ public sealed class SqlCmdScriptTests
         var exception = Assert.Throws<SqlDeploymentException>(() => SqlCmdScript.Parse("select 1;\ngo\n\nselect from;\ngo\n", "the script").ToList());
 
         Assert.Contains("Line 4 of the script", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_repeated_batch_is_parsed_once_and_the_next_keeps_its_line_number()
+    {
+        const string Script = ":setvar table widget\rselect * from [$(table)];\rGO 2 /* continued\r*/ select 1;";
+
+        Assert.Equal([1, 3], SqlCmdScript.Parse(Script, "the script").Select(batch => batch.StartLine));
     }
 }

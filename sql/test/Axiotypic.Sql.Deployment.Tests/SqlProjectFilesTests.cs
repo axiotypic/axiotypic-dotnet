@@ -23,6 +23,43 @@ public sealed class SqlProjectFilesTests
 
     private static readonly SqlProjectFiles s_files = new(new SqlDeploymentSettings());
 
+    [Fact]
+    public void A_step_hash_covers_the_whole_body_even_when_a_string_mentions_the_end_marker()
+    {
+        var body = $"print '{OnceOnlySteps.BodyEnd}';\n{Body}";
+        var step = s_files.CreateStep(StepId, StepSide.Post, body);
+        var edited = s_files.RegenerateStep(StepId, StepSide.Post, step.Replace("'none'", "'n/a'", StringComparison.Ordinal));
+
+        static string HashLine(string text) => text.Split('\n').Single(line => line.StartsWith("declare @step_hash", StringComparison.Ordinal));
+        Assert.NotEqual(HashLine(step), HashLine(edited));
+        Assert.Equal(step, s_files.RegenerateStep(StepId, StepSide.Post, step));
+    }
+
+    [Fact]
+    public void A_carriage_return_in_a_comment_cannot_end_the_comment()
+    {
+        var step = s_files.CreateStep(StepId, StepSide.Post, Body, "Notes\rprint 1;");
+
+        Assert.Contains("-- Notes\n-- print 1;", step, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_DACPAC_cannot_use_one_journal_row_for_two_steps(bool bothPost)
+    {
+        using var directory = new TestDirectory();
+        var first = s_files.CreateStep(StepId, bothPost ? StepSide.Post : StepSide.Pre, Body);
+        var second = s_files.CreateStep(StepId, StepSide.Post, "print 1;");
+        var path = await DacpacFile.WriteAsync(directory.FullName, Journal(),
+            ("predeploy.sql", bothPost ? "" : first), ("postdeploy.sql", bothPost ? first + second : second));
+        var dacpac = await Dacpac.OpenAsync(path, TestContext.Current.CancellationToken);
+
+        var error = Assert.Throws<SqlDeploymentException>(() => OnceOnlySteps.InDacpac(dacpac));
+
+        Assert.Contains($"declares the step id '{StepId}' more than once", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(StepSide.Pre)]
     [InlineData(StepSide.Post)]
@@ -131,6 +168,28 @@ public sealed class SqlProjectFilesTests
         using var project = await ProjectAsync();
 
         Assert.Empty(await CheckAsync(project));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_step_is_included_only_once_and_only_on_its_own_side(bool bothPost)
+    {
+        using var project = await ProjectAsync();
+        var include = $":r ./deploy-steps/post/{StepId}.sql\ngo\n";
+        if (bothPost)
+        {
+            await project.WriteAsync("PostDeployment.sql", include + include);
+        }
+        else
+        {
+            var projectFile = Path.Combine(project.FullName, "shop.sqlproj");
+            var text = await File.ReadAllTextAsync(projectFile, TestContext.Current.CancellationToken);
+            await project.WriteAsync("shop.sqlproj", text.Replace("<PostDeploy", "<PreDeploy Include=\"PreDeployment.sql\" /><PostDeploy", StringComparison.Ordinal));
+            await project.WriteAsync("PreDeployment.sql", include);
+        }
+
+        Assert.Contains(bothPost ? "more than once" : "PreDeployment.sql", Assert.Single(await CheckAsync(project)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -271,6 +330,9 @@ public sealed class SqlProjectFilesTests
     [InlineData("7d1f3c3e-3f0f-4a5b-8a53-0d4c1a0c5b11", "1", "not a GUID")]
     [InlineData("\"NewName\"", "\"NewNam\"", "NewNam")]
     [InlineData("[remark]", "[dbo].[remark]", "NewName")]
+    [InlineData("[remark]", "[remark]more", "NewName")]
+    [InlineData("[remark]", "rem[ark]", "NewName")]
+    [InlineData("[remark]", "remark]", "NewName")]
     [InlineData("<Operations", "<Operation", "not well-formed")]
     public async Task A_refactor_log_that_a_build_or_publish_would_ignore_is_a_problem(string from, string to, string expected)
     {
