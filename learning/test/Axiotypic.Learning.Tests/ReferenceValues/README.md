@@ -1,8 +1,9 @@
 # Learning reference values
 
-[`SparseRidgeTests`](../SparseRidgeTests.cs) and [`SparseValidationTests`](../SparseValidationTests.cs) compare our sparse
-ridge regression with `sparse_ridge.json`. `sparse_ridge.py` writes that file. The .NET build and tests only read the
-JSON, so they do not need Python.
+[`SparseRidgeTests`](../SparseRidgeTests.cs), [`SparseScalerTests`](../SparseScalerTests.cs) and
+[`SparseValidationTests`](../SparseValidationTests.cs) compare our sparse ridge regression and column scales with
+`sparse_ridge.json`. `sparse_ridge.py` writes that file. The .NET build and tests only read the JSON, so they do not need
+Python.
 
 The script solves each problem with fractions, so it does not round until it writes each result as a double. It then
 checks the results against two solvers of
@@ -19,6 +20,11 @@ The example data is made up, from a fixed seed. The five problems have:
 
 The script also runs cross-validation with four folds of neighboring rows. It fits each problem without one fold, again
 with fractions, and predicts that fold. scikit-learn's `cross_val_predict` gives the same predictions.
+
+The script also gives the scale of each column, and runs cross-validation again with scaled columns. A scale is a square
+root, so it is not a fraction. The script does not need it for the predictions: dividing a column by its scale has the
+same effect as multiplying the penalty on its slope by the square of the scale, which is a fraction. scikit-learn's
+`StandardScaler` without centering gives the same scales and predictions.
 
 The test of a single fit does not use a fixed tolerance. Each fit reports a bound on its distance from the exact fit,
 and the test checks that the distance is within that bound, for tolerances from 0.1 to 10⁻¹². It allows 10⁻¹³ for
