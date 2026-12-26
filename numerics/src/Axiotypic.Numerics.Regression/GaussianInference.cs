@@ -31,6 +31,49 @@ public sealed partial class GaussianFit
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
+    /// <summary>Whether a response that is made from the fitted means could lose too many of their digits.</summary>
+    /// <remarks>
+    /// <para>
+    /// Rounding each mean to a double adds an error to the model that the response comes from. The error is the same in every
+    /// such response, and part of it can look like a term of a larger model. Its length, in residual standard deviations,
+    /// limits what it does to a test. At <see cref="RegressionFit.LargestMovement"/>, no p-value of an F test with normal noise
+    /// changes by more than 2.5e-5. A permutation test has no such bound, because far smaller errors can break its ties. It
+    /// uses <see cref="StatisticTies.LargestPermutationError"/>.
+    /// </para>
+    /// <para>
+    /// <see cref="Movement"/> does not measure this. With an intercept, the solver subtracts an origin from the response, so the
+    /// weights stay small however large the response is. It does not count the offsets either.
+    /// </para>
+    /// </remarks>
+    internal bool LosesMeans => !(GetMeanRounding(Sigma) <= LargestMovement);
+
+    /// <summary>Gets a length that the rounding error of the fitted means cannot exceed in a response that is made from them.</summary>
+    /// <param name="unit">The residual standard deviation in which to measure it.</param>
+    internal double GetMeanRounding(Scaled unit)
+    {
+        // The solver rounds each fitted value once. An offset adds two roundings, in the mean and in the response less the
+        // offset. The rounding of the response itself has no fixed sign, so it only adds noise, which is far smaller.
+        var length = GetLength(Solution.FittedValues, unit);
+        if (Specification.Offset is not null)
+        {
+            length = 2 * length + GetLength(FittedValues, unit);
+        }
+
+        return length * UnitRoundoff;
+    }
+
+    // The length of a vector with one value for each row.
+    private static double GetLength(ReadOnlySpan<double> values, Scaled unit)
+    {
+        var norm = new ScaledNorm();
+        foreach (var value in values)
+        {
+            norm.Add(new Scaled(value, 0).Normalize());
+        }
+
+        return norm.Length.Ratio(unit);
+    }
+
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
     internal RegressionRounding RoundingLimit => _roundingLimit.Value;
 
@@ -398,7 +441,7 @@ public sealed partial class GaussianFit
     }
 
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
-    private Scaled Sigma =>
+    internal Scaled Sigma =>
         new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
 
     // Repeats the solver's own formula for its covariance. ApplyFactor rounds each term before it adds them, so its
