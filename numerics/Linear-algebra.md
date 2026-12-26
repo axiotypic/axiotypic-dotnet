@@ -31,7 +31,8 @@ Matrix.SymmetricRankK(x, square, alpha: -1, beta: 1); // XᵀX − XᵀX
 `Matrix.Gram` computes XᵀX by default. Set `transpose: true` for XXᵀ. `Matrix.SymmetricRankK` scales the
 same product by α and adds β times the old symmetric matrix. It reads only the selected triangle of the old
 values (lower by default) and writes both triangles with identical off-diagonal entries. For general AᵀB use
-`Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`.
+`Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`. If most entries of the left operand are zero, use a
+[sparse matrix](Sparse-matrices.md).
 
 Products use the input floating-point precision. Ordinary IEEE arithmetic applies, including propagation of nonfinite
 values and possible overflow before scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores the

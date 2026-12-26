@@ -63,6 +63,18 @@ public sealed class StudentTDistribution : ContinuousDistribution
         return _peak * Math.Exp(-0.5 * (DegreesOfFreedom + 1.0) * GammaFunctions.LogOnePlus(ratio));
     }
 
+    private protected override double GetLogDensity(double x)
+    {
+        var t = Math.Abs(x);
+
+        // Far from zero 1 + t² / ν rounds to t² / ν, whose logarithm does not need the square.
+        var logOfSum = IsFar(t)
+            ? 2.0 * (Math.Log(t) - (0.5 * Math.Log(DegreesOfFreedom)))
+            : GammaFunctions.LogOnePlus(t / DegreesOfFreedom * t);
+
+        return Math.Log(_peak) - (0.5 * (DegreesOfFreedom + 1.0) * logOfSum);
+    }
+
     private protected override double GetScaledDensity(double x, double whole)
     {
         if (IsFar(x))

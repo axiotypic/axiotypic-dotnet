@@ -27,6 +27,9 @@ internal readonly struct BetaFunction
         _scale = Math.Exp(correction) * Math.Sqrt(a / (a + b)) * Math.Sqrt(b) / NormalFunctions.SqrtTwoPi;
     }
 
+    /// <summary>Gets the logarithm of what <see cref="Front"/> multiplies its exponential by.</summary>
+    public double LogScale => Math.Log(_scale);
+
     /// <summary>Gets <c>xᵃ yᵇ / B(a, b)</c> times a factor and over a divisor.</summary>
     /// <param name="x">The argument.</param>
     /// <param name="y">1 - <paramref name="x"/>, which the caller can calculate without canceling.</param>
@@ -37,12 +40,18 @@ internal readonly struct BetaFunction
     /// <param name="divisor">The divisor.</param>
     public double Front(double x, double y, double excess, double factor, double divisor = 1.0)
     {
+        return GammaFunctions.ScaledExp(FrontExponent(x, y, excess), _scale * factor, divisor);
+    }
+
+    /// <summary>
+    /// Gets the logarithm of <see cref="Front"/> without its factor and divisor, less <see cref="LogScale"/>.
+    /// </summary>
+    public double FrontExponent(double x, double y, double excess)
+    {
         var total = _a + _b;
 
-        var exponent = -(_a * GammaFunctions.Deviance(excess / _a, total / _a * x))
+        return -(_a * GammaFunctions.Deviance(excess / _a, total / _a * x))
             - (_b * GammaFunctions.Deviance(-excess / _b, total / _b * y));
-
-        return GammaFunctions.ScaledExp(exponent, _scale * factor, divisor);
     }
 
     /// <summary>
@@ -55,11 +64,16 @@ internal readonly struct BetaFunction
     /// <param name="divisor">The divisor.</param>
     public double FrontAtEnd(double logShare, bool isLower, double factor, double divisor = 1.0)
     {
-        var (near, far) = isLower ? (_a, _b) : (_b, _a);
-        var exponent = (near * (GammaFunctions.LogOnePlus(far / near) + logShare))
-            + (far * GammaFunctions.LogOnePlus(near / far));
+        return GammaFunctions.ScaledExp(FrontExponentAtEnd(logShare, isLower), _scale * factor, divisor);
+    }
 
-        return GammaFunctions.ScaledExp(exponent, _scale * factor, divisor);
+    /// <summary>Gets <see cref="FrontExponent"/> for a share that suits <see cref="FrontAtEnd"/>.</summary>
+    public double FrontExponentAtEnd(double logShare, bool isLower)
+    {
+        var (near, far) = isLower ? (_a, _b) : (_b, _a);
+
+        return (near * (GammaFunctions.LogOnePlus(far / near) + logShare))
+            + (far * GammaFunctions.LogOnePlus(near / far));
     }
 
     /// <summary>Gets the lower and the upper function for a share that suits <see cref="FrontAtEnd"/>.</summary>
