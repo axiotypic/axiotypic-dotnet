@@ -9,7 +9,7 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// An immutable series of (up to 32) ASCII letters or digits used to identify something.
+/// A code of 1 to 32 ASCII letters or digits.
 /// </summary>
 [ComparableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<AlphaNumericCode, AsciiString>))]
@@ -62,9 +62,7 @@ public readonly partial struct AlphaNumericCode
             ThrowHelper.ThrowArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(AlphaNumericCode)} value.");
         }
 
-        var parsed = AsciiString.Parse(code, CultureInfo.InvariantCulture);
-        EnsureIsValidValue(parsed);
-        _value = parsed;
+        this = new AlphaNumericCode(AsciiString.Parse(code, CultureInfo.InvariantCulture));
     }
 
     /// <summary>
@@ -74,8 +72,9 @@ public readonly partial struct AlphaNumericCode
     /// <paramref name="code"/> is empty, exceeds <see cref="MaxLength"/>, or contains a character other than
     /// a letter or digit.
     /// </exception>
-    public AlphaNumericCode(AsciiString code) : this(code, false)
+    public AlphaNumericCode(AsciiString code)
     {
+        this = ValueExtensions.Create<AlphaNumericCode, AsciiString>(code, nameof(code));
     }
 
     /// <summary>

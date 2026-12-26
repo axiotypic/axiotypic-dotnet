@@ -62,7 +62,7 @@ public readonly partial struct UriAsciiPath
     /// </exception>
     public UriAsciiPath(AsciiString path)
     {
-        this = UriPathHelper.Create<UriAsciiPath>(path);
+        this = ValueExtensions.Create<UriAsciiPath, AsciiString>(path, nameof(path));
     }
 
     /// <summary>
@@ -406,9 +406,10 @@ public readonly partial struct UriAsciiPath
     /// Creates a new <see cref="UriAsciiPath"/> by appending the <paramref name="path"/> to the current path.
     /// Empty paths are skipped.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The combined path exceeds <see cref="MaxLength"/>.</exception>
     public UriAsciiPath Append(UriAsciiPath path)
     {
-        return new(UriPathHelper.Join(MaxLength, _value, path._value), skipValidation: true);
+        return new(UriPathHelper.Join(MaxLength, _value, (path._value, nameof(path))), skipValidation: true);
     }
 
     /// <inheritdoc/>
@@ -446,24 +447,33 @@ public readonly partial struct UriAsciiPath
     /// Creates a new <see cref="UriAsciiPath"/> by appending <paramref name="path1"/> and <paramref name="path2"/>
     /// to the current path, skipping empty paths.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The combined path exceeds <see cref="MaxLength"/>.</exception>
     public UriAsciiPath Append(UriAsciiPath path1, UriAsciiPath path2)
     {
-        return new(UriPathHelper.Join(MaxLength, _value, path1._value, path2._value), skipValidation: true);
+        return new(UriPathHelper.Join(MaxLength, _value,
+            (path1._value, nameof(path1)), (path2._value, nameof(path2))), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriAsciiPath"/> by appending <paramref name="path1"/>, <paramref name="path2"/>
     /// and <paramref name="path3"/> to the current path, skipping empty paths.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The combined path exceeds <see cref="MaxLength"/>.</exception>
     public UriAsciiPath Append(UriAsciiPath path1, UriAsciiPath path2, UriAsciiPath path3)
     {
-        return new(UriPathHelper.Join(MaxLength, _value, path1._value, path2._value, path3._value), skipValidation: true);
+        return new(UriPathHelper.Join(MaxLength, _value,
+            (path1._value, nameof(path1)), (path2._value, nameof(path2)), (path3._value, nameof(path3))), skipValidation: true);
     }
 
     /// <summary>
     /// Creates a new <see cref="UriAsciiPath"/> by appending the supplied text, which can have more than one segment.
     /// Empty text adds nothing.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="path"/> contains a non-ASCII character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="path"/> is invalid or the combined path exceeds <see cref="MaxLength"/>.
+    /// </exception>
     public UriAsciiPath AppendSegment(string path)
     {
         return Append(new(path));
@@ -495,7 +505,7 @@ public readonly partial struct UriAsciiPath
 
         return remainingLength == 0
             ? Empty
-            : new(_value.Slice(startIndex, remainingLength), false);
+            : ValueExtensions.Create<UriAsciiPath, AsciiString>(_value.Slice(startIndex, remainingLength), nameof(startIndex));
     }
 
     /// <summary>
