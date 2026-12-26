@@ -46,6 +46,17 @@ public sealed class LinearAlgebraTests
         Assert.Equal(1, Math.Abs(r[3]) / (gap * Math.Sqrt(1 - 1.0 / rows)), 4 * length / gap * Math.ScaleB(1, -53));
     }
 
+    [Fact]
+    public void ALongColumnNearTheLargestDoubleHasAnAccurateTriangle()
+    {
+        // The sum over the first column overflows, so the projection needs a second try in smaller units.
+        const int Rows = 57_600;
+        const double Value = 7.459307613768148e305, Other = 7.459307558191976e305;
+        double[] values = [.. Enumerable.Range(0, Rows).SelectMany(i => new[] { Value, i == 0 ? Other : Value })];
+        var r = QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [Rows, 2])).GetR();
+        Assert.Equal(1, Math.Abs(r[3]) / ((Value - Other) * Math.Sqrt(1 - 1.0 / Rows)), 1e-6);
+    }
+
     [Theory]
     [InlineData(1e-300)]
     [InlineData(1e-200)]

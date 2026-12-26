@@ -14,10 +14,11 @@ namespace Axiotypic.Numerics;
 /// </param>
 /// <param name="Factor">
 /// The part of a standard error that rounding in the covariance factor could change. It does not depend on the response. This
-/// is 2⁻⁵³ times the condition number of the design. In simulations, the largest change was 4.1 times this, for short
-/// designs whose columns repeat a value. Each product then rounds the same way in every row. Random designs with up to 60,000
-/// rows had at most 2.1 times. This does not grow with the number of rows, because the factorization adds up its columns with
-/// compensation.
+/// is 2⁻⁵³ times the condition number of the design. In simulations, the factorization changed a standard error by up to 4.1
+/// times this, for short designs whose columns repeat a value. Each product then rounds the same way in every row. This does
+/// not grow with the number of rows, because the factorization adds up its columns with compensation. Above
+/// <see cref="LargestUncorrected"/>, the solver corrects the factor. What is left then comes from the design itself, if its
+/// values were rounded.
 /// </param>
 internal readonly record struct RegressionRounding(double Movement, double Factor)
 {
@@ -29,6 +30,9 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
     /// If the movement is m, the standard error becomes too large by a part m² / (2 d), for d degrees of freedom.
     /// </remarks>
     public const double Largest = 0.01;
+
+    /// <summary>The largest change of the factor that the solver leaves as it is.</summary>
+    public const double LargestUncorrected = Largest / 8;
 
     /// <summary>
     /// How far the fitted values may still have to move when the solver stops a correction, and how far rounding in the residuals
@@ -63,13 +67,19 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
         ReadOnlySpan<double> factor, Scaled residualNorm, int degreesOfFreedom)
     {
         var movement = GetMovement(estimates, lengths, residualNorm, degreesOfFreedom);
+        return new(movement, GetFactorChange(lengths, factor));
+    }
+
+    /// <summary>Gets the change of the covariance factor alone, which needs no response.</summary>
+    public static double GetFactorChange(ReadOnlySpan<Scaled> lengths, ReadOnlySpan<double> factor)
+    {
         var norm = new ScaledNorm();
         foreach (var length in lengths)
         {
             norm.Add(length);
         }
 
-        return new(movement, norm.Length.Restore() * TensorPrimitives.Norm(factor) * UnitRoundoff);
+        return norm.Length.Restore() * TensorPrimitives.Norm(factor) * UnitRoundoff;
     }
 
     /// <summary>Gets the movement alone, which needs no covariance factor.</summary>

@@ -168,6 +168,31 @@ public sealed class RegressionRoundingTests
     }
 
     [Theory]
+    [InlineData(103, 1.625, 41, 1.49, 0.05267037)]
+    [InlineData(60, 66.10414903941756, 36, 1.25, double.NaN)]
+    [InlineData(100, 51.83736937485513, 36, 1.25, double.NaN)]
+    public void AShortColumnThatRepeatsAValueKeepsItsTests(int n, double value, int power, double first, double probability)
+    {
+        // Each product of a repeated value rounds the same way in every row, so the standard error was wrong by up to 4.6%. The
+        // design is close to the limit of what a fit accepts.
+        var other = value - Math.ScaleB(1, -power);
+        double[] y = [first, .. Enumerable.Range(1, n - 1).Select(i => (double)(i / 2 % 2))];
+        var fit = Fit([.. Enumerable.Range(0, n).SelectMany(i => new[] { value, i == 0 ? other : value })], y, intercept: false);
+
+        // The first row has a value of its own, so its residual is zero.
+        var mean = y.Skip(1).Average();
+        var deviation = Math.Sqrt(y.Skip(1).Sum(value => (value - mean) * (value - mean)) / (n - 2));
+        var error = deviation * Math.Sqrt(1 + 1.0 / (n - 1)) / (value - other);
+        var test = fit.GetCoefficientTest(1);
+        Relative(error, test.StandardError);
+        Assert.Equal((mean - first) / (value - other) / error, test.Statistic, 0.006);
+        if (!double.IsNaN(probability))
+        {
+            Assert.Equal(probability, test.PValue, 1e-3);
+        }
+    }
+
+    [Theory]
     [InlineData(300, 38)]
     [InlineData(5000, 32)]
     [InlineData(100_000, 24)]

@@ -348,13 +348,14 @@ public sealed class QrFactorization
             {
                 // ||tail|| <= 1 and tau <= 2, so 20 bits suffice even for int.MaxValue entries.
                 multiplier = 1 << 20;
-                projection = x[0] / multiplier;
+                var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+                sum.Add(x[0] / multiplier);
                 for (var i = 0; i < tail.Length; i++)
                 {
-                    projection = Math.FusedMultiplyAdd(tail[i], x[i + 1] / multiplier, projection);
+                    sum.Add(tail[i] * (x[i + 1] / multiplier));
                 }
 
-                projection *= tau;
+                projection = tau * sum.GetSum();
             }
 
             x[0] = DenseMatrix.CheckResult(Math.FusedMultiplyAdd(-multiplier, projection, x[0]));
