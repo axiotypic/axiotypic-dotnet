@@ -225,9 +225,9 @@ orthonormal bases for the same space.
 ## Symmetric input
 
 The Cholesky factorizations and the symmetric eigensolver need a symmetric matrix. By default they read both triangles,
-and reject a matrix whose triangles differ at all. That finds mistakes, such as the wrong matrix. It also rejects a
-matrix that would be symmetric without rounding. The product F P Fᵀ is an example. Its two triangles add the same terms
-in different orders, so their last digits often differ.
+convert the entries to `double`, and reject a matrix whose triangles then differ at all. That finds mistakes, such as
+the wrong matrix. It also rejects a matrix that would be symmetric without rounding. The product F P Fᵀ of a symmetric P
+is an example. Its two triangles add the same terms in different orders, so their last digits often differ.
 
 For such a matrix, name the triangle to read. The other one is not read, so it can also hold unrelated values or NaN.
 
