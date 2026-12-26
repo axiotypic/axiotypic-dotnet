@@ -52,6 +52,50 @@
       "firstFittedValue": 1.5376576753640738
     },
     {
+      "name": "binary5Nodes",
+      "logLikelihood": -61.569161723851494,
+      "dispersion": 1,
+      "coefficients": [-0.05313225966440722, 0.4258739431773087],
+      "covariance": [[0.09831465975357907, -0.0004868413630263434], [-0.0004868413630263434, 0.031123210887811954]],
+      "groupCovariance": [[0.8011206390313007]],
+      "firstGroupEffects": [0.802344302057669],
+      "firstFittedValue": 0.4913767486876844,
+      "integratedLogLikelihood": -61.56889374472816
+    },
+    {
+      "name": "binary25Nodes",
+      "logLikelihood": -61.56889341289868,
+      "dispersion": 1,
+      "coefficients": [-0.05314007000908513, 0.4258894484197921],
+      "covariance": [[0.09835220964769684, -0.0004867963952204446], [-0.0004867963952204446, 0.031124968022368398]],
+      "groupCovariance": [[0.8016781201549755]],
+      "firstGroupEffects": [0.8026298196403071],
+      "firstFittedValue": 0.4914384046622977,
+      "integratedLogLikelihood": -61.56889341289867
+    },
+    {
+      "name": "poisson3Nodes",
+      "logLikelihood": -135.15774217359532,
+      "dispersion": 1,
+      "coefficients": [0.2507666610987761, 0.37928358095687814],
+      "covariance": [[0.008937023237401523, -0.00292757340658315], [-0.00292757340658315, 0.007315456671555741]],
+      "groupCovariance": [[0.03976458059151172]],
+      "firstGroupEffects": [0.16906140540845033],
+      "firstFittedValue": 0.4593770743570515,
+      "integratedLogLikelihood": -135.15073338942193
+    },
+    {
+      "name": "poisson25Nodes",
+      "logLikelihood": -135.15067777384402,
+      "dispersion": 1,
+      "coefficients": [0.25052679972146896, 0.37929832639219246],
+      "covariance": [[0.008939051978271613, -0.0029278084164353294], [-0.0029278084164353294, 0.007337721775014975]],
+      "groupCovariance": [[0.04011651124614144]],
+      "firstGroupEffects": [0.1698857493196465],
+      "firstFittedValue": 0.4584968151770981,
+      "integratedLogLikelihood": -135.15067777384394
+    },
+    {
       "name": "satterthwaiteCorrelatedReml",
       "single": {"estimate": 3.3528690168244477, "standardError": 0.19925983490982757, "degreesOfFreedom": 15.045165579966813, "statistic": 1.7708988717376684, "pValue": 0.09682924848309046, "lower": 2.9282677527896324, "upper": 3.777470280859263},
       "joint": {"degreesOfFreedom": 15.39323010515109, "statistic": 1.436800027741177, "pValue": 0.2678454100088926},

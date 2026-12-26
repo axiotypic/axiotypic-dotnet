@@ -233,8 +233,8 @@ functions available for operations that rely on C# extension operators.
    [factor transform, inverse, density and sampler](multiple-varying-slopes.md#delivery-sequence).
 
 The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
-fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation. It uses the same
-varying blocks and key order. [Small-sample inference](../numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference)
+fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation, or by adaptive quadrature for
+one effect per group. It uses the same varying blocks and key order. [Small-sample inference](../numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference)
 covers Satterthwaite t and F tests for Gaussian population contrasts, the
 [Kenward-Roger adjustment](../numerics/src/Axiotypic.Numerics.Regression/README.md#kenward-roger-adjustment)
 for Gaussian REML fits and parametric bootstrap comparisons of nested population terms for all three families.

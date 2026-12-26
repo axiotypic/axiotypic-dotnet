@@ -840,13 +840,80 @@ for slope-only variation. The same solver accepts specifications built with `Wit
 | Response | Default method | Alternative |
 | --- | --- | --- |
 | Gaussian, identity | Restricted maximum likelihood (REML) | `MixedModelMethod.MaximumLikelihood` |
-| Binomial, logit | Laplace approximation | Includes Bernoulli and grouped counts |
-| Poisson, log | Laplace approximation | Supports log exposure |
+| Binomial, logit, with Bernoulli and grouped counts | Laplace approximation | `MixedModelMethod.AdaptiveQuadrature` for one effect per group |
+| Poisson, log, with an optional log exposure | Laplace approximation | `MixedModelMethod.AdaptiveQuadrature` for one effect per group |
 
 `LogLikelihood` includes normalizing constants. Use ML when comparing Gaussian models with different fixed effects. REML
 integrates out the population coefficients and depends on the population design. `Dispersion` is the fitted Gaussian
 residual variance and is one for counts. `Covariance` estimates population coefficient uncertainty conditional on the
 fitted variance parameters. It uses the final working information for counts.
+
+### Counts with few observations per group
+
+The likelihood of a count model averages over the unknown deviation of each group. The Laplace approximation evaluates
+that average at one point per group, the most likely deviation. With few observations per group, this can make the groups
+look more alike than they are. Adaptive quadrature evaluates it at several points around the most likely one.
+
+Here 25 people each answer two questions. Eight get none right, nine get one right and eight get both right.
+
+```csharp
+int[] right = [.. Enumerable.Repeat(0, 8), .. Enumerable.Repeat(1, 9), .. Enumerable.Repeat(2, 8)];
+var correct = Series.Create(right, name: "correct");
+int[] people = [.. Enumerable.Range(1, 25)];
+var person = Series.Create(people, name: "person", categories: new CategorySet<int>(people));
+var tests = Binomial(correct, 2).On(Intercept + Varying(Intercept, person));
+
+var laplace = GeneralizedLinearMixedModel.Fit(tests).GetFitOrThrow();
+var better = GeneralizedLinearMixedModel.Fit(tests, MixedModelMethod.AdaptiveQuadrature).GetFitOrThrow();
+var narrow = Math.Sqrt(laplace.Varying[0].Covariance[0, 0]); // 1.05
+var spread = Math.Sqrt(better.Varying[0].Covariance[0, 0]);  // 1.44
+```
+
+With a standard deviation of 1.44, the model expects 36% of people to get one right, and 9 of 25 did. With 1.05, it
+expects 41%.
+
+In F#, the same call names the optional argument:
+
+```fsharp
+let better =
+    GeneralizedLinearMixedModel
+        .Fit(tests, MixedModelMethod.AdaptiveQuadrature, quadratureOrder = 25)
+        .GetFitOrThrow()
+```
+
+- **When it applies.** The model needs one varying block with one column, such as an intercept for each person. For other
+  blocks, `Fit` throws `ArgumentException`. Use Laplace for those.
+- **How much it changes.** We simulated 1,000 data sets for each row below, with 200 groups, yes/no answers and a true
+  standard deviation of 2. The table gives the average estimates.
+
+  | Answers per group | Laplace | 25 nodes |
+  | ---: | ---: | ---: |
+  | 2 | 1.57 | 2.01 |
+  | 5 | 1.90 | 2.00 |
+  | 10 | 1.96 | 2.00 |
+  | 30 | 1.99 | 2.00 |
+
+- **How many nodes.** `quadratureOrder` sets the number, from 1 through 256. The default is 25, and one node is the
+  Laplace approximation. Two or three nodes can be less accurate than one. Groups that differ widely need more nodes. For
+  each standard deviation below we simulated 60 data sets of 200 groups with five yes/no answers. The table gives the
+  largest error of the log likelihood, compared with 256 nodes.
+
+  | Standard deviation | Laplace | 25 nodes | 50 nodes |
+  | ---: | ---: | ---: | ---: |
+  | 2 | 7 | 0.00001 | 0.000000005 |
+  | 3 | 10 | 0.002 | 0.000009 |
+  | 4 | 13 | 0.03 | 0.0002 |
+  | 6 | 21 | 0.5 | 0.01 |
+  | 8 | 24 | 0.9 | 0.1 |
+
+  To check a fit, repeat it with twice as many nodes and compare `LogLikelihood`.
+- **Time.** With 500 people and five yes/no answers from each, a fit took 17 ms with Laplace and 36 ms with 25 nodes. With
+  counts it took 26 ms and 40 ms. The [mixed-model benchmarks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedModelBenchmarks.cs)
+  measure this.
+- **What stays the same.** Group modes are still the most likely deviations. `Covariance` still uses the working
+  information at those modes, so its standard errors depend on the quadrature only through the estimates.
+- **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
+  of nodes. `fit.QuadratureOrder` gives that number.
 
 ### Small-sample inference
 
@@ -935,7 +1002,8 @@ checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.
 
 For a nested comparison of population terms, use a parametric bootstrap of the likelihood
 ratio. Start with a full specification containing a population term named `x`. Fit both
-Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Laplace`.
+Gaussian models by ML. For binomial or Poisson models, use `MixedModelMethod.Laplace`, or
+`MixedModelMethod.AdaptiveQuadrature` with the same number of nodes for both. The refits use the same method.
 
 ```csharp
 var reduced = spec.Without(spec.Design.Schema.Term("x"));
@@ -957,7 +1025,7 @@ times lower than without groups.
 
 For replay, replicate i uses Philox child i with the seed in the low 64 bits and 0x4D495842 in the high 32 bits.
 Both refits use the default solver controls. In observed and simulated comparisons, likelihood ratios within
-`1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For Laplace fits the tie tolerance is at least `1e-8` to
+`1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For counts the tie tolerance is at least `1e-8` to
 allow for the inner and outer optimizations. A larger negative difference invalidates the comparison.
 
 ### Predict for fitted groups
@@ -1052,7 +1120,9 @@ group deviations as a repeated lower triangular factor times spherical coordinat
 the population coefficients and the residual variance. For counts a damped Newton iteration finds the conditional
 mode at each outer trial. The Laplace criterion includes the log determinant of the conditional curvature. Its
 analytic gradient accounts for changes in the mode. This approximation can be inaccurate with few observations
-per group, especially for binary data.
+per group, especially for binary data. [Adaptive quadrature](#counts-with-few-observations-per-group) adds the
+correction of [Pinheiro and Bates (1995)](https://doi.org/10.1080/10618600.1995.10474663) to it, with nodes that follow
+the mode and the curvature of each group. Its gradient includes the movement of the nodes.
 
 The solver factors the population design as `X = QR`, works with the
 [orthonormal columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/PopulationColumns.cs)
@@ -1090,8 +1160,8 @@ var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFact
 var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
 ```
 
-`Factorization` reports the resolved choice. Both strategies support Gaussian ML and REML, binomial and Poisson Laplace
-fits, and preserve the fitted group order. Bootstrap refits use each original fit's strategy.
+`Factorization` reports the resolved choice. Both strategies support every method and preserve the fitted group order.
+Bootstrap refits use each original fit's strategy.
 
 Both strategies factor the system of the group coordinates alone and then project the population
 columns off the group effects. The sparse path orders group coordinates by minimum degree, breaking

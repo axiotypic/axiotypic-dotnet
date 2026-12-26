@@ -215,6 +215,7 @@ words:
   - harfbuzzjs
   - hazen
   - hbopen
+  - hermitenorm
   - Higham
   - Hillstrom
   - hinkley
@@ -380,6 +381,7 @@ words:
   - pearsonr
   - philox
   - phipson
+  - pinheiro
   - pinv
   - Plackett
   - pointwise

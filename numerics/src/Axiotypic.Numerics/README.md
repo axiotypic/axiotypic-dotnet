@@ -668,6 +668,7 @@ for systems, error control, event detection and F# examples.
 Use `Axiotypic.Numerics.Integration` for double-precision integrals. For samples, supply the observed values first and
 either a constant spacing or the coordinates. For a function, `GaussLegendre` uses a fixed number of evaluations and
 `GaussKronrod` refines the intervals with the largest estimated errors. The adaptive rule also accepts infinite limits.
+`GaussHermite` averages a function over a normal distribution.
 
 ```csharp
 using Axiotypic.Numerics.Integration;
@@ -676,6 +677,7 @@ double[] y = [0, 1, 4, 9, 16];
 var area = Integrate.Simpson(y, dx: 1);
 var running = Integrate.CumulativeTrapezoid(y);
 var fixedOrder = Integrate.GaussLegendre(Math.Sin, 0, Math.PI, order: 16);
+var average = Integrate.GaussHermite(Math.Exp, mean: 1, standardDeviation: 0.5); // exp(1.125)
 var result = Integrate.GaussKronrod(Math.Log, 0, 1);
 if (!result.Converged)
 {

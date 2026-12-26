@@ -32,4 +32,12 @@
     <Right>lib/net11.0/Axiotypic.Numerics.Regression.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <!-- Fit has a new optional parameter after v0.22.0, quadratureOrder, on purpose. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec,Axiotypic.Numerics.Regression.MixedModelMethod,System.Int32,System.Double,Axiotypic.Numerics.Regression.MixedModelFactorization)</Target>
+    <Left>lib/net11.0/Axiotypic.Numerics.Regression.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Numerics.Regression.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>
