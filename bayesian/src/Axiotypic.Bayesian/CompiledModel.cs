@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -208,7 +209,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     internal IReadOnlyList<NamedOutput> Outputs { get; }
     internal int OutputWorkspaceLength { get; }
 
-    internal void EvaluateOutputs(ReadOnlySpan<double> position, Span<double> workspace, PosteriorVariable[] variables,
+    internal void EvaluateOutputs(ReadOnlySpan<double> position, Span<double> workspace, VariableDraws[] variables,
         int chain, int draw, int start)
     {
         foreach (var step in _outputSteps)

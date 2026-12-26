@@ -60,7 +60,7 @@ compensated residuals are evaluated with the supplied matrix and returned coeffi
 ## Fit a model
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 using System.Numerics.Tensors;
 
 double[] data = [0, 0, 1, 1, 2, 0, 3, 1, 4, 0, 5, 1];

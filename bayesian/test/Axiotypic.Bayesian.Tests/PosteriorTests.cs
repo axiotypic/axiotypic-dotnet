@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
@@ -164,7 +165,7 @@ public sealed class PosteriorTests
     [InlineData(3, 20, 4)]
     public void CopiesFillOnlyTheirCellsInEveryLayout(int chains, int draws, int length)
     {
-        var variable = new PosteriorVariable(chains, draws, "v", length, null, null, derived: false);
+        var variable = new VariableDraws(chains, draws, "v", length, null, null, derived: false);
         double Value(int c, int d, int e) => 10000 * c + 10 * d + e;
         for (var c = 0; c < chains; c++)
         {

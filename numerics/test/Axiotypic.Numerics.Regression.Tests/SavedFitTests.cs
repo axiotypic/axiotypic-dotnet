@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Numerics.Statistics;
 using Axiotypic.Testing;
 using static Axiotypic.Numerics.Regression.SavedFitFile;
 

@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Statistics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Numerics.Regression;

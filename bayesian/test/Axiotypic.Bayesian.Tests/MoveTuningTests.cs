@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Security.Cryptography;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -472,7 +473,7 @@ public sealed class MoveTuningTests
         return Convert.ToHexStringLower(SHA256.HashData(values.SelectMany(BitConverter.GetBytes).ToArray()));
     }
 
-    private static void AssertMoments(PosteriorVariable variable, double mean, double deviation) =>
+    private static void AssertMoments(VariableDraws variable, double mean, double deviation) =>
         AssertMoments(variable.Draws(), mean, deviation);
 
     private static void AssertMoments(double[] values, double mean, double deviation)

@@ -23,7 +23,7 @@ public sealed class BetaBinomialTests
         model.Outcome("future", new BetaBinomial(alpha, beta), [trials]);
         var draws = model.SamplePrior(50_000, 41, token);
         var mean = trials * alpha / (alpha + beta);
-        Assert.Equal(mean, model.Predict(draws, token)["future"].Draws()[0], 12);
+        Assert.Equal(mean, model.PredictExpected(draws, token)["future"].Draws()[0], 12);
         var counts = model.Simulate(draws, 42, token)["future"].Draws();
         Assert.All(counts, k => Assert.True(k >= 0 && k <= trials && k == Math.Floor(k)));
         var variance = mean * (beta / (alpha + beta)) * ((alpha + beta + trials) / (alpha + beta + 1));
@@ -148,7 +148,7 @@ public sealed class BetaBinomialTests
         var expected = source["shape"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["shape"].Summary().Mean, 11);
         var a = source["shape"].Draws()[9];
-        Assert.Equal(20 * a / (a + 2), batch.Predict(updated, token)["future"].Draws()[9], 12);
+        Assert.Equal(20 * a / (a + 2), batch.PredictExpected(updated, token)["future"].Draws()[9], 12);
         Assert.All(batch.Simulate(updated, 4, token)["future"].Draws(), k => Assert.InRange(k, 0, 20));
     }
 
@@ -163,7 +163,7 @@ public sealed class BetaBinomialTests
         Assert.Throws<ArgumentOutOfRangeException>("beta", () => new BetaBinomial(1, Expr.Constant([1, -1])));
         Assert.Throws<ArgumentNullException>("alpha", () => new BetaBinomial(null!, 1));
         Assert.Throws<ArgumentNullException>("beta", () => new BetaBinomial(1, null!));
-        Assert.Throws<ArgumentNullException>("likelihood", () => model.Observe("hits", (BetaBinomial)null!, counts));
+        Assert.Throws<ArgumentNullException>("distribution", () => model.Observe("hits", (BetaBinomial)null!, counts));
         Assert.Throws<ArgumentNullException>("counts", () => model.Observe("hits", new BetaBinomial(x, 1), null!));
         var foreign = new BetaBinomial(new Model().Parameter("x", new LogNormal(0, 1)), 1);
         var three = new BetaBinomial(x, Expr.Constant([1, 2, 3]));
