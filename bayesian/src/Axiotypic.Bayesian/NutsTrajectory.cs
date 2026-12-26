@@ -141,7 +141,7 @@ public sealed class NutsTrajectory
     }
 
     // Scratch and counters belong to one transition. No state is shared between calls.
-    private sealed class Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
+    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
     {
         private readonly Stack<LeapfrogState> _available = new();
         // The starting state itself can be recycled after a doubling.
