@@ -75,8 +75,8 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <summary>Subtracts the offsets and Xb from a Gaussian response, and rounds only the result.</summary>
     /// <remarks>
     /// A model with the columns of X has the same F or likelihood ratio for this response as for the original one without its
-    /// offsets, whatever b is. So the rounding of b does not matter. A fit subtracts the offsets first and rounds the
-    /// difference, so the fractions of the offsets are already lost from its residuals if the response is very large.
+    /// offsets, whatever b is. So the rounding of b does not matter. The residuals of a fit are not enough, because not every
+    /// fit keeps the fractions of the offsets if the response is very large.
     /// </remarks>
     /// <param name="spec">The specification of a Gaussian model, which gives X.</param>
     /// <param name="coefficients">The numbers b, one for each column of X.</param>

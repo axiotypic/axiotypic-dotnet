@@ -142,7 +142,13 @@ predictor is more than about 3e13 times its standard deviation. Unix times in se
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
 repeat each other, keep only one of them. A model with only an intercept has no second number, so if the response is
-far from zero, subtract an origin from it.
+far from zero, subtract an origin from it. If the model has an offset, the fit does this for its residuals where they
+need it, so `CompareNested` can accept the model as the smaller one.
+
+An offset can take digits too. The fit subtracts it from the response, and a `double` near 4.5e15 cannot hold a fraction
+that is left. If those digits could move the fitted values by more than 0.01 residual standard deviations, a model with
+an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
+contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
@@ -180,7 +186,7 @@ These are not checked:
   the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
   digits, rounding can change that count and move the limits.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
-  refused, rounding can make the residual standard deviation too large.
+  refused, rounding can change the residual standard deviation.
 
 #### Resampling tests with large means
 
@@ -190,7 +196,7 @@ fractions can look like the term that you test, and then the p-value is wrong. A
 
 F does not depend on the means of the smaller model. So above a limit, both tests leave out the means and the offsets, and
 use only the noise or the residuals. They also calculate the observed F again, from the response less the means and the
-offsets. It can then differ from the F of the fits that you supply, which lose the fractions of the offsets.
+offsets. It can then differ in its last digits from the F of the fits that you supply.
 
 To decide, they multiply the root of the sum of the squared means by 1.1e-16, the rounding error of a `double`. Offsets
 also count. Each test has its own limit:
@@ -202,6 +208,9 @@ also count. Each test has its own limit:
 - **Freedman–Lane.** The limit is 1e-12 residual standard deviations of the larger model. With 100 rows, a response
   reaches it at about 900 of them from zero. It is so low because responses can repeat. Many orders then have the same F,
   and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
+
+The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
+With an offset, it also uses the residuals, above the same limit as Freedman–Lane.
 
 ## Choose standard errors
 
