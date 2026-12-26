@@ -93,36 +93,58 @@ internal static class CompensatedLanes
     /// <summary>Gets Σᵢ xᵢ yᵢ with a rounding error that does not grow with the length.</summary>
     /// <remarks>
     /// A plain sum rounds after each term. If a long column repeats a value, every rounding can go the same way, and
-    /// the error then grows with the number of rows. Here each vector step adds eight products in pairs, and only the
-    /// total carries its rounding error. The last bits can depend on the vector width. A result near the largest
-    /// double can be NaN, so callers that accept such inputs must retry a nonfinite result another way.
+    /// the error then grows with the number of rows. Here each step first adds up at most eight products in pairs, which
+    /// hardly rounds if they are equal. Only the total carries its rounding error. The last bits can depend on the vector
+    /// width. A result near the largest double can be NaN, so callers that accept such inputs must retry a nonfinite
+    /// result another way.
     /// </remarks>
     public static double Dot(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         double sum = 0, correction = 0;
-        var done = Vector512.IsHardwareAccelerated ? AddProducts<Vector512<double>, Lanes512>(x, y, ref sum, ref correction)
-            : Vector256.IsHardwareAccelerated ? AddProducts<Vector256<double>, Lanes256>(x, y, ref sum, ref correction)
-            : Vector128.IsHardwareAccelerated ? AddProducts<Vector128<double>, Lanes128>(x, y, ref sum, ref correction)
+        var done = Vector512.IsHardwareAccelerated ? AddProducts<Vector512<double>, Lanes512>(x, y, out sum, out correction)
+            : Vector256.IsHardwareAccelerated ? AddProducts<Vector256<double>, Lanes256>(x, y, out sum, out correction)
+            : Vector128.IsHardwareAccelerated ? AddProducts<Vector128<double>, Lanes128>(x, y, out sum, out correction)
             : 0;
-        for (var i = done; i < x.Length; i++)
+        for (; done <= x.Length - 8; done += 8)
         {
-            var product = x[i] * y[i];
-            var next = sum + product;
-            correction += FloatingPointSummation<double>.RoundingError(sum, product, next);
+            Compensate(MultiplyFour(x, y, done) + MultiplyFour(x, y, done + 4));
+        }
+
+        var rest = 0.0;
+        if (done <= x.Length - 4)
+        {
+            rest = MultiplyFour(x, y, done);
+            done += 4;
+        }
+
+        for (; done < x.Length; done++)
+        {
+            rest += x[done] * y[done];
+        }
+
+        Compensate(rest);
+        return sum + correction;
+
+        void Compensate(double value)
+        {
+            var next = sum + value;
+            correction += FloatingPointSummation<double>.RoundingError(sum, value, next);
             sum = next;
         }
 
-        return sum + correction;
+        static double MultiplyFour(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int i) =>
+            x[i] * y[i] + x[i + 1] * y[i + 1] + (x[i + 2] * y[i + 2] + x[i + 3] * y[i + 3]);
     }
 
     // Adds the products that fill whole vectors, and returns how many there are.
-    private static int AddProducts<TVector, TLanes>(ReadOnlySpan<double> x, ReadOnlySpan<double> y, ref double sum,
-        ref double correction)
+    private static int AddProducts<TVector, TLanes>(ReadOnlySpan<double> x, ReadOnlySpan<double> y, out double sum,
+        out double correction)
         where TVector : struct where TLanes : IDoubleLanes<TVector>
     {
         var count = TLanes.Count;
         if (x.Length < count)
         {
+            sum = correction = 0;
             return 0;
         }
 
@@ -137,27 +159,22 @@ internal static class CompensatedLanes
                 TLanes.Add(MultiplyFour(left, right, 0), MultiplyFour(left, right, 4 * count)));
         }
 
+        // At most seven vectors are left.
+        var rest = TLanes.Zero;
         if (i <= x.Length - 4 * count)
         {
-            Add<TVector, TLanes>(ref sums, ref corrections,
-                MultiplyFour(x.Slice(i, 4 * count), y.Slice(i, 4 * count), 0));
+            rest = MultiplyFour(x.Slice(i, 4 * count), y.Slice(i, 4 * count), 0);
             i += 4 * count;
         }
 
         for (; i <= x.Length - count; i += count)
         {
-            Add<TVector, TLanes>(ref sums, ref corrections, Multiply(x.Slice(i, count), y.Slice(i, count), 0));
+            rest = TLanes.Add(rest, Multiply(x.Slice(i, count), y.Slice(i, count), 0));
         }
 
-        Span<double> lanes = stackalloc double[2 * count];
-        TLanes.Store(sums, lanes);
-        TLanes.Store(corrections, lanes[count..]);
-        for (var lane = 0; lane < count; lane++)
-        {
-            sum += lanes[lane];
-            correction += lanes[count + lane];
-        }
-
+        Add<TVector, TLanes>(ref sums, ref corrections, rest);
+        sum = TLanes.Sum(sums);
+        correction = TLanes.Sum(corrections);
         return i;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

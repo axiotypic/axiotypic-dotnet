@@ -14,8 +14,10 @@ namespace Axiotypic.Numerics;
 /// </param>
 /// <param name="Factor">
 /// The part of a standard error that rounding in the covariance factor could change. It does not depend on the response. This
-/// is 2⁻⁵³ times the condition number of the design. The largest change in simulations was 1.94 times this, for designs with
-/// up to 60,000 rows. It does not grow with the number of rows, because the factorization adds up its columns with compensation.
+/// is 2⁻⁵³ times the condition number of the design. In simulations, the largest change was 4.1 times this, for short
+/// designs whose columns repeat a value. Each product then rounds the same way in every row. Random designs with up to 60,000
+/// rows had at most 2.1 times. This does not grow with the number of rows, because the factorization adds up its columns with
+/// compensation.
 /// </param>
 internal readonly record struct RegressionRounding(double Movement, double Factor)
 {

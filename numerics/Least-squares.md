@@ -164,7 +164,9 @@ variance the F statistic is infinite and its upper-tail probability is zero.
 - The error of P R⁻¹ does not grow with the number of rows. In a column that repeats a value, every rounding can go the
   same way. A plain sum over 100,000 rows can then lose hundreds of times as much as one rounding, or thousands without
   vector instructions. The factorization therefore adds up the products of two columns in groups of eight vectors, and
-  the total carries its rounding error.
+  the total carries its rounding error. The rounding of each product remains. It also goes the same way in every row, so
+  designs of 6 to 100 rows with such columns are the worst for their condition number. In more than a million of those,
+  the largest error of an accepted standard error was 3.3%.
 - For ridge with an unpenalized intercept, the internal fitting path computes origins from observations alone. The added
   penalty rows have zero response and zero intercept entries. Each slope's scale includes its own penalty entry, so
   shifting the observations leaves the penalty in the original feature units. The caller can supply a different square

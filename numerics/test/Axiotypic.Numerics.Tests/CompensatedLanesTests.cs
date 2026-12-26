@@ -186,11 +186,11 @@ public sealed class CompensatedLanesTests
                 }
             }
 
-            // Each product is rounded once. Before it reaches the total, a product or a sum of eight is rounded three times
-            // more, and the lanes of a vector add up in seven steps at most.
+            // The most roundings are for a product in the last vectors: one for the product, five until it reaches the total,
+            // three for the lanes, and one for the correction.
             var expected = SpectralProduct.ExactDot(x, y).Restore();
             var size = x.Zip(y, (left, right) => Math.Abs(left * right)).Sum();
-            Assert.Equal(expected, CompensatedLanes.Dot(x, y), 12 * Math.ScaleB(size, -53));
+            Assert.Equal(expected, CompensatedLanes.Dot(x, y), 10 * Math.ScaleB(size, -53));
         }
     }
 

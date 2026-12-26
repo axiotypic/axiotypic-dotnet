@@ -127,7 +127,9 @@ because of rounding.
 A Gaussian fit therefore calculates how far rounding of its coefficients could move the fitted values. If that is more
 than 0.01 residual standard deviations, it stores the lost digits of each coefficient as a second number. Predictions,
 residuals, tests and intervals use both. `Coefficients` still has one `double` for each. In a test that the fit accepts,
-rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by at most about 1%.
+rounding changes an estimate by at most about 0.01 of its standard error. It changes the standard error itself by less
+than 1% in nearly all designs. The largest change in simulations was 3.3%, in a short design with no intercept, whose
+two columns repeat a value.
 
 A second number does not help if the model fits the response exactly, with a coefficient that is not a `double`. For
 example, each response is a third of its predictor. All of the residuals are then rounding, and the tests and
