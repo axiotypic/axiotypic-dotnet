@@ -12,7 +12,8 @@ public sealed class GrowthCurveTests
     [InlineData("Axiotypic.Bayesian.Samples.GrowthCurve.FSharp")]
     public async Task PredictionsAgreeWithNetMCAndTheScoreDistribution(string sample)
     {
-        var lines = await SampleProgram.OutputAsync(sample);
+        // The 28-wave model can take more than two minutes on the CI runner without SIMD.
+        var lines = await SampleProgram.OutputAsync(sample, TimeSpan.FromMinutes(10));
         Assert.Equal(2 + (7 * 4) + 1, lines.Length);
         var diagnostics = lines[0].Split(' ');
         Assert.InRange(SampleEstimate.Number(diagnostics[4].TrimEnd(',')), 0.95, 1.05);
