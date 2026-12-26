@@ -154,9 +154,13 @@ internal readonly struct RidgeNormalEquations
 
         // The rounded system only supplies corrections. If rounding loses a
         // pivot or the corrections stall, the original exact rows are intact.
+        if (!CholeskyFactorization.TryCreate<double>(new(matrix, [n, n]), out var factor))
+        {
+            return false;
+        }
+
         try
         {
-            var factor = CholeskyFactorization.Create<double>(new(matrix, [n, n]));
             var solution = new ExactProductSum[n];
             var step = new double[n];
             var previous = int.MaxValue;
@@ -218,10 +222,6 @@ internal readonly struct RidgeNormalEquations
                     }
                 }
             }
-        }
-        catch (NumericsArgumentException)
-        {
-            return false;
         }
         catch (OverflowException)
         {

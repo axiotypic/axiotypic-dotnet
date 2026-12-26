@@ -9,9 +9,11 @@ namespace Axiotypic.Numerics;
 public sealed class SpectralReferenceTests
 {
     private static readonly JsonElement s_svd = ReferenceFile.Load("svd.json").GetProperty("cases");
+    private static readonly JsonElement s_tall = ReferenceFile.Load("tall_svd.json").GetProperty("cases");
     private static readonly JsonElement s_eigen = ReferenceFile.Load("symmetric_eigen.json").GetProperty("cases");
 
     public static TheoryData<string> Rectangular => ReferenceFile.Names(s_svd);
+    public static TheoryData<string> Tall => ReferenceFile.Names(s_tall);
     public static TheoryData<string> Symmetric => ReferenceFile.Names(s_eigen);
 
     [Theory]
@@ -106,6 +108,72 @@ public sealed class SpectralReferenceTests
         if (cutoff is null)
         {
             Close(a, Multiply(columnSpace, a, m, m, n), tolerance);
+        }
+    }
+
+    // Each of these is large enough to rotate in blocks. Every singular value must be accurate relative to itself, and
+    // every coefficient relative to the length of its column. The errors can grow with the condition number of the
+    // columns once they have the same length, but not with their units.
+    [Theory]
+    [MemberData(nameof(Tall))]
+    public void TallMatricesMatchMpmath(string name)
+    {
+        var test = ReferenceFile.Find(s_tall, name);
+        var m = test.GetProperty("rows").GetInt32();
+        var n = test.GetProperty("columns").GetInt32();
+        Assert.True(JacobiSvd.IsFasterInBlocks(m, n));
+        var a = Read(test, "matrix");
+        var b = Read(test, "response");
+        var columns = Read(test, "columnExponents");
+        var rows = Read(test, "rowExponents");
+        var lengths = new double[n];
+        for (var i = 0; i < m; i++)
+        {
+            b[i] = Math.ScaleB(b[i], (int)rows[i]);
+            for (var j = 0; j < n; j++)
+            {
+                ref var entry = ref a[i * n + j];
+                entry = Math.ScaleB(entry, (int)rows[i]);
+                lengths[j] += entry * entry;
+                entry = Math.ScaleB(entry, (int)columns[j]);
+            }
+        }
+
+        var rank = test.GetProperty("rank").GetInt32();
+        var condition = test.GetProperty("condition").GetDouble();
+        var tolerance = 1e-14 * condition;
+        var matrix = new ReadOnlyTensorSpan<double>(a, [m, n]);
+        var svd = SvdFactorization.Create(matrix);
+        var s = Read(test, "s");
+        for (var k = 0; k < n; k++)
+        {
+            if (k < rank)
+            {
+                Assert.Equal(1, svd.SingularValues[k] / s[k], tolerance);
+            }
+            else
+            {
+                Assert.InRange(svd.SingularValues[k], 0, tolerance * s[0]);
+            }
+        }
+
+        Assert.Equal(svd.SingularValues, SvdFactorization.ComputeSingularValues(matrix));
+        Assert.Equal(svd.SingularValues,
+            SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(Transpose(a, m, n), [n, m])));
+        Orthonormal(svd.GetU(), m, n);
+        Orthonormal(svd.GetVT(), n, n);
+
+        // The default cutoff would drop columns in small units.
+        var fit = LeastSquares.SolveMinimumNorm(matrix, b, rank == n ? 0 : null);
+        Assert.Equal(rank, fit.Rank);
+        var residual = test.GetProperty("residualNorm").GetDouble();
+        var length = Math.Sqrt(TensorPrimitives.Dot<double>(b, b));
+        Assert.Equal(residual, fit.ResidualNorm, tolerance * length);
+        var solution = Read(test, "solution");
+        for (var j = 0; j < n; j++)
+        {
+            Assert.Equal(Math.ScaleB(solution[j], (int)columns[j]), Math.ScaleB(fit.Coefficients[j], (int)columns[j]),
+                tolerance * (length + condition * residual) / Math.Sqrt(lengths[j]));
         }
     }
 

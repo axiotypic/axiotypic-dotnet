@@ -510,12 +510,20 @@ full factors. QR can factor wide and rank-deficient matrices, but `Solve` reject
 
 For square systems use `LuFactorization.Create(matrix)` with partial row pivoting or
 `CholeskyFactorization.Create(matrix)` for symmetric positive definite input. Each factorization owns a double-precision
-copy and supports repeated `Solve(rhs, destination)` calls. On a Cholesky factor, `GetLDiagonal(i)` reads one diagonal
-entry directly. Use `factor.SolveScaled(rhs).Dot(vector)` when a solution entry can underflow or overflow before
-multiplication by the corresponding vector entry. `CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` uses
-scaled diagonal pivoting. It returns a factor and a permutation. Its solves expect the right-hand side and produce the
-solution in permutation order. For triangular systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)`
-reads only the selected triangle and supports transpose and unit-diagonal options.
+copy and supports repeated `Solve(rhs, destination)` calls. Both have `EstimateReciprocalConditionNumber()`, which
+warns of most nearly singular matrices with a value near 0. `Solve` does not check it, so check it yourself where the
+input can be
+[nearly singular](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#nearly-singular-systems).
+`CholeskyFactorization.TryCreate(matrix, out var factor)` returns false for a matrix that is not positive definite,
+where `Create` throws. Cholesky rejects a matrix whose triangles differ at all after conversion to `double`. If rounding
+can make them differ, use `CholeskyFactorization.Create(matrix, Triangle.Lower)`, which reads
+[one triangle](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#symmetric-input). On a
+Cholesky factor, `GetLDiagonal(i)` reads one diagonal entry directly. Use `factor.SolveScaled(rhs).Dot(vector)` when a
+solution entry can underflow or overflow before multiplication by the corresponding vector entry.
+`CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` uses scaled diagonal pivoting. It returns a factor and
+a permutation. Its solves expect the right-hand side and produce the solution in permutation order. For triangular
+systems, `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` reads only the selected triangle and supports
+transpose and unit-diagonal options.
 
 Use `SolveMany` to solve several columns at once with QR, LU, Cholesky or a
 triangular matrix. Cholesky also provides `SolveLower`, `SolveLowerMany` and

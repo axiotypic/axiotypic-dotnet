@@ -270,6 +270,7 @@
 *REMOVED*~override Axiotypic.Numerics.ShapiroWilkTestResult.ToString() -> string
 *REMOVED*~override Axiotypic.Numerics.TTestResult.Equals(object obj) -> bool
 *REMOVED*~override Axiotypic.Numerics.TTestResult.ToString() -> string
+Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.Distributions.BetaDistribution
 Axiotypic.Numerics.Distributions.BetaDistribution.Alpha.get -> double
@@ -352,6 +353,7 @@ Axiotypic.Numerics.Interpolation.Derivative(double point, int order = 1, Axiotyp
 Axiotypic.Numerics.Interpolation.End.get -> double
 Axiotypic.Numerics.Interpolation.Integral(double lower, double upper, Axiotypic.Numerics.Extrapolation extrapolation = Axiotypic.Numerics.Extrapolation.None) -> double
 Axiotypic.Numerics.Interpolation.Start.get -> double
+Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
@@ -602,6 +604,10 @@ override Axiotypic.Numerics.Statistics.LinearRegressionResult.GetHashCode() -> i
 override Axiotypic.Numerics.Statistics.PermutationTestResult.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.ShapiroWilkTestResult.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.TTestResult.GetHashCode() -> int
+static Axiotypic.Numerics.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle) -> Axiotypic.Numerics.CholeskyFactorization!
+static Axiotypic.Numerics.CholeskyFactorization.CreatePivoted<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, double relativeTolerance, Axiotypic.Numerics.Triangle triangle) -> (Axiotypic.Numerics.CholeskyFactorization! Factor, int[]! Permutation)
+static Axiotypic.Numerics.CholeskyFactorization.TryCreate<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle, out Axiotypic.Numerics.CholeskyFactorization? factorization) -> bool
+static Axiotypic.Numerics.CholeskyFactorization.TryCreate<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, out Axiotypic.Numerics.CholeskyFactorization? factorization) -> bool
 static Axiotypic.Numerics.CorrelationCholesky.Constrain(System.ReadOnlySpan<double> t, System.Numerics.Tensors.TensorSpan<double> lower) -> void
 static Axiotypic.Numerics.CorrelationCholesky.Unconstrain(System.Numerics.Tensors.ReadOnlyTensorSpan<double> lower, System.Span<double> t) -> void
 static Axiotypic.Numerics.DataFrame.Create(params Axiotypic.Numerics.Series![]? columns) -> Axiotypic.Numerics.DataFrame!
@@ -748,6 +754,8 @@ static Axiotypic.Numerics.Statistics.TTest.TwoSample<TX, TY>(System.Numerics.Ten
 static Axiotypic.Numerics.Statistics.TTest.TwoSample<TX, TY>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, double difference = 0, Axiotypic.Numerics.Statistics.AlternativeHypothesis alternative = Axiotypic.Numerics.Statistics.AlternativeHypothesis.TwoSided, bool equalVariances = false) -> Axiotypic.Numerics.Statistics.TTestResult
 static Axiotypic.Numerics.Statistics.TTestResult.operator !=(Axiotypic.Numerics.Statistics.TTestResult left, Axiotypic.Numerics.Statistics.TTestResult right) -> bool
 static Axiotypic.Numerics.Statistics.TTestResult.operator ==(Axiotypic.Numerics.Statistics.TTestResult left, Axiotypic.Numerics.Statistics.TTestResult right) -> bool
+static Axiotypic.Numerics.SymmetricEigenDecomposition.ComputeEigenvalues<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle) -> double[]!
+static Axiotypic.Numerics.SymmetricEigenDecomposition.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.Triangle triangle) -> Axiotypic.Numerics.SymmetricEigenDecomposition!
 virtual Axiotypic.Numerics.Distributions.ContinuousDistribution.StandardDeviation.get -> double
 virtual Axiotypic.Numerics.Distributions.DiscreteDistribution.StandardDeviation.get -> double
 ~override Axiotypic.Numerics.Statistics.BootstrapResult.Equals(object obj) -> bool
