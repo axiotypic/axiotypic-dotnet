@@ -25,14 +25,14 @@ public static class GeneralizedLinearModel
     public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
 
     // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses.
-    internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct)
+    internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct, bool? restore = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return spec.Response switch
         {
             PoissonResponse => FitPoisson(spec).Then<RegressionFit>(static fit => fit),
             BinomialResponse => FitBinomial(spec).Then<RegressionFit>(static fit => fit),
-            GaussianResponse => FitGaussianCore(spec, correct).Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussianCore(spec, correct, restore).Then<RegressionFit>(static fit => fit),
         };
     }
 
@@ -130,7 +130,7 @@ public static class GeneralizedLinearModel
         return FitGaussianCore(spec, correct: true);
     }
 
-    private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct)
+    private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct, bool? restore = null)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
@@ -151,15 +151,11 @@ public static class GeneralizedLinearModel
             var adjusted = new double[y.Length];
             for (var i = 0; i < y.Length; i++)
             {
-                adjusted[i] = y[i] - offset.Values[i];
+                (adjusted[i], removed[i]) = SubtractOffset(y[i], offset.Values[i]);
                 if (!double.IsFinite(adjusted[i]))
                 {
                     throw new OverflowException($"The adjusted response overflowed at row {i}.");
                 }
-
-                // The error of a subtraction is a double (Knuth's TwoSum). The solver uses it if it has to correct the fit.
-                var subtracted = y[i] - adjusted[i];
-                removed[i] = (y[i] - (adjusted[i] + subtracted)) + (subtracted - offset.Values[i]);
             }
 
             y = adjusted;
@@ -178,9 +174,9 @@ public static class GeneralizedLinearModel
             // Let the regression solver center the predictors when there is an intercept.
             // A constant-only fit has no predictor matrix, so solve its explicit column of ones.
             result = intercept && spec.Design.ColumnCount == 1
-                ? LeastSquares.Solve(design, y)
+                ? LeastSquares.SolveMean(design, y, removed, restore)
                 : LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept)
-                    .Fit<double>(y, correct, removed);
+                    .Fit<double>(y, correct, removed, restore);
         }
         catch (InvalidOperationException)
         {
@@ -189,6 +185,14 @@ public static class GeneralizedLinearModel
         }
 
         return new GaussianFit(spec, result);
+    }
+
+    // The error of a subtraction is a double (Knuth's TwoSum).
+    internal static (double Difference, double Removed) SubtractOffset(double response, double offset)
+    {
+        var difference = response - offset;
+        var subtracted = response - difference;
+        return (difference, (response - (difference + subtracted)) + (subtracted - offset));
     }
 
     // With an intercept, the solver subtracts an origin from a column whose values are close together, and scales what

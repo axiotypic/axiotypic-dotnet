@@ -94,6 +94,17 @@ internal struct ScaledNorm
 {
     public Scaled Length { get; private set; }
 
+    public static Scaled Measure(ReadOnlySpan<double> values)
+    {
+        var norm = new ScaledNorm();
+        foreach (var value in values)
+        {
+            norm.Add(new Scaled(value, 0).Normalize());
+        }
+
+        return norm.Length;
+    }
+
     public void Add(Scaled term)
     {
         if (term.Value == 0)
