@@ -121,7 +121,8 @@ Use `BinomialLikelihood.FromProbability` for a probability. The core README expl
 ## Smooth curves
 
 `approximateGaussianProcess` declares a smooth curve for any likelihood. The basis gives the interval and the number of
-functions.
+functions. Name the arguments of the `CurvePrior`. The length scale and the variance have the same type, so no error shows
+that they are swapped.
 
 ```fsharp
 open Axiotypic.Numerics.GaussianProcesses
@@ -131,10 +132,15 @@ let curve =
     bayes {
         let! length = parameter "length" (LogNormal(log 4., 0.25))
         let! sd = parameter "sd" (HalfNormal 1.)
-        let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
+        let prior = CurvePrior(lengthScale = length, variance = sd * sd)
+        let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis prior
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
     }
 ```
+
+The approximation has a mean of zero and a squared exponential kernel. It refuses a `CurvePrior` with a mean, another kernel
+or jitter. To give the curve a level, add it to `trend.Values`. For another kernel, use an
+[exact curve](#predictions-and-custom-densities).
 
 `draws.PredictCurve("trend", [| 1.; 3. |])` evaluates the curve at new inputs, and `FittedCurve` gives it to an
 [update](../Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve).
@@ -209,8 +215,9 @@ let custom =
 ```
 
 Such a model can be fitted but cannot draw from its prior. `gaussianProcess` and `observeGaussianProcess` declare
-[exact Gaussian processes](../Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes) in a program. Name the arguments
-of the `CurvePrior`. The length scale, variance and mean have the same type, so no error shows that two are swapped.
+[exact Gaussian processes](../Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes) in a program. Both take a
+`CurvePrior`, as an [approximate curve](#smooth-curves) does. It can also hold a mean, a kernel and jitter. A latent curve
+has a mean of zero, so `gaussianProcess` refuses a mean.
 
 ```fsharp
 let trend (days: float array) (levels: float array) =
@@ -225,7 +232,7 @@ let trend (days: float array) (levels: float array) =
 ```
 
 See the [full school example](../../../docs/bayesian-fsharp-api.md),
-public signatures of [models](Bayes.fsi) and [predictions](Predictions.fsi), and
+public signatures of [models](Bayes.fsi), [curves](Curves.fsi) and [predictions](Predictions.fsi), and
 [executable checks](../../test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs).
 Use `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
 

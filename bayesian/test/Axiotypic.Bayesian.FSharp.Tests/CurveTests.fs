@@ -22,7 +22,7 @@ let ``A program declares the same curve as the shared graph`` () =
         bayes {
             let! length = parameter "length" (LogNormal(0., 0.5))
             let! sd = parameter "sd" (HalfNormal 1.)
-            let! trend = scope "clinic" (approximateGaussianProcess "trend" inputs basis length (sd * sd))
+            let! trend = scope "clinic" (approximateGaussianProcess "trend" inputs basis (CurvePrior(length, sd * sd)))
             do! observeBinomial "y" (BinomialLikelihood.FromLogit trend.Values) counts
             let! _ = deterministic "next" (trend.At [| 0.; 3. |])
             return ()
@@ -55,16 +55,35 @@ let ``A program declares the same curve as the shared graph`` () =
 let ``A program refuses an input outside the interval`` () =
     let program =
         bayes {
-            let! _ = approximateGaussianProcess "trend" [| 5.5 |] basis (Expr.Constant 1.) (Expr.Constant 1.)
+            let! _ = approximateGaussianProcess "trend" [| 5.5 |] basis (CurvePrior(Expr.Constant 1., Expr.Constant 1.))
             return ()
         }
 
     Assert.Throws<ArgumentOutOfRangeException>(fun () -> build program |> ignore) |> ignore
 
 [<Fact>]
+let ``An approximate curve refuses the settings that it cannot use`` () =
+    let one = Expr.Constant 1.
+    let declare prior = approximateGaussianProcess "trend" [| 0.; 1. |] basis prior
+
+    for prior, word in
+        [
+            CurvePrior(one, one, mean = one), "mean"
+            CurvePrior(one, one, kernel = GaussianProcessKernel.Matern32), "kernel"
+            CurvePrior(one, one, jitter = 1e-6), "jitter"
+            CurvePrior(one, one, jitter = nan), "jitter"
+        ] do
+        let error = Assert.Throws<ArgumentException>("prior", (fun () -> declare prior |> ignore))
+        Assert.Contains(word, error.Message)
+
+    // The values that it does use can be given by name.
+    let same = CurvePrior(one, one, kernel = GaussianProcessKernel.SquaredExponential, jitter = 0.)
+    Assert.Equal(2, (Step.toFunc (declare same)).Invoke(Model().Root).Values.Length)
+
+[<Fact>]
 let ``A step keeps its own copy of the inputs`` () =
     let inputs = [| 2.; 0. |]
-    let step = approximateGaussianProcess "trend" inputs basis (Expr.Constant 1.) (Expr.Constant 1.)
+    let step = approximateGaussianProcess "trend" inputs basis (CurvePrior(Expr.Constant 1., Expr.Constant 1.))
     inputs[0] <- 100.
     let model = Model()
     Assert.Equal(2, (Step.toFunc step).Invoke(model.Root).Values.Length)
@@ -73,8 +92,8 @@ let ``A step keeps its own copy of the inputs`` () =
 let ``Draws rebuild a curve for a prediction and an update`` () =
     let program =
         bayes {
-            let! trend =
-                approximateGaussianProcess "trend" [| 0.; 2.; 0. |] basis (Expr.Constant 1.5) (Expr.Constant 1.)
+            let prior = CurvePrior(lengthScale = Expr.Constant 1.5, variance = Expr.Constant 1.)
+            let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 0. |] basis prior
             let! _ = deterministic "values" trend.Values
             return ()
         }

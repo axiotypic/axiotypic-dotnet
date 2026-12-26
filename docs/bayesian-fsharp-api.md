@@ -284,6 +284,7 @@ outcomeWithNewGroups      : string -> RegressionSpec -> PredictionRows -> Coeffi
 outcomeGaussianWithNewGroups : string -> RegressionSpec -> PredictionRows -> CoefficientExpr -> Expr -> PredictiveGroup[] -> Step<unit>
 
 CurvePrior                : lengthScale: Expr * variance: Expr * ?mean: Expr * ?kernel: GaussianProcessKernel * ?jitter: float -> CurvePrior
+approximateGaussianProcess : string -> float array -> HilbertSpaceBasis -> CurvePrior -> Step<ApproximateGaussianProcess>
 gaussianProcess           : string -> float array -> CurvePrior -> Step<GaussianProcess>
 observeGaussianProcess    : string -> float array -> float array -> CurvePrior -> Expr -> Step<unit>
 ```
@@ -325,9 +326,10 @@ observeGaussianProcess    : string -> float array -> float array -> CurvePrior -
   for `outcomeWithNewGroups`, which also accepts groups that the data do not have.
 - `freeParameter` declares a value without a prior. Give its density with `addLogDensity`. The core then cannot draw
   from the prior of the model.
-- `gaussianProcess` and `observeGaussianProcess` take the length scale, variance, mean, kernel and jitter in a
-  `CurvePrior`. Name its arguments, because the first three all have the type `Expr`. The last argument of
-  `observeGaussianProcess` is the noise variance. A latent curve has a mean of zero, so `gaussianProcess` refuses a mean.
+- `approximateGaussianProcess`, `gaussianProcess` and `observeGaussianProcess` take the length scale, variance, mean,
+  kernel and jitter in a `CurvePrior`. Name its arguments, because the first three all have the type `Expr`. The last
+  argument of `observeGaussianProcess` is the noise variance. A latent curve has a mean of zero, so the other two refuse
+  a mean. `approximateGaussianProcess` also refuses jitter and every kernel but the squared exponential.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Components such as `varying` and
   `schoolEffects` are your own code.
 

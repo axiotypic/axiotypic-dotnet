@@ -260,7 +260,8 @@ let model =
             let! level = parameter "level" (Normal(0., 1.5))
             let! length = parameter "length" (LogNormal(log 4., 0.25))
             let! sd = parameter "sd" (HalfNormal 1.)
-            let! trend = approximateGaussianProcess "trend" age basis length (sd * sd)
+            let prior = CurvePrior(lengthScale = length, variance = sd * sd)
+            let! trend = approximateGaussianProcess "trend" age basis prior
             do! observeBinomial "recovered" (BinomialLikelihood.FromLogit(level + trend.Values)) recovered
             let! _ = deterministic "grid" (trend.At [| 0.; 2.5; 5.; 7.5; 10. |])
             return ()
