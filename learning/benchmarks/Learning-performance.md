@@ -59,12 +59,12 @@ Linux, .NET 11.0.1), with one launch, two warmup iterations and ten measurement 
 
 | Features | Not zero | Dense mean (ms) | Sparse mean (ms) | Dense allocated (KiB) | Sparse allocated (KiB) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 50 | 1% | 5.9 | 0.25 | 1728 | 50 |
-| 50 | 10% | 8.6 | 0.48 | 1768 | 50 |
-| 50 | 100% | 11.8 | 2.1 | 1777 | 50 |
-| 500 | 1% | 602.9 | 1.3 | 23793 | 77 |
-| 500 | 10% | 580.6 | 4.5 | 27777 | 77 |
-| 500 | 100% | 1,161.3 | 72.1 | 28744 | 77 |
+| 50 | 1% | 4.9 | 0.21 | 1728 | 51 |
+| 50 | 10% | 7.8 | 0.39 | 1768 | 51 |
+| 50 | 100% | 11.8 | 2.3 | 1776 | 51 |
+| 500 | 1% | 516.2 | 1.1 | 23793 | 81 |
+| 500 | 10% | 564.0 | 4.7 | 27777 | 81 |
+| 500 | 100% | 1,056.1 | 51.0 | 28744 | 81 |
 
 The sparse fit was faster in every case, even with no zeros, but the two do different work. The dense fit does not stop
 at a tolerance. It also keeps exact sums, so that it can predict accurately when large terms cancel. The columns here
@@ -76,12 +76,12 @@ and 839,391 entries, with a few common columns and many rare ones. A dense tenso
 
 | Method | Penalty | Iterations | Mean (ms) | StdDev (ms) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Fit | 0.1 | 206 | 894.0 | 13.3 | 7040560 |
-| Fit | 1 | 138 | 595.9 | 5.1 | 7040560 |
-| Fit | 10 | 58 | 270.3 | 3.4 | 7040560 |
-| PredictInto | 0.1 | | 1.3 | 0.2 | 0 |
-| PredictInto | 1 | | 1.3 | 0.1 | 0 |
-| PredictInto | 10 | | 0.9 | 0.02 | 0 |
+| Fit | 0.1 | 206 | 808.2 | 56.1 | 7840608 |
+| Fit | 1 | 138 | 552.1 | 23.6 | 7840608 |
+| Fit | 10 | 58 | 255.7 | 12.8 | 7840608 |
+| PredictInto | 0.1 | | 1.2 | 0.1 | 0 |
+| PredictInto | 1 | | 1.1 | 0.2 | 0 |
+| PredictInto | 10 | | 1.0 | 0.05 | 0 |
 
 ## Exact Gaussian process
 

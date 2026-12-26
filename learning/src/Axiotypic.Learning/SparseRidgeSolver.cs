@@ -52,12 +52,16 @@ internal sealed class SparseRidgeSolver
 
         for (var j = 0; j < width; j++)
         {
-            _means[j] /= rows;
-            diagonal[j] = Math.Max(0, diagonal[j] - rows * _means[j] * _means[j]);
             if (matches[j] == rows && first[j] != 0)
             {
+                // The slope stays zero, so the mean is not needed. The sum behind it can overflow.
                 _constants.Add(j);
+                (_means[j], diagonal[j]) = (0, 0);
+                continue;
             }
+
+            _means[j] /= rows;
+            diagonal[j] = Math.Max(0, diagonal[j] - rows * _means[j] * _means[j]);
         }
 
         // Dividing by the diagonal of AᵀA + λI makes the number of iterations depend much less on the scales of the
@@ -88,9 +92,6 @@ internal sealed class SparseRidgeSolver
         var featureExponent = Math.ILogB(settings.Penalty) >> 1;
         var largest = Math.Abs(TensorPrimitives.MaxMagnitude(targets));
         var targetExponent = largest == 0 ? 0 : Math.ILogB(largest);
-        var solver = new SparseRidgeSolver(features, Math.ScaleB(1, -featureExponent),
-            Math.ScaleB(settings.Penalty, -2 * featureExponent));
-
         var centered = new double[targets.Length];
         for (var i = 0; i < centered.Length; i++)
         {
@@ -104,80 +105,84 @@ internal sealed class SparseRidgeSolver
         }
 
         var slopes = new double[features.ColumnCount];
-        var (iterations, bound) = solver.Solve(centered, slopes, settings, cancellationToken);
-        var intercept = mean + (remainder - TensorPrimitives.Dot<double>(solver._means, slopes));
-        intercept = Math.ScaleB(intercept, targetExponent);
-        for (var j = 0; j < slopes.Length; j++)
+        var size = TensorPrimitives.Norm<double>(centered);
+        if (size == 0)
         {
-            slopes[j] = Math.ScaleB(slopes[j], targetExponent - featureExponent);
+            // Every target is the same, so the features have nothing to explain.
+            return new SparseRidgeRegressionModel(mean, targetExponent, slopes, 0, settings.Penalty, 0, 0);
         }
 
-        return double.IsFinite(intercept) && TensorPrimitives.IsFiniteAll<double>(slopes)
-            ? new SparseRidgeRegressionModel(intercept, slopes, settings.Penalty, iterations, bound)
-            : throw new OverflowException("A ridge coefficient is outside the finite double range.");
+        var solver = new SparseRidgeSolver(features, Math.ScaleB(1, -featureExponent),
+            Math.ScaleB(settings.Penalty, -2 * featureExponent));
+        var (iterations, bound) = solver.Solve(centered, size, slopes, settings, cancellationToken);
+        var intercept = mean + (remainder - TensorPrimitives.Dot<double>(solver._means, slopes));
+        return new SparseRidgeRegressionModel(intercept, targetExponent, slopes, targetExponent - featureExponent,
+            settings.Penalty, iterations, bound);
     }
 
-    private (int Iterations, double ErrorBound) Solve(ReadOnlySpan<double> targets, Span<double> slopes,
+    private (int Iterations, double ErrorBound) Solve(ReadOnlySpan<double> targets, double size, Span<double> slopes,
         SparseRidgeRegressor settings, CancellationToken cancellationToken)
     {
-        var unit = Math.Sqrt(_penalty * TensorPrimitives.SumOfSquares(targets));
-        if (unit == 0)
-        {
-            return (0, 0);
-        }
-
+        var unit = Math.Sqrt(_penalty) * size;
         var residual = new double[targets.Length];
         var image = new double[targets.Length];
         var gradient = new double[slopes.Length];
         var direction = new double[slopes.Length];
         var scaled = new double[slopes.Length];
         var iterations = 0;
-        while (true)
+        var product = 0.0;
+        var bound = Evaluate(targets, slopes, residual, gradient) / unit;
+        while (!(bound <= settings.Tolerance))
         {
-            // Each update of the residual below adds rounding error, so the bound can come out far too small. Accept a
-            // solution only after computing the residual from the slopes. If the bound is then above the tolerance,
-            // start again from the same slopes.
-            Multiply(slopes, residual);
-            TensorPrimitives.Subtract(targets, residual, residual);
-            var bound = Gradient(residual, slopes, gradient) / unit;
-            if (bound <= settings.Tolerance)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (iterations == settings.MaxIterations || !double.IsFinite(bound))
             {
-                return (iterations, bound);
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"The ridge fit did not reach its tolerance of {settings.Tolerance:G3}. The error bound was {bound:G3} at iteration {iterations}. Try a larger penalty, tolerance or iteration limit."));
             }
 
-            TensorPrimitives.Multiply(gradient, _inverseDiagonal, direction);
-            var product = TensorPrimitives.Dot<double>(gradient, direction);
-            while (true)
+            iterations++;
+            TensorPrimitives.Multiply(gradient, _inverseDiagonal, scaled);
+            var next = TensorPrimitives.Dot<double>(gradient, scaled);
+            TensorPrimitives.MultiplyAdd(direction, product == 0 ? 0 : next / product, scaled, direction);
+            product = next;
+            Multiply(direction, image);
+
+            // This step minimizes the loss along the direction. The usual formula has `product` as the numerator,
+            // which is equal without rounding. But once rounding error dominates the gradient, that formula can
+            // move the slopes far away from the solution.
+            var step = TensorPrimitives.Dot<double>(gradient, direction) / (TensorPrimitives.SumOfSquares<double>(image)
+                + _penalty * TensorPrimitives.SumOfSquares<double>(direction));
+            TensorPrimitives.MultiplyAdd(direction, step, slopes, slopes);
+            TensorPrimitives.MultiplyAdd(image, -step, residual, residual);
+            bound = Gradient(residual, slopes, gradient) / unit;
+
+            // Each update of the residual adds rounding error, so this bound can be far too small, or a little too
+            // large. Near the tolerance and at the last iteration, compute the residual from the slopes, and accept
+            // a solution only from that. Starting again from it costs iterations, so do that only if this bound is
+            // already within the tolerance.
+            if (bound <= 10 * settings.Tolerance || iterations == settings.MaxIterations)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (iterations == settings.MaxIterations || !double.IsFinite(bound))
+                var actual = Evaluate(targets, slopes, image, scaled) / unit;
+                if (actual <= settings.Tolerance || bound <= settings.Tolerance || iterations == settings.MaxIterations)
                 {
-                    throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                        $"The ridge fit did not reach its tolerance of {settings.Tolerance:G3}. The error bound was {bound:G3} at iteration {iterations}. Try a larger penalty, tolerance or iteration limit."));
+                    (residual, image) = (image, residual);
+                    (gradient, scaled) = (scaled, gradient);
+                    (bound, product) = (actual, 0);
                 }
-
-                iterations++;
-                Multiply(direction, image);
-
-                // This step minimizes the loss along the direction. The usual formula has `product` as the numerator,
-                // which is equal without rounding. But once rounding error dominates the gradient, that formula can
-                // move the slopes far away from the solution.
-                var step = TensorPrimitives.Dot<double>(gradient, direction) / (TensorPrimitives.SumOfSquares<double>(image)
-                    + _penalty * TensorPrimitives.SumOfSquares<double>(direction));
-                TensorPrimitives.MultiplyAdd(direction, step, slopes, slopes);
-                TensorPrimitives.MultiplyAdd(image, -step, residual, residual);
-                bound = Gradient(residual, slopes, gradient) / unit;
-                if (bound <= settings.Tolerance)
-                {
-                    break;
-                }
-
-                TensorPrimitives.Multiply(gradient, _inverseDiagonal, scaled);
-                var next = TensorPrimitives.Dot<double>(gradient, scaled);
-                TensorPrimitives.MultiplyAdd(direction, next / product, scaled, direction);
-                product = next;
             }
         }
+
+        return (iterations, bound);
+    }
+
+    // Writes t − Aw and the gradient that it gives. Returns the norm of the gradient.
+    private double Evaluate(ReadOnlySpan<double> targets, ReadOnlySpan<double> slopes, Span<double> residual,
+        Span<double> gradient)
+    {
+        Multiply(slopes, residual);
+        TensorPrimitives.Subtract(targets, residual, residual);
+        return Gradient(residual, slopes, gradient);
     }
 
     // Writes Av.

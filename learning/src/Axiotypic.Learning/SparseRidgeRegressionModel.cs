@@ -12,11 +12,35 @@ public sealed class SparseRidgeRegressionModel
 {
     private readonly double[] _slopes;
 
-    internal SparseRidgeRegressionModel(double intercept, double[] slopes, double penalty, int iterations,
-        double errorBound)
+    // The coefficients are these values times powers of two. The slopes are null if every coefficient is a double.
+    private readonly double[]? _scaledSlopes;
+    private readonly int _slopeExponent;
+    private readonly double _scaledIntercept;
+    private readonly int _interceptExponent;
+
+    internal SparseRidgeRegressionModel(double scaledIntercept, int interceptExponent, double[] scaledSlopes,
+        int slopeExponent, double penalty, int iterations, double errorBound)
     {
-        Intercept = intercept;
-        _slopes = slopes;
+        Intercept = Math.ScaleB(scaledIntercept, interceptExponent);
+        var rounded = Math.ScaleB(Intercept, -interceptExponent) != scaledIntercept;
+        _slopes = new double[scaledSlopes.Length];
+        for (var j = 0; j < _slopes.Length; j++)
+        {
+            _slopes[j] = Math.ScaleB(scaledSlopes[j], slopeExponent);
+            rounded |= Math.ScaleB(_slopes[j], -slopeExponent) != scaledSlopes[j];
+        }
+
+        if (!double.IsFinite(Intercept) || !TensorPrimitives.IsFiniteAll<double>(_slopes))
+        {
+            throw new OverflowException("A ridge coefficient is outside the finite double range.");
+        }
+
+        if (rounded)
+        {
+            _scaledSlopes = scaledSlopes;
+            (_slopeExponent, _scaledIntercept, _interceptExponent) = (slopeExponent, scaledIntercept, interceptExponent);
+        }
+
         Penalty = penalty;
         Iterations = iterations;
         ErrorBound = errorBound;
@@ -29,6 +53,10 @@ public sealed class SparseRidgeRegressionModel
     public double Intercept { get; }
 
     /// <summary>Slopes in input column order.</summary>
+    /// <remarks>
+    /// A slope can be too small for a double to hold all its digits, and then this value is rounded, perhaps to zero.
+    /// Predictions use every digit.
+    /// </remarks>
     public ReadOnlySpan<double> Slopes => _slopes;
 
     /// <summary>Multiplier used for the sum of squared slopes.</summary>
@@ -86,11 +114,41 @@ public sealed class SparseRidgeRegressionModel
 
     private void PredictChecked(SparseMatrix<double> features, Span<double> destination)
     {
-        Matrix.MultiplyVector(features, _slopes, destination);
-        TensorPrimitives.Add(destination, Intercept, destination);
-        if (!destination.IsEmpty && !TensorPrimitives.IsFiniteAll<double>(destination))
+        if (_scaledSlopes is null)
         {
-            throw new OverflowException("A prediction is outside the finite double range.");
+            Matrix.MultiplyVector(features, _slopes, destination);
+            TensorPrimitives.Add(destination, Intercept, destination);
+            if (destination.IsEmpty || TensorPrimitives.IsFiniteAll<double>(destination))
+            {
+                return;
+            }
         }
+
+        // A product or a partial sum can overflow in a row whose prediction does not.
+        for (var row = 0; row < destination.Length; row++)
+        {
+            if (_scaledSlopes is not null || !double.IsFinite(destination[row]))
+            {
+                destination[row] = PredictExactly(features.RowColumns(row), features.RowValues(row));
+                if (!double.IsFinite(destination[row]))
+                {
+                    throw new OverflowException("A prediction is outside the finite double range.");
+                }
+            }
+        }
+    }
+
+    // Rounds once, at the end. This is far slower than an ordinary sum.
+    private double PredictExactly(ReadOnlySpan<int> columns, ReadOnlySpan<double> values)
+    {
+        var slopes = _scaledSlopes ?? _slopes;
+        var sum = new ExactProductSum();
+        sum.AddProduct(_scaledSlopes is null ? Intercept : _scaledIntercept, 1, _interceptExponent);
+        for (var k = 0; k < columns.Length; k++)
+        {
+            sum.AddProduct(values[k], slopes[columns[k]], _slopeExponent);
+        }
+
+        return sum.GetSum();
     }
 }

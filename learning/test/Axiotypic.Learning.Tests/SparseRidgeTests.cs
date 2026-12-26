@@ -135,6 +135,100 @@ public sealed class SparseRidgeTests
     }
 
     [Fact]
+    public void ConstantColumnsCannotOverflowTheirMeans()
+    {
+        double[] largest = [double.MaxValue, double.MaxValue, double.MaxValue];
+        var alone = Regressors.SparseRidge(1).Fit(Sparse(largest, 1), [1, 2, 6], cancellationToken: Token);
+        Assert.Equal((3, 0), (alone.Intercept, alone.Slopes[0]));
+
+        // The other column gives the slope 3 / (2 + 1), as in the example solved by hand.
+        double[] data = [double.MaxValue, -1, double.MaxValue, 0, double.MaxValue, 1];
+        var model = Regressors.SparseRidge(1).Fit(Sparse(data, 2), [1, 4, 4], cancellationToken: Token);
+        Assert.Equal(3, model.Intercept, 1e-14);
+        Assert.Equal(0, model.Slopes[0]);
+        Assert.Equal(1, model.Slopes[1], 1e-14);
+        Assert.Equal(2, model.Predict(Sparse(data, 2))[0], 1e-14);
+
+        // Equal targets need no slope, so the mean of a column that varies does not matter either.
+        data = [double.MaxValue, 0, double.MaxValue, 0, 1, 0];
+        var equal = Regressors.SparseRidge(1).Fit(Sparse(data, 2), [7, 7, 7], cancellationToken: Token);
+        Assert.Equal<double[]>([7, 7, 7], equal.Predict(Sparse(data, 2)));
+    }
+
+    [Fact]
+    public void PredictionsKeepASlopeThatIsTooSmallForADouble()
+    {
+        // The slope is t / (1.5a), below the smallest double. The predictions ±2t/3 are ordinary numbers.
+        var a = Math.ScaleB(1, 200);
+        var t = Math.ScaleB(3, -900);
+        var features = Sparse([-a, a, 0], 1);
+        var model = Regressors.SparseRidge(a * a).Fit(features, [-t, t, 0], cancellationToken: Token);
+        Assert.Equal(0, model.Slopes[0]);
+        var expected = Math.ScaleB(1, -899);
+        double[] output = [1, 1, 1];
+        model.PredictInto(features, output);
+        Assert.Equal(-expected, output[0], expected * 1e-15);
+        Assert.Equal(expected, output[1], expected * 1e-15);
+        Assert.Equal(0, output[2]);
+        Assert.Equal(output, model.Predict(features));
+        Assert.Throws<OverflowException>(() => Regressors.SparseRidge(Math.ScaleB(1, -200)).Fit(
+            Sparse([-1, 1], 1), [-double.MaxValue, double.MaxValue], cancellationToken: Token)
+            .Predict(Sparse([4], 1)));
+    }
+
+    [Fact]
+    public void AProductCanOverflowInAFinitePrediction()
+    {
+        // The slope is 0.8h and the intercept −0.8h, so twice the slope is above the largest double.
+        var h = Math.ScaleB(15, 1020);
+        var model = Regressors.SparseRidge(0.5).Fit(Sparse([0, 2], 1), [-h, h], cancellationToken: Token);
+        double[] output = [0, 0, 0];
+        model.PredictInto(Sparse([0, 2, 1], 1), output);
+        Assert.Equal(-0.8 * h, output[0], h * 1e-15);
+        Assert.Equal(0.8 * h, output[1], h * 1e-15);
+        Assert.Equal(0, output[2], h * 1e-15);
+        Assert.Equal(output, model.Predict(Sparse([0, 2, 1], 1)));
+        Assert.Throws<OverflowException>(() => model.Predict(Sparse([0, 4], 1)));
+    }
+
+    [Fact]
+    public void AgreesWithTheDenseFitAcrossTheRangeOfDoubles()
+    {
+        var random = new Pcg64Dxsm(2612);
+        for (var trial = 0; trial < 1000; trial++)
+        {
+            var (rows, columns) = (2 + trial % 4, 1 + trial % 3);
+            var featureExponent = (int)(960 * random.NextDouble()) - 480;
+            var targetExponent = (int)(2000 * random.NextDouble()) - 980;
+            double[] data = [.. Enumerable.Range(0, rows * columns).Select(
+                _ => Math.ScaleB(Math.Round(4 * random.NextDouble() - 2), featureExponent))];
+            double[] targets = [.. Enumerable.Range(0, rows).Select(
+                _ => Math.ScaleB(2 * random.NextDouble() - 1, targetExponent))];
+            var penalty = Math.ScaleB(1 + random.NextDouble(), 2 * featureExponent + trial % 7 - 5);
+            double[] expected;
+            try
+            {
+                expected = Regressors.Ridge(penalty).Fit(Tensor.Create(data, [rows, columns]), targets,
+                    cancellationToken: Token).Predict(Tensor.Create(data, [rows, columns]));
+            }
+            catch (OverflowException)
+            {
+                // A slope is outside the range of doubles.
+                Assert.Throws<OverflowException>(
+                    () => Regressors.SparseRidge(penalty).Fit(Sparse(data, columns), targets, cancellationToken: Token));
+                continue;
+            }
+
+            var actual = Regressors.SparseRidge(penalty, 1e-10).Fit(Sparse(data, columns), targets,
+                cancellationToken: Token).Predict(Sparse(data, columns));
+            for (var i = 0; i < rows; i++)
+            {
+                Assert.Equal(expected[i], actual[i], Math.ScaleB(1e-9, targetExponent));
+            }
+        }
+    }
+
+    [Fact]
     public void EqualTargetsOrEmptyFeaturesNeedNoIterations()
     {
         var model = Regressors.SparseRidge(1e-3).Fit(Sparse([1, 0, 2, 5], 2), [0.1, 0.1], cancellationToken: Token);
@@ -216,6 +310,20 @@ public sealed class SparseRidgeTests
         Assert.InRange(bound, 0, 3 * Tolerance);
     }
 
+    // Rounding leaves the running bound of the first fit just above the tolerance, although the slope is good enough.
+    [Theory]
+    [InlineData(1e-8, 10_000)]
+    [InlineData(1e-8, 1)]
+    [InlineData(1e-7, 10_000)]
+    public void AFitThatIsGoodEnoughIsNotRejected(double tolerance, int maxIterations)
+    {
+        var model = Regressors.SparseRidge(1e-8, tolerance, maxIterations).Fit(Sparse([0, 20400], 1), [0, 14],
+            cancellationToken: Token);
+        Assert.Equal(1, model.Iterations);
+        Assert.InRange(model.ErrorBound, 0, 1e-8);
+        Assert.Equal(14 / 20400.0, model.Slopes[0], 1e-15);
+    }
+
     [Fact]
     public void AMillionColumnsNeedNoDenseMatrix()
     {
@@ -261,6 +369,16 @@ public sealed class SparseRidgeTests
         var unreachable = Assert.Throws<InvalidOperationException>(
             () => Regressors.SparseRidge(1, 1e-19, 2000).Fit(Sparse(dense, 60), response, cancellationToken: Token));
         Assert.Matches("The error bound was [0-9.]+E-(09|1[0-9]) at iteration 2000[.]", unreachable.Message);
+    }
+
+    [Fact]
+    public void AFailedFitReportsTheBoundOfItsSlopes()
+    {
+        // In this fit the residual that the iterations update gives a bound near 1e-10 when the slopes give 1e-8.
+        var (dense, targets) = Random(80, 80, 6);
+        var error = Assert.Throws<InvalidOperationException>(
+            () => Regressors.SparseRidge(1e-3, 1e-14, 290).Fit(Sparse(dense, 80), targets, cancellationToken: Token));
+        Assert.Matches("The error bound was [0-9.]+E-0[78] at iteration 290[.]", error.Message);
     }
 
     [Fact]
