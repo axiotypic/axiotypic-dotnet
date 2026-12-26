@@ -30,6 +30,9 @@ public sealed partial class GaussianFit
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
+    /// <summary>Whether the residuals have the digits that the response lost when the offsets were subtracted.</summary>
+    internal bool KeepsOffsets => Specification.Offset is not null && Solution is MultipleLinearRegressionResult { IsComplete: true };
+
     /// <summary>Whether a response that is made from the fitted means could lose too many of their digits.</summary>
     /// <remarks>
     /// <para>
@@ -61,17 +64,7 @@ public sealed partial class GaussianFit
         return length * UnitRoundoff;
     }
 
-    // The length of a vector with one value for each row.
-    private static double GetLength(ReadOnlySpan<double> values, Scaled unit)
-    {
-        var norm = new ScaledNorm();
-        foreach (var value in values)
-        {
-            norm.Add(new Scaled(value, 0).Normalize());
-        }
-
-        return norm.Length.Ratio(unit);
-    }
+    private static double GetLength(ReadOnlySpan<double> values, Scaled unit) => ScaledNorm.Measure(values).Ratio(unit);
 
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
     internal RegressionRounding RoundingLimit => _roundingLimit.Value;
@@ -213,6 +206,18 @@ public sealed partial class GaussianFit
 
         var sigma = Sigma;
         var residuals = Solution.Residuals;
+        if (Specification.Offset is { } offset && !KeepsOffsets)
+        {
+            var response = ((GaussianResponse)Specification.Response).Values;
+            var complete = residuals.ToArray();
+            for (var i = 0; i < complete.Length; i++)
+            {
+                complete[i] += GeneralizedLinearModel.SubtractOffset(response[i], offset.Values[i]).Removed;
+            }
+
+            residuals = complete;
+        }
+
         if (State.Slopes is not { } slopes)
         {
             foreach (var residual in residuals)
