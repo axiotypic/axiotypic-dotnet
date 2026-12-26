@@ -116,10 +116,14 @@ internal static class FoldAssignment
         return counts;
     }
 
-    // Each part needs at least two rows. The share and the product are both rounded, so a product that should be a half,
-    // such as 0.7 × 45, can come out as the number just below it. The next larger number then rounds up.
-    private static int HoldoutSize(double share, int rows) =>
-        Math.Clamp((int)Math.Round(Math.BitIncrement(share * rows), MidpointRounding.AwayFromZero), 1, rows - 1);
+    // Compare shares at the midpoint. The product 0.7 × 45 falls just below 31.5, but increasing
+    // every product would also round up shares just below a midpoint.
+    private static int HoldoutSize(double share, int rows)
+    {
+        var whole = (int)(share * rows);
+        var heldOut = share >= (whole + 0.5) / rows ? whole + 1 : whole;
+        return Math.Clamp(heldOut, 1, rows - 1);
+    }
 
     // Holds out the first rows of each consecutive part of the order.
     private static int[] HoldOutFirst(double share, int[] sizes, int[] order)
