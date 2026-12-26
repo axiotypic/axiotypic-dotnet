@@ -189,14 +189,6 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
         ReadScores(rows, scores, sizes, leverage);
     }
 
-    /// <summary>Corrects 1 − h for the rows where rounding in the leverage h could change it.</summary>
-    /// <remarks>
-    /// A count fit has nothing to correct. Its leverage comes from columns of length one at right angles to each other, which
-    /// round far less than a covariance factor.
-    /// </remarks>
-    /// <param name="remainders">Holds one less the leverage of each training row.</param>
-    internal virtual void CorrectRemainders(Span<double> remainders) { }
-
     /// <summary>Returns the contrast if this fit can evaluate it.</summary>
     /// <param name="contrast">The contrast.</param>
     /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>

@@ -141,45 +141,6 @@ public sealed class RegressionRoundingTests
         Assert.Equal(0, half.GetCoefficientTest(0).PValue);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1.75e9)]
-    [InlineData(1.75e12)]
-    [InlineData(1.75e15)]
-    public void ALeverageNearOneHasAnAccurateRemainder(double origin)
-    {
-        // For n rows with sum S and sum of squares Q, 1 - h = (n Q - S² - Q + 2 x S - n x²) / (n Q - S²).
-        long[] x = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10_000, 50_000_000];
-        int[] rows = [.. Enumerable.Range(0, x.Length)];
-        var sum = x.Sum();
-        var squares = x.Sum(value => value * value);
-        var spread = x.Length * squares - sum * sum;
-        foreach (var intercept in new[] { false, true })
-        {
-            double[] design = [.. x.SelectMany(value => intercept ? new[] { origin + value } : [1, origin + value])];
-            var solver = LeastSquares.CreateFor<double, double>(
-                new ReadOnlyTensorSpan<double>(design, [x.Length, design.Length / x.Length]), new double[x.Length], intercept);
-            var remainders = solver.GetRemainders(rows);
-            foreach (var row in rows)
-            {
-                Relative((double)(spread - squares + 2 * x[row] * sum - x.Length * x[row] * x[row]) / spread, remainders[row]);
-            }
-        }
-    }
-
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(1.75e12, 100)]
-    [InlineData(1e15, 1000)]
-    public void ARowThatFixesACoefficientHasNoRemainder(double origin, double gap)
-    {
-        double[] design = [1, origin, 1, origin, 1, origin, 1, origin, 1, origin + gap];
-        var solver = LeastSquares.Create(new ReadOnlyTensorSpan<double>(design, [5, 2]));
-        var remainders = solver.GetRemainders([4, 0]);
-        Assert.InRange(remainders[0], 0, 1e-20);
-        Relative(0.75, remainders[1]);
-    }
-
     private static void IsRefused(MultipleLinearRegressionResult fit, string reason)
     {
         Assert.Contains(reason, Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0)).Message,

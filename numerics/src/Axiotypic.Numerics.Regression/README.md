@@ -153,9 +153,9 @@ far from zero, subtract an origin from it.
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
   near 1.
-- HC2 and HC3 divide by 1 − h, where h is the leverage of a row. If h is near 1, its own rounding could be a large part
-  of that difference. The fit then finds 1 − h without a subtraction, as the squared length of the residuals of a
-  response that is one in this row and zero in the others. A count fit does not need this.
+- `WithErrors` first takes the rounding of the factorization out of the rows and residuals that it uses. This rounding
+  grows with the number of rows if a long column repeats a value. HC2 and HC3 need this most, because they divide by
+  1 − h for the leverage h of a row, and h can be near 1. A count fit does not need it.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each

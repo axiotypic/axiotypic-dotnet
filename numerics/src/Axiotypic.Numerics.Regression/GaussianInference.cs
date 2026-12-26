@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -361,52 +360,55 @@ public sealed partial class GaussianFit
             {
                 row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
             }
-
-            leverage[i] = TensorPrimitives.Dot<double>(row, row);
         }
+
+        CorrectScores(rows, scores, leverage);
 
         double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
     }
 
-    internal override void CorrectRemainders(Span<double> remainders)
+    /// <summary>Takes the rounding of the factorization out of the rows and scores, and writes the leverages.</summary>
+    /// <remarks>
+    /// Let A be the design that the solver used, and F the covariance factor. If F were exact, the columns of Q = A F would have
+    /// a length of one and be at right angles, and QᵀQ would be the identity. The rounding of F grows with the condition number
+    /// of A, and also with the number of rows if a long column repeats a value. But whatever F is, the leverage of a row q of Q
+    /// is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is q (QᵀQ)⁻¹. The residuals e are at right angles to the
+    /// columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left out. HC3 can multiply it by up to 2²⁶. Each row of Q is
+    /// right to the last digit or so, because its products are added up with compensation.
+    /// </remarks>
+    private void CorrectScores(Span<double> rows, Span<double> scores, Span<double> leverage)
     {
-        if (State.Slopes is not { } slopes)
+        var p = Rank;
+        var products = new double[checked(p * p)];
+        Matrix.Gram<double>(new ReadOnlyTensorSpan<double>(rows, [scores.Length, p]), new TensorSpan<double>(products, [p, p]));
+        var inverse = new double[products.Length];
+        for (var j = 0; j < p; j++)
         {
-            // Every leverage is 1 / n.
-            return;
+            inverse[j * p + j] = 1;
         }
 
-        // The leverages add up to the number of columns, so only a few can be near one.
-        var rows = new List<int>();
-        for (var i = 0; i < remainders.Length; i++)
+        CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p]))
+            .SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var remaining = new double[p];
+        var corrected = new double[p];
+        for (var i = 0; i < scores.Length; i++)
         {
-            // The limit settles nearly every row, as in RequireDigits.
-            if (LosesDigits(RoundingLimit.Factor, remainders[i]) && LosesDigits(Rounding.Factor, remainders[i]))
+            var row = rows.Slice(i * p, p);
+            TensorPrimitives.MultiplyAdd(row, scores[i], remaining, remaining);
+            Array.Clear(corrected);
+            for (var j = 0; j < p; j++)
             {
-                rows.Add(i);
+                TensorPrimitives.MultiplyAdd(inverse.AsSpan(j * p, p), row[j], corrected, corrected);
             }
+
+            leverage[i] = TensorPrimitives.Dot<double>(row, corrected);
+            corrected.CopyTo(row);
         }
 
-        if (rows.Count == 0)
+        for (var i = 0; i < scores.Length; i++)
         {
-            return;
+            scores[i] -= TensorPrimitives.Dot<double>(rows.Slice(i * p, p), remaining);
         }
-
-        // The factorization of the fit is gone. This makes the same one again, and the residuals only give it the row count.
-        var intercept = slopes.Predictor.HasIntercept;
-        var design = Specification.Design.AsTensorSpan();
-        var corrected = LeastSquares
-            .CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, Residuals, intercept)
-            .GetRemainders(CollectionsMarshal.AsSpan(rows));
-        for (var k = 0; k < corrected.Length; k++)
-        {
-            remainders[rows[k]] = corrected[k];
-        }
-
-        // A leverage is a squared length, so its relative error is about twice that of the covariance factor. The largest error
-        // in simulations was 2.7 times the factor.
-        static bool LosesDigits(double factor, double remainder) =>
-            !(4 * factor * (1 - remainder) <= LargestMovement * remainder);
     }
 
     internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes)

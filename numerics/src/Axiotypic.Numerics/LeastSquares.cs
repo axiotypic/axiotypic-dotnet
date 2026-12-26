@@ -241,67 +241,25 @@ public sealed class LeastSquares
     internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
         ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
     {
-        var lengths = MeasureColumns();
-        var solution = SolveAndCorrect(response, lengths, correct, removed);
-        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths);
-    }
-
-    private Solution SolveAndCorrect<T>(ReadOnlySpan<T> response, Scaled[] lengths, bool correct, ReadOnlySpan<double> removed)
-        where T : struct, INumberBase<T>
-    {
         var solution = SolveCore(response, regression: true);
-        if (correct && RowCount > ColumnCount && solution.ResidualNorm.Value != 0 && solution.Estimates.SmallWeights is null &&
-            !(GetFirstMovement(solution, lengths) <= RegressionRounding.Largest) &&
+        var lengths = MeasureColumns();
+        var degreesOfFreedom = RowCount - ColumnCount;
+        if (correct && degreesOfFreedom > 0 && solution.ResidualNorm.Value != 0 && solution.Estimates.SmallWeights is null &&
+            !(GetMovement(solution) <= RegressionRounding.Largest) &&
             FindCorrection(response, removed, solution.Estimates) is { } correction)
         {
             var corrected = EvaluateRows(correction.Estimates, correction.Response, correction.Removed, 0, regression: true);
             // The residuals can still lose digits if they are about 1e24 times smaller than the terms.
-            if (RegressionRounding.KeepsResiduals(GetFirstMovement(corrected, lengths), ColumnCount))
+            if (RegressionRounding.KeepsResiduals(GetMovement(corrected), ColumnCount))
             {
-                return corrected;
+                solution = corrected;
             }
         }
 
-        return solution;
-    }
+        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths);
 
-    // The movement of the first set of weights, as if there were no second one.
-    private double GetFirstMovement(in Solution solution, Scaled[] lengths) => RegressionRounding.GetMovement(
-        solution.Estimates with { SmallWeights = null }, lengths, solution.ResidualNorm, RowCount - ColumnCount);
-
-    /// <summary>Gets 1 − h for some rows, where h is the leverage of the row.</summary>
-    /// <remarks>
-    /// Take a response that is one in this row and zero in the others. The squared length of its residuals is 1 − h. Subtracting
-    /// a leverage near one from one would leave little but its rounding. Here, rounding in the weights moves the fitted values
-    /// along the columns, at right angles to the residuals, so it adds only the square of that movement.
-    /// </remarks>
-    /// <param name="rows">The rows. The design needs more rows than columns.</param>
-    /// <returns>1 − h for each row, or zero if rounding could be more than 1% of it. In practice, h is then one.</returns>
-    internal double[] GetRemainders(ReadOnlySpan<int> rows)
-    {
-        var degreesOfFreedom = RowCount - ColumnCount;
-        var lengths = MeasureColumns();
-        var response = new double[_observations];
-        var remainders = new double[rows.Length];
-        for (var k = 0; k < rows.Length; k++)
-        {
-            response[rows[k]] = 1;
-            var solution = SolveAndCorrect<double>(response, lengths, correct: true, removed: []);
-            response[rows[k]] = 0;
-            if (solution.ResidualNorm.Value == 0)
-            {
-                continue;
-            }
-
-            var movement = RegressionRounding.GetMovement(solution.Estimates, lengths, solution.ResidualNorm, degreesOfFreedom);
-            if (movement * movement <= RegressionRounding.Largest * degreesOfFreedom)
-            {
-                var length = solution.ResidualNorm.Restore();
-                remainders[k] = length * length;
-            }
-        }
-
-        return remainders;
+        double GetMovement(in Solution fit) => RegressionRounding.GetMovement(fit.Estimates with { SmallWeights = null }, lengths,
+            fit.ResidualNorm, degreesOfFreedom);
     }
 
     private Scaled[] MeasureColumns()
