@@ -70,7 +70,8 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
             comparer ??= other._inner.Comparer;
         }
 
-        if (BackingDictionary.FindSorted(collection) is { } sorted)
+        if (BackingDictionary.FindSorted(collection) is { } sorted
+            && CanCopyTree(sorted, comparer ?? Comparer<TKey>.Default))
         {
             _inner = new(sorted, comparer);
             return;
@@ -81,6 +82,41 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
         {
             _inner.Add(entry.Key, entry.Value);
         }
+    }
+
+    private static bool CanCopyTree(SortedDictionary<TKey, TValue> source, IComparer<TKey> comparer)
+    {
+        if (!ReferenceEquals(comparer, source.Comparer))
+        {
+            return false;
+        }
+
+        // Default string comparisons follow the current culture, which may have changed since insertion.
+        // Check adjacent keys before cloning the tree. A misplaced key can make lookups miss an entry.
+        if (typeof(TKey) != typeof(string) || !ReferenceEquals(comparer, Comparer<TKey>.Default))
+        {
+            return true;
+        }
+
+        using var entries = source.GetEnumerator();
+        if (!entries.MoveNext())
+        {
+            return true;
+        }
+
+        var previous = entries.Current.Key;
+        while (entries.MoveNext())
+        {
+            var key = entries.Current.Key;
+            if (comparer.Compare(previous, key) >= 0)
+            {
+                return false;
+            }
+
+            previous = key;
+        }
+
+        return true;
     }
 
     /// <summary>
