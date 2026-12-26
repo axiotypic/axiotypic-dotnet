@@ -56,15 +56,19 @@ public sealed class PackageFamiliesTests : IDisposable
         Assert.Equal(["first", "fourth"], PackageFamilies.List(_checkout));
     }
 
-    [Fact]
-    public void SelectsTheFamiliesThatListConsumersForACheck()
+    /// <summary>The checks have tests of their own, which build sample packages and take minutes.</summary>
+    [Theory]
+    [InlineData("eng/src/Axiotypic.Engineering/PackageChecks.cs", true)]
+    [InlineData("eng/packages/samples/widgets/src/Axiotypic.Widgets/WidgetLabel.cs", true)]
+    [InlineData("Directory.Build.targets", true)]
+    [InlineData("global.json", true)]
+    [InlineData(".github/workflows/packages.yml", true)]
+    [InlineData("first/src/first/First.cs", false)]
+    [InlineData("first/eng/PackageContract.jsonc", false)]
+    [InlineData("first/test/PackageConsumers/Directory.Packages.props", false)]
+    public void KnowsWhichChangesCanAffectTheChecks(string path, bool expected)
     {
-        AddContract("first", """, "browserConsumers": ["Sample.Tests"]""");
-        AddContract("fourth", """, "trimmedConsumers": ["Sample.Tests"]""");
-
-        Assert.Equal(["fourth"], PackageFamilies.SelectListed(_checkout, ["first", "fourth"], FormCheck.Trimming));
-        Assert.Equal(["first"], PackageFamilies.SelectListed(_checkout, ["first", "fourth"], FormCheck.Browser));
-        Assert.Empty(PackageFamilies.SelectListed(_checkout, ["first"], FormCheck.Trimming));
+        Assert.Equal(expected, PackageFamilies.AffectsChecks(["first/src/first/Other.cs", path]));
     }
 
     /// <summary>The first family has a contract in both formats, and the third only in the earlier one.</summary>

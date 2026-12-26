@@ -33,17 +33,44 @@ This page covers the layout of the repository, the checks that CI runs and the t
 
 ## What CI checks
 
-- **Every pull request, and every push to `main`.** CI builds and tests the whole solution on Ubuntu and Windows (x64 and
-  Arm64), and [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on
-  Ubuntu Arm64. The other builds also run F# scripts from `docs/`. The [site workflow](../.github/workflows/site.yml)
+- **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
+  [the tests that the change can affect](#which-tests-a-pull-request-runs), and
+  [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
+  The other builds also run F# scripts from `docs/`. The [site workflow](../.github/workflows/site.yml)
   [builds the documentation site](../site/README.md) and publishes nothing.
+- **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
+  newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers
+  that commit too.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
-  Server and the packages of every family.
-- **Prose does not start a build.** If a change touches only Markdown, `.qmd` files, `site/references.bib` and
+  Server and the packages of every family. They also run
+  [the published posteriors](numerical-validation.md#what-the-posterior-check-does) on every runner.
+- **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
   Lint also compiles the examples on the plotting pages.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
+
+### Which tests a pull request runs
+
+A test project runs if the change touches one of these:
+
+- its own directory
+- the directory of a project that it references, directly or through others
+- a file that any of these projects links from another directory
+
+The tests of the engineering commands always run, because they read files of every family. Every test runs if the change
+touches `eng/`, or a file that no project names, such as `Directory.Packages.props` or a workflow. Files that other
+checks cover do not count. These are `docs/`, `notes/`, `site/`, and a family's `eng/`, `arviz-export/` and
+`test/PackageConsumers/`.
+
+[TestSelection.cs](../eng/src/Axiotypic.Engineering/TestSelection.cs) reads this from the project files. So a project
+must name a file outside its directory with a path that starts with `../`, and use no MSBuild property in it. A test must
+not find such a file in any other way, because CI would not run it when the file changes. To see what CI would run for
+your commits, compare with the commit where your branch left `main`:
+
+```shell
+dotnet run --project eng/src/Axiotypic.Engineering -- select-tests artifacts/tests.slnf --since "$(git merge-base origin/main HEAD)"
+```
 
 ## Tests that need a SQL Server
 

@@ -1,7 +1,7 @@
 name: CI
 
-# Builds and tests the whole repository, unless a change touches only prose. Pull requests from forks run without
-# secrets and with a read-only token.
+# Builds the whole repository, unless a pull request touches only prose. A pull request runs the tests that it can
+# affect, and main runs them all. Pull requests from forks run without secrets and with a read-only token.
 
 on:
   push:
@@ -12,11 +12,12 @@ on:
 permissions:
   contents: read
 
-# A new commit cancels the run for the last one on a pull request, but not on main. There, a change to prose would
-# cancel the build of the code merged before it and then build nothing itself.
+# A new commit cancels the run for the last one on a pull request. On main, a run finishes and one more can wait for it.
+# A newer commit takes the place of the one that waits. Nothing goes untested, because each run on main builds and tests
+# everything, but a failure can then come from any commit since the last run that passed.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Prose is Markdown, the Quarto pages and the bibliography of the site, and the spelling dictionary. The lint
@@ -24,6 +25,7 @@ jobs:
   # them, except for the AnalyzerReleases files, which are input to the compiler.
   changes:
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     outputs:
       prose-only: ${{ steps.compare.outputs.prose-only }}
     steps:
@@ -32,11 +34,11 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # The first parent is the base of a pull request's merge commit. On main it is the tip before the merge, because
-      # main takes squash merges and merge commits, but no rebase merges. If a comparison fails, everything builds.
-      - name: Compare with the first parent
+      # The first parent is the base of a pull request's merge commit. If a comparison fails, everything builds.
+      # TestSelection.cs in eng/src/Axiotypic.Engineering leaves out the same prose.
+      - name: Compare a pull request with its base
         id: compare
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         run: |
           git diff --stat HEAD^1 HEAD
           if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!*.qmd' ':!site/references.bib' ':!cspell.config.yaml' &&
@@ -57,27 +59,32 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # The analyzers run once, on the runner that was the fastest with them. That makes it the slowest job, so it does
-    # not run the F# scripts. Windows Arm64 covers them on Arm64. An extra matrix value would change the names of the
-    # checks that the rules for main require.
+    # The analyzers run once, on the runner that was the fastest with them. That makes it one of the two slowest jobs,
+    # so it does not run the F# scripts. Windows Arm64 covers them on Arm64. The published posteriors use a fifth of the
+    # processor time of all the tests, so the two slowest jobs leave them out. The other two cover both architectures
+    # and both operating systems. An extra matrix value would change the names of the checks that the rules for main
+    # require.
     with:
       runner: ${{ matrix.runner }}
-      solution: Axiotypic.slnx
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
+      changed-since: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      test-filter: >-
+        ${{ contains(fromJson('["ubuntu-26.04-arm", "windows-2025-vs2026"]'), matrix.runner)
+        && '--filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
   # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors, which take several minutes
-  # without SIMD. The other jobs run them here, and full.yml runs them without SIMD each night and before a release.
+  # without SIMD. full.yml runs them on every runner and without SIMD, each night and before a release.
   scalar:
     needs: changes
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/build.yml
     with:
       runner: ubuntu-26.04
-      solution: Axiotypic.slnx
       hardware-intrinsics: false
       analyzers: false
+      changed-since: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       test-filter: --filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
