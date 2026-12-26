@@ -140,10 +140,41 @@ public sealed class ModelComparisonTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(1025)]
+    public void GroupingKeepsObservationOrderWhenReversingItWouldOverflow(int observations)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 1, Draws = 5, Warmup = 10 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var labels = new int[observations];
+        labels[1] = 7;
+        var values = new double[observations * fit.Draws];
+        for (var d = 0; d < fit.Draws; d++)
+        {
+            var offset = d * observations;
+            values[offset] = -double.MaxValue;
+            values[offset + 1] = d;
+            values[offset + 2] = values[offset + 3] = double.MaxValue;
+        }
+
+        var rows = new PointwiseLogLikelihood(fit, "y", "Normal", LikelihoodKind.Density, values, observations, null);
+        var grouped = rows.ByGroup(labels).AsTensorSpan();
+        for (var d = 0; d < fit.Draws; d++)
+        {
+            Assert.Equal(double.MaxValue, grouped[0, d, 0]);
+            Assert.Equal(d, grouped[0, d, 1]);
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(10)]
     [InlineData(64)]
     [InlineData(65)]
+    [InlineData(256)]
+    [InlineData(257)]
     public void GroupingPreservesSmallTermsAcrossDrawsAndChains(int groups)
     {
         var model = new Model();

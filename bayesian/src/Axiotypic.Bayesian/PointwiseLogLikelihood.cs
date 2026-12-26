@@ -176,12 +176,16 @@ public sealed partial class PointwiseLogLikelihood
         {
             processed = draws;
         }
+        else if (map.Length <= 1024 - keys.Count)
+        {
+            // Keep up to 4 KiB of links on the stack. For larger inputs, scanning the
+            // observations in order avoids chasing indices across distant cache lines.
+            SumLinked(map, keys.Count, draws, result);
+            processed = draws;
+        }
         else if (Vector128.IsHardwareAccelerated)
         {
-            // Each lane sums one draw in observation order.
-            processed = Vector256.IsHardwareAccelerated
-                ? SumBatches<Vector256<double>, Lanes256>(map, keys.Count, draws, result)
-                : SumBatches<Vector128<double>, Lanes128>(map, keys.Count, draws, result);
+            processed = SumInOrder(map, keys.Count, draws, result);
         }
 
         // TwoSum can overflow when reconstructing a large addend even if the sum is finite.
@@ -193,7 +197,7 @@ public sealed partial class PointwiseLogLikelihood
 
         if (processed < draws)
         {
-            SumRemaining(map, keys.Count, processed, draws, result);
+            SumInOrderScalar(map, keys.Count, processed, draws, result);
         }
 
         // Compare the partition in first-appearance order and retain the original keys for display.
@@ -227,7 +231,65 @@ public sealed partial class PointwiseLogLikelihood
         return true;
     }
 
-    private void SumRemaining(int[] map, int groups, int first, int draws, double[] result)
+    private void SumLinked(int[] map, int groups, int draws, Span<double> result)
+    {
+        // Walking backwards links each group in observation order.
+        Span<int> next = stackalloc int[map.Length];
+        Span<int> starts = stackalloc int[groups];
+        starts.Fill(-1);
+        for (var i = map.Length - 1; i >= 0; i--)
+        {
+            ref var head = ref starts[map[i]];
+            next[i] = head;
+            head = i;
+        }
+
+        var processed = Vector128.IsHardwareAccelerated ? SumLinkedBatches(next, starts, draws, result) : 0;
+        for (var d = processed; d < draws; d++)
+        {
+            var terms = _values.AsSpan(d * next.Length, next.Length);
+            for (var g = 0; g < groups; g++)
+            {
+                var first = starts[g];
+                var sum = new CompensatedSum(terms[first]);
+                for (var i = next[first]; i >= 0; i = next[i])
+                {
+                    sum.Add(terms[i]);
+                }
+
+                result[d * groups + g] = sum.Value;
+            }
+        }
+    }
+
+    // Each lane sums one draw. On 128-bit hardware the runtime can split the
+    // four draws into two vectors that share the same index lookups.
+    private int SumLinkedBatches(ReadOnlySpan<int> next, ReadOnlySpan<int> starts, int draws, Span<double> result)
+    {
+        var groups = starts.Length;
+        var d = 0;
+        for (; d <= draws - Lanes256.Count; d += Lanes256.Count)
+        {
+            var values = _values.AsSpan(d * next.Length, Lanes256.Count * next.Length);
+            for (var g = 0; g < groups; g++)
+            {
+                var first = starts[g];
+                var sum = Lanes256.Gather(values, first, next.Length);
+                var lost = Lanes256.Zero;
+                for (var i = next[first]; i >= 0; i = next[i])
+                {
+                    var term = Lanes256.Gather(values, i, next.Length);
+                    CompensatedLanes.Add<Vector256<double>, Lanes256>(ref sum, ref lost, term);
+                }
+
+                StoreDraws(sum + lost, result, d * groups + g, groups);
+            }
+        }
+
+        return d;
+    }
+
+    private void SumInOrderScalar(int[] map, int groups, int first, int draws, double[] result)
     {
         Span<CompensatedSum> sums = groups <= 64 ? stackalloc CompensatedSum[groups] : new CompensatedSum[groups];
         sums.Clear();
@@ -252,10 +314,9 @@ public sealed partial class PointwiseLogLikelihood
         }
     }
 
-    private int SumBatches<TVector, TLanes>(int[] map, int groups, int draws, Span<double> result)
-        where TVector : unmanaged where TLanes : IDoubleLanes<TVector>
+    private int SumInOrder(int[] map, int groups, int draws, Span<double> result)
     {
-        if (draws < TLanes.Count)
+        if (draws < Lanes256.Count)
         {
             return 0;
         }
@@ -263,14 +324,14 @@ public sealed partial class PointwiseLogLikelihood
         // Bound stack use to 4 KiB regardless of the number of groups.
         if (groups <= 64)
         {
-            return SumBatches<TVector, TLanes>(map, draws, result, stackalloc (TVector, TVector)[groups]);
+            return SumInOrder(map, draws, result, stackalloc (Vector256<double>, Vector256<double>)[groups]);
         }
 
-        var pool = ArrayPool<(TVector, TVector)>.Shared;
+        var pool = ArrayPool<(Vector256<double>, Vector256<double>)>.Shared;
         var buffer = pool.Rent(groups);
         try
         {
-            return SumBatches<TVector, TLanes>(map, draws, result, buffer.AsSpan(0, groups));
+            return SumInOrder(map, draws, result, buffer.AsSpan(0, groups));
         }
         finally
         {
@@ -278,35 +339,37 @@ public sealed partial class PointwiseLogLikelihood
         }
     }
 
-    private int SumBatches<TVector, TLanes>(int[] map, int draws, Span<double> result,
-        Span<(TVector Sum, TVector Lost)> sums)
-        where TVector : unmanaged where TLanes : IDoubleLanes<TVector>
+    private int SumInOrder(int[] map, int draws, Span<double> result,
+        Span<(Vector256<double> Sum, Vector256<double> Lost)> sums)
     {
         var groups = sums.Length;
-        Span<double> totals = stackalloc double[TLanes.Count];
         sums.Clear();
         var d = 0;
-        for (; d <= draws - TLanes.Count; d += TLanes.Count)
+        for (; d <= draws - Lanes256.Count; d += Lanes256.Count)
         {
-            var values = _values.AsSpan(d * map.Length, TLanes.Count * map.Length);
+            var values = _values.AsSpan(d * map.Length, Lanes256.Count * map.Length);
             for (var i = 0; i < map.Length; i++)
             {
                 ref var group = ref sums[map[i]];
-                var term = TLanes.Gather(values, i, map.Length);
-                CompensatedLanes.Add<TVector, TLanes>(ref group.Sum, ref group.Lost, term);
+                var term = Lanes256.Gather(values, i, map.Length);
+                CompensatedLanes.Add<Vector256<double>, Lanes256>(ref group.Sum, ref group.Lost, term);
             }
 
             for (var i = 0; i < groups; i++)
             {
-                TLanes.Store(TLanes.Add(sums[i].Sum, sums[i].Lost), totals);
+                StoreDraws(sums[i].Sum + sums[i].Lost, result, d * groups + i, groups);
                 sums[i] = default;
-                for (var j = 0; j < TLanes.Count; j++)
-                {
-                    result[(d + j) * groups + i] = totals[j];
-                }
             }
         }
 
         return d;
+    }
+
+    private static void StoreDraws(Vector256<double> totals, Span<double> result, int index, int groups)
+    {
+        for (var j = 0; j < Lanes256.Count; j++)
+        {
+            result[index + j * groups] = totals[j];
+        }
     }
 }

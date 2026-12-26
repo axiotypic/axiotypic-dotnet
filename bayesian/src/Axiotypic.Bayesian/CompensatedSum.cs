@@ -6,10 +6,10 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 // Keep only the two terms needed for a compensated sum of finite values. Grouped log
-// likelihoods need one accumulator per group and reject nonfinite totals after summing.
-internal struct CompensatedSum
+// likelihoods reject nonfinite totals after summing.
+internal struct CompensatedSum(double initial)
 {
-    private double _sum;
+    private double _sum = initial;
     private double _correction;
 
     internal readonly double Value => _sum + _correction;
