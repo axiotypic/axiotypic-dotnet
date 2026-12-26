@@ -9,8 +9,8 @@ namespace Axiotypic.Drawing.Tests;
 
 /// <summary>Reads an SVG file back into the marks that it puts on the page.</summary>
 /// <remarks>
-/// It follows the SVG rules for transforms, clips, references and inherited paint. It knows only what the writer should
-/// use, and it rejects any other element, attribute or form of number, and any definition that nothing uses.
+/// It follows transforms, clips, references and inherited paint in files from the writer. It checks the elements and
+/// attributes it replays, rejects unused definitions and skips the page metadata.
 /// </remarks>
 internal sealed partial class SvgReader
 {
