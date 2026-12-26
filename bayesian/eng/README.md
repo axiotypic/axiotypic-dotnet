@@ -7,10 +7,8 @@ runs. From the root of a Git checkout with the release tags, run:
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages bayesian
 ```
 
-Neither library is published yet. Both projects set `IsPackable` to `false`, so the checks pack them
-[as they would after their first release](../../eng/packages/README.md#libraries-that-are-not-published-yet), and a
-release leaves them out. There is no earlier package to compare the API with, so that check prints a warning and skips
-them.
+Version 0.22.0 has neither library, so there is no earlier package to compare the API with. That check prints a warning
+and skips them until the baseline in the contract moves to a release that has them.
 
 The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
@@ -87,7 +85,7 @@ only the core.
 ## What the checks leave out
 
 - Files from another program or an earlier release. Schools.FSharp.Tests loads only the files that it has just saved in
-  memory, and the contract has no `fixtures`, because Bayesian has no release yet.
+  memory, and the contract has no `fixtures`, because no release up to 0.22.0 has Bayesian.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
   reaches a program that gets Numerics through Axiotypic.Bayesian.

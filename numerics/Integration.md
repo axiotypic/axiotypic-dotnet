@@ -145,13 +145,15 @@ an absolute tolerance, an integral that is zero because its parts cancel does no
 The first estimate takes 15 calls for each interval, so 15 for a finite range, or 30 for the two tails of the whole
 line. With n breakpoints in use, it takes 15(n + 1). Each split takes 30 calls and adds one subinterval. If a half is
 too narrow to sample, the split fails without a call. The default `MaxIntervals` allows at most 1,023 splits, so the
-solver stops by 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below that.
+solver stops by 30,705 calls, before the default `MaxEvaluations`. [Extrapolation](#endpoint-singularities) takes no
+calls and puts one subinterval in place of several, so it leaves room for a few more splits. To limit the calls, set
+`MaxEvaluations`.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
 | `Converged` | The solver accepted the estimate, and its error met the tolerance. |
 | `IntervalLimit`, `EvaluationLimit` | The next complete step would exceed the budget. The error can still be within the tolerance. |
-| `RoundoffLimit` | An interval was too narrow to sample, including after mapping an infinite tail. Or the error in the parts that are too narrow to split was over the tolerance, or repeated refinements stalled near the roundoff floor. |
+| `RoundoffLimit` | An interval was too narrow to sample, including after mapping an infinite tail. Or the error in the parts that are too narrow to split was over the tolerance, even after any extrapolation, or repeated refinements stalled near the roundoff floor. |
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
 
@@ -173,20 +175,51 @@ tolerance or against a different method.
 estimated error includes this loss, so an integral that small can stop with `RoundoffLimit` if the absolute tolerance is
 also tiny or 0. Multiply the integrand by a large constant, and divide the result by it.
 
-**Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit or
-a breakpoint. Doubles are closest together near zero, so the solver can refine further there than near any other point.
-At the default tolerances it converges for 1/√x on [0, 1], but stops with `RoundoffLimit` for 1/√(x − 1) on [1, 2]. Move
-the singularity to zero with a change of variable, and write the integrand in the new variable. Do not calculate x − 1
-from x, because that brings the rounding back.
+### Endpoint singularities
+
+The adaptive rule samples only the interior, so the integrand can be infinite at a limit or a
+[breakpoint](#breakpoints). The solver splits the interval beside that point again and again. Doubles are closest
+together near zero, so it can go further there than near any other point. Elsewhere, it soon reaches an interval that is
+too narrow to split.
+
+If the error there is still over the tolerance, the solver extrapolates. The intervals beside the point halve in width
+each time, and their integrals shrink in a regular way if the integrand grows like a power or a logarithm of the
+distance. [Wynn's epsilon algorithm](https://doi.org/10.2307/2002183) predicts the sum of the integrals that are missing.
+The solver checks the prediction against each interval that it did not use. If one disagrees, or the estimated error is
+still over the tolerance, the status is `RoundoffLimit`.
 
 ```csharp
-// 1/√(x − 1) on [1, 2], with u = x − 1.
-var root = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u), 0, 1); // 2
+// 1/√(x − 1) on [1, 2].
+var root = Integrate.GaussKronrod(x => 1 / Math.Sqrt(x - 1), 1, 2); // 2
 
-// 1/√|x − 0.3| on [0, 1], with u = x − 0.3.
-var middle = Integrate.GaussKronrod(u => 1 / Math.Sqrt(Math.Abs(u)), -0.3, 0.7,
-    new IntegrationOptions { Breakpoints = new double[] { 0 } }); // 2(√0.3 + √0.7)
+// 1/√|x − 0.3| on [0, 1].
+var middle = Integrate.GaussKronrod(x => 1 / Math.Sqrt(Math.Abs(x - 0.3)), 0, 1,
+    new IntegrationOptions { Breakpoints = new double[] { 0.3 } }); // 2(√0.3 + √0.7)
 ```
+
+SciPy's `quad` extrapolates as soon as a few estimates agree, so it needs fewer calls. That can go wrong if the integrand
+changes its shape closer to the point. For 1/√(x + 10⁻⁸) on [0, 1], with both tolerances at 1e-10, `quad` in SciPy 1.18.1
+gives an error of 2 × 10⁻⁴, estimates it as less than 10⁻¹¹ and reports success. This solver keeps splitting, and its
+error is within the tolerance.
+
+Extrapolation has two limits.
+
+- **It assumes that the trend goes on.** The solver cannot check this within about 100 doubles of the point. Near 1, that
+  is a distance of about 2 × 10⁻¹⁴. For 1/√(x − 1 + 10⁻¹⁵) on [1, 2], it returns `Converged` with an error of 6 × 10⁻⁸.
+- **It needs enough splits.** If the range is short compared with the size of the limit, few fit. At the default
+  tolerances, the solver converges for (x − c)ᵖ on [c, c + 1] with p down to −0.99 if c is 1, −0.91 if c is 1,000 and
+  −0.70 if c is 10,000.
+
+In both cases, move the singularity to zero with a change of variable, and write the integrand in the new variable. Do
+not calculate x − 1 from x, because that brings the rounding back.
+
+```csharp
+// 1/√(x − 1 + 10⁻¹⁵) on [1, 2], with u = x − 1.
+var shifted = Integrate.GaussKronrod(u => 1 / Math.Sqrt(u + 1e-15), 0, 1); // 2 − 6.3e-8
+```
+
+With or without extrapolation, the solver can miss a very small term that makes the integral infinite. For 1/√x + 10⁻¹⁴/x
+on [0, 1], it returns 2 with the status `Converged`.
 
 ### Breakpoints
 
@@ -265,5 +298,5 @@ uv run --locked integration.py --print-rule
 
 The reference calculations cover sampled and cumulative rules, Legendre nodes and weights, fixed Gaussian quadrature and
 adaptive integrals. Analytical tests check polynomial exactness, error estimates, reversed intervals, infinite tails,
-breakpoints and evaluation counts. See [integration benchmarks](benchmarks/Integration-performance.md) for timings and
-managed allocations.
+breakpoints, singular limits, integrals that diverge and evaluation counts. See
+[integration benchmarks](benchmarks/Integration-performance.md) for timings and managed allocations.
