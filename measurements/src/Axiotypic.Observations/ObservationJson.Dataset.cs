@@ -71,11 +71,12 @@ public static partial class ObservationJson
         writer.WriteStartObject();
         writer.WriteNumber("format", Format);
         writer.WritePropertyName("definitions");
-        CatalogJson.WriteDefinitions(writer, dataset.Catalog);
+        CatalogJson.WriteDefinitionsCore(writer, dataset.Catalog, flush: true);
         writer.WriteStartArray("batches");
         foreach (var batch in dataset.Batches)
         {
             Codec(batch.Definition.ValueType).Write(writer, batch);
+            FlushIfNeeded(writer);
         }
 
         writer.WriteEndArray();
