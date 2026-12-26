@@ -4,6 +4,7 @@
 module Axiotypic.Numerics.FSharp.Tests.DistributionTests
 
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Xunit
 
 [<Fact>]

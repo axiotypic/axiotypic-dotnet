@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>
-/// A distribution of independent counts of successes in known numbers of trials, such as <see cref="BinomialLikelihood"/>
+/// A distribution of independent counts of successes in known numbers of trials, such as <see cref="Binomial"/>
 /// or <see cref="BetaBinomial"/>.
 /// </summary>
 /// <remarks>

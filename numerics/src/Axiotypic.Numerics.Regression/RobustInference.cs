@@ -5,6 +5,8 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 

@@ -6,6 +6,7 @@
 // Run from the repository root with dotnet run --file docs/plotting-reference.cs
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 static void Check(string label, bool condition)
 {

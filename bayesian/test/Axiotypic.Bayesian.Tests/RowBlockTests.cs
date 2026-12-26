@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using static Axiotypic.Bayesian.Functions;
@@ -109,9 +110,9 @@ public sealed class RowBlockTests
                 "counts, fixed first shape" => new BetaBinomial(2, positive).LogTerms(counts),
                 "counts, fixed second shape" => new BetaBinomial(positive, 2).LogTerms(counts),
                 // A sum hides the exponential, which would otherwise give its logarithm.
-                "events, rate by row" => PoissonLikelihood.FromRate(positive + 1).LogTerms(events),
-                "events, common rate" => PoissonLikelihood.FromRate(Exp(a) + 1).LogTerms(events),
-                "events, logarithm by row" => PoissonLikelihood.FromLog(row).LogTerms(events),
+                "events, rate by row" => new Poisson(positive + 1).LogTerms(events),
+                "events, common rate" => new Poisson(Exp(a) + 1).LogTerms(events),
+                "events, logarithm by row" => new Poisson(Exp(row)).LogTerms(events),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),

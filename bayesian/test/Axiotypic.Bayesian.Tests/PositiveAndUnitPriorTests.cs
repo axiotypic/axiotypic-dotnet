@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 
@@ -92,7 +93,7 @@ public sealed class PositiveAndUnitPriorTests
         var prior = model.SamplePrior(400, 5, token);
         Assert.Contains(0, prior["p"].Draws());
         Assert.Contains(1, prior["p"].Draws());
-        var again = model.Predict(prior, token);
+        var again = model.PredictExpected(prior, token);
         Assert.Equal(prior["logP"].Draws(), again["logP"].Draws());
         Assert.Equal(prior["logQ"].Draws(), again["logQ"].Draws());
         Assert.Contains(prior["logP"].Draws(), x => x < -800);
@@ -205,7 +206,7 @@ public sealed class PositiveAndUnitPriorTests
         var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
         Assert.Equal(source["logQ"].Draws(), updated["again"].Draws());
-        Assert.Equal(source["logQ"].Draws(), batch.Predict(updated, token)["again"].Draws());
+        Assert.Equal(source["logQ"].Draws(), batch.PredictExpected(updated, token)["again"].Draws());
 
         // Copies of the rows keep the log odds, through a resample, repeated rows and moves.
         var next = updated.Resample(3, token).BeginUpdate();
@@ -263,14 +264,14 @@ public sealed class PositiveAndUnitPriorTests
         var foreign = new Model().Parameter("x", new LogNormal(0, 1));
         foreach (var bad in new[] { 0, -1.0 })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("logSd", () => model.Parameter("x", new LogNormal(0, bad)));
+            Assert.Throws<ArgumentOutOfRangeException>("logStandardDeviation", () => model.Parameter("x", new LogNormal(0, bad)));
             Assert.Throws<ArgumentOutOfRangeException>("alpha", () => model.Parameter("x", new Beta(bad, 1)));
             Assert.Throws<ArgumentOutOfRangeException>("beta", () => model.Parameter("x", new Beta(1, bad)));
         }
 
         Assert.Throws<ArgumentOutOfRangeException>(() => model.Parameter("x", new Beta(double.NaN, 1)));
         Assert.Throws<ArgumentNullException>("logMean", () => model.Parameter("x", new LogNormal(null!, 1)));
-        Assert.Throws<ArgumentNullException>("logSd", () => model.Parameter("x", new LogNormal(1, null!)));
+        Assert.Throws<ArgumentNullException>("logStandardDeviation", () => model.Parameter("x", new LogNormal(1, null!)));
         Assert.Throws<ArgumentNullException>("alpha", () => model.Parameter("x", new Beta(null!, 1)));
         Assert.Throws<ArgumentNullException>("beta", () => model.Parameter("x", new Beta(1, null!)));
         Assert.Throws<ArgumentException>(() => model.Parameter("x", new LogNormal(Expr.Constant([1, 2]), 1), s_site));

@@ -3,6 +3,7 @@
 
 using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Regression;
 

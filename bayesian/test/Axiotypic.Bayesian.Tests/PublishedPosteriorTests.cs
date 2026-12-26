@@ -7,6 +7,7 @@ using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 
