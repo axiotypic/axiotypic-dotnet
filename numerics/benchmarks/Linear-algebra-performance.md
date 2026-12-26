@@ -144,9 +144,8 @@ The median is over six runs and three copies.
 ## Inverses
 
 [InverseBenchmarks](Axiotypic.Numerics.Benchmarks/InverseBenchmarks.cs) compares `GetInverse` with a call of `SolveMany`
-for the columns of the identity matrix. The factorization is not part of the time. These
-times are for one thread of a shared 4-core Intel Xeon virtual machine at 2.80 GHz, with Linux x64, .NET 11.0.1 and
-512-bit vectors.
+for the columns of the identity matrix. The factorization is not part of the time. These times are for one thread of a
+shared 4-core Intel Xeon virtual machine at 2.80 GHz, with Linux x64, .NET 11.0.1 and 512-bit vectors.
 
 | Order | Cholesky `SolveMany` (µs) | Cholesky `GetInverse` (µs) | LU `SolveMany` (µs) | LU `GetInverse` (µs) |
 | ---: | ---: | ---: | ---: | ---: |
