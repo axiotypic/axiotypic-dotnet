@@ -173,6 +173,27 @@ public sealed class BinomialFitTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitBinomial(spec, tolerance: double.NaN).GetFitOrThrow());
     }
 
+    [Fact]
+    public void ARowWithoutTrialsIsRefusedByItsNumber()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3, 4]).Build();
+        var spec = new RegressionSpec(design, Response.Binomial([2, 0, 3, 0, 5], [6, 0, 6, 0, 6]), Link.Logit);
+        Refused(() => GeneralizedLinearModel.Fit(spec));
+        Refused(() => GeneralizedLinearModel.FitBinomial(spec));
+        var groups = new DesignMatrixBuilder(5).Intercept().Build();
+        var mixed = spec.WithVarying(GroupIndex.Create(Series.Create([1, 1, 2, 2, 3], name: "g"), [1, 2, 3]), groups);
+        Refused(() => GeneralizedLinearMixedModel.Fit(mixed));
+
+        var rows = spec.SelectRows([0, 2, 4]);
+        Assert.Equal(3, GeneralizedLinearModel.FitBinomial(rows).GetFitOrThrow().ObservationCount);
+
+        static void Refused(Action fit)
+        {
+            var error = Assert.Throws<ArgumentException>("spec", fit);
+            Assert.Contains("row 1 has no trials", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static BinomialFit Fit(BinomialResponse response, Offset? offset = null)
         => TryFit(response, offset).GetFitOrThrow();
 

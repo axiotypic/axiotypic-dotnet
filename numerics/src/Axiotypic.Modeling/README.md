@@ -253,9 +253,13 @@ var bound = recipe.Bind(frame);
 ```
 
 Use `Response.Bernoulli(y)` for zeros and ones or `Response.Binomial(hits, 10)` for a common denominator. Each row
-contributes one observation. Count inputs must be integral, fit in an Int32 and satisfy 0 ≤ successes ≤ trials with
-positive trials. A named recipe expects Int32 by default. Use `Formula.Binomial<T, TTrials>` for other numeric series.
-Missing counts retain their own masks and row indices. Reductions reuse the original observations.
+contributes one observation. Count inputs must be integral, fit in an Int32 and satisfy 0 ≤ successes ≤ trials. A named
+recipe expects Int32 by default. Use `Formula.Binomial<T, TTrials>` for other numeric series. Missing counts retain their
+own masks and row indices. Reductions reuse the original observations.
+
+A row can have 0 successes in 0 trials, but a common denominator must be positive. A Bayesian model accepts such a row,
+which adds nothing to its likelihood. `GeneralizedLinearModel` and `GeneralizedLinearMixedModel` refuse it, because it has
+no proportion of successes. Leave out such rows first, for example with `SelectRows`.
 
 Offsets add to log odds. `PredictMean` returns probabilities per trial. Multiply by the new trial
 counts for expected successes. A linear contrast compares log odds. For a probability difference
