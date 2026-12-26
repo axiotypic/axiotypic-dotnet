@@ -341,6 +341,22 @@ public sealed class LostDigitsTests
         Assert.Equal(1, test.StandardError / error, 1e-6);
     }
 
+    [Fact]
+    public void AShortColumnThatRepeatsAValueKeepsItsTest()
+    {
+        // Each product of a repeated value rounds the same way in every row. The p-value was 0.0483. The exact numbers follow
+        // from the difference of the two columns, which is zero in all rows but the first.
+        const int Rows = 103;
+        const double Value = 1.625;
+        double[] x = [.. Enumerable.Repeat(Value, Rows)];
+        double[] other = [Value - Math.ScaleB(1, -41), .. x[1..]];
+        double[] y = [1.49, .. Enumerable.Range(1, Rows - 1).Select(i => (double)(i / 2 % 2))];
+        var fit = Fit(new DesignMatrixBuilder().Continuous<double>("x", x).Continuous<double>("other", other).Build(), y);
+        var test = fit.GetCoefficientTest(1);
+        Assert.Equal(1, test.StandardError / 1.110344516e12, 1e-6);
+        Assert.Equal(0.05267037, test.PValue, 1e-3);
+    }
+
     [Theory]
     [InlineData(-1050, -600)]
     [InlineData(900, 600)]
@@ -573,9 +589,9 @@ public sealed class LostDigitsTests
     public void APairsBootstrapOfOneCoefficientAllowsForTheSolver()
     {
         // One coefficient has no terms that cancel, so rounding it does not matter here. But without an intercept the
-        // columns nearly repeat each other, and the solver leaves a larger error. From a slope of about 1e12, it changes
+        // columns nearly repeat each other, and the solver leaves a larger error. From a slope of about 1e13, it changes
         // the standard error by several percent.
-        foreach (var slope in new[] { 1e12, 1e13, 1e14 })
+        foreach (var slope in new[] { 1e13, 3e13, 1e14 })
         {
             var refused = Fit(Groups(Origin), Steep(slope));
             IsRefused(() => Bootstrap(refused, null));
@@ -594,6 +610,17 @@ public sealed class LostDigitsTests
             var intervals = Bootstrap(Fit(Groups(Origin), Steep(slope)), null);
             Assert.Equal(1, intervals[0].StandardError / mean, 0.001);
             Assert.Equal(1, intervals[3].StandardError / trend, 0.001);
+        }
+
+        // At a slope of 1e12, the error is near the limit, and the processor decides on which side. An interval must be right.
+        var steep = Fit(Groups(Origin), Steep(1e12));
+        if (Record.Exception(() => Bootstrap(steep, null)) is null)
+        {
+            Assert.Equal(1, Bootstrap(steep, null)[3].StandardError / trend, 0.02);
+        }
+        else
+        {
+            IsRefused(() => Bootstrap(steep, null));
         }
 
         // The solver subtracts an origin if there is an intercept.

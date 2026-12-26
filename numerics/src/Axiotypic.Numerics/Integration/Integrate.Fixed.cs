@@ -140,6 +140,7 @@ public static partial class Integrate
         var coarse = NewSum();
         var width = b - a;
         var scale = 0;
+        ClearUpperVectorState(width);
         for (var i = 0; i <= intervals; i++)
         {
             var t = (double)i / intervals;
