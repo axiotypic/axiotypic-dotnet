@@ -10,7 +10,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from mpmath import beta, erfc, exp, gamma, log, loggamma, mp, mpf, pi, sqrt, workdps
+from mpmath import beta, erfc, exp, gamma, log, log1p, loggamma, mp, mpf, pi, sqrt, workdps
 from scipy import stats
 
 mp.dps = 50
@@ -141,6 +141,9 @@ class FisherF:
     def log_density(self, x):
         total = self.df1 * x + self.df2
         a, b = self.half.a, self.half.b
+        if a == 1:
+            # The logarithm is near zero for a small argument, and the terms of the general formula cancel to noise.
+            return -(1 + b) * log1p(x / b)
         return a * log(self.df1 * x / total) + b * log(self.df2 / total) - log(x) - self.half.log_beta
 
 

@@ -875,7 +875,9 @@ zero, such as outside the limits of a triangular distribution, or where the loga
 Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
 times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
 large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
-amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold.
+amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold. A
+log-normal `logStandardDeviation` below 1e-16 loses more digits. Below about 1e-40, the log density of an amount next to
+1 can be wrong.
 
 ### Uncertain amounts
 
@@ -943,7 +945,7 @@ positive. Its error can reach about 5e-16 of the larger limit.
 For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
 chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
 for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
-next to 1 can give a wrong probability or density. The search covered probabilities down to 1e-300.
+next to 1 can give a wrong probability, density or log density. The search covered probabilities down to 1e-300.
 
 A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
 largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.

@@ -62,6 +62,15 @@ public sealed class LogNormalDistributionTests
     }
 
     [Fact]
+    public void LogDensity_AtTheEndOfTheRange_DoesNotOverflowOnTheWay()
+    {
+        // With mpmath, the first exact logarithm rounds to the largest number, and the second is out of range. The rounded
+        // quotient has a square that is too large in the first case, and just inside the range in the second.
+        Assert.Equal(-double.MaxValue, new LogNormalDistribution(0.995, 2.3252262894126332e-154).LogDensity(0.03291));
+        Assert.Equal(double.NegativeInfinity, new LogNormalDistribution(-1.33, 2.3020078096199284e-154).LogDensity(20.8));
+    }
+
+    [Fact]
     public void Quantiles_RiseAndGiveBackTheirProbability()
     {
         foreach (var distribution in s_all)

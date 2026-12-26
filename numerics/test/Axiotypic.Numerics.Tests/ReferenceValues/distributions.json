@@ -12734,7 +12734,7 @@
     {
      "argument": 1e-100,
      "density": 1.0,
-     "logDensity": 2.432215886183898e-49,
+     "logDensity": -1.2857142857142858e-100,
      "lower": 1e-100,
      "upper": 1.0
     },
@@ -13010,15 +13010,15 @@
    "logDensities": [
     {
      "argument": 5e-324,
-     "logDensity": -9.889229427341124e-50
+     "logDensity": -5e-324
     },
     {
      "argument": 1e-300,
-     "logDensity": -9.889229427341124e-50
+     "logDensity": -1.2857142857142858e-300
     },
     {
      "argument": 1e-100,
-     "logDensity": 2.432215886183898e-49
+     "logDensity": -1.2857142857142858e-100
     },
     {
      "argument": 1e-10,

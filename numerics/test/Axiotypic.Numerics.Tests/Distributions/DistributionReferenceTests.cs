@@ -61,13 +61,15 @@ public sealed class DistributionReferenceTests
         foreach (var (x, expected) in Points(name).Select(p => (p.Argument, p.LogDensity)).Concat(wide))
         {
             var actual = distribution.LogDensity(x);
-            var steps = Math.Abs(actual - expected) / Step;
+            var error = Math.Abs(actual - expected);
 
             // An error here is a relative error in the density. The parts that the logarithm adds up are not much larger
-            // than the result, or than one, and each carries a few roundings.
+            // than the result, or than one, and each carries a few roundings. The limit must stay finite for the largest
+            // logarithms, or an infinite error would pass.
+            var limit = 32.0 * Step * (1.0 + Math.Abs(expected));
             Assert.True(
-                steps <= 32.0 * (1.0 + Math.Abs(expected)),
-                $"{name} at {x:R}: expected {expected:R}, got {actual:R}, {steps:F1} steps out.");
+                double.IsFinite(limit) && error <= limit,
+                $"{name} at {x:R}: expected {expected:R}, got {actual:R}, {error / Step:F1} steps out.");
         }
     }
 

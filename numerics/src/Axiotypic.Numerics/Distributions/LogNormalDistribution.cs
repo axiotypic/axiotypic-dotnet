@@ -188,7 +188,8 @@ public sealed class LogNormalDistribution : ContinuousDistribution
         }
 
         var (z, _) = Standardize(x);
-        return (-0.5 * z * z) - Math.Log(x) - Math.Log(LogStandardDeviation) - NormalFunctions.LogSqrtTwoPi;
+        var halfSquare = Math.Abs(z) > NormalFunctions.LargeQuotient ? GetLargeHalfSquare(x) : 0.5 * z * z;
+        return -halfSquare - Math.Log(x) - Math.Log(LogStandardDeviation) - NormalFunctions.LogSqrtTwoPi;
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
@@ -212,6 +213,12 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     {
         var z = NormalFunctions.UpperQuantile(probability);
         return ExpOfSum(LogMean, upper ? z : -z, LogStandardDeviation);
+    }
+
+    private double GetLargeHalfSquare(double x)
+    {
+        var (difference, rest) = PreciseLogarithm.Difference(x, LogMean);
+        return NormalFunctions.LargeHalfSquare(difference, rest, LogStandardDeviation);
     }
 
     /// <summary>

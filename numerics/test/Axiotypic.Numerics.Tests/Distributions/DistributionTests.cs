@@ -274,7 +274,8 @@ public sealed class DistributionTests
                 if (double.IsNormal(density))
                 {
                     // The density's own error is up to about 6e-13.
-                    Assert.Equal(Math.Log(density), logDensity, 1e-12 * (1.0 + Math.Abs(logDensity)));
+                    var expected = Math.Log(density);
+                    Assert.Equal(expected, logDensity, 1e-12 * (1.0 + Math.Abs(expected)));
                     compared++;
                 }
                 else
@@ -325,6 +326,27 @@ public sealed class DistributionTests
         // Half the square of the first is just inside the range, although the square is not.
         Assert.Equal(-1.7e308, NormalDistribution.Standard.LogDensity(Math.Sqrt(2.0) * Math.Sqrt(1.7e308)), 1e294);
         Assert.Equal(double.NegativeInfinity, NormalDistribution.Standard.LogDensity(1e155));
+    }
+
+    [Fact]
+    public void NormalLogDensity_AtTheEndOfTheRange_DoesNotOverflowOnTheWay()
+    {
+        // The rounded quotient has a square that is too large, but the exact logarithm rounds to the largest number. With
+        // a mean of zero the exact logarithm is out of range.
+        const double Deviation = 5.273843307431499e-139;
+        Assert.Equal(-double.MaxValue, new NormalDistribution(1, Deviation).LogDensity(1e16));
+        Assert.Equal(-double.MaxValue, new NormalDistribution(-1, Deviation).LogDensity(-1e16));
+        Assert.Equal(double.NegativeInfinity, new NormalDistribution(0, Deviation).LogDensity(1e16));
+
+        // The difference from the mean overflows here too. In the second case the rounded steps stay just inside the range,
+        // but the exact logarithm does not.
+        Assert.Equal(
+            -double.MaxValue,
+            new NormalDistribution(-1.6859203942674795e+308, 1.5419610696256306e+154).LogDensity(1.2378696763491732e+308));
+        Assert.Equal(
+            double.NegativeInfinity,
+            new NormalDistribution(-1.5518775261241738e+308, 1.710358371027452e+154).LogDensity(1.69121915180963e+308));
+        Assert.Equal(double.NegativeInfinity, new NormalDistribution(-double.MaxValue, 1.0).LogDensity(double.MaxValue));
     }
 
     [Fact]
