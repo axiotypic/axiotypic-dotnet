@@ -10,7 +10,7 @@ using Axiotypic.Text.Json.Serialization;
 namespace Axiotypic;
 
 /// <summary>
-/// A value that can be known to be true, known to be false, or unknown (maybe true or false).
+/// A value that is true, false or unknown. The default is unknown.
 /// </summary>
 [JsonConverter(typeof(TrileanJsonConverter))]
 public readonly struct Trilean
@@ -145,7 +145,7 @@ public readonly struct Trilean
     }
 
     /// <summary>
-    /// Converts the current value to a signed integer of the specified type.
+    /// Converts the current value to a signed number of the specified type.
     /// </summary>
     /// <returns>
     /// A signed number that is equal to <see cref="INumberBase{TSelf}.One"/> if <see cref="IsTrue"/>,
@@ -164,7 +164,7 @@ public readonly struct Trilean
     }
 
     /// <summary>
-    /// Converts the current value to an unsigned integer of the specified type.
+    /// Converts the current value to an unsigned number of the specified type.
     /// </summary>
     /// <returns>
     /// An unsigned number that is equal to <see cref="INumberBase{T}.One"/> if <see cref="IsTrue"/>,
@@ -255,12 +255,7 @@ public readonly struct Trilean
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        var value = _value switch
-        {
-            TrueValue => TrueStringValue,
-            FalseValue => FalseStringValue,
-            _ => UnknownStringValue
-        };
+        var value = ToString();
 
         if (value.AsSpan().TryCopyTo(destination))
         {
@@ -624,7 +619,7 @@ public readonly struct Trilean
             return Na;
         }
 
-        return (left._value == TrueValue ^ right._value == TrueValue) ? True : False;
+        return left != right;
     }
 
     /// <summary>
@@ -642,39 +637,25 @@ public readonly struct Trilean
     /// Parses a <see cref="Trilean"/> from the given span, throwing if the input is not recognized.
     /// </summary>
     /// <remarks>
-    /// Accepted inputs (case-insensitive):
-    /// <list type="bullet">
-    ///   <item><description><c>"True"</c> — <see cref="True"/>.</description></item>
-    ///   <item><description><c>"False"</c> — <see cref="False"/>.</description></item>
-    ///   <item><description><c>"Unknown"</c>, <c>"Null"</c>, or the empty span — <see cref="Na"/>.</description></item>
-    /// </list>
-    /// Note that an empty span parses successfully as <see cref="Na"/>; it does not fail.
-    /// <para>Digits are refused. For a number code, parse the number and call <see cref="FromInt32"/>.</para>
+    /// Accepts <c>True</c>, <c>False</c>, <c>Unknown</c> and <c>Null</c> in any case.
+    /// Empty text, <c>Unknown</c> and <c>Null</c> mean <see cref="Na"/>.
+    /// For a numeric code, parse the number and call <see cref="FromInt32"/>.
     /// </remarks>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a recognized value.</exception>
     public static Trilean Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        if (TryParse(s, provider, out var result))
-        {
-            return result;
-        }
-
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(Trilean)} value.");
-        return default; // unreachable
+        return TryParse(s, provider, out var result)
+            ? result
+            : ThrowHelper.ThrowFormatException<Trilean>($"Invalid {nameof(Trilean)} value.");
     }
 
     /// <summary>
     /// Attempts to parse a <see cref="Trilean"/> from the given span.
     /// </summary>
     /// <remarks>
-    /// Accepted inputs (case-insensitive):
-    /// <list type="bullet">
-    ///   <item><description><c>"True"</c> — <see cref="True"/>.</description></item>
-    ///   <item><description><c>"False"</c> — <see cref="False"/>.</description></item>
-    ///   <item><description><c>"Unknown"</c>, <c>"Null"</c>, or the empty span — <see cref="Na"/>.</description></item>
-    /// </list>
-    /// Note that an empty span parses successfully as <see cref="Na"/>; the method returns
-    /// <see langword="true"/> and sets <paramref name="result"/> to <see cref="Na"/>.
-    /// <para>Digits are refused. For a number code, parse the number and call <see cref="FromInt32"/>.</para>
+    /// Accepts <c>True</c>, <c>False</c>, <c>Unknown</c> and <c>Null</c> in any case.
+    /// Empty text, <c>Unknown</c> and <c>Null</c> mean <see cref="Na"/>.
+    /// For a numeric code, parse the number and call <see cref="FromInt32"/>.
     /// </remarks>
     public static bool TryParse(
         ReadOnlySpan<char> s,
@@ -715,13 +696,7 @@ public readonly struct Trilean
     {
         ArgumentNullException.ThrowIfNull(s);
 
-        if (TryParse(s.AsSpan(), provider, out var result))
-        {
-            return result;
-        }
-
-        ThrowHelper.ThrowFormatException($"Invalid {nameof(Trilean)} value.");
-        return default; // unreachable
+        return Parse(s.AsSpan(), provider);
     }
 
     /// <summary>
