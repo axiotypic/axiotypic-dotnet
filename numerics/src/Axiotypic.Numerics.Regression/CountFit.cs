@@ -134,26 +134,30 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor) =>
         _factor.EstimateRow(weights, factor);
 
-    internal override double[] EstimateAgain(Contrast? contrast)
+    internal override double[] EstimateDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
     {
         var coefficients = Coefficients.AsReadOnlySpan();
-        var estimates = contrast is null ? coefficients.ToArray() : contrast.Evaluate(Coefficients);
-        for (var i = 0; i < estimates.Length; i++)
+        var differences = contrast is null ? coefficients.ToArray() : contrast.Evaluate(Coefficients);
+        errors.Clear();
+        for (var i = 0; i < differences.Length; i++)
         {
             if (contrast is null)
             {
-                estimates[i] += UnitRoundoff * Math.Abs(estimates[i]);
-                continue;
+                errors[i] = UnitRoundoff * Math.Abs(coefficients[i]);
+            }
+            else
+            {
+                var row = contrast.RowSpan(i);
+                for (var j = 0; j < row.Length; j++)
+                {
+                    errors[i] += UnitRoundoff * Math.Abs(row[j] * coefficients[j]);
+                }
             }
 
-            var row = contrast.RowSpan(i);
-            for (var j = 0; j < row.Length; j++)
-            {
-                estimates[i] += UnitRoundoff * Math.Abs(row[j] * coefficients[j]);
-            }
+            differences[i] -= origins[i];
         }
 
-        return estimates;
+        return differences;
     }
 
     internal override double GetRoundingNoise(ReadOnlySpan<double> weights)

@@ -181,10 +181,13 @@ subtract an origin from the response first.
 - `OverallTest` compares the fitted values and the residuals as a whole, so it can have a result when the other tests
   do not. It throws only if rounding could change its p-value by more than 1% of its size, and the p-value could be
   above 1e-10. In a fit that the other tests refuse, its statistic can be too small.
-- `PairsBootstrap` checks each interval on its own, even if the model has an intercept, because it adds up rounded
-  coefficients, one number for each. It calculates the estimates of each refit again, with nearly all of the rounding
-  taken out. It throws if that changes the estimate, its standard error or a limit by more than 0.01 standard errors.
-  A single coefficient has no terms that cancel, so it stays accurate for a much steeper trend.
+- `PairsBootstrap` checks each interval on its own, even if the model has an intercept. It first uses one number for
+  each coefficient. It then calculates how far each refit is from the estimate, with a second number for each
+  coefficient if the refit needs one. If that changes the estimate, its standard error or a limit by more than 0.01
+  standard errors, the interval and the replicates come from the more accurate differences. A steep trend can make each
+  refit take about three times as long. It throws if rounding could still change a refit by more than 0.01 standard
+  errors. It also throws if a BCa interval needs the more accurate differences, but rounding hides whether a refit is
+  above or below the estimate, and that could move a limit by as much.
 - A loaded fit gives the same result as the original, because the [saved
   file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md) has what the check needs.
 
@@ -195,10 +198,12 @@ These are not checked:
 - **A target far from zero.** If a target is more than about 1e14 standard errors from zero, then the target, the
   estimate and the responses all have rounding of about 0.01 standard errors or more. Subtract an origin from the
   response to test it.
-- **The last digits in `PairsBootstrap`.** If an estimate is more than about 1e14 times its standard error, or the model
-  fits almost exactly, the interval is only a few `double` values wide. The limits are right to about that width, but
-  the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
-  digits, rounding can change that count and move the limits.
+- **The last digits in `PairsBootstrap`.** If an estimate is more than about 1e14 times its standard error, the interval
+  is only a few `double` values wide. The standard error is right, but each limit and replicate is rounded to the nearest
+  `double`. If the model fits almost exactly, the standard error only measures rounding.
+- **Ties in `PairsBootstrap` with BCa.** BCa counts the refits below the estimate, and counts one that equals it as half.
+  Rounding can separate two estimates that would be equal, and that can move a limit even with ordinary data. In
+  simulations it moved fewer than 1% of the limits by more than 0.01 standard errors, mostly with fewer than 12 rows.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
   refused, rounding can change the residual standard deviation.
 

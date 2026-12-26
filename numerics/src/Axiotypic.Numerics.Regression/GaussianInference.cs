@@ -24,6 +24,10 @@ public sealed partial class GaussianFit
     // An overall test with a smaller p-value than this rejects at any level in use.
     private const double NegligiblePValue = 1e-10;
 
+    /// <summary>A change of an estimate that is negligible in a refit, in standard errors of the refit.</summary>
+    /// <remarks>It is small, because the standard error of a bootstrap can be far smaller than that of one refit.</remarks>
+    internal const double SmallError = LargestMovement / 100;
+
     internal double Movement => _rounding.Value.Movement;
 
     /// <summary>Gets how rounding could change the fit.</summary>
@@ -31,6 +35,19 @@ public sealed partial class GaussianFit
 
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
+
+    /// <summary>Gets the coefficients that the solver had before a correction, with one number for each.</summary>
+    internal CoefficientVector GetFirstCoefficients()
+    {
+        if (!IsCorrected || State.Slopes?.Predictor is not { } model)
+        {
+            return Coefficients;
+        }
+
+        var (_, weights, _, origin, exponent) = model.Estimates;
+        return new(Schema, LeastSquares.RestoreCoefficients(weights, null, origin, exponent, model.HasIntercept, model.Origins,
+            model.Exponents));
+    }
 
     /// <summary>Whether the residuals have the digits that the response lost when the offsets were subtracted.</summary>
     internal bool KeepsOffsets => Specification.Offset is not null && Solution.IsComplete;
@@ -162,36 +179,78 @@ public sealed partial class GaussianFit
         return largest - smallest <= LargestMovement * test.PValue;
     }
 
-    internal override double[] EstimateAgain(Contrast? contrast)
+    internal override double[] EstimateDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)
     {
         var p = Rank;
-        var step = GetNextStep();
+        var (error, takesStep) = LimitEstimateError();
+        var step = takesStep ? GetNextStep() : new double[p];
         var unit = new double[p];
         var scaled = new Scaled[p];
-        var estimates = new double[contrast?.RowCount ?? p];
-        for (var i = 0; i < estimates.Length; i++)
+        var combined = new double[p];
+        var differences = new double[origins.Length];
+        errors.Clear();
+        for (var i = 0; i < differences.Length; i++)
         {
             Array.Clear(unit);
             unit[contrast is null ? i : 0] = 1;
             var weights = contrast is null ? unit : contrast.RowSpan(i);
-            if (State.Slopes?.Predictor is not { } model)
+            if (State.Slopes is not { } slopes)
             {
-                estimates[i] = weights[0] * (Coefficients[0] + step[0] * ResidualStandardDeviation);
+                // The step has no error of its own, because the design is a column of ones.
+                differences[i] = Math.FusedMultiplyAdd(weights[0], Coefficients[0], -origins[i]) +
+                    weights[0] * step[0] * ResidualStandardDeviation;
                 continue;
             }
 
+            var model = slopes.Predictor;
             MultipleLinearRegressionResult.ScaleWeights(weights, scaled, model.Origins, model.Exponents, Sigma,
                 model.HasIntercept);
+            Array.Clear(combined);
             var correction = 0.0;
             for (var j = 0; j < p; j++)
             {
-                correction += new Scaled(scaled[j].Value * step[j], scaled[j].Exponent).Restore();
+                if (error != 0 && scaled[j].Value != 0)
+                {
+                    correction += new Scaled(scaled[j].Value * step[j], scaled[j].Exponent).Restore();
+                    TensorPrimitives.MultiplyAdd(slopes.Factor.Span.Slice(j * p, p), scaled[j].Restore(), combined, combined);
+                }
             }
 
-            estimates[i] = Evaluate(model, weights) + correction;
+            // The length of the combined rows is the standard error of the estimate.
+            errors[i] = error * RobustInference.Length(combined);
+            differences[i] = Evaluate(model, weights, origins[i]) + correction;
         }
 
-        return estimates;
+        return differences;
+    }
+
+    /// <summary>Gets the most that rounding of the weights could change an estimate, in its standard errors.</summary>
+    /// <returns>The change, and whether one more step of the solver is needed for it.</returns>
+    internal (double Error, bool TakesStep) LimitEstimateError()
+    {
+        if (IsExact || !HasResidualVariance)
+        {
+            return default;
+        }
+
+        var limit = LimitEstimateError(RoundingLimit);
+        return limit.Error <= SmallError ? limit : LimitEstimateError(Rounding);
+    }
+
+    private (double Error, bool TakesStep) LimitEstimateError(RegressionRounding rounding)
+    {
+        // The movement is all that is left after a correction. Otherwise the solver corrects its first solution once. In
+        // simulations, the error that is left was at most three times this part of the first error, which comes from the
+        // coefficients and from the residuals.
+        var (movement, factor) = rounding;
+        var root = Math.Sqrt(DegreesOfFreedom);
+        var error = IsCorrected ? movement : movement + 4 * factor * (movement + factor * root);
+
+        // One more step takes out most of that. But rounding also changes the step, because it uses the rounded residuals. If the
+        // columns nearly depend on each other, that can do more harm than good. The step also adds the digits that the offsets
+        // took from the response.
+        var next = 4 * factor * (movement + root);
+        return next < error || (Specification.Offset is not null && !KeepsOffsets) ? (next, true) : (error, false);
     }
 
     // What one more correction would add to the weights of the solver, in residual standard deviations. The solution is
@@ -320,8 +379,8 @@ public sealed partial class GaussianFit
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
-    private static double Evaluate(MultipleLinearRegressionPredictor model, ReadOnlySpan<double> weights) =>
-        model.HasIntercept ? model.Evaluate(weights[1..], weights[0]) : model.Evaluate(weights, 0);
+    private static double Evaluate(MultipleLinearRegressionPredictor model, ReadOnlySpan<double> weights, double subtracted = 0) =>
+        model.HasIntercept ? model.Evaluate(weights[1..], weights[0], subtracted) : model.Evaluate(weights, 0, subtracted);
 
     private void ApplyFactor(ReadOnlySpan<double> weights, Span<double> factor)
     {
