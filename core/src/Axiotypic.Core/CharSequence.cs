@@ -66,7 +66,7 @@ public readonly struct CharSequence
     /// <summary>Gets the character at the specified zero-based position.</summary>
     public char this[int i] => _value.Span[i];
 
-    /// <summary>Returns a sub-section of the current sequence as a new <see cref="CharSequence"/>.</summary>
+    /// <summary>Returns a slice that shares the original storage.</summary>
     public CharSequence Slice(int start, int length)
     {
         return new(_value.Slice(start, length), false);
@@ -78,7 +78,9 @@ public readonly struct CharSequence
     /// <summary>Gets the number of characters in the sequence.</summary>
     public int Length => _value.Length;
 
-    /// <summary>Returns the underlying <see cref="ReadOnlyMemory{T}"/> of <see cref="char"/> values.</summary>
+    /// <summary>
+    /// Returns a read-only view of the characters. The caller must leave the shared storage unchanged.
+    /// </summary>
     public ReadOnlyMemory<char> AsMemory()
     {
         return _value;

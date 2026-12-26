@@ -93,7 +93,7 @@ public sealed class SavedPosteriorTests
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
         var scale = model.Parameter("scale", new HalfNormal(1));
         var effect = model.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
-        model.Observe("y", design, beta, [0.5, 1.5], 1);
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.5, 1.5]), Link.Identity), beta, 1);
         model.Deterministic("shifted", effect + 1);
         model.Parameter("site", new Normal(0, 1), new Dimension("place", ["Leeds", "Köln"]));
         var fit = model.Sample(new NutsOptions(18446744073709551615) { Chains = 2, Warmup = 5, Draws = 3 },
@@ -1309,7 +1309,8 @@ public sealed class SavedPosteriorTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
         var model = new Model();
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
+            model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 

@@ -251,7 +251,7 @@ public sealed class PosteriorTests
     {
         var model = new Model();
         var x = model.Parameter("x", new Normal(0, 1));
-        var other = new Model().Parameter("y");
+        var other = new Model().FreeParameter("y");
         Assert.Throws<ArgumentException>(() => model.Deterministic("bad", other));
         Assert.Throws<ArgumentException>(() => model.Deterministic("bad", x, new Dimension("pair", 2)));
         Assert.Throws<ArgumentException>(() => model.Deterministic("x", x));

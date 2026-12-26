@@ -12,8 +12,7 @@ namespace Axiotypic.Values.Generators.Extensions;
 internal static class MethodSymbolExtensions
 {
     /// <summary>
-    /// Gets the name of the member the method provides. An explicit implementation counts only for an interface
-    /// in <c>System</c>, such as <c>IEquatable&lt;T&gt;</c>; any other returns <see langword="null"/>.
+    /// Gets the member name, ignoring explicit implementations outside the value's own contracts.
     /// </summary>
     public static string? GetMemberName(this IMethodSymbol method)
     {
@@ -23,7 +22,21 @@ internal static class MethodSymbolExtensions
         }
 
         var implemented = method.ExplicitInterfaceImplementations[0];
-        return implemented.ContainingType.IsInSystemNamespace() ? implemented.Name : null;
+        var contract = implemented.ContainingType;
+        if (!contract.IsInSystemNamespace())
+        {
+            return null;
+        }
+
+        // For example, IEquatable<object>.Equals does not override object.Equals, and
+        // IParsable<int>.Parse has the same parameters as the value's own parser.
+        return contract.MetadataName switch
+        {
+            "IFormattable" or "ISpanFormattable" or "IUtf8SpanFormattable" => implemented.Name,
+            "IEquatable`1" or "IComparable`1" or "IParsable`1" or "ISpanParsable`1" or "IUtf8SpanParsable`1"
+                when SymbolEqualityComparer.Default.Equals(contract.TypeArguments[0], method.ContainingType) => implemented.Name,
+            _ => null,
+        };
     }
 
     // string GetString(string s)

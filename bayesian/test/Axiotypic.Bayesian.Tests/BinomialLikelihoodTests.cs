@@ -71,8 +71,8 @@ public sealed class BinomialLikelihoodTests
         double[] scales = [1, 0.5, 0.9];
         double[] weights = [1, 2, -1];
         var model = new Model();
-        var prevalence = Functions.Logistic(model.Parameter("prevalence"));
-        var sensitivity = Functions.Logistic(model.Parameter("sensitivity"));
+        var prevalence = Functions.Logistic(model.FreeParameter("prevalence"));
+        var sensitivity = Functions.Logistic(model.FreeParameter("sensitivity"));
         var positive = (prevalence * sensitivity) + ((1 - prevalence) * 0.05);
         model.Observe("common", BinomialLikelihood.FromProbability(positive), counts);
         model.Observe("rows", BinomialLikelihood.FromProbability(positive * Expr.Constant(scales)), counts);
@@ -111,7 +111,7 @@ public sealed class BinomialLikelihoodTests
         double density, double derivative)
     {
         var model = new Model();
-        model.Observe("hits", BinomialLikelihood.FromProbability(model.Parameter("p")), Response.Binomial([hits], trials));
+        model.Observe("hits", BinomialLikelihood.FromProbability(model.FreeParameter("p")), Response.Binomial([hits], trials));
         Assert.Equal([density, derivative], Evaluate(model, [probability]));
     }
 
@@ -272,7 +272,7 @@ public sealed class BinomialLikelihoodTests
         void Check(Func<Expr, Expr> shape, int rows)
         {
             var model = new Model();
-            var p = shape(Functions.Exp(model.Parameter("x")));
+            var p = shape(Functions.Exp(model.FreeParameter("x")));
             var counts = Response.Binomial(Enumerable.Repeat(hits, rows).ToArray(), trials);
             model.Observe("hits", BinomialLikelihood.FromProbability(p), counts);
             var actual = Evaluate(model, [x]);
@@ -291,7 +291,7 @@ public sealed class BinomialLikelihoodTests
         // exp(1e-16) is less than half a step above one. The likelihood accepts the same
         // upper limit as prediction, with the one-sided derivative for a row of successes.
         var model = new Model();
-        var p = Functions.Exp(model.Parameter("x"));
+        var p = Functions.Exp(model.FreeParameter("x"));
         model.Observe("hits", BinomialLikelihood.FromProbability(p), Response.Binomial([4], 4));
         Assert.Equal([0, 4], Evaluate(model, [1e-16]));
     }
@@ -302,7 +302,7 @@ public sealed class BinomialLikelihoodTests
         const int Rows = 4101;
         const int Count = 1_000_000;
         var model = new Model();
-        var x = model.Parameter("x");
+        var x = model.FreeParameter("x");
         var logits = x * Expr.Constant(Enumerable.Range(0, Rows).Select(i => i % 2 == 0 ? 1.0 : -1.0).ToArray());
         var hits = Enumerable.Range(0, Rows).Select(i => i % 2 == 0 ? Count : 0).ToArray();
         model.Observe("rows", BinomialLikelihood.FromProbability(Functions.Logistic(logits)), Response.Binomial(hits, Count));
@@ -322,7 +322,7 @@ public sealed class BinomialLikelihoodTests
     {
         const int TrialsPerRow = 1_000_000;
         var model = new Model();
-        var p = Functions.Exp(model.Parameter("x"));
+        var p = Functions.Exp(model.FreeParameter("x"));
         model.Observe("hits", BinomialLikelihood.FromProbability(p), Response.Binomial([0], TrialsPerRow));
         foreach (var x in new[] { -710.0, -750.0 })
         {

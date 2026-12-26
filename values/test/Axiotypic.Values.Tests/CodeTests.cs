@@ -203,7 +203,19 @@ public sealed class CodeTests
     }
 
     [Fact]
-    public void New_WithAString_DoesNotCopyIt()
+    public void Constructor_checks_the_trimmed_length_before_copying()
+    {
+        var text = " " + new string('a', 1_000_000);
+
+        var before = AllocationCounter.Start();
+        _ = Assert.Throws<FormatException>(() => new Code(text));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 0, text.Length);
+    }
+
+    [Fact]
+    public void Construction_and_parsing_reuse_strings_that_need_no_trimming()
     {
         // More strings than are kept, so most calls find other text in the slot.
         var texts = Enumerable.Range(0, 2_000).Select(static i => $"KEEP-{i}").ToArray();
@@ -216,6 +228,27 @@ public sealed class CodeTests
         }
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        before = AllocationCounter.Start();
+        foreach (var text in texts)
+        {
+            _ = Code.Parse(text, null);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Parsing_trims_before_checking_the_limit_and_caching_the_text()
+    {
+        var expected = new string('a', Code.MaxLength);
+        var text = " " + expected + "\t";
+
+        Assert.True(Code.TryParse(text, null, out var code));
+        Assert.Equal(expected, code.ToString());
+        Assert.Equal(expected, new Code(text).ToString());
+        Assert.Equal(expected, Code.Parse(text, null).ToString());
+        Assert.Equal(expected, Code.Parse(text.AsSpan(), null).ToString());
     }
 
     [Fact]

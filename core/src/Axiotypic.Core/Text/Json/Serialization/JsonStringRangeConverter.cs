@@ -22,4 +22,12 @@ public class JsonStringRangeConverter<T> : SpanParsableCharWritingJsonConverter<
     {
         return 128;
     }
+
+    // A derived formatter can add text even when the plain range fits. Allow one extra buffer's
+    // worth of characters on a single retry, since false can also mean the formatter refused the value.
+    private protected override int GetRetryCharCount(Range<T> value, int initialCount)
+    {
+        long plainLength = value.ToString(FormatString, FormatProvider).Length;
+        return (int)Math.Min(Array.MaxLength, Math.Max(plainLength, initialCount) + initialCount);
+    }
 }

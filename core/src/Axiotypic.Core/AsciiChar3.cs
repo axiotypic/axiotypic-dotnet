@@ -45,7 +45,8 @@ public readonly struct AsciiChar3
 
     /// <summary>Initializes a new <see cref="AsciiChar3"/> from three characters in the ASCII range.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if any value is not an ASCII character.</exception>
-    public AsciiChar3(char c0, char c1, char c2) : this((AsciiChar)c0, (AsciiChar)c1, (AsciiChar)c2)
+    public AsciiChar3(char c0, char c1, char c2)
+        : this(new AsciiChar(c0, nameof(c0)), new AsciiChar(c1, nameof(c1)), new AsciiChar(c2, nameof(c2)))
     {
     }
 
@@ -56,7 +57,8 @@ public readonly struct AsciiChar3
 
     /// <summary>Initializes a new <see cref="AsciiChar3"/> from a tuple of three characters in the ASCII range.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown if any value is not an ASCII character.</exception>
-    public AsciiChar3((char c0, char c1, char c2) value) : this(value.c0, value.c1, value.c2)
+    public AsciiChar3((char c0, char c1, char c2) value)
+        : this(new AsciiChar(value.c0, nameof(value)), new AsciiChar(value.c1, nameof(value)), new AsciiChar(value.c2, nameof(value)))
     {
     }
 
@@ -81,8 +83,7 @@ public readonly struct AsciiChar3
             ThrowHelper.ThrowArgumentOutOfRangeException(nameof(span));
         }
 
-        // chars require per-element casting (narrowing), so delegate to the element constructor.
-        this = new((AsciiChar)span[0], (AsciiChar)span[1], (AsciiChar)span[2]);
+        this = new(new AsciiChar(span[0], nameof(span)), new AsciiChar(span[1], nameof(span)), new AsciiChar(span[2], nameof(span)));
     }
 
     /// <summary>Deconstructs the value into its three component <see cref="AsciiChar"/> values.</summary>
@@ -217,7 +218,9 @@ public readonly struct AsciiChar3
     /// <exception cref="ArgumentOutOfRangeException">Thrown if <paramref name="value"/> is not exactly 3 ASCII characters.</exception>
     public static AsciiChar3 FromString(string value)
     {
-        return new(value.AsSpan());
+        return TryParse(value, null, out var result)
+            ? result
+            : throw new ArgumentOutOfRangeException(nameof(value));
     }
 
     /// <summary>Creates an <see cref="AsciiChar3"/> from a span of exactly three ASCII characters.</summary>
@@ -276,11 +279,13 @@ public readonly struct AsciiChar3
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
+        var casing = AsciiChar.ParseFormat(format);
+
         if (destination.Length >= CharCount)
         {
-            _ = _chars[0].TryFormat(destination, out _, format, provider);
-            _ = _chars[1].TryFormat(destination[1..], out _, format, provider);
-            _ = _chars[2].TryFormat(destination[2..], out _, format, provider);
+            destination[0] = (char)_chars[0].Format(casing);
+            destination[1] = (char)_chars[1].Format(casing);
+            destination[2] = (char)_chars[2].Format(casing);
             charsWritten = CharCount;
             return true;
         }
@@ -411,12 +416,13 @@ public readonly struct AsciiChar3
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
+        var casing = AsciiChar.ParseFormat(format);
+
         if (utf8Destination.Length >= CharCount)
         {
-            _ = _chars[0].TryFormat(utf8Destination, out _, format, provider);
-            _ = _chars[1].TryFormat(utf8Destination[1..], out _, format, provider);
-            _ = _chars[2].TryFormat(utf8Destination[2..], out _, format, provider);
-
+            utf8Destination[0] = _chars[0].Format(casing);
+            utf8Destination[1] = _chars[1].Format(casing);
+            utf8Destination[2] = _chars[2].Format(casing);
             bytesWritten = CharCount;
             return true;
         }

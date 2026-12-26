@@ -233,7 +233,8 @@ public class RedeclaredModelTests
             var model = new Model();
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", rows, Center.Mean).Build();
             var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-            model.Observe("rows", design, beta, rows, model.Parameter("sigma", new HalfNormal(1)));
+            model.Observe("rows", new RegressionSpec(design, Response.Gaussian(rows), Link.Identity), beta,
+                model.Parameter("sigma", new HalfNormal(1)));
             model.ObserveGaussianProcess("y", s_inputs, s_values, model.Parameter("length", new HalfNormal(1)), 1, noise);
             return model;
         }
@@ -524,7 +525,8 @@ public class RedeclaredModelTests
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>(name, x, Center.Mean).Build();
         var model = new Model();
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
-        model.Observe("y", design, beta, [0.1, 0.9, 3.2, 5.1], model.Parameter("sigma", new HalfNormal(1)));
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
+            model.Parameter("sigma", new HalfNormal(1)));
         return model;
     }
 

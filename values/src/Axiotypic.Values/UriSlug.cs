@@ -52,8 +52,9 @@ public readonly partial struct UriSlug
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriSlug"/>.
     /// </exception>
-    public UriSlug(AsciiString path) : this(path, false)
+    public UriSlug(AsciiString path)
     {
+        this = UriPathHelper.Create<UriSlug>(path);
     }
 
     /// <summary>
@@ -64,17 +65,17 @@ public readonly partial struct UriSlug
     /// <paramref name="path"/> is ASCII but is not a valid <see cref="UriSlug"/>.
     /// </exception>
     /// <exception cref="FormatException"><paramref name="path"/> contains a non-ASCII character.</exception>
-    public UriSlug(string path) : this(AsciiString.Parse(path, null), false)
+    public UriSlug(string path) : this(UriPathHelper.ParseAscii(path, MaxLength))
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="UriSlug"/> from the supplied ASCII memory region, validating its contents.
+    /// Initializes a new <see cref="UriSlug"/> with a copy of the supplied ASCII characters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="path"/> is not a valid <see cref="UriSlug"/>.
     /// </exception>
-    public UriSlug(ReadOnlyMemory<AsciiChar> path) : this(new(path), false)
+    public UriSlug(ReadOnlyMemory<AsciiChar> path) : this(new AsciiString(UriPathHelper.CheckLength(path, MaxLength)))
     {
     }
 
@@ -446,25 +447,6 @@ public readonly partial struct UriSlug
     public static UriSlug FromUriAsciiPath(UriAsciiPath uriAsciiPath)
     {
         return new((AsciiString)uriAsciiPath, skipValidation: false);
-    }
-
-    /// <inheritdoc/>
-    public bool TryFormat(
-        Span<byte> utf8Destination,
-        out int bytesWritten,
-        ReadOnlySpan<char> format,
-        IFormatProvider? provider)
-    {
-        if (utf8Destination.Length >= _value.Length)
-        {
-            var bytes = _value.AsBytes();
-            bytes.CopyTo(utf8Destination);
-            bytesWritten = bytes.Length;
-            return true;
-        }
-
-        bytesWritten = 0;
-        return false;
     }
 
     /// <inheritdoc/>

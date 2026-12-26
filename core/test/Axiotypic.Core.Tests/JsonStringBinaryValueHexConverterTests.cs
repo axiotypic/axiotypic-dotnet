@@ -141,6 +141,21 @@ public class JsonStringBinaryValueHexConverterTests
     }
 
     [Fact]
+    public void Read_OddLengthDoesNotAllocateAStringOrAnOutputArray()
+    {
+        var json = Encoding.UTF8.GetBytes($"\"{new string('a', 100_001)}\"");
+        var allocated = AllocationCounter.Allocated(() => Assert.Throws<JsonException>(() =>
+        {
+            var reader = new Utf8JsonReader(json);
+            _ = reader.Read();
+            _ = JsonStringBinaryValueHexConverter.Default.Read(ref reader, typeof(BinaryValue), s_options);
+        }));
+
+        // Allow for the exception itself, well below the 50,000 bytes of an output array.
+        Assert.InRange(allocated, 1, 10_000);
+    }
+
+    [Fact]
     public void ReadAndWrite_AllocateOnlyTheBytesOfTheValue()
     {
         const int length = 10_000;

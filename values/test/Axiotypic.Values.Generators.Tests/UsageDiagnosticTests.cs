@@ -45,10 +45,19 @@ public sealed class UsageDiagnosticTests
     [Theory]
     [InlineData("public readonly partial record struct Invalid : IEquatableValue<Invalid, int>;", "'Invalid': it must be a struct, not a record struct")]
     [InlineData("public readonly partial struct Invalid<T> : IEquatableValue<Invalid<T>, int>;", "'Invalid': it must not be generic")]
+    [InlineData("public readonly struct Invalid : IEquatableValue<Invalid, int>;", "'Invalid': the struct must be partial")]
     [InlineData("file readonly partial struct Invalid : IEquatableValue<Invalid, int>;", "'Invalid': 'Invalid' must not be file-local")]
     public void Reports_a_value_type_it_cannot_complete(string declaration, string reason)
     {
         AssertCannotComplete("[EquatableValue] " + declaration, reason);
+    }
+
+    [Fact]
+    public void Reports_a_value_type_inside_a_non_partial_type()
+    {
+        AssertCannotComplete(
+            "class Outer { partial class Inner { [EquatableValue] public readonly partial struct Invalid : IEquatableValue<Invalid, int>; } }",
+            "'Invalid': its containing type 'Outer' must be partial");
     }
 
     [Fact]

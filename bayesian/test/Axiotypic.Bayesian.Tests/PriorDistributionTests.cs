@@ -29,9 +29,9 @@ public sealed class PriorDistributionTests
             var model = new Model();
             model.Parameter("x", Create(name, model.Parameter("input", new LogNormal(0.2, 0.4))), dimension);
             var original = new Model();
-            var log = original.Parameter("input");
+            var log = original.FreeParameter("input");
             original.AddLogDensity(Functions.Sum(new Normal(0.2, 0.4).LogTerms(log)));
-            original.AddLogDensity(Factor(name, Functions.Exp(log), original.Parameter("x", dimension)));
+            original.AddLogDensity(Factor(name, Functions.Exp(log), original.FreeParameter("x", dimension)));
 
             var actual = model.Compile();
             var expected = original.Compile();
@@ -207,16 +207,99 @@ public sealed class PriorDistributionTests
 
             // A regression builds its own distribution, which the caller never sees.
             Assert.Throws<ArgumentException>("standardDeviation", () => model.Observe("x", spec, beta, standardDeviation: bad));
-            Assert.Throws<ArgumentException>("standardDeviation", () => model.Observe("x", design, beta, [1, 2, 3], bad));
             Assert.Throws<ArgumentException>("standardDeviation",
                 () => model.Outcome("x", spec, design, beta, standardDeviation: bad));
         }
 
         Assert.Throws<ArgumentException>("coefficients", () => model.Observe("x", spec, foreignBeta, standardDeviation: 1));
-        Assert.Throws<ArgumentException>("coefficients", () => model.Observe("x", design, foreignBeta, [1, 2, 3], 1));
         Assert.Throws<ArgumentOutOfRangeException>("standardDeviation",
             () => model.Outcome("x", spec, design, beta, standardDeviation: 0));
         model.Observe("x", spec, beta, standardDeviation: 1);
+    }
+
+    [Fact]
+    public void ANamedInputPairsWithTheColumnsByPosition()
+    {
+        var design = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();
+        double[] point = [0.3, -0.7, 1.1, -0.4];
+
+        // A column name is a display label, so names in another order do not throw.
+        Assert.Equal(Density(scale => scale, false), Density(scale => scale, true), 12);
+        Assert.Equal(Density(scale => Functions.Gather(scale, [1, 0]), false),
+            Density(scale => Functions.Gather(scale, [1, 0]), true), 12);
+        Assert.NotEqual(Density(scale => scale, true), Density(scale => Functions.Gather(scale, [1, 0]), true), 3);
+
+        double Density(Func<Expr, Expr> order, bool coefficients)
+        {
+            var model = new Model();
+            var scale = order(model.Parameter("scale", new HalfNormal(1), new Dimension("column", ["dose", "age"])));
+            if (coefficients)
+            {
+                model.Coefficients("beta", design.Schema, new Normal(0, scale));
+            }
+            else
+            {
+                model.Parameter("beta", new Normal(0, scale), new Dimension("column", 2));
+            }
+
+            return model.Compile().Evaluate(point, new double[4]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Priors))]
+    public void CoefficientsTakeAnyContinuousPrior(string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([0.4, 0.9, 1.7]), Link.Identity);
+        var model = new Model();
+        var beta = model.Root.Coefficients("beta", design.Schema, Create(name, model.Parameter("input", new LogNormal(0.2, 0.4))));
+        model.Observe("y", spec, beta, 1);
+
+        // The same model without the design schema.
+        var original = new Model();
+        var values = original.Parameter("beta", Create(name, original.Parameter("input", new LogNormal(0.2, 0.4))),
+            new Dimension("coefficient", 2));
+        original.Observe("y", new Normal(Functions.Dot(design.AsTensorSpan(), values), 1), [0.4, 0.9, 1.7]);
+
+        var actual = model.Compile();
+        var expected = original.Compile();
+        double[] point = [0.3, -0.4, 1.2];
+        var gradient = new double[3];
+        var expectedGradient = new double[3];
+        Assert.Equal(expected.Evaluate(point, expectedGradient), actual.Evaluate(point, gradient), 12);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(expectedGradient[i], gradient[i], 12);
+        }
+
+        GraphTests.CheckGradient(actual, point);
+        Assert.Same(design.Schema, actual.Parameters[1].Schema);
+        Assert.Equal(expected.Parameters[1].Transform, actual.Parameters[1].Transform);
+
+        // The labels, the scale of the prior and the draws survive a file. New evidence and new coefficients work too.
+        var fit = model.Sample(new NutsOptions(12) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: token);
+        using var stream = new MemoryStream();
+        fit.Save(stream);
+        stream.Position = 0;
+        var loaded = ParameterDraws.Load<Posterior>(stream);
+        Assert.Equal(fit["beta"].Draws(1), loaded["beta"].Draws(1));
+        var update = loaded.BeginUpdate();
+        var fitted = update.FittedCoefficients("beta");
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d], name: "x")];
+        var rows = new RegressionSpec(fitted.Schema.Transform(frame), Response.Gaussian([2.1]), Link.Identity);
+        update.Observe("more", rows, fitted, 1);
+        var added = update.Coefficients("added", fitted.Schema, Create(name, 1.5));
+        Assert.Equal(2, added.Values.Length);
+        var draws = update.Update(2, 9, cancellationToken: token)["added"];
+        Assert.Same(fitted.Schema, draws.Schema);
+        Assert.All(draws.Draws(1), value => Assert.True(name switch
+        {
+            "Normal" => double.IsFinite(value),
+            "Beta" => value is >= 0 and <= 1,
+            _ => value > 0,
+        }));
     }
 
     [Theory]

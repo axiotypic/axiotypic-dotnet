@@ -3,12 +3,13 @@
 
 using System.Numerics;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Measurements.Numerics.Tests;
 
 /// <summary>
-/// A quantile selects the value without sorting the column. It must still return the value that a sort of the column
-/// leaves at the rank, down to which of several equal values that sort keeps.
+/// Selection and its fallback sort must agree with sorting a copy of the column, even when equal values have
+/// different representations.
 /// </summary>
 public class ProjectedQuantileTests
 {
@@ -101,6 +102,21 @@ public class ProjectedQuantileTests
 
             AssertMatchesSort(values, (x, y) => decimal.GetBits(x).AsSpan().SequenceEqual(decimal.GetBits(y)));
         }
+    }
+
+    [Fact]
+    public void TiedDecimalsNeedOnlyOneWorkingCopy()
+    {
+        var definition = Variable.Numeric(Id, MeasurementScale.Ordinal, new NumericDomain<decimal>(1, 1));
+        var values = Enumerable.Range(0, 1024).Select(i => i % 2 == 0 ? 1m : 1.00m).ToArray();
+        var column = MeasuredColumn.Bind(definition, values, "score");
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            Assert.True(column.TryQuantile(0.5, out var value));
+            return value;
+        });
+        // Allow the working array, the boxed result and fixed overhead.
+        Assert.InRange(bytes, 0, (values.Length * sizeof(decimal)) + 1024);
     }
 
     private enum Pattern

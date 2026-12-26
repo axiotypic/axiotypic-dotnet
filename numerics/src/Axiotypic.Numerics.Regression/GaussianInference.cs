@@ -401,11 +401,55 @@ public sealed partial class GaussianFit
             {
                 row[0] = design[i, 0] / Math.Sqrt(ObservationCount);
             }
-
-            leverage[i] = TensorPrimitives.Dot<double>(row, row);
         }
 
+        CorrectScores(rows, scores, leverage);
+
         double Standardize(double value) => new Scaled(value, 0).Ratio(sigma);
+    }
+
+    /// <summary>Takes the rounding of the factorization out of the rows and scores, and writes the leverages.</summary>
+    /// <remarks>
+    /// Let A be the design that the solver used, and F the covariance factor. If F were exact, the columns of Q = A F would have
+    /// a length of one and be at right angles, and QᵀQ would be the identity. The rounding of F grows with the condition number
+    /// of A, and also with the number of rows if a long column repeats a value. But whatever F is, the leverage of a row q of Q
+    /// is q (QᵀQ)⁻¹ qᵀ, and the row that gives the right error with F is q (QᵀQ)⁻¹. The residuals e are at right angles to the
+    /// columns, so any part Q (QᵀQ)⁻¹ Qᵀe is a step that the solver left out. HC3 can multiply it by up to 2²⁶. Each row of Q is
+    /// right to the last digit or so, because its products are added up with compensation.
+    /// </remarks>
+    private void CorrectScores(Span<double> rows, Span<double> scores, Span<double> leverage)
+    {
+        var p = Rank;
+        var products = new double[checked(p * p)];
+        Matrix.Gram<double>(new ReadOnlyTensorSpan<double>(rows, [scores.Length, p]), new TensorSpan<double>(products, [p, p]));
+        var inverse = new double[products.Length];
+        for (var j = 0; j < p; j++)
+        {
+            inverse[j * p + j] = 1;
+        }
+
+        CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(products, [p, p]))
+            .SolveMany(new ReadOnlyTensorSpan<double>(inverse, [p, p]), new TensorSpan<double>(inverse, [p, p]));
+        var remaining = new double[p];
+        var corrected = new double[p];
+        for (var i = 0; i < scores.Length; i++)
+        {
+            var row = rows.Slice(i * p, p);
+            TensorPrimitives.MultiplyAdd(row, scores[i], remaining, remaining);
+            Array.Clear(corrected);
+            for (var j = 0; j < p; j++)
+            {
+                TensorPrimitives.MultiplyAdd(inverse.AsSpan(j * p, p), row[j], corrected, corrected);
+            }
+
+            leverage[i] = TensorPrimitives.Dot<double>(row, corrected);
+            corrected.CopyTo(row);
+        }
+
+        for (var i = 0; i < scores.Length; i++)
+        {
+            scores[i] -= TensorPrimitives.Dot<double>(rows.Slice(i * p, p), remaining);
+        }
     }
 
     internal override void MeasureTerms(Contrast contrast, ReadOnlySpan<double> scales, Span<Scaled> sizes)

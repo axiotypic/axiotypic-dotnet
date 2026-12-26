@@ -22,9 +22,8 @@ internal static class QuantityText
         var trimmed = value.AsSpan().Trim();
         var lastSpace = trimmed.LastIndexOf(' ');
 
-        if (lastSpace > 0
-            && double.TryParse(trimmed[..lastSpace].TrimEnd(), formatProvider, out amount)
-            && double.IsFinite(amount))
+        const NumberStyles style = NumberStyles.Float | NumberStyles.AllowThousands;
+        if (lastSpace > 0 && TryParseAmount(trimmed[..lastSpace], style, formatProvider, out amount))
         {
             unit = trimmed[(lastSpace + 1)..];
             return true;
@@ -33,5 +32,13 @@ internal static class QuantityText
         amount = default;
         unit = default;
         return false;
+    }
+
+    public static bool TryParseAmount(ReadOnlySpan<char> text, NumberStyles style, IFormatProvider? provider,
+        out double amount)
+    {
+        // Double.TryParse ignores trailing null characters, which would leave a gap before the unit.
+        var number = text.TrimEnd();
+        return double.TryParse(number, style, provider, out amount) && double.IsFinite(amount) && !number.EndsWith('\0');
     }
 }

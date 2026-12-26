@@ -421,7 +421,8 @@ intercepts and slopes use `Varying(line, school, Covariance.Diagonal)` and
 nested block its own name and pass all effects to `Observe` in declaration order. Gaussian
 observations also need `standardDeviation:`. The linear predictor includes the offset and all
 deviations once, before the inverse link. A grouped binomial mean from `PredictMean` is a
-probability. `Predict` returns expected success counts.
+probability. `Predict` returns expected success counts. If `Observe` takes deviations of your own as
+`additionalPredictor`, pass them to `PredictMean` too, because adding them to its result gives another value.
 
 For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have
 independent standard normal priors. The graph gathers the relevant deviations by key and multiplies
@@ -516,8 +517,9 @@ For coefficient blocks, `Schema.Columns` supplies the column labels in parameter
 A `HalfNormal` prior transforms each unconstrained position u to exp(u). Its log factor includes the
 half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
 indices and at a scalar used across a vector. For a custom target declare real coordinates with
-`model.Parameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
+`model.FreeParameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
 Jacobian yourself for any transformation you introduce when defining a density on another scale.
+Without such a factor, the prior density of a free parameter is flat.
 
 ### Choose a prior
 
@@ -549,7 +551,8 @@ let priors =
 ```
 
 `BinomialLikelihood` and `BetaBinomial` describe counts, so they cannot be a prior. That mistake does not compile. To
-give a coefficient vector a prior, use `Coefficients`, which takes a `Normal`.
+give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one,
+such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
 
 ### Pair the inputs of a distribution
 
@@ -590,6 +593,27 @@ let towns =
   the result has no order of its own, so it is not compared with another input. `new Normal(sum, sum)` and
   `new Normal(sum, Functions.Exp(sum))` are therefore accepted. A new parameter with those names still needs every
   parameter in the calculation to have its order.
+
+`Coefficients` pairs each input with the columns of the design by position and never compares names. A column name is
+only a label for display. If the names of an input are in another order, nothing throws, and each coefficient can get the
+prior of another column. Compare the order with `Schema.Columns`, and change it with `Functions.Gather`.
+
+```csharp
+var patients = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();
+var doses = new Model();
+var widths = doses.Parameter("widths", new HalfNormal(1), new Dimension("column", ["dose", "age"]));
+// The columns are age and then dose. Without Gather, the coefficient of age would use widths[dose].
+var slopes = doses.Coefficients("slopes", patients.Schema, new Normal(0, Functions.Gather(widths, [1, 0])));
+```
+
+```fsharp
+let doses =
+    bayes {
+        let! widths = parameterOn "widths" (Dimension("column", [| "dose"; "age" |])) (HalfNormal 1.)
+        let sorted = Functions.Gather(widths, ReadOnlySpan [| 1; 0 |])
+        return! coefficients "slopes" patients.Schema (Normal(Expr.FromDouble 0., sorted))
+    }
+```
 
 ### Estimate the scale of several positive values
 
@@ -671,7 +695,7 @@ let clicks =
     bayes {
         let! center = parameter "center" (Beta(2., 2.))
         let! strength = parameter "strength" (LogNormal(2., 1.))
-        let shares = Beta(center * strength, (Expr.FromDouble 1. - center) * strength)
+        let shares = Beta(center * strength, (1. - center) * strength)
         do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
     }
     |> build
@@ -731,7 +755,7 @@ let screening =
     bayes {
         let! prevalence = parameter "prevalence" (Beta(2., 8.))
         let! sensitivity = parameter "sensitivity" (Beta(18., 2.))
-        let falseAlarms = (Expr.FromDouble 1. - prevalence) * Expr.FromDouble 0.05
+        let falseAlarms = (1. - prevalence) * 0.05
         let positive = prevalence * sensitivity + falseAlarms
         let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
         do! observeBinomial "positives" (BinomialLikelihood.FromProbability positive) tests
@@ -825,14 +849,12 @@ instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)));
 ```
 
 ```fsharp
-let number = Expr.FromDouble
 let readings = Expr.Constant [| 0.1; -0.2; 4.0 |]
 let instruments = Model()
 let logit = instruments.Parameter("logit", Normal(0., 1.5))
-let constant = number (0.5 * log (2. * Math.PI))
-let precise = Functions.LogLogistic logit - number 0.5 * readings * readings - constant
-let coarse =
-    Functions.Log1mLogistic logit - readings * readings / number 50. - number (log 5.) - constant
+let constant = 0.5 * log (2. * Math.PI)
+let precise = Functions.LogLogistic logit - 0.5 * readings * readings - constant
+let coarse = Functions.Log1mLogistic logit - readings * readings / 50. - log 5. - constant
 instruments.AddLogDensity(Functions.Sum(Functions.LogAddExp(precise, coarse)))
 ```
 
@@ -1273,9 +1295,10 @@ var simulatedCounts = logistic.Simulate(fitted, seed: 124)["future"];
 ```
 
 The new outcome appears alongside the training responses. Earlier compiled snapshots remain unchanged.
-Supply fresh offsets or log exposures if training used them. For Gaussian regression supply the scale
-and use `Outcome(name, new Normal(mean, sd), count)` for a custom mean with group effects. `Outcome` takes any other
-continuous distribution in the same way.
+Supply fresh offsets or log exposures if training used them, and the standard deviation for Gaussian regression. As in
+`Observe`, `varying` takes group effects and `additionalPredictor` takes deviations of your own. `PredictMean` takes both
+too, for the mean or probability of the same rows. For any other mean, use `Outcome(name, new Normal(mean, sd), count)`.
+`Outcome` takes any other continuous distribution in the same way.
 
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.

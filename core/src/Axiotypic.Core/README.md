@@ -1,7 +1,6 @@
 # Axiotypic.Core
 
-Small general-purpose types that the other families build on. An application can use them without the rest of
-those families.
+Applications can use these types on their own or with other Axiotypic packages.
 
 | Types | Use |
 | --- | --- |
@@ -9,7 +8,7 @@ those families.
 | [`Trilean`, `Ternary`](#three-valued-logic) | True, false or unknown |
 | [`NaValue<T>`](#missing-values) | A value that can be missing |
 | [`Range<T>`, `UnboundedRange<T>`](#ranges) | A pair of limits |
-| [`AsciiString`, `CharSequence`, `BinaryValue`](#text-and-binary-values) | Validated text and bytes |
+| [`AsciiString`, `CharSequence`, `BinaryValue`](#text-and-binary-values) | ASCII, UTF-16 and bytes |
 | [`ISpanSerializable<T>`, `IUtf8SpanSerializable<T>`](#text-and-binary-values) | Types that read and write themselves as text |
 | [`RepeatableHash64Provider`](#repeatable-hashes) | Hash codes that stay the same between runs |
 
@@ -32,9 +31,9 @@ Console.WriteLine(end - start); // 00:45:00
 Console.WriteLine(JsonSerializer.Serialize(start)); // 1772353800000
 ```
 
-- **Text** is ISO 8601 in UTC, whatever the culture. `Parse` takes a date, or a date and time with an optional offset. It
-  reads text without an offset as UTC.
-- **JSON** is the number of milliseconds.
+- **Text** defaults to ISO 8601 in UTC. `Parse` takes a date, or a date and time with an optional offset. It
+  reads text without an offset as UTC. The overloads that take `NumberStyles` read a millisecond count instead.
+- **JSON** is a whole number of milliseconds. For example, `1.5e3` means 1,500 milliseconds and `1.5` is invalid.
 - **Finer times** round down to a whole millisecond.
 - `UtcDateTime` gives a `DateTime` in UTC. `DateTime` gives one in the local time of the computer.
 
@@ -44,7 +43,7 @@ and convert it. Integer arithmetic is visible only to generic code, because the 
 ## Three-valued logic
 
 `Trilean` is true, false or unknown. `default(Trilean)` is unknown, which `Trilean.Na` also gives. `&`, `|`, `^` and
-`!` follow Kleene logic, as SQL does. A result is unknown only when the unknown input could change it.
+`!` follow Kleene logic. For example, false AND unknown is false, but true AND unknown is unknown.
 
 ```csharp
 using Axiotypic;
@@ -77,7 +76,8 @@ Console.WriteLine(skipped == NaValue<string>.Na); // False
 ```
 
 `==` is false when either side is NA, but `Equals` treats two NA values as equal. Reading `Value` from NA throws
-`NaValueException`. `Axiotypic.Numerics` has types for missing numbers.
+`NaValueException`. Parsing the text `NA` gives a missing value even for `NaValue<string>`. In JSON,
+`"NA"` is a string and only `null` means missing. `Axiotypic.Numerics` has types for missing numbers.
 
 ## Ranges
 
@@ -96,11 +96,12 @@ Console.WriteLine(since.Includes(new DateOnly(2026, 2, 1))); // True
 ```
 
 `default(Range<int>)` is empty. `new Range<int>(0, 0)` contains zero.
-`default(UnboundedRange<int>)` has no bounds.
+`default(UnboundedRange<int>)` has no bounds. Both range types reject NaN bounds and exclude NaN values
+for built-in floating-point types.
 
-System.Text.Json writes a range of 8 to 64-bit integers as a string such as `"3:5"`, and an empty
-range as `""`. Add a converter for any other element type. Without one, serialization throws
-`NotSupportedException`.
+System.Text.Json writes a `Range<T>` of signed or unsigned 8-, 16-, 32- or 64-bit integers as a string
+such as `"3:5"`, and an empty range as `""`. For other element types, register a converter for the range.
+Without one, serialization throws `NotSupportedException`.
 
 ```csharp
 using System.Text.Json;
@@ -111,7 +112,7 @@ var options = new JsonSerializerOptions { Converters = { JsonStringRangeConverte
 Console.WriteLine(JsonSerializer.Serialize(new Range<double>(0.5, 2), options)); // "0.5:2"
 ```
 
-A range of `DateTime64` is written as the ISO 8601 text of both ends. So is a range of `NaInt<DateTime64>`, from
+With the converter, a range of `DateTime64` uses ISO 8601 text for both ends. So does a range of `NaInt<DateTime64>`, from
 `Axiotypic.Numerics`. Version 0.20.0 and earlier wrote two numbers of milliseconds, such as `"0:1000"`. Read those as a
 `Range<long>`, then make a `DateTime64` from each end.
 
@@ -120,8 +121,8 @@ before subtracting, for example `(long)pages.End - pages.Start`.
 
 ## Text and binary values
 
-Use `AsciiString` to validate ASCII input and work with its bytes. Parsing rejects characters
-outside ASCII. A slice shares the original storage.
+Use `AsciiString` to validate ASCII input and work with its bytes. Parsing rejects characters outside ASCII.
+Use `CharSequence` for UTF-16. Both types share storage with their slices. `AsMemory()` returns a read-only view.
 
 ```csharp
 using Axiotypic;
@@ -133,10 +134,14 @@ if (AsciiString.TryParse("ABC-123", out var code))
 }
 ```
 
-`BinaryValue` holds bytes and converts them to and from hexadecimal, Base64 and Base62 text.
-Base62 preserves leading zero bytes. Use it for short values: encoding time grows with the square of
-the length, and decoding accepts up to `Base62Converter.MaxDecodeLength` characters. Check the encoded
-length before relying on a round trip for large inputs.
+`Char2` and `Char3` hold two or three UTF-16 code units. A single letter can use two units.
+Case conversion treats a surrogate pair as one character. A slice can split a pair. The JSON converters
+reject unpaired surrogates in values and dictionary keys.
+
+`BinaryValue` copies its input bytes. The default text and JSON encoding is Base64. Use `B` for Base64,
+`b` for Base62, `x` for lowercase hex and `X` for uppercase hex. Base62 preserves leading zero bytes.
+Use it for short values. Encoding time grows with the square of the length, and decoding accepts up to
+`Base62Converter.MaxDecodeLength` characters. Check the encoded length before relying on a round trip.
 
 A type that implements `ISpanSerializable<T>` parses and formats itself in spans of characters, and reports the most
 characters that it needs. `IUtf8SpanSerializable<T>` does the same for UTF-8 bytes. To write such a type as a JSON
@@ -148,3 +153,7 @@ in `Axiotypic.Text.Json.Serialization`.
 The default `RepeatableHash64Provider` in `Axiotypic.Hashing` uses XxHash3.
 Use it for repeatable, non-cryptographic hashing. Keep the same provider when comparing stored hashes.
 The results of `Combine` and `CombineHashCodes` depend on the order and the number of the hash codes.
+
+The provider hashes representations. For example, `1.0m` and `1.00m` have different scales, and
+positive and negative floating-point zero have different bits. For `DateTimeOffset`, the provider hashes
+the local clock ticks. To compare instants across offsets, hash `UtcTicks`.

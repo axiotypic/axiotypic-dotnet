@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Text.Json.Serialization;
@@ -37,7 +36,7 @@ public readonly partial struct AsciiChar
     /// </summary>
     /// <param name="asciiByte">A byte in the ASCII range (0-127).</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="asciiByte"/> is not an ASCII character.</exception>
-    public AsciiChar(byte asciiByte) : this(asciiByte, false)
+    public AsciiChar(byte asciiByte) : this(asciiByte, nameof(asciiByte))
     {
     }
 
@@ -46,49 +45,18 @@ public readonly partial struct AsciiChar
     /// </summary>
     /// <param name="asciiChar">A character in the ASCII range (0-127).</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="asciiChar"/> is not an ASCII character.</exception>
-    public AsciiChar(char asciiChar) : this(asciiChar, false)
+    public AsciiChar(char asciiChar) : this(asciiChar, nameof(asciiChar))
     {
     }
 
-    private AsciiChar(byte asciiByte, bool skipValidation)
-    {
-        if (!skipValidation)
-        {
-            EnsureIsValidAsciiChar(asciiByte);
-        }
-
-        _asciiByte = asciiByte;
-    }
-
-    private AsciiChar(char asciiChar, bool skipValidation)
-    {
-        if (!skipValidation)
-        {
-            EnsureIsValidAsciiChar(asciiChar);
-        }
-
-        _asciiByte = (byte)asciiChar;
-    }
-
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="value"/> is not an ASCII character.</exception>
-    private static void EnsureIsValidAsciiChar(
-        byte value,
-        [CallerArgumentExpression(nameof(value))]
-        string? name = null)
-    {
-        EnsureIsValidAsciiChar((char)value, name);
-    }
-
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="value"/> is not an ASCII character.</exception>
-    private static void EnsureIsValidAsciiChar(
-        char value,
-        [CallerArgumentExpression(nameof(value))]
-        string? name = null)
+    internal AsciiChar(int value, string parameterName)
     {
         if (!IsAscii(value))
         {
-            ThrowHelper.ThrowArgumentOutOfRangeException(name);
+            ThrowHelper.ThrowArgumentOutOfRangeException(parameterName);
         }
+
+        _asciiByte = (byte)value;
     }
 
     /// <inheritdoc/>
@@ -217,7 +185,7 @@ public readonly partial struct AsciiChar
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="asciiUtf16Char"/> is not an ASCII character.</exception>
     public static AsciiChar FromChar(char asciiUtf16Char)
     {
-        return new(asciiUtf16Char);
+        return new(asciiUtf16Char, nameof(asciiUtf16Char));
     }
 
     /// <summary>Returns the single-character string representation of the value.</summary>
@@ -272,6 +240,28 @@ public readonly partial struct AsciiChar
         return new(ToLower(_asciiByte));
     }
 
+    // Read the format once before writing. It can be part of the destination.
+    internal static char ParseFormat(ReadOnlySpan<char> format)
+    {
+        return format switch
+        {
+            "" => default,
+            "L" or "l" => 'L',
+            "U" or "u" => 'U',
+            _ => ThrowHelper.ThrowFormatException<char>("Expected an empty format, L, l, U or u.")
+        };
+    }
+
+    internal byte Format(char casing)
+    {
+        return casing switch
+        {
+            'L' => ToLower(_asciiByte),
+            'U' => ToUpper(_asciiByte),
+            _ => _asciiByte
+        };
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
@@ -284,24 +274,11 @@ public readonly partial struct AsciiChar
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (destination.Length >= 1)
-        {
-            switch (format)
-            {
-                case "":
-                    destination[0] = (char)_asciiByte;
-                    break;
-                case "U" or "u":
-                    destination[0] = (char)ToUpper(_asciiByte);
-                    break;
-                case "L" or "l":
-                    destination[0] = (char)ToLower(_asciiByte);
-                    break;
-                default:
-                    ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
-                    break;
-            }
+        var casing = ParseFormat(format);
 
+        if (!destination.IsEmpty)
+        {
+            destination[0] = (char)Format(casing);
             charsWritten = 1;
             return true;
         }
@@ -318,24 +295,11 @@ public readonly partial struct AsciiChar
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        if (utf8Destination.Length >= 1)
-        {
-            switch (format)
-            {
-                case "":
-                    utf8Destination[0] = _asciiByte;
-                    break;
-                case "U" or "u":
-                    utf8Destination[0] = ToUpper(_asciiByte);
-                    break;
-                case "L" or "l":
-                    utf8Destination[0] = ToLower(_asciiByte);
-                    break;
-                default:
-                    ThrowHelper.ThrowFormatException("Expected an empty format, L, l, U or u.");
-                    break;
-            }
+        var casing = ParseFormat(format);
 
+        if (!utf8Destination.IsEmpty)
+        {
+            utf8Destination[0] = Format(casing);
             bytesWritten = 1;
             return true;
         }
@@ -381,7 +345,7 @@ public readonly partial struct AsciiChar
     {
         if (s.Length == 1 && IsAscii(s[0]))
         {
-            result = new(s[0], true);
+            result = new(s[0]);
             return true;
         }
 
@@ -422,7 +386,7 @@ public readonly partial struct AsciiChar
     {
         if (utf8Text.Length == 1 && IsAscii(utf8Text[0]))
         {
-            result = new(utf8Text[0], true);
+            result = new(utf8Text[0]);
             return true;
         }
 

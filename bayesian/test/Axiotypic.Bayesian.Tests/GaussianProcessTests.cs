@@ -92,10 +92,10 @@ public sealed class GaussianProcessTests
         Assert.Equal(joint.Mean.ToArray(), fit.Predict(q));
 
         var model = new Model();
-        var length = Functions.Exp(model.Parameter("logLength"));
-        var magnitude = Functions.Exp(model.Parameter("logVariance"));
-        var noise = model.Parameter("noise");
-        var mean = model.Parameter("mean");
+        var length = Functions.Exp(model.FreeParameter("logLength"));
+        var magnitude = Functions.Exp(model.FreeParameter("logVariance"));
+        var noise = model.FreeParameter("noise");
+        var mean = model.FreeParameter("mean");
         model.ObserveGaussianProcess("y", x, y, length, magnitude, noise, mean, kernel);
         var compiled = model.Compile();
         x[0] = y[1] = double.NaN;
@@ -144,8 +144,8 @@ public sealed class GaussianProcessTests
         var x = Enumerable.Range(0, Points).Select(i => 0.11 * i).ToArray();
         var y = x.Select(Math.Sin).ToArray();
         var marginal = new Model();
-        marginal.ObserveGaussianProcess("y", x, y, Functions.Exp(marginal.Parameter("logLength")),
-            Functions.Exp(marginal.Parameter("logVariance")), marginal.Parameter("noise"), marginal.Parameter("mean"), kernel);
+        marginal.ObserveGaussianProcess("y", x, y, Functions.Exp(marginal.FreeParameter("logLength")),
+            Functions.Exp(marginal.FreeParameter("logVariance")), marginal.FreeParameter("noise"), marginal.FreeParameter("mean"), kernel);
         GraphTests.CheckGradient(marginal.Compile(), [Math.Log(0.8), Math.Log(1.4), 0.15, 0.3], 2e-7);
 
         // Points further apart keep the covariance of a curve without noise away from a singular matrix.
@@ -687,7 +687,7 @@ public sealed class GaussianProcessTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GaussianProcess.Condition([0], [1], 1, 1, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new StationaryCovariance(0, 1));
         var model = new Model();
-        var other = new Model().Parameter("other");
+        var other = new Model().FreeParameter("other");
         Assert.Throws<ArgumentException>(() => model.GaussianProcess("f", [0, 1], other, 1));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1], [0], 1, 1, 1, other));
         Assert.Throws<ArgumentException>(() => model.ObserveGaussianProcess("y", [1, 1], [0, 0], 1, 1, 0));

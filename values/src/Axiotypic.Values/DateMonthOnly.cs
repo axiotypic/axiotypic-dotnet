@@ -181,7 +181,7 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
         out DateMonthOnly result)
     {
         if (DateOnly.TryParseExact(s, Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            || (DateOnly.TryParse(s, provider, out date) && ContainsYear(s, provider, date)))
+            || (!s.Contains('\0') && DateOnly.TryParse(s, provider, out date) && ContainsYear(s, provider, date)))
         {
             result = new(date);
             return true;

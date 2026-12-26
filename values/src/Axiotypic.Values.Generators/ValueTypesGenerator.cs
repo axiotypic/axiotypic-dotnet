@@ -116,7 +116,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var problem = syntax is not StructDeclarationSyntax ? "it must be a struct, not a record struct"
             : type.Arity > 0 ? "it must not be generic"
             : FindFileLocalType(type) is { } fileLocal ? $"'{fileLocal.Name}' must not be file-local"
-            : null;
+            : GetPartialDeclarationProblem(syntax);
 
         if (problem is not null)
         {
@@ -177,6 +177,25 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         }
 
         return type.IsFileLocal ? type : null;
+    }
+
+    // Both generators reopen the marked type and every containing type in another file.
+    internal static string? GetPartialDeclarationProblem(TypeDeclarationSyntax syntax)
+    {
+        if (!syntax.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            return $"the {syntax.Keyword.Text} must be partial";
+        }
+
+        for (var parent = syntax.Parent as TypeDeclarationSyntax; parent is not null; parent = parent.Parent as TypeDeclarationSyntax)
+        {
+            if (!parent.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                return $"its containing type '{parent.Identifier.Text}' must be partial";
+            }
+        }
+
+        return null;
     }
 
     private static ValueTypeSpec GetValueTypeSpec(
