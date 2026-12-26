@@ -13,8 +13,6 @@ public static partial class ObservationJson
     // This version covers row layout and the embedded version 1 definitions in a dataset.
     private const int Format = 1;
 
-    private const int FlushLength = 1 << 16;
-
     private static void CheckFormat(JsonField root)
     {
         if (root.Required("format").Int32() != Format)
@@ -82,13 +80,7 @@ public static partial class ObservationJson
     {
         var reference = batch.Required("definition");
         reference.CheckObject("key", "revision");
-        int revision = reference.Required("revision").Int32();
-        if (revision < 1)
-        {
-            throw Error(reference.Path + ".revision", "A positive revision is required.");
-        }
-
-        return new DefinitionId(reference.Required("key").Nonblank(), revision);
+        return reference.ReadId();
     }
 
     private static ObservationBatch<T> ReadRows<T>(JsonField rows, VariableDefinition<T> definition,
@@ -239,8 +231,7 @@ public static partial class ObservationJson
             }
 
             writer.WriteEndObject();
-            // The writer otherwise holds the whole document in memory until the end.
-            if (writer.BytesPending > FlushLength) writer.Flush();
+            FlushIfNeeded(writer);
         }
 
         writer.WriteEndArray();

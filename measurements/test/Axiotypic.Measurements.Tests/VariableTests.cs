@@ -143,10 +143,20 @@ public class VariableTests
     {
         const int Count = 2_000;
 
-        // A table of this many buckets puts all these codes in one of them if it uses the default hash.
+        // In a table of this size the default hash sends each sequence to one bucket. For wide codes, equal high
+        // and low halves cancel in the default hash. The floating-point sequences keep the exponent fixed.
         const int Buckets = 2_003;
         AssertSpread(i => i * Buckets);
+        AssertSpread(i => (uint)(i * Buckets));
+        AssertSpread(i => BitConverter.Int32BitsToSingle(0x3F800000 + (i * Buckets)));
         AssertSpread(i => ((ulong)i << 32) | (uint)i);
+        AssertSpread(i => ((long)i << 32) | (uint)i);
+        AssertSpread(i => (Int128)(((long)i << 32) | (uint)i));
+        AssertSpread(i => (UInt128)(((ulong)i << 32) | (uint)i));
+        AssertSpread(i => BitConverter.Int64BitsToDouble(0x3FF0000000000000 + ((long)i << 32) + i));
+        AssertSpread(i => new DateTime64(((long)i << 32) | (uint)i));
+        AssertSpread(i => new DateTime(((long)i << 32) | (uint)i, DateTimeKind.Utc));
+        AssertSpread(i => new DateTimeOffset(((long)i << 32) | (uint)i, TimeSpan.Zero));
         AssertSpread(i => new decimal(i, i, 0, isNegative: false, scale: 0));
 
         static void AssertSpread<T>(Func<int, T> getCode) where T : notnull
@@ -172,6 +182,28 @@ public class VariableTests
         {
             var field = typeof(CategoryDomain<T>).GetField("indices", BindingFlags.Instance | BindingFlags.NonPublic)!;
             return Assert.IsType<Dictionary<T, int>>(field.GetValue(domain)).Comparer;
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(300)]
+    public void EqualCodesWithDifferentRepresentationsShareAnIndex(int count)
+    {
+        Check(0.0, -0.0, i => (double)i);
+        Check(double.NaN, BitConverter.Int64BitsToDouble(0x7FF8000000000001), i => (double)i);
+        Check(DateTime.UnixEpoch, DateTime.SpecifyKind(DateTime.UnixEpoch, DateTimeKind.Unspecified),
+            i => DateTime.UnixEpoch.AddTicks(i));
+        Check(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.ToOffset(TimeSpan.FromHours(1)),
+            i => DateTimeOffset.UnixEpoch.AddTicks(i));
+
+        void Check<T>(T code, T equivalent, Func<int, T> distinct) where T : notnull
+        {
+            Category<T>[] categories = [new("first", code, "First"),
+                .. Enumerable.Range(1, count - 1).Select(i => new Category<T>($"k{i}", distinct(i), "A"))];
+            var domain = (CategoryDomain<T>)Variable.Categorical(Id, MeasurementScale.Ordinal, categories).Domain;
+            Assert.True(domain.TryGetRank(equivalent, out int rank));
+            Assert.Equal(0, rank);
         }
     }
 

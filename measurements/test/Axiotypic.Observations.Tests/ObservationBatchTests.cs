@@ -34,6 +34,16 @@ public class ObservationBatchTests
     }
 
     [Fact]
+    public void AnInvalidFirstRowFailsBeforeReservingSpaceForALazySequence()
+    {
+        var reversed = Variable.Categorical(Id, MeasurementScale.Ordinal, Often, Never);
+        var row = Observation.Missing(reversed, Context, MissingReason.Unknown);
+        var rows = Enumerable.Repeat(row, int.MaxValue);
+        var error = Assert.Throws<ObservationBatchException>(() => ObservationBatch.Create(Item, rows));
+        Assert.Equal(0, error.Index);
+    }
+
+    [Fact]
     public void AnEnumerableIsReadOnceAndStopsAtTheFirstIncompatibleMissingRow()
     {
         int visits = 0;

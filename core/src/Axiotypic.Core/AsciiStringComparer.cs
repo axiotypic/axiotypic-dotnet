@@ -3,7 +3,6 @@
 
 using System.Text;
 using Axiotypic.Runtime.Helpers;
-using CommunityToolkit.HighPerformance.Buffers;
 
 namespace Axiotypic;
 
@@ -77,20 +76,18 @@ public abstract class AsciiStringComparer : IComparer<AsciiString>, IEqualityCom
         {
             var source = obj.AsBytes();
 
-            var rented = SpanOwner<byte>.Empty;
-
-            Span<byte> buffer = MemoryThresholds.CanStackalloc<byte>(source.Length)
-                ? stackalloc byte[source.Length]
-                : (rented = SpanOwner<byte>.Allocate(source.Length)).Span;
-
-            using (rented)
+            // Keep the temporary storage bounded even for long keys.
+            Span<byte> buffer = stackalloc byte[MemoryThresholds.StackallocByteThreshold];
+            var hash = new HashCode();
+            while (!source.IsEmpty)
             {
-                _ = Ascii.ToUpper(source, buffer, out _);
-
-                var c = new HashCode();
-                c.AddBytes(buffer);
-                return c.ToHashCode();
+                var length = Math.Min(source.Length, buffer.Length);
+                _ = Ascii.ToUpper(source[..length], buffer, out var written);
+                hash.AddBytes(buffer[..written]);
+                source = source[length..];
             }
+
+            return hash.ToHashCode();
         }
     }
 }

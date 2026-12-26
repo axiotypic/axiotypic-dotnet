@@ -55,7 +55,7 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
     public int BitLength => checked(Length * 8);
 
     /// <summary>
-    /// Returns a <see cref="ReadOnlyMemory{T}"/> view over the underlying bytes.
+    /// Returns a read-only view of the bytes. The caller must leave the shared storage unchanged.
     /// </summary>
     public ReadOnlyMemory<byte> AsMemory()
     {
@@ -89,7 +89,7 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        // HashCode is seeded for each process, so values cannot be chosen in advance to share a hash code.
+        // A per-process seed makes precomputed collisions less useful against dictionaries.
         var c = new HashCode();
         c.AddBytes(_value.Span);
         return c.ToHashCode();
@@ -98,8 +98,11 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
     /// <summary>
     /// Creates a random binary value with the specified number of bytes.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     public static BinaryValue GetRandomValue(int length = 64)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+
         var buffer = new byte[length];
         RandomNumberGenerator.Fill(buffer);
         return new(buffer, true);
@@ -107,9 +110,7 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
 
 #pragma warning disable CA2225 // Operator overloads have named alternates
 
-    /// <summary>
-    /// Returns a <see cref="ReadOnlyMemory{T}"/> view over the underlying bytes.
-    /// </summary>
+    /// <inheritdoc cref="AsMemory"/>
     public static explicit operator ReadOnlyMemory<byte>(BinaryValue value)
     {
         return value.AsMemory();

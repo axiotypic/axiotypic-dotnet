@@ -35,7 +35,7 @@ var absent = Observation.Missing(practice, new ObservationContext("case-8"),
     MissingReason.NotCollected);
 
 var batch = ObservationBatch.Create(practice, first, absent);
-Console.WriteLine(first.Value); // 1.5 minutes
+Console.WriteLine(first.Value); // 1.5 in the storage unit (minutes)
 Console.WriteLine(absent.HasValue); // False
 ```
 
@@ -79,10 +79,10 @@ Zero, false and the first category are ordinary answers. Missing reasons are `Un
 
 ## Preserve context and attempts
 
-The case key is required. Omit unknown optional keys and timestamps. Use `EffectiveTime.At`
-for an instant, or `During` for a half-open interval that includes its start and excludes its
-end. `ResultAt` records when the result became available. `RecordedAt` records when it was
-entered. Comparisons use absolute instants and exchange retains the original offsets and ticks.
+The case key is required. Omit unknown optional keys and timestamps. Use `EffectiveTime.At` for an instant, or `During`
+for a half-open interval that includes its start and excludes its end. `ResultAt` records when the result became
+available. `RecordedAt` records when it was entered. These times are independent. Comparisons use absolute instants.
+JSON preserves the original offsets and ticks.
 
 Batches snapshot their input and preserve order, duplicates and missing rows. Every row requires the same definition ID
 and a compatible representation. An `ObservationBatchException` identifies the first failing index. Empty batches retain
@@ -116,11 +116,12 @@ var restored = ObservationJson.ReadDataset(stream, limits);
 var timings = (ObservationBatch<decimal>)restored.Batches[0];
 ```
 
-Version 1 contains `format`, `definitions` and ordered `batches`. Each batch has a `definition` reference with an exact
-`key` and `revision`, and a `rows` array. Each row requires `case` and exactly one of `value` or `missing`. The optional
-fields are `record`, `source`, `target`, `procedure`, `effective`, `resultAt` and `recordedAt`. Effective time contains
-either `instant` or both `start` and `end`. Use timestamps with seconds, an explicit offset or Z, and at most seven
-fractional digits. Row and category limits apply across the file.
+Version 1 contains `format`, `definitions` and ordered `batches`. Each batch has a `definition` reference with an
+exact `key` and `revision`, and a `rows` array. Each row requires `case` and exactly one of `value` or `missing`.
+The optional fields are `record`, `source`, `target`, `procedure`, `effective`, `resultAt` and `recordedAt`.
+Effective time contains either `instant` or both `start` and `end`. Use timestamps with seconds, an explicit offset
+such as `+01:00` or `Z`, and at most seven fractional digits. Row and category limits apply across the file. Empty
+batches count toward the batch limit.
 
 When both sides already share a catalog, use `WriteBatch(stream, batch)` and
 `ReadBatch<decimal>(stream, catalog, new ObservationJsonLimits(65536, 12, 1000))`. A standalone batch requires `format`
@@ -128,6 +129,10 @@ equal to 1 alongside `definition` and `rows`. Inside a dataset, the envelope dec
 This version covers the rows and embedded definitions and can evolve independently of catalog documents. Resolve the
 same revision and representation on both sides before importing a standalone batch.
 
-The closed codecs cover boolean, byte, int32, uint64, decimal and string. Custom domains remain
-in-process. Readers reject unsupported types, null results, duplicate or unknown fields,
-unresolved references, out-of-domain values and inexact decimal tokens. Streams remain open.
+Version 1 supports boolean, byte, int32, uint64, decimal and string values. Custom domains stay in memory. Readers
+buffer the document up to the byte limit. They reject unsupported types, null results, duplicate or unknown fields,
+unresolved references, out-of-domain values and decimals that require rounding. Streams remain open.
+
+`ObservationDataset.Create` checks the catalog and the definition of each batch. The writers
+check the context keys for invalid Unicode before writing any bytes. They write large documents
+in parts, so a stream failure can leave a partial document.

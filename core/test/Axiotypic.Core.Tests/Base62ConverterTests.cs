@@ -2,41 +2,21 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace Axiotypic;
 
 public class Base62ConverterTests
 {
-    private readonly ITestOutputHelper _output;
-
-    public Base62ConverterTests(ITestOutputHelper output)
-    {
-        _output = output;
-    }
-
-    [Fact]
-    public void ToBase62String_FromBase62_roundtrip()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var data = RandomNumberGenerator.GetBytes(8);
-            var encoded = Base62Converter.ToBase62String(data);
-
-            _output.WriteLine($"{Convert.ToHexString(data)} {encoded}");
-
-            var decoded = Base62Converter.FromBase62(encoded);
-
-            Assert.True(data.SequenceEqual(decoded));
-        }
-    }
-
     [Fact]
     public void Conversion_agrees_with_big_integer_arithmetic()
     {
-        // 762 bytes take 1024 digits, the most that decoding accepts.
-        for (var length = 0; length <= 762; length += length < 100 ? 1 : 17)
+        // The largest 762-byte number takes 1024 digits, the most that decoding accepts.
+        var largest = new byte[762];
+        largest.AsSpan().Fill(byte.MaxValue);
+        AssertAgrees(largest);
+
+        for (var length = 0; length < largest.Length; length += length < 100 ? 1 : 17)
         {
             var data = new byte[length];
             AssertAgrees(data);
@@ -81,6 +61,8 @@ public class Base62ConverterTests
 
             Assert.Equal(expected, Base62Converter.ToBase62String(data));
             Assert.Equal(data, Base62Converter.FromBase62(expected));
+            Assert.True(BinaryValue.TryFromEncodedBytes(Encoding.UTF8.GetBytes(expected), BinaryStringEncoding.Base62, out var decoded));
+            Assert.True(decoded.AsSpan().SequenceEqual(data));
         }
     }
 
@@ -149,16 +131,13 @@ public class Base62ConverterTests
         Assert.Empty(data);
     }
 
-    [Fact]
-    public void TryFromBase62Chars_WithInvalidData_ShouldReturnFalse()
+    [Theory]
+    [InlineData("!@#$%^&*()")]
+    [InlineData("\u0161")] // The low byte alone would be 'a'.
+    public void TryFromBase62Chars_WithInvalidData_ShouldReturnFalse(string invalid)
     {
-        // Arrange
-        const string invalid = "!@#$%^&*()";
-
-        // Act
         var succeeded = Base62Converter.TryFromBase62Chars(invalid, out var data);
 
-        // Assert
         Assert.False(succeeded);
         Assert.Empty(data);
     }
@@ -216,14 +195,11 @@ public class Base62ConverterTests
     {
         Assert.Equal(expected, Base62Converter.GetMaxEncodedLength(byteCount));
 
-        for (var i = 0; i < 100 && byteCount > 0; i++)
-        {
-            var data = RandomNumberGenerator.GetBytes(byteCount);
+        var data = new byte[byteCount];
+        Assert.Equal(byteCount, Base62Converter.ToBase62String(data).Length);
 
-            Assert.InRange(Base62Converter.ToBase62String(data).Length, 1, expected);
-        }
-
-        Assert.InRange(Base62Converter.ToBase62String(new byte[byteCount]).Length, 0, expected);
+        data.AsSpan().Fill(byte.MaxValue);
+        Assert.InRange(Base62Converter.ToBase62String(data).Length, byteCount, expected);
     }
 
     private static readonly Dictionary<string, string> s_validTestCases = new()

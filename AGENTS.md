@@ -6,6 +6,13 @@ identifier, and never commit a secret.
 - **Build and test:** `dotnet build Axiotypic.slnx` and `dotnet test --solution Axiotypic.slnx`, with the SDK that
   `global.json` names. While you work, run the [fast tests](CONTRIBUTING.md#run-the-fast-tests-while-you-work) of a
   family, and mark a test that is slow or needs a server or another program.
+- **Sampling and fitting performance.** For repeated work, start with Release JIT
+  (`dotnet run --file App.cs -c Release --`). Keep tiered compilation, dynamic PGO and ReadyToRun at their defaults for
+  the baseline. File-based apps default to Native AOT on publish. Use `-p:PublishAot=false` for a published JIT build.
+  Compare Native AOT for short standalone jobs and try `-p:OptimizationPreference=Speed -p:IlcInstructionSet=native`
+  only for compatible deployment CPUs. Measure fresh launches separately from repeated work in one process. Check
+  numerical results and sampler diagnostics across builds. See the
+  [AOT and JIT comparison](notes/performance/aot-jit-comparison/README.md).
 - **Allocation tests:** to assert that code allocates nothing, start the measurement with `AllocationCounter.Start()`
   from `eng/test`. A background garbage collection can change a count that starts any other way. If the code rents from
   `ArrayPool<T>.Shared`, use `AllocationCounter.Allocated` instead. It takes the median of several counts, because a

@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Reflection;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Measurements.Numerics.Tests;
@@ -99,6 +100,52 @@ public class MeasuredColumnTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MeasuredColumn.Project(Counts, [], [], "x", (MissingPolicy)255));
         var unsupported = Variable.Numeric(Id, MeasurementScale.Absolute, new NumericDomain<BigInteger>(0, 100));
         Assert.Throws<NotSupportedException>(() => MeasuredColumn.Bind(unsupported, [], "counts"));
+    }
+
+    [Fact]
+    public void AnImpossibleSourceCountFailsBeforeReadingOrAllocatingRows()
+    {
+        foreach (var count in new[] { -1, int.MaxValue })
+        {
+            var source = new InvalidSource(count);
+            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingPolicy.Omit));
+            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingPolicy.Omit));
+        }
+    }
+
+    private sealed class InvalidSource(int count) : IMeasuredValues<decimal>
+    {
+        public VariableDefinition<decimal> Definition { get; } =
+            Variable.Numeric(Id, MeasurementScale.Interval, new NumericDomain<decimal>(0, 1));
+
+        public int Count => count;
+
+        public bool TryGetValue(int index, out decimal value) => throw new InvalidOperationException("Unexpected read.");
+    }
+
+    [Fact]
+    public void NaNCannotBeAnObservedValueOrAnUnusedCode()
+    {
+        var definition = Variable.Categorical(Id, MeasurementScale.Ordinal,
+            new Category<Half>("a", Half.One, "A"), new Category<Half>("b", Half.NaN, "B"));
+        Assert.Throws<ProjectionException>(() => MeasuredColumn.Bind(definition, [Half.NaN], "answer"));
+        Assert.Throws<NotSupportedException>(() => MeasuredColumn.Bind(definition, [Half.One], "answer"));
+    }
+
+    [Fact]
+    public void CountsReuseTheCodebookAndSkipPreservedPlaceholders()
+    {
+        const int Count = 1_024;
+        var categories = Enumerable.Range(0, Count).Select(i => new Category<int>($"k{i}", Count - i - 1, "Label"));
+        var definition = Variable.Categorical(Id, MeasurementScale.Nominal, categories.ToArray());
+        var column = MeasuredColumn.Project(definition, [0, 0, 1], [false, true, true], "x", MissingPolicy.Preserve);
+        var counts = column.CategoryCounts();
+        Assert.Equal(2, counts.Sum());
+        Assert.Equal(1, counts[^1]);
+        Assert.Equal(1, counts[^2]);
+
+        // Allow the result and its array header, but no second array of codes or index.
+        Assert.InRange(AllocationCounter.Allocated(() => column.CategoryCounts()), 0, (Count * sizeof(int)) + 128);
     }
 
     [Fact]

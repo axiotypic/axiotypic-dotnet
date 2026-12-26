@@ -42,7 +42,15 @@ public sealed class ObservationBatch<T> : IReadOnlyList<Observation<T>>, IObserv
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(rows);
         Definition = definition;
-        items = new List<Observation<T>>(capacity ?? (rows.TryGetNonEnumeratedCount(out int count) ? count : 0));
+        // An iterator can report a huge count even when its first row is invalid. Reserve space only for
+        // materialized rows or the count checked by the JSON reader.
+        items = new List<Observation<T>>(capacity ?? rows switch
+        {
+            Observation<T>[] array => array.Length,
+            List<Observation<T>> list => list.Count,
+            ObservationBatch<T> batch => batch.Count,
+            _ => 0,
+        });
         // Comparing two definitions visits every category, so compare each copy only once.
         VariableDefinition<T>? accepted = null;
         HashSet<VariableDefinition<T>>? others = null;

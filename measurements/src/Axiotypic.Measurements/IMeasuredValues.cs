@@ -12,7 +12,7 @@ public interface IMeasuredValues<T> where T : notnull
     /// <summary>The definition, including the storage unit and codebook when applicable.</summary>
     VariableDefinition<T> Definition { get; }
 
-    /// <summary>The number of source rows, including missing results.</summary>
+    /// <summary>The nonnegative number of source rows, including missing results.</summary>
     int Count { get; }
 
     /// <summary>Gets the stored value of an existing row. Returns false for a missing result.</summary>

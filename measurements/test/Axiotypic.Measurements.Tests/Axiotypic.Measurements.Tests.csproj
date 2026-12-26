@@ -3,6 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <None Include="../Fixtures/catalogue-v1.json" Link="catalogue-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Measurements/Axiotypic.Measurements.csproj" />
   </ItemGroup>

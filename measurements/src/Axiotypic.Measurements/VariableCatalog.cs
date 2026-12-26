@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
@@ -17,7 +18,11 @@ public sealed class VariableCatalog
     {
         ArgumentNullException.ThrowIfNull(additions, parameter);
         index = previous is null ? [] : new(previous.index);
-        var definitions = previous is null ? [] : new List<IVariableDefinition>(previous.Definitions);
+        // The first entry can fail. Reserve at most 64 references (512 bytes on a 64-bit system) for unchecked additions.
+        int capacity = checked((previous?.Definitions.Count ?? 0) + Math.Min(additions.Length, 64));
+        var definitions = ImmutableArray.CreateBuilder<IVariableDefinition>(capacity);
+        if (previous is not null) definitions.AddRange(previous.Definitions);
+
         for (int i = 0; i < additions.Length; i++)
         {
             var definition = additions[i];
@@ -36,11 +41,11 @@ public sealed class VariableCatalog
             var comparison = DefinitionCompatibility.Compare(definition, index[definition.Id]);
             if (!comparison.HasSameRepresentation)
             {
-                throw new DefinitionConflictException(definition.Id, i, comparison);
+                throw new DefinitionConflictException(definition.Id, i, comparison, parameter);
             }
         }
 
-        Definitions = definitions.AsReadOnly();
+        Definitions = definitions.DrainToImmutable();
     }
 
     /// <summary>Returns a catalog containing the supplied definitions.</summary>
@@ -52,6 +57,7 @@ public sealed class VariableCatalog
     public IReadOnlyList<IVariableDefinition> Definitions { get; }
 
     /// <summary>Looks up an exact key and revision without requiring the stored type in advance.</summary>
+    /// <returns>False for an unknown or default identifier.</returns>
     public bool TryGetDefinition(DefinitionId id, [NotNullWhen(true)] out IVariableDefinition? definition) =>
         index.TryGetValue(id, out definition);
 

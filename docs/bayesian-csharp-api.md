@@ -212,13 +212,13 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `model.Root` | Obtain a `ModelScope` over this model with an empty prefix. |
 | `model.Scope(segment)` | Shorthand for `model.Root.Scope(segment)`. |
 | `scope.Scope(segment)` | Return a child over the same graph. The parent remains usable. |
-| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. `Parameter` takes any `RealDistribution`. |
+| `scope.Parameter`, `Coefficients` | Qualify the name and delegate to the core declaration. Both take any `RealDistribution`. |
 | `scope.Deterministic`, `Observe` | Apply the same qualification to saved values and likelihoods. `Observe` takes any `RealDistribution` for continuous data. |
 | `scope.CorrelationMatrix`, `GroupEffects` | Declare a joint correlation prior or a complete varying block. |
 | `scope.OutcomeWithNewGroups` | Declare a prediction for rows that can have unseen groups. |
 
-A scope only declares parts of a model. Gaussian processes, `Outcome` and a parameter without a prior are on `Model`
-alone. So are compilation and sampling.
+A scope only declares parts of a model. Gaussian processes, `Outcome` and `FreeParameter`, which declares a parameter
+without a prior, are on `Model` alone. So are compilation and sampling.
 
 - A segment cannot be blank or contain a dot or a control character. The scope joins segments with `.`. The model
   compares full names with ordinal comparison across all declarations, including names passed directly to `Model`.

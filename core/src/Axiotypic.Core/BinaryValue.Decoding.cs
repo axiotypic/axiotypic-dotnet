@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.Diagnostics;
+using System.Numerics;
 using System.Text;
 using Axiotypic.Runtime.Helpers;
 using CommunityToolkit.HighPerformance.Buffers;
@@ -15,6 +16,7 @@ public readonly partial record struct BinaryValue
     /// <summary>
     /// Decodes a base 62 encoded string into a <see cref="BinaryValue"/>.
     /// </summary>
+    /// <exception cref="InvalidDataException">The input is invalid or exceeds <see cref="Base62Converter.MaxDecodeLength"/>.</exception>
     public static BinaryValue FromBase62(string value)
     {
         return FromEncodedString(value, BinaryStringEncoding.Base62);
@@ -64,10 +66,11 @@ public readonly partial record struct BinaryValue
     }
 
     /// <summary>
-    /// Encodes the characters in <paramref name="value"/> into a <see cref="BinaryValue"/> using the provided <paramref name="encoding"/>.
+    /// Encodes <paramref name="value"/> and stores its own copy of the bytes.
     /// </summary>
     /// <param name="value">The string to encode.</param>
     /// <param name="encoding">The encoding to use. Defaults to <see cref="Encoding.UTF8"/> if not provided.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     // RS0027 keeps a call from matching two overloads if a later release adds a parameter to one of them. These two
     // take different types of encoding, so a call that names one matches one overload, and a call that omits it
     // matches only this one.
@@ -75,16 +78,25 @@ public readonly partial record struct BinaryValue
     public static BinaryValue FromEncodedString(string value, Encoding? encoding = null)
 #pragma warning restore RS0027
     {
+        ArgumentNullException.ThrowIfNull(value);
+
         encoding ??= Encoding.UTF8;
-        return new(encoding.GetBytes(value), true);
+        var bytes = encoding.GetBytes(value);
+
+        // An override of GetBytes can keep the array. Only take ownership for the standard encodings.
+        return ReferenceEquals(encoding, Encoding.UTF8) || ReferenceEquals(encoding, Encoding.Unicode)
+            || ReferenceEquals(encoding, Encoding.BigEndianUnicode) || ReferenceEquals(encoding, Encoding.UTF32)
+            || ReferenceEquals(encoding, Encoding.ASCII) || ReferenceEquals(encoding, Encoding.Latin1)
+            ? new(bytes, noCopy: true)
+            : new(bytes);
     }
 
     /// <summary>
     /// Attempts to decode a base 62 encoded string into a <see cref="BinaryValue"/>.
+    /// Returns <see langword="false"/> if the input is invalid or exceeds <see cref="Base62Converter.MaxDecodeLength"/>.
     /// </summary>
     public static bool TryFromBase62EncodedString(string value, out BinaryValue binaryValue)
     {
-        ArgumentNullException.ThrowIfNull(value);
         return TryFromEncodedString(value, BinaryStringEncoding.Base62, out binaryValue);
     }
 
@@ -93,7 +105,6 @@ public readonly partial record struct BinaryValue
     /// </summary>
     public static bool TryFromBase64EncodedString(string value, out BinaryValue binaryValue)
     {
-        ArgumentNullException.ThrowIfNull(value);
         return TryFromEncodedString(value, BinaryStringEncoding.Base64, out binaryValue);
     }
 
@@ -137,19 +148,6 @@ public readonly partial record struct BinaryValue
             BinaryStringEncoding.Base64 => TryDecodeFromBase64(value, out binaryValue),
             _ => throw new ArgumentOutOfRangeException(nameof(encoding), encoding, null)
         };
-    }
-
-    private static bool TryDecodeFromBase62(ReadOnlySpan<byte> base62, out BinaryValue binaryValue)
-    {
-        // Base 62 is ASCII, one byte per character, so input with more bytes than the decoder accepts
-        // characters is refused before it is transcoded into a string the decoder would refuse anyway.
-        if (base62.Length > Base62Converter.MaxDecodeLength)
-        {
-            binaryValue = default;
-            return false;
-        }
-
-        return TryDecodeFromBase62(Encoding.UTF8.GetString(base62), out binaryValue);
     }
 
     private static bool TryDecodeFromBase64(ReadOnlySpan<char> base64, out BinaryValue binaryValue)
@@ -227,9 +225,10 @@ public readonly partial record struct BinaryValue
         return false;
     }
 
-    private static bool TryDecodeFromBase62(ReadOnlySpan<char> base62, out BinaryValue binaryValue)
+    private static bool TryDecodeFromBase62<T>(ReadOnlySpan<T> base62, out BinaryValue binaryValue)
+        where T : IBinaryInteger<T>
     {
-        if (Base62Converter.TryFromBase62Chars(base62, out var bytes))
+        if (Base62Converter.TryDecode(base62, out var bytes))
         {
             binaryValue = new(bytes, noCopy: true);
             return true;
