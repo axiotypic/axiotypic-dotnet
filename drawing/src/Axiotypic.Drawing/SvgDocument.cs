@@ -256,13 +256,15 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         var points = path.Points;
         foreach (var command in path.Commands)
         {
-            var (letter, count) = command switch
+            var count = command.PointCount();
+            var letter = command switch
             {
-                PathCommand.Move => ('M', 1),
-                PathCommand.Line => ('L', 1),
-                PathCommand.Quadratic => ('Q', 2),
-                PathCommand.Cubic => ('C', 3),
-                PathCommand.Close or _ => ('Z', 0),
+                PathCommand.Move => 'M',
+                PathCommand.Line => 'L',
+                PathCommand.Quadratic => 'Q',
+                PathCommand.Cubic => 'C',
+                PathCommand.Close => 'Z',
+                _ => throw new InvalidOperationException($"Unknown path command {command}."),
             };
             if (count == 0)
             {

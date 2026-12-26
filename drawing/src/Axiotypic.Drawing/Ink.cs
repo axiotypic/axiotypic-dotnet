@@ -112,31 +112,33 @@ internal static class Ink
     /// <summary>Says whether a test holds for the points of any contour, including its control points.</summary>
     private static bool AnyContour(Path2D path, Func<ReadOnlySpan<PointD>, bool> test)
     {
+        var commands = path.Commands;
         var points = path.Points;
-        var count = 0;
-        foreach (var command in path.Commands)
+        while (!commands.IsEmpty)
         {
-            if (command == PathCommand.Move && count > 0)
+            // The last contour (often the only one) takes all remaining points. A long polyline needs no count.
+            var next = commands[1..].IndexOf(PathCommand.Move) + 1;
+            if (next == 0)
             {
-                if (test(points[..count]))
-                {
-                    return true;
-                }
-
-                points = points[count..];
-                count = 0;
+                return test(points);
             }
 
-            count += command switch
+            var count = 0;
+            foreach (var command in commands[..next])
             {
-                PathCommand.Move or PathCommand.Line => 1,
-                PathCommand.Quadratic => 2,
-                PathCommand.Cubic => 3,
-                PathCommand.Close or _ => 0,
-            };
+                count += command.PointCount();
+            }
+
+            if (test(points[..count]))
+            {
+                return true;
+            }
+
+            commands = commands[next..];
+            points = points[count..];
         }
 
-        return count > 0 && test(points);
+        return false;
     }
 
     private static bool HasLength(ReadOnlySpan<PointD> contour)
