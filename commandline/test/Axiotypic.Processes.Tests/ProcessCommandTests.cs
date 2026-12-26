@@ -18,11 +18,23 @@ public sealed class ProcessCommandTests
 
     [Theory]
     [InlineData("", "value")]
-    [InlineData("A=B", "value")]
+    [InlineData("A=secret", "value")]
     [InlineData("A\0", "value")]
-    [InlineData("A", "value\0")]
-    public void An_environment_variable_that_would_change_its_meaning_is_an_error(string name, string value) =>
-        Assert.Throws<ArgumentException>(() => new ProcessCommand("git") { Environment = new Dictionary<string, string?> { [name] = value } });
+    [InlineData("A", "secret\0")]
+    public void An_environment_variable_that_would_change_its_meaning_is_an_error(string name, string value)
+    {
+        var exception = Assert.Throws<ArgumentException>(nameof(value), () => new ProcessCommand("git") { Environment = new Dictionary<string, string?> { [name] = value } });
+
+        Assert.DoesNotContain("secret", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_command_keeps_the_environment_variables_that_it_checked()
+    {
+        var command = new ProcessCommand("git") { Environment = new ChangingEnvironment { ["A"] = "first" } };
+
+        Assert.Equal("first", command.Environment["A"]);
+    }
 
     [Theory]
     [InlineData(0)]
@@ -55,5 +67,52 @@ public sealed class ProcessCommandTests
     }
 
     [Fact]
+    public void A_command_and_its_result_keep_their_copies_private()
+    {
+        var command = new ProcessCommand("git", ["status"]) { Environment = new Dictionary<string, string?> { ["A"] = "one" } };
+        var result = new ProcessTextResult("git", 0, [new("one", standardError: false)]);
+
+        Assert.Multiple(
+            () => Check(command.Arguments),
+            () => Check(command.Environment),
+            () => Check(result.Lines));
+
+        static void Check(object values)
+        {
+            if (values is System.Collections.ICollection collection)
+            {
+                try
+                {
+                    Assert.False(collection.SyncRoot is System.Collections.IList { IsReadOnly: false } or System.Collections.IDictionary { IsReadOnly: false });
+                }
+                catch (NotSupportedException)
+                {
+                    // The collection has no synchronization object.
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Names_that_differ_only_in_case_are_the_same_variable_only_on_Windows()
+    {
+        var variables = new Dictionary<string, string?> { ["Name"] = "one", ["NAME"] = "two" };
+        var command = new ProcessCommand("git") { Environment = variables };
+
+        Assert.Equal(OperatingSystem.IsWindows() ? "two" : "one", command.Environment["Name"]);
+        Assert.Equal("two", command.Environment["NAME"]);
+    }
+
+    [Fact]
     public void Its_text_leaves_out_the_arguments() => Assert.Equal("git", new ProcessCommand("git", ["secret"]).ToString());
+
+    // A second pass would copy a value that the command never checked.
+    private sealed class ChangingEnvironment : Dictionary<string, string?>, IEnumerable<KeyValuePair<string, string?>>
+    {
+        IEnumerator<KeyValuePair<string, string?>> IEnumerable<KeyValuePair<string, string?>>.GetEnumerator()
+        {
+            yield return new("A", this["A"]);
+            this["A"] = "second\0";
+        }
+    }
 }
