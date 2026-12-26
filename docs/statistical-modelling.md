@@ -1,7 +1,7 @@
 # A common API for statistical models
 
-**Implementation status.** Four projects are available from source. Modeling and
-Regression are packages. Bayesian and its F# companion have no package yet.
+**Implementation status.** Four projects are packages. Version 0.22.0 and earlier do not include Bayesian or its F#
+companion.
 
 - [Modeling](../numerics/src/Axiotypic.Modeling/README.md) provides the design builder, formulas over series
   and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.

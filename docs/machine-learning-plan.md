@@ -179,7 +179,7 @@ All Learning projects, including adapters, take the [shared version](versioning.
 each package once its prerequisites have shipped and its acceptance checks pass. Each release republishes every package
 at the new version, so an adapter fix also advances core.
 
-A package can ship only when the Axiotypic packages it needs are packable too. The bridge therefore waits for Bayesian.
+A package can ship only when the Axiotypic packages it needs are packable too. The bridge needs Bayesian, which is.
 Include unfinished projects in build and test checks, but keep them out of the dependency graph of packable projects.
 Inspect the package IDs and versions and restore clean consumers before tagging.
 

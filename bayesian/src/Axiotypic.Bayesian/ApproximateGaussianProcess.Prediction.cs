@@ -8,6 +8,9 @@ namespace Axiotypic.Bayesian;
 
 public closed partial class ParameterDraws
 {
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // Here the type of the inputs decides, and the one for doubles goes first if both match.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>Evaluates an approximate curve at new inputs for every joint draw, without the model.</summary>
     /// <param name="name">The name that declared the curve. The draws must hold name.coefficients.</param>
     /// <param name="inputs">Any inputs in the interval of the curve, in any order and with repeats.</param>
@@ -63,6 +66,7 @@ public closed partial class ParameterDraws
         cancellationToken.ThrowIfCancellationRequested();
         return PredictCurve(name, NumericValues.ToDoubles(inputs, nameof(inputs)), cancellationToken);
     }
+#pragma warning restore RS0026
 
     internal VariableDraws CurveCoefficients(string name)
     {
