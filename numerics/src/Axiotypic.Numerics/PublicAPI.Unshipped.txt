@@ -280,6 +280,7 @@
 *REMOVED*~override Axiotypic.Numerics.TTestResult.Equals(object obj) -> bool
 *REMOVED*~override Axiotypic.Numerics.TTestResult.ToString() -> string
 Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber() -> double
+Axiotypic.Numerics.CholeskyFactorization.GetInverse() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.CholeskyFactorization.GetL() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.CorrelationCholesky
 Axiotypic.Numerics.Distributions.BetaDistribution
@@ -372,6 +373,7 @@ Axiotypic.Numerics.Interpolation.Integral(double lower, double upper, Axiotypic.
 Axiotypic.Numerics.Interpolation.Solve(double value) -> Axiotypic.Range<double>[]!
 Axiotypic.Numerics.Interpolation.Start.get -> double
 Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber() -> double
+Axiotypic.Numerics.LuFactorization.GetInverse() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.LuFactorization.GetL() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.LuFactorization.GetU() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>

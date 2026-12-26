@@ -24,7 +24,10 @@ public static partial class Integrate
     /// If the two rules disagree on the first estimate, it tries to bisect before it accepts that estimate,
     /// whatever the tolerance. If both limits are infinite and no breakpoint lies between them, it splits the range at
     /// zero and checks each side separately.
-    /// Infinite tails use a rational transformation. Endpoints are never sampled.
+    /// Infinite tails use a rational transformation. Endpoints are never sampled, so the function can be infinite there.
+    /// If the interval beside a limit or a breakpoint is too narrow to split and its error is over the tolerance, the solver
+    /// predicts the integral there from those of the intervals next to it. It assumes that a trend which holds as close to
+    /// the point as doubles can show goes on up to the point.
     /// A narrow peak may be missed by both rules. Give known peaks, singularities and discontinuities in
     /// <see cref="IntegrationOptions.Breakpoints"/>. The solver then checks each interval between them separately.
     /// If a work or precision limit stops the search, the result holds the last complete estimate
@@ -105,6 +108,8 @@ public static partial class Integrate
         // The number of panels that are too narrow to split, and their total error.
         var narrow = 0;
         var narrowError = 0.0;
+        // Every split so far. Each panel names the one that made it.
+        List<Split>? splits = null;
         // Whether to add up the panels again before the search ends. The first ones can pass the largest double before
         // one of the other sign brings the total back.
         var recount = queue is not null && !double.IsFinite(total.GetSum());
@@ -157,9 +162,16 @@ public static partial class Integrate
                 }
                 else
                 {
+                    queue?.DequeueEnqueue(panel, double.PositiveInfinity);
                     narrow++;
                     narrowError += panel.Error;
-                    queue?.DequeueEnqueue(panel, double.PositiveInfinity);
+                    while (narrowError > tolerance && queue is not null && splits is not null &&
+                        TryExtrapolate(splits, ref queue, out narrow, out narrowError))
+                    {
+                        (total, error) = AddPanels(queue);
+                        count = queue.Count;
+                        recount = false;
+                    }
                 }
 
                 continue;
@@ -186,11 +198,14 @@ public static partial class Integrate
             error.Add(right.Error);
             count++;
             recount = true;
+            splits ??= [];
+            var origin = 2 * splits.Count;
+            splits.Add(new(left.Value, right.Value, mid, panel.Origin));
             queue ??= new();
             // The first panel of a single interval was never in the queue.
             queue.TryDequeue(out _, out _);
-            queue.Enqueue(left, -left.Error);
-            queue.Enqueue(right, -right.Error);
+            queue.Enqueue(left with { Origin = origin }, -left.Error);
+            queue.Enqueue(right with { Origin = origin + 1 }, -right.Error);
         }
     }
 
@@ -264,6 +279,9 @@ public static partial class Integrate
             ? this with { A = 0, B = 1 - mid, FromInfinity = true }
             : this with { A = mid };
 
+        public bool Covers(Segment other) => A <= other.A && other.B <= B &&
+            Anchor == other.Anchor && Tail == other.Tail && FromInfinity == other.FromInfinity;
+
         public double Transform(double x) => FromInfinity
             ? Anchor + Tail * (1 - x) / x
             : Anchor + Tail * x / (1 - x);
@@ -286,7 +304,8 @@ public static partial class Integrate
         }
     }
 
-    private readonly record struct Panel(Segment Segment, double Value, double Error);
+    // Origin is twice the index of the split that made the panel, plus one for the upper half. A first panel has -1.
+    private readonly record struct Panel(Segment Segment, double Value, double Error, int Origin = -1);
 
     // Reproduce the symmetric nodes and weights with integration.py --print-rule.
     // The center and every second positive node also belong to the Gauss rule.

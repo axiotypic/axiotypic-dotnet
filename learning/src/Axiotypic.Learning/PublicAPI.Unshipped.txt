@@ -8,7 +8,9 @@ Axiotypic.Learning.FittedSparsePipeline<TModel>.FeatureCount.get -> int
 Axiotypic.Learning.FittedSparsePipeline<TModel>.Model.get -> TModel
 Axiotypic.Learning.FittedSparsePipeline<TModel>.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
 Axiotypic.Learning.FittedSparsePipeline<TModel>.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.FittedSparsePipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.FittedSparsePipeline<TModel>.Scaler.get -> Axiotypic.Learning.FittedSparseScaler!
+Axiotypic.Learning.FittedSparsePipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Learning.FittedSparseScaler
 Axiotypic.Learning.FittedSparseScaler.FeatureCount.get -> int
 Axiotypic.Learning.FittedSparseScaler.Scales.get -> System.ReadOnlySpan<double>
@@ -34,7 +36,9 @@ Axiotypic.Learning.SparseRidgeRegressionModel.Iterations.get -> int
 Axiotypic.Learning.SparseRidgeRegressionModel.Penalty.get -> double
 Axiotypic.Learning.SparseRidgeRegressionModel.Predict(Axiotypic.Numerics.SparseMatrix<double>! features) -> double[]!
 Axiotypic.Learning.SparseRidgeRegressionModel.PredictInto(Axiotypic.Numerics.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.Learning.SparseRidgeRegressionModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.SparseRidgeRegressionModel.Slopes.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.SparseRidgeRegressionModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Learning.SparseRidgeRegressor
 Axiotypic.Learning.SparseRidgeRegressor.Fit(Axiotypic.Numerics.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.SparseRidgeRegressionModel!
 Axiotypic.Learning.SparseRidgeRegressor.MaxIterations.get -> int
@@ -45,7 +49,9 @@ Axiotypic.Learning.SparseScaler.Fit(Axiotypic.Numerics.SparseMatrix<double>! fea
 Axiotypic.Learning.ValidationSplit
 Axiotypic.Learning.ValidationSplit.Folds.get -> int
 static Axiotypic.Learning.Regressors.SparseRidge(double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.Learning.SparseRidgeRegressor!
+static Axiotypic.Learning.SparsePipeline.Load<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparsePipeline<TModel>!
 static Axiotypic.Learning.SparsePipeline.Start(Axiotypic.Learning.SparseScaler! transform) -> Axiotypic.Learning.SparsePipeline!
+static Axiotypic.Learning.SparseRidgeRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.SparseRidgeRegressionModel!
 static Axiotypic.Learning.Splits.FromAssignments(System.Collections.Generic.IReadOnlyList<int>! assignments) -> Axiotypic.Learning.ValidationSplit!
 static Axiotypic.Learning.Splits.GroupHoldout<T>(double share, System.Collections.Generic.IReadOnlyList<T>! groups) -> Axiotypic.Learning.ValidationSplit!
 static Axiotypic.Learning.Splits.GroupKFold<T>(int folds, System.Collections.Generic.IReadOnlyList<T>! groups, bool shuffle = true) -> Axiotypic.Learning.KFoldSplit!

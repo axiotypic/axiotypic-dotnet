@@ -419,7 +419,7 @@ public sealed class CalibrationTests
     }
 
     /// <summary>A model whose density lacks the Jacobian term of one scalar parameter.</summary>
-    private sealed class WithoutJacobian(CompiledModel model, ParameterBlock block) : ILogDensity
+    private sealed class WithoutJacobian(CompiledModel model, ModelParameter block) : ILogDensity
     {
         public int CoordinateCount => model.CoordinateCount;
 
