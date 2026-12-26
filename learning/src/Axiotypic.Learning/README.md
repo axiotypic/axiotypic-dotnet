@@ -60,7 +60,7 @@ standalone transform.
 | `Regressors.Mean()` | Predict the training target mean as a baseline. |
 | `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using Numerics multiple regression. The predictor retains coefficients and scaling information proportional to the feature count. |
 | `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
-| `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. It does not fit into a pipeline yet. |
+| `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. `SparsePipeline` can [scale its columns](#scale-sparse-columns). |
 
 Constant training columns get zero slopes when the intercept has no penalty. If every feature is constant, the model
 then predicts the mean of the targets. With a penalty on the intercept, ridge fits the intercept and the constant
@@ -135,14 +135,48 @@ predictions are. With a tiny penalty, very different slopes can give almost the 
 or columns on very different scales, can need many more iterations. Rounding can also keep the bound above the
 tolerance. The fit then uses every iteration before it fails, so try a larger tolerance or penalty.
 
-**Scale.** The penalty treats all slopes alike, so the units of a column matter. Do not subtract the means, because that
-fills in the zeros. The fit allows for the means itself. To give the columns a common scale, multiply them by factors
-with `SparseMatrix.ScaleColumns`, and multiply new rows by the same factors.
+**Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept, and it cannot be
+saved yet. It works with `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its
+spread, rounding costs the intercept some digits. Use `Ridge` for such data. To choose the penalty,
+[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see.
 
-**Limits.** `SparseRidge` takes doubles only and uses one thread. It does not work with `Pipeline` or `Save` yet, and it
-cannot penalize the intercept. If a column has an offset that is large next to its spread, rounding costs the intercept
-some digits. Use `Ridge` for such data. To choose the penalty, [compare several](#validate-a-plan-on-sparse-features) on
-rows that the fit did not see.
+### Scale sparse columns
+
+The penalty treats all slopes alike, so the units of a column matter. An amount in cents gets a slope 100 times smaller
+than the same amount in dollars, and so a smaller penalty. `Transforms.ScaleSparse()` removes the units. It divides each
+column by its population standard deviation in the training rows, counting the zeros that the matrix does not store.
+
+```csharp
+var scaledPlan = SparsePipeline.Start(Transforms.ScaleSparse())
+                               .Then(Regressors.SparseRidge(penalty: 1.0));
+var scaledModel = scaledPlan.Fit(counts, scores);
+double[] scaledScores = scaledModel.Predict(counts);
+Console.WriteLine($"The scale of word 2 is {scaledModel.Scaler.Scales[2]:F3}"); // 1.247
+```
+
+```fsharp
+let scaledPlan =
+    SparsePipeline.Start(Transforms.ScaleSparse())
+        .Then(Regressors.SparseRidge(penalty = 1.0))
+
+let scaledModel = scaledPlan.Fit(counts, ReadOnlySpan [| 3.; 1.; 5. |])
+let scaledScores = scaledModel.Predict counts
+printfn $"The scale of word 2 is {scaledModel.Scaler.Scales[2]:F3}" // 1.247
+```
+
+**The means stay.** Subtracting them would fill in the zeros. The fit allows for them in the intercept, which has no
+penalty. The predictions therefore match those of `Transforms.Standardize()` with `Regressors.Ridge` on a dense tensor,
+up to the tolerance and rounding.
+
+**Scaling does not always help.** It makes rare words large. A word that appears once in one of 10,000 documents gets
+the value 100 there, so the penalty hardly limits its slope. Try the plan with and without scaling, and give each its
+own penalties, because the same number means something else after scaling. In a test on made-up counts of 100,000 words
+in 10,000 documents, the smallest error was 5.6 without scaling and 6.5 with it.
+
+**New rows.** `scaledModel.Predict` applies the training scales. A column with the same value in every training row,
+including an empty one, has scale one. `Transforms.ScaleSparse().Fit(counts)` gives the scales on their own, and its
+`Transform` returns a new sparse matrix. `Fit` throws `OverflowException` if a column varies but its scale is below the
+smallest normal double, about 2 × 10⁻³⁰⁸.
 
 ## Fit and predict with other number types
 
@@ -284,8 +318,9 @@ rows. For a fair estimate, keep some rows out of the comparison and score the ch
 
 **Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
 A factor for a column is different if it comes from several rows, such as one over the number of documents with that
-word. If you compute it from all rows, each fit learns something about the rows that test it. Write a plan of your own
-instead. Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows that it gets, and return an
+word. If you compute it from all rows, each fit learns something about the rows that test it. A `SparsePipeline` learns
+its [scales](#scale-sparse-columns) from the training rows of each fold. For other factors, write a plan of your own.
+Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows that it gets, and return an
 `ISparseRegressionModel` that applies the same factors before it predicts. Some words can occur only in the held-out
 rows. The fit then counts no document with that word, so use a factor of 1 rather than divide by zero.
 

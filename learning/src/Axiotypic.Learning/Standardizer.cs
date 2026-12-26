@@ -12,6 +12,10 @@ public static class Transforms
 {
     /// <summary>Centers each column and divides by its training population standard deviation.</summary>
     public static Standardizer Standardize() => new();
+
+    /// <summary>Divides each column of a sparse matrix by its training population standard deviation, without centering
+    /// it.</summary>
+    public static SparseScaler ScaleSparse() => new();
 }
 
 /// <summary>Fits a separate location and scale for every feature.</summary>

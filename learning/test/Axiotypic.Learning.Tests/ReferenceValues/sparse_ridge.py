@@ -1,4 +1,4 @@
-"""Write exact ridge fits to small sparse problems, and exact predictions from cross-validation.
+"""Write exact ridge fits to small sparse problems, exact predictions from cross-validation and column scales.
 
 Every input is a double, and so a fraction. Elimination with fractions gives the slopes and the intercept without
 rounding, and each is rounded once at the end. scikit-learn's Ridge minimizes the same loss, so it checks the meaning of
@@ -6,6 +6,7 @@ the penalty and the intercept.
 """
 
 import json
+from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from importlib.metadata import version
 from pathlib import Path
@@ -14,6 +15,8 @@ import numpy as np
 from scipy import sparse
 from sklearn.linear_model import Ridge
 from sklearn.model_selection import KFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 FOLDS = 4
 
@@ -34,7 +37,14 @@ def solve(matrix, right):
     return solution
 
 
-def exact_fit(x, y, penalty):
+def variances(x):
+    """Return the exact population variance of each column."""
+    columns = [[Fraction(value) for value in column] for column in x.T.tolist()]
+    means = [sum(column) / len(column) for column in columns]
+    return [sum((value - m) ** 2 for value in column) / len(column) for column, m in zip(columns, means, strict=True)]
+
+
+def exact_fit(x, y, penalties):
     count, width = x.shape
     columns = [[Fraction(value) for value in column] for column in x.T.tolist()]
     targets = [Fraction(value) for value in y.tolist()]
@@ -43,7 +53,7 @@ def exact_fit(x, y, penalty):
     centered = [[value - m for value in column] for column, m in zip(columns, means, strict=True)]
     matrix = [[sum(a * b for a, b in zip(u, v, strict=True)) for v in centered] for u in centered]
     for j in range(width):
-        matrix[j][j] += Fraction(penalty)
+        matrix[j][j] += penalties[j]
     right = [sum(a * b for a, b in zip(u, targets, strict=True)) for u in centered]
     slopes = solve(matrix, right)
     return mean - sum(m * w for m, w in zip(means, slopes, strict=True)), slopes
@@ -74,22 +84,37 @@ def problems():
     yield "a column that is a multiple of another", x, targets(x), 0.125
 
 
-def held_out_predictions(x, y, penalty):
-    """Predict each row from an exact fit to the other folds. Each fold is a block of neighboring rows."""
+def held_out_predictions(x, y, penalty, scaled):
+    """Predict each row from an exact fit to the other folds. Each fold is a block of neighboring rows.
+
+    Dividing a column by its standard deviation multiplies its slope by that number. It is the same as keeping the
+    column and multiplying its penalty by the variance, which is a fraction. A constant column keeps its values, and its
+    slope is zero with any penalty.
+    """
     folds = KFold(FOLDS)
     predictions = np.empty(len(y))
     for train, test in folds.split(x):
-        intercept, slopes = exact_fit(x[train], y[train], penalty)
+        weights = [v or 1 for v in variances(x[train])] if scaled else [1] * x.shape[1]
+        intercept, slopes = exact_fit(x[train], y[train], [Fraction(penalty) * weight for weight in weights])
         for row in test:
             terms = zip(x[row].tolist(), slopes, strict=True)
             predictions[row] = float(intercept + sum(Fraction(value) * slope for value, slope in terms))
-    peer = cross_val_predict(Ridge(alpha=penalty, solver="cholesky"), x, y, cv=folds)
+    ridge = Ridge(alpha=penalty, solver="cholesky")
+    peer = cross_val_predict(make_pipeline(StandardScaler(with_mean=False), ridge) if scaled else ridge, x, y, cv=folds)
     np.testing.assert_allclose(peer, predictions, rtol=1e-8)
     return predictions.tolist()
 
 
+def exact_scales(x):
+    """Return the standard deviation of each column from 60 digits, or one if the column is constant."""
+    with localcontext(Context(60)):
+        scales = [float((Decimal(v.numerator) / v.denominator).sqrt()) or 1.0 for v in variances(x)]
+    np.testing.assert_allclose(StandardScaler(with_mean=False).fit(sparse.csr_array(x)).scale_, scales, rtol=1e-14)
+    return scales
+
+
 def case(name, x, y, penalty):
-    intercept, slopes = exact_fit(x, y, penalty)
+    intercept, slopes = exact_fit(x, y, [Fraction(penalty)] * x.shape[1])
     features = sparse.csr_array(x)
     for settings in ({"solver": "cholesky"}, {"solver": "sparse_cg", "tol": 1e-13}):
         peer = Ridge(alpha=penalty, **settings).fit(x if settings["solver"] == "cholesky" else features, y)
@@ -99,7 +124,8 @@ def case(name, x, y, penalty):
         "name": name, "rows": x.shape[0], "columns": x.shape[1], "penalty": penalty,
         "offsets": features.indptr.tolist(), "indices": features.indices.tolist(), "values": features.data.tolist(),
         "targets": y.tolist(), "intercept": float(intercept), "slopes": [float(slope) for slope in slopes],
-        "folds": FOLDS, "held_out": held_out_predictions(x, y, penalty),
+        "folds": FOLDS, "held_out": held_out_predictions(x, y, penalty, scaled=False),
+        "scales": exact_scales(x), "scaled_held_out": held_out_predictions(x, y, penalty, scaled=True),
     }
 
 
