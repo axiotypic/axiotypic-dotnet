@@ -185,7 +185,7 @@ public sealed class SplitsTests
         var split = Splits.FromAssignments(assignments);
         assignments[0] = 2;
         Assert.Equal(3, split.Folds);
-        Assert.False(split.Shuffle);
+        Assert.False(split.UsesSeed);
         double[] targets = [1, 2, 4, 8, 16, 32];
         foreach (var seed in new ulong[] { 1, 2 })
         {
@@ -200,6 +200,20 @@ public sealed class SplitsTests
             // The pooled score leaves out row 1.
             Assert.Equal((12.5 + 2.75 + 5.5 + 6.6 + 25.25) / 5, report.PooledScore, 1e-12);
         }
+    }
+
+    [Fact]
+    public void AKFoldSplitHoldsOutEveryRowOnce()
+    {
+        int[] labels = [1, 2, 1, 2, 1, 2];
+        KFoldSplit[] splits =
+            [Splits.KFold(2), Splits.GroupKFold(2, labels, shuffle: false), Splits.StratifiedKFold(2, labels)];
+        Assert.Equal([true, false, true], splits.Select(split => split.Shuffle));
+        Assert.All(splits, split => Assert.DoesNotContain(-1, split.Assign(6, 1)));
+
+        // The other splits can leave out rows, so none of them is a KFoldSplit.
+        Assert.All([Splits.Holdout(0.5), Splits.GroupHoldout(0.5, labels), Splits.StratifiedHoldout(0.5, labels),
+            Splits.FromAssignments([0, 1])], split => Assert.IsNotType<KFoldSplit>(split));
     }
 
     public static TheoryData<string> Kinds => [.. AllKinds().Keys];
@@ -229,7 +243,7 @@ public sealed class SplitsTests
         var assignments = Enumerable.Range(0, 5)
             .Select(seed => string.Join(' ', AllKinds()[kind].Assign(Rows, (ulong)seed))).ToArray();
         Assert.Equal(assignments[3], string.Join(' ', AllKinds()[kind].Assign(Rows, 3)));
-        Assert.Equal(AllKinds()[kind].Shuffle, assignments.Distinct().Count() > 1);
+        Assert.Equal(AllKinds()[kind].UsesSeed, assignments.Distinct().Count() > 1);
     }
 
     [Fact]
@@ -244,7 +258,7 @@ public sealed class SplitsTests
         AssertSameFolds(Splits.GroupHoldout(0.4, words), Splits.GroupHoldout(0.4, numbers),
             Splits.GroupHoldout(0.4, ordered));
 
-        static void AssertSameFolds(KFoldSplit expected, params KFoldSplit[] others) =>
+        static void AssertSameFolds(ValidationSplit expected, params ValidationSplit[] others) =>
             Assert.All(others, other => Assert.Equal(expected.Assign(8, 5), other.Assign(8, 5)));
     }
 
@@ -313,7 +327,7 @@ public sealed class SplitsTests
 
         static void AssertMissing<T>(IReadOnlyList<T> labels) where T : notnull, IEquatable<T>
         {
-            foreach (var create in new Func<KFoldSplit>[]
+            foreach (var create in new Func<ValidationSplit>[]
             {
                 () => Splits.GroupKFold(2, labels), () => Splits.StratifiedKFold(2, labels),
                 () => Splits.GroupHoldout(0.5, labels), () => Splits.StratifiedHoldout(0.5, labels),
@@ -368,7 +382,7 @@ public sealed class SplitsTests
     private const int Rows = 40;
 
     // One split of each kind for the same 40 rows, with groups of unequal size.
-    private static Dictionary<string, KFoldSplit> AllKinds()
+    private static Dictionary<string, ValidationSplit> AllKinds()
     {
         var groups = Enumerable.Range(0, Rows).Select(row => row * row % 11).ToArray();
         var classes = Enumerable.Range(0, Rows).Select(row => row % 7 == 0).ToArray();
@@ -384,7 +398,7 @@ public sealed class SplitsTests
         };
     }
 
-    private static CrossValidationResult RunRidge(KFoldSplit split, int workers)
+    private static CrossValidationResult RunRidge(ValidationSplit split, int workers)
     {
         var plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(0.7));
         var values = Enumerable.Range(0, 2 * Rows).Select(i => Math.Sin(1.7 * i)).ToArray();
@@ -403,7 +417,7 @@ public sealed class SplitsTests
         Assert.True(double.IsFinite(expected.PooledScore));
     }
 
-    private static CrossValidationResult Run(KFoldSplit split, int? rows = null, ulong seed = 42)
+    private static CrossValidationResult Run(ValidationSplit split, int? rows = null, ulong seed = 42)
     {
         var count = rows ?? split.RowCount!.Value;
         return Validation.CrossValidate(Regressors.Mean(), Column(count),

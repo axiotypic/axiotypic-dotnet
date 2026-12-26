@@ -85,7 +85,7 @@ public static class Splits
     /// </remarks>
     /// <param name="share">The share of the rows to hold out, between 0 and 1.</param>
     /// <exception cref="ArgumentOutOfRangeException">The share is not between 0 and 1.</exception>
-    public static KFoldSplit Holdout(double share)
+    public static ValidationSplit Holdout(double share)
     {
         CheckShare(share);
         return new(1, true, null, (rows, random) => FoldAssignment.Holdout(share, rows, random));
@@ -100,7 +100,8 @@ public static class Splits
     /// <param name="groups">The label of the group of each row, such as a person or a clinic.</param>
     /// <exception cref="ArgumentException">There are fewer than two groups, or a label is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The share is not between 0 and 1.</exception>
-    public static KFoldSplit GroupHoldout<T>(double share, IReadOnlyList<T> groups) where T : notnull, IEquatable<T>
+    public static ValidationSplit GroupHoldout<T>(double share, IReadOnlyList<T> groups)
+        where T : notnull, IEquatable<T>
     {
         CheckShare(share);
         var labels = RowLabels.Create(groups, nameof(groups));
@@ -123,7 +124,7 @@ public static class Splits
     /// <exception cref="ArgumentException">A class has only one row, or a label is missing. The message contains the label
     /// of the class.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The share is not between 0 and 1.</exception>
-    public static KFoldSplit StratifiedHoldout<T>(double share, IReadOnlyList<T> classes)
+    public static ValidationSplit StratifiedHoldout<T>(double share, IReadOnlyList<T> classes)
         where T : notnull, IEquatable<T>
     {
         CheckShare(share);
@@ -148,7 +149,7 @@ public static class Splits
     /// There are no rows, a number is below -1, no row has one of the numbers from 0 to the highest, or one fold holds out
     /// every row.
     /// </exception>
-    public static KFoldSplit FromAssignments(IReadOnlyList<int> assignments)
+    public static ValidationSplit FromAssignments(IReadOnlyList<int> assignments)
     {
         ArgumentNullException.ThrowIfNull(assignments);
         int[] copy = [.. assignments];

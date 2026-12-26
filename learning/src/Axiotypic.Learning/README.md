@@ -178,6 +178,9 @@ A label can be a string, a number or any other value that implements `IEquatable
 declared categories, their equality rules decide which labels match. A missing label is an error, and so is a class with
 fewer rows than folds, or fewer groups than folds. No split takes groups and classes together.
 
+Every split is a `ValidationSplit`, so use that type for a split in your own methods. The first three are also a
+`KFoldSplit`, which holds out every row once.
+
 Pass `report.FoldAssignments` to `Splits.FromAssignments` to give another plan the same folds. Rows that no fold holds
 out have the assignment -1 and the prediction `NaN`, and no score includes them.
 

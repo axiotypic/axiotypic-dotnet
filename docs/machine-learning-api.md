@@ -220,9 +220,11 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 
 ### Divide the rows
 
-`KFoldSplit` describes every split, including a holdout, which is one fold that leaves out some rows. One type keeps one
-set of `CrossValidate` overloads. A split holds the number of the group or class of each row and not the label, which can
-identify a person.
+`CrossValidate` takes any `ValidationSplit`. `KFoldSplit` derives from it and promises that every row is held out once.
+A holdout and a split from your own folds make no such promise, so they return the base type. Keep one set of
+`CrossValidate` overloads. A second set for `KFoldSplit` would make F# choose that type for a function such as
+`let validate split = ...`, and the function would then refuse a holdout. A split holds the number of the group or class
+of each row and not the label, which can identify a person.
 
 | Split | Rule | Reason |
 | --- | --- | --- |
