@@ -246,9 +246,9 @@ public sealed class SummaryMeanTests
         Assert.Equal(double.NaN, Variable([1, double.NaN, 3], null).Summary().Mean);
     }
 
-    private static PosteriorVariable Variable(double[] values, double[]? weights)
+    private static VariableDraws Variable(double[] values, double[]? weights)
     {
-        var variable = new PosteriorVariable(1, values.Length, "x", 1, null, null, derived: false);
+        var variable = new VariableDraws(1, values.Length, "x", 1, null, null, derived: false);
         for (var i = 0; i < values.Length; i++)
         {
             if (double.IsNaN(values[i]))

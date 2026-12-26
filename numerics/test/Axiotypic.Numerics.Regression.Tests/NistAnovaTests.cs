@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 

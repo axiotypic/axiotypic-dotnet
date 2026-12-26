@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling.Reference;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Modeling;
 

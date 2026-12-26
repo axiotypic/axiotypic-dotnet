@@ -48,7 +48,7 @@ public closed partial class ParameterDraws
 
     /// <summary>Applies an incremental log likelihood or log importance ratio to each joint draw.</summary>
     /// <remarks>Supply only the increment. Negative infinity excludes a draw. NaN and positive infinity are invalid.</remarks>
-    public UpdatedPosterior Reweight(Func<PosteriorDraw, double> logRatio, bool smooth = true,
+    public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(logRatio);
@@ -60,7 +60,7 @@ public closed partial class ParameterDraws
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 raw[c * Draws + d] = IsExcluded(c, d) ? double.NegativeInfinity
-                    : Accumulate(c, d, logRatio(new PosteriorDraw(this, c, d)));
+                    : Accumulate(c, d, logRatio(new JointDraw(this, c, d)));
             }
         }
 
@@ -114,7 +114,7 @@ public closed partial class ParameterDraws
 /// <summary>Reweighted joint draws. Original sampler statistics stay on the original fit.</summary>
 public sealed partial class UpdatedPosterior : ParameterDraws
 {
-    internal UpdatedPosterior(ParameterDraws source, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
+    internal UpdatedPosterior(ParameterDraws source, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
         double[] raw, ulong seed, bool smooth, CancellationToken token, object? updateId = null)
         : base(source.Seed, variables, parameters, new ImportanceWeights(raw, source, smooth, token), source)
     {
@@ -139,7 +139,7 @@ public sealed partial class UpdatedPosterior : ParameterDraws
         };
     }
 
-    private UpdatedPosterior(UpdatedPosterior source, PosteriorVariable[] variables)
+    private UpdatedPosterior(UpdatedPosterior source, VariableDraws[] variables)
         : base(source.Seed, variables, source.Parameters, source.Importance, source)
     {
         UpdateId = source.UpdateId;

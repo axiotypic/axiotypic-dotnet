@@ -3,13 +3,14 @@
 
 using System.Globalization;
 using System.Text;
+using Axiotypic.Bayesian.Sampling;
 
 namespace Axiotypic.Bayesian;
 
 /// <summary>Joint NUTS draws on the declared scales, including named deterministic outputs.</summary>
 public sealed partial class Posterior : ParameterDraws
 {
-    private Posterior(SamplerDiagnostics sampler, PosteriorVariable[] variables, IReadOnlyList<ParameterBlock> parameters,
+    private Posterior(SamplerDiagnostics sampler, VariableDraws[] variables, IReadOnlyList<ParameterBlock> parameters,
         object? densityId) : base(sampler.Options.Seed, variables, parameters)
     {
         DensityId = densityId;
@@ -28,11 +29,11 @@ public sealed partial class Posterior : ParameterDraws
     {
         cancellationToken.ThrowIfCancellationRequested();
         var options = sample.Options;
-        var variables = new PosteriorVariable[model.Parameters.Count + model.Outputs.Count];
+        var variables = new VariableDraws[model.Parameters.Count + model.Outputs.Count];
         var i = 0;
         foreach (var block in model.Parameters)
         {
-            variables[i++] = new PosteriorVariable(options.Chains, options.Draws, block.Name, block.Length,
+            variables[i++] = new VariableDraws(options.Chains, options.Draws, block.Name, block.Length,
                 block.Dimension, block.Schema, false);
         }
 
@@ -138,11 +139,11 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
 }
 
 /// <summary>A joint draw across all retained variables in a draw set.</summary>
-public readonly record struct PosteriorDraw
+public readonly record struct JointDraw
 {
     private readonly DrawSet _posterior;
 
-    internal PosteriorDraw(DrawSet posterior, int chain, int draw) =>
+    internal JointDraw(DrawSet posterior, int chain, int draw) =>
         (_posterior, Chain, Draw) = (posterior, chain, draw);
 
     /// <summary>Gets the zero-based chain index.</summary>

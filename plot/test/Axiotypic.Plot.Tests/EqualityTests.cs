@@ -4,6 +4,7 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Plot.Tests;
 

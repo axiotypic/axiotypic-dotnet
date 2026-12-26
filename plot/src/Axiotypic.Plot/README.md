@@ -14,7 +14,7 @@ See the [plotting plan](../../../docs/plotting-plan.md) for the scope and the
 
 ```csharp
 using Axiotypic;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
 
 int[] x = [0, 1, 10];
@@ -36,7 +36,7 @@ var same = Panel.Create(points, line).Equals(Plot.Points(x, y).Add(line)); // tr
 ```fsharp
 open System
 open Axiotypic
-open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
