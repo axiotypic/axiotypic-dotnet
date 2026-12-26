@@ -40,6 +40,20 @@ Split larger phases into focused pull requests and track progress and agreed acc
   Reordering whole rows must still pass. Include reversed profiles, changed coding, age units, recentering, altered
   priors and swapped keys among tied responses.
 
+- Add three complete A/B/C designs with their own expected grids. Check `DesignRank.Find` and `IsEstimable` on the
+  profile difference. At age 10 alone expect rank 3, a false result for the age-12 contrast and `RankDeficient` from
+  `FitBinomial`. For ages 8 and 10 expect rank 6 and an estimable contrast outside both ranges. Include ages 8, 10 and
+  12 as the supported control.
+
+- Reverse the original cells and replace the study and cell IDs. Also make a control with the same grid and a single
+  changed success count within bounds. Retain expected ordered rows and the observed tuples in canonical order for both
+  consumers.
+
+- Use the [empirical quantile rule](statistical-replication.md#empirical-quantiles-for-the-change) in both languages.
+  For original draws `[0, 2]` and replication draws `[0, 10]`, sort all replication minus original differences to obtain
+  `[−2, 0, 8, 10]`. Require an equal-tailed 95% interval of `[−1.85, 9.85]` and `Pr(Δ > 0) = 0.5`. Include the tie in
+  the total. Use the small explicit array as an independent reference for the phase 3 selection algorithm.
+
 **Exit test.** Both languages build the same nine-by-six designs for each corresponding cohort and produce L = [0, 0, 1,
 0, 2, 0]. The known coefficient vector [0, 0.25, 1, −0.5, 0.5, −0.25] gives a log odds ratio of 2 and a probability
 difference of about 0.30168249. Check the grid benchmarks and the test-only MCSE calculation below before accepting the
@@ -56,10 +70,11 @@ probability and quantile operations plus the test implementation of the product 
    disjoint stream assignments before running. The worked examples at seeds 4101 and 9203 remain separate replay
    fixtures. A language replay of a seed contributes no extra independent replicate.
 
-2. For each pair, summarize the original θ, the replication θ and the change Δ separately. For each quantity record the
-   mean, the probability above zero and the 2.5th and 97.5th percentiles. For Δ, compute each quantity from that pair’s
-   product distribution. Keep the same empirical quantile convention in all repeats. Do not subtract quantile endpoints.
-   Retain every failure and diagnostic.
+2. For each pair, summarize the original θ, the replication θ and the change Δ separately. Record the mean, probability
+   above zero and 2.5th and 97.5th percentiles. For Δ, use the full unweighted product distribution, including ties.
+   Interpolate adjacent order statistics at zero-based index `(N − 1) × p` for all `N` differences. Use a strict
+   positive count for the event. Reserve the grid correction for continuous quadrature. Retain every failure and
+   diagnostic.
 
 3. For each of the 12 series, let Tᵣ be the scalar from pair r. Compute the mean T̄ and sample standard deviation s
    across pairs. The estimated Monte Carlo spread of one fit or one pair is s. The MCSE of the average T̄ checked
@@ -121,6 +136,21 @@ under default controls must preserve that failure in the record.
   `TrialCountMismatch` on the phase 0 examples. Also test cultures, input and row order, missing categories, duplicate
   keys, overlapping samples, changed units, repeated row selection, reductions and mixed grouping maps.
 
+- Check [estimability and extrapolation](statistical-replication.md#estimability-and-extrapolation) independently. Test
+  `Check` and `Bind` under both policies on the phase 0 grids. Reject age 10 alone and a missing required group even
+  with `AllowExtrapolation()`. For ages 8 and 10, refuse by default and allow explicit permission with both affected
+  profiles and ranges reported. The supported control passes without the flag. Round-trip the flag with the estimand.
+  Validate against the Regression test oracle without adding a dependency from Modeling to Regression.
+
+- Separate plan, method and comparison issues. A bad shared grid stops binding. `ThrowIfInvalid` and `Bind` must allow a
+  valid shared design to proceed when only NUTS is blocked. Preserve the affected method ID and reason in the binding.
+
+- Check three identities independently. Keep the expected grid digest for coverage and the ordered row fingerprint for
+  replay. For the private record, fingerprint the observed `(group, age, trials, successes)` tuples sorted by ordinal
+  group and numeric age, excluding local IDs. Reversing rows and replacing IDs must change the ordered fingerprint while
+  preserving the grid and observed-cell fingerprints. Changing one success count must change the observed fingerprint
+  while preserving the grid. Verify agreement across languages.
+
 **Exit test.** A plan written in either language loads in a fresh process in the other. Both cohorts resolve the same
 estimand using different recorded grids. A missing row or offsetting denominator edits fail even on a full-rank design.
 Replay refuses a changed grid. Changing the age rule from fixed 10 to per-study mean produces a recorded difference in
@@ -131,10 +161,24 @@ prior scale. A reordered column label alone cannot redirect a contrast.
 **Depends on phases 1 and 2.** Implement the two adapters, run records, private artifact verification, replay checks and
 independent comparisons. This phase produces the first complete public example.
 
-- Run C# to F# and F# to C# in fresh processes. Confirm 4101 and 9203 pass. Reuse 4101 for an independent fit and
-  require `StreamOverlap` before sampling. Test partial overlap and a saved comparison with missing stream metadata.
-  Require `StreamIdentityUnknown` on unverifiable assignments, and verify that replay accepts the recorded seed. A
-  failed comparison preserves the individual results.
+- Run C# to F# and F# to C# in fresh processes. Verify the normal case at seeds 4101 and 9203. Reuse 4101 and test
+  partial chain overlap for `StreamOverlap`. Remove the parent stream history for `StreamIdentityUnknown`. In both
+  failures require zero sampler calls, a blocked NUTS outcome with the reason, no posterior, a partial record and the
+  same valid Wald comparison after reload. Do not read a stale posterior file. Verify that replay accepts the recorded
+  streams.
+
+- Check stream provenance again on two separately successful saved runs. If assignments overlap or cannot be verified,
+  preserve both estimates and the valid Wald comparison while withholding the independent Bayesian comparison and its
+  Monte Carlo error.
+
+- Use only the private parent record and plan with the copied frame from phase 0. Require `SuspectedReuse` on binding
+  and after reload. Hold both independent comparisons for investigation, keep individual fits and reject the reordered
+  copy for exact replay. A shared grid with a changed outcome must not trigger a match. Check missing fingerprints,
+  explicit independence evidence and redaction of the private digest.
+
+- Run the four-difference fixture through the phase 3 adapter. Match both interpolated endpoints and the strict
+  probability from phase 0 in C# and F#. Test repeated differences and compare the efficient selection against small
+  sorted products with unequal sample sizes.
 
 - Test the independent Wald and product-posterior calculations against analytic normal examples, then use the phase 0
   harness with all 32 fit pairs and the same 12 targets. Verify probabilities and quantiles with their own repeat-based
