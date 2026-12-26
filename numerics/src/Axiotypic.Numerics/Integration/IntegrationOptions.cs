@@ -15,11 +15,16 @@ public sealed record IntegrationOptions
     /// <summary>Points where the solver splits the range before it samples, such as peaks, jumps and singularities.
     /// Empty by default.</summary>
     /// <remarks>
-    /// On an infinite range, the tails start at the outermost breakpoints. The order does not matter. The solver ignores
-    /// repeats and points that are not strictly between the limits. If two points, or a point and a limit, are so close
-    /// that the rule does not fit between them, it leaves out a point. It never samples at a point that it uses. Each one
-    /// adds a subinterval, which counts toward <see cref="MaxIntervals"/>, and 15 calls to the first estimate. The options
-    /// keep a reference to the memory. The solver copies the points before it calls the integrand. NaN is not allowed.
+    /// On an infinite range, the tails start at the outermost breakpoints. On the whole line, these replace the usual split
+    /// at zero, so include zero if the integrand is infinite there. The order does not matter. The solver ignores repeats
+    /// and points that are not strictly between the limits. If two points, or a point and a limit, are so close that the
+    /// rule does not fit between them, it leaves out a point. It never samples at a point that it uses.
+    /// <para>The nearest first samples are about 0.004 from the start of a tail, and about 0.004 times the width of a finite
+    /// interval from each end. If a peak is much narrower than that, also add a point on each side of it, far enough out to
+    /// enclose it.</para>
+    /// <para>Each resulting interval counts toward <see cref="MaxIntervals"/>, and takes 15 calls in the first estimate.
+    /// The options keep a reference to the memory. The solver copies the points before it calls the integrand. NaN is not
+    /// allowed.</para>
     /// </remarks>
     public ReadOnlyMemory<double> Breakpoints { get; init; }
 

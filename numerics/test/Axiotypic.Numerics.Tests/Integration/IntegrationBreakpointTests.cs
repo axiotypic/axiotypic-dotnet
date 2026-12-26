@@ -142,10 +142,13 @@ public sealed class IntegrationBreakpointTests
     }
 
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void AnIntervalTooNarrowToSplitLeavesTheOthersToBeChecked(bool hasBelow, bool hasAbove)
+    [InlineData(false, true, 1e-10)]
+    [InlineData(true, false, 1e-10)]
+    [InlineData(true, true, 1e-10)]
+    [InlineData(false, true, 0)]
+    [InlineData(true, false, 0)]
+    [InlineData(true, true, 0)]
+    public void AnIntervalTooNarrowToSplitLeavesTheOthersToBeChecked(bool hasBelow, bool hasAbove, double absolute)
     {
         // The interval from 1 to 1 + width holds the rule and a jump, but its halves do not hold the rule. The first
         // nodes barely touch the peak on either side of it. Each peak integrates to 1. The solver can come to the narrow
@@ -154,9 +157,81 @@ public sealed class IntegrationBreakpointTests
         var below = NormalDensity(0.63, 0.01);
         var above = NormalDensity(1.37, 0.01);
         var result = Integrate.GaussKronrod(x => x < 1 ? below(x) : x > 1 + width ? above(x) : x > 1 + 0.3 * width ? 1 : 0,
-            hasBelow ? -9 : 1, hasAbove ? 11 : 1 + width, At(1, 1 + width));
+            hasBelow ? -9 : 1, hasAbove ? 11 : 1 + width, At(1, 1 + width) with { AbsoluteTolerance = absolute });
         Assert.True(result.Converged, result.ToString());
         Assert.Equal(hasBelow && hasAbove ? 2 : 1, result.Value, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AnIntervalTooNarrowToSplitDoesNotStopTheOthers(int shape)
+    {
+        // The interval from 1 to 1 + 2w holds the rule, and its halves do not. It has the larger error, and that error is
+        // within the tolerance. The two errors together are not, so the solver must split the interval from 0 to 1.
+        var w = Math.ScaleB(1, -46);
+        Func<double, double> narrow = shape switch
+        {
+            0 => x => x > 1 + w ? 5000 : 0,
+            1 => x => x > 1 + w ? 1e4 * (x - 1 - w) / w : 0,
+            _ => x => 3200 / Math.Sqrt((x - 1) / (2 * w)),
+        };
+        var alone = Integrate.GaussKronrod(narrow, 1, 1 + 2 * w);
+        Assert.Equal(15, alone.Evaluations);
+        Assert.InRange(alone.EstimatedAbsoluteError, 7e-11, 9e-11);
+        var result = Integrate.GaussKronrod(x => x < 1 ? 0.01 * Math.Pow(x, 14) : narrow(x), 0, 1 + 2 * w, At(1));
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(3, result.Subintervals);
+        Assert.Equal(0.01 / 15 + alone.Value, result.Value, 1e-14);
+    }
+
+    [Theory]
+    [InlineData(1e308, 1e308, -1e308)]
+    [InlineData(1e308, -1e308, 1e308)]
+    [InlineData(-1e308, 1e308, 1e308)]
+    public void FirstIntervalsThatOverflowOnTheWayToAFiniteIntegralDoNotFail(double first, double second, double third)
+    {
+        var result = Integrate.GaussKronrod(x => x < 1 ? first : x < 2 ? second : third, 0, 3, At(1, 2));
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(1, result.Value / 1e308, 1e-13);
+        Assert.Equal(45, result.Evaluations);
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon, 0)]
+    [InlineData(0, 1e-10)]
+    public void AnIntegralLostToUnderflowDoesNotConverge(double absolute, double relative)
+    {
+        // The integral is 100 times the smallest double. Each of the 256 intervals holds less than half of that double,
+        // so each part rounds to zero.
+        const double integral = 100 * double.Epsilon;
+        var options = At([.. Enumerable.Range(1, 255).Select(i => i / 256.0)]) with
+        {
+            AbsoluteTolerance = absolute,
+            RelativeTolerance = relative,
+        };
+        var result = Integrate.GaussKronrod(_ => integral, 0, 1, options);
+        Assert.Equal(IntegrationStatus.RoundoffLimit, result.Status);
+        Assert.InRange(result.EstimatedAbsoluteError, Math.Abs(integral - result.Value), 1e-320);
+
+        // Zero loses nothing.
+        var zero = Integrate.GaussKronrod(_ => 0, 0, 1, options);
+        Assert.True(zero.Converged, zero.ToString());
+        Assert.Equal(0, zero.EstimatedAbsoluteError);
+    }
+
+    [Fact]
+    public void PointsBesideTheGapBetweenTwoPeaksFindBothSidesOfEach()
+    {
+        // The first nodes between the peaks are 17 standard deviations from each. The tails hold the outer halves.
+        var one = NormalDensity(0, 1);
+        var other = NormalDensity(4000, 1);
+        double Density(double x) => 0.5 * (one(x) + other(x));
+        Assert.Equal(0.5, Integrate.GaussKronrod(Density, -Infinity, Infinity, At(0, 4000)).Value, 1e-9);
+        var result = Integrate.GaussKronrod(Density, -Infinity, Infinity, At(0, 10, 3990, 4000));
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(1, result.Value, 1e-9);
     }
 
     [Fact]

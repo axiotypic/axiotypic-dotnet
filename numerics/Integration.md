@@ -142,17 +142,16 @@ integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small 
 an absolute tolerance, an integral that is zero because its parts cancel does not converge, and usually stops with
 `RoundoffLimit`.
 
-The first estimate takes 15 calls for one interval, or 30 for the two tails of the whole line. With n breakpoints in
-use, it takes 15(n + 1). The default `MaxIntervals` allows at most 1,023 splits of one interval, or 1,022 of two tails,
-at up to 30 calls each. The solver therefore stops by 30,705 calls, before the default `MaxEvaluations`. To limit the
-calls, set `MaxEvaluations` below that. Do not work out the calls from `Subintervals`. If only the left half of a range
-is wide enough to sample, the split fails after 15 calls and adds no subinterval.
+The first estimate takes 15 calls for each interval, so 15 for a finite range, or 30 for the two tails of the whole
+line. With n breakpoints in use, it takes 15(n + 1). Each split takes 30 calls and adds one subinterval. If a half is
+too narrow to sample, the split fails without a call. The default `MaxIntervals` allows at most 1,023 splits, so the
+solver stops by 30,705 calls, before the default `MaxEvaluations`. To limit the calls, set `MaxEvaluations` below that.
 
 | `IntegrationStatus` | Interpretation |
 | --- | --- |
 | `Converged` | The solver accepted the estimate, and its error met the tolerance. |
 | `IntervalLimit`, `EvaluationLimit` | The next complete step would exceed the budget. The error can still be within the tolerance. |
-| `RoundoffLimit` | A node reached an endpoint, including after mapping an infinite tail, or repeated refinements stalled near the roundoff floor. |
+| `RoundoffLimit` | An interval was too narrow to sample, including after mapping an infinite tail. Or the error in the parts that are too narrow to split was over the tolerance, or repeated refinements stalled near the roundoff floor. |
 | `NonFiniteValue` | The integrand or a quadrature calculation produced a non-finite value. |
 | `NotStarted` | A default-initialized result. |
 
@@ -169,6 +168,10 @@ sign. Equal finite limits return zero without calling the function. Only the ada
 **Error estimates are heuristic.** Both rules can miss a narrow peak, especially on a very wide interval. Give known
 discontinuities, peaks and interior singularities as [breakpoints](#breakpoints). Check difficult results at a second
 tolerance or against a different method.
+
+**Very small integrals.** Doubles below about 2 × 10⁻³⁰⁸ lose precision, and the smallest is about 5 × 10⁻³²⁴. The
+estimated error includes this loss, so an integral that small can stop with `RoundoffLimit` if the absolute tolerance is
+also tiny or 0. Multiply the integrand by a large constant, and divide the result by it.
 
 **Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit or
 a breakpoint. Doubles are closest together near zero, so the solver can refine further there than near any other point.
@@ -210,9 +213,11 @@ let mass = Integrate.GaussKronrod(density, -infinity, infinity, atPeak) // 1
 - **Order and range.** The order does not matter. The solver ignores repeats and points that are not strictly between the
   limits, so one set of options can serve several ranges. If two points, or a point and a limit, are too close for the
   rule to fit between them, it leaves out a point. A NaN throws `ArgumentOutOfRangeException`.
-- **Samples.** The solver never samples at a breakpoint that it uses.
-- **Work limits.** Each part of the range is a subinterval, and counts toward `MaxIntervals`. If the limits leave no room
-  for the first estimate, the solver does not call the integrand, and the value is NaN.
+- **Samples.** The solver never samples at a breakpoint that it uses. On the whole line, breakpoints replace the usual
+  split at zero. If the integrand is infinite at zero, include 0 as a breakpoint.
+- **Work limits.** Each part of the range is a subinterval. It counts toward `MaxIntervals`, and takes 15 calls in the
+  first estimate. If the limits leave no room for that estimate, the solver does not call the integrand, and the value
+  is NaN.
 - **Very large breakpoints.** A tail cannot start more than about 7 × 10¹³ from zero, because its first nodes round to its
   start. The status is then `RoundoffLimit`, and the value is NaN.
 
@@ -220,19 +225,31 @@ let mass = Integrate.GaussKronrod(density, -infinity, infinity, atPeak) // 1
 finite limit. If every one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance.
 If they barely touch it, one split may not be enough. At the default tolerances, the solver finds a normal density with
 mean 35 and standard deviation 1. With mean 36, it returns about 1e-11 with the status `Converged`. If there are several
-peaks, put a breakpoint at each one.
+peaks, put a breakpoint at each one, and check the gaps between them as below.
 
-**Very narrow peaks.** The nearest first node of a tail is about 0.004 from its start, whatever the width of the peak.
-If the peak is much narrower than that, a breakpoint at its center is not enough, and the result is still 0. Add one on
-each side, far enough out to enclose the whole peak. For a normal density, ten standard deviations from the mean is
-enough. Any part of the peak outside these points can be missed. With a standard deviation of 1e-4 and points five
-standard deviations from the mean, the result is 0.9999994 with the status `Converged`.
+**Narrow peaks.** A breakpoint at the center of a peak is not always enough, because the nearest first nodes can still
+miss it. On a tail, they are about 0.004 from the breakpoint. On a finite interval, they are about 0.004 times its width
+from each end. If the peak is much narrower than that on either side, add a breakpoint on that side, far enough out to
+enclose the whole peak. For a normal density, ten standard deviations from the mean is enough. Any part of the peak
+outside these points can be missed.
 
 ```csharp
-// The same mean, with standard deviation 1e-4.
+// The same mean, with standard deviation 1e-4. With a breakpoint at 1000 alone, the result is 0.
 Func<double, double> narrow = x => Math.Exp(-0.5e8 * (x - 1000) * (x - 1000)) / (1e-4 * Math.Sqrt(2 * Math.PI));
 var aroundPeak = new IntegrationOptions { Breakpoints = new double[] { 999.999, 1000, 1000.001 } };
 var narrowMass = Integrate.GaussKronrod(narrow, double.NegativeInfinity, double.PositiveInfinity, aroundPeak); // 1
+```
+
+The same applies to the gap between two peaks. Take an equal mixture of two normal densities with standard deviation 1
+and means 0 and 4000. With breakpoints at the means alone, the first nodes between them are 17 standard deviations from
+each. The solver finds only the outer half of each peak, and returns 0.5 with the status `Converged`. Points on the
+inner side of each peak correct this.
+
+```csharp
+Func<double, double> mixture = x =>
+    0.5 * (Math.Exp(-0.5 * x * x) + Math.Exp(-0.5 * (x - 4000) * (x - 4000))) / Math.Sqrt(2 * Math.PI);
+var besideGap = new IntegrationOptions { Breakpoints = new double[] { 0, 10, 3990, 4000 } };
+var both = Integrate.GaussKronrod(mixture, double.NegativeInfinity, double.PositiveInfinity, besideGap); // 1
 ```
 
 ## Validation
