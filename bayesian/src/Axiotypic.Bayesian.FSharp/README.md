@@ -65,12 +65,17 @@ let program =
     bayes {
         let! distribution = location "sensor"
         do! observeValues "readings" distribution [| 0.1; -0.2; 0.4 |]
+        do! scope "future" (outcomeValues "reading" distribution 1)
     }
 
 let model = build program
 let posterior = model.Sample(NutsOptions(42UL))
 let means = posterior["sensor.mu"].Draws()
+let next = model.Simulate(posterior, 43UL).["future.reading"].Draws()
 ```
+
+`observeValues` adds evidence. The scoped `outcomeValues` declares a future reading from the same sensor without adding
+evidence. Each simulated reading in `next` includes noise around the corresponding value in `means`.
 
 A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with `let!` to share a parameter. Run
 the same step under different scopes to declare independent parameters with qualified names. Use `return!` to delegate
@@ -253,6 +258,24 @@ for chain in 0 .. posterior.Chains - 1 do
 The core README says
 [what to try](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-that-the-chains-reach-the-edges).
 
+## Reweight draws
+
+Give `Reweight` a function of one joint draw. For example, suppose another instrument measures the sensor mean as 0.5
+with a known standard deviation of 1.
+
+```fsharp
+let updated =
+    posterior.Reweight(fun draw ->
+        let error = 0.5 - draw["sensor.mu"]
+        -0.5 * error * error)
+
+let check = updated.UpdateDiagnostics.WeightCheck
+```
+
+The normalizing constant cancels. If you already have a tensor of log ratios in chain and draw order, pass it to
+`ReweightLogRatios`. Both methods accept `smooth = false` and a `cancellationToken`. See the [weight checks][core-weights]
+before using the result.
+
 ## Save and reload draws
 
 F# saves and loads draws with the same members as C#, and each language can read the files of the other:
@@ -312,4 +335,5 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [signatures]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
 [core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
+[core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
 [core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
