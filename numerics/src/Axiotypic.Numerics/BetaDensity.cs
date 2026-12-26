@@ -219,7 +219,7 @@ internal static class BetaDensity
     }
 
     /// <summary>Gets <c>β x - α (1 - x)</c>, the expected first shape less the first shape, for a value x.</summary>
-    private static double ValueExcess(double value, double alpha, double beta)
+    public static double ValueExcess(double value, double alpha, double beta)
     {
         // This is (α + β) x - α, which needs no 1 - x. The product and the subtraction round once, together. The last term
         // adds back what the sum of the shapes lost, by Knuth's method.
