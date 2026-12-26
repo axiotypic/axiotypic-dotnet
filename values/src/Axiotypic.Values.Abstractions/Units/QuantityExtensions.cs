@@ -40,7 +40,10 @@ public static class QuantityExtensions
         where TUnits : IUnitOfMeasure<TAmount>
     {
         ArgumentNullException.ThrowIfNull(quantity);
-        return quantity.ToString(null, CultureInfo.InvariantCulture, quantity.Units);
+        var units = quantity.Units;
+        return units is null
+            ? quantity.ToString(null, CultureInfo.InvariantCulture)
+            : quantity.ToString(null, CultureInfo.InvariantCulture, units);
     }
 
     /// <summary>

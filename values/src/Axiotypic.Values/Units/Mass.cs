@@ -22,11 +22,6 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
 {
     private Mass(double valueInGrams)
     {
-        if (!double.IsFinite(valueInGrams))
-        {
-            throw new ArgumentOutOfRangeException(nameof(valueInGrams), valueInGrams, "Mass must be a finite number.");
-        }
-
         Amount = valueInGrams == 0d ? 0d : valueInGrams;
     }
 
@@ -74,22 +69,24 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// <summary>
     /// Creates a <see cref="Mass"/> from a value in grams.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite.</exception>
     public static Mass FromGrams(double g)
     {
-        return new Mass(g);
+        return new Mass(QuantityAmount.ToBaseUnits(g, 1));
     }
 
     /// <summary>
     /// Creates a <see cref="Mass"/> from a value in kilograms.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in grams.</exception>
     public static Mass FromKilograms(double kg)
     {
-        return new Mass(kg * UnitOfMass.Kilogram.BaseUnits);
+        return new Mass(QuantityAmount.ToBaseUnits(kg, UnitOfMass.Kilogram.BaseUnits));
     }
 
     /// <summary>
     /// Parses a string of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for
-    /// example, "2.5kg") into a <see cref="Mass"/>.
+    /// example, "2.5kg" or "2.5 kg") into a <see cref="Mass"/> using the current culture.
     /// </summary>
     /// <exception cref="FormatException">The value could not be parsed.</exception>
     public static Mass Parse(string? value)
@@ -121,33 +118,23 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse([NotNullWhen(true)] string? value, NumberStyles style, IFormatProvider? formatProvider, out Mass mass)
     {
-        if (!string.IsNullOrWhiteSpace(value))
+        var trimmed = value.AsSpan().Trim();
+        var unitStart = trimmed.Length;
+
+        while (unitStart > 0 && char.IsAsciiLetter(trimmed[unitStart - 1]))
         {
-            var trimmed = value.AsSpan().Trim();
-            var unitStart = trimmed.Length;
+            unitStart--;
+        }
 
-            while (unitStart > 0 && char.IsAsciiLetter(trimmed[unitStart - 1]))
+        if (unitStart > 0 && unitStart < trimmed.Length
+            && UnitOfMass.TryParse(trimmed[unitStart..], out var unitOfMass)
+            && QuantityText.TryParseAmount(trimmed[..unitStart], style, formatProvider, out var amount))
+        {
+            var grams = amount * unitOfMass.BaseUnits;
+            if (double.IsFinite(grams))
             {
-                unitStart--;
-            }
-
-            if (unitStart > 0 && unitStart < trimmed.Length)
-            {
-                var amountSpan = trimmed[..unitStart].TrimEnd();
-                var unitSpan = trimmed[unitStart..];
-
-                if (UnitOfMass.TryParse(unitSpan, out var unitOfMass)
-                    && double.TryParse(amountSpan, style, formatProvider, out var amount)
-                    && double.IsFinite(amount))
-                {
-                    var grams = amount * unitOfMass.BaseUnits;
-
-                    if (double.IsFinite(grams))
-                    {
-                        mass = new Mass(grams);
-                        return true;
-                    }
-                }
+                mass = new Mass(grams);
+                return true;
             }
         }
 
