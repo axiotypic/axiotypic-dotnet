@@ -35,12 +35,12 @@ public sealed partial class Interpolation
     }
 
     /// <summary>Returns one derivative per query, in input order.</summary>
-    /// <inheritdoc cref="Derivative(double, int, Extrapolation)" path="/remarks"/>
     /// <param name="points">The queries.</param>
     /// <param name="order">One for the slope, two for its rate of change, and so on.</param>
     /// <param name="extrapolation">How to continue the curve outside the samples.</param>
     /// <exception cref="ArgumentOutOfRangeException">The order is not positive, or the extrapolation is not a named
     /// one.</exception>
+    /// <inheritdoc cref="Derivative(double, int, Extrapolation)" path="/remarks"/>
     public double[] Derivative(ReadOnlySpan<double> points, int order = 1,
         Extrapolation extrapolation = Extrapolation.None)
     {
@@ -52,7 +52,6 @@ public sealed partial class Interpolation
     /// <summary>
     /// Evaluates a derivative at each query in order. Input and output can start at the same address.
     /// </summary>
-    /// <inheritdoc cref="Derivative(double, int, Extrapolation)" path="/remarks"/>
     /// <param name="points">The queries.</param>
     /// <param name="destination">Receives one derivative per query.</param>
     /// <param name="order">One for the slope, two for its rate of change, and so on.</param>
@@ -60,6 +59,7 @@ public sealed partial class Interpolation
     /// <exception cref="NumericsArgumentException">The destination is too short or overlaps at an offset.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The order is not positive, or the extrapolation is not a named
     /// one.</exception>
+    /// <inheritdoc cref="Derivative(double, int, Extrapolation)" path="/remarks"/>
     public void Derivative(ReadOnlySpan<double> points, Span<double> destination, int order = 1,
         Extrapolation extrapolation = Extrapolation.None)
     {
