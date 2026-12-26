@@ -104,6 +104,11 @@ public sealed partial class Interpolation
             return double.NaN;
         }
 
+        if (from == to)
+        {
+            return 0;
+        }
+
         var area = Area(from, to, extrapolation, exponent: 0);
         if (!double.IsFinite(area))
         {
@@ -185,40 +190,56 @@ public sealed partial class Interpolation
         var b = _coefficients[reverse ? interval : interval + 1];
         var t = (x - x0) / width;
         double result;
-        if (!_preserveShape)
+        if (order == 1)
         {
-            // Spline coefficients are the knot curvatures divided by six, and vary linearly in between.
-            result = order switch
-            {
-                1 => secant + width * (t * (6 * a + 3 * t * (b - a)) - 2 * a - b),
-                2 => 6 * (a + t * (b - a)),
-                _ => 6 * (b - a) / width,
-            };
+            result = Slope(t, width, secant, a, b);
+        }
+        else if (!_preserveShape)
+        {
+            result = order == 2 ? 6 * (a + t * (b - a)) : 6 * (b - a) / width;
         }
         else
         {
-            // PCHIP coefficients are first derivatives. Their differences from the secant are zero on a line.
             var p = a - secant;
             var q = b - secant;
-            result = order switch
-            {
-                1 => a - t * (2 * (2 * p + q) - 3 * t * (p + q)),
-                2 => (6 * t * (p + q) - 2 * (2 * p + q)) / width,
-                _ => 6 * (p + q) / width / width,
-            };
+            result = order == 2 ? (6 * t * (p + q) - 2 * (2 * p + q)) / width : 6 * (p + q) / width / width;
         }
 
         // An intermediate value can overflow or underflow, and so can the scaled query, although the derivative fits.
-        var unscaled = _xScale == 1 && _yScale == 1;
-        result = double.IsFinite(result) && (double.IsNormal(secant) || y0 == y1)
-            && (unscaled || (double.IsNormal(result) && x / _xScale == point))
-            ? Math.ScaleB(result, order * Math.ILogB(_xScale) - Math.ILogB(_yScale))
-            : Exact(point, x0, x1, y0, y1, a, b, order);
+        if (!KeepsDigits(result, secant, y1 - y0) || (x != x0 && !double.IsNormal(t))
+            || (!IsUnscaled && x / _xScale != point))
+        {
+            result = Exact(point, x0, x1, y0, y1, a, b, order);
+        }
+        else if (!IsUnscaled)
+        {
+            result = Math.ScaleB(result, order * Math.ILogB(_xScale) - Math.ILogB(_yScale));
+        }
 
         // Rounding must not turn a monotone interval around.
         return _preserveShape && order == 1 && point >= _start && point <= _end
             && Math.Sign(result) * Math.Sign(y1 - y0) * Math.Sign(width) < 0 ? 0 : result;
     }
+
+    // The slope of the scaled curve at a fraction of an interval.
+    private double Slope(double t, double width, double secant, double a, double b)
+    {
+        if (!_preserveShape)
+        {
+            // Spline coefficients are the knot curvatures divided by six, and vary linearly in between.
+            return secant + width * (t * (6 * a + 3 * t * (b - a)) - 2 * a - b);
+        }
+
+        // PCHIP coefficients are first derivatives. Their differences from the secant are zero on a line.
+        var p = a - secant;
+        var q = b - secant;
+        return a - t * (2 * (2 * p + q) - 3 * t * (p + q));
+    }
+
+    // Whether a derivative of the scaled curve is as good as the original one. If not, use the exact calculation.
+    private bool KeepsDigits(double derivative, double secant, double rise) =>
+        double.IsFinite(derivative) && (double.IsNormal(secant) || rise == 0)
+            && (IsUnscaled || double.IsNormal(derivative));
 
     // The area between two limits in increasing order, times 2^exponent.
     private double Area(double from, double to, Extrapolation extrapolation, int exponent)
@@ -279,62 +300,83 @@ public sealed partial class Interpolation
         }
 
         var outside = from < _start || to > _end;
-        if (outside && extrapolation == Extrapolation.Clamp)
+        if ((y0 == y1 && a == 0 && b == 0) || (outside && extrapolation == Extrapolation.Clamp))
         {
             return Integrate.ScaleByHalfWidth(from, to, 2 * (from < _start ? y0 : y1), exponent);
         }
 
-        var tangent = outside && extrapolation == Extrapolation.Tangent;
         var left = x0 / _xScale;
         var right = x1 / _xScale;
-        // Twice the average height, because halving a tiny one could lose a digit.
-        double height;
-        var distant = false;
-        if (from == left && to == right)
+        if (from != left || to != right)
         {
-            height = y0 + y1;
-            if (_coefficients is not null)
-            {
-                var width = x1 - x0;
-                height += _preserveShape ? (width * a - width * b) / 6
-                    : -width * (0.5 * (width * a) + 0.5 * (width * b));
-            }
+            return PartialArea(from, to, left, right, x0, x1, y0, y1, a, b,
+                outside && extrapolation == Extrapolation.Tangent, exponent);
+        }
+
+        // Twice the average height, because halving a tiny one could lose a digit.
+        var height = y0 + y1;
+        if (_coefficients is not null)
+        {
+            var width = x1 - x0;
+            height += _preserveShape ? (width * a - width * b) / 6
+                : -width * (0.5 * (width * a) + 0.5 * (width * b));
+        }
+
+        // Heights that cancel can give zero. Otherwise zero means that they were too small for a double.
+        return double.IsNormal(height) || (height == 0 && double.IsNormal(y0))
+            ? Integrate.ScaleByHalfWidth(from, to, height, exponent)
+            : ExactArea(from, to, x0, x1, y0, y1, a, b, tangent: false, exponent);
+    }
+
+    private double PartialArea(double from, double to, double left, double right, double x0, double x1, double y0,
+        double y1, double a, double b, bool tangent, int exponent)
+    {
+        // As for a value, work from the nearer end. Measure both limits from there. A point halfway between
+        // them can need more digits than a double has when the knots are far from zero.
+        if (Integrate.Midpoint(from, to) > Integrate.Midpoint(left, right))
+        {
+            (left, right) = (right, left);
+            (x0, x1) = (x1, x0);
+            (y0, y1) = (y1, y0);
+            (a, b) = (b, a);
+        }
+
+        var width = x1 - x0;
+        var u = Fraction(from, left, right);
+        var v = Fraction(to, left, right);
+        // A limit very close to a knot can be too small a fraction of a wide interval.
+        var accurate = (from == left || double.IsNormal(u)) && (to == left || double.IsNormal(v));
+        var rise = y1 - y0;
+        double height;
+        if (_coefficients is null)
+        {
+            height = 2 * y0 + (u + v) * rise;
+        }
+        else if (tangent)
+        {
+            var secant = rise / width;
+            var slope = Slope(0, width, secant, a, b);
+            var change = width * slope;
+            height = 2 * y0 + (u + v) * change;
+            accurate &= KeepsDigits(slope, secant, rise) && (slope == 0 || double.IsNormal(change));
         }
         else
         {
-            // As for a value, work from the nearer end. Measure both limits from there. A point halfway between
-            // them can need more digits than a double has when the knots are far from zero.
-            if (Integrate.Midpoint(from, to) > Integrate.Midpoint(left, right))
-            {
-                (left, right) = (right, left);
-                (x0, x1) = (x1, x0);
-                (y0, y1) = (y1, y0);
-                (a, b) = (b, a);
-            }
-
-            var u = Fraction(from, left, right);
-            var v = Fraction(to, left, right);
-            height = 2 * y0 + (u + v) * (y1 - y0);
-            if (_coefficients is not null)
-            {
-                // The curve is a line from y0 to y1 plus c1 * t + c2 * t^2 + c3 * t^3. Differences from the secant
-                // are zero for PCHIP on a line.
-                var width = x1 - x0;
-                var secant = (y1 - y0) / width;
-                var p = width * (_preserveShape ? a - secant : width * a);
-                var q = width * (_preserveShape ? b - secant : width * b);
-                height += (u + v) * (_preserveShape ? p : -2 * p - q);
-                if (!tangent)
-                {
-                    var c2 = _preserveShape ? -2 * p - q : 3 * p;
-                    var c3 = _preserveShape ? p + q : width * (width * (b - a));
-                    height += (u * u + u * v + v * v) * c2 * (2.0 / 3) + (u + v) * (u * u + v * v) * c3 * 0.5;
-                    distant = Math.Min(u, v) < -(1 << 26);
-                }
-            }
+            // The curve is a line from y0 to y1 plus c1 * t + c2 * t^2 + c3 * t^3. Differences from the secant
+            // are zero for PCHIP on a line.
+            var secant = rise / width;
+            var p = width * (_preserveShape ? a - secant : width * a);
+            var q = width * (_preserveShape ? b - secant : width * b);
+            var c1 = _preserveShape ? p : -2 * p - q;
+            var c2 = _preserveShape ? -2 * p - q : 3 * p;
+            var c3 = _preserveShape ? p + q : width * (width * (b - a));
+            height = 2 * y0 + (u + v) * rise + (u + v) * c1
+                + (u * u + u * v + v * v) * c2 * (2.0 / 3) + (u + v) * (u * u + v * v) * c3 * 0.5;
+            accurate &= (!_preserveShape || double.IsNormal(secant) || rise == 0)
+                && Math.Min(u, v) >= -(1 << 26);
         }
 
-        return double.IsFinite(height) && !double.IsSubnormal(height) && !distant
+        return accurate && (double.IsNormal(height) || (height == 0 && double.IsNormal(y0)))
             ? Integrate.ScaleByHalfWidth(from, to, height, exponent)
             : ExactArea(from, to, x0, x1, y0, y1, a, b, tangent, exponent);
     }

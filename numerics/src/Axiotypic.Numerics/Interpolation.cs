@@ -48,6 +48,8 @@ public sealed partial class Interpolation
     private readonly double _yScale = 1;
     private readonly bool _preserveShape;
 
+    private bool IsUnscaled => _xScale == 1 && _yScale == 1;
+
     private Interpolation(ReadOnlySpan<double> x, ReadOnlySpan<double> y, bool cubic, bool preserveShape = false,
         SplineBoundaryCondition boundary = SplineBoundaryCondition.NotAKnot)
     {
@@ -287,11 +289,22 @@ public sealed partial class Interpolation
         var a = _coefficients[reverse ? interval + 1 : interval];
         var b = _coefficients[reverse ? interval : interval + 1];
         var delta = y1 - y0;
-        var tangent = extrapolation == Extrapolation.Tangent && (point < _start || point > _end);
+        if (extrapolation == Extrapolation.Tangent && (point < _start || point > _end))
+        {
+            // Use the slope that Derivative gives. A different rounding of it would grow with the distance.
+            var secant = delta / width;
+            var slope = Slope(0, width, secant, a, b);
+            var value = Math.FusedMultiplyAdd(slope, x - x0, y0);
+            return KeepsDigits(slope, secant, delta) && double.IsFinite(value)
+                && (IsUnscaled || (double.IsNormal(value) && x / _xScale == point))
+                ? value / _yScale
+                : Exact(point, x0, x1, y0, y1, a, b, order: 0, tangent: true);
+        }
+
         // From the nearer endpoint extrapolation has negative t. Beyond
         // 2^26 intervals, cancellation in the cubic terms can cost over
         // half the significand. Even x or t itself can overflow.
-        if (t < -(1 << 26) && !tangent)
+        if (t < -(1 << 26))
         {
             return Exact(point, x0, x1, y0, y1, a, b, order: 0);
         }
@@ -306,22 +319,21 @@ public sealed partial class Interpolation
             }
         }
 
-        // The curve is y0 + t * change. For a tangent the change keeps its value at the endpoint.
+        // The curve is y0 + t * change.
         double change;
-        var position = tangent ? 0 : t;
         if (!_preserveShape)
         {
             // Spline coefficients are the knot curvatures divided by six. Multiply
             // each by the width before multiplying again to avoid squaring the width.
-            var correction = (2 - position) * (width * a) + (1 + position) * (width * b);
-            change = delta + (position - 1) * width * correction;
+            var correction = (2 - t) * (width * a) + (1 + t) * (width * b);
+            change = delta + (t - 1) * width * correction;
         }
         else
         {
             // PCHIP coefficients are first derivatives. Express them relative to t.
             a *= width;
             b *= width;
-            change = a + position * (3 * delta - 2 * a - b + position * (a + b - 2 * delta));
+            change = a + t * (3 * delta - 2 * a - b + t * (a + b - 2 * delta));
         }
 
         var result = y0 + t * change;
@@ -380,7 +392,8 @@ public sealed partial class Interpolation
     // Evaluate the fitted polynomial or a derivative in the original interval
     // fraction t = offset / span. Clear its denominator before Horner evaluation
     // so neither t nor any power of it needs to fit in a double.
-    private double Exact(double point, double x0, double x1, double y0, double y1, double a, double b, int order)
+    private double Exact(double point, double x0, double x1, double y0, double y1, double a, double b, int order,
+        bool tangent = false)
     {
         if (IsLinear(x0, x1, y0, y1, a, b))
         {
@@ -396,6 +409,11 @@ public sealed partial class Interpolation
         var offset = InSubnormalUnits(point) - start;
         var span = InSubnormalUnits(x1 / _xScale) - start;
         var (c0, c1, c2, c3, scale) = ExactCoefficients(x0, x1, y0, y1, a, b);
+        if (tangent)
+        {
+            c2 = c3 = 0;
+        }
+
         var square = span * span;
         var cube = square * span;
         // Each derivative divides by the interval once more. The interval is in subnormal units.
@@ -411,8 +429,20 @@ public sealed partial class Interpolation
         return DivideInSubnormalUnits(numerator << Math.Max(0, -shift), (cube * scale) << Math.Max(0, shift));
     }
 
-    private bool IsLinear(double x0, double x1, double y0, double y1, double a, double b) =>
-        _preserveShape ? a == b && a == (y1 - y0) / (x1 - x0) : a == 0 && b == 0;
+    private bool IsLinear(double x0, double x1, double y0, double y1, double a, double b)
+    {
+        if (!_preserveShape)
+        {
+            return a == 0 && b == 0;
+        }
+
+        // Fitting rounds the slope of a line, so compare rounded slopes. One below the normal range can round to zero,
+        // which is also the slope at a peak, so there the slope must give the rise exactly.
+        var secant = (y1 - y0) / (x1 - x0);
+        return a == b && a == secant && (double.IsNormal(secant)
+            || InSubnormalUnits(a) * InSubnormalUnits(x1 - x0)
+                == (InSubnormalUnits(y1) - InSubnormalUnits(y0)) * InSubnormalUnits(1));
+    }
 
     // Coefficients of the powers of the interval fraction. Convert slopes times width, or curvatures
     // times width squared, to a common integer scale with the two ordinates.

@@ -78,15 +78,15 @@ Two runs of each version on a shared x64 Linux machine gave these means in micro
 | EvaluatePchip | 128 | 1.04, 1.22 | 1.14, 1.25 |
 | EvaluateSplineRandom | 128 | 2.55, 2.54 | 3.22, 3.26 |
 | EvaluateLinearZeros | 128 | 248, 232 | 1.29, 1.31 |
-| DifferentiateSpline | 128 | | 1.09, 1.17 |
-| IntegrateSpline | 128 | | 0.86, 0.87 |
+| DifferentiateSpline | 128 | | 1.25, 1.28 |
+| IntegrateSpline | 128 | | 0.99, 0.95 |
 | EvaluateLinear | 4096 | 29.3, 29.3 | 29.0, 29.2 |
 | EvaluateSpline | 4096 | 33.0, 33.0 | 34.2, 33.6 |
 | EvaluatePchip | 4096 | 38.5, 38.7 | 38.1, 39.8 |
 | EvaluateSplineRandom | 4096 | 362, 422 | 205, 238 |
 | EvaluateLinearZeros | 4096 | 7,849, 6,439 | 33.8, 43.2 |
-| DifferentiateSpline | 4096 | | 37.2, 33.1 |
-| IntegrateSpline | 4096 | | 22.9, 25.3 |
+| DifferentiateSpline | 4096 | | 45.8, 41.1 |
+| IntegrateSpline | 4096 | | 27.8, 33.1 |
 
 `EvaluateLinearZeros` allocated about 2,030 bytes per query before, and allocates nothing now.
 

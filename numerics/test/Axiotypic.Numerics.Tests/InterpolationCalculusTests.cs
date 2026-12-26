@@ -202,13 +202,78 @@ public sealed class InterpolationCalculusTests
     }
 
     [Fact]
-    public void Derivative_KeepsASmallSlopeBesideAHugeValue()
+    public void Pchip_IsCurvedBesideAPeakWhenItsSlopesAreTooSmallToScale()
     {
-        // The first two segments rise equally, so the curve is a line there. Scaling the values takes its slope of
-        // 2^-100 below the smallest double.
+        // The slope is zero at the peak and at the trough after it, so the curve between them is 1 - t²(3 - 2t).
+        // Scaling the values takes the mean slope of 2^-100 below the smallest double, where it looks like a flat line.
         var width = Math.ScaleB(1, 100);
-        var curve = Interpolation.Pchip([0, width, 2 * width, 3 * width], [0, 1, 2, Math.ScaleB(1, 1000)]);
-        Assert.Equal(1 / width, curve.Derivative(width / 2));
+        var curve = Interpolation.Pchip([0, width, 2 * width, 3 * width], [0, 1, 0, Math.ScaleB(1, 1000)]);
+        Assert.Equal(0, curve.Derivative(width));
+        Assert.Equal(-1.125 / width, curve.Derivative(1.25 * width));
+        Assert.Equal(-1.5 / width, curve.Derivative(1.5 * width));
+        Assert.Equal(0.84375, curve.Evaluate(1.25 * width));
+        Assert.Equal(0.236328125 * width, curve.Integral(width, 1.25 * width));
+        Assert.Equal(0.5 * width, curve.Integral(width, 2 * width));
+    }
+
+    [Fact]
+    public void Pchip_UsesTheRightIntervalWhenScalingRoundsTheQueryToAKnot()
+    {
+        // With t = x / h the first interval is h(3t - t³) / 8. Scaled down, h is the smallest double.
+        var h = Math.ScaleB(1, -51);
+        var curve = Interpolation.Pchip([0, h, 2 * h, Math.ScaleB(1, 1023)], [0, h / 4, h / 4, h / 4]);
+        Assert.Equal(0.228515625 * h, curve.Evaluate(0.75 * h));
+        Assert.Equal(0.28125, curve.Derivative(0.5 * h));
+        Assert.Equal(0.0955810546875 * h * h, curve.Integral(0, 0.75 * h));
+    }
+
+    [Fact]
+    public void Tangent_FollowsTheSlopeThatDerivativeGives()
+    {
+        // The parabola 1 + x² is flat at zero. A slope that is only nearly zero would show at this distance.
+        var flat = Interpolation.CubicSpline([0, 7, 14], [1, 50, 197]);
+        Assert.Equal(0, flat.Derivative(0));
+        Assert.Equal(1, flat.Evaluate(-1e16, Extrapolation.Tangent));
+        Assert.Equal(1e16, flat.Integral(-1e16, 0, Extrapolation.Tangent));
+
+        var uneven = Interpolation.CubicSpline([0.1, 0.3, 1.7, 1.9], [0.3, 0.7, -0.4, 0.9]);
+        var pchip = Interpolation.Pchip([0.1, 0.3, 1.7, 1.9], [0.3, 0.7, -0.4, 0.9]);
+        foreach (var curve in new[] { uneven, pchip })
+        {
+            var start = curve.Derivative(curve.Start);
+            var end = curve.Derivative(curve.End);
+            foreach (var distance in new[] { 0.25, 1e3, 1e12 })
+            {
+                var left = curve.Start - distance;
+                var right = curve.End + distance;
+                Close(0.3 + start * (left - curve.Start), curve.Evaluate(left, Extrapolation.Tangent));
+                Close(0.9 + end * (right - curve.End), curve.Evaluate(right, Extrapolation.Tangent));
+            }
+        }
+
+        static void Close(double expected, double actual) =>
+            Assert.Equal(expected, actual, 1e-15 + 1e-15 * Math.Abs(expected));
+    }
+
+    [Theory]
+    [InlineData(-600, 900)]
+    [InlineData(-600, -900)]
+    [InlineData(600, 900)]
+    public void Tangent_KeepsItsDigitsAtExtremeScales(int widthExponent, int heightExponent)
+    {
+        // In units of the width and height the curve is 1 + t + 6t², so its tangent at zero is 1 + t.
+        var width = Math.ScaleB(1, widthExponent);
+        var height = Math.ScaleB(1, heightExponent);
+        var curve = Interpolation.CubicSpline([0, width, 2 * width], [height, 8 * height, 27 * height]);
+        Assert.Equal(-7 * height, curve.Evaluate(-8 * width, Extrapolation.Tangent));
+
+        // At this distance only the slope matters. For the first two curves the fraction t is beyond the largest double.
+        const int Far = 700;
+        Assert.Equal(-Math.ScaleB(1, Far - widthExponent + heightExponent),
+            curve.Evaluate(-Math.ScaleB(1, Far), Extrapolation.Tangent));
+        const int Near = 500 - 700;
+        Assert.Equal(height * (1 - Math.ScaleB(1, Near - widthExponent)),
+            curve.Evaluate(-Math.ScaleB(1, Near), Extrapolation.Tangent));
     }
 
     [Fact]
@@ -234,6 +299,30 @@ public sealed class InterpolationCalculusTests
         var curve = Interpolation.CubicSpline([0, Narrow, Wide, 2 * Wide], [0, 0, 1e300, 0]);
         Assert.Equal(-2e-15, curve.Derivative(0), 1e-29);
         Assert.Equal(-1e-15, curve.Derivative(0.25 * Narrow), 1e-29);
+
+        // The tangent at zero uses the same slope, and also when the curve is raised.
+        Assert.Equal(2e85, curve.Evaluate(-1e100, Extrapolation.Tangent), 1e71);
+        const double Base = 1.0 / (1 << 20);
+        var raised = Interpolation.CubicSpline([0, Narrow, Wide, 2 * Wide], [Base, Base, 1e300, Base]);
+        Assert.Equal(1e-15, raised.Integral(-1, 0, Extrapolation.Tangent) - Base, 1e-21);
+    }
+
+    [Fact]
+    public void Derivative_RoundsOnceNearTheSmallestDouble()
+    {
+        // After the peak the curve is h(1 - t²(3 - 2t)), and its slope halfway down is 1.5 times the mean slope. Here
+        // the mean is 0.4 times the smallest double, which rounds to zero on its own.
+        var width = Math.ScaleB(1, 200);
+        var peak = Interpolation.Pchip([0, width, 2 * width, 3 * width], [0, Math.ScaleB(0.4, -874), 0, 1]);
+        Assert.Equal(-double.Epsilon, peak.Derivative(1.5 * width));
+
+        // This curve is Ht² on both sides of zero, and the query is a tiny fraction t of the interval.
+        var height = Math.ScaleB(1, 200);
+        var curve = Interpolation.Pchip([-0.7, 0, 0.7], [height, 0, height]);
+        var query = 12345 * double.Epsilon;
+        var expected = 2 * height / 0.7 / 0.7 * query;
+        Assert.Equal(expected, curve.Derivative(query), 1e-15 * expected);
+        Assert.Equal(-expected, curve.Derivative(-query), 1e-15 * expected);
     }
 
     [Fact]
@@ -347,6 +436,59 @@ public sealed class InterpolationCalculusTests
         Assert.Equal(Math.ScaleB(0.625, -74), pchip.Integral(0, width), 1e-37);
         Assert.Equal(Math.ScaleB(1.625, -74), pchip.Integral(0, 2 * width), 1e-37);
         Assert.Equal(Math.ScaleB(0.1796875, -74), pchip.Integral(0, width / 2), 1e-37);
+
+        // In units of the smallest double the first slopes are 3 and 0. The average height is (2002 + 1001 * 3 / 6) / 2,
+        // or 1251.25, and the area is 1252501.25.
+        const double Unit = double.Epsilon;
+        var beside = Interpolation.Pchip([0, 1001, 2002, 3003], [0, 2002 * Unit, 2002 * Unit, 1]);
+        Assert.Equal(1252501 * Unit, beside.Integral(0, 1001));
+    }
+
+    [Fact]
+    public void Integral_KeepsTheAreaOfATinyPartOfAWideInterval()
+    {
+        // Each curve is a line through zero, so the area is half the slope times the square of the limit. As a fraction
+        // of the interval, the limit is below the smallest double.
+        var wide = Math.ScaleB(1, 1000);
+        Assert.Equal(Math.ScaleB(1, -601), Interpolation.Linear([0, wide], [0, wide]).Integral(0, Math.ScaleB(1, -300)));
+        var width = Math.ScaleB(1, 664);
+        var pchip = Interpolation.Pchip([-width, 0, width], [-width, 0, width]);
+        Assert.Equal(Math.ScaleB(1, -831), pchip.Integral(0, Math.ScaleB(1, -415)));
+        Assert.Equal(Math.ScaleB(-1, -831), pchip.Integral(Math.ScaleB(-1, -415), 0));
+
+        // Here the product of the fraction and the rise is an ordinary number, but the fraction has only a few digits.
+        var limit = Math.ScaleB(1.3, -70);
+        var area = Math.ScaleB(limit * limit, -101);
+        Assert.Equal(area, Interpolation.Linear([0, wide], [0, Math.ScaleB(1, 900)]).Integral(0, limit), 1e-15 * area);
+
+        // Here the fraction and the rise fit, and their product does not.
+        var slight = Interpolation.Linear([0, wide], [0, Math.ScaleB(1, -664)]);
+        Assert.Equal(Math.ScaleB(1, -865), slight.Integral(0, Math.ScaleB(1, 400)));
+    }
+
+    [Fact]
+    public void Integral_AgreesWithEvaluateFarOutsideAlmostStraightSamples()
+    {
+        // Simpson's rule is exact for a cubic. The curve bends so little that rounding the slope of its first interval
+        // would change its cubic term.
+        var curve = Interpolation.Pchip([0, 0.7, 1.5, 2.1], [0, 0.21, 0.45000000000001, 0.63]);
+        foreach (var far in new[] { 1e9, 1e12 })
+        {
+            var simpson = far / 6 * (curve.Evaluate(-far, Extrapolation.Extend)
+                + 4 * curve.Evaluate(-1.5 * far, Extrapolation.Extend) + curve.Evaluate(-2 * far, Extrapolation.Extend));
+            Assert.Equal(simpson, curve.Integral(-2 * far, -far, Extrapolation.Extend), 1e-14 * Math.Abs(simpson));
+        }
+    }
+
+    [Fact]
+    public void Integral_IsZeroBetweenEqualLimits()
+    {
+        // The curve itself is beyond the largest double at 1e200.
+        var curve = Interpolation.CubicSpline([0, 1, 2], [0, 1, 4]);
+        Assert.Equal(0, curve.Integral(1e200, 1e200, Extrapolation.Extend));
+        Assert.Equal(0, curve.Integral(0.5, 0.5));
+        Assert.Equal(double.NaN, curve.Integral(1e200, 1e200));
+        Assert.Equal(double.NaN, curve.Integral(double.NaN, double.NaN, Extrapolation.Extend));
     }
 
     [Fact]
