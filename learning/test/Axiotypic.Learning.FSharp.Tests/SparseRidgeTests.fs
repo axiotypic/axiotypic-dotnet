@@ -52,3 +52,22 @@ let ``cross validation accepts a sparse matrix`` () =
 
     Assert.Equal<int seq>(report.FoldAssignments, again.FoldAssignments)
     Assert.Equal(1.6, again.MeanFoldScore, 12)
+
+[<Fact>]
+let ``a pipeline scales the columns of a sparse matrix`` () =
+    // Column 1 has two ones in four rows, so its scale is 1/2 and the scaled values are 2. With x̄ = 1, Σ(x − x̄)² = 4
+    // and Σ(x − x̄)y = 8, so the slope is 8 / (4 + 4) and the intercept 3 − 1.
+    let features = ones 4 [| 0; 2 |]
+    let plan = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(penalty = 4.))
+    let model = plan.Fit(features, ReadOnlySpan [| 5.; 1.; 5.; 1. |])
+    let scales = model.Scaler.Scales.ToArray()
+    Assert.Equal<float>([| 1.; 0.5; 1. |], scales)
+    Assert.Equal(1., model.Model.Slopes[1], 12)
+    Assert.Equal(2., model.Model.Intercept, 12)
+
+    let predictions = model.Predict(ones 2 [| 1 |])
+    Assert.Equal(2., predictions[0], 12)
+    Assert.Equal(4., predictions[1], 12)
+
+    let report = Validation.CrossValidate(plan, features, [| 5.; 1.; 5.; 1. |], Splits.KFold(folds = 2))
+    Assert.Equal(4, report.Predictions.Count)

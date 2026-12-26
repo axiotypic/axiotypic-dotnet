@@ -15,14 +15,32 @@ internal static class SparseData
         DenseData.CheckTargets(targets);
     }
 
+    internal static void CheckFeatures(SparseMatrix<double> features, int featureCount)
+    {
+        if (features.ColumnCount != featureCount)
+        {
+            throw new ArgumentException($"Expected {featureCount} features per row.", nameof(features));
+        }
+
+        CheckFeatures(features);
+    }
+
     internal static void CheckFeatures(SparseMatrix<double> features)
+    {
+        if (FindNonfinite(features) is var (row, column))
+        {
+            throw new ArgumentException($"Feature at row {row}, column {column} must be finite.", nameof(features));
+        }
+    }
+
+    // Gets the position of the first value that is not finite, or null.
+    internal static (int Row, int Column)? FindNonfinite(SparseMatrix<double> features)
     {
         if (TensorPrimitives.IsFiniteAll(features.Values))
         {
-            return;
+            return null;
         }
 
-        // Find the first fault only after the fast check, to report where it is.
         for (var row = 0; row < features.RowCount; row++)
         {
             var values = features.RowValues(row);
@@ -30,10 +48,11 @@ internal static class SparseData
             {
                 if (!double.IsFinite(values[k]))
                 {
-                    throw new ArgumentException(
-                        $"Feature at row {row}, column {features.RowColumns(row)[k]} must be finite.", nameof(features));
+                    return (row, features.RowColumns(row)[k]);
                 }
             }
         }
+
+        return null;
     }
 }

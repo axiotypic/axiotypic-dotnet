@@ -80,7 +80,7 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
     public double[] Predict(SparseMatrix<double> features)
     {
         ArgumentNullException.ThrowIfNull(features);
-        CheckFeatures(features);
+        SparseData.CheckFeatures(features, FeatureCount);
         var output = new double[features.RowCount];
         PredictChecked(features, output);
         return output;
@@ -93,23 +93,13 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
     public void PredictInto(SparseMatrix<double> features, Span<double> destination)
     {
         ArgumentNullException.ThrowIfNull(features);
-        CheckFeatures(features);
+        SparseData.CheckFeatures(features, FeatureCount);
         if (features.RowCount != destination.Length)
         {
             throw new ArgumentException("Supply one destination element per row.", nameof(destination));
         }
 
         PredictChecked(features, destination);
-    }
-
-    private void CheckFeatures(SparseMatrix<double> features)
-    {
-        if (features.ColumnCount != FeatureCount)
-        {
-            throw new ArgumentException($"Expected {FeatureCount} features per row.", nameof(features));
-        }
-
-        SparseData.CheckFeatures(features);
     }
 
     private void PredictChecked(SparseMatrix<double> features, Span<double> destination)
