@@ -72,8 +72,8 @@ The top level has exactly two fields:
 - `content`: the saved object, with its own `format` and `version`. A schema saved alone has the same content as one
   embedded in a fit.
 
-The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior` and
-`axiotypic.pipeline`.
+The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
+`axiotypic.pipeline` and `axiotypic.sparse-pipeline`.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -637,6 +637,61 @@ if it returns a model from this library with the right number of features.
 `Pipeline.Load<IRegressionModel>` accepts any of them. The property `TrainingData` gives the [training
 data](#training-data) value, and throws `NotSupportedException` for a model that has no saved form.
 
+## The fields of a sparse pipeline
+
+Learning also owns `axiotypic.sparse-pipeline`, for models whose features are a sparse matrix. Version 1 has the same
+three fields as a pipeline: `features`, `elementType` and `steps`. The steps are one `sparseRidge`, or one `sparseScaler`
+and then one `sparseRidge`. All their fields are always present.
+
+```json
+{
+  "format": "axiotypic.sparse-pipeline",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "steps": [
+    { "kind": "sparseScaler", "scales": { "array": "scales" } },
+    {
+      "kind": "sparseRidge",
+      "penalty": 3,
+      "intercept": 2.5,
+      "interceptExponent": 0,
+      "slopes": { "array": "slopes" },
+      "slopeExponent": 0,
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+| Step | Fields |
+| --- | --- |
+| `sparseScaler` | `scales`. The model divides each feature by its scale. |
+| `sparseRidge` | `penalty`, `iterations` and `errorBound`, as the model reports them. The other four give the coefficients. |
+
+**Coefficients.** The intercept is `intercept` × 2^`interceptExponent`. Each slope is its value in `slopes` ×
+2^`slopeExponent`. Both exponents are zero, unless a coefficient is so small that a `float64` cannot hold all its
+digits. The model then predicts from these values and not from the rounded public ones.
+
+**Why a separate format.** Version 0.22.0 of Learning reads version 1 of `axiotypic.pipeline`. New steps in that format
+would need version 2. A writer writes only the newest version, so version 0.22.0 could then read no new dense file,
+although nothing in those files had changed.
+
+**Checks.** Every number is finite. The penalty is positive, and `iterations` and `errorBound` are not negative. Each
+scale is positive and at least the smallest normal `float64`. The exponents are from -2048 to 2048, and no coefficient can
+be too large for a `float64`. The limit on [columns in a design](#limits) does not apply, because each feature takes 8
+bytes or more in the file.
+
+**Training data.** The file always says `none`. A slope or a scale can still describe one training row, if no other row
+has a value in that column.
+
+**What cannot be saved.** The rules are those of a dense pipeline. An application's own model and a pipeline inside a
+pipeline fail with `UnknownStep` before the first byte.
+
+**Loading.** `SparsePipeline.Load<TModel>` reads a file with a scaler, and `SparseRidgeRegressionModel.Load` reads one
+without. Each fails with `UnsupportedContent` for the other kind.
+
 ## The fields of a posterior
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 1 has these fields:
@@ -843,17 +898,17 @@ coefficients. That change adds fields. Until the first stable release, it can ch
 
 | Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning pipeline (L2) |
 | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline` and `axiotypic.sparse-pipeline` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
 | In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, intervals of imported curves | Steps in order, feature count, element type, single values |
-| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, exact ridge numbers |
-| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`, `int32`, `int64` and `uint8` for exact numbers |
+| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers |
+| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model |
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | None. Features are positions until the schema adapter exists. |
 | NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed |
-| Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean |
+| Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean. |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
 
 Every format can follow every rule. Three need care:

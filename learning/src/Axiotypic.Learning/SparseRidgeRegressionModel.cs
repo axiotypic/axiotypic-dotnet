@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
 
@@ -72,6 +73,33 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
     /// from the gradient of the loss. It does not include the rounding error in that gradient or in a prediction.
     /// </remarks>
     public double ErrorBound { get; }
+
+    /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous, because the
+    /// coefficients come from the rows. A slope can describe one row if only that row has a value in the column.</remarks>
+    public SavedTrainingData TrainingData => SparsePipelineFormat.TrainingDataOf(this);
+
+    // The constructor makes the same model from these values.
+    internal (double Intercept, int InterceptExponent, double[] Slopes, int SlopeExponent) State => _scaledSlopes is null
+        ? (Intercept, 0, _slopes, 0)
+        : (_scaledIntercept, _interceptExponent, _scaledSlopes, _slopeExponent);
+
+    /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new model gives exactly the predictions of the original. It cannot continue training. Use
+    /// <see cref="SparsePipeline.Load{TModel}"/> for a model that was saved with its column scales.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or
+    /// holds a pipeline.</exception>
+    public static SparseRidgeRegressionModel Load(Stream source, SavedFileLimits? limits = null) =>
+        SparsePipelineFormat.LoadModel(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Writes this model to a stream as one complete file for prediction, and leaves the stream open.</summary>
+    /// <param name="destination">Receives nothing if the file exceeds a limit.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        SparsePipelineFormat.Save(destination, null, this, limits ?? SavedFileLimits.Default);
 
     /// <summary>Returns predictions in input row order.</summary>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a

@@ -135,10 +135,11 @@ predictions are. With a tiny penalty, very different slopes can give almost the 
 or columns on very different scales, can need many more iterations. Rounding can also keep the bound above the
 tolerance. The fit then uses every iteration before it fails, so try a larger tolerance or penalty.
 
-**Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept, and it cannot be
-saved yet. It works with `SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its
-spread, rounding costs the intercept some digits. Use `Ridge` for such data. To choose the penalty,
-[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see.
+**Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
+`SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
+intercept some digits. Use `Ridge` for such data. To choose the penalty,
+[compare several](#validate-a-plan-on-sparse-features) on rows that the fit did not see. To use the model in another
+program, [save it](#save-a-sparse-model).
 
 ### Scale sparse columns
 
@@ -399,6 +400,46 @@ and time than the size of the file suggests. The checksum finds accidental damag
 
 [Rules for saved files][saved-files] describes the layout. The [saved pipeline tests][saved-tests] show the exact text of
 version 1.
+
+### Save a sparse model
+
+A fitted sparse pipeline has the same `Save` method, and `SparsePipeline.Load` reads the file. This continues the
+[scaling example](#scale-sparse-columns).
+
+```csharp
+using (var file = File.Create("words.pipeline"))
+{
+    scaledModel.Save(file);
+}
+
+using var savedWords = File.OpenRead("words.pipeline");
+var loadedWords = SparsePipeline.Load<SparseRidgeRegressionModel>(savedWords);
+double[] laterScores = loadedWords.Predict(counts); // The same bits as scaledModel.Predict(counts)
+```
+
+```fsharp
+let saveWords (model: FittedSparsePipeline<SparseRidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadWords path =
+    use file = File.OpenRead path
+    SparsePipeline.Load<SparseRidgeRegressionModel> file
+```
+
+**Without scaling.** You can also save a model that you fitted without a pipeline, such as `sparse` in the
+[first example](#fit-features-that-are-mostly-zero). Call `sparse.Save(file)`, then
+`SparseRidgeRegressionModel.Load(file)`. Each `Load` refuses the other kind of file, and its message names the method to
+use. A file from a sparse pipeline has its own format, so `Pipeline.Load` cannot read it.
+
+**Save the words too.** The file keeps columns by position. A new document must put each word in the same column as the
+training rows did, so save your list of words in that order.
+
+**Privacy.** `TrainingData` is `None`, because the file holds only the scales, the coefficients, the penalty, the number
+of iterations and the error bound. That does not make it anonymous. If only one training row has a value in a column, the
+slope and the scale of that column describe that row.
+
+The rest is the same as for a dense pipeline. The errors, limits and advice on files from other people apply here too.
 
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
