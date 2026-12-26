@@ -150,7 +150,7 @@ public sealed class JacobiSvdTests
                 var product = new ExactProductSum();
                 for (var i = 0; i < rows; i++)
                 {
-                    product.AddProduct(left[i * count + j], left[i * count + k]);
+                    product.AddProduct(left[i, j], left[i, k]);
                 }
 
                 // The tolerance of the convergence test, √4096 ε, and the same again for the error of the sums.

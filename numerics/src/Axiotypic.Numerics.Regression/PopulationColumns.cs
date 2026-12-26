@@ -49,7 +49,7 @@ internal sealed class PopulationColumns
         }
 
         var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(scaled, [_n, _p]));
-        var rows = qr.GetQ();
+        var rows = qr.CopyQ();
         _q = new double[rows.Length];
         for (var i = 0; i < _n; i++)
         {
@@ -59,7 +59,7 @@ internal sealed class PopulationColumns
             }
         }
 
-        _r = qr.GetR();
+        _r = qr.CopyR();
         for (var i = 0; i < _p; i++)
         {
             for (var j = i; j < _p; j++)

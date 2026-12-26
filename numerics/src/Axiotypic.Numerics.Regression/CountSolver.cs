@@ -279,7 +279,7 @@ internal sealed class CountSolver
         var svd = solver.TryFactor(solver._weighted) ?? throw NotRepeated();
 
         // sqrt(W) D = U S Vᵀ, so the row d of the design has the coordinates d V S⁻¹.
-        var vt = svd.GetVT();
+        var vt = svd.CopyVT();
         var result = new double[solver._design.Length];
         for (var i = 0; i < n; i++)
         {
@@ -300,7 +300,7 @@ internal sealed class CountSolver
     // XW spans them for any nonsingular W, so rounding in W does no harm, but the product itself must be accurate.
     private void Rotate(SvdFactorization design)
     {
-        var vt = design.GetVT();
+        var vt = design.CopyVT();
         for (var j = 0; j < _p; j++)
         {
             for (var m = 0; m < _p; m++)
@@ -489,7 +489,7 @@ internal sealed class CountSolver
         }
 
         // sqrt(W) X = U S Vᵀ. Add V S⁻² Vᵀ times the remaining score.
-        var vt = svd.GetVT();
+        var vt = svd.CopyVT();
         for (var j = 0; j < _p; j++)
         {
             var vector = vt.AsSpan(j * _p, _p);
@@ -555,7 +555,7 @@ internal sealed class CountSolver
         }
 
         // The basis is XW, so W maps the coefficients and their covariance factor back.
-        var vt = svd.GetVT();
+        var vt = svd.CopyVT();
         var beta = new double[_p];
         var factor = new double[vt.Length];
         for (var j = 0; j < _p; j++)
@@ -580,7 +580,7 @@ internal sealed class CountSolver
             return new NotConverged(iterations);
         }
 
-        var u = svd.GetU();
+        var u = svd.CopyU();
         var leverage = new double[_n];
         for (var i = 0; i < _n; i++)
         {

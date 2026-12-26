@@ -102,7 +102,7 @@ public sealed class BatchedSolveTests
         double[] data = [4, 2, -2, 2, 10, 5, -2, 5, 14];
         var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(data, [3, 3]));
         Array.Clear(data);
-        Array.Clear(factor.GetL());
+        factor.GetL().AsTensorSpan().Clear();
         // Column-major right-hand sides include a zero column and a signed column.
         double[] rhs = [2, 37, 50, 0, 0, 0, -4, 4, 20];
         var b = new ReadOnlyTensorSpan<double>(rhs, [3, 3], [1, 3]);

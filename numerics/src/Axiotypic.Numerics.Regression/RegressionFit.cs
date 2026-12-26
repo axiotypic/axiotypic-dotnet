@@ -367,7 +367,7 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
 
         var transpose = new ReadOnlyTensorSpan<double>(factors, [width, count], [1, width]);
         var qr = QrFactorization.Create(transpose, pivotColumns: true);
-        var r = qr.GetR();
+        var r = qr.CopyR();
         // A triangle can be nearly singular although each of its diagonals is large, so they do not show the rank.
         if (SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(r, [count, count]))[^1] <= tolerance)
         {

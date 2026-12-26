@@ -288,8 +288,11 @@ public sealed partial class CholeskyFactorization
         return solution;
     }
 
-    /// <summary>Returns a row-major copy of the lower triangular factor.</summary>
-    public double[] GetL()
+    /// <summary>Returns a new matrix with the lower triangular factor, and zeros above its diagonal.</summary>
+    public NumericMatrix<double> GetL() => new(CopyL(), Order, Order);
+
+    // For code in the libraries that reads the entries row by row from one array.
+    internal double[] CopyL()
     {
         var result = (double[])_factor.Clone();
         for (var i = 0; i < Order; i++)

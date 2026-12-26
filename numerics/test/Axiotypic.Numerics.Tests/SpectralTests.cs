@@ -43,8 +43,8 @@ public sealed class SpectralTests
             var matrix = new ReadOnlyTensorSpan<double>(a, [m, n]);
             var svd = SvdFactorization.Create(matrix);
             Assert.Equal(rank, svd.Rank);
-            SpectralReferenceTests.Orthonormal(svd.GetU(full: true), m, m);
-            SpectralReferenceTests.Orthonormal(svd.GetVT(), n, n);
+            SpectralReferenceTests.Orthonormal(svd.GetU(full: true).ToRowMajor(), m, m);
+            SpectralReferenceTests.Orthonormal(svd.GetVT().ToRowMajor(), n, n);
             var fit = LeastSquares.SolveMinimumNorm(matrix, b);
             Assert.InRange(fit.ResidualNorm, 0, 1e-10);
         }
@@ -80,7 +80,8 @@ public sealed class SpectralTests
             }
         }
 
-        var vectors = SymmetricEigenDecomposition.Create(new ReadOnlyTensorSpan<double>(a, [n, n])).GetEigenvectors();
+        var vectors = SymmetricEigenDecomposition.Create(new ReadOnlyTensorSpan<double>(a, [n, n])).GetEigenvectors()
+            .ToRowMajor();
         for (var j = 0; j < n; j++)
         {
             UnitLength(vectors.Where((_, index) => index % n == j));
@@ -98,7 +99,7 @@ public sealed class SpectralTests
             a[i] = 2 * rng.NextDouble() - 1;
         }
 
-        var vectors = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [n, n])).GetVT();
+        var vectors = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [n, n])).GetVT().ToRowMajor();
         for (var i = 0; i < n; i++)
         {
             UnitLength(vectors.Skip(i * n).Take(n));
@@ -137,15 +138,15 @@ public sealed class SpectralTests
         var eigen = SymmetricEigenDecomposition.Create(matrix);
         Assert.Equal<double[]>([3, -1, -1, 3], source);
         Array.Clear(source);
-        Array.Clear(svd.GetU());
-        Array.Clear(svd.GetVT(full: true));
-        Array.Clear(eigen.GetEigenvectors());
-        Array.Clear(svd.GetPseudoInverse());
+        svd.GetU().AsTensorSpan().Clear();
+        svd.GetVT(full: true).AsTensorSpan().Clear();
+        eigen.GetEigenvectors().AsTensorSpan().Clear();
+        svd.GetPseudoInverse().AsTensorSpan().Clear();
         Assert.Equal<double[]>([2, 4], eigen.Eigenvalues.ToArray());
-        SpectralReferenceTests.Orthonormal(eigen.GetEigenvectors(), 2, 2);
+        SpectralReferenceTests.Orthonormal(eigen.GetEigenvectors().ToRowMajor(), 2, 2);
         Assert.Equal(1, svd.Solve([2, 2])[0], 1e-14);
         Assert.Equal(-1, svd.Solve([4, -4])[1], 1e-14);
-        Assert.Equal(0.375, svd.GetPseudoInverse()[0], 1e-14);
+        Assert.Equal(0.375, svd.GetPseudoInverse().ToRowMajor()[0], 1e-14);
     }
 
     [Fact]
@@ -186,7 +187,7 @@ public sealed class SpectralTests
         Assert.Equal(1, svd.GetRank(0.25));
         Assert.Equal(0, svd.GetRank(1));
         Assert.Equal<double[]>([1, 0], svd.Solve([8, 2], 0.25));
-        Assert.Equal<double[]>([0.125, 0, 0, 0], svd.GetPseudoInverse(0.25));
+        Assert.Equal<double[]>([0.125, 0, 0, 0], svd.GetPseudoInverse(0.25).ToRowMajor());
         var fit = LeastSquares.SolveMinimumNorm(matrix, new[] { 3, 4 }, double.MaxValue);
         Assert.Equal(0, fit.Rank);
         Assert.Equal(2, fit.DegreesOfFreedom);
@@ -243,7 +244,7 @@ public sealed class SpectralTests
         Assert.Equal(double.Epsilon, small / large);
         Assert.Equal(2, svd.GetRank(double.Epsilon));
         Assert.Equal<double[]>([1, 1, 0], svd.Solve([large, small, cutoff], double.Epsilon));
-        Assert.Equal(1 / small, svd.GetPseudoInverse(double.Epsilon)[4]);
+        Assert.Equal(1 / small, svd.GetPseudoInverse(double.Epsilon).ToRowMajor()[4]);
     }
 
     [Fact]
@@ -279,7 +280,7 @@ public sealed class SpectralTests
         double[] expected = [-e, -e, 2 * e, 1];
         Assert.Equal(expected, eigen.Eigenvalues.ToArray());
         Assert.Equal(expected, SymmetricEigenDecomposition.ComputeEigenvalues(matrix));
-        var vectors = eigen.GetEigenvectors();
+        var vectors = eigen.GetEigenvectors().ToRowMajor();
         SpectralReferenceTests.Orthonormal(vectors, 4, 4);
         Assert.Equal(1, Math.Abs(vectors[4 * isolated + 3]));
         for (var i = 0; i < 4; i++)
@@ -327,7 +328,7 @@ public sealed class SpectralTests
 
         var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [m, 2]));
         Assert.Equal(2, svd.Rank);
-        var u = svd.GetU();
+        var u = svd.GetU().ToRowMajor();
         var dot = 0.0;
         for (var i = 0; i < m / 2; i++)
         {
@@ -359,7 +360,7 @@ public sealed class SpectralTests
         var x = Math.ScaleB(1, first);
         var y = Math.ScaleB(1, second);
         var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>([x, y, 0, y], [2, 2]));
-        SpectralReferenceTests.Orthonormal(svd.GetU(), 2, 2);
+        SpectralReferenceTests.Orthonormal(svd.GetU().ToRowMajor(), 2, 2);
         Assert.Equal(first > second ? 1 : Math.Sqrt(2), svd.SingularValues[0] / Math.Max(x, y), 1e-14);
         var product = svd.SingularValues[0] * svd.SingularValues[1];
         Assert.Equal(x * y, product, 1e-14);
@@ -393,7 +394,7 @@ public sealed class SpectralTests
         var column = new ReadOnlyTensorSpan<double>([e, e], [2, 1]);
         var svd = SvdFactorization.Create(column);
         Assert.Equal(e, svd.SingularValues[0]);
-        SpectralReferenceTests.Orthonormal(svd.GetU(), 2, 1);
+        SpectralReferenceTests.Orthonormal(svd.GetU().ToRowMajor(), 2, 1);
         Assert.Equal(1, svd.Solve([e, e])[0], 1e-14);
         Assert.Throws<OverflowException>(() => svd.GetPseudoInverse());
         var tiny = new ReadOnlyTensorSpan<double>([2 * e, e, e, 2 * e], [2, 2]);
@@ -422,7 +423,7 @@ public sealed class SpectralTests
         var eigen = SymmetricEigenDecomposition.Create(a);
         Assert.Equal(-1.3, eigen.Eigenvalues[0] / 1e308, 1e-14);
         Assert.Equal(1.3, eigen.Eigenvalues[1] / 1e308, 1e-14);
-        SpectralReferenceTests.Orthonormal(eigen.GetEigenvectors(), 2, 2);
+        SpectralReferenceTests.Orthonormal(eigen.GetEigenvectors().ToRowMajor(), 2, 2);
     }
 
     [Fact]

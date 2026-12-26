@@ -94,8 +94,8 @@ public sealed class SymmetricEigenDecomposition
         return Decompose(DenseMatrix.CopyTriangle(matrix, n, triangle), n, null);
     }
 
-    /// <summary>Returns a row-major copy of Q. Each column is a unit eigenvector in eigenvalue order.</summary>
-    public double[] GetEigenvectors() => Jacobi.ToRowMajor(_vectors, Order, Order);
+    /// <summary>Returns Q as a new matrix. Each column is a unit eigenvector in eigenvalue order.</summary>
+    public NumericMatrix<double> GetEigenvectors() => new(Jacobi.ToRowMajor(_vectors, Order, Order), Order, Order);
 
     private const double Tiny = 1e-150;
 

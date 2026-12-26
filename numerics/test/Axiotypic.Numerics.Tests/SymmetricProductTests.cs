@@ -250,7 +250,7 @@ public sealed class SymmetricProductTests
         double[] values = [4, 2, 2, 10];
         var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(values, [2, 2]));
         Array.Clear(values);
-        Array.Clear(factor.GetL());
+        factor.GetL().AsTensorSpan().Clear();
         Assert.Equal(Math.Log(36), factor.LogDeterminant(), 1e-14);
     }
 

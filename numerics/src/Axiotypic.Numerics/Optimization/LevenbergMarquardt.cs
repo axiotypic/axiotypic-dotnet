@@ -218,7 +218,7 @@ public static partial class LevenbergMarquardt
                 qr.ApplyQ(_scratch, _scratch, transpose: true);
                 _right.Clear();
                 _scratch[..Math.Min(point.Length, residuals.Length)].CopyTo(_right);
-                var r = qr.GetR();
+                var r = qr.CopyR();
                 var rejection = SolverStatus.Stagnation;
                 while (true)
                 {
