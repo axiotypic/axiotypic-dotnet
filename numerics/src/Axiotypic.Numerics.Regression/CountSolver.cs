@@ -21,18 +21,39 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         }
 
         var binomial = (BinomialResponse)response;
-        var tail = Math.Exp(-Math.Abs(eta));
-        var sum = 1 + tail;
-        var correction = sum == 1 ? tail : Math.Log(sum) * (tail / (sum - 1));
-        var logP = Math.Min(eta, 0) - correction;
-        var logQ = Math.Min(-eta, 0) - correction;
-        var p = (eta < 0 ? tail : 1) / sum;
-        var q = (eta < 0 ? 1 : tail) / sum;
+        var (p, q, logP, logQ) = Probabilities(eta);
         var n = binomial.Trials[index];
         var y = binomial.Successes[index];
         var failures = n - y;
         var deviance = UnitDeviance(y, n, p, logP) + UnitDeviance(failures, n, q, logQ);
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
+    }
+
+    // The score and the row log likelihood, less a constant that differs from that of LogKernel. Use it only to compare
+    // values of eta. It costs much less than Evaluate.
+    internal static (double Score, double LogLikelihood) Compare(Response response, int index, double eta)
+    {
+        if (response is PoissonResponse poisson)
+        {
+            var count = poisson.Counts[index];
+            var mean = Math.Exp(eta);
+            return (count - mean, count * eta - mean);
+        }
+
+        var binomial = (BinomialResponse)response;
+        var (p, q, logP, logQ) = Probabilities(eta);
+        var y = binomial.Successes[index];
+        var failures = binomial.Trials[index] - y;
+        return (y * q - failures * p, y * logP + failures * logQ);
+    }
+
+    private static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
+    {
+        var tail = Math.Exp(-Math.Abs(eta));
+        var sum = 1 + tail;
+        var correction = sum == 1 ? tail : Math.Log(sum) * (tail / (sum - 1));
+        return ((eta < 0 ? tail : 1) / sum, (eta < 0 ? 1 : tail) / sum, Math.Min(eta, 0) - correction,
+            Math.Min(-eta, 0) - correction);
     }
 
     // The part of the row log likelihood that LogKernel leaves out, because it does not depend on the mean.

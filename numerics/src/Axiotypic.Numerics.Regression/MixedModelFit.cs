@@ -106,16 +106,17 @@ public sealed partial class MixedModelFit
     private readonly double[]? _residuals;
     private readonly ModelSchema? _modelSchema;
 
-    internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int iterations, double gradient,
+    internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int order, int iterations, double gradient,
         MixedEstimates estimates, double[] factors)
     {
         _specification = spec;
         _factors = factors;
         Summary = new FitSummary(spec.Design.Schema, spec.Link, spec.Offset?.IsLogExposure, spec.Design.RowCount, iterations);
         Method = method;
+        QuadratureOrder = order;
         ProjectedGradientNorm = gradient;
         Estimates = estimates;
-        if (method != MixedModelMethod.Laplace)
+        if (spec.Response is GaussianResponse)
         {
             _satterthwaite = new(() => SatterthwaiteInference.Evaluate(this));
         }
@@ -140,13 +141,14 @@ public sealed partial class MixedModelFit
         }
     }
 
-    internal MixedModelFit(FitSummary summary, ModelSchema schema, MixedModelMethod method, double gradient,
+    internal MixedModelFit(FitSummary summary, ModelSchema schema, MixedModelMethod method, int order, double gradient,
         MixedEstimates estimates, SmallSampleOutcome<SatterthwaiteSummary>? satterthwaite,
         SmallSampleOutcome<KenwardRogerSummary>? kenwardRoger)
     {
         Summary = summary;
         _modelSchema = schema;
         Method = method;
+        QuadratureOrder = order;
         ProjectedGradientNorm = gradient;
         Estimates = estimates;
         _satterthwaite = satterthwaite is null ? null : new(satterthwaite);
@@ -173,6 +175,9 @@ public sealed partial class MixedModelFit
     public DesignSchema Schema => Summary.Schema;
     /// <summary>Gets the estimation method after resolving the family default.</summary>
     public MixedModelMethod Method { get; }
+    /// <summary>Gets the number of quadrature nodes for each group. It is one for Laplace, and zero for a Gaussian fit,
+    /// which needs no quadrature.</summary>
+    public int QuadratureOrder { get; }
     /// <summary>Gets the factorization used after resolving automatic selection.</summary>
     public MixedModelFactorization Factorization => Estimates.Factorization;
     /// <summary>Gets the number of training rows.</summary>
@@ -189,7 +194,7 @@ public sealed partial class MixedModelFit
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance.Span, [Rank, Rank]);
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
     public double Dispersion => Estimates.Dispersion;
-    /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for Laplace.</summary>
+    /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for counts.</summary>
     public double LogLikelihood => Estimates.LogLikelihood;
     /// <summary>Gets fitted effects in specification order.</summary>
     public IReadOnlyList<FittedGroupEffects> Varying => Estimates.Varying;
@@ -255,7 +260,7 @@ public sealed partial class MixedModelFit
     /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
     /// other inputs (predictors, offsets and trial counts) give back every response.
     /// </remarks>
-    public SavedTrainingData TrainingData => Method == MixedModelMethod.Laplace ? SavedTrainingData.None : SavedTrainingData.Derived;
+    public SavedTrainingData TrainingData => QuadratureOrder == 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 
     /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
     /// <remarks>
