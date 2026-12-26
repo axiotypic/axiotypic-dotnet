@@ -39,6 +39,13 @@ POISSON_POINTS = [
     (979.3562605531002, 2269), (7654.381733217595, 5016), (9972.857996081651, 6611), (10803.45623407956, 7192),
 ]  # fmt: skip
 
+# A mean, a probability, whether it is in the upper tail, and a count. The upper tail at the count is so close to the
+# probability that an error of a few roundings moves the quantile. The last one is too small for a normal number.
+POISSON_CUTOFFS = [
+    (1e-15, 1e-15, True, 0), (0.6931471805599455, 0.5, False, 0), (0.6931471805599455, 0.5, True, 0),
+    (94, 5e-324, True, 669),
+]  # fmt: skip
+
 # Counts for the logarithm alone. At many of them the probability is too small for a double.
 WIDE = [0, 1, 2, 10, 58, 59, 60, 1000, 10**6, 10**9, LARGEST_COUNT]
 
@@ -126,6 +133,18 @@ def point(mean, k):
     }
 
 
+def cutoff(mean, p, upper, k):
+    distribution = Poisson(mean)
+    return {
+        "mean": float(mean),
+        "probability": p,
+        "upper": upper,
+        "quantile": quantile(distribution, p, upper)[0],
+        "count": k,
+        "upperTail": float(tails(distribution, k)[1]),
+    }
+
+
 def check(ours, theirs, tolerance, what):
     if not abs(ours - mpf(float(theirs))) <= tolerance * abs(ours):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
@@ -181,6 +200,7 @@ if __name__ == "__main__":
         "versions": {p: version(p) for p in ("mpmath", "scipy")},
         "distributions": entries,
         "poissonPoints": [point(*p) for p in POISSON_POINTS],
+        "poissonCutoffs": [cutoff(*c) for c in POISSON_CUTOFFS],
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "discrete_distributions.json").write_text(text, encoding="utf-8", newline="\n")

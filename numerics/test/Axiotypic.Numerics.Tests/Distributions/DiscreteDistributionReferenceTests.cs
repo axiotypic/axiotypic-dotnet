@@ -28,6 +28,12 @@ public sealed class DiscreteDistributionReferenceTests
         (979.3562605531002, 2269), (7654.381733217595, 5016), (9972.857996081651, 6611), (10803.45623407956, 7192),
     ];
 
+    private static readonly (double Mean, double Probability, bool Upper, int Count)[] s_poissonCutoffs =
+    [
+        (1e-15, 1e-15, true, 0), (0.6931471805599455, 0.5, false, 0), (0.6931471805599455, 0.5, true, 0),
+        (94, double.Epsilon, true, 669),
+    ];
+
     private static readonly JsonElement s_reference = ReferenceFile.Load("discrete_distributions.json");
 
     private static readonly JsonElement[] s_distributions =
@@ -128,6 +134,26 @@ public sealed class DiscreteDistributionReferenceTests
                 var expected = point.GetProperty(name).GetDouble();
                 AssertClose(expected, actual, steps * Step * expected, $"{what}, {name}");
             }
+        }
+    }
+
+    [Fact]
+    public void PoissonQuantilesThatOneRoundingCanMoveMatchTheReference()
+    {
+        var cutoffs = s_reference.GetProperty("poissonCutoffs").EnumerateArray().ToArray();
+        Assert.Equal(s_poissonCutoffs, cutoffs.Select(c => (
+            c.GetProperty("mean").GetDouble(),
+            c.GetProperty("probability").GetDouble(),
+            c.GetProperty("upper").GetBoolean(),
+            c.GetProperty("count").GetInt32())));
+
+        foreach (var (cutoff, (mean, probability, isUpper, k)) in cutoffs.Zip(s_poissonCutoffs))
+        {
+            var distribution = new PoissonDistribution(mean);
+            Assert.Equal(cutoff.GetProperty("upperTail").GetDouble(), distribution.UpperProbability(k));
+            Assert.Equal(
+                cutoff.GetProperty("quantile").GetInt32(),
+                isUpper ? distribution.UpperQuantile(probability) : distribution.Quantile(probability));
         }
     }
 

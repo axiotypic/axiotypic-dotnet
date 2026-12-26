@@ -57,11 +57,30 @@ public sealed class PoissonDistribution : DiscreteDistribution
 
     private protected override (double Lower, double Upper) GetTails(int k)
     {
+        if (k == 0)
+        {
+            return GetTailsAtZero();
+        }
+
         // More than k events in a fixed time means that event k + 1 comes before its end, and the wait for that event
-        // follows a gamma distribution.
+        // follows a gamma distribution. The scale keeps every digit of a tail too small for a normal number until the
+        // last step.
+        const double Scale = 1.3407807929942597E+154; // 2⁵¹²
         var shape = k + 1.0;
         var (upper, lower) = GammaFunctions.Tails(
-            2.0 * shape, 2.0 * Mean, GammaFunctions.StirlingError(shape), 1.0);
-        return (k == 0 ? Math.Exp(-Mean) : lower, upper);
+            2.0 * shape, 2.0 * Mean, GammaFunctions.StirlingError(shape), Scale);
+        return (lower / Scale, upper / Scale);
+    }
+
+    private (double Lower, double Upper) GetTailsAtZero()
+    {
+        var lower = Math.Exp(-Mean);
+
+        // This is 1 - exp(-µ). Near zero the subtraction would lose digits. Below 1e-8 the third term of the series,
+        // µ³ / 6, is too small to matter.
+        var upper = lower <= 0.5 ? 1.0 - lower
+            : Mean < 1e-8 ? Mean - (0.5 * Mean * Mean)
+            : 2.0 * Math.Sinh(0.5 * Mean) * Math.Exp(-0.5 * Mean);
+        return (lower, upper);
     }
 }

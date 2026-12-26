@@ -4471,5 +4471,39 @@
    "lowerTail": 4.293169082451927e-300,
    "upperTail": 1.0
   }
+ ],
+ "poissonCutoffs": [
+  {
+   "mean": 1e-15,
+   "probability": 1e-15,
+   "upper": true,
+   "quantile": 0,
+   "count": 0,
+   "upperTail": 9.999999999999995e-16
+  },
+  {
+   "mean": 0.6931471805599455,
+   "probability": 0.5,
+   "upper": false,
+   "quantile": 1,
+   "count": 0,
+   "upperTail": 0.5000000000000001
+  },
+  {
+   "mean": 0.6931471805599455,
+   "probability": 0.5,
+   "upper": true,
+   "quantile": 1,
+   "count": 0,
+   "upperTail": 0.5000000000000001
+  },
+  {
+   "mean": 94.0,
+   "probability": 5e-324,
+   "upper": true,
+   "quantile": 670,
+   "count": 669,
+   "upperTail": 1e-323
+  }
  ]
 }
