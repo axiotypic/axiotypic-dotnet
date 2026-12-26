@@ -131,10 +131,12 @@ public sealed class RegressionPermutationTest
                 large.RequireDigits(small, Math.Sqrt(observed * (large.Rank - small.Rank)));
             }
 
-            if (residuals && !double.IsNaN(observed) && small.LosesMeans)
+            if (residuals && !double.IsNaN(observed) &&
+                !(small.GetMeanRounding(large.Sigma) <= StatisticTies.LargestPermutationError))
             {
-                // A sum of these means and a residual loses digits of the means. Both models contain the means, so the residuals
-                // alone give the same statistics. The original order must tie with itself, so the observed fits also use them.
+                // A sum of these means and a residual loses digits of the means. That can break ties between orders, or look like
+                // the tested term. Both models contain the means, so the residuals alone give the same statistics. The original
+                // order must tie with itself, so the observed fits also use them.
                 var response = RegressionFit.SubtractMeans(small.Specification, small.Coefficients);
                 (small, large) = (Uncorrected(small.Specification.WithResponse(response, offset: null)),
                     Uncorrected(large.Specification.WithResponse(response, offset: null)));

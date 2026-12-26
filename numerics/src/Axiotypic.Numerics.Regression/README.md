@@ -195,20 +195,16 @@ F does not depend on the means of the smaller model. So above a limit, both test
 use only the noise or the residuals. They also calculate the observed F again, from the response less the means and the
 offsets. It can then differ from the F of the fits that you supply, which lose the fractions of the offsets.
 
-To decide, they multiply the root of the sum of the squared means by 1.1e-16, the rounding error of a `double`. The limit
-is 0.01 residual standard deviations. With 100 rows, a response reaches it at about 9e12 residual standard deviations from
-zero. With a million rows, that is about 9e10. Offsets also count. The bootstrap also leaves out the means if an observed
-fit needs a second number.
+To decide, they multiply the root of the sum of the squared means by 1.1e-16, the rounding error of a `double`. Offsets
+also count. Each test has its own limit:
 
-Below the limit, the two tests differ:
-
-- **Bootstrap.** Its noise is continuous. Rounding of the simulated means changes the p-value that it estimates by
-  less than 0.00003.
-- **Freedman–Lane.** It has no such bound. If responses repeat, many orders have the same F, and each counts as at
-  least as large as the observed one. Rounding can break these ties. That can happen if the responses are more than
-  about a million residual standard deviations from zero. For six responses near 1e9, one test of all 720 orders gives
-  0.80, and the right p-value is 0.83. To avoid this in a model with an intercept, first subtract a value near their
-  mean from the responses.
+- **Bootstrap.** The limit is 0.01 residual standard deviations. With 100 rows, a response reaches it at about 9e12
+  residual standard deviations from zero. With a million rows, that is about 9e10. Below the limit, rounding of the
+  simulated means changes the p-value that it estimates by less than 0.00003. The bootstrap also leaves out the means if
+  an observed fit needs a second number.
+- **Freedman–Lane.** The limit is 1e-12 residual standard deviations of the larger model. With 100 rows, a response
+  reaches it at about 900 of them from zero. It is so low because responses can repeat. Many orders then have the same F,
+  and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
 
 ## Choose standard errors
 
@@ -535,7 +531,7 @@ Choose the permutation scheme from the study design.
 - **Freedman–Lane** (`scheme: PermutationScheme.FreedmanLane`) is available for Gaussian
   regression with nuisance predictors. It shuffles reduced-model residuals within blocks,
   restores the fitted null means including offsets, and refits both models. If the means are
-  [very large](#resampling-tests-with-large-means), it does not restore them. This requires
+  [large](#resampling-tests-with-large-means), it does not restore them. This requires
   exchangeable errors within blocks. With nuisance predictors the inference is generally
   approximate even after enumerating every permutation. See
   [Winkler et al. (2014)](https://doi.org/10.1016/j.neuroimage.2014.01.060).

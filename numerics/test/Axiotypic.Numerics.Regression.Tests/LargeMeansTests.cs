@@ -126,24 +126,47 @@ public sealed class LargeMeansTests
     }
 
     [Theory]
-    [InlineData(new double[] { 0, 1, 3, 2, 5, 4 }, false)]
-    [InlineData(new double[] { 0, 0, 0, 2, 2, 1 }, true)]
-    public void EveryOrderOfLargeResponsesKeepsItsTies(double[] y, bool perfect)
+    [InlineData(new double[] { 1, 3, 1, 0, 2, 1 }, 0.6 / 7, 600)]
+    [InlineData(new double[] { 0, 1, 3, 2, 5, 4 }, 3.0 / 11, 492)]
+    [InlineData(new double[] { 0, 0, 0, 2, 2, 1 }, double.PositiveInfinity, 12)]
+    public void EveryOrderOfRepeatedResponsesKeepsItsTies(double[] y, double statistic, int extreme)
     {
-        var expected = Compare(0);
-        var actual = Compare(Large);
-        Assert.True(actual.IsExact);
-        Assert.Equal(perfect, double.IsPositiveInfinity(actual.Statistic));
-        Assert.Equal(actual.Statistic, actual.Statistics[0]);
-        Assert.Equal(expected.Extreme, actual.Extreme);
-
-        RegressionPermutationTest Compare(double shift)
+        // Rounding breaks ties long before it could look like the tested term. The counts come from rational arithmetic.
+        foreach (var exponent in new[] { 0, 10, 12, 13, 20, 24, 27, 30, 34, 41, 42, 52 })
         {
-            int[] group = [0, 0, 0, 1, 1, 2];
-            var (reduced, full) = Fit(i => group[i], i => y[i], shift, 0, intercept: true, rows: 6);
-            return RegressionPermutationTest.Compare(reduced, full.Specification, 720, 3, scheme: PermutationScheme.FreedmanLane,
+            var (reduced, full) = FitSix(y, Math.ScaleB(1, exponent));
+            var test = RegressionPermutationTest.Compare(reduced, full.Specification, 720, 3, scheme: PermutationScheme.FreedmanLane,
                 cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(test.IsExact);
+            Assert.Equal(statistic, test.Statistic, 1e-12);
+            Assert.Equal(test.Statistic, test.Statistics[0]);
+            Assert.Equal(extreme, test.Extreme);
         }
+    }
+
+    [Theory]
+    [InlineData(12, false)]
+    [InlineData(13, true)]
+    public void PermutedResponsesHoldTheMeansUntilRoundingCouldBreakATie(int exponent, bool lost)
+    {
+        // The residual standard deviation of the full model is 1.25, so the means could move by 8.9e-13 of it at 2¹².
+        var (reduced, full) = FitSix([1, 3, 1, 0, 2, 1], Math.ScaleB(1, exponent));
+        Assert.Equal(lost, reduced.GetMeanRounding(full.Sigma) > StatisticTies.LargestPermutationError);
+        var test = RegressionPermutationTest.Compare(reduced, full.Specification, 720, 3, scheme: PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var response = lost ? RegressionFit.SubtractMeans(reduced.Specification, reduced.Coefficients)
+            : (GaussianResponse)reduced.Specification.Response;
+        var residuals = Refit(reduced, response).Residuals.ToArray();
+
+        // The second order only swaps the first two rows.
+        var values = response.Values.ToArray();
+        values[0] += residuals[1] - residuals[0];
+        values[1] += residuals[0] - residuals[1];
+        var swapped = Response.Gaussian(values);
+        Assert.Equal(Refit(full, swapped).CompareNested(Refit(reduced, swapped)).Statistic, test.Statistics[1]);
+
+        static GaussianFit Refit(GaussianFit fit, Response response) =>
+            GeneralizedLinearModel.FitGaussian(fit.Specification.WithResponse(response)).GetFitOrThrow();
     }
 
     [Fact]
@@ -237,6 +260,12 @@ public sealed class LargeMeansTests
         int[] often = [4, 9, 10];
         var group = row / 400;
         return (row % 2 == 0 ? 1 : -1) + (row % 10 < often[group] ? 1 : 0) + (group == 2 && row % 10 < 2 ? 1 : 0);
+    }
+
+    private static (GaussianFit Reduced, GaussianFit Full) FitSix(double[] y, double shift)
+    {
+        int[] group = [0, 0, 0, 1, 1, 2];
+        return Fit(i => group[i], i => y[i], shift, 0, intercept: true, rows: 6);
     }
 
     // Tests whether the mean of the middle group is off the line through the others.
