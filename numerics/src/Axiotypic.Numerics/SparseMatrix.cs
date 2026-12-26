@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
@@ -169,15 +170,15 @@ public static class SparseMatrix
 
     /// <summary>Creates a matrix that stores the nonzero elements of a rank-two tensor.</summary>
     /// <remarks>NaN is stored. Negative zero is not.</remarks>
-    /// <exception cref="NumericsArgumentException">The tensor does not have two dimensions, or it has more rows or
-    /// nonzero elements than an array can hold.</exception>
+    /// <exception cref="NumericsArgumentException">The tensor does not have two dimensions, or it has more rows,
+    /// columns or nonzero elements than an array can hold.</exception>
     public static SparseMatrix<T> FromDense<T>(in ReadOnlyTensorSpan<T> matrix)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var (rows, columns) = TensorViews.Dimensions(matrix);
-        if (rows >= Array.MaxLength)
+        var (rows, columns) = Dimensions(matrix);
+        if (rows >= Array.MaxLength || columns > Array.MaxLength)
         {
-            throw new NumericsArgumentException("The matrix has too many rows.", nameof(matrix));
+            throw new NumericsArgumentException("The matrix has too many rows or columns.", nameof(matrix));
         }
 
         var offsets = new int[rows + 1];
@@ -220,6 +221,19 @@ public static class SparseMatrix
         }
 
         return new SparseMatrix<T>(columns, offsets, columnIndices, values);
+    }
+
+    // A tensor can have more rows or columns than an int can count, even without the storage for them if a stride is zero.
+    // Check before the conversion, which would throw an OverflowException that does not name the argument.
+    internal static (int Rows, int Columns) Dimensions<T>(in ReadOnlyTensorSpan<T> matrix,
+        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+    {
+        if (matrix.Rank == 2 && (matrix.Lengths[0] > int.MaxValue || matrix.Lengths[1] > int.MaxValue))
+        {
+            throw new NumericsArgumentException("The matrix has too many rows or columns.", name);
+        }
+
+        return TensorViews.Dimensions(matrix, name);
     }
 
     private static void ValidateShape(int rowCount, int columnCount)

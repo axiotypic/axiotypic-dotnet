@@ -3,13 +3,17 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
 public static partial class Matrix
 {
-    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
-    // No call can match both a sparse matrix and a tensor, so these keep the defaults of the other products.
+    // An expression such as new(values, [2, 2]) converts to any type, and the compiler would choose a sparse matrix over a
+    // tensor for it. The lower priority of these overloads leaves such calls to the dense products.
+    //
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. The
+    // priority already decides between a sparse matrix and a tensor, so these keep the defaults of the other products.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Writes the product of a sparse matrix and a vector.</summary>
@@ -20,6 +24,7 @@ public static partial class Matrix
     /// <exception cref="ArgumentNullException"><paramref name="matrix"/> is null.</exception>
     /// <exception cref="NumericsArgumentException">The lengths do not fit the matrix, or the output overlaps the
     /// vector.</exception>
+    [OverloadResolutionPriority(-1)]
     public static void MultiplyVector<T>(SparseMatrix<T> matrix, ReadOnlySpan<T> vector, Span<T> destination)
         where T : struct, IFloatingPointIeee754<T>
         => MultiplyVector(matrix, vector, destination, T.One, T.Zero);
@@ -34,6 +39,7 @@ public static partial class Matrix
     /// <exception cref="ArgumentNullException"><paramref name="matrix"/> is null.</exception>
     /// <exception cref="NumericsArgumentException">The lengths do not fit the matrix, or the output overlaps the
     /// vector.</exception>
+    [OverloadResolutionPriority(-1)]
     public static void MultiplyVector<T>(SparseMatrix<T> matrix, ReadOnlySpan<T> vector, Span<T> destination, T alpha,
         T beta, bool transpose = false)
         where T : struct, IFloatingPointIeee754<T>
@@ -134,8 +140,9 @@ public static partial class Matrix
     /// matrix does not store adds nothing, even if the right operand has NaN or infinity there.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="left"/> is null.</exception>
-    /// <exception cref="NumericsArgumentException">The shapes do not agree, two elements of the destination share
-    /// storage, or it overlaps the right operand.</exception>
+    /// <exception cref="NumericsArgumentException">The shapes do not agree or are too large, two elements of the
+    /// destination share storage, or it overlaps the right operand.</exception>
+    [OverloadResolutionPriority(-1)]
     public static void Multiply<T>(SparseMatrix<T> left, in ReadOnlyTensorSpan<T> right, in TensorSpan<T> destination)
         where T : struct, IFloatingPointIeee754<T>
         => Multiply(left, right, destination, T.One, T.Zero);
@@ -149,8 +156,9 @@ public static partial class Matrix
     /// adds nothing, even if the right operand has NaN or infinity there.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="left"/> is null.</exception>
-    /// <exception cref="NumericsArgumentException">The shapes do not agree, two elements of the destination share
-    /// storage, or it overlaps the right operand.</exception>
+    /// <exception cref="NumericsArgumentException">The shapes do not agree or are too large, two elements of the
+    /// destination share storage, or it overlaps the right operand.</exception>
+    [OverloadResolutionPriority(-1)]
     public static void Multiply<T>(SparseMatrix<T> left, in ReadOnlyTensorSpan<T> right, in TensorSpan<T> destination,
         T alpha, T beta, bool transposeLeft = false)
         where T : struct, IFloatingPointIeee754<T>
@@ -158,7 +166,7 @@ public static partial class Matrix
         ArgumentNullException.ThrowIfNull(left);
         var (rows, inner) = transposeLeft
             ? (left.ColumnCount, left.RowCount) : (left.RowCount, left.ColumnCount);
-        var (other, columns) = TensorViews.Dimensions(right);
+        var (other, columns) = SparseMatrix.Dimensions(right);
         if (inner != other)
         {
             throw new NumericsArgumentException("The inner dimensions must agree.", nameof(right));
@@ -201,8 +209,9 @@ public static partial class Matrix
         var width = (int)destination.Lengths[1];
         var adjacent = TryGetStorage(right, false, out var storage, out var rowStride, out var columnStride)
             && (columnStride == 1 || width == 1);
-        using var scratch = new PooledBuffer<T>(checked(2 * width));
-        var sums = scratch.Values[..width];
+        using var scratch = new PooledBuffer<T>(width);
+        using var copy = new PooledBuffer<T>(adjacent ? 0 : width);
+        var sums = scratch.Values;
         for (var i = 0; i < left.RowCount; i++)
         {
             sums.Fill(T.Zero);
@@ -212,7 +221,7 @@ public static partial class Matrix
             {
                 var row = adjacent
                     ? storage.Slice(columns[k] * rowStride, width)
-                    : ReadVector(right, 1, columns[k], scratch.Values[width..]);
+                    : ReadVector(right, 1, columns[k], copy.Values);
                 AddMultiple(row, values[k], sums);
             }
 

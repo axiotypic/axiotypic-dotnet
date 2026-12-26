@@ -287,6 +287,46 @@ public sealed class SparseMatrixTests
     }
 
     [Fact]
+    public void RefusesTensorsWithMoreRowsOrColumnsThanAnIndexCanHold()
+    {
+        Assert.SkipUnless(nint.Size == 8, "A 32-bit process cannot describe a dimension this long.");
+
+        // A stride of zero repeats one element, so these views need no storage.
+        nint length = int.MaxValue;
+        length++;
+        double[] one = [1];
+        Assert.Throws<NumericsArgumentException>("matrix",
+            () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [length, 1], [0, 0])));
+        Assert.Throws<NumericsArgumentException>("matrix",
+            () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [1, length], [0, 0])));
+        Assert.Throws<NumericsArgumentException>("matrix",
+            () => SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [Array.MaxLength, 1], [0, 0])));
+        Assert.Throws<NumericsArgumentException>("right", () => Matrix.Multiply(Example(),
+            new ReadOnlyTensorSpan<double>(one, [length, 1], [0, 0]), new TensorSpan<double>(new double[3], [3, 1])));
+        Assert.Throws<NumericsArgumentException>("right", () => Matrix.Multiply(Example(),
+            new ReadOnlyTensorSpan<double>(one, [4, length], [0, 0]), new TensorSpan<double>(new double[3], [3, 1])));
+    }
+
+    [Fact]
+    public void ANewExpressionForTheLeftOperandIsStillATensor()
+    {
+        // It converts to any type, so without a priority the compiler prefers the overloads for a sparse matrix.
+        double[] left = [1, 2, 3, 4];
+        double[] right = [1, 0, 0, 1];
+        var product = new double[4];
+        Matrix.Multiply<double>(new(left, [2, 2]), new(right, [2, 2]), new(product, [2, 2]));
+        Assert.Equal([1.0, 2, 3, 4], product);
+        Matrix.Multiply<double>(new(left, [2, 2]), new(right, [2, 2]), new(product, [2, 2]), 1, 0, transposeLeft: true);
+        Assert.Equal([1.0, 3, 2, 4], product);
+
+        var output = new double[2];
+        Matrix.MultiplyVector<double>(new(left, [2, 2]), [1, 1], output);
+        Assert.Equal([3.0, 7], output);
+        Matrix.MultiplyVector<double>(new(left, [2, 2]), [1, 1], output, 1, 0, transpose: true);
+        Assert.Equal([4.0, 6], output);
+    }
+
+    [Fact]
     public void RefusesOutputThatOverlapsTheOtherOperand()
     {
         var matrix = SparseMatrix.FromCompressedRows<double>(2, 2, [0, 1, 2], [0, 1], [1, 1]);
