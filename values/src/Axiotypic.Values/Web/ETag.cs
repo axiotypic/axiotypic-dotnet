@@ -74,8 +74,8 @@ public readonly partial struct Etag
     /// <paramref name="code"/> is empty, exceeds <see cref="MaxLength"/>, or contains a space or control character.
     /// </exception>
     public Etag(AsciiString code)
-        : this(code, false)
     {
+        this = ValueExtensions.Create<Etag, AsciiString>(code, nameof(code));
     }
 
     /// <summary>

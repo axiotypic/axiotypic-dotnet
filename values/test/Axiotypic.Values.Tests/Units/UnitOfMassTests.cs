@@ -67,14 +67,8 @@ public class UnitOfMassTests
         Assert.Equal(UnitOfMass.Pound, unit);
     }
 
-    [Fact]
-    public void TryParse_WithNullString_ShouldReturnFalseAndNullUnit()
-    {
-        Assert.False(UnitOfMass.TryParse(null, out var unit));
-        Assert.Null(unit);
-    }
-
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("G")]
@@ -82,16 +76,13 @@ public class UnitOfMassTests
     [InlineData("gg")]
     [InlineData("kgs")]
     [InlineData("k g")]
-    public void TryParse_WithUnknownAbbreviation_ShouldReturnFalseAndNullUnit(string value)
+    [InlineData("stone")]
+    public void Parse_rejects_null_or_unknown_abbreviations(string? value)
     {
         Assert.False(UnitOfMass.TryParse(value, out var unit));
         Assert.Null(unit);
-    }
-
-    [Fact]
-    public void Parse_WithUnknownAbbreviation_ShouldThrowArgumentOutOfRangeException()
-    {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnitOfMass.Parse("stone"));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfMass.Parse(value!));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfMass.Parse(value.AsSpan()));
     }
 
     [Fact]

@@ -9,14 +9,6 @@ namespace Axiotypic.Values;
 
 internal static class UriPathHelper
 {
-    public static TPath Create<TPath>(AsciiString path)
-        where TPath : struct, IValue<TPath, AsciiString>
-    {
-        return TPath.TryFromValue(path, out var result)
-            ? result
-            : throw new ArgumentOutOfRangeException(nameof(path), $"Invalid {typeof(TPath).Name} path.");
-    }
-
     public static AsciiString ParseAscii(string path, int maxLength)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -65,16 +57,19 @@ internal static class UriPathHelper
 
     // Each part is a valid relative path of the same kind. Inserting one slash between nonempty
     // parts preserves the segment rules, so only the combined length needs checking.
-    public static AsciiString Join(int maxLength, params ReadOnlySpan<AsciiString> paths)
+    public static AsciiString Join(
+        int maxLength,
+        AsciiString root,
+        params ReadOnlySpan<(AsciiString Path, string Name)> paths)
     {
-        var length = 0;
-        AsciiString last = default;
-        foreach (var path in paths)
+        var length = root.Length;
+        var last = root;
+        foreach (var (path, name) in paths)
         {
             if (!path.IsEmpty)
             {
                 length += path.Length + (length == 0 ? 0 : 1);
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(length, maxLength, nameof(paths));
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(length, maxLength, name);
                 last = path;
             }
         }
@@ -91,8 +86,9 @@ internal static class UriPathHelper
 
         using (rented)
         {
-            var position = 0;
-            foreach (var path in paths)
+            root.AsBytes().CopyTo(buffer);
+            var position = root.Length;
+            foreach (var (path, _) in paths)
             {
                 if (path.IsEmpty)
                 {

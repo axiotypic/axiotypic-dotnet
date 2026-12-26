@@ -36,12 +36,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(string abbreviation)
     {
-        if (TryParse(abbreviation, out var unitOfLength))
-        {
-            return unitOfLength;
-        }
-
-        throw new ArgumentOutOfRangeException(nameof(abbreviation));
+        return Parse(abbreviation.AsSpan());
     }
 
     /// <summary>
@@ -64,13 +59,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <returns><see langword="true"/> if a matching unit was found; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse([NotNullWhen(true)] string? abbreviation, [NotNullWhen(true)] out UnitOfLength? unitOfLength)
     {
-        if (abbreviation is not null)
-        {
-            return TryParse(abbreviation.AsSpan(), out unitOfLength);
-        }
-
-        unitOfLength = null;
-        return false;
+        return TryParse(abbreviation.AsSpan(), out unitOfLength);
     }
 
     /// <summary>

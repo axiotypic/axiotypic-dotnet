@@ -189,6 +189,24 @@ public class LikePatternTests
     }
 
     [Theory]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.InvariantCulture)]
+    [InlineData(StringComparison.InvariantCultureIgnoreCase)]
+    public void Empty_uses_the_requested_string_comparison(StringComparison comparison)
+    {
+        Assert.True(LikePattern.Empty.Equals("", comparison));
+        Assert.False(LikePattern.Empty.Equals(null, comparison));
+        var equal = StringComparer.FromComparison(comparison).Compare("", "\0") == 0;
+        Assert.Equal(equal, LikePattern.Empty.Equals("\0", comparison));
+    }
+
+    [Fact]
+    public void Empty_rejects_an_unknown_string_comparison()
+    {
+        _ = Assert.Throws<ArgumentException>(() => LikePattern.Empty.Equals("", (StringComparison)(-1)));
+    }
+
+    [Theory]
     [InlineData("", "")]
     [InlineData("*", "%")]
     [InlineData("?", "_")]

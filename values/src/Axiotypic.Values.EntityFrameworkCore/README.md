@@ -30,7 +30,7 @@ modelBuilder.Entity<Child>().Property(child => child.Age).HasConversion(AgeInMon
 | Property type | Converter | Stored value |
 | --- | --- | --- |
 | `AlphaCode`, `AlphaNumericCode`, `Code`, `EmailAddress`, `Identifier`, `Label`, `LikePattern`, `Tag`, `UriAsciiPath`, `UriSlug` | The type name followed by `ToStringConverter` | The text, in its original case |
-| `YearDate` | `YearDateToStringConverter` | `2026` or `2026-12-22` |
+| `YearDate` | `YearDateToStringConverter` | A four-digit year, a date such as `2026-12-22`, or an empty string |
 | `DateMonthOnly` | `DateMonthOnlyToDateOnlyConverter` | The first day of the month |
 | `AgeInMonths` | `AgeInMonthsToInt16Converter`, `AgeInMonthsToInt32Converter` | The number of months |
 | `Length` | `LengthToDoubleConverter` | Millimeters |
@@ -38,10 +38,14 @@ modelBuilder.Entity<Child>().Property(child => child.Age).HasConversion(AgeInMon
 | `BinaryValue` | `BinaryValueToByteArrayConverter` | The bytes |
 | `BinaryValue` | `BinaryValueToBase64StringConverter` | Base64 text |
 
-- **Culture.** Text is always written and read with the invariant culture.
-- **Invalid data.** Reading text that is not valid for the type throws a `FormatException`.
-- **Nulls.** EF Core passes database nulls through without calling a converter.
-- **Compiled models.** Each converter's `ToStore` and `FromStore` methods are public because compiled models call them.
+The converters use the invariant culture. Invalid text throws `FormatException`. A nonfinite length or mass throws
+`ArgumentOutOfRangeException`. Use the 32-bit age converter if the number of months can fall outside -32,768 to 32,767.
+The 16-bit converter throws `OverflowException` outside that range.
+
+EF Core passes nulls through without calling a converter. Use nullable properties for optional codes, identifiers,
+labels and tags that reject empty text. For example, `Tag.Empty` writes an empty string that the converter cannot read.
+
+Each converter exposes `ToStore` and `FromStore` so compiled models can call them.
 
 ## Your own types
 
