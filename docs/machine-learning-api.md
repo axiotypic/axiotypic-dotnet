@@ -84,6 +84,11 @@ public interface IRegressionModel
 }
 ```
 
+Features that are mostly zero have the same two contracts with a `SparseMatrix<double>` in place of the tensor:
+`ISparseRegressor<TModel>` and `ISparseRegressionModel`. They are separate, because an estimator that needs every value
+of a dense tensor cannot accept a sparse matrix without filling in the zeros. `Validation.CrossValidate` accepts either
+kind of plan and runs the folds with the same code.
+
 `FitOptions` supplies the worker limit and [run seed](machine-learning-execution.md#random-streams).
 Memory budgets and reproducibility modes are planned. Algorithm-specific settings such as the penalty
 belong to the immutable estimator. Concrete estimators provide `FitSpan` for borrowed double-precision

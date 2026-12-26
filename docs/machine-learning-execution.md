@@ -61,7 +61,7 @@ owns the likelihood, penalty, parameter transforms and sign of the objective.
   before adding specialized kernels. Retain a portable fallback.
 * Use [`SparseMatrix<T>`](../numerics/Sparse-matrices.md) for high-dimensional inputs that are mostly zero, such as
   text. [`Regressors.SparseRidge`](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero)
-  accepts it, and the other estimators do not yet. Centering can destroy sparsity. Offer scale-only
+  and cross-validation accept it, and the other estimators do not yet. Centering can destroy sparsity. Offer scale-only
   transforms, report conversion costs and refuse implicit unbounded densification.
 
 ## Parallel execution

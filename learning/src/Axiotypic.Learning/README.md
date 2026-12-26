@@ -139,9 +139,10 @@ tolerance. The fit then uses every iteration before it fails, so try a larger to
 fills in the zeros. The fit allows for the means itself. To give the columns a common scale, multiply them by factors
 with `SparseMatrix.ScaleColumns`, and multiply new rows by the same factors.
 
-**Limits.** `SparseRidge` takes doubles only and uses one thread. It does not work with `Pipeline`, `Validation` or
-`Save` yet, and it cannot penalize the intercept. If a column has an offset that is large next to its spread, rounding
-costs the intercept some digits. Use `Ridge` for such data.
+**Limits.** `SparseRidge` takes doubles only and uses one thread. It does not work with `Pipeline` or `Save` yet, and it
+cannot penalize the intercept. If a column has an offset that is large next to its spread, rounding costs the intercept
+some digits. Use `Ridge` for such data. To choose the penalty, [compare several](#validate-a-plan-on-sparse-features) on
+rows that the fit did not see.
 
 ## Fit and predict with other number types
 
@@ -204,6 +205,48 @@ signs produce `NaN`. `PooledScore` scores all held-out predictions together. A f
 exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
 is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped. Other
 metrics include `MeanAbsoluteError` and `RSquared`. R² is undefined (`NaN`) for constant targets.
+
+### Validate a plan on sparse features
+
+`CrossValidate` takes a `SparseMatrix<double>` in the same way, and never makes a dense matrix. This compares three
+penalties for the word counts [above](#fit-features-that-are-mostly-zero). The seed is the same, so each penalty is
+tried on the same folds.
+
+```csharp
+foreach (var penalty in new[] { 0.1, 1, 10 })
+{
+    var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty), counts, scores, Splits.KFold(3),
+        new FitOptions { Seed = 42 });
+    Console.WriteLine($"Penalty {penalty}: error {sparseReport.PooledScore:F2}");
+}
+```
+
+```fsharp
+for penalty in [ 0.1; 1.; 10. ] do
+    let sparseReport =
+        Validation.CrossValidate(
+            Regressors.SparseRidge(penalty),
+            counts,
+            [| 3.; 1.; 5. |],
+            Splits.KFold(3),
+            FitOptions(Seed = 42UL)
+        )
+
+    printfn $"Penalty {penalty}: error {sparseReport.PooledScore:F2}"
+```
+
+**The best score is a little too good.** The penalty with the smallest error was chosen because it did well on these
+rows. For a fair estimate, keep some rows out of the comparison and score the chosen plan on them.
+
+**Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
+A factor for a column is different if it comes from several rows, such as one over the number of documents with that
+word. If you compute it from all rows, each fit learns something about the rows that test it. Write a plan of your own
+instead. Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows that it gets, and return an
+`ISparseRegressionModel` that applies the same factors before it predicts.
+
+**One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
+makes each fit faster and is often enough for a comparison. In a test on made-up data with 10,000 rows and 100,000
+columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by less than one part in a million.
 
 ## Save and load a pipeline
 
