@@ -59,8 +59,8 @@ owns the likelihood, penalty, parameter transforms and sign of the objective.
   `C = α op(A) op(B) + β C`, matrix-vector products and symmetric updates. Measure
   representative training layouts against the [dense benchmarks](../numerics/benchmarks/Dense-operations-performance.md)
   before adding specialized kernels. Retain a portable fallback.
-* Add compressed sparse rows once high-dimensional inputs justify them. Require sorted column
-  indices and explicit duplicate and zero rules. Centering can destroy sparsity. Offer scale-only
+* Use [`SparseMatrix<T>`](../numerics/Sparse-matrices.md) for high-dimensional inputs that are mostly zero, such as
+  text. The estimators do not accept it yet. Centering can destroy sparsity. Offer scale-only
   transforms, report conversion costs and refuse implicit unbounded densification.
 
 ## Parallel execution
