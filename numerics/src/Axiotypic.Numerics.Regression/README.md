@@ -167,8 +167,11 @@ neither.
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
   coefficient. If a fit needs two, the test [leaves out the means](#resampling-tests-with-large-means) of the smaller
-  model and checks the new fits. It throws if they also need two, or if the larger model fits exactly. If the statistic
-  is so large that rounding cannot change which permutations exceed it, the test uses the first fits.
+  model and checks the new fits. It throws if they also need two, or if the larger model fits exactly. It also throws if
+  the columns depend on each other so much that rounding could separate permutations with the same statistic. Without an
+  intercept, an example is Unix times in milliseconds that are only a few milliseconds apart. A permutation counts as
+  failed if rounding could hide that the smaller model fits it exactly. If the statistic is so large that rounding cannot
+  change which permutations exceed it, the test uses the first fits.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
   for [large means](#resampling-tests-with-large-means).

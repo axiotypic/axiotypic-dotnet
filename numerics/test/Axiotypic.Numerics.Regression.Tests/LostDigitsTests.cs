@@ -434,6 +434,83 @@ public sealed class LostDigitsTests
     }
 
     [Theory]
+    [InlineData(0, 1, 0)]
+    [InlineData(1.75e9, 60, 1e9)]
+    [InlineData(1.75e9, 60, 1e15)]
+    [InlineData(1.75e12, 60_000, 1e9)]
+    [InlineData(1.75e12, 60_000, 1e15)]
+    public void APermutationTestOfASteepSlopeKeepsItsTies(double origin, double step, double slope)
+    {
+        // Of the 120 orders, 14 have at least the original F. The rounding of the steeper slope first leaves a part of the means
+        // that is many times as large as the residuals. The exact values come from rational arithmetic in Python.
+        var test = CompareFiveRows(origin, step, slope);
+        Assert.True(test.IsExact);
+        Assert.Equal(81.0 / 7, test.Statistic, 1e-9);
+        Assert.Equal(14, test.Extreme);
+    }
+
+    [Theory]
+    [InlineData(1e4)]
+    [InlineData(1e6)]
+    public void APermutationTestRefusesTimesThatAreTooCloseTogether(double slope)
+    {
+        // Unix times in milliseconds that are only a few apart. Without the means, the original order has small coefficients. The
+        // others do not, and their rounding is enough to separate orders that tie.
+        IsRefused(() => CompareFiveRows(1.75e12, 1, slope));
+    }
+
+    [Theory]
+    [InlineData(PermutationScheme.ExchangeableResponses)]
+    [InlineData(PermutationScheme.FreedmanLane)]
+    public void APermutationTestOfATrendWithALargeOriginKeepsItsTiesOrIsRefused(PermutationScheme scheme)
+    {
+        // The response rises and falls equally well, so 8 of the 120 orders have at least the original F of 25. The column of ones is
+        // not an intercept, so nothing measures the times from their own origin.
+        double[] step = [0, 1, 2, 3, 4];
+        double[] rest = [0, 0, 2, 2, 4];
+        Assert.Equal(8, Compare(0, 0).Extreme);
+        IsRefused(() => Compare(1e12, 1L << 52));
+
+        RegressionPermutationTest Compare(double origin, double level)
+        {
+            var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1, 1])
+                .Continuous("t", Array.ConvertAll(step, value => origin + value)).Build();
+            var spec = new RegressionSpec(design, Response.Gaussian(Array.ConvertAll(rest, value => level + value)), Link.Identity);
+            var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("t"))).GetFitOrThrow();
+            return RegressionPermutationTest.Compare(small, spec, 120, 5, scheme: scheme,
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1L << 52)]
+    public void APermutationThatTheSmallerModelFitsExactlyIsUndefined(double level)
+    {
+        // Two of the 24 orders of the residuals, -3 -1 1 3 and its reverse, lie on a line. The counts come from rational arithmetic
+        // in Python.
+        double[] rest = [-1, 3, -3, 1];
+        var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1]).Continuous("t", [1, 2, 3, 4])
+            .Continuous("x", [0, 0, 0, 1]).Build();
+        HasUndefinedOrders(design, Array.ConvertAll(rest, value => level + value), 0.2, 20, 2);
+    }
+
+    [Theory]
+    [InlineData(1.75e9, 60, 1e9)]
+    [InlineData(1.75e9, 60, 1e15)]
+    [InlineData(1.75e12, 60_000, 1e15)]
+    public void APermutationThatTheSmallerModelFitsExactlyIsUndefinedWithALargeOrigin(double origin, double step, double slope)
+    {
+        // Rounding leaves residuals that are not 0 in the exact fit of the smaller model. The counts come from rational arithmetic
+        // in Python.
+        double[] time = [2, 1, 3, 2, 5, 0];
+        double[] rest = [-3, -3, -3, 1, 1, -3];
+        var design = new DesignMatrixBuilder().Continuous("first", [1, 0, 1, 0, 1, 0]).Continuous("second", [0, 1, 0, 1, 0, 1])
+            .Continuous("t", Array.ConvertAll(time, value => origin + step * value)).Continuous("x", [1, 2, 2, 1, 0, 2]).Build();
+        HasUndefinedOrders(design, rest.Zip(time, (a, b) => a + slope * b).ToArray(), 49.0 / 15, 158, 1);
+    }
+
+    [Theory]
     [InlineData(PermutationScheme.ExchangeableResponses, 1e4)]
     [InlineData(PermutationScheme.ExchangeableResponses, 1e6)]
     [InlineData(PermutationScheme.ExchangeableResponses, 1e8)]
@@ -829,6 +906,32 @@ public sealed class LostDigitsTests
 
     private static IReadOnlyList<BootstrapResult> Bootstrap(RegressionFit fit, Contrast? contrast) =>
         PairsBootstrap.ConfidenceIntervals(fit, 99, 8, contrast, cancellationToken: TestContext.Current.CancellationToken).Intervals;
+
+    private static void HasUndefinedOrders(DesignMatrix design, double[] response, double statistic, int extreme, int undefined)
+    {
+        var spec = new RegressionSpec(design, Response.Gaussian(response), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var test = RegressionPermutationTest.Compare(small, spec, 720, 5, scheme: PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(test.IsExact);
+        Assert.Equal(statistic, test.Statistic, 1e-9);
+        Assert.Equal(extreme, test.Extreme);
+        Assert.Equal(undefined, test.Failed);
+        Assert.Equal(double.NaN, test.PValue);
+    }
+
+    // Two groups with whole-number responses, which share a slope over time. The test is for the last column.
+    private static RegressionPermutationTest CompareFiveRows(double origin, double step, double slope)
+    {
+        double[] time = [3, 3, 3, 4, 2];
+        double[] rest = [7, 8, -1, 6, -3];
+        var design = new DesignMatrixBuilder().Continuous("first", [1, 0, 1, 0, 1]).Continuous("second", [0, 1, 0, 1, 0])
+            .Continuous("t", Array.ConvertAll(time, value => origin + step * value)).Continuous("x", [2, 0, 1, 1, 0]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(rest.Zip(time, (a, b) => a + slope * b).ToArray()), Link.Identity);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        return RegressionPermutationTest.Compare(small, spec, 120, 5, scheme: PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+    }
 
     private static void IsRefused(Func<object?> test)
     {
