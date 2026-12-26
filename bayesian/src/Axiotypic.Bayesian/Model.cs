@@ -160,22 +160,19 @@ public sealed class Normal : RealDistribution
     private readonly Expr _mean;
     private readonly Expr _standardDeviation;
 
-    /// <summary>Specifies a fixed mean and positive standard deviation.</summary>
-    public Normal(double mean, double standardDeviation)
-        : this(DistributionInputs.Constant(mean, nameof(mean)),
-            DistributionInputs.Constant(standardDeviation, nameof(standardDeviation)))
+    /// <summary>Specifies a mean and a positive standard deviation.</summary>
+    /// <param name="mean">The mean, as a number or an expression.</param>
+    /// <param name="standardDeviation">The standard deviation, as a number or an expression.</param>
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite or the constant standard deviation is not positive.
+    /// </exception>
+    public Normal(DistributionInput mean, DistributionInput standardDeviation)
+        : base(mean.Named(nameof(mean)), standardDeviation.Named(nameof(standardDeviation)))
     {
-    }
-
-    /// <summary>Specifies a mean and standard deviation that can depend on other parameters.</summary>
-    public Normal(Expr mean, Expr standardDeviation)
-        : base((nameof(mean), mean), (nameof(standardDeviation), standardDeviation))
-    {
-        ArgumentNullException.ThrowIfNull(mean);
-        ArgumentNullException.ThrowIfNull(standardDeviation);
-        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
-        _mean = mean;
-        _standardDeviation = standardDeviation;
+        _mean = Inputs[0];
+        _standardDeviation = Inputs[1];
+        DistributionInputs.CheckPositive(_standardDeviation, nameof(standardDeviation));
     }
 
     internal override string Name => "Normal";

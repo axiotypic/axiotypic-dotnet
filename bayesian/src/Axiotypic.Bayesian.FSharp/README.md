@@ -47,7 +47,7 @@ Use `observeNumeric` for an array of another number type, such as `int` or
 let counts =
     bayes {
         let! mean = parameter "mean" (Normal(0., 10.))
-        do! observeNumeric "counts" (Normal(mean, Expr.FromDouble 1.)) [| 3; 5; 4 |]
+        do! observeNumeric "counts" (Normal(mean, 1.)) [| 3; 5; 4 |]
     }
 ```
 
@@ -74,8 +74,9 @@ shows the group keys. See
   `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. `coefficients` pairs
   inputs with the columns by position and compares no names. See
   [Pair the inputs of a distribution](../Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution).
-- Give the type of an argument that you pass on to a distribution, as in `let spread (scale: float) = ...`. `HalfNormal`
-  takes a float or an `Expr`, and F# cannot choose between them without the type (FS0041).
+- A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly.
+  With `let spread scale = HalfNormal scale`, F# infers `DistributionInput` and warns at `spread 1.` (FS3391).
+  Give the argument a type, as in `let spread (scale: float) = HalfNormal scale`.
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.

@@ -131,3 +131,23 @@ let ``process declarations accept floats and other numbers`` () =
     let gradient = density model
     // Both curves have the same data and start at the same point, so their gradients match.
     Assert.Equal<float>(gradient[1..3], gradient[4..6])
+
+[<Fact>]
+let ``distribution arguments accept floats and expressions in either order`` () =
+    let spread (scale: float) = HalfNormal scale
+    let model = Model()
+    let scale = model.Parameter("scale", spread 1.)
+    let mu = model.Parameter("mu", Normal(0., scale))
+    let shape = model.Parameter("shape", LogNormal(mu, 0.5))
+    let rate = model.Parameter("rate", Beta(shape, 8.))
+    let trials = ReadOnlySpan<int>([| 10 |])
+    model.Outcome("counts", BetaBinomial(2., shape), trials)
+    model.Outcome("hits", Binomial rate, trials)
+    model.Outcome("events", Poisson scale, 1)
+    let draws = model.SamplePrior(4, 13UL)
+    let means = model.PredictExpected(draws)
+    Assert.Equal<float>(draws["scale"].Draws(0), means["events"].Draws(0))
+
+    Assert.Throws<ArgumentOutOfRangeException>("beta", fun () -> Beta(shape, nan) |> ignore) |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>("mean", fun () -> Normal(infinity, scale) |> ignore) |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>("rate", fun () -> Poisson nan |> ignore) |> ignore

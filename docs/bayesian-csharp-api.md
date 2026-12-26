@@ -52,6 +52,22 @@ count. Schools B and A share the same population intercept but have different de
 B, add element 0 of the saved `beta` to element 1 of `intercepts` within each draw and apply the inverse logit. The core
 adds any fixed offset and `delta` once, then evaluates the likelihood using the specification's link.
 
+## Supply a number or an expression
+
+Each distribution has one constructor. Each `DistributionInput` is a number or an expression. You can mix them in either
+order. A number becomes a constant in the graph. An expression keeps its model and element names.
+
+```csharp
+var model = new Model();
+var scale = model.Parameter("scale", new HalfNormal(1));
+var mu = model.Parameter("mu", new Normal(0, scale));
+var shape = model.Parameter("shape", new LogNormal(mu, 0.5));
+var rate = model.Parameter("rate", new Beta(shape, 8));
+```
+
+The distribution checks the arguments. For example, `new Beta(shape, double.NaN)` throws
+`ArgumentOutOfRangeException` naming `beta`. A null expression or a default input gives `ArgumentNullException`.
+
 ## Declare a component with a method
 
 Put the following application code in a separate file with the same namespace imports.
