@@ -12,6 +12,12 @@ namespace Axiotypic.Bayesian;
 
 public sealed class ReplicationSimulationTests
 {
+    private static readonly JsonSerializerOptions s_reportOptions = new()
+    {
+        WriteIndented = true,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
+    };
+
     [Fact]
     public void ContinuousBenchmarksAgreeOnAllThreeGrids()
     {
@@ -64,6 +70,7 @@ public sealed class ReplicationSimulationTests
         Assert.Equal(2.5, mean);
         Assert.Equal(Math.Sqrt(5d / 3), spread, 1e-14);
         Assert.Equal(Math.Sqrt(5d / 12), error, 1e-14);
+        Assert.Equal((0.9, 0d, 0d), Statistics([.. Enumerable.Repeat(0.9, Repeats)]));
     }
 
     private static double[] Target(NormalDistribution normal) =>
@@ -137,9 +144,11 @@ public sealed class ReplicationSimulationTests
         Assert.NotNull(Problem(fit with { Values = [1, 7999d / 8000, -1, 3] }));
         Assert.NotNull(Problem(fit with { Values = [1, 1, -1, 3] }));
         Assert.NotNull(Problem(fit with { Values = [double.NaN, 0.9, -1, 3] }));
-        Assert.NotNull(Problem(fit with { Diagnostics = [diagnostic with { TailEffectiveSampleSize = 2 }, .. fit.Diagnostics[1..]] }));
+        var poorTail = diagnostic with { TailEffectiveSampleSize = 2 };
+        Assert.NotNull(Problem(fit with { Diagnostics = [poorTail, .. fit.Diagnostics[1..]] }));
 
-        var runs = schedule.Select(p => new Repeat(Healthy(p.Original), Healthy(p.Replication), [0, 0.5, -2, 2], null)).ToArray();
+        var runs = schedule.Select(p =>
+            new Repeat(Healthy(p.Original), Healthy(p.Replication), [0, 0.5, -2, 2], null)).ToArray();
         Assert.Equal("Unresolved", Screen(runs)[1].Decision);
         runs[17] = Run(schedule[17], (_, _) => throw new InvalidOperationException("Failed chain"));
         Assert.Equal(Repeats, runs.Length);
@@ -163,13 +172,8 @@ public sealed class ReplicationSimulationTests
         var checks = Screen(repeats);
         var decision = Decision(checks);
         var report = new { Alpha, Critical, Schedule = schedule, Repeats = repeats, Checks = checks, Decision = decision };
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
-        };
         var path = Path.Combine(AppContext.BaseDirectory, "replication-release.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(report, options));
+        File.WriteAllText(path, JsonSerializer.Serialize(report, s_reportOptions));
         TestContext.Current.TestOutputHelper?.WriteLine(path);
         Assert.Equal("Pass", decision);
     }

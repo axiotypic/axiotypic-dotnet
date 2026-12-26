@@ -13,6 +13,12 @@ internal static class ReplicationFixture
 {
     internal const ulong OriginalSeed = 4101;
     internal const ulong ReplicationSeed = 9203;
+
+    private static readonly string[] s_groups = ["A", "B", "C"];
+    private static readonly double[] s_profileAges = [12, 12];
+    private static readonly string[] s_profileGroups = ["B", "A"];
+    private static readonly string[] s_quantities = ["original", "replication", "change"];
+
     internal sealed record Cell(string Id, string Group, double Age, int Successes, int Trials);
     internal sealed record Grid(double[] Ages, int Trials);
     internal sealed record Result(MarginalEstimate Wald, Posterior? Draws, string? Reason);
@@ -36,7 +42,7 @@ internal static class ReplicationFixture
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<(string, double)>();
-        var pending = (from g in new[] { "A", "B", "C" } from age in grid.Ages select (g, age)).ToHashSet();
+        var pending = (from g in s_groups from age in grid.Ages select (g, age)).ToHashSet();
         foreach (var cell in cells)
         {
             if (string.IsNullOrWhiteSpace(cell.Id) || !ids.Add(cell.Id))
@@ -86,17 +92,17 @@ internal static class ReplicationFixture
         var spec = Formula.Binomial("successes", "trials").On(Formula.Intercept + x * group, Link.Logit).Bind(frame);
 
         var profiles = new DataFrame();
-        profiles.Add(Series.Create(new[] { 12d, 12d }, name: "age"));
-        profiles.Add(Series.Create(new[] { "B", "A" }, name: "group"));
+        profiles.Add(Series.Create(s_profileAges, name: "age"));
+        profiles.Add(Series.Create(s_profileGroups, name: "group"));
         var rows = spec.Design.Schema.Transform(profiles);
         var delta = Contrast.Difference(rows, reverse ? 1 : 0, reverse ? 0 : 1, "B-A-at-12");
         return (spec, delta);
     }
 
-    internal static Model Build(RegressionSpec spec, Contrast delta)
+    internal static Model Build(RegressionSpec spec, Contrast delta, double scale = 1)
     {
         var model = new Model();
-        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, scale));
         model.Observe("successes", spec, beta);
         model.Deterministic("theta", delta.Evaluate(beta));
         return model;
@@ -130,7 +136,7 @@ internal static class ReplicationFixture
     {
         var path = Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "replication.csv");
         var rows = File.ReadLines(path).Skip(1).Select(line => line.Split(',')).ToDictionary(r => r[0], StringComparer.Ordinal);
-        return [.. new[] { "original", "replication", "change" }
+        return [.. s_quantities
             .SelectMany(name => rows[method + "-" + name].Skip(1)).Select(s => double.Parse(s, CultureInfo.InvariantCulture))];
     }
 }

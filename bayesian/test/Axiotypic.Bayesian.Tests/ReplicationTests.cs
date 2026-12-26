@@ -107,7 +107,7 @@ public sealed class ReplicationTests(ITestOutputHelper output)
     {
         var cells = Observed(false);
         var grid = Expected(false);
-        var (_, original) = Bind(cells, grid);
+        var (spec, original) = Bind(cells, grid);
         var (_, reversed) = Bind(cells, grid, reverse: true);
         var (_, recoded) = Bind(cells, grid, reference: "B");
         var (_, centered) = Bind(cells, grid, origin: 12);
@@ -119,6 +119,17 @@ public sealed class ReplicationTests(ITestOutputHelper output)
         Assert.Equal(5, Variance(original, 1));
         Assert.Equal(1, Variance(centered, 1));
         Assert.Equal(20, Variance(original, 2));
+
+        // Holding the likelihood fixed, the two gradients differ by the change in prior precision.
+        double[] beta = [0.1, 0.25, 1, -0.5, 0.5, -0.25];
+        var standard = new double[6];
+        var wider = new double[6];
+        _ = Build(spec, original).Compile().Evaluate(beta, standard);
+        _ = Build(spec, original, scale: 2).Compile().Evaluate(beta, wider);
+        for (var i = 0; i < beta.Length; i++)
+        {
+            Assert.Equal(-0.75 * beta[i], standard[i] - wider[i], 1e-12);
+        }
     }
 
     [Theory]
@@ -203,6 +214,14 @@ public sealed class ReplicationTests(ITestOutputHelper output)
             Assert.Equal(reference[offset + 2], theta.Quantile(0.025), 0.20);
             Assert.Equal(reference[offset + 3], theta.Quantile(0.975), 0.20);
         }
+
+        // Exercise the release collector without counting a replay as another independent fit.
+        var pair = new ReplicationSimulation.Pair(first.Seed, second.Seed);
+        var replay = ReplicationSimulation.Run(pair, (_, options) => options.Seed == first.Seed ? first : second);
+        Assert.Equal(12, replay.Values.Length);
+        Assert.Equal(7, replay.Original.Diagnostics.Length);
+        Assert.Equal(7, replay.Replication.Diagnostics.Length);
+        Assert.Equal(replay.Replication.Values[0] - replay.Original.Values[0], replay.Change[0], 1e-12);
 
         var wald = Reference("wald");
         var difference = replication.Wald.Estimate - original.Wald.Estimate;

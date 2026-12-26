@@ -36,10 +36,18 @@ internal static class ReplicationSimulation
 
     internal static (double Mean, double Spread, double Error) Statistics(double[] values)
     {
-        var mean = values.Average();
-        var variance = values.Sum(x => (x - mean) * (x - mean)) / (values.Length - 1);
-        var spread = Math.Sqrt(variance);
-        return (mean, spread, spread / Math.Sqrt(values.Length));
+        // Center before summing. Averaging 32 copies of 0.9 can otherwise invent a nonzero spread.
+        var origin = values[0];
+        var shift = values.Average(x => x - origin);
+        var squares = 0d;
+        foreach (var value in values)
+        {
+            var residual = (value - origin) - shift;
+            squares += residual * residual;
+        }
+
+        var spread = Math.Sqrt(squares / (values.Length - 1));
+        return (origin + shift, spread, spread / Math.Sqrt(values.Length));
     }
 
     // Each row of the product is sorted. Count a whole prefix at a time using the actual rounded differences.
