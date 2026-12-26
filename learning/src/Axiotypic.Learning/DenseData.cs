@@ -109,10 +109,10 @@ internal static class DenseData
             : throw new ArgumentException("Expected a matrix with at least one feature.", name);
 
     internal static (int Rows, int Columns) ValidateTraining(in ReadOnlyTensorSpan<double> features,
-        ReadOnlySpan<double> targets)
+        ReadOnlySpan<double> targets, bool acceptsMissingFeatures)
     {
         var shape = TrainingShape(features.Lengths, targets.Length);
-        CheckFeatures(features);
+        CheckFeatures(features, acceptsMissingFeatures: acceptsMissingFeatures);
         CheckTargets(targets);
         return shape;
     }
@@ -128,11 +128,18 @@ internal static class DenseData
         }
     }
 
+    internal static bool AreValidFeatures(ReadOnlySpan<double> values, bool acceptsMissingFeatures) =>
+        acceptsMissingFeatures ? !TensorPrimitives.IsInfinityAny(values) : TensorPrimitives.IsFiniteAll(values);
+
+    internal static bool IsValidFeature(double value, bool acceptsMissingFeatures) =>
+        acceptsMissingFeatures ? !double.IsInfinity(value) : double.IsFinite(value);
+
     // Check logical elements only. Padding can contain arbitrary values or serve as the output.
-    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default)
+    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> features, Span<double> destination = default,
+        bool acceptsMissingFeatures = false)
     {
         // Check a dense matrix all at once. If that finds a fault, the rows in order show which to report.
-        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && TensorPrimitives.IsFiniteAll(all))
+        if (TryGetValues(features, out var all) && !all.Overlaps(destination) && AreValidFeatures(all, acceptsMissingFeatures))
         {
             return;
         }
@@ -143,7 +150,7 @@ internal static class DenseData
             if (TryGetContiguousRow(features, row, out var values))
             {
                 CheckOverlap(values, destination);
-                if (TensorPrimitives.IsFiniteAll(values))
+                if (AreValidFeatures(values, acceptsMissingFeatures))
                 {
                     continue;
                 }
@@ -153,7 +160,7 @@ internal static class DenseData
             {
                 ref readonly var value = ref features[row, column];
                 CheckOverlap(new ReadOnlySpan<double>(in value), destination);
-                if (!double.IsFinite(value))
+                if (!IsValidFeature(value, acceptsMissingFeatures))
                 {
                     throw new ArgumentException($"Feature at row {row}, column {column} must be finite.", nameof(features));
                 }
