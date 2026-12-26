@@ -11,10 +11,12 @@ public sealed class SpectralReferenceTests
     private static readonly JsonElement s_svd = ReferenceFile.Load("svd.json").GetProperty("cases");
     private static readonly JsonElement s_tall = ReferenceFile.Load("tall_svd.json").GetProperty("cases");
     private static readonly JsonElement s_eigen = ReferenceFile.Load("symmetric_eigen.json").GetProperty("cases");
+    private static readonly JsonElement s_scaled = ReferenceFile.Load("scaled_eigen.json").GetProperty("cases");
 
     public static TheoryData<string> Rectangular => ReferenceFile.Names(s_svd);
     public static TheoryData<string> Tall => ReferenceFile.Names(s_tall);
     public static TheoryData<string> Symmetric => ReferenceFile.Names(s_eigen);
+    public static TheoryData<string> Scaled => ReferenceFile.Names(s_scaled);
 
     [Theory]
     [MemberData(nameof(Rectangular))]
@@ -175,6 +177,41 @@ public sealed class SpectralReferenceTests
             Assert.Equal(Math.ScaleB(solution[j], (int)columns[j]), Math.ScaleB(fit.Coefficients[j], (int)columns[j]),
                 tolerance * (length + condition * residual) / Math.Sqrt(lengths[j]));
         }
+    }
+
+    // Every eigenvalue must be accurate relative to itself, whatever the units of the variables. The reduction can lose
+    // up to five more digits than the Jacobi method. If it could lose more, it must leave the matrix to that method.
+    [Theory]
+    [MemberData(nameof(Scaled))]
+    public void EigenvaluesOfScaledVariablesMatchMpmath(string name)
+    {
+        var test = ReferenceFile.Find(s_scaled, name);
+        var n = test.GetProperty("order").GetInt32();
+        var exponents = Read(test, "exponents");
+        var a = Read(test, "matrix");
+        for (var i = 0; i < a.Length; i++)
+        {
+            a[i] = Math.ScaleB(a[i], (int)(exponents[i / n] + exponents[i % n]));
+        }
+
+        var copy = (double[])a.Clone();
+        var reduces = TridiagonalEigen.TryDecompose(a, n, new double[n], null);
+        Assert.Equal(name is not ("two-units" or "one-small-variable" or "units-far-apart"
+            or "independent-blocks-far-apart"), reduces);
+        Assert.Equal(copy, a);
+        var matrix = new ReadOnlyTensorSpan<double>(a, [n, n]);
+        var eigen = SymmetricEigenDecomposition.Create(matrix);
+        var tolerance = (reduces ? 2e-11 : 1e-14) * test.GetProperty("condition").GetDouble();
+        var values = Read(test, "values");
+        for (var k = 0; k < n; k++)
+        {
+            Assert.Equal(values[k], eigen.Eigenvalues[k], tolerance * Math.Abs(values[k]));
+        }
+
+        Assert.Equal(eigen.Eigenvalues.ToArray(), SymmetricEigenDecomposition.ComputeEigenvalues(matrix));
+        var vectors = eigen.GetEigenvectors().ToRowMajor();
+        Orthonormal(vectors, n, n);
+        Close(a, Reconstruct(vectors, eigen.Eigenvalues, vectors, n, n));
     }
 
     // Compare projectors, since signs and bases in repeated spaces are arbitrary.

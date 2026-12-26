@@ -61,7 +61,7 @@ public sealed class SymmetricEigenDecomposition
     // Uses the matrix as scratch.
     private static SymmetricEigenDecomposition DecomposeInPlace(double[] matrix, int n)
     {
-        var vectors = Jacobi.Identity(n);
+        var vectors = new double[matrix.Length];
         return new(Decompose(matrix, n, vectors), vectors);
     }
 
@@ -99,27 +99,39 @@ public sealed class SymmetricEigenDecomposition
 
     private const double Tiny = 1e-150;
 
-    // Uses the matrix as scratch.
+    // Uses the matrix as scratch, and overwrites the vectors. Eigenvector p starts at p * n.
     private static double[] Decompose(double[] matrix, int n, double[]? vectors)
     {
-        var hasTinyCoupling = false;
         for (var p = 0; p < n; p++)
         {
             for (var q = 0; q < p; q++)
             {
-                var entry = matrix[p * n + q];
-                if (entry != matrix[q * n + p])
+                if (matrix[p * n + q] != matrix[q * n + p])
                 {
                     throw new NumericsArgumentException("Expected a symmetric matrix.", nameof(matrix));
                 }
-
-                hasTinyCoupling |= Math.Abs(entry) is > 0 and < Tiny;
             }
         }
 
-        var shifts = hasTinyCoupling ? ScaleTinyBlocks(matrix, n) : null;
-        Diagonalize(matrix, n, vectors);
         var values = new double[n];
+        if (n < TridiagonalEigen.MinOrder || !TridiagonalEigen.TryDecompose(matrix, n, values, vectors))
+        {
+            DecomposeByRotations(matrix, n, values, vectors);
+        }
+
+        return values;
+    }
+
+    // The Jacobi method, for a small matrix and for variables whose scales differ too much for the other method.
+    internal static void DecomposeByRotations(double[] matrix, int n, double[] values, double[]? vectors)
+    {
+        if (vectors is not null)
+        {
+            Jacobi.Identity(vectors, n);
+        }
+
+        var shifts = HasTinyCoupling(matrix, n) ? ScaleTinyBlocks(matrix, n) : null;
+        Diagonalize(matrix, n, vectors);
         for (var i = 0; i < n; i++)
         {
             values[i] = DenseMatrix.CheckResult(Math.ScaleB(matrix[i * n + i], -(shifts?[i] ?? 0)));
@@ -145,8 +157,22 @@ public sealed class SymmetricEigenDecomposition
                 }
             }
         }
+    }
 
-        return values;
+    private static bool HasTinyCoupling(double[] matrix, int n)
+    {
+        for (var p = 0; p < n; p++)
+        {
+            for (var q = 0; q < p; q++)
+            {
+                if (Math.Abs(matrix[p * n + q]) is > 0 and < Tiny)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // Nonzero off-diagonal entries connect indices into independent blocks.

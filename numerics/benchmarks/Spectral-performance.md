@@ -18,12 +18,14 @@ allocated 44,616 bytes. For a new response, computing just the coefficients from
 no measured managed allocations. Forming the pseudoinverse separately took 75 µs before applying it to any response. It
 rents its workspace, so the 32 by 128 result was its only allocation.
 
-For a symmetric matrix of order 32, computing eigenvalues took 144 µs and computing eigenpairs took 159 µs. The
-values-only path used about half the managed memory. Treat small timing differences cautiously given the variation
-between iterations in these short runs.
+For a symmetric matrix of order 32, computing eigenvalues took 144 µs and computing eigenpairs took 159 µs with Jacobi
+rotations. The values-only path used about half the managed memory. Treat small timing differences cautiously given the
+variation between iterations in these short runs.
 
 The order 32 times that include an SVD come from sweeps alone. The library now
 [rotates](../Linear-algebra.md#singular-value-decomposition) a 128 by 32 matrix in blocks first, which takes less time.
+The order 32 times of `Eigenvalues` and `Eigenpairs` come from Jacobi rotations. The library now uses a
+[faster method](#symmetric-matrices-of-a-higher-order) at that order.
 
 | Method | Order | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -50,9 +52,39 @@ The order 32 times that include an SVD come from sweeps alone. The library now
 | ReuseSvd | 32 | 7,120.4 ns | 38.61 ns | 0 B |
 | PseudoInverse | 32 | 74,931.3 ns | 116.85 ns | 32792 B |
 
+## Symmetric matrices of a higher order
+
+`SymmetricEigenBenchmarks` decomposes covariance matrices with a seeded PCG64-DXSM stream. With one unit, the variables
+have similar variances. With two, half of them are a million times as large as the others. The library then [uses Jacobi
+rotations](../Linear-algebra.md#symmetric-eigenproblems) at every order. The table compares it with Jacobi rotations
+alone. Times are means in microseconds.
+
+| Order | Units | Values, Jacobi | Pairs, Jacobi | Values, library | Pairs, library |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 1 | 8.0 | 8.3 | 8.0 | 8.3 |
+| 16 | 1 | 51 | 54 | 14 | 26 |
+| 32 | 1 | 305 | 343 | 54 | 107 |
+| 64 | 1 | 2,206 | 2,620 | 204 | 375 |
+| 128 | 1 | 17,357 | 21,076 | 871 | 1,717 |
+| 256 | 1 | 156,499 | 188,030 | 3,639 | 9,367 |
+| 8 | 2 | 7.0 | 7.4 | 7.0 | 7.4 |
+| 16 | 2 | 43 | 46 | 44 | 48 |
+| 32 | 2 | 273 | 348 | 282 | 315 |
+| 64 | 2 | 2,026 | 2,400 | 2,070 | 2,443 |
+| 128 | 2 | 16,658 | 20,159 | 16,810 | 20,457 |
+| 256 | 2 | 147,425 | 177,128 | 146,966 | 178,008 |
+
+At order 256 with one unit, the reduction to tridiagonal form took 1/20 of the time for eigenpairs and 1/43 for
+eigenvalues alone. With two units, the attempt at a reduction added at most 5%. The difference for pairs of order 32
+with two units is noise. The standard deviation of the 348 µs is 46 µs.
+
+These measurements used one thread of a virtual machine with an Intel Xeon at 2.8 GHz, on Linux x64 with SDK 11.0.101.
+Use the command below with `--filter "*SymmetricEigenBenchmarks*"` and without `--affinity`. The run had two warmup and
+five measured iterations of 100 ms.
+
 ## Reproduce
 
-These short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET 11.0.1 x64, SDK 11.0.101 and
+The other short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET 11.0.1 x64, SDK 11.0.101 and
 BenchmarkDotNet 0.16.0-preview.2. The run used one process on two performance cores, which `--affinity 12288` selects
 on that processor. Leave that option out on another. Means, standard deviations and managed allocations are per call
 after warmup. The seeded inputs exercise ordinary finite arithmetic. Exceptional projections or sums can allocate
