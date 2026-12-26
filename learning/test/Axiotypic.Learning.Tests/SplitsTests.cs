@@ -135,6 +135,11 @@ public sealed class SplitsTests
     [InlineData(0.2, 10, 2)]
     [InlineData(0.07, 100, 7)] // The product is a little above 7, so rounding up would hold out 8.
     [InlineData(0.25, 10, 3)]
+    [InlineData(0.37499999999999994, 4, 1)]
+    [InlineData(0.375, 4, 2)]
+    [InlineData(0.4999999999999999, 5, 2)] // These two shares have the same rounded product.
+    [InlineData(0.49999999999999994, 5, 2)]
+    [InlineData(0.5, 5, 3)]
     [InlineData(0.7, 45, 32)] // The product is a little below 31.5.
     [InlineData(5.0 / 6, 9, 8)] // 7.5, but a little less if the share is cut to 15 digits.
     [InlineData(0.01, 3, 1)]
