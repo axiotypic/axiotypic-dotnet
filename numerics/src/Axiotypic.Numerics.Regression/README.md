@@ -13,13 +13,12 @@ on its own. A loaded schema encodes rows in the same way, but it is a new object
 schema.
 
 `GeneralizedLinearModel.Fit(spec)` returns a `FitResult<RegressionFit>`. It holds either the fit or the
-[reason why there is none](#handle-a-failed-fit). A `RegressionFit` has the rank, coefficients,
-covariance, fitted means, residuals, likelihood, deviance, predictions, contrasts and Wald tests.
-For Gaussian-only members such as residual variance, prediction intervals and nested F tests,
-switch calls from `Fit` to `FitGaussian`. Use `FitBinomial` or `FitPoisson` for iteration controls.
-An indexed contrast returns a `MarginalEstimate` with a
-two-sided test and interval. Its degrees of freedom are absent for a normal reference.
-`WaldTestResult` has denominator degrees of freedom only for an F reference.
+[reason why there is none](#handle-a-failed-fit). A `RegressionFit` has the rank, coefficients, covariance, fitted
+means, residuals, likelihood, deviance, predictions, contrasts and Wald tests. For Gaussian-only members such as
+residual variance, prediction intervals and nested F tests, switch calls from `Fit` to `FitGaussian`. Use `FitBinomial`
+or `FitPoisson` for iteration controls. An indexed contrast returns a `MarginalEstimate` with a two-sided test
+and interval. Its degrees of freedom are absent for a normal reference. `WaldTestResult` has denominator degrees
+of freedom only for an F reference.
 
 For varying intercepts or slopes, see [mixed-effects models](#fit-a-mixed-effects-model).
 
@@ -73,18 +72,16 @@ var mean = fit.GetConfidenceIntervals(rows, offset, level: 0.95)[0];
 var observation = fit.GetPredictionIntervals(rows, offset, level: 0.95)[0];
 ```
 
-Intervals are pointwise. Both use the residual degrees of freedom and a Student t quantile.
-At x = 2 the variance of the estimated mean is 3.5. An independent future observation adds
-the residual variance, giving 5. Fixed offsets shift both bounds equally. Interval calculations
-apply the prediction row to the covariance factor in scaled QR coordinates. This preserves
-precision when predictors have large origins.
+Intervals are pointwise. Both use the residual degrees of freedom and a Student t quantile. At x = 2 the variance of the
+estimated mean is 3.5. An independent future observation adds the residual variance, giving 5. Fixed offsets shift both
+bounds equally. Interval calculations apply the prediction row to the covariance factor in scaled QR coordinates. This
+preserves precision when predictors have large origins.
 
 ## Test coefficients and terms
 
-The classical tests and intervals assume independent Gaussian errors with common variance.
-If yours are not, [choose other standard errors](#choose-standard-errors).
-A contrast acts on the coefficients alone. An offset difference must be added separately
-when comparing response means.
+The classical tests and intervals assume independent Gaussian errors with common variance. If yours are not,
+[choose other standard errors](#choose-standard-errors). A contrast acts on the coefficients alone. An offset difference
+must be added separately when comparing response means.
 
 ```csharp
 var term = fit.Schema.Term("x");
@@ -97,9 +94,8 @@ var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term)).GetFitOrThr
 var comparison = fit.CompareNested(reduced);
 ```
 
-- `Estimate` returns all linear functions and their joint covariance. Each indexed row
-  provides a marginal two-sided t test against zero. `TTest` accepts one nonzero row and
-  a chosen target. Its interval refers to the original estimate.
+- `Estimate` returns all linear functions and their joint covariance. Each indexed row provides a marginal two-sided t
+  test against zero. `TTest` accepts one nonzero row and a chosen target. Its interval refers to the original estimate.
 - `WaldTest` tests independent rows jointly with an F reference distribution. One
   restriction gives the square of the corresponding t statistic. The example gives F = 3
   for the zero slope test and the same result for the nested comparison.
@@ -108,10 +104,9 @@ var comparison = fit.CompareNested(reduced);
   a Unix time, rounding can hide whether rows are independent. Subtract an origin from it first, for example with
   `Center.At(2018)`, and compute the contrast weights from the new values. The same is true of mixed-effects fits, with
   or without the Kenward-Roger adjustment, and of the errors that `WithErrors` gives.
-- `CompareNested` accepts a strict reduction with the same response and offset objects.
-  It verifies the retained column map and encoded row values. Use `Without` to preserve
-  the training rows and transformations. The numerator uses the rank difference and the
-  squared norm of the residual difference. `OverallTest` tests all slopes against zero.
+- `CompareNested` accepts a strict reduction with the same response and offset objects. It verifies the retained column
+  map and encoded row values. Use `Without` to preserve the training rows and transformations. The numerator uses the
+  rank difference and the squared norm of the residual difference. `OverallTest` tests all slopes against zero.
 - An exact fit with positive residual degrees of freedom has zero estimated error variance.
   `OverallTest` is absent and `WaldTest` and `CompareNested` throw `InvalidOperationException`,
   including for one restriction. Marginal t statistics follow the Numerics convention for zero
@@ -129,11 +124,10 @@ the response changes by a million residual standard deviations each second, roun
 coefficient by up to an eighth of one standard deviation. The groups can then seem to differ, or to be equal, only
 because of rounding.
 
-A Gaussian fit therefore calculates how far rounding of its coefficients could move the fitted values. If that is
-more than 0.01 residual standard deviations, it stores the lost digits of each coefficient as a second number.
-Predictions, residuals, tests and intervals use both. `Coefficients` still has one `double` for each. In a test that
-the fit accepts, rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by
-at most about 1%.
+A Gaussian fit therefore calculates how far rounding of its coefficients could move the fitted values. If that is more
+than 0.01 residual standard deviations, it stores the lost digits of each coefficient as a second number. Predictions,
+residuals, tests and intervals use both. `Coefficients` still has one `double` for each. In a test that the fit accepts,
+rounding changes an estimate by at most about 0.01 of its standard error, and the standard error by at most about 1%.
 
 A second number does not help if the model fits the response exactly, with a coefficient that is not a `double`. For
 example, each response is a third of its predictor. All of the residuals are then rounding, and the tests and
@@ -148,7 +142,13 @@ predictor is more than about 3e13 times its standard deviation. Unix times in se
 Subtract an origin from each predictor that is far from zero, for example with `Center.At(1.75e9)`, and fit the
 model again. With an intercept, the solver subtracts origins itself, so this error is rare. If two predictors nearly
 repeat each other, keep only one of them. A model with only an intercept has no second number, so if the response is
-far from zero, subtract an origin from it.
+far from zero, subtract an origin from it. If the model has an offset, the fit does this for its residuals where they
+need it, so `CompareNested` can accept the model as the smaller one.
+
+An offset can take digits too. The fit subtracts it from the response, and a `double` near 4.5e15 cannot hold a fraction
+that is left. If those digits could move the fitted values by more than 0.01 residual standard deviations, a model with
+an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
+contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
 
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
@@ -186,7 +186,7 @@ These are not checked:
   the standard error is not. BCa also counts the refits below the estimate. If most refits agree with it to about 15
   digits, rounding can change that count and move the limits.
 - **Estimates.** Coefficients, fitted values and `ResidualStandardDeviation` are always available. If the tests are
-  refused, rounding can make the residual standard deviation too large.
+  refused, rounding can change the residual standard deviation.
 
 #### Resampling tests with large means
 
@@ -196,7 +196,7 @@ fractions can look like the term that you test, and then the p-value is wrong. A
 
 F does not depend on the means of the smaller model. So above a limit, both tests leave out the means and the offsets, and
 use only the noise or the residuals. They also calculate the observed F again, from the response less the means and the
-offsets. It can then differ from the F of the fits that you supply, which lose the fractions of the offsets.
+offsets. It can then differ in its last digits from the F of the fits that you supply.
 
 To decide, they multiply the root of the sum of the squared means by 1.1e-16, the rounding error of a `double`. Offsets
 also count. Each test has its own limit:
@@ -209,12 +209,14 @@ also count. Each test has its own limit:
   reaches it at about 900 of them from zero. It is so low because responses can repeat. Many orders then have the same F,
   and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
 
+The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
+With an offset, it also uses the residuals, above the same limit as Freedman–Lane.
+
 ## Choose standard errors
 
 A standard error says how far an estimate may be from the truth. The usual one assumes that every row is independent and
 has the variance that the model gives it. If that is wrong, the estimate can still be good, but its interval is often
-too short, and a test then finds effects that are not there. `WithErrors` keeps the estimates and replaces their
-errors.
+too short, and a test then finds effects that are not there. `WithErrors` keeps the estimates and replaces their errors.
 
 | Your rows | Method | Name in the results |
 | --- | --- | --- |
@@ -295,12 +297,11 @@ counts how often a 95% interval holds the true slope, in 10,000 sets of data:
   far too small.
 - **Limits.** One group is refused. A joint test needs more groups than restrictions.
 
-These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has no
-row weights. It never drops a dependent column, so a fit that exists has an estimate for every coefficient. An
-[`EstimableFit`](#estimate-contrasts-of-an-aliased-design) has no `WithErrors`. To use one of these methods on an aliased
-design, leave out the columns that repeat others and fit it again. A difference between groups does not depend on
-which column you leave out.
-Mixed-effects fits have [methods of their own](#small-sample-inference).
+These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has
+no row weights. It never drops a dependent column, so a fit that exists has an estimate for every coefficient. An
+[`EstimableFit`](#estimate-contrasts-of-an-aliased-design) has no `WithErrors`. To use one of these methods on an
+aliased design, leave out the columns that repeat others and fit it again. A difference between groups does not depend
+on which column you leave out. Mixed-effects fits have [methods of their own](#small-sample-inference).
 
 R's sandwich agrees with each variant and with groups, for Gaussian, logistic and Poisson fits, with an
 offset and without an intercept. The
@@ -356,13 +357,12 @@ whole, such as 2000.1, is stored rounded, so an observation that opposes the dir
 counts as none. The check uses the scoring directions, so it can miss other separating directions. The iteration limit
 or loss of rank can then yield `NotConverged`. Examine the design in either case.
 
-The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion
-is fixed at one. Inference remains available for a full-rank saturated fit with a finite maximum.
-Marginal tests and intervals use the standard normal. Joint Wald tests use a chi-squared reference
-with one degree of freedom per independent restriction. The nested comparison uses the reduction
-in residual deviance and the rank difference. Both tests are asymptotic. Only compare fits derived
-from the same response and offsets with matching encoded rows. The log likelihood includes the
-log binomial coefficients, so expanding counts to binary observations changes its constant.
+The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion is fixed at one. Inference
+remains available for a full-rank saturated fit with a finite maximum. Marginal tests and intervals use the standard
+normal. Joint Wald tests use a chi-squared reference with one degree of freedom per independent restriction. The nested
+comparison uses the reduction in residual deviance and the rank difference. Both tests are asymptotic. Only compare
+fits derived from the same response and offsets with matching encoded rows. The log likelihood includes the log binomial
+coefficients, so expanding counts to binary observations changes its constant.
 
 ### Check against R
 
@@ -394,23 +394,20 @@ var ratio = LikelihoodRatioTest.Compare(reduced, fit);
 var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 ```
 
-The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, exp(βₓ)
-is the rate ratio. Supply new positive exposures when predicting. The log link uses
-the same iteration and convergence controls as logistic regression. A separating direction
-can send fitted counts for some zero rows toward zero while keeping all positive rows fixed.
-Poisson dispersion is fixed at one.
+The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, exp(βₓ) is the rate ratio. Supply
+new positive exposures when predicting. The log link uses the same iteration and convergence controls as logistic
+regression. A separating direction can send fitted counts for some zero rows toward zero while keeping all positive rows
+fixed. Poisson dispersion is fixed at one.
 
-Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use
-count residuals divided by the fitted standard deviation. Squaring and summing the signed
-deviance residuals gives the deviance. The leverages are the diagonal of the final
-weighted projection matrix. Their sum equals the rank.
+Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use count residuals divided by
+the fitted standard deviation. Squaring and summing the signed deviance residuals gives the deviance. The leverages are
+the diagonal of the final weighted projection matrix. Their sum equals the rank.
 
-Rao's score test evaluates the larger specification at the restricted maximum, so only the
-smaller fit must have finite estimates. The full weighted design must have independent
-columns. The reference is asymptotically chi-squared with degrees of freedom equal to the
-rank difference. For 3/10 and 7/10 successes, the binomial score test gives 3.2, the
-uncorrected Pearson statistic. The Poisson example gives score 3.57855 and likelihood
-ratio 3.74234 on one degree of freedom. The two-sided Wald p-value is 0.06422.
+Rao's score test evaluates the larger specification at the restricted maximum, so only the smaller fit must have finite
+estimates. The full weighted design must have independent columns. The reference is asymptotically chi-squared with
+degrees of freedom equal to the rank difference. For 3/10 and 7/10 successes, the binomial score test gives 3.2, the
+uncorrected Pearson statistic. The Poisson example gives score 3.57855 and likelihood ratio 3.74234 on one degree of
+freedom. The two-sided Wald p-value is 0.06422.
 
 The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs)
 compare this example with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and
@@ -437,11 +434,10 @@ indices and offsets of a complete specification. Each group's trial count stays 
 fitted counts already include exposure. Gaussian draws use the reduced residual standard deviation. If the Gaussian means
 are [very large](#resampling-tests-with-large-means), the draws are the noise alone.
 
-The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference
-for counts. For B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within
-1e-8 × max(1, observed) of the observed one [count as ties](#ties-between-statistics). The null model uses estimated
-parameters, so this is a bootstrap approximation.
-See Davison and Hinkley, *Bootstrap Methods and their Application* (1997), chapter 4.
+The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference for counts. For
+B replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within 1e-8 × max(1, observed) of the
+observed one [count as ties](#ties-between-statistics). The null model uses estimated parameters, so this is a bootstrap
+approximation. See Davison and Hinkley, *Bootstrap Methods and their Application* (1997), chapter 4.
 
 Inspect `Replicates[i]` for the statistic and both refit statuses. A null status indicates that no fit
 was returned. Any failed simulation, refit or comparison makes `PValue` NaN. The bounds classify all
@@ -453,10 +449,9 @@ Replicate i uses Philox child i with the user seed in the low 64 bits and 0x4253
 
 ## Pairs bootstrap intervals
 
-Use this when the independent sampling units are entire rows. A resampled binomial row carries
-both successes and trials. A Poisson row carries its exposure. All rows keep their predictors,
-offsets and response together. For repeated measurements on a participant, resampling individual
-visits would break the dependence within participants.
+Use this when the independent sampling units are entire rows. A resampled binomial row carries both successes and
+trials. A Poisson row carries its exposure. All rows keep their predictors, offsets and response together. For repeated
+measurements on a participant, resampling individual visits would break the dependence within participants.
 
 Consider two groups with 12 independent counts each and equal exposure. The group coefficient
 estimates the log rate ratio.
@@ -478,23 +473,21 @@ else
 
 The estimated log rate ratio is 0.550 with a 95% pairs interval of [0.217, 0.916].
 
-Omit `contrast` to obtain one interval per coefficient. Supply a stacked contrast to evaluate
-several linear combinations on each refit. Limits are marginal and on the coefficient scale.
-For the Poisson example, exponentiate the group estimate and both limits to report a rate ratio.
-Each replicate draws n rows with replacement and refits once using the default solver controls.
-The original centers, scales, category levels and coding stay fixed, so the contrast keeps the
-same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
+Omit `contrast` to obtain one interval per coefficient. Supply a stacked contrast to evaluate several linear
+combinations on each refit. Limits are marginal and on the coefficient scale. For the Poisson example, exponentiate
+the group estimate and both limits to report a rate ratio. Each replicate draws n rows with replacement and refits once
+using the default solver controls. The original centers, scales, category levels and coding stay fixed, so the contrast
+keeps the same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
 
 The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
 [Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests).
 The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
 have undefined limits if the acceleration cannot be estimated.
 
-The earlier eight-row Poisson example illustrates a limitation. With the same seed and 1,999
-replicates, some samples lose a group or exhibit separation. Inspect `Replicates[i].Status` and
-`Succeeded`. A failed replicate stays in its slot and makes the standard error and limits NaN.
-A failed `Jackknife[i]` invalidates only the BCa limits. Check `Failed` and `FailedJackknife`
-before reporting results.
+The earlier eight-row Poisson example illustrates a limitation. With the same seed and 1,999 replicates, some samples
+lose a group or exhibit separation. Inspect `Replicates[i].Status` and `Succeeded`. A failed replicate stays in its slot
+and makes the standard error and limits NaN. A failed `Jackknife[i]` invalidates only the BCa limits. Check `Failed` and
+`FailedJackknife` before reporting results.
 
 Frequent failures make pairs intervals unreliable. Dropping failed samples would condition on
 estimability. Reconsider the design and sample size. If a large-sample approximation is justified,
@@ -505,9 +498,8 @@ Use `maxDegreeOfParallelism: 1` for serial replay. Cancellation aborts the calcu
 
 ## Permutation tests of nested models
 
-Use `RegressionPermutationTest.Compare` when the design makes rows exchangeable under the
-null hypothesis. For example, suppose six independent participants were randomly allocated
-to two equal groups and the outcome is binary.
+Use `RegressionPermutationTest.Compare` when the design makes rows exchangeable under the null hypothesis. For example,
+suppose six independent participants were randomly allocated to two equal groups and the outcome is binary.
 
 ```csharp
 var assignment = new DesignMatrixBuilder().Intercept()
@@ -526,37 +518,30 @@ If you have already fitted the full model, pass `fit.Specification`.
 
 Choose the permutation scheme from the study design.
 
-- **Exchangeable responses** (default) shuffle entire outcomes within each block. Supply
-  `blocks: [0, 1, 2, 0, 1, 2]` for three matched pairs or omit the argument for one block.
-  Within each block the reduced predictors, offsets including log exposures, and binomial trial
-  counts must match exactly. The caller must still establish exchangeability. For example,
-  dependence between observations may invalidate an unrestricted shuffle.
-- **Freedman–Lane** (`scheme: PermutationScheme.FreedmanLane`) is available for Gaussian
-  regression with nuisance predictors. It shuffles reduced-model residuals within blocks,
-  restores the fitted null means including offsets, and refits both models. If the means are
-  [large](#resampling-tests-with-large-means), it does not restore them. This requires
-  exchangeable errors within blocks. With nuisance predictors the inference is generally
-  approximate even after enumerating every permutation. See
-  [Winkler et al. (2014)](https://doi.org/10.1016/j.neuroimage.2014.01.060).
+- **Exchangeable responses** (default) shuffle entire outcomes within each block. Supply `blocks: [0, 1, 2, 0, 1, 2]`
+  for three matched pairs or omit the argument for one block. Within each block the reduced predictors, offsets
+  including log exposures, and binomial trial counts must match exactly. The caller must still establish
+  exchangeability. For example, dependence between observations may invalidate an unrestricted shuffle.
+- **Freedman–Lane** (`scheme: PermutationScheme.FreedmanLane`) is available for Gaussian regression with nuisance
+  predictors. It shuffles reduced-model residuals within blocks, restores the fitted null means including offsets,
+  and refits both models. If the means are [large](#resampling-tests-with-large-means), it does not restore them. This
+  requires exchangeable errors within blocks. With nuisance predictors the inference is generally approximate even after
+  enumerating every permutation. See [Winkler et al. (2014)](https://doi.org/10.1016/j.neuroimage.2014.01.060).
 
-Gaussian comparisons use the partial F statistic. Both schemes permute only the response, so
-the reduced and full designs are factored once and each permuted response is solved against
-them. The residuals match those of a fresh fit. A perfect full fit with positive residual
-variation under the null gives positive infinity. We treat a full residual norm within eight
-machine epsilons of zero relative to the reduced norm as perfect. If the reduced residual
+Gaussian comparisons use the partial F statistic. Both schemes permute only the response, so the reduced and full
+designs are factored once and each permuted response is solved against them. The residuals match those of a fresh
+fit. A perfect full fit with positive residual variation under the null gives positive infinity. We treat a full
+residual norm within eight machine epsilons of zero relative to the reduced norm as perfect. If the reduced residual
 norm is zero, the comparison is undefined.
 
-Binomial and Poisson comparisons use Rao's score statistic. The null fit and information
-matrix stay fixed under the allowed shuffles. With an intercept the score calculation removes
-common predictor offsets before scaling. Without an intercept, shifting a predictor changes
-the model, and a large origin relative to its spread can obscure ties.
+Binomial and Poisson comparisons use Rao's score statistic. The null fit and information matrix stay fixed under the
+allowed shuffles. With an intercept the score calculation removes common predictor offsets before scaling. Without an
+intercept, shifting a predictor changes the model, and a large origin relative to its spread can obscure ties.
 
-`IsExact` reports exhaustive enumeration when the product of the block factorials fits the
-budget. The identity comes first and the p-value is the fraction in the upper tail. Otherwise
-each permutation uses an independent Philox child, with 0x5045524D in the high seed word.
-Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
-(extreme + 1) / (permutations + 1), following
-[Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
+`IsExact` reports exhaustive enumeration when the product of the block factorials fits the budget. The identity comes
+first and the p-value is the fraction in the upper tail. Otherwise each permutation uses an independent Philox child,
+with 0x5045524D in the high seed word. Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value
+is (extreme + 1) / (permutations + 1), following [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
 Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Undefined comparisons
 stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`.
 
@@ -815,10 +800,9 @@ var deviation = schools.Modes[0, 0];      // -2.85
 var conditional = fit.FittedValues[0];    // 1.15
 ```
 
-Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated
-intercept and slope. Supply `Covariance.Diagonal` as the third argument for independent deviations.
-Use a local slope without an intercept for slope-only variation. The same solver accepts
-specifications built with `WithVarying` or a named formula.
+Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
+Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
+for slope-only variation. The same solver accepts specifications built with `WithVarying` or a named formula.
 
 | Response | Default method | Alternative |
 | --- | --- | --- |
@@ -826,11 +810,10 @@ specifications built with `WithVarying` or a named formula.
 | Binomial, logit | Laplace approximation | Includes Bernoulli and grouped counts |
 | Poisson, log | Laplace approximation | Supports log exposure |
 
-`LogLikelihood` includes normalizing constants. Use ML when comparing Gaussian models with
-different fixed effects. REML integrates out the population coefficients and depends on the
-population design. `Dispersion` is the fitted Gaussian residual variance and is one for counts.
-`Covariance` estimates population coefficient uncertainty conditional on the fitted variance
-parameters. It uses the final working information for counts.
+`LogLikelihood` includes normalizing constants. Use ML when comparing Gaussian models with different fixed effects. REML
+integrates out the population coefficients and depends on the population design. `Dispersion` is the fitted Gaussian
+residual variance and is one for counts. `Covariance` estimates population coefficient uncertainty conditional on the
+fitted variance parameters. It uses the final working information for counts.
 
 ### Small-sample inference
 
@@ -856,20 +839,18 @@ var joint = fit.WaldTest(both.EqualTo([0.0, 0.0]));
 var df = joint.DenominatorDegreesOfFreedom;
 ```
 
-Degrees of freedom are approximate and can differ by contrast. The calculation uses the
-observed information for the variance parameters, including residual scale uncertainty.
-It leaves `fit.Covariance` unchanged. The first request computes and caches the derivatives.
-They are exact, and Newton steps first move the variance parameters from the fitted values to
-the maximum of the likelihood. The degrees of freedom therefore stay accurate when the group
-variance is many orders of magnitude larger than the residual variance. The estimate and its
-standard error come from the fit itself. If the fit stopped early, they keep its error.
+Degrees of freedom are approximate and can differ by contrast. The calculation uses the observed information for the
+variance parameters, including residual scale uncertainty. It leaves `fit.Covariance` unchanged. The first request
+computes and caches the derivatives. They are exact, and Newton steps first move the variance parameters from the fitted
+values to the maximum of the likelihood. The degrees of freedom therefore stay accurate when the group variance is many
+orders of magnitude larger than the residual variance. The estimate and its standard error come from the fit itself. If
+the fit stopped early, they keep its error.
 
-Singular fits and poorly identified covariance parameters cannot supply these tests, and a
-request throws `InvalidOperationException`. For example, two rows per group at the same two
-predictor values cannot identify an unstructured intercept and slope, and two terms for the
-same groups share one variance. This applies even where the contrast variance is estimable.
-Remove the redundant term to test the contrast. When the residual variance is very small, rounding
-can hide such a redundancy between a varying slope and a repeated intercept.
+Singular fits and poorly identified covariance parameters cannot supply these tests, and a request throws
+`InvalidOperationException`. For example, two rows per group at the same two predictor values cannot identify an
+unstructured intercept and slope, and two terms for the same groups share one variance. This applies even where the
+contrast variance is estimable. Remove the redundant term to test the contrast. When the residual variance is very
+small, rounding can hide such a redundancy between a varying slope and a repeated intercept.
 
 A request also throws when the fit is too far from the maximum, or when the maximum has a group
 variance of zero that the fit did not reach. An identified model can fail in this way after a fit
@@ -880,11 +861,10 @@ whose terms nearly cancel. If those terms are more than about 1e14 times the res
 change the fit itself. Every small-sample test then throws. Subtract an origin from the predictor and fit the model again.
 
 A joint F test requires [independent restrictions](#test-coefficients-and-terms). A single restriction gives the squared
-t statistic. For multiple restrictions, each row and target are divided by the largest
-absolute coefficient in the row before the covariance is decomposed. Changing the units of a
-restriction therefore preserves both the F statistic and the denominator degrees of freedom.
-For comparison with other implementations, use the same normalized rows. Component degrees
-of freedom that agree within a relative `1e-4` share their mean, including values below two.
+t statistic. For multiple restrictions, each row and target are divided by the largest absolute coefficient in the row
+before the covariance is decomposed. Changing the units of a restriction therefore preserves both the F statistic and
+the denominator degrees of freedom. For comparison with other implementations, use the same normalized rows. Component
+degrees of freedom that agree within a relative `1e-4` share their mean, including values below two.
 
 #### Kenward-Roger adjustment
 
@@ -902,19 +882,16 @@ var scaledF = jointTest.Statistic;
 var multiplier = jointTest.Scaling;
 ```
 
-The first request computes and caches the adjustment. The original `fit.Covariance`
-and Satterthwaite tests remain available. The t test uses the adjusted standard error.
-A single restriction gives its squared t statistic with scaling one. For independent
-joint restrictions the reported F statistic includes the moment-matched multiplier.
-Degrees of freedom depend on the restrictions. ML and count models require a different
-method. A singular covariance or unidentifiable variance components
-cannot supply the adjustment.
+The first request computes and caches the adjustment. The original `fit.Covariance` and Satterthwaite tests remain
+available. The t test uses the adjusted standard error. A single restriction gives its squared t statistic with
+scaling one. For independent joint restrictions the reported F statistic includes the moment-matched multiplier.
+Degrees of freedom depend on the restrictions. ML and count models require a different method. A singular covariance or
+unidentifiable variance components cannot supply the adjustment.
 
-The implementation uses the linear covariance components of the Gaussian model and
-expected REML information. It projects the group design using the joint penalized
-system, avoiding an observation-by-observation covariance matrix. It supports diagonal
-and unstructured blocks and crossed groups. See
-[Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
+The implementation uses the linear covariance components of the Gaussian model and expected
+REML information. It projects the group design using the joint penalized system, avoiding an
+observation-by-observation covariance matrix. It supports diagonal and unstructured blocks
+and crossed groups. See [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
 [Halekoh and Højsgaard (2014)](https://doi.org/10.18637/jss.v059.i09).
 
 The [reference script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
@@ -934,11 +911,10 @@ var large = GeneralizedLinearMixedModel.Fit(spec, MixedModelMethod.MaximumLikeli
 var comparison = ParametricBootstrapTest.Compare(small, large, replicates: 999, seed: 123);
 ```
 
-Keep the grouping, local designs and covariance structure fixed. Each replicate samples
-fresh deviations under the reduced fit, simulates one response with the original offsets and
-trial counts, and refits both models. Results are reproducible across worker counts. Inspect
-`Failed` before reporting `PValue`. Any failed replicate makes it `NaN`. Use `LowerBound`
-and `UpperBound` to see how much the failures could affect the result.
+Keep the grouping, local designs and covariance structure fixed. Each replicate samples fresh deviations under the
+reduced fit, simulates one response with the original offsets and trial counts, and refits both models. Results are
+reproducible across worker counts. Inspect `Failed` before reporting `PValue`. Any failed replicate makes it `NaN`. Use
+`LowerBound` and `UpperBound` to see how much the failures could affect the result.
 
 Very large Gaussian means or offsets lose digits here for the [same reason](#resampling-tests-with-large-means) as
 without groups. They also leave rounding in the likelihood of the fits that you supply. The test then fits each model
@@ -946,11 +922,10 @@ again, to the response less the offsets and the means of that model. It uses the
 is the ratio of the new fits, so it can differ from the ratio of yours. For k coefficients, the limit is about k + 3
 times lower than without groups.
 
-For replay, replicate i uses Philox child i with the seed in the low 64 bits and
-0x4D495842 in the high 32 bits. Both refits use the default solver controls. In observed
-and simulated comparisons, likelihood ratios within `1e-12 × (1 + |reduced log likelihood|)`
-of zero count as ties. For Laplace fits the tie tolerance is at least `1e-8` to allow for
-the inner and outer optimizations. A larger negative difference invalidates the comparison.
+For replay, replicate i uses Philox child i with the seed in the low 64 bits and 0x4D495842 in the high 32 bits.
+Both refits use the default solver controls. In observed and simulated comparisons, likelihood ratios within
+`1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For Laplace fits the tie tolerance is at least `1e-8` to
+allow for the inner and outer optimizations. A larger negative difference invalidates the comparison.
 
 ### Predict for fitted groups
 
@@ -966,10 +941,9 @@ var mapped = fit.Varying[0].ForRows(local.Design, local.Groups);
 var predictions = fit.PredictMean(subset.Design, [mapped]);
 ```
 
-For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. Declared levels
-absent from training have zero conditional mode. Supply fresh offsets when the specification
-has an offset. Binomial means and residuals use proportions. `FittedValues` and `Residuals`
-condition on the group modes.
+For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. Declared levels absent from training
+have zero conditional mode. Supply fresh offsets when the specification has an offset. Binomial means and residuals use
+proportions. `FittedValues` and `Residuals` condition on the group modes.
 
 ### Save and load a mixed-effects fit
 
@@ -1020,9 +994,8 @@ results have the same bits as those of the original.
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
 | Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
 
-A member that needs the rows throws `InvalidOperationException` with a message that starts with
-`TrainingDataRequired`. If a fit has no small-sample tests, for example because it is singular, a loaded copy gives
-the same error.
+A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
+If a fit has no small-sample tests, for example because it is singular, a loaded copy gives the same error.
 
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
@@ -1041,12 +1014,11 @@ the same error.
 
 ### Estimation and limits
 
-The Gaussian solver uses [profiled penalized least squares](https://doi.org/10.18637/jss.v067.i01).
-It writes the group deviations as a repeated lower triangular factor times spherical coordinates.
-It profiles out those coordinates, the population coefficients and the residual variance. For
-counts a damped Newton iteration finds the conditional mode at each outer trial. The Laplace
-criterion includes the log determinant of the conditional curvature. Its analytic gradient
-accounts for changes in the mode. This approximation can be inaccurate with few observations
+The Gaussian solver uses [profiled penalized least squares](https://doi.org/10.18637/jss.v067.i01). It writes the
+group deviations as a repeated lower triangular factor times spherical coordinates. It profiles out those coordinates,
+the population coefficients and the residual variance. For counts a damped Newton iteration finds the conditional
+mode at each outer trial. The Laplace criterion includes the log determinant of the conditional curvature. Its
+analytic gradient accounts for changes in the mode. This approximation can be inaccurate with few observations
 per group, especially for binary data.
 
 The solver factors the population design as `X = QR`, works with the
@@ -1054,18 +1026,16 @@ The solver factors the population design as `X = QR`, works with the
 of `Q` and transforms the estimates and their covariance back. This preserves precision when
 predictors lie far from zero, such as a calendar year and its square, or are strongly correlated.
 
-Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column,
-the optimizer multiplies the corresponding row of the covariance factor by the column's
-largest absolute value. For count models it also searches over the coefficients of `Q`, each
-multiplied by the largest absolute value in its column. This keeps a change of measurement units
-from shrinking the gradient enough to trigger early convergence.
+Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column, the optimizer multiplies
+the corresponding row of the covariance factor by the column's largest absolute value. For count models it also searches
+over the coefficients of `Q`, each multiplied by the largest absolute value in its column. This keeps a change of
+measurement units from shrinking the gradient enough to trigger early convergence.
 
-The likelihood depends on relative changes of a very large factor, so its gradient can meet an
-absolute tolerance too early. When a search converges, the solver multiplies each derivative by
-the scaled diagonal of its row. If a product exceeds 0.1, it measures the factor in units of
-its own size and searches again. This limits the error in a standard error to about 5% for two
-groups and less for more. `ProjectedGradientNorm` and `tolerance` use these scaled coordinates.
-Estimates, covariance matrices and group modes use the original units.
+The likelihood depends on relative changes of a very large factor, so its gradient can meet an absolute tolerance
+too early. When a search converges, the solver multiplies each derivative by the scaled diagonal of its row. If a
+product exceeds 0.1, it measures the factor in units of its own size and searches again. This limits the error in a
+standard error to about 5% for two groups and less for more. `ProjectedGradientNorm` and `tolerance` use these scaled
+coordinates. Estimates, covariance matrices and group modes use the original units.
 
 A search also stops when a factor is within the tolerance of zero, whatever its derivative. The
 solver applies the same check there and searches again in smaller units if the product exceeds
@@ -1078,19 +1048,17 @@ which is more accurate.
 
 ### Sparse mixed-model factorization
 
-`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed
-group coordinates than population coefficients, and the dense factor otherwise. A group with an
-intercept and a slope contributes two coordinates. Override this choice to compare fits or
-account for the structure of a crossed design.
+`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed group coordinates
+than population coefficients, and the dense factor otherwise. A group with an intercept and a slope contributes two
+coordinates. Override this choice to compare fits or account for the structure of a crossed design.
 
 ```csharp
 var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
 var dense = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Dense).GetFitOrThrow();
 ```
 
-`Factorization` reports the resolved choice. Both strategies support Gaussian ML
-and REML, binomial and Poisson Laplace fits, and preserve the fitted group order. Bootstrap
-refits use each original fit's strategy.
+`Factorization` reports the resolved choice. Both strategies support Gaussian ML and REML, binomial and Poisson Laplace
+fits, and preserve the fitted group order. Bootstrap refits use each original fit's strategy.
 
 Both strategies factor the system of the group coordinates alone and then project the population
 columns off the group effects. The sparse path orders group coordinates by minimum degree, breaking
@@ -1101,9 +1069,8 @@ in the factor, including fill introduced by elimination. A single random interce
 population width uses linear storage in the number of groups. Densely crossed designs can still require quadratic storage.
 The optional Kenward-Roger adjustment separately forms dense group projections.
 
-Extremely large or small values can still overflow or underflow
-when forming cross products or expressing variances in the original units. If a group mode or
-covariance overflows, the fit returns `NotConverged`.
+Extremely large or small values can still overflow or underflow when forming cross products or expressing variances in
+the original units. If a group mode or covariance overflows, the fit returns `NotConverged`.
 
 It does the same when rounding error in nearly collinear predictors could dominate a standard error.
 With n observations, predictors that differ by less than about `n * 2e-16` of their size are rank
@@ -1115,18 +1082,16 @@ powers can also lose their information to rounding when you compute them, so cen
 Large group effects alone do not prevent a fit. In tests, models with one varying intercept converged
 with residuals 1e-8 times as large as the group effects.
 
-For crossed groups, rounding error grows with the number of observations per group and the square
-of the ratio between the standard deviations of the group effects and the residuals. In tests, fits
-with 60 crossed with 16 groups converged at a ratio of 100,000. More than half returned
-`NotConverged` at a ratio of a million.
+For crossed groups, rounding error grows with the number of observations per group and the square of the ratio between
+the standard deviations of the group effects and the residuals. In tests, fits with 60 crossed with 16 groups converged
+at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a million.
 
 - Missing rows, rank failures, separation and non-convergence give
   [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.
 - Check `Iterations` and `ProjectedGradientNorm` against the chosen work limit and tolerance.
   Convergence is a local criterion. It cannot establish that all variance components are identifiable.
-- `IsSingular` flags a factor diagonal whose product with the largest absolute local
-  predictor value is below `1e-4`, relative to residual scale for Gaussian models.
-  Zero variance is a valid boundary estimate.
+- `IsSingular` flags a factor diagonal whose product with the largest absolute local predictor value is below `1e-4`,
+  relative to residual scale for Gaussian models. Zero variance is a valid boundary estimate.
 - The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent
   [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)

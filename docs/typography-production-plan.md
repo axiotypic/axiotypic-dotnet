@@ -1,19 +1,17 @@
 # Taking Axiotypic.Typography to production
 
-**Accepted on 22 December 2026.** Ship one managed `Axiotypic.Typography` library. The managed
-direction is [confirmed](drawing-typography-plan.md#reconsidered-in-december-2026). There are three
-components. [Our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) reads supplied
-fonts. A one-time fork of a SharpAstro subset executes OpenType lookups. Meziantou provides versioned Unicode
-properties and algorithms. We own the face lifetime, source mapping, feature plans, fallback, line
-layout, diagnostics and public C# and F# contracts. Drawing.Text consumes positioned glyphs and
-outlines. Plot is the first integration. A headless report is the second client and proves that
-measuring text needs no drawing assembly.
-The [prototype](typography-hybrid/README.md) establishes feasibility. This document records
-the implementation plan. The library project exists, with no public API. The forked source has not
-been added yet.
-Treat the [known shaping gaps](typography-shaping-work.md#case-register) as managed implementation
-work. Apply the [native dependency criteria](drawing-typography-plan.md#when-to-reconsider-native-libraries)
-if a required case proves impractical to support.
+**Accepted on 22 December 2026.** Ship one managed `Axiotypic.Typography` library. The managed direction
+is [confirmed](drawing-typography-plan.md#reconsidered-in-december-2026). There are three components.
+[Our own reader](typography-shaping-comparison.md#result-of-the-reader-trial) reads supplied fonts. A one-time
+fork of a SharpAstro subset executes OpenType lookups. Meziantou provides versioned Unicode properties and
+algorithms. We own the face lifetime, source mapping, feature plans, fallback, line layout, diagnostics
+and public C# and F# contracts. Drawing.Text consumes positioned glyphs and outlines. Plot is the first
+integration. A headless report is the second client and proves that measuring text needs no drawing assembly.
+The [prototype](typography-hybrid/README.md) establishes feasibility. This document records the implementation
+plan. The library project exists, with no public API. The forked source has not been added yet. Treat the
+[known shaping gaps](typography-shaping-work.md#case-register) as managed implementation work. Apply the
+[native dependency criteria](drawing-typography-plan.md#when-to-reconsider-native-libraries) if a required
+case proves impractical to support.
 
 | Start here | What it settles |
 | --- | --- |
@@ -33,13 +31,12 @@ if a required case proves impractical to support.
 | Stable text library | A report and a chart agree on the same lines across operating systems and both languages. | Require the preview gates plus qualified bidirectional single lines, mixed-script fallback, documented supported Arabic and Hebrew cases, versioned behavior and resource limits. |
 | Later increments | A real paragraph client drives line fitting, truncation, selection and caret APIs. Additional writing systems and font formats have their own acceptance suites. | Scope Indic shaping, variable and color fonts, CFF, vertical text, numeric alternates and feature ranges separately. |
 
-The milestone boundaries describe what works. They are not version labels, because
-every Axiotypic package takes the [shared version](versioning.md#one-version). Publish a capability table
-in the package README. Until a capability is qualified, return a structured unsupported result with its
-original source range. A font containing the requested character does not establish support for the shaping model.
-Keep the Arabic and Hebrew tests running from the first change, even where the preview must
-decline the run. Make arbitrary untrusted fonts a separate admission decision after the reader
-and executor can enforce their budgets.
+The milestone boundaries describe what works. They are not version labels, because every Axiotypic package takes the
+[shared version](versioning.md#one-version). Publish a capability table in the package README. Until a capability
+is qualified, return a structured unsupported result with its original source range. A font containing the requested
+character does not establish support for the shaping model. Keep the Arabic and Hebrew tests running from the first
+change, even where the preview must decline the run. Make arbitrary untrusted fonts a separate admission decision after
+the reader and executor can enforce their budgets.
 
 ## Adopting means owning
 
@@ -61,10 +58,9 @@ read from the public repositories and NuGet on 21 December 2026.
 
 ## Repository shape
 
-Follow the [family layout](development.md#layout-of-a-family). Keep the forked implementation
-inside the one text assembly. The [publisher](../.github/workflows/publish.yml)
-packs every packable project in the solution, so the default face is a second project under `src`
-and the reference generator sits with the tests.
+Follow the [family layout](development.md#layout-of-a-family). Keep the forked implementation inside the one text
+assembly. The [publisher](../.github/workflows/publish.yml) packs every packable project in the solution, so the default
+face is a second project under `src` and the reference generator sits with the tests.
 
 ```text
 typography/
@@ -86,19 +82,17 @@ typography/
 ```
 
 * Take the root properties and the [shared version](versioning.md#one-version). Never set a version in the
-  family. Add a `Directory.Build.props` only if it needs other settings. Set `IsPackable` to `false` until
-  the preview gates pass, then record the [public API](../CONTRIBUTING.md#public-api-baselines). Add projects to
-  [Axiotypic.slnx](../Axiotypic.slnx) and the family filter. Inherit `$(LibraryTargetFrameworks)`,
-  XML documentation, analyzers and warnings as errors. Follow the repository's test setup for
-  both `*.Tests` projects.
+  family. Add a `Directory.Build.props` only if it needs other settings. Set `IsPackable` to `false` until the
+  preview gates pass, then record the [public API](../CONTRIBUTING.md#public-api-baselines). Add projects to
+  [Axiotypic.slnx](../Axiotypic.slnx) and the family filter. Inherit `$(LibraryTargetFrameworks)`, XML documentation,
+  analyzers and warnings as errors. Follow the repository's test setup for both `*.Tests` projects.
 * Start with the tested [Meziantou.Framework.Unicode 2.0.19](https://www.nuget.org/packages/Meziantou.Framework.Unicode/2.0.19)
   in [Directory.Packages.props](../Directory.Packages.props). Verify that it resolves to the
   `net11.0` asset, and check again on every target change. The `net10.0` asset contained a platform
   import.
-* Keep the production build self-contained after public NuGet restore. Commit permitted fixture
-  inputs with provenance and expected results. No source checkout, font download, installed
-  font, native shaper, PowerShell, JavaScript or Python is needed for normal builds or tests.
-  Separate the optional experiment from the ordinary build.
+* Keep the production build self-contained after public NuGet restore. Commit permitted fixture inputs with provenance
+  and expected results. No source checkout, font download, installed font, native shaper, PowerShell, JavaScript or
+  Python is needed for normal builds or tests. Separate the optional experiment from the ordinary build.
 * Move the [reference generator](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/shape.py)
   into `ReferenceValues` with its `pyproject.toml` and `uv.lock`. It follows the repository's
   [recorded reference workflow](development.md#update-the-python-reference-values). It checks or
@@ -118,19 +112,17 @@ to develop across these boundaries.
 | Executor to layout | Face-local glyph IDs, signed design-unit offsets and advances, component and cluster links, unsafe break boundaries and diagnostics | Initialize advances from substituted glyphs. Apply deltas once. Preserve original ranges even for zero-output clusters. |
 | Layout to clients | Owned lines with visual runs, baseline metrics, ink, advance and source mappings. A separate outline view in font units. | Scale positions once. Drawing.Text scales and flips the raw outlines. SVG and bitmap consume the same layout. |
 
-Use `Rune.DecodeFromUtf16`, checked integer indices and `ReadOnlySpan<T>` for synchronous
-operations. Keep positions in design units until layout converts to `double` logical units.
-Use immutable owned arrays or read-only views at the public boundary. Return pooled buffers
-only after copying results. Use per-operation scratch space and bounded per-face plan caches.
-Test concurrent cold reads before sharing lazily initialized reader state. A cache eviction or
-a failed layout must leave previously returned lines valid.
+Use `Rune.DecodeFromUtf16`, checked integer indices and `ReadOnlySpan<T>` for synchronous operations. Keep positions
+in design units until layout converts to `double` logical units. Use immutable owned arrays or read-only views at the
+public boundary. Return pooled buffers only after copying results. Use per-operation scratch space and bounded per-face
+plan caches. Test concurrent cold reads before sharing lazily initialized reader state. A cache eviction or a failed
+layout must leave previously returned lines valid.
 
-Provide ordinary strings, arrays, streams and simple overloads usable from C# and F#. Pair a
-throwing layout call with a `Try` call, as the [contract signatures](plotting-contracts/README.md)
-show. Both report typed diagnostics with a code, a message and a source range. Name the face, table
-or feature in the message. Test F# type inference, pattern matching on outcomes and pipeline use before
-freezing the API. Keep .NET provider types, mutable arrays, HarfBuzz syntax and boolean
-direction switches out of the public contract. Add an F# companion only where the compiled
+Provide ordinary strings, arrays, streams and simple overloads usable from C# and F#. Pair a throwing layout call
+with a `Try` call, as the [contract signatures](plotting-contracts/README.md) show. Both report typed diagnostics
+with a code, a message and a source range. Name the face, table or feature in the message. Test F# type inference,
+pattern matching on outcomes and pipeline use before freezing the API. Keep .NET provider types, mutable arrays,
+HarfBuzz syntax and boolean direction switches out of the public contract. Add an F# companion only where the compiled
 consumer demonstrates a concrete need.
 
 ## Parallel delivery
@@ -154,32 +146,26 @@ its tests. One integrator owns solution files, public API review and the release
 1. **Foundation.** Land the project skeleton, fixture policy, source-range examples, supported
    input matrix and the shared result types. Assign a reviewer for each contract. Verify the
    empty family builds in the same CI matrix as the rest of the repository.
-2. **Baseline.** Land the fork as [two commits](typography-upstream.md#the-fork), the selected
-   files unchanged and then the mechanical edits. Functional changes follow separately. Bind it to
-   the real face reader and planner. Run both languages against `AV office`, recover the
-   `ffi` range and compare all 50 targeted cases. Preserve the raw 56-case baseline. No
-   reference regeneration in this change.
-3. **Correctness.** Integrate the Unicode and range pipeline first. Then merge controls,
-   variation lookup, fallback and attachment changes individually. Parallel branches use
-   the same fixture IDs and expected semantics. Reconcile mark order with RTL processing
-   before enabling a script. Keep the low-level comparison runnable after integration.
-4. **Consumer preview.** Deliver the [report column](typography.md#first-independent-use)
-   and a labeled chart. Both must measure `−12.5 °C` with Noto Sans followed by DejaVu
-   Sans, a tabular column in Inter and a decomposed accent. Reuse the exact same line for
-   measuring, rotation, the SVG exporter and the raster prototype. The Typography build has no
-   dependence on Drawing.
-5. **Stable release.** Remove capability restrictions only when the matching evidence is in
-   the package. The publisher pushes Typography before Drawing.Text and Plot, because it follows
-   the dependencies. Fix a regression by restoring the last known source and dependency set and
-   releasing the next shared version.
+2. **Baseline.** Land the fork as [two commits](typography-upstream.md#the-fork), the selected files unchanged and then
+   the mechanical edits. Functional changes follow separately. Bind it to the real face reader and planner. Run both
+   languages against `AV office`, recover the `ffi` range and compare all 50 targeted cases. Preserve the raw 56-case
+   baseline. No reference regeneration in this change.
+3. **Correctness.** Integrate the Unicode and range pipeline first. Then merge controls, variation lookup, fallback and
+   attachment changes individually. Parallel branches use the same fixture IDs and expected semantics. Reconcile mark
+   order with RTL processing before enabling a script. Keep the low-level comparison runnable after integration.
+4. **Consumer preview.** Deliver the [report column](typography.md#first-independent-use) and a labeled chart. Both
+   must measure `−12.5 °C` with Noto Sans followed by DejaVu Sans, a tabular column in Inter and a decomposed accent.
+   Reuse the exact same line for measuring, rotation, the SVG exporter and the raster prototype. The Typography
+   build has no dependence on Drawing.
+5. **Stable release.** Remove capability restrictions only when the matching evidence is in the package. The publisher
+   pushes Typography before Drawing.Text and Plot, because it follows the dependencies. Fix a regression by restoring
+   the last known source and dependency set and releasing the next shared version.
 
-The longest dependency chain is face and source identity → planned execution → mapped
-fallback and line metrics → real consumers → package qualification. Start Unicode, test
-data and both clients alongside the source import. If staffing is limited, combine source
-maintenance with faces, Unicode with shaping, and layout with consumer verification.
-Re-estimate after the first integrated line. The earlier
-adapter estimates exclude the release and long-term maintenance work listed here. The
-[cross-family order](plotting-plan.md#critical-path-and-estimates) shows where this chain sets
+The longest dependency chain is face and source identity → planned execution → mapped fallback and line metrics → real
+consumers → package qualification. Start Unicode, test data and both clients alongside the source import. If staffing
+is limited, combine source maintenance with faces, Unicode with shaping, and layout with consumer verification.
+Re-estimate after the first integrated line. The earlier adapter estimates exclude the release and long-term maintenance
+work listed here. The [cross-family order](plotting-plan.md#critical-path-and-estimates) shows where this chain sets
 the date of the first plotting release.
 
 ## Release checklist
@@ -188,28 +174,24 @@ the date of the first plotting release.
   invalid-request checks and a disposition for every earlier case. Reject new unexplained
   differences. A documented unsupported diagnostic is acceptable only outside the release
   capability matrix. Require all cases within the claimed scope to meet their semantic tests.
-* **Resource safety.** Check input bytes before copying or allocating, integer ranges and
-  table boundaries before slicing, composite depth and expanded points, nested lookup depth,
-  substitution growth, total operations, fallback attempts and cache bytes. Exercise limits
-  at and just past each boundary. Translate exhausted budgets to a stable error. A silent
-  no-op or partial success is a failure. Record which limits cannot be enforced inside a
-  dependency and restrict the trust boundary accordingly.
-* **Concurrency and cost.** Test simultaneous first use, repeated labels, distinct strings,
-  cache churn, cancellation and exceptions. Measure allocations, cold and warm timings, peak
-  and retained bytes on fixed corpora. Establish a baseline before pooling or SIMD work.
-  Review significant changes against the same hardware and inputs. No throughput target
-  has been measured yet.
+* **Resource safety.** Check input bytes before copying or allocating, integer ranges and table boundaries before
+  slicing, composite depth and expanded points, nested lookup depth, substitution growth, total operations, fallback
+  attempts and cache bytes. Exercise limits at and just past each boundary. Translate exhausted budgets to a stable
+  error. A silent no-op or partial success is a failure. Record which limits cannot be enforced inside a dependency
+  and restrict the trust boundary accordingly.
+* **Concurrency and cost.** Test simultaneous first use, repeated labels, distinct strings, cache churn, cancellation
+  and exceptions. Measure allocations, cold and warm timings, peak and retained bytes on fixed corpora. Establish
+  a baseline before pooling or SIMD work. Review significant changes against the same hardware and inputs. No
+  throughput target has been measured yet.
 * **Packaging.** Test the family and full solution using the [standard commands](../CONTRIBUTING.md#build-and-test).
-  Exercise the [Windows and Ubuntu x64 and Arm64 matrix](../.github/workflows/ci.yml).
-  Inspect the NuGet dependency graph, public API, source and data notices, native assets,
-  imports and reachable compression paths. Publish small ordinary, [trimmed](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming)
-  and [Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/)
-  consumers and compare with a runtime-only baseline. Require identical label results and
-  no additional native font, graphics, codec or platform dependencies. Verify operation
-  without OS fonts or platform discovery, including invariant globalization. Publish a browser
-  WebAssembly client without the `wasm-tools` workload and compare its label results.
-* **Ownership readiness.** A second maintainer must build, explain and change the forked files
-  with no upstream tree to hand. Check each pin against the [aging rule](#adopting-means-owning).
-  Record the fork revision, package versions, Unicode version, supported scripts and intentional
-  metric changes in the package README. All packages share one page of release notes, so
-  summarize there only what a user must act on.
+  Exercise the [Windows and Ubuntu x64 and Arm64 matrix](../.github/workflows/ci.yml). Inspect the NuGet dependency
+  graph, public API, source and data notices, native assets, imports and reachable compression paths. Publish small
+  ordinary, [trimmed](https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming)
+  and [Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) consumers and compare with a
+  runtime-only baseline. Require identical label results and no additional native font, graphics, codec or platform
+  dependencies. Verify operation without OS fonts or platform discovery, including invariant globalization. Publish a
+  browser WebAssembly client without the `wasm-tools` workload and compare its label results.
+* **Ownership readiness.** A second maintainer must build, explain and change the forked files with no upstream tree
+  to hand. Check each pin against the [aging rule](#adopting-means-owning). Record the fork revision, package versions,
+  Unicode version, supported scripts and intentional metric changes in the package README. All packages share one page
+  of release notes, so summarize there only what a user must act on.

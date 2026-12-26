@@ -57,11 +57,12 @@ module ModelProgram =
         name: string -> likelihood: RealDistribution -> observed: 'T array -> Step<unit>
             when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> INumberBase<'T>
 
-    /// Register a beta-binomial likelihood for counts of successes and trials.
-    val observeBetaBinomial: name: string -> likelihood: BetaBinomial -> counts: BinomialResponse -> Step<unit>
+    /// Register a likelihood for counts of successes in known numbers of trials, such as a BetaBinomial, or a
+    /// BinomialLikelihood whose logit or probability is any expression.
+    val observeSuccesses: name: string -> likelihood: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
-    /// Register a binomial likelihood whose logit or probability is any expression.
-    val observeBinomial: name: string -> likelihood: BinomialLikelihood -> counts: BinomialResponse -> Step<unit>
+    /// Register a likelihood for counts with no known upper limit, such as a PoissonLikelihood whose rate is any expression.
+    val observeCounts: name: string -> likelihood: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
     /// One coefficient for each column of a design, with any continuous prior.
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>

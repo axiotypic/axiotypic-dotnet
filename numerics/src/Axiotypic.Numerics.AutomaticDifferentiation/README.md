@@ -1,8 +1,7 @@
 # Reverse-mode differentiation
 
-This development project builds fixed-shape matrix expressions for `float` and `double`.
-It references Numerics and is excluded from packaging. The Bayesian sampler continues to
-use its own evaluator.
+This development project builds fixed-shape matrix expressions for `float` and `double`. It references Numerics and is
+excluded from packaging. The Bayesian sampler continues to use its own evaluator.
 
 Compile a graph once, evaluate it with different data, then propagate a loss gradient from
 the output back to all input and parameter slots. The plan interprets an array of operations
@@ -33,10 +32,9 @@ var gradients = pass.Backward(seed);
 state.Step(gradients.Parameters);
 ```
 
-The [batch loss](../../Optimization.md#batch-losses) includes the reduction in its score
-gradient. Pass it to `Backward` without dividing by the batch size again. Apply an
-[optimizer update](../../Optimization.md#stochastic-gradient-updates) after collecting
-the full parameter gradient.
+The [batch loss](../../Optimization.md#batch-losses) includes the reduction in its score gradient. Pass it to `Backward`
+without dividing by the batch size again. Apply an [optimizer update](../../Optimization.md#stochastic-gradient-updates)
+after collecting the full parameter gradient.
 
 ## Share a parameter in F#
 
@@ -58,10 +56,9 @@ let derivative () =
 
 ## Shapes and derivatives
 
-All shapes have two positive dimensions. A scalar is 1 × 1. Inputs and parameters each have
-their own flat buffer. Slots occupy consecutive blocks in declaration order within that buffer.
-`Offset` and `Length` are element counts. Each matrix is row-major. Declare a parameter once
-and reuse that slot wherever the model shares a weight.
+All shapes have two positive dimensions. A scalar is 1 × 1. Inputs and parameters each have their own flat buffer. Slots
+occupy consecutive blocks in declaration order within that buffer. `Offset` and `Length` are element counts. Each matrix
+is row-major. Declare a parameter once and reuse that slot wherever the model shares a weight.
 
 | Operation | Forward | Reverse for upstream derivative D |
 | --- | --- | --- |
@@ -72,11 +69,10 @@ and reuse that slot wherever the model shares a weight.
 | `Sum(X)` | Sum of all elements | Broadcast the scalar derivative to every element |
 | `GatherRows(X, indices)` | Copy the selected rows in order | Sum contributions at repeated indices |
 
-For addition and elementwise multiplication, each dimension must agree or one operand must
-have length one along that dimension. Reverse evaluation sums across each expanded dimension.
-Gather indices are fixed at construction. Compiling snapshots the declared slots, skips
-unreachable operations and gives unused slots zero gradients. Compile a separate plan for a
-different batch shape, including a short last batch.
+For addition and elementwise multiplication, each dimension must agree or one operand must have length one along that
+dimension. Reverse evaluation sums across each expanded dimension. Gather indices are fixed at construction. Compiling
+snapshots the declared slots, skips unreachable operations and gives unused slots zero gradients. Compile a separate
+plan for a different batch shape, including a short last batch.
 
 ## Buffer lifetime and errors
 
@@ -92,16 +88,14 @@ different batch shape, including a short last batch.
 - Each reverse pass starts fresh. Gradient views expire on the next reverse pass or reuse of
   the workspace. Copy them first if needed later. Updating the optimizer can invalidate its
   parameter view, so finish every reverse pass before stepping.
-- Invalid shapes, mismatched graphs, nonfinite inputs or seeds and insufficient workspace
-  raise argument exceptions. An arithmetic overflow in either pass raises `OverflowException`,
-  and so does a matrix, buffer or workspace of more than 2,147,483,647 elements. `Backward()`
-  raises `InvalidOperationException` if the output is not a scalar.
+- Invalid shapes, mismatched graphs, nonfinite inputs or seeds and insufficient workspace raise argument exceptions. An
+  arithmetic overflow in either pass raises `OverflowException`, and so does a matrix, buffer or workspace of more than
+  2,147,483,647 elements. `Backward()` raises `InvalidOperationException` if the output is not a scalar.
 - Discard affected views after an error. The next forward pass can reuse the same workspace.
-- Matrix products, sums and gradient accumulation use the selected precision. The order of
-  their sums depends on the processor's vector width, so rounding can differ between
-  machines. This normally affects only the last digits. If large positive and negative terms
-  nearly cancel, it can affect the whole result, and a small gradient can become zero. Terms
-  near the largest finite number can overflow in one order and cancel in another.
+- Matrix products, sums and gradient accumulation use the selected precision. The order of their sums depends on the
+  processor's vector width, so rounding can differ between machines. This normally affects only the last digits. If
+  large positive and negative terms nearly cancel, it can affect the whole result, and a small gradient can become zero.
+  Terms near the largest finite number can overflow in one order and cancel in another.
 
 [Reference cases](../../test/Axiotypic.Numerics.Tests/ReferenceValues/reverse_mode.py)
 check a tied two-layer network against NumPy and SciPy.

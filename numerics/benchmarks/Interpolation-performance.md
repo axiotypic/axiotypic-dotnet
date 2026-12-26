@@ -1,17 +1,14 @@
 # Interpolation and smoothing benchmarks
 
-Length is the number of irregularly spaced sample knots and the number of queries.
-The input uses PCG64-DXSM with seed 946. Spline fits use not-a-knot boundaries.
-Evaluation reuses a fitted curve and an output buffer. Queries are ordered except
-in the random spline case.
+Length is the number of irregularly spaced sample knots and the number of queries. The input uses PCG64-DXSM with
+seed 946. Spline fits use not-a-knot boundaries. Evaluation reuses a fitted curve and an output buffer. Queries are
+ordered except in the random spline case.
 
-The smoothing benchmarks use a separate, evenly spaced sinusoid with a higher
-frequency component. The simple average uses 31 samples per complete window
-and the exponential average uses a weight of 0.125. Savitzky–Golay uses a
-31-sample cubic fit.
+The smoothing benchmarks use a separate, evenly spaced sinusoid with a higher frequency component. The simple
+average uses 31 samples per complete window and the exponential average uses a weight of 0.125. Savitzky–Golay
+uses a 31-sample cubic fit.
 
-- `CreateSavitzkyGolay` measures construction alone. Its window and degree stay
-  the same for both signal lengths.
+- `CreateSavitzkyGolay` measures construction alone. Its window and degree stay the same for both signal lengths.
 - `FitAndSmooth` constructs the filter and returns a new output array.
 - `Smooth` and `Differentiate` reuse a filter and a destination buffer. Both
   interpolate the ends. The first derivative uses a sample interval of 0.125.
@@ -19,21 +16,17 @@ and the exponential average uses a weight of 0.125. Savitzky–Golay uses a
 
 ## Measurements
 
-Fitting the cubic spline to 4,096 knots took 48.4 µs. Evaluating 4,096 ordered
-queries took 15.3 µs, compared with 248.5 µs for random queries. Ordered queries
-can reuse the previous interval or advance to the next one. Scattered queries
-usually require a binary search.
+Fitting the cubic spline to 4,096 knots took 48.4 µs. Evaluating 4,096 ordered queries took 15.3 µs, compared with
+248.5 µs for random queries. Ordered queries can reuse the previous interval or advance to the next one. Scattered
+queries usually require a binary search.
 
-On 4,096 samples the one-shot Savitzky–Golay smoother took 14.6 µs and allocated
-35,408 bytes. Reusing the filter and output buffer took 12.8 µs for smoothing
-and 15.0 µs for the first derivative. Away from the ends, the filter computes
-several outputs at once with SIMD. Batch interpolation, both moving
-averages and the reused filters reported zero managed allocation after warmup
-on these signals.
+On 4,096 samples the one-shot Savitzky–Golay smoother took 14.6 µs and allocated 35,408 bytes. Reusing the filter and
+output buffer took 12.8 µs for smoothing and 15.0 µs for the first derivative. Away from the ends, the filter computes
+several outputs at once with SIMD. Batch interpolation, both moving averages and the reused filters reported zero
+managed allocation after warmup on these signals.
 
-The times of `SmoothMirror` are older than the current code, which filters the
-padded ends with SIMD. On a shared x64 Linux machine, a mirrored signal of 1,000
-samples with a 101-sample window took 18 µs instead of 46 µs.
+The times of `SmoothMirror` are older than the current code, which filters the padded ends with SIMD. On a shared x64
+Linux machine, a mirrored signal of 1,000 samples with a 101-sample window took 18 µs instead of 46 µs.
 
 | Method | Length | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -68,12 +61,11 @@ samples with a 101-sample window took 18 µs instead of 46 µs.
 
 ## Reproduce
 
-The [benchmark source](Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) runs in Release mode.
-Mean and standard deviation are per call. Allocation is managed memory per call after warmup.
-The measurements used an Intel Core Ultra 9 285H on Windows 11 with .NET 11.0.1 x64,
-SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own process on two
-performance cores, which `--affinity 12288` selects on that processor. Leave that option out on
-another. This short run is a local baseline. Machine load and runtime changes can affect the timings.
+The [benchmark source](Axiotypic.Numerics.Benchmarks/InterpolationBenchmarks.cs) runs in Release mode. Mean and standard
+deviation are per call. Allocation is managed memory per call after warmup. The measurements used an Intel Core Ultra
+9 285H on Windows 11 with .NET 11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. Each case ran in its own
+process on two performance cores, which `--affinity 12288` selects on that processor. Leave that option out on another.
+This short run is a local baseline. Machine load and runtime changes can affect the timings.
 
 From the repository root, run the following command.
 

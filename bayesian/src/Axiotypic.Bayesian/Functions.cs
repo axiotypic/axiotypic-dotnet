@@ -29,7 +29,7 @@ public static class Functions
         return logarithm?.WithNamesOf(value) ?? Expr.Unary(Operation.Log, value);
     }
 
-    // Both Log and a binomial likelihood can use the argument before an exponential or inverse logit rounds.
+    // Log and the likelihoods of counts can use the argument before an exponential or inverse logit rounds.
     // Walk a chain of lookups and complements iteratively, then apply them to the argument in their original order.
     internal static (Expr? Logit, Expr? Logarithm) ProbabilityInputs(Expr value)
     {
@@ -104,7 +104,7 @@ public static class Functions
     /// and then add the next one to the result.
     /// <para>
     /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
-    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from a binomial likelihood.
+    /// function and of <see cref="LogSumExp"/> if it comes from <see cref="Log"/> of zero or from the likelihood of a count.
     /// It can pass through <see cref="Sum"/>, <see cref="Gather"/>, an addition, or a subtraction of a finite value on
     /// the way. A sum of finite values that overflows is not a probability of zero, and rejects the position.
     /// Any other use of the same expression in the density rejects the position, and so do plus infinity and

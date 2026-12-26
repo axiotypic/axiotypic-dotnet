@@ -1,15 +1,13 @@
 # Numerical integration benchmarks
 
-Each benchmark measures one complete call in Release. Setup checks the answers
-against known integrals. All timings exclude setup, including creation of the
-Gauss–Legendre rules and allocation of the sample and destination arrays.
+Each benchmark measures one complete call in Release. Setup checks the answers against known integrals. All timings
+exclude setup, including creation of the Gauss–Legendre rules and allocation of the sample and destination arrays.
 
 ## Functions
 
-[Function benchmarks](Axiotypic.Numerics.Benchmarks/FunctionIntegrationBenchmarks.cs)
-use the default settings. The first five rows integrate sine from zero to π, with
-exact integral 2. The composite rules use 64 intervals. Paired Gauss–Legendre uses
-orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-10.
+[Function benchmarks](Axiotypic.Numerics.Benchmarks/FunctionIntegrationBenchmarks.cs) use the default settings. The
+first five rows integrate sine from zero to π, with exact integral 2. The composite rules use 64 intervals. Paired
+Gauss–Legendre uses orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-10.
 
 | Method and integrand | Calls | Estimated absolute error | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -21,44 +19,36 @@ orders 16 and 8. The adaptive rule uses absolute and relative tolerances of 1e-1
 | Gauss–Kronrod, narrow peak | 405 | 1.24e-11 | 6,009.4 ns | 8.30 ns | 1,712 B |
 | Gauss–Kronrod, Gaussian | 390 | 1.03e-12 | 8,551.0 ns | 8.55 ns | 1,712 B |
 
-Evaluation counts and estimates come from separate calls to the same benchmark
-methods. The actual absolute errors for the composite rules on sine were about
-4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
+Evaluation counts and estimates come from separate calls to the same benchmark methods. The actual absolute errors
+for the composite rules on sine were about 4.02e-4 and 6.45e-8. The Gaussian rules and the adaptive rule returned 2 to
 double precision. These are different accuracy targets and work budgets.
 
-The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is
-`exp(-x²)` over the whole real line. Both ended with 14 subintervals. The peak
-started with one interval and split 13 times. The Gaussian started with two tails
-and split 12 times. The priority queue accounts for the extra managed allocation
-when one interval is insufficient.
+The narrow peak is `1 / (1 + 10000 * (x - 0.37)²)` on [0, 1]. The Gaussian is `exp(-x²)` over the whole real line. Both
+ended with 14 subintervals. The peak started with one interval and split 13 times. The Gaussian started with two tails
+and split 12 times. The priority queue accounts for the extra managed allocation when one interval is insufficient.
 
 ### Integrands that call native code
 
-On Linux, `Math.Exp` runs native code that includes SSE instructions. On the
-processor used here, a call to it takes about 160 ns longer if earlier code used
-256-bit registers and no `vzeroupper` instruction followed. The JIT in .NET 11.0.1
-leaves out that instruction in two cases:
+On Linux, `Math.Exp` runs native code that includes SSE instructions. On the processor used here, a call to it takes
+about 160 ns longer if earlier code used 256-bit registers and no `vzeroupper` instruction followed. The JIT in .NET
+11.0.1 leaves out that instruction in two cases:
 
-- A method uses 256-bit registers only to clear memory and then calls `Math.Exp`.
-  The adaptive rule did this once profile-guided optimization (PGO) had inlined
-  the Gaussian.
+- A method uses 256-bit registers only to clear memory and then calls `Math.Exp`. The adaptive rule did this once
+  profile-guided optimization (PGO) had inlined the Gaussian.
 - A method calls a delegate made directly from `Math.Exp`.
 
-The adaptive and composite rules now reset the registers before they call the
-integrand. On the same machine, that took the Gaussian row from 73,466.0 ns to
-8,551.0 ns. With PGO off, the row took 12,744.9 ns before and 12,385.6 ns after.
+The adaptive and composite rules now reset the registers before they call the integrand. On the same machine, that took
+the Gaussian row from 73,466.0 ns to 8,551.0 ns. With PGO off, the row took 12,744.9 ns before and 12,385.6 ns after.
 
-An earlier version of this table came from Windows 11 on an Intel Core Ultra 9
-285H. It showed a similar extra cost per call for the Gaussian and for the
-composite and adaptive rules on sine. The cause there has not been checked, and
-the change has not been measured on Windows.
+An earlier version of this table came from Windows 11 on an Intel Core Ultra 9 285H. It showed a similar extra cost per
+call for the Gaussian and for the composite and adaptive rules on sine. The cause there has not been checked, and the
+change has not been measured on Windows.
 
 ## Samples
 
-[Sample benchmarks](Axiotypic.Numerics.Benchmarks/SampleIntegrationBenchmarks.cs)
-use sine samples on [0, π]. The total integrals receive a spacing. The cumulative
-methods receive an explicit coordinate array and write all values into a reusable
-destination span, including the initial zero.
+[Sample benchmarks](Axiotypic.Numerics.Benchmarks/SampleIntegrationBenchmarks.cs) use sine samples on [0, π]. The total
+integrals receive a spacing. The cumulative methods receive an explicit coordinate array and write all values into a
+reusable destination span, including the initial zero.
 
 | Method | Samples | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -73,16 +63,14 @@ destination span, including the initial zero.
 
 ## Reproduce
 
-Run from the repository root. BenchmarkDotNet 0.16.0-preview.2 measured five
-iterations after three warmups on a virtual machine with four cores of an Intel
-Xeon at 2.10 GHz with AVX-512, Ubuntu 24.04, .NET 11.0.1 x64 and SDK 11.0.101.
-PGO was on, which is the default. These short runs give a local baseline.
-Integrand cost, runtime and hardware affect the measurements.
+Run from the repository root. BenchmarkDotNet 0.16.0-preview.2 measured five iterations after three warmups on a virtual
+machine with four cores of an Intel Xeon at 2.10 GHz with AVX-512, Ubuntu 24.04, .NET 11.0.1 x64 and SDK 11.0.101. PGO
+was on, which is the default. These short runs give a local baseline. Integrand cost, runtime and hardware affect the
+measurements.
 
-BenchmarkDotNet turns off on-stack replacement, which .NET leaves on by default.
-This changes how .NET compiles the adaptive rule, so its rows can differ from the
-times in an application. In a separate program with default settings, those three
-rows took about 0.35 µs, 8.8 µs and 11.4 µs.
+BenchmarkDotNet turns off on-stack replacement, which .NET leaves on by default. This changes how .NET compiles the
+adaptive rule, so its rows can differ from the times in an application. In a separate program with default settings,
+those three rows took about 0.35 µs, 8.8 µs and 11.4 µs.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

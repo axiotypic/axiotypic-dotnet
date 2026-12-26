@@ -1,8 +1,7 @@
 # Least squares and multiple regression benchmarks
 
-The [benchmarks](Axiotypic.Numerics.Benchmarks/LeastSquaresBenchmarks.cs) use a
-PCG64-DXSM stream seeded with 1793. Each design has a constant column and either
-three or twelve predictors. The response is a linear combination of the columns
+The [benchmarks](Axiotypic.Numerics.Benchmarks/LeastSquaresBenchmarks.cs) use a PCG64-DXSM stream seeded with 1793. Each
+design has a constant column and either three or twelve predictors. The response is a linear combination of the columns
 plus uniform noise. Regression takes the predictor view and fits its own intercept.
 
 - `QrCoefficientsOnly` solves with a previously computed pivoted QR and a caller-supplied destination.
@@ -14,12 +13,10 @@ plus uniform noise. Regression takes the predictor view and fits its own interce
 
 ## Measurements
 
-With 2,048 observations and 12 predictors, fitting a new response to an existing
-design took 167 µs and allocated about 32 KiB. Factoring and solving took 723 µs
-and allocated about 467 KiB. A full regression took 742 µs. The QR
-coefficients-only solve and single-row prediction had no managed allocations after
-warmup. The `FactorAndSolve` and `FitRegression` times include a slower copy of the
-design to columns than the library makes now.
+With 2,048 observations and 12 predictors, fitting a new response to an existing design took 167 µs and allocated
+about 32 KiB. Factoring and solving took 723 µs and allocated about 467 KiB. A full regression took 742 µs. The QR
+coefficients-only solve and single-row prediction had no managed allocations after warmup. The `FactorAndSolve` and
+`FitRegression` times include a slower copy of the design to columns than the library makes now.
 
 | Method | Observations | Predictors | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -46,12 +43,10 @@ design to columns than the library makes now.
 
 ## Reproduce
 
-These short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET
-11.0.1 x64, SDK 11.0.101 and BenchmarkDotNet 0.16.0-preview.2. The run used one
-process on two performance cores, which `--affinity 12288` selects on that
-processor. Leave that option out on another. Means, standard deviations and
-managed allocations are per call. Timing varies with processor speed and machine
-load. Run from the repository root.
+These short local measurements used an Intel Core Ultra 9 285H on Windows 11, .NET 11.0.1 x64, SDK 11.0.101 and
+BenchmarkDotNet 0.16.0-preview.2. The run used one process on two performance cores, which `--affinity 12288` selects
+on that processor. Leave that option out on another. Means, standard deviations and managed allocations are per call.
+Timing varies with processor speed and machine load. Run from the repository root.
 
 ```powershell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- `

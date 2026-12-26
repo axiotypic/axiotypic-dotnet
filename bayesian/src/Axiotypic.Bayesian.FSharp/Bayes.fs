@@ -61,10 +61,10 @@ module ModelProgram =
         let data = Array.copy observed
         Step(fun context -> context.Observe<'T>(name, likelihood, ReadOnlySpan<'T>(data)))
 
-    let observeBetaBinomial name (likelihood: BetaBinomial) (counts: BinomialResponse) =
+    let observeSuccesses name (likelihood: SuccessDistribution) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
-    let observeBinomial name (likelihood: BinomialLikelihood) (counts: BinomialResponse) =
+    let observeCounts name (likelihood: CountDistribution) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, likelihood, counts))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))

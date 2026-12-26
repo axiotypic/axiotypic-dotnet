@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -10,13 +11,13 @@ namespace Axiotypic.Bayesian;
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). Prefer <see cref="FromLogit"/>. A
 /// logit has no limits, and it still tells probabilities apart where they are so close to 1 that a double rounds them to 1.
 /// </remarks>
-public sealed class BinomialLikelihood : CountDistribution
+public sealed class BinomialLikelihood : SuccessDistribution
 {
     private readonly Expr? _logit;
     private readonly Expr? _logProbability;
 
-    private BinomialLikelihood(Expr probability, Expr? logit = null, Expr? logProbability = null) =>
-        (Probability, _logit, _logProbability) = (probability, logit, logProbability);
+    private BinomialLikelihood(Expr probability, Expr? logit = null, Expr? logProbability = null)
+        : base((nameof(probability), probability)) => (_logit, _logProbability) = (logit, logProbability);
 
     /// <summary>Specifies the log odds ln(p / (1 − p)), common to all rows or with one value per row.</summary>
     /// <param name="logit">Any finite value.</param>
@@ -48,12 +49,10 @@ public sealed class BinomialLikelihood : CountDistribution
     }
 
     internal override string Name => "Binomial";
-    internal Expr Probability { get; }
+    internal override Expr Probability => Inputs[0];
+    internal override string InputName => "probability";
 
-    internal void Validate(object owner, int count, string parameter) =>
-        DistributionInputs.Validate(owner, count, null, parameter, ("probability", Probability));
-
-    internal Expr LogTerms(BinomialResponse counts)
+    internal override Expr LogTerms(BinomialResponse counts)
     {
         var rows = counts.Count;
         var data = new double[checked(3 * rows)];
@@ -68,6 +67,11 @@ public sealed class BinomialLikelihood : CountDistribution
             : _logProbability is not null ? new Expr(Operation.BinomialOfLog, rows, _logProbability, data: data)
             : new Expr(Operation.Binomial, rows, Probability, data: data);
     }
+
+    internal override bool Accepts(ReadOnlySpan<double> inputs) => BinomialKernels.IsProbability(inputs[0]);
+
+    internal override int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng) =>
+        rng.NextBinomial(trials, inputs[0]);
 }
 
 /// <summary>

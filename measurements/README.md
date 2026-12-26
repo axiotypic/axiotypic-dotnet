@@ -37,10 +37,9 @@ Axiotypic package shares one version and comes from feedz.io.
 2. Update every Axiotypic package you reference to the same version, 0.19.0 or later.
 3. Read the [release notes](https://github.com/axiotypic/axiotypic-dotnet/releases) for changes since 0.3.0.
 
-Before each release, the [package checks](eng/README.md) compare the public APIs of all three packages with a
-baseline release and read its version 1 exchange fixtures. Existing catalogs, batches and datasets need no
-migration. Package versions and variable revisions are independent. Keep the same definition ID when upgrading
-the library alone.
+Before each release, the [package checks](eng/README.md) compare the public APIs of all three packages with a baseline
+release and read its version 1 exchange fixtures. Existing catalogs, batches and datasets need no migration. Package
+versions and variable revisions are independent. Keep the same definition ID when upgrading the library alone.
 
 The [catalog](test/Fixtures/catalogue-v1.json) and [dataset](test/Fixtures/observations-v1.json)
 show the exchange format. For an end-to-end example, see the [F# consumer](test/PackageConsumers/Analysis.FSharp.Tests/Program.fs)

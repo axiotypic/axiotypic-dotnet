@@ -45,6 +45,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
+| `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
+| `poissonLog` | Log probability, and the derivative for the logarithm of the rate | The same kind of counts, and logarithms from -1000 to 700 |
 | `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
 | `halfNormalData` | Density of an observed value, and the derivative for the scale | Values of 0, of the smallest and the largest `double`, and up to 30 scales |
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
@@ -73,6 +75,7 @@ these symbols:
   or `n / ((α + β) N)` without successes.
 - For the binomial, `p` is the probability, `q` is `1 - p`, and `k`, `m` and `n` are as above. `C` is the log of the
   number of ways to choose `k` of `n`.
+- For the Poisson, `k` is the events, `λ` is the rate and `F` is the log of the factorial of `k`.
 - For the log-normal, `z` is `(ln x - μ) / σ`. For the half-normal, `s` is its scale and `z` is `x / s`.
 - For a log-normal observed value, `v` is its logarithm. A `double` holds `v` with a relative error, and the terms with
   `v` allow for it. A beta observed value has no such term, because the density comes from the value itself.
@@ -88,6 +91,8 @@ these symbols:
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
 | Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
+| Poisson | `1 + k \|ln λ\| + λ + F` |
+| Poisson, derivatives | `k / λ + 1` for the rate, `k + λ` for its logarithm |
 | Log-normal | `1 + \|ln σ\| + z²` |
 | Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
 | Half-normal value | `1 + \|ln s\| + z²` |

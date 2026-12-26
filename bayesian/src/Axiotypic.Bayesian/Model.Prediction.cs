@@ -5,18 +5,13 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>How to draw the rows of a response. The distribution is set only for a continuous one.</summary>
-internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, int[]? Trials,
-    bool UseDrawStream = false, Expr? ProcessTerms = null, BetaShapes? Shapes = null, RealDistribution? Distribution = null)
+/// <summary>How to draw the rows of a response.</summary>
+/// <remarks>One distribution is set, except for a Gaussian process. Successes also need their trials.</remarks>
+internal sealed record OutcomeSpec(string Name, int Length, Expr Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
+    RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
+    CountDistribution? Counts = null)
 {
-    internal static OutcomeSpec Counts(string name, BetaBinomial distribution, int[] trials)
-    {
-        var (alpha, beta) = distribution.Shapes;
-        return new(name, trials.Length, alpha / (alpha + beta), trials, Shapes: distribution.Shapes);
-    }
-
-    internal static OutcomeSpec Counts(string name, BinomialLikelihood distribution, int[] trials) =>
-        new(name, trials.Length, distribution.Probability, trials);
+    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? [];
 }
 
 public sealed partial class Model
@@ -40,30 +35,41 @@ public sealed partial class Model
     public void Outcome(string name, RealDistribution distribution, int count)
         => ContinuousOutcome(name, distribution, count, useDrawStream: false);
 
-    /// <summary>Declares beta-binomial prediction rows without adding evidence to the model.</summary>
+    /// <summary>Declares prediction rows of successes in known trials, without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
-    /// <param name="distribution">The shapes, each common to all rows or with one value per row.</param>
+    /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
     /// <param name="trials">The positive number of trials in each row.</param>
-    public void Outcome(string name, BetaBinomial distribution, ReadOnlySpan<int> trials)
+    public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         CheckTrials(trials);
         distribution.Validate(_owner, trials.Length, nameof(distribution));
-        Reserve(name);
-        _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
+        SuccessOutcome(name, distribution, trials, useDrawStream: false);
     }
 
-    /// <summary>Declares binomial prediction rows without adding evidence to the model.</summary>
+    /// <summary>Declares prediction rows of counts with no known upper limit, without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
-    /// <param name="distribution">The logit or probability, common to all rows or with one value per row.</param>
-    /// <param name="trials">The positive number of trials in each row.</param>
-    public void Outcome(string name, BinomialLikelihood distribution, ReadOnlySpan<int> trials)
+    /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
+    /// <param name="count">The positive number of rows.</param>
+    public void Outcome(string name, CountDistribution distribution, int count)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        CheckTrials(trials);
-        distribution.Validate(_owner, trials.Length, nameof(distribution));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        distribution.Validate(_owner, count, nameof(distribution));
+        CountOutcome(name, distribution, count, useDrawStream: false);
+    }
+
+    private void SuccessOutcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials, bool useDrawStream)
+    {
         Reserve(name);
-        _outcomes.Add(OutcomeSpec.Counts(name, distribution, trials.ToArray()));
+        _outcomes.Add(new(name, trials.Length, distribution.Probability, useDrawStream, Successes: distribution,
+            Trials: trials.ToArray()));
+    }
+
+    private void CountOutcome(string name, CountDistribution distribution, int count, bool useDrawStream)
+    {
+        Reserve(name);
+        _outcomes.Add(new(name, count, distribution.Mean, useDrawStream, Counts: distribution));
     }
 
     private static void CheckTrials(ReadOnlySpan<int> trials)
@@ -80,7 +86,7 @@ public sealed partial class Model
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         distribution.Validate(_owner, count, nameof(distribution));
         Reserve(name);
-        _outcomes.Add(new(name, count, distribution.Mean, null, useDrawStream, Distribution: distribution));
+        _outcomes.Add(new(name, count, distribution.Mean, useDrawStream, Distribution: distribution));
     }
 
     /// <summary>Declares prediction rows using a training specification and new inputs, without adding evidence.</summary>
@@ -148,7 +154,13 @@ public sealed partial class Model
             throw new ArgumentException("Only Gaussian outcomes use a standard deviation.", nameof(standardDeviation));
         }
 
-        Reserve(name);
-        _outcomes.Add(new(name, rows.RowCount, mean, trials.IsEmpty ? null : trials.ToArray(), useDrawStream));
+        if (spec.Response is BinomialResponse)
+        {
+            SuccessOutcome(name, BinomialLikelihood.FromProbability(mean), trials, useDrawStream);
+        }
+        else
+        {
+            CountOutcome(name, PoissonLikelihood.FromRate(mean), rows.RowCount, useDrawStream);
+        }
     }
 }

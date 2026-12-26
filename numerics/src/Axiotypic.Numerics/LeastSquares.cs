@@ -237,30 +237,88 @@ public sealed class LeastSquares
         return Solve(sample.Values);
     }
 
-    // The caller can have rounded each response. A correction then uses the part that the rounding removed, if there is one.
+    // The caller can have rounded each response, and then gives the part that the rounding removed. A correction uses that part.
+    // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests.
     internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
-        ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
+        ReadOnlySpan<double> removed = default, bool? restore = null) where T : struct, INumberBase<T>
     {
-        var solution = SolveCore(response, regression: true);
         var lengths = MeasureColumns();
         var degreesOfFreedom = RowCount - ColumnCount;
-        if (correct && degreesOfFreedom > 0 && solution.ResidualNorm.Value != 0 && solution.Estimates.SmallWeights is null &&
-            !(GetMovement(solution) <= RegressionRounding.Largest) &&
-            FindCorrection(response, removed, solution.Estimates) is { } correction)
+        var solution = SolveCore(response, regression: true, restore == true ? removed : default);
+        if (!Correct(response, removed, ref solution) && restore is null &&
+            IsLong(ScaledNorm.Measure(removed), solution.ResidualNorm, degreesOfFreedom))
         {
-            var corrected = EvaluateRows(correction.Estimates, correction.Response, correction.Removed, 0, regression: true);
-            // The residuals can still lose digits if they are about 1e24 times smaller than the terms.
-            if (RegressionRounding.KeepsResiduals(GetMovement(corrected), ColumnCount))
-            {
-                solution = corrected;
-            }
+            solution = SolveCore(response, regression: true, removed);
+            Correct(response, removed, ref solution);
         }
 
         return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, _qr, lengths);
 
+        bool Correct(ReadOnlySpan<T> response, ReadOnlySpan<double> removed, ref Solution fit)
+        {
+            if (!correct || degreesOfFreedom == 0 || fit.ResidualNorm.Value == 0 || fit.Estimates.SmallWeights is not null ||
+                GetMovement(fit) <= RegressionRounding.Largest ||
+                FindCorrection(response, removed, fit.Estimates) is not { } correction)
+            {
+                return false;
+            }
+
+            var result = EvaluateRows(correction.Estimates, correction.Response, correction.Removed, 0, regression: true);
+            // The residuals can still lose digits if they are about 1e24 times smaller than the terms.
+            if (!RegressionRounding.KeepsResiduals(GetMovement(result), ColumnCount))
+            {
+                return false;
+            }
+
+            fit = result with { IsComplete = true };
+            return true;
+        }
+
         double GetMovement(in Solution fit) => RegressionRounding.GetMovement(fit.Estimates with { SmallWeights = null }, lengths,
             fit.ResidualNorm, degreesOfFreedom);
     }
+
+    // Solves a model that has only an intercept. The mean of a large response rounds to a double, and then each residual has that
+    // error. If the caller removed a part from the response, this subtracts an origin first and puts the part back.
+    internal static LeastSquaresResult SolveMean(in ReadOnlyTensorSpan<double> ones, ReadOnlySpan<double> response,
+        ReadOnlySpan<double> removed, bool? restore)
+    {
+        var solution = Solve(ones, response);
+        if (removed.IsEmpty || restore == false)
+        {
+            return solution;
+        }
+
+        var norm = new ScaledNorm();
+        norm.Add(ScaledNorm.Measure(removed));
+        norm.Add(new Scaled(solution.Coefficients[0] * RegressionRounding.UnitRoundoff * Math.Sqrt(response.Length), 0).Normalize());
+        var origin = new SampleCenter<double, double>(response).Origin;
+        if (origin == 0 || (restore is null && !IsLong(norm.Length, solution.ScaledResidualNorm, solution.DegreesOfFreedom)))
+        {
+            return solution;
+        }
+
+        var values = new double[response.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = response[i] - origin + removed[i];
+        }
+
+        var centered = Solve(ones, values);
+        var fitted = centered.FittedValues.ToArray();
+        TensorPrimitives.Add(fitted, origin, fitted);
+        return new LeastSquaresResult([origin + centered.Coefficients[0]], fitted, centered.Residuals.ToArray(), rank: 1,
+            centered.ScaledResidualNorm)
+        {
+            IsComplete = true,
+        };
+    }
+
+    // Whether an error of this length could change the tests. Without residuals or degrees of freedom, there is no standard
+    // deviation to compare with, so any error counts.
+    private static bool IsLong(Scaled error, Scaled residualNorm, int degreesOfFreedom) => error.Value != 0 &&
+        (degreesOfFreedom == 0 || residualNorm.Value == 0 ||
+            !(error.Ratio(residualNorm) * Math.Sqrt(degreesOfFreedom) <= RegressionRounding.Largest));
 
     private Scaled[] MeasureColumns()
     {
@@ -371,10 +429,10 @@ public sealed class LeastSquares
         double ResponseOrigin, int ResponseExponent);
 
     internal readonly record struct Solution(Estimates Estimates, double[] Fitted, double[] Residuals,
-        Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm);
+        Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm, bool IsComplete = false);
 
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
-        ReadOnlySpan<T> response) where T : struct, INumberBase<T>
+        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
     {
         if (response.Length != _observations)
         {
@@ -399,6 +457,8 @@ public sealed class LeastSquares
         var exponent = split ? Scaled.SplitExponent : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
+        // After an origin is subtracted, the numbers are small enough to hold the part that the caller removed.
+        var restore = scale.Origin != 0 && !removed.IsEmpty;
         for (var i = 0; i < _observations; i++)
         {
             if (small is not null && Math.Abs(fitted[i]) < 1)
@@ -408,15 +468,28 @@ public sealed class LeastSquares
             }
             else
             {
-                fitted[i] = Math.ScaleB(fitted[i] - scale.Origin, -exponent);
+                var value = fitted[i] - scale.Origin;
+                fitted[i] = Math.ScaleB(restore ? value + removed[i] : value, -exponent);
             }
         }
+
+        var mean = restore ? SpanPrimitives.Mean<double, double>(fitted.AsSpan(0, _observations)) : scale.MeanOffset;
 
         var step = new double[ColumnCount];
         var weights = SolveAndRefine(fitted, step);
         var rest = small is null ? null : SolveAndRefine(small, step);
+        if (scale.Origin == 0 && small is null && !removed.IsEmpty && Math.Abs(exponent) <= Scaled.SplitExponent / 2)
+        {
+            // Without an origin, only the weights and the residuals can hold the part. The least-squares solution is linear in the
+            // response, so solve for the part alone and add the weights.
+            small = new double[RowCount];
+            TensorPrimitives.ScaleB(removed, -exponent, small);
+            TensorPrimitives.Add(weights, SolveAndRefine(small, step), weights);
+            TensorPrimitives.ScaleB(removed, Scaled.SplitExponent, small);
+        }
+
         return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), fitted,
-            small, scale.MeanOffset);
+            small, mean);
     }
 
     private double[] RestoreCoefficients(double[] weights, double[]? rest, double origin, int exponent)
@@ -442,13 +515,16 @@ public sealed class LeastSquares
         return coefficients;
     }
 
-    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression) where T : struct, INumberBase<T>
+    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression, ReadOnlySpan<double> removed = default)
+        where T : struct, INumberBase<T>
     {
-        var (estimates, scaled, small, mean) = SolveCoefficients(response);
-        return EvaluateRows(estimates, scaled, small, mean, regression);
+        var (estimates, scaled, small, mean) = SolveCoefficients(response, removed);
+        var solution = EvaluateRows(estimates, scaled, small, mean, regression);
+        var isComplete = !removed.IsEmpty && (estimates.ResponseOrigin != 0 || (small is not null && estimates.SmallWeights is null));
+        return solution with { IsComplete = isComplete };
     }
 
-    // Overwrites the scaled response with the fitted values.
+    // Overwrites the scaled response with the fitted values. A small part of the response can have no weights of its own.
     private Solution EvaluateRows(in Estimates estimates, double[] fitted, double[]? small, double mean, bool regression)
     {
         var (_, weights, rest, origin, exponent) = estimates;
@@ -457,6 +533,11 @@ public sealed class LeastSquares
         {
             mean = SpanPrimitives.Mean<double, double>(fitted);
             smallMean = SpanPrimitives.Mean<double, double>(small);
+        }
+
+        if (small is not null)
+        {
+            rest ??= new double[ColumnCount];
         }
 
         var residuals = new double[RowCount];
