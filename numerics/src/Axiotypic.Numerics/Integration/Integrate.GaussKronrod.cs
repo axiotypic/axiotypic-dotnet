@@ -18,7 +18,7 @@ public static partial class Integrate
     /// Bisects the interval with the largest estimated error until the total estimated error
     /// is at most max(absolute tolerance, relative tolerance times the absolute integral).
     /// If the two rules disagree on the first estimate, it tries to bisect before it accepts that estimate,
-    /// whatever the tolerance.
+    /// whatever the tolerance. If both limits are infinite, it checks each side of zero separately.
     /// Infinite tails use a rational transformation. Endpoints are never sampled.
     /// Split at known singularities or discontinuities. A narrow peak may be missed by both rules.
     /// If a work or precision limit stops the search, the result holds the last complete estimate
@@ -64,7 +64,8 @@ public static partial class Integrate
         // inside a single integrand can hide a divergent improper integral.
         var first = leftTail ? new Segment(0, 1, rightTail ? 0 : b, Tail: -1)
             : rightTail ? new Segment(0, 1, a, Tail: 1) : new Segment(a, b);
-        var status = EvaluatePanel(function, first, ref evaluations, out var panel, out _, out var unresolved);
+        var status = EvaluatePanel(function, first, ref evaluations, out var panel, out _,
+            out var firstUnresolved);
         if (status != IntegrationStatus.Converged)
         {
             return Failure(status, evaluations);
@@ -74,6 +75,9 @@ public static partial class Integrate
         var error = NewSum();
         total.Add(panel.Value);
         error.Add(panel.Error);
+        // A first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Try to split
+        // each first panel whose two rules disagree before accepting an estimate, as QUADPACK does for its one panel.
+        var unresolved = firstUnresolved ? 1 : 0;
         PriorityQueue<Panel, double>? queue = null;
         if (count == 2)
         {
@@ -84,16 +88,15 @@ public static partial class Integrate
                 return Failure(status, evaluations);
             }
 
-            unresolved |= secondUnresolved;
+            unresolved += secondUnresolved ? 1 : 0;
             total.Add(second.Value);
             error.Add(second.Error);
             queue = new();
-            queue.Enqueue(panel, -panel.Error);
-            queue.Enqueue(second, -second.Error);
+            // Unresolved panels go first, so each split takes one of them until none is left.
+            queue.Enqueue(panel, firstUnresolved ? double.NegativeInfinity : -panel.Error);
+            queue.Enqueue(second, secondUnresolved ? double.NegativeInfinity : -second.Error);
         }
 
-        // A first estimate can meet the absolute tolerance only because its nodes barely touch a peak. If its two rules
-        // disagree, try one split before accepting it, as QUADPACK does.
         var stalled = 0;
         var splittable = true;
         var replaced = false;
@@ -104,7 +107,7 @@ public static partial class Integrate
             var tolerance = Math.Max(options.AbsoluteTolerance, options.RelativeTolerance * Math.Abs(value));
             var finite = double.IsFinite(value) && double.IsFinite(estimate);
             IntegrationStatus? end = !finite ? IntegrationStatus.NonFiniteValue
-                : estimate <= tolerance && !unresolved ? IntegrationStatus.Converged
+                : estimate <= tolerance && unresolved == 0 ? IntegrationStatus.Converged
                 : !splittable ? IntegrationStatus.RoundoffLimit
                 : count == options.MaxIntervals ? IntegrationStatus.IntervalLimit
                 : options.MaxEvaluations - evaluations < 2 * NodesPerPanel ? IntegrationStatus.EvaluationLimit
@@ -148,11 +151,14 @@ public static partial class Integrate
             }
 
             splittable = status == IntegrationStatus.Converged;
-            unresolved = false;
             if (!splittable)
             {
+                // Only a single finite or half-infinite range can be too narrow to split at first.
+                unresolved = 0;
                 continue;
             }
+
+            unresolved = Math.Max(0, unresolved - 1);
 
             var combined = left.Value + right.Value;
             // An unresolved oscillation can change very little on subdivision

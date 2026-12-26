@@ -119,7 +119,8 @@ from a replaced one is left.
 
 The first estimate can meet the absolute tolerance only because its nodes barely touch a peak. Both rules are then near
 zero, and so is their difference. If they differ by at least a 200th of the absolute deviation, the solver tries a split
-before it accepts the estimate. [QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check.
+before it accepts the estimate. On the whole real line, it checks each tail separately.
+[QUADPACK](https://www.netlib.org/quadpack/dqagse.f) has the same check, but adds the two tails together first.
 
 A semi-infinite interval uses `x = a ± t/(1-t)` for 0 < t < 1, with Jacobian `1/(1-t)²`. At the first split, the half
 nearest infinity switches to `s = 1-t`, with `x = a ± (1-s)/s` and absolute Jacobian `1/s²`. This keeps the nodes
@@ -161,8 +162,10 @@ integral at known discontinuities, peaks and interior singularities. Check diffi
 against a different method.
 
 **Peaks far from zero.** The first nodes on an infinite range lie mostly near zero, or near the finite limit. If every
-one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance. Split at the peak,
-which puts nodes close to it on both sides.
+one of them misses the peak, the result is 0 with the status `Converged`, whatever the tolerance. If they barely touch
+it, one split may not be enough. At the default tolerances, the solver finds a normal density with mean 35 and standard
+deviation 1. With mean 36, it returns about 1e-11 with the status `Converged`. Split at the peak, which puts nodes on
+both sides of it.
 
 ```csharp
 // A normal density with mean 1000 and standard deviation 1. In one call, the result is 0.
@@ -170,6 +173,10 @@ Func<double, double> density = x => Math.Exp(-0.5 * (x - 1000) * (x - 1000)) / M
 var below = Integrate.GaussKronrod(density, double.NegativeInfinity, 1000); // 0.5
 var above = Integrate.GaussKronrod(density, 1000, double.PositiveInfinity); // 0.5
 ```
+
+The nearest first node is about 0.004 from the split, whatever the width of the peak. If the peak is much narrower than
+that, the nodes miss it again, and the result is still 0. In that case, integrate over z = (x − peak) / width, and
+multiply the result by the width.
 
 **Endpoint singularities.** The adaptive rule samples only the interior, so the integrand can be infinite at a limit.
 Doubles are closest together near zero, so the solver can refine further there than near any other limit. At the default

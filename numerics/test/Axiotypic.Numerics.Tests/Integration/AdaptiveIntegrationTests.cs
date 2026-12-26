@@ -108,6 +108,49 @@ public sealed class AdaptiveIntegrationTests
     }
 
     [Theory]
+    [InlineData(30, 30)]
+    [InlineData(25, 30)]
+    [InlineData(30, 25)]
+    [InlineData(10, 30)]
+    [InlineData(30, 10)]
+    public void APeakInEachTailIsFound(double left, double right)
+    {
+        // Each peak holds half of the integral, so a result of 0.5 means that one tail was accepted unchecked.
+        var below = NormalDensity(-left, 1);
+        var above = NormalDensity(right, 1);
+        var result = Integrate.GaussKronrod(x => 0.5 * (below(x) + above(x)), double.NegativeInfinity,
+            double.PositiveInfinity);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(1, result.Value, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void AnUnresolvedTailIsSplitEvenIfTheOtherTailHasTheLargerError(int side)
+    {
+        // The mapped integrand of the smooth tail is 1 everywhere. Its error is only the rounding floor, about 1e-14,
+        // but the first error of the tail with the peak is smaller still, about 1e-28. Each tail integrates to 1.
+        var peak = NormalDensity(25, 1);
+        var result = Integrate.GaussKronrod(x => side * x > 0 ? peak(side * x) : Math.Pow(1 + Math.Abs(x), -2),
+            double.NegativeInfinity, double.PositiveInfinity);
+        Assert.True(result.Converged, result.ToString());
+        Assert.Equal(2, result.Value, 1e-9);
+    }
+
+    [Fact]
+    public void TwoUnresolvedTailsDoNotConvergeWhenOnlyOneCanBeSplit()
+    {
+        var below = NormalDensity(-30, 1);
+        var above = NormalDensity(30, 1);
+        var result = Integrate.GaussKronrod(x => below(x) + above(x), double.NegativeInfinity, double.PositiveInfinity,
+            new() { AbsoluteTolerance = 10, MaxIntervals = 3 });
+        Assert.Equal(IntegrationStatus.IntervalLimit, result.Status);
+        Assert.Equal(3, result.Subintervals);
+        Assert.Equal(60, result.Evaluations);
+    }
+
+    [Theory]
     [InlineData(1, 1000, IntegrationStatus.IntervalLimit)]
     [InlineData(1000, 15, IntegrationStatus.EvaluationLimit)]
     public void AnUnresolvedFirstEstimateDoesNotConvergeWhenNoWorkIsLeft(int intervals, int budget,
