@@ -183,6 +183,68 @@ public sealed class CosineErrorTests
         Assert.StartsWith("TrainingDataRequired.", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(30)]
+    [InlineData(1e4)]
+    [InlineData(1e6)]
+    [InlineData(1e9)]
+    public void ASteepSlopeOverUnixTimeKeepsItsTests(double slope)
+    {
+        // Two kinds of month share a slope. With a time in Unix seconds and no intercept, the terms are up to 1e18 times the
+        // residuals. The same rows with a time that starts at zero need no correction.
+        var periods = ErrorMethod.NearbyPeriods(Months(60));
+        var far = FitKinds(Unix, slope, last: 0);
+        var near = FitKinds(0, slope, last: 0);
+        var expected = near.WithErrors(periods);
+        var actual = far.WithErrors(periods);
+        double[] kinds = [-1, 1, 0];
+        var difference = expected.Estimate(Contrast.Linear(near.Schema, kinds))[0];
+        var test = actual.Estimate(Contrast.Linear(far.Schema, kinds))[0];
+        Assert.Equal(difference.Statistic, test.Statistic, 0.01);
+        Assert.Equal(1, test.StandardError / difference.StandardError, 0.01);
+
+        // The mean in one month uses the large terms, and so does a joint test with the difference.
+        Assert.Equal(1, Joint(actual, far.Schema, Unix) / Joint(expected, near.Schema, 0), 0.01);
+
+        double Joint(RobustInference errors, DesignSchema schema, double origin) => errors.WaldTest(Contrast.Stack(
+            Contrast.Linear(schema, kinds), Contrast.Linear(schema, [1, 0, origin + 5])).EqualTo([0, 5 * slope])).Statistic;
+    }
+
+    [Fact]
+    public void AnErrorBelowTheRoundingOfTheFitIsRefused()
+    {
+        // The last month is so far from the others that the fit almost passes through it. Its mean then has an error far
+        // below the usual one, and rounding of the large terms matters.
+        const double Last = 1e5;
+        const double Time = 59 + Last;
+        var periods = ErrorMethod.NearbyPeriods(Months(60));
+        var far = FitKinds(Unix, 300, Last);
+        var near = FitKinds(0, 300, Last);
+        var error = Assert.Throws<InvalidOperationException>(
+            () => far.WithErrors(periods).Estimate(Contrast.Linear(far.Schema, [0, 1, Unix + Time])));
+        Assert.StartsWith("Rounding could change the test of", error.Message, StringComparison.Ordinal);
+        Assert.True(near.WithErrors(periods).Estimate(Contrast.Linear(near.Schema, [0, 1, Time]))[0].StandardError > 0);
+
+        // The other coefficients hardly use that month.
+        Assert.Equal(
+            near.WithErrors(periods).Estimate(Contrast.Linear(near.Schema, [-1, 1, 0]))[0].StandardError,
+            far.WithErrors(periods).Estimate(Contrast.Linear(far.Schema, [-1, 1, 0]))[0].StandardError, 1e-4);
+    }
+
+    private const double Unix = 1_750_000_000;
+
+    private static GaussianFit FitKinds(double origin, double slope, double last)
+    {
+        var time = Enumerable.Range(0, 60).Select(i => i == 59 ? i + last : i).ToArray();
+        var y = time.Select((t, i) => slope * t + i * 0.7548776662466927 % 1).ToArray();
+        var design = new DesignMatrixBuilder()
+            .Continuous("even", time.Select((_, i) => i % 2 == 0 ? 1d : 0).ToArray())
+            .Continuous("odd", time.Select((_, i) => i % 2 == 1 ? 1d : 0).ToArray())
+            .Continuous("time", time.Select(t => origin + t).ToArray()).Build();
+        return GeneralizedLinearModel.FitGaussian(
+            new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow();
+    }
+
     internal static PeriodSequence Months(int count)
     {
         DateTime[] dates = [.. Enumerable.Range(0, count).Select(i => new DateTime(1900, 1, 1).AddMonths(i))];

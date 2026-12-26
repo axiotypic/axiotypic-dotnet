@@ -200,6 +200,8 @@ public abstract class ErrorMethod
                 TensorPrimitives.Multiply(part, scale, part);
             }
 
+            // The parts have no movements of their own. The cosine weights can magnify the rounding of a residual, but simulated
+            // designs with a leverage near 1 and terms near the limit of the fit stayed well within the general limit.
             return new(parts, terms);
         }
 
