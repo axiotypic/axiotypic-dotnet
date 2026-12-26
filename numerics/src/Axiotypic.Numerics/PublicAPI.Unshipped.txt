@@ -35,6 +35,19 @@ Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.Te
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.NumericsPermutation = 513 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
+Axiotypic.Numerics.SparseMatrix
+Axiotypic.Numerics.SparseMatrix<T>
+Axiotypic.Numerics.SparseMatrix<T>.ColumnCount.get -> int
+Axiotypic.Numerics.SparseMatrix<T>.ColumnIndices.get -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.SparseMatrix<T>.RowColumns(int row) -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.SparseMatrix<T>.RowCount.get -> int
+Axiotypic.Numerics.SparseMatrix<T>.RowOffsets.get -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.SparseMatrix<T>.RowValues(int row) -> System.ReadOnlySpan<T>
+Axiotypic.Numerics.SparseMatrix<T>.ScaleColumns(System.ReadOnlySpan<T> factors) -> Axiotypic.Numerics.SparseMatrix<T>!
+Axiotypic.Numerics.SparseMatrix<T>.SelectRows(System.ReadOnlySpan<int> rows) -> Axiotypic.Numerics.SparseMatrix<T>!
+Axiotypic.Numerics.SparseMatrix<T>.StoredCount.get -> int
+Axiotypic.Numerics.SparseMatrix<T>.this[int row, int column].get -> T
+Axiotypic.Numerics.SparseMatrix<T>.Values.get -> System.ReadOnlySpan<T>
 Axiotypic.Numerics.TriangularDistribution
 Axiotypic.Numerics.TriangularDistribution.High.get -> double
 Axiotypic.Numerics.TriangularDistribution.Low.get -> double
@@ -90,6 +103,10 @@ static Axiotypic.Numerics.DataFrame.Create(params Axiotypic.Numerics.Series![]? 
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator !=(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
 static Axiotypic.Numerics.IntraclassCorrelationResult.operator ==(Axiotypic.Numerics.IntraclassCorrelationResult left, Axiotypic.Numerics.IntraclassCorrelationResult right) -> bool
 static Axiotypic.Numerics.LogNormalDistribution.FromMeanAndStandardDeviation(double mean, double standardDeviation) -> Axiotypic.Numerics.LogNormalDistribution!
+static Axiotypic.Numerics.Matrix.Multiply<T>(Axiotypic.Numerics.SparseMatrix<T>! left, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> right, in System.Numerics.Tensors.TensorSpan<T> destination) -> void
+static Axiotypic.Numerics.Matrix.Multiply<T>(Axiotypic.Numerics.SparseMatrix<T>! left, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> right, in System.Numerics.Tensors.TensorSpan<T> destination, T alpha, T beta, bool transposeLeft = false) -> void
+static Axiotypic.Numerics.Matrix.MultiplyVector<T>(Axiotypic.Numerics.SparseMatrix<T>! matrix, System.ReadOnlySpan<T> vector, System.Span<T> destination) -> void
+static Axiotypic.Numerics.Matrix.MultiplyVector<T>(Axiotypic.Numerics.SparseMatrix<T>! matrix, System.ReadOnlySpan<T> vector, System.Span<T> destination, T alpha, T beta, bool transpose = false) -> void
 static Axiotypic.Numerics.PermutationTest.Paired<T>(Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, ulong seed, int maxDegreeOfParallelism, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.PermutationTestResult
 static Axiotypic.Numerics.PermutationTest.Paired<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, ulong seed, int maxDegreeOfParallelism, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.PermutationTestResult
 static Axiotypic.Numerics.PermutationTest.Paired<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, ulong seed, int maxDegreeOfParallelism, Axiotypic.Numerics.AlternativeHypothesis alternative = Axiotypic.Numerics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.PermutationTestResult
@@ -108,5 +125,8 @@ static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>
 static Axiotypic.Numerics.SpanPrimitives.ConcordanceCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y) -> TResult
 static Axiotypic.Numerics.SpanPrimitives.RollingCorrelation<TX, TY, TResult>(System.ReadOnlySpan<TX> x, System.ReadOnlySpan<TY> y, int window, System.Span<TResult> destination) -> void
 static Axiotypic.Numerics.SpanPrimitives.RollingVariance<T, TResult>(System.ReadOnlySpan<T> values, int window, System.Span<TResult> destination) -> void
+static Axiotypic.Numerics.SparseMatrix.FromCompressedRows<T>(int rowCount, int columnCount, System.ReadOnlySpan<int> rowOffsets, System.ReadOnlySpan<int> columnIndices, System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.SparseMatrix<T>!
+static Axiotypic.Numerics.SparseMatrix.FromCoordinates<T>(int rowCount, int columnCount, System.ReadOnlySpan<int> rows, System.ReadOnlySpan<int> columns, System.ReadOnlySpan<T> values) -> Axiotypic.Numerics.SparseMatrix<T>!
+static Axiotypic.Numerics.SparseMatrix.FromDense<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix) -> Axiotypic.Numerics.SparseMatrix<T>!
 ~override Axiotypic.Numerics.IntraclassCorrelationResult.Equals(object obj) -> bool
 ~override Axiotypic.Numerics.IntraclassCorrelationResult.ToString() -> string
