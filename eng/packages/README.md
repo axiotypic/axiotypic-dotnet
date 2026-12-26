@@ -15,7 +15,8 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurement
 Each run prints a fresh directory under `artifacts/<family>`. The checks need no credentials and never push a package.
 
 Two more commands check that the packages also work in [trimmed and Native AOT
-programs](#trimmed-and-native-aot-programs) and in [programs for the browser](#programs-for-the-browser).
+programs](#trimmed-and-native-aot-programs) and in [programs for the browser](#programs-for-the-browser). Use
+`check-family` to run all three with one build of the packages. It leaves out what the family lists no consumers for.
 
 Add `--offline` to take third-party packages from your NuGet cache. The cache must already hold them. For a trimmed
 consumer that includes the runtime and trimming packages for your platform, for Native AOT the compiler, and for the
@@ -45,6 +46,9 @@ these:
 - another family that it builds from, except that family's tests, benchmarks and `eng/`
 - `eng/`, `.editorconfig`, `global.json`, `NuGet.config` or a root `Directory.*` file
 - the Packages, Full checks or Publish workflow
+
+One job runs `check-family` for each of those families. Another [tests the checks](#test-the-checks), if the change
+touches one of the last two.
 
 The [full checks](../../.github/workflows/full.yml) check every family with a contract each night. The
 [Publish workflow](../../.github/workflows/publish.yml) runs them too, and pushes nothing unless they all pass.

@@ -1,16 +1,12 @@
 name: Build
 
-# CI and Publish pass the whole solution. A family's solution filter also works.
+# Builds and tests the whole solution on one runner. ci.yml and full.yml call it.
 
 on:
   workflow_call:
     inputs:
       runner:
         description: The GitHub-hosted runner to build and test on.
-        required: true
-        type: string
-      solution:
-        description: The solution or solution filter to build and test.
         required: true
         type: string
       hardware-intrinsics:
@@ -24,6 +20,12 @@ on:
         required: false
         type: boolean
         default: true
+      changed-since:
+        description: The commit to compare HEAD with, in order to run only the tests that the changes can affect. Every
+          project still builds. The default runs every test.
+        required: false
+        type: string
+        default: ''
       test-filter:
         description: Options for dotnet test that leave tests out. The default runs them all.
         required: false
@@ -48,30 +50,47 @@ jobs:
   build:
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
+    # The slowest build so far took 13 minutes.
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
     env:
-      SOLUTION: ${{ inputs.solution }}
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
+      # The last two commits, because changed-since is the first parent of HEAD when ci.yml sets it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
+      # NuGet would put them in the user's directory, which is on a slower disk.
+      - name: Keep the NuGet packages on the disk that holds the checkout
+        if: runner.os == 'Windows'
+        run: echo "NUGET_PACKAGES=$RUNNER_TEMP\\packages" >> "$GITHUB_ENV"
+
       - name: Restore
-        run: dotnet restore "$SOLUTION"
+        run: dotnet restore Axiotypic.slnx
 
       # Source generators and compiler warnings do not depend on this.
       - name: Build
         env:
           RUN_ANALYZERS: ${{ inputs.analyzers }}
-        run: dotnet build "$SOLUTION" --no-restore --configuration Release -p:RunAnalyzers="$RUN_ANALYZERS"
+        run: dotnet build Axiotypic.slnx --no-restore --configuration Release -p:RunAnalyzers="$RUN_ANALYZERS"
+
+      # The step prints the tests that it selects.
+      - name: Select the tests that the changes can affect
+        if: inputs.changed-since != ''
+        env:
+          SINCE: ${{ inputs.changed-since }}
+        run: >
+          dotnet run --no-build --configuration Release --project eng/src/Axiotypic.Engineering --
+          select-tests artifacts/tests.slnf --since "$SINCE"
 
       # Applies to every later step, so the tests and the F# checks all run without SIMD.
       - name: Turn off SIMD instructions
@@ -81,43 +100,16 @@ jobs:
       # The filter has no quotes, so that the shell splits it into options.
       - name: Test
         env:
+          TESTS: ${{ inputs.changed-since != '' && 'artifacts/tests.slnf' || 'Axiotypic.slnx' }}
           TEST_FILTER: ${{ inputs.test-filter }}
-        run: dotnet test --solution "$SOLUTION" --no-build --configuration Release $TEST_FILTER
+        run: dotnet test --solution "$TESTS" --no-build --configuration Release $TEST_FILTER
 
-      - name: Exercise the design builder and graph from F#
-        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
-        run: dotnet fsi --warnaserror+ --exec docs/design-graph.fsx
-
-      - name: Exercise Gaussian least squares from F#
-        if: >-
-          inputs.fsharp-scripts &&
-          (inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf')
-        run: dotnet fsi --warnaserror+ --exec docs/gaussian-regression.fsx
-
-      - name: Exercise grouped logistic regression from F#
-        if: >-
-          inputs.fsharp-scripts &&
-          (inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf')
-        run: dotnet fsi --warnaserror+ --exec docs/logistic-regression.fsx
-
-      - name: Exercise Poisson regression from F#
-        if: >-
-          inputs.fsharp-scripts &&
-          (inputs.solution == 'Axiotypic.slnx' || inputs.solution == 'numerics/numerics.slnf')
-        run: dotnet fsi --warnaserror+ --exec docs/poisson-regression.fsx
-
-      - name: Check the F# correlated effects reference
-        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
-        run: dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
-
-      - name: Check the F# plotting reference
-        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
-        run: dotnet fsi --warnaserror+ --exec docs/plotting-reference.fsx
-
-      - name: Check the F# drawing and typography reference
-        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
-        run: dotnet fsi --warnaserror+ --exec docs/drawing-typography-reference.fsx
-
-      - name: Check the F# machine learning reference
-        if: inputs.fsharp-scripts && inputs.solution == 'Axiotypic.slnx'
-        run: dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx
+      # Each script takes a few seconds and mostly uses one processor, so they run four at a time. xargs runs them all
+      # and fails if one of them does.
+      - name: Run the F# scripts in docs
+        if: inputs.fsharp-scripts
+        run: >
+          printf 'docs/%s.fsx\n'
+          design-graph gaussian-regression logistic-regression poisson-regression
+          lkj-reference plotting-reference drawing-typography-reference machine-learning-reference
+          | xargs -P 4 -I {} dotnet fsi --warnaserror+ --exec {}

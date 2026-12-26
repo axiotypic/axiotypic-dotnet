@@ -49,7 +49,7 @@ public sealed class TrimmingTests : IDisposable
             StringComparison.Ordinal);
 
         // Only Native AOT leaves no assembly for the runtime to load.
-        var run = Assert.Single(_checkout.Match("artifacts", "widgets", "*", "forms"));
+        var run = Assert.Single(_checkout.Match("artifacts", "widgets", "*", FormCheck.Trimming.Setting));
         Assert.Equal(
             [true, true, false],
             FormCheck.Trimming.Forms.Select(

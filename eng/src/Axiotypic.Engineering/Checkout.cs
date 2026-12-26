@@ -52,6 +52,19 @@ internal sealed class Checkout(string root)
         return [.. found];
     }
 
+    /// <summary>Lists the files that differ between a commit and HEAD, relative to the root, with forward slashes.</summary>
+    /// <param name="since">The commit.</param>
+    /// <param name="pathspecs">The Git pathspecs of the files to list. With none, it lists them all.</param>
+    public IReadOnlyList<string> ListChanges(string since, params IEnumerable<string> pathspecs)
+    {
+        // Without --no-renames, a file that moves would show only its new path.
+        var paths = Command.Git(
+            Root,
+            $"Cannot compare HEAD with {since}.",
+            ["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", since, "HEAD", "--", .. pathspecs]);
+        return paths.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
     private string Property(string file, string name)
     {
         var value = XDocument.Load(PathTo(file)).Root!.Elements("PropertyGroup").Elements(name).FirstOrDefault()?.Value;

@@ -1,0 +1,208 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace Axiotypic.Engineering;
+
+/// <summary>Which test projects of the solution a change can affect.</summary>
+/// <remarks>
+/// A test project reads its own directory, the directories of the projects it references, directly or through others, and
+/// the files that any of these link from elsewhere. A change to anything else in the solution cannot change its result. If
+/// it is not clear what reads a changed file, every test runs.
+/// </remarks>
+internal static partial class TestSelection
+{
+    private const string Solution = "Axiotypic.slnx";
+
+    /// <summary>These tests read files of every family, such as contracts and READMEs, so they always run.</summary>
+    private const string EngineeringTests =
+        "eng/test/Axiotypic.Engineering.Tests/Axiotypic.Engineering.Tests.csproj";
+
+    /// <summary>
+    /// Files that no project in the solution reads unless it links them. The CI workflow always runs the F# scripts in
+    /// docs/, and other workflows check the rest.
+    /// </summary>
+    [GeneratedRegex("^((docs|notes|site)/|[^/]+/(arviz-export|eng|test/PackageConsumers)/)")]
+    private static partial Regex OtherCheck { get; }
+
+    /// <summary>
+    /// What counts as prose, as Git pathspecs. No test depends on it. The CI workflow skips the builds for a change that
+    /// touches nothing else.
+    /// </summary>
+    public static IReadOnlyList<string> Prose { get; } =
+        ["*.md", "*.qmd", "site/references.bib", "cspell.config.yaml"];
+
+    /// <summary>Lists the test projects in the solution, in its order.</summary>
+    public static IReadOnlyList<string> List(Checkout checkout)
+    {
+        return [.. ReadSolution(checkout).Where(IsTest)];
+    }
+
+    /// <summary>Finds the test projects that the changes since a commit can affect.</summary>
+    public static IReadOnlyList<string> SelectSince(Checkout checkout, string since)
+    {
+        // The compiler reads the AnalyzerReleases files.
+        return SelectChanged(
+            checkout,
+            [
+                .. checkout.ListChanges(since, [".", .. Prose.Select(prose => $":!{prose}")]),
+                .. checkout.ListChanges(since, "*AnalyzerReleases.*.md"),
+            ]);
+    }
+
+    /// <summary>Finds the test projects that a change to some files can affect.</summary>
+    /// <param name="checkout">The checkout that holds the solution.</param>
+    /// <param name="paths">The changed files other than prose, relative to the root, with forward slashes.</param>
+    public static IReadOnlyList<string> SelectChanged(Checkout checkout, IReadOnlyCollection<string> paths)
+    {
+        var projects = ReadProjects(checkout);
+        var tests = List(checkout);
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in paths)
+        {
+            var readers = projects.Values.Where(project => project.Reads(path)).Select(project => project.Path).ToList();
+            // Every project builds with the settings in eng/, and this code is there too.
+            if (path.StartsWith("eng/", StringComparison.Ordinal) || (readers.Count == 0 && !OtherCheck.IsMatch(path)))
+            {
+                Console.WriteLine($"Every test can depend on {path}.");
+                return tests;
+            }
+
+            changed.UnionWith(readers);
+        }
+
+        return [.. tests.Where(test => test == EngineeringTests || FindReferences(projects, test).Overlaps(changed))];
+    }
+
+    /// <summary>Finds a project and every project that it references, directly or through another one.</summary>
+    public static IReadOnlySet<string> FindReferences(Checkout checkout, string project)
+    {
+        return FindReferences(ReadProjects(checkout), project);
+    }
+
+    /// <summary>Writes a solution filter that holds some projects of the solution.</summary>
+    public static void WriteFilter(Checkout checkout, string file, IReadOnlyList<string> projects)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(file))!;
+        var path = Path.GetRelativePath(directory, checkout.PathTo(Solution)).Replace('\\', '/');
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(file, JsonSerializer.Serialize(new { solution = new { path, projects } }));
+    }
+
+    private static bool IsTest(string project)
+    {
+        return Path.GetFileNameWithoutExtension(project).EndsWith(".Tests", StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> ReadSolution(Checkout checkout)
+    {
+        return XDocument.Load(checkout.PathTo(Solution)).Descendants("Project").Select(
+            project => project.Attribute("Path")!.Value.Replace('\\', '/'));
+    }
+
+    /// <summary>Reads the projects in the solution and those that they reference, by path.</summary>
+    private static Dictionary<string, Project> ReadProjects(Checkout checkout)
+    {
+        var projects = new Dictionary<string, Project>(StringComparer.Ordinal);
+        var pending = new Queue<string>(ReadSolution(checkout));
+        while (pending.TryDequeue(out var path))
+        {
+            if (projects.ContainsKey(path))
+            {
+                continue;
+            }
+
+            var project = Project.Read(checkout, path);
+            projects.Add(path, project);
+            foreach (var reference in project.References)
+            {
+                pending.Enqueue(reference);
+            }
+        }
+
+        return projects;
+    }
+
+    private static HashSet<string> FindReferences(Dictionary<string, Project> projects, string project)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>([project]);
+        while (pending.TryDequeue(out var next))
+        {
+            if (found.Add(next))
+            {
+                foreach (var reference in projects[next].References)
+                {
+                    pending.Enqueue(reference);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>A project and what it names outside its own directory. All paths are relative to the root.</summary>
+    /// <param name="Path">The project file.</param>
+    /// <param name="References">The other projects that it names.</param>
+    /// <param name="Links">The files that it names, and the directories in which it names files with a wildcard.</param>
+    private sealed record Project(string Path, IReadOnlyList<string> References, IReadOnlyList<string> Links)
+    {
+        /// <summary>Whether a build of this project, apart from its references, can read a file.</summary>
+        public bool Reads(string path)
+        {
+            return path.StartsWith(ParentOf(Path), StringComparison.Ordinal)
+                || Links.Any(link => link.EndsWith('/', StringComparison.Ordinal) ? path.StartsWith(link, StringComparison.Ordinal) : path == link);
+        }
+
+        /// <summary>
+        /// Reads the paths from the project file. MSBuild could list them too, but it takes many seconds to evaluate the solution.
+        /// </summary>
+        /// <exception cref="CheckFailedException">
+        /// A path outside the project's directory starts with a property, which this cannot read.
+        /// </exception>
+        public static Project Read(Checkout checkout, string path)
+        {
+            List<string> references = [];
+            List<string> links = [];
+            var directory = checkout.PathTo(ParentOf(path));
+            foreach (var named in XDocument.Load(checkout.PathTo(path)).Descendants().Attributes()
+                .Where(attribute => attribute.Name.LocalName is "Include" or "Project")
+                .SelectMany(attribute => attribute.Value.Replace('\\', '/').Split(
+                    ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                .Where(named => named.Contains("../", StringComparison.Ordinal)))
+            {
+                if (!named.StartsWith("../", StringComparison.Ordinal) || named.Contains('$', StringComparison.Ordinal))
+                {
+                    throw new CheckFailedException(
+                        $"{path} names {named}. Start the path with ../ and use no property, so that CI can tell which tests " +
+                        "a change affects.");
+                }
+
+                var target = System.IO.Path.GetRelativePath(
+                    checkout.Root, System.IO.Path.GetFullPath(named, directory)).Replace('\\', '/');
+                var wildcard = target.IndexOf('*', StringComparison.Ordinal);
+                if (target.EndsWith("proj", StringComparison.Ordinal))
+                {
+                    references.AddRange(wildcard < 0
+                        ? [target]
+                        : checkout.Match(target.Split('/')).Select(
+                            file => System.IO.Path.GetRelativePath(checkout.Root, file).Replace('\\', '/')));
+                }
+                else
+                {
+                    links.Add(wildcard < 0 ? target : ParentOf(target[..wildcard]));
+                }
+            }
+
+            return new(path, references, links);
+        }
+
+        private static string ParentOf(string path)
+        {
+            return path[..(path.LastIndexOf('/', StringComparison.Ordinal) + 1)];
+        }
+    }
+}
