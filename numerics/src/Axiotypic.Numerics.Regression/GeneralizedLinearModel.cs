@@ -199,11 +199,23 @@ public static class GeneralizedLinearModel
     }
 
     // Few decimal numbers have an exact double, so subtracting an offset often removes something from data that are on a line.
-    // Those digits are only noise if they are tiny next to the differences between the responses and between the offsets. The
-    // limit is half of the digits of a double. If all responses or all offsets are the same, only the others count.
+    // Nothing in the numbers proves that this is only noise, so it has to pass two tests.
+    // - It is within eight rounding steps of its own response. A large part that all offsets share can remove far more.
+    // - It is tiny next to the differences between the responses and between the offsets. The limit is half of the digits of a
+    //   double. A whole number near 2⁵² has a rounding step of one, so there the first test alone would accept a real fraction.
+    //   If all responses or all offsets are the same, only the others count.
     private static bool IsNoise(ReadOnlySpan<double> removed, ReadOnlySpan<double> response, ReadOnlySpan<double> offset)
     {
+        const double Steps = 8 * DoubleConstants.MachineEpsilon;
         const double Digits = 1 << 26;
+        for (var i = 0; i < removed.Length; i++)
+        {
+            if (Math.Abs(removed[i]) > Steps * Math.Abs(response[i]))
+            {
+                return false;
+            }
+        }
+
         return Math.Abs(TensorPrimitives.MaxMagnitude(removed)) * Digits <= Math.Min(GetRange(response), GetRange(offset));
 
         static double GetRange(ReadOnlySpan<double> values)

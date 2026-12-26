@@ -106,6 +106,41 @@ public sealed class OffsetDigitsTests
         Assert.Equal(offset != 1, fit.KeepsOffsets);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1L << 53)]
+    public void ALargePartOfEveryOffsetDoesNotHideAnEffect(double shared)
+    {
+        // The step cancels in each row, but makes the ranges of the responses and the offsets 2²⁶ times as large as the effect.
+        const double Step = 1 << 26;
+        var response = Response.Gaussian([0, 0.125, Step, Step + 0.375]);
+        var offset = Offset.Fixed([shared, shared, shared + Step, shared + Step]);
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0, 1, 0, 1]).Build();
+        var fit = Fit(new RegressionSpec(design, response, Link.Identity, offset));
+        Assert.Equal(0.25, fit.Coefficients[1], 1e-14);
+        Assert.Equal(1.0 / 32, fit.ResidualSumOfSquares, 1e-15);
+        Assert.Equal(2, fit.GetCoefficientTest(1).Statistic, 1e-13);
+        var reduced = Fit(fit.Specification.Without(design.Schema.Term("x")));
+        Assert.Equal(3.0 / 32, reduced.ResidualSumOfSquares, 1e-15);
+        Assert.Equal(4, fit.CompareNested(reduced).Statistic, 1e-13);
+    }
+
+    [Fact]
+    public void TypedDecimalsLeaveAnExactFitExact()
+    {
+        // Typed numbers need not be the sums that a program calculates. The double -0.3 is not the rounded sum of -1 and 0.7.
+        double[] x = [0, 0.5, -1, 1, 1.5, 2];
+        double[] y = [1.2, 2.1, -0.3, 3.4, 4.3, 5.6];
+        double[] offset = [0.2, 0.1, 0.7, 0.4, 0.3, 0.6];
+        var means = Array.ConvertAll(x, value => 1 + 2 * value);
+        Assert.Equal(means, y.Zip(offset, (a, b) => a - b));
+        Assert.NotEqual(y, means.Zip(offset, (a, b) => a + b));
+        var fit = Fit(new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", x).Build(),
+            Response.Gaussian(y), Link.Identity, Offset.Fixed(offset)));
+        Assert.Equal(0, fit.ResidualStandardDeviation);
+        Assert.Equal(double.PositiveInfinity, fit.GetCoefficientTest(1).Statistic);
+    }
+
     [Fact]
     public void AnOffsetThatLosesLittleDoesNotChangeTheFit()
     {
