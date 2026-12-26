@@ -98,7 +98,8 @@ public readonly record struct Smoothness
   with weight 1. A mean of four readings has weight 4. The residual standard deviation is that of one observation with
   weight 1.
 - **`DegreesOfFreedom` is the number of observations minus the effective parameters.** In `LinearRegressionResult` the
-  name also means what is left to estimate the noise. R uses `df` for the effective parameters instead.
+  name also means what is left to estimate the noise. R uses `df` for the effective parameters instead. Repeats that all
+  agree [count once](#repeats-that-agree).
 - **`Smoothness` follows `Center` and `Scale` in Modeling.** The default value of the struct is the automatic choice.
 - **F# needs named arrays.** `Fit` and `GetConfidenceIntervals` have one overload each. For such a method, F# converts a
   named array to a span but rejects an array written inside the call.
@@ -154,13 +155,20 @@ mean square over 1,000 samples. The x values are random between 0 and 1, and the
   seconds. With REML it was 0.11 in both.
 
 The advantage shrinks as the sample grows. With 300 points and independent errors, REML and GCV were about equal in the
-prototype on three of four curves. Offer GCV by name, so that a caller can repeat an analysis from other software.
+prototype on three of four curves. Offer GCV by name, so that a caller can use the same rule as other software. To
+repeat one particular fit, a caller may also have to match its knots and pass the converted penalty, because the
+searches differ.
 
 ### When the automatic choice fails
 
 - **Errors that depend on each other.** Neither rule can tell a run of high errors from a bend in the curve. With a
   correlation of 0.5 between neighbors, 95% intervals held the truth in only 67% to 76% of cases. The documentation must
   say so beside `Fit`.
+- **Very few samples.** The best score can be at a penalty of zero, even with noise. The curve then passes through every
+  sample, and nothing is left to estimate the noise. `ResidualStandardDeviation`, `StandardError` and both ends of every
+  interval are NaN. For evenly spaced samples of a straight line with normal noise, REML does this in 21% of samples of
+  4, 7% of samples of 6 and 0.8% of samples of 10. In 20,000 samples of 15 it did so in fewer than 0.05%. The
+  documentation must say so beside `Fit`.
 - **Outliers.** One reading moved by 10 standard deviations of the noise pulled the curve beside it by 1.6 of them.
 
 ## How uncertain the curve is
@@ -196,8 +204,9 @@ truth in 81% of samples, and intervals with it in 94%. Where points are close to
 ### Fit one penalty
 
 Sort by x and combine repeated values into a weighted mean ȳ with the sum of their weights w. Keep the spread around
-each mean, because it counts toward the noise. For m different values, the unknowns are the value fᵢ and slope dᵢ at
-each knot. With the gap h between two knots, the sum to minimize is exactly:
+each mean, because it counts toward the noise. Subtract the first y from every y before any other step, and add it back
+to the fitted values at the end. Otherwise a small rise on top of a large value is lost. For m different values, the
+unknowns are the value fᵢ and slope dᵢ at each knot. With the gap h between two knots, the sum to minimize is exactly:
 
 ```text
 Σ wᵢ (ȳᵢ − fᵢ)²  +  λ Σ [ (dᵢ₊₁ − dᵢ)² / h  +  12 (fᵢ₊₁ − fᵢ − h (dᵢ + dᵢ₊₁) / 2)² / h³ ]
@@ -226,10 +235,18 @@ same penalty, and a calculation with 50 digits gives the right answer.
 The largest error of this design in 36 such cases was 2e-13. They include gaps that differ by a factor of a million.
 Without the reordering of rows it was 2e-3.
 
-**Store curvatures.** `Interpolation` can hold values with slopes or values with curvatures. Calculating the curvature
-from values and slopes lost all but 2 or 3 digits for 5,000 random points. Solve for the curvatures in a second pass at
-the final penalty, with the same reflections. That kept at least 9 digits. An internal constructor of `Interpolation`
-then takes the knots, values and curvatures.
+**Store slopes and curvatures.** `Interpolation` now holds values with one or the other. Neither is enough here.
+
+- **Values and slopes alone lose the curvature.** Calculating it from them lost all but 2 or 3 digits for 5,000 random
+  points. Solve for the curvatures in a second pass at the final penalty, with the same reflections. That kept at least
+  9 digits.
+- **Values and curvatures alone lose the slope.** `Interpolation` would calculate it from the difference between two
+  stored values. For 5,000 random points, that raised the error from 5e-13 to 2.5e-10 of the largest slope. It can also
+  lose the slope entirely. Take x = 0, 10⁻⁶, 1, y = 10¹⁰, 10¹⁰, 10¹⁰ + 1 and λ = 10⁻¹². The first two fitted values
+  differ by 8.6e-7, but both round to 10¹⁰. The slope at 0 is 0.857, and the stored values give −7e-8.
+
+An internal constructor of `Interpolation` then takes the knots, values, slopes and curvatures. For such a curve,
+`Derivative` and the `Tangent` continuation start from the slope at the nearer knot and never subtract two values.
 
 ### Choose the penalty
 
@@ -244,14 +261,41 @@ reflections leave. REML minimizes:
 GCV minimizes R ÷ (n − p)², where R is the weighted residual sum of squares.
 
 Search the whole range. The REML score had more than one low point in 5% to 13% of samples, so a search that starts from
-a guess can stop at the wrong one. Try penalties a factor of e apart, from almost a line to almost interpolation. Compare
-the best with the limits at both ends, then refine it with Brent's method. In 28,800 samples, this spacing missed the
-best score 17 times, by at most 0.16. A difference that small says almost nothing about which penalty is better.
+a guess can stop at the wrong one. Try penalties a factor of e apart, from almost a line to almost interpolation.
+Compare the best with the limits at both ends, then refine it with Brent's method. In 28,800 samples, this spacing
+missed the best score 17 times, by at most 0.16. A difference that small says almost nothing about which penalty is
+better.
+
+Both scores have a finite limit at each end, with one exception. If repeats differ, the REML score grows without bound
+as λ falls to zero, so REML never chooses zero. Two kinds of data need a rule before the search.
+
+#### Repeats that agree
+
+Suppose that x repeats, and that the values at each repeated x are equal. The REML score then falls without bound as λ
+falls to zero, and GCV reaches zero there. Both would choose interpolation and report no noise at all.
+
+Equal values are often a coincidence, because scores are whole numbers. The prototype drew samples of 12 children, with
+ages to one decimal place, whole-number scores and a noise standard deviation of 1.5. In 8% of 12,000 samples, x
+repeated and every repeat agreed.
+
+So if every repeat agrees, count each x once. Let n be the number of different x values, for the choice of penalty, the
+residual variance and `DegreesOfFreedom`. The weights still add up. In those samples this reduced the typical distance
+from the true curve from 1.47 to 0.86. The 95% intervals held the truth 92% of the time.
+
+#### Samples on a straight line
+
+If every sample lies on one line, S and R are zero for every positive penalty, and rounding would decide the choice.
+Fit the weighted line first. If the samples lie on it, choose an infinite penalty, two effective parameters and a
+residual standard deviation of zero. This includes samples that are all equal.
+
+Stored numbers are rounded, so both rules need a limit for "equal". Accept a difference of up to 2⁻⁵¹ × (largest |y| +
+|slope| × largest |x|), with a slope of zero for repeats. In 20,000 sets of decimal numbers on a line, the largest
+residual was two thirds of this limit.
 
 ### Noise and standard errors
 
-The residual variance is s² = R ÷ (n − p). When REML picks a penalty between the two limits, S ÷ (n − 2) gives the same
-number, which makes a useful test.
+The residual variance is s² = R ÷ (n − p), with n as [defined above](#repeats-that-agree). When REML picks a penalty
+between the two limits, S ÷ (n − 2) gives the same number, which makes a useful test.
 
 A backward pass over the reflected rows gives the covariance V of the values and slopes at the two ends of each
 interval. Let t be the fraction of the interval of width h, and let c hold the four weights of the cubic with those
@@ -282,14 +326,15 @@ than any result needs. Do not drop knots to save time, as `smooth.spline` does f
 | --- | --- |
 | Unsorted or repeated x | Accepted. The arrays of the caller stay unchanged |
 | Fewer than three different x values | `NumericsArgumentException` |
-| Three observations with an automatic choice | `NumericsArgumentException`, because every penalty then has the same score |
+| Three observations with an automatic choice, or three different x values where every repeat agrees | `NumericsArgumentException`, because every penalty then has the same score |
 | A value that is not finite, a weight that is not positive or arrays of different lengths | `NumericsArgumentException` that names the parameter |
 | A negative penalty, NaN or fewer than two effective parameters | `ArgumentOutOfRangeException` from `Smoothness` |
 | More effective parameters than different x values | `NumericsArgumentException` from `Fit` |
 | An infinite penalty or two effective parameters | The weighted least-squares line |
 | A penalty of zero | The natural cubic spline through the means |
-| Samples without noise | REML can choose a penalty of zero. See the next row |
-| Standard errors at a penalty of zero | NaN if no x repeats, because nothing is left to estimate the noise. If some do, finite at the samples and infinite between them, because the curve may then bend without limit |
+| Samples on a straight line, with an automatic choice | [The line](#samples-on-a-straight-line), with standard errors of zero |
+| A penalty of zero, where no x repeats or every repeat agrees | Nothing is left to estimate the noise. The residual standard deviation, standard errors and both ends of every interval are NaN |
+| A penalty of zero, where repeats differ | Standard errors are finite at the samples. Between them they are infinite, because the curve may bend without limit, and intervals run from −∞ to ∞ |
 | A point outside the samples | A standard error of NaN. `Curve` follows its `Extrapolation`, and `Tangent` is the straight line that the model implies |
 | Very large or small x or y | Scaled by powers of two, as in `Interpolation`. A result that does not fit a double throws `ArithmeticException` |
 
@@ -298,7 +343,7 @@ than any result needs. Do not drop knots to save time, as `smooth.spline` does f
 | | This design | SciPy `make_smoothing_spline` | R `smooth.spline` |
 | --- | --- | --- | --- |
 | Default choice | REML | GCV | GCV |
-| x | Any order, repeats allowed | Increasing, no repeats | Any order. Values closer than a millionth of the interquartile range are merged |
+| x | Any order, repeats allowed | Increasing, no repeats | Any order. Values in the same bin of width 10⁻⁶ × the interquartile range are merged |
 | Knots | Every different x | Every x | Every different x below 50, then fewer. 1,000 points get 144 |
 | Penalty for the same curve | λ | λ | λ ÷ (range of x)³ ÷ mean weight |
 | Intervals | Yes | No | No |
@@ -325,13 +370,26 @@ above the errors of the prototype.
 
 - The case worked by hand agrees to 1e-14.
 - Fitted values and slopes agree with a 50-digit calculation to 1e-11, and curvatures to 1e-7. The cases have up to
-  5,000 points, with even, random and very uneven spacing, and from 2 to 2,500 effective parameters.
+  5,000 points, with even, random and very uneven spacing, and from 2 to 2,500 effective parameters. Read the slopes
+  from `Curve.Derivative`, so that the test covers what the curve stores.
+- `Curve.Derivative(0)` is 0.8571433367 to 1e-9 for the samples near 10¹⁰ above.
 - Standard errors agree with a 60-digit calculation to 1e-12, at knots, between them and in a wide gap.
 - The REML and GCV fits of the example agree with mgcv to 1e-6, with and without weights. Compare the values, effective
   parameters and residual standard deviation. The standard errors differ by design.
 - Fits at a given penalty agree with SciPy to 1e-10 for 50 evenly spaced points and at least 5 effective parameters. Use
   `smooth.spline` only to 3 digits.
-- The order of the rows, the units of x and a common factor in the weights do not change the curve.
+- The order of the rows does not change the curve. With an automatic choice or a number of effective parameters, neither
+  do the units of x or a common factor in the weights.
+- With `Smoothness.Penalty`, x′ = a x + b and w′ = c w give the same curve at the penalty c |a|³ λ. In the case worked
+  by hand, doubling the weights alone changes the fitted values to ⅕, ⅗, ⅕.
+- For x = 0, 1, 2, 3 and y = 1, −1, −1, 1, both automatic choices give a penalty of zero, and the noise and intervals
+  are NaN.
+- For x = 0, 1, 2, 3 and y = 1, 3, 5, 7, both automatic choices give an infinite penalty, two effective parameters and
+  no noise. So do four equal values.
+- For x = 0, 1, 1, 2 at a penalty of zero, the standard error at 0.5 is NaN if the repeats agree and infinite if they
+  differ.
+- With one more sample, x = 0, 1, 1, 2, 3 and repeats that agree, both automatic choices match the fit of four samples
+  in which x = 1 has weight 2.
 - A penalty of zero gives the natural spline of `Interpolation`, and an infinite one gives the weighted least-squares
   line, calculated with exact fractions.
 - A slow test with a fixed seed repeats the coverage for 100 points and in the gap, within bounds set before it runs.
@@ -351,10 +409,10 @@ above the errors of the prototype.
 
 1. **REML as the default.** It differs from SciPy and `smooth.spline`, so some callers will see a different curve. The
    evidence above favors it for small samples.
-2. **GCV as a named choice.** Leaving it out would save one formula and a test. Keeping it lets callers repeat other
-   results.
-3. **A home in `Axiotypic.Numerics`.** The input is two arrays and the result is a curve. `Axiotypic.Numerics.Regression`
-   works with design matrices, which this does not need.
+2. **GCV as a named choice.** Leaving it out would save one formula and a test. Keeping it lets callers use
+   the same rule as other software.
+3. **A home in `Axiotypic.Numerics`.** The input is two arrays and the result is a curve.
+   `Axiotypic.Numerics.Regression` works with design matrices, which this does not need.
 4. **When to build it.** The [plotting plan](plotting-plan.md#feature-priorities) lists smoothers for later, and nothing
-   else here needs them yet. The [workplan](workplan.md#why-this-order) puts the release of existing libraries first. The
-   design can wait for a user.
+   else here needs them yet. The [workplan](workplan.md#why-this-order) puts the release of existing libraries first.
+   The design can wait for a user.
