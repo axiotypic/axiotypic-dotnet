@@ -29,6 +29,8 @@ var summary = fit["p"].Summary();
 var expected = model.PredictExpected(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
 Console.WriteLine($"Divergences {fit.Divergences}, R-hat {summary.RankNormalizedRHat}, mean p {summary.Mean}");
+Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
+Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
