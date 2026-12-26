@@ -1,0 +1,25 @@
+{
+  "versions": {
+    "Julia": "1.13.5",
+    "MixedModels": "5.15.4"
+  },
+  "cases": [
+    {
+      "name": "factory",
+      "intercept": -1.5084919443197418,
+      "slope": 2.903269212328805,
+      "variance": 0.4144918260527621,
+      "firstMode": 0.011549471861806168,
+      "logLikelihood": -576.3630047696114,
+      "integratedLogLikelihood": -576.266663875014
+    },
+    {
+      "name": "faces",
+      "intercept": 2.8847337214558824,
+      "slope": -0.9172740193557277,
+      "variance": 0.23268920159224532,
+      "firstMode": -0.11077319471135741,
+      "logLikelihood": -4491.249181522989
+    }
+  ]
+}
