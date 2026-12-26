@@ -103,7 +103,8 @@ public sealed class PriorDistributionTests
             using Axiotypic.Bayesian;
             static class Consumer
             {
-                public static Expr Declare({{type}} model, Expr x, CountDistribution any) => model.Parameter("x", {{prior}});
+                public static Expr Declare({{type}} model, Expr x, SuccessDistribution successes,
+                    CountDistribution counts) => model.Parameter("x", {{prior}});
             }
             """, cancellationToken: token)).GetDiagnostics(token)
             .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id)];
@@ -116,7 +117,8 @@ public sealed class PriorDistributionTests
                 Assert.Empty(Errors(type, prior));
             }
 
-            foreach (var prior in new[] { "new BetaBinomial(x, 2)", "BinomialLikelihood.FromLogit(x)", "any" })
+            foreach (var prior in new[] { "new BetaBinomial(x, 2)", "BinomialLikelihood.FromLogit(x)", "successes",
+                "PoissonLikelihood.FromRate(x)", "counts" })
             {
                 Assert.Equal(["CS1503"], Errors(type, prior));
             }

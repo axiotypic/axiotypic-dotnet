@@ -30,6 +30,9 @@ public sealed partial class GaussianFit
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
 
+    /// <summary>Whether the residuals have the digits that the response lost when the offsets were subtracted.</summary>
+    internal bool KeepsOffsets => Specification.Offset is not null && Solution.IsComplete;
+
     /// <summary>Whether a response that is made from the fitted means could lose too many of their digits.</summary>
     /// <remarks>
     /// <para>
@@ -61,17 +64,7 @@ public sealed partial class GaussianFit
         return length * UnitRoundoff;
     }
 
-    // The length of a vector with one value for each row.
-    private static double GetLength(ReadOnlySpan<double> values, Scaled unit)
-    {
-        var norm = new ScaledNorm();
-        foreach (var value in values)
-        {
-            norm.Add(new Scaled(value, 0).Normalize());
-        }
-
-        return norm.Length.Ratio(unit);
-    }
+    private static double GetLength(ReadOnlySpan<double> values, Scaled unit) => ScaledNorm.Measure(values).Ratio(unit);
 
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
     internal RegressionRounding RoundingLimit => _roundingLimit.Value;
@@ -213,6 +206,18 @@ public sealed partial class GaussianFit
 
         var sigma = Sigma;
         var residuals = Solution.Residuals;
+        if (Specification.Offset is { } offset && !KeepsOffsets)
+        {
+            var response = ((GaussianResponse)Specification.Response).Values;
+            var complete = residuals.ToArray();
+            for (var i = 0; i < complete.Length; i++)
+            {
+                complete[i] += GeneralizedLinearModel.SubtractOffset(response[i], offset.Values[i]).Removed;
+            }
+
+            residuals = complete;
+        }
+
         if (State.Slopes is not { } slopes)
         {
             foreach (var residual in residuals)
@@ -552,9 +557,20 @@ public sealed partial class GaussianFit
         RequireTrainingData();
         RequireFTest();
         var omitted = CheckNested(reduced);
-        RequireDigits(reduced);
-        return Compare(reduced, omitted);
+        // Each fit decides by its own residuals whether it needs the digits that the offsets take. The statistic compares the
+        // residuals of both, so they need the same response.
+        var full = this;
+        if (full.KeepsOffsets != reduced.KeepsOffsets)
+        {
+            (full, reduced) = (full.KeepOffsets(), reduced.KeepOffsets());
+        }
+
+        full.RequireDigits(reduced);
+        return full.Compare(reduced, omitted);
     }
+
+    private GaussianFit KeepOffsets() => KeepsOffsets ? this
+        : (GaussianFit)GeneralizedLinearModel.FitCore(Specification, correct: true, restore: true).GetFitOrThrow();
 
     /// <summary>Makes the same comparison without a check for rounding.</summary>
     /// <remarks>
@@ -670,8 +686,11 @@ public sealed partial class GaussianFit
             throw new InvalidOperationException(LostGaussianDigits);
         }
 
-        // The movement of the nested fit has other units.
+        // The movement of the nested fit has other units. If it has only an intercept, its movement is the rounding of that. The
+        // residuals do not have this error if an origin was subtracted first, and the comparison needs only them.
         double Add(RegressionRounding own, RegressionRounding? nested) =>
-            nested is { } other ? own.Movement + other.Movement * reduced!.Sigma.Ratio(Sigma) : own.Movement;
+            nested is { } other && !(reduced!.State.Slopes is null && reduced.KeepsOffsets)
+                ? own.Movement + other.Movement * reduced.Sigma.Ratio(Sigma)
+                : own.Movement;
     }
 }

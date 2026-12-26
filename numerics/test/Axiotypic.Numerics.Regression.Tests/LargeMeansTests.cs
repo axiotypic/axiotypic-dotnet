@@ -97,7 +97,7 @@ public sealed class LargeMeansTests
     [Fact]
     public void TheFractionsOfAnOffsetStayInTheObservedStatistic()
     {
-        // A double near 2⁵² cannot hold a response less 0.375, so the fits lose this offset.
+        // A double near 2⁵² cannot hold a response less 0.375.
         double[] y = [3, 3, 2, 3, 5, 1];
         double[] x = [0, 0, 0, 1, 1, 2];
         double[] z = [0, 0, 0, 1, 1, 0];

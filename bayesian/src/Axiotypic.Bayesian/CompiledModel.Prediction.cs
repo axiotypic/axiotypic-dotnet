@@ -326,28 +326,29 @@ public sealed partial class CompiledModel
 
             for (var row = 0; row < observed.Data.Length; row++)
             {
-                ReadInputs(distribution, observed.Name, workspace, offsets, inputs, chain, draw, row);
+                ReadInputs(distribution.Inputs, workspace, offsets, inputs, row);
+                if (!distribution.Accepts(inputs))
+                {
+                    throw Refused(distribution.InputName, observed.Name, chain, draw, row);
+                }
             }
 
             offsets = offsets[inputs.Length..];
         }
     }
 
-    // Copies the finite inputs of one row, and throws if the distribution does not accept them.
-    private static void ReadInputs(RealDistribution distribution, string name, ReadOnlySpan<double> workspace,
-        ReadOnlySpan<int> offsets, Span<double> inputs, int chain, int draw, int row)
+    // Copies the inputs of one row.
+    private static void ReadInputs(Expr[] expressions, ReadOnlySpan<double> workspace, ReadOnlySpan<int> offsets,
+        Span<double> inputs, int row)
     {
         for (var j = 0; j < inputs.Length; j++)
         {
-            inputs[j] = workspace[offsets[j] + (distribution.Inputs[j].Length == 1 ? 0 : row)];
-        }
-
-        if (!distribution.Accepts(inputs))
-        {
-            throw new ArithmeticException(
-                $"Invalid {distribution.InputName} for '{name}' at chain {chain}, draw {draw}, row {row}.");
+            inputs[j] = workspace[offsets[j] + (expressions[j].Length == 1 ? 0 : row)];
         }
     }
+
+    private static ArithmeticException Refused(string input, string name, int chain, int draw, int row) =>
+        new($"Invalid {input} for '{name}' at chain {chain}, draw {draw}, row {row}.");
 
     private readonly record struct PriorSampler(Law? Law, double[]? Partials)
     {
@@ -363,7 +364,7 @@ public sealed partial class CompiledModel
 
         var distribution = prior.Distribution ?? throw new InvalidOperationException($"Missing prior for '{block.Name}'.");
         return new PriorSampler(new Law(
-            new(block.Name, block.Length, distribution.Mean, null, Distribution: distribution), draws: true), null);
+            new(block.Name, block.Length, distribution.Mean, Distribution: distribution), draws: true), null);
     }
 
     private static void DrawPrior(ParameterBlock block, PriorSampler law, PosteriorVariable variable, double[] position,
@@ -399,12 +400,11 @@ public sealed partial class CompiledModel
         internal Law(OutcomeSpec spec, bool draws)
         {
             _spec = spec;
-            _inputs = new double[spec.Distribution?.Inputs.Length ?? 0];
-            // A random value needs no mean, which can overflow on its own.
+            _inputs = new double[spec.Inputs.Length];
+            // A random value needs no mean, which can overflow on its own. The mean of a count must fit an integer.
             // Only compile the process hyperparameters, never its observed residuals.
-            Expr[] inputs = spec.Distribution is { } distribution
-                    ? draws ? distribution.Inputs : [.. distribution.Inputs, spec.Mean]
-                : spec.Shapes is { } shapes ? [spec.Mean, shapes.Alpha, shapes.Beta]
+            Expr[] inputs = spec.Inputs.Length != 0
+                    ? draws && spec.Counts is null ? spec.Inputs : [.. spec.Inputs, spec.Mean]
                 : spec.ProcessTerms?.Right is { } parameters ? [spec.Mean, parameters] : [spec.Mean];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
             Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
@@ -476,46 +476,13 @@ public sealed partial class CompiledModel
                 return;
             }
 
-            for (var i = 0; i < values.Length; i++)
+            if (_spec.Successes is { } successes)
             {
-                var mean = workspace[_offsets[0] + (_spec.Mean.Length == 1 ? 0 : i)];
-                if (_spec.Shapes is { } shapes)
-                {
-                    var alpha = workspace[_offsets[1] + (shapes.Alpha.Length == 1 ? 0 : i)];
-                    var beta = workspace[_offsets[2] + (shapes.Beta.Length == 1 ? 0 : i)];
-                    if (alpha <= 0 || beta <= 0)
-                    {
-                        throw new ArithmeticException($"Invalid shape for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
-                    }
-
-                    if (rng is null)
-                    {
-                        values[i] = mean * _spec.Trials![i];
-                        continue;
-                    }
-
-                    var probability = PosteriorVariable.Logistic(rng.NextBetaLogit(alpha, beta));
-                    values[i] = rng.NextBinomial(_spec.Trials![i], probability);
-                }
-                else if (_spec.Trials is { } trials)
-                {
-                    if (!BinomialKernels.IsProbability(mean))
-                    {
-                        throw new ArithmeticException($"Invalid probability for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
-                    }
-
-                    values[i] = rng is null ? mean * trials[i] : rng.NextBinomial(trials[i], mean);
-                }
-                else
-                {
-                    if (rng is not null && mean > int.MaxValue)
-                    {
-                        throw new OverflowException($"Poisson mean too large for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
-                    }
-
-                    values[i] = rng is null ? mean : rng.NextPoisson(mean);
-                }
+                GenerateSuccesses(successes, _spec.Trials!, workspace, values, rng, chain, draw);
+                return;
             }
+
+            GenerateCounts(_spec.Counts!, workspace, values, rng, chain, draw);
         }
 
         private void GenerateReal(RealDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,
@@ -523,10 +490,55 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution, _spec.Name, workspace, _offsets, _inputs, chain, draw, i);
-                values[i] = rng is null ? workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : i)]
-                    : distribution.Draw(_inputs, rng);
+                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                if (!distribution.Accepts(_inputs))
+                {
+                    throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
+                }
+
+                values[i] = rng is null ? Mean(workspace, i) : distribution.Draw(_inputs, rng);
             }
         }
+
+        private void GenerateSuccesses(SuccessDistribution distribution, int[] trials, ReadOnlySpan<double> workspace,
+            Span<double> values, IRandomSource? rng, int chain, int draw)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                if (!distribution.Accepts(_inputs))
+                {
+                    throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
+                }
+
+                values[i] = rng is null ? Mean(workspace, i) * trials[i] : distribution.Draw(_inputs, trials[i], rng);
+            }
+        }
+
+        private void GenerateCounts(CountDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,
+            IRandomSource? rng, int chain, int draw)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                if (!distribution.Accepts(_inputs))
+                {
+                    throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
+                }
+
+                var mean = Mean(workspace, i);
+                if (rng is not null && mean > int.MaxValue)
+                {
+                    throw new OverflowException(
+                        $"{distribution.Name} mean too large for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
+                }
+
+                values[i] = rng is null ? mean : distribution.Draw(_inputs, rng);
+            }
+        }
+
+        // The mean comes after the inputs of the distribution.
+        private double Mean(ReadOnlySpan<double> workspace, int row) =>
+            workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : row)];
     }
 }
