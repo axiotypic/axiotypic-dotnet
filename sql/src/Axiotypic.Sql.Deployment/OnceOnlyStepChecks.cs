@@ -71,7 +71,7 @@ internal static partial class OnceOnlyStepChecks
                     Add($"the fixture {side}/{name} is not a <None> item in the project, so the build compiles it into the model.");
                 }
 
-                if (scripts.Values.Any(script => script.Includes.Contains($"{side}/{name}")))
+                if (scripts.Values.Any(script => script.Includes.ContainsKey($"{side}/{name}")))
                 {
                     Add($"a deployment script includes the fixture {side}/{name}. Fixtures run only in the upgrade check.");
                 }
@@ -150,15 +150,26 @@ internal static partial class OnceOnlyStepChecks
         }
 
         var script = scripts[step.Side];
+        var other = scripts[step.Side is StepSide.Pre ? StepSide.Post : StepSide.Pre];
+        if (other.Includes.ContainsKey(relative))
+        {
+            add($"{other.Name} includes this {step.Side.Name()} step on the wrong side of the schema change.");
+            return;
+        }
+
         if (script.Name is null)
         {
             add($"the project has no <{script.Item}> item, so the step never runs.");
             return;
         }
 
-        if (!script.Includes.Contains(relative))
+        if (!script.Includes.TryGetValue(relative, out var count))
         {
             add($"{script.Name} does not include the step with :r, so it never runs.");
+        }
+        else if (count > 1)
+        {
+            add($"{script.Name} includes the step more than once. Include it exactly once.");
         }
         else if (step.Side is StepSide.Post &&
             script.Runs.SkipWhile(run => !run.IsIn(relative))
@@ -183,7 +194,7 @@ internal static partial class OnceOnlyStepChecks
     // side of it. Paths are relative to the project, and each run keeps those of the files that are open around it.
     private sealed record DeploymentScript(string Item, string? Name)
     {
-        public HashSet<string> Includes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> Includes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public List<Run> Runs { get; } = [];
 
@@ -231,7 +242,8 @@ internal static partial class OnceOnlyStepChecks
                 {
                     var included = Path.GetFullPath(MsBuildProject.NormalizeRelativePath(include.Groups["path"].Value), Path.GetDirectoryName(path)!);
                     EndRun();
-                    _ = Includes.Add(Path.GetRelativePath(directory, included).Replace('\\', '/'));
+                    var file = Path.GetRelativePath(directory, included).Replace('\\', '/');
+                    Includes[file] = Includes.GetValueOrDefault(file) + 1;
                     Follow(directory, included, [.. within, relative]);
                 }
                 else if (!state.InCode || line.TrimStart() is not [':', ..])

@@ -3,7 +3,6 @@
 
 using System.Data;
 using Microsoft.Data.SqlClient;
-using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -15,10 +14,9 @@ namespace Axiotypic.Sql.Deployment;
 /// </summary>
 internal static class NullabilityChanges
 {
-    public static async Task<IReadOnlyList<DataLossIssue>> ReadAsync(SqlServerTarget target, string scriptPath, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<DataLossIssue>> ReadAsync(SqlServerTarget target, ScriptColumns columns, CancellationToken cancellationToken)
     {
-        var script = await File.ReadAllTextAsync(scriptPath, cancellationToken).ConfigureAwait(false);
-        var tightened = NotNullWrites(script)
+        var tightened = columns.NotNullWrites
             .DistinctBy(write => (write.Schema, write.Table, write.Column))
             .ToList();
         if (tightened.Count is 0)
@@ -77,44 +75,6 @@ internal static class NullabilityChanges
         _ = command.Parameters.Add("@table", SqlDbType.NVarChar, 128).Value = name.Table;
         _ = command.Parameters.Add("@column", SqlDbType.NVarChar, 128).Value = name.Column;
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as bool?;
-    }
-
-    /// <summary>
-    /// Every column the script makes <c>NOT NULL</c>, wherever its control flow puts it: with an <c>ALTER COLUMN</c>,
-    /// or in the new table of a rebuild, which can hold columns that already were.
-    /// </summary>
-    internal static List<NotNullWrite> NotNullWrites(string script)
-    {
-        var writes = new List<NotNullWrite>();
-        var renames = new ScriptRenames();
-        foreach (var (startLine, fragment) in SqlCmdScript.Parse(script, "the publish script"))
-        {
-            foreach (var statement in ((TSqlScript)fragment).Batches.SelectMany(batch => Collation.Executed(batch.Statements)))
-            {
-                renames.Observe(statement);
-                (SchemaObjectName? name, var prefix, IEnumerable<(Identifier Column, TSqlFragment At)> columns) = statement switch
-                {
-                    AlterTableAlterColumnStatement { AlterTableAlterColumnOption: AlterTableAlterColumnOption.NotNull } alter when alter.SchemaObjectName.BaseIdentifier.Value is not ['#', ..] =>
-                        (alter.SchemaObjectName, "", [(alter.ColumnIdentifier, (TSqlFragment)alter)]),
-                    CreateTableStatement create when create.SchemaObjectName.BaseIdentifier.Value.StartsWith(ScriptRenames.RebuildPrefix, StringComparison.OrdinalIgnoreCase) =>
-                        (create.SchemaObjectName, ScriptRenames.RebuildPrefix, (create.Definition?.ColumnDefinitions ?? [])
-                            .Where(definition => definition.ComputedColumnExpression is null && definition.Constraints.OfType<NullableConstraintDefinition>().Any(constraint => !constraint.Nullable))
-                            .Select(definition => (definition.ColumnIdentifier, (TSqlFragment)definition))),
-                    _ => (null, "", []),
-                };
-                if (name is null)
-                {
-                    continue;
-                }
-
-                var schema = name.SchemaIdentifier?.Value ?? "dbo";
-                var table = name.BaseIdentifier.Value[prefix.Length..];
-                writes.AddRange(columns.Select(column =>
-                    new NotNullWrite(schema, table, column.Column.Value, startLine + column.At.StartLine - 1, renames.InDatabase(schema, table, column.Column.Value))));
-            }
-        }
-
-        return writes;
     }
 }
 

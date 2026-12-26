@@ -32,6 +32,7 @@ public sealed class ReleaseTests
     [InlineData("v1.0.0+build")]
     [InlineData("v1.0.0\n")]
     [InlineData("vnext")]
+    [InlineData("v1.\u0661")]
     public void A_tag_that_names_no_version_is_not_one(string tag) => Assert.Null(ReleaseVersion.TryParseTag(tag, "v"));
 
     [Theory]
@@ -123,6 +124,66 @@ public sealed class ReleaseTests
         var exception = Assert.Throws<SqlDeploymentException>(() => BundleManifest.Parse(manifest.ToJsonString(), "The manifest", new BundleSettings()));
 
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_tag_must_fit_the_journal_without_truncation()
+    {
+        var manifest = Manifest();
+        var version = "1.0-" + new string('a', 252);
+        manifest["version"] = version;
+        manifest["tag"] = "v" + version;
+
+        var error = Assert.Throws<SqlDeploymentException>(() => BundleManifest.Parse(manifest.ToJsonString(), "The manifest", new BundleSettings()));
+
+        Assert.Contains("256", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_manifest_cannot_give_two_values_for_a_member()
+    {
+        var text = Manifest().ToJsonString().Replace("\"id\":", "\"id\":\"other\",\"id\":", StringComparison.Ordinal);
+
+        Assert.Throws<SqlDeploymentException>(() => BundleManifest.Parse(text, "The manifest", new BundleSettings()));
+    }
+
+    [Fact]
+    public async Task A_database_id_is_checked_before_looking_for_its_file()
+    {
+        using var directory = new TestDirectory();
+        var error = await Assert.ThrowsAsync<SqlDeploymentException>(() => BundleManifest.CreateAsync(
+            directory.FullName, new BundleSettings(), "example/shop", "1.0", Commit,
+            new Dictionary<string, string> { ["../other"] = "Shop.sqlproj" }, TestContext.Current.CancellationToken));
+
+        Assert.Contains("database id", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_manifest_cannot_be_written_outside_the_bundle()
+    {
+        using var directory = new TestDirectory();
+        var bundle = Directory.CreateDirectory(Path.Combine(directory.FullName, "bundle"));
+        var manifest = BundleManifest.Parse(Manifest().ToJsonString(), "The manifest", new BundleSettings());
+        var settings = new BundleSettings { ManifestFile = "../other.json" };
+
+        await Assert.ThrowsAsync<SqlDeploymentException>(() => manifest.WriteAsync(bundle.FullName, settings, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(Path.Combine(directory.FullName, "other.json")));
+    }
+
+    [Theory]
+    [InlineData("model.xml")]
+    [InlineData("MODEL.XML")]
+    [InlineData("DacMetadata.xml")]
+    [InlineData("predeploy.sql")]
+    [InlineData("postdeploy.sql")]
+    [InlineData("refactor.xml")]
+    public async Task The_parts_used_to_review_a_DACPAC_must_be_unambiguous(string part)
+    {
+        using var directory = new TestDirectory();
+        var path = await DacpacFile.WriteAsync(directory.FullName, "", (part, "one"), (part, "two"));
+
+        var error = await Assert.ThrowsAsync<SqlDeploymentException>(() => Dacpac.OpenAsync(path, TestContext.Current.CancellationToken));
+        Assert.Contains(part, error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -223,16 +224,16 @@ public class ContextModelComparerTests
     [InlineData(false)]
     public void An_optional_object_stored_as_JSON_needs_a_column_that_accepts_NULL(bool sqlAcceptsNull)
     {
-        static void MapParcels(ModelBuilder ef)
-        {
-            MapParcel(ef, label => label.ToJson("label"));
-            _ = ef.Entity<StandardParcel>().Ignore(p => p.Service);
-        }
-
         // A default does not help, because EF Core writes NULL for a parcel without a label.
         var sql = ParcelSql(new TestColumn("label", "nvarchar") { IsMax = true, IsNullable = sqlAcceptsNull }).Default("shop.parcel", "label");
 
-        Assert.Equal(sqlAcceptsNull ? [] : [(ModelDifferenceRule.Nullability, "shop.parcel.label")], Keys(Compare(sql, MapParcels)));
+        Assert.Equal(sqlAcceptsNull ? [] : [(ModelDifferenceRule.Nullability, "shop.parcel.label")], Keys(Compare(sql, MapJsonLabel)));
+    }
+
+    private static void MapJsonLabel(ModelBuilder ef)
+    {
+        MapParcel(ef, label => label.ToJson("label"));
+        _ = ef.Entity<StandardParcel>().Ignore(p => p.Service);
     }
 
     private static void MapParcel(ModelBuilder ef, Action<OwnedNavigationBuilder<Parcel, ParcelLabel>> label)
@@ -242,6 +243,14 @@ public class ContextModelComparerTests
         _ = parcel.Property(p => p.Id).HasColumnName("id");
         _ = parcel.HasDiscriminator<byte>("kind").HasValue<StandardParcel>(1);
         _ = parcel.OwnsOne(p => p.Label, label);
+    }
+
+    [Fact]
+    public void An_owned_object_written_as_JSON_cannot_use_a_computed_column()
+    {
+        var differences = Compare(ParcelSql(new TestColumn("label") { IsComputed = true }), MapJsonLabel);
+
+        Assert.Equal([(ModelDifferenceRule.Computed, "shop.parcel.label")], Keys(differences));
     }
 
     private static ModelXmlBuilder ParcelSql(params TestColumn[] columns) => ShopModel.Sql()
@@ -273,15 +282,24 @@ public class ContextModelComparerTests
     [Fact]
     public void A_computed_column_of_a_type_that_is_only_read_is_not_reported()
     {
-        static void MapSummary(ModelBuilder ef) => ef.Entity<OrderSummary>(summary =>
-        {
-            _ = summary.HasNoKey().ToTable("order_summary", "shop");
-            _ = summary.Property(s => s.OrderId).HasColumnName("order_id");
-            _ = summary.Property(s => s.Reference).HasColumnName("reference");
-        });
-
         Assert.Empty(Compare(
             ShopModel.Sql().Table("shop.order_summary", new TestColumn("order_id"), new TestColumn("reference") { IsComputed = true }), MapSummary));
+    }
+
+    private static void MapSummary(ModelBuilder ef) => ef.Entity<OrderSummary>(summary =>
+    {
+        _ = summary.HasNoKey().ToTable("order_summary", "shop");
+        _ = summary.Property(s => s.OrderId).HasColumnName("order_id");
+        _ = summary.Property(s => s.Reference).HasColumnName("reference");
+    });
+
+    [Fact]
+    public void A_keyless_mapping_never_inserts_so_it_can_omit_a_required_column()
+    {
+        var sql = ShopModel.Sql().Table("shop.order_summary", new TestColumn("order_id"),
+            new TestColumn("reference", "nvarchar") { IsMax = true }, new TestColumn("extra"));
+
+        Assert.Empty(Compare(sql, MapSummary));
     }
 
     [Fact]
@@ -529,14 +547,7 @@ public class ContextModelComparerTests
     [Fact]
     public void An_EF_table_over_a_SQL_view_is_missing()
     {
-        var difference = Assert.Single(Compare(
-            ShopModel.Sql().View("shop.order_summary", "order_id", "reference"),
-            ef => ef.Entity<OrderSummary>(summary =>
-            {
-                _ = summary.HasNoKey().ToTable("order_summary", "shop");
-                _ = summary.Property(s => s.OrderId).HasColumnName("order_id");
-                _ = summary.Property(s => s.Reference).HasColumnName("reference");
-            })));
+        var difference = Assert.Single(Compare(ShopModel.Sql().View("shop.order_summary", "order_id", "reference"), MapSummary));
 
         Assert.Equal((ModelDifferenceRule.MissingTable, "shop.order_summary"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF table, SQL view", difference.Detail);
@@ -556,6 +567,23 @@ public class ContextModelComparerTests
         var differences = Compare(ShopModel.Sql().CaseSensitive(caseSensitive), Capitalize);
 
         Assert.Equal(caseSensitive ? [(ModelDifferenceRule.MissingTable, "shop.Order")] : [], Keys(differences));
+    }
+
+    [Fact]
+    public void A_dot_inside_a_table_name_is_distinct_from_a_dot_in_the_schema()
+    {
+        var document = ShopModel.Sql().ToDocument();
+        foreach (var attribute in document.Descendants().Attributes("Name").Where(a => a.Value.StartsWith("[shop].[order]", StringComparison.Ordinal)))
+        {
+            attribute.Value = attribute.Value.Replace("[shop].[order]", "[shop].[online.order]", StringComparison.Ordinal);
+        }
+
+        var sql = SqlProjectSchema.Read(document);
+        var same = ShopModel.Ef(ef => ef.Entity<Order>().ToTable("online.order", "shop"));
+        var other = ShopModel.Ef(ef => ef.Entity<Order>().ToTable("order", "shop.online"));
+
+        Assert.Empty(ContextModelComparer.Compare(same, sql));
+        Assert.Equal([(ModelDifferenceRule.MissingTable, "[shop.online].order")], Keys(ContextModelComparer.Compare(other, sql)));
     }
 
     private static IReadOnlyList<ModelDifference> Compare(ModelXmlBuilder sql, Action<ModelBuilder>? ef = null) =>

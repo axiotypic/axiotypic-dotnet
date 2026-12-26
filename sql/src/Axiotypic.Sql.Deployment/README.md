@@ -1,8 +1,8 @@
 # Axiotypic.Sql.Deployment
 
-Review and publish SQL Server DACPACs. The library runs sqlpackage, reads the report and script that it
-generates, and refuses a deployment that would lose data, move a database backward or differ from what was
-reviewed. It records each release in the target database.
+Review and publish SQL Server DACPACs. The library checks sqlpackage's report and script for data loss, compares
+the release with the target's journal and checks the script against the one you reviewed. It records each
+confirmed publish in the target database.
 
 It targets .NET 11 and needs [sqlpackage](https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage-download)
 on the path, or in a .NET tool manifest. It never starts a program from the current directory. To run the library from
@@ -45,14 +45,17 @@ DeploymentVerdict publish = await deployer.PublishAsync(new PublishRequest
 });
 ```
 
-A verdict's `Outcome` is `Permitted`, `Refused` or `Failed`. The same verdict is in `verdict.json` in the output
-directory. Each run first deletes the verdict, script and report that an earlier one left there.
+A verdict's `Outcome` is `Permitted`, `Refused` or `Failed`. Use a separate output directory for each run you want
+to keep. A run replaces its earlier files there, including `verdict.json`. A canceled report or upgrade check can
+throw. A canceled publish returns a failed verdict with recovery instructions. Even if it cannot save the verdict,
+`PublishAsync` still returns it.
 
 `ReportAsync` only reads the database. Give it a `DacpacPath` instead of a `Release` to see what an unreleased DACPAC
 would do. Such a report cannot be published.
 
-A publish repeats the report and stops unless the new script is the reviewed one. It then publishes, confirms that
-the database matches the DACPAC, and writes the journal row.
+A publish repeats the report under the same profile it will use to publish. The scripts must match apart from
+CRLF versus LF and the order of consecutive module refreshes. After publishing, the library checks for remaining
+operations and missing step records before writing the release row.
 
 ## What is refused
 
@@ -62,7 +65,7 @@ the database matches the DACPAC, and writes the journal row.
 | `release` | A release older than the last one that the journal names, one that cannot be ordered against it, the same release from another file, or a database that another repository has published since. |
 | `collation` | A character column written without `COLLATE` when the database's collation differs from the model's. A column of an alias type over a character type cannot have one, so give it the underlying type. |
 | `destructive` | A dropped object or a table rebuild, unless the request allows destructive changes. |
-| `dataLoss` | A column made `NOT NULL` and a new column type that cannot hold every value of the old one, such as `date` for `datetime`, unless the request allows data loss. A dropped table, a dropped column and a change to a code page that cannot hold every character are refused even then. |
+| `dataLoss` | A column made `NOT NULL`, a type that cannot hold every old value or a declared column retirement, unless the request allows data loss. Even then it refuses a dropped table, an undeclared column drop, a lossy code page change or an unclassified warning. |
 | `refactorLog` | A rename in the refactor log that a publish would silently ignore. That includes one whose new name the model does not have, and any rename of a role, a schema, a user, a statistic, a table type's column, an XML schema collection, a full-text catalog or a database trigger. |
 | `stepJournal` | A pre-deployment step on a database that has rows and no step journal, because the step could not be recorded. |
 | `reviewedScript` | A publish whose script is not the reviewed one. |
@@ -110,17 +113,18 @@ var manifest = await BundleManifest.CreateAsync("bundle", settings, "example/sho
 await manifest.WriteAsync("bundle", settings);
 ```
 
-Each DACPAC is named for its database's id, here `shop.dacpac`. Take the commit in a `ReleaseRequest` from your own
-repository, not from the bundle, or the check proves nothing.
+Each DACPAC is named for its database's id, here `shop.dacpac`. The release tag must fit the journal's 256 ASCII
+characters. Take the commit in a `ReleaseRequest` from your repository. The checks detect a mix-up between
+releases. Anyone who can replace both the manifest and the DACPAC can also copy the expected commit into the manifest.
 
 ## Once-only steps
 
 A once-only step is a data change that runs in one publish and never again. Its row in the journal commits with its
 changes. `SqlProjectFiles.CreateStep` generates the file around the statements you write. It indents them, so it
 refuses a string literal that runs over a line break. They run in a transaction, which `return` would leave open, so
-it refuses that too. A step that commits or rolls back that transaction fails. Include the file from the pre- or
-post-deployment script with `:r`, directly or through another script, and declare the variable that it journals the
-DACPAC's version from:
+it refuses that too. A step that commits or rolls back that transaction fails. Give each step a unique id. Include its
+file exactly once from the matching pre- or post-deployment script with `:r`, directly or through another script.
+Declare the variable that supplies the DACPAC's version to the journal.
 
 ```xml
 <ItemGroup>
@@ -145,10 +149,12 @@ refactor log that the build would ignore. Run it in a test or before a build.
 
 ## Check an upgrade
 
-`CheckUpgradeAsync` publishes the previous release's DACPAC to a throwaway database, puts a row in each table that the
-new one changes, and publishes the new one over it. It then checks that the steps ran once, that no journal row was
-removed or changed, that nothing differs from the model, and that a second publish changes nothing. It compares the
-values in every table, apart from `text`, `ntext`, computed columns that are not stored and those in `ignoredColumns`.
+`CheckUpgradeAsync` publishes the previous release's DACPAC to a throwaway database, tries to seed each changed
+table and publishes the new DACPAC over it. Check the verdict for tables it could not seed. It checks the step
+journal and compares the result with the model. For a new database, omit the previous DACPAC to test a fresh install.
+
+The check publishes again and compares row counts and checksums. It skips temporal history tables, generated and
+graph columns, row versions, `text`, `ntext`, computed columns that are not stored and the names in `ignoredColumns`.
 
 > **Warning:** it drops and recreates the database named for the id and `-upgrade-check`, such as
 > `shop-upgrade-check`. Run it on a development server.
@@ -156,12 +162,14 @@ values in every table, apart from `text`, `ntext`, computed columns that are not
 It leaves that database in place for you to look at. Put `<step>.seed.sql` and `<step>.assert.sql` beside a step to
 test what it does. A generated row cannot stand for every row that a real database holds.
 
-Checks on one machine take turns to install on a server. `upgradeCheck.serverLock` names the lock.
+An application lock serializes checks of the same database. `upgradeCheck.serverLock` names a local mutex for
+installs on one server. Setting `upgradeCheck.enableContainedAuthentication` to `true` can enable contained database
+authentication for the whole server. The check leaves it enabled.
 
 ## Settings
 
-Every setting has a default. `SqlDeploymentSettings.LoadAsync` reads them from JSON. An unknown name fails, and a
-relative path starts at the file's directory. A program's name without a directory, such as `dotnet`, is found on the
+Every setting has a default. `SqlDeploymentSettings.LoadAsync` reads them from JSON. Unknown or repeated names fail.
+Relative paths start at the file's directory. A program's name without a directory, such as `dotnet`, is found on the
 path.
 
 ```json
@@ -177,14 +185,18 @@ path.
 }
 ```
 
-Once `environments` names any environment, no other is accepted. The built-in publish profile drops nothing that the
-model leaves out. A profile that names a target or sets `CreateNewDatabase` is refused. So is a `BlockOnPossibleDataLoss`
-among the sqlpackage properties, because each request decides that.
+Once `environments` names any environment, no other is accepted. The built-in profile keeps extra tables but can
+drop columns from tables in the model. A profile that names a target or enables `CreateNewDatabase` is refused.
+Leave `BlockOnPossibleDataLoss` out of the sqlpackage properties. Each request controls the allowance.
 
 If a check constraint calls a function of yours, list values that satisfy it under `upgradeCheck.validationFunctions`,
 so that the upgrade check can generate a row.
 
-## Limits
+## Trust and limits
+
+Use trusted settings, profiles, tools, bundles and fixtures. They can run code or SQL. Protect the review directory
+against changes after approval. Keep credentials out of properties and scripts. The library redacts known sign-in
+secrets, but logs, scripts and verdicts can contain SQL text, property values and data from the database.
 
 - SQL Server and Azure SQL Database only, through sqlpackage. The tests run on SQL Server 2025.
 - It publishes to an existing database. It creates none, other than the upgrade check's.
@@ -194,4 +206,7 @@ so that the upgrade check can generate a row.
 - A connection string that signs in with Microsoft Entra (`Authentication=Active Directory ...`) is refused unless the
   application references `Microsoft.Data.SqlClient.Extensions.Azure`. An access token and the Azure CLI's account need
   no such package.
-- It locks nothing. Two publishes of one database at once are for your pipeline to prevent.
+- Each DACPAC part read by the library must have a unique, correctly cased name and be at most 256 MiB uncompressed.
+  The model and metadata must have no document type declaration.
+- Serialize publishes to the same database in your pipeline. sqlpackage plans again when it publishes.
+- Review deployment scripts yourself. The gates cannot predict the effects of arbitrary SQL or dynamic statements.

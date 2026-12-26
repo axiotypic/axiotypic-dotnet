@@ -54,7 +54,7 @@ public sealed class SqlDeployer
         var verdict = NewVerdict("report", request.Database, request.Environment, new VerdictTarget(request.Target.Server, request.Target.Database));
         try
         {
-            CheckId(request.Database);
+            BundleManifest.CheckId(request.Database);
             ClearOutput(output, DeploymentGates.ScriptFile, DeploymentGates.ReportFile);
             verdict = verdict with { SqlpackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
             verdict = await InScratchAsync(scratch => ReportAsync(verdict, request, output, scratch, cancellationToken)).ConfigureAwait(false);
@@ -95,7 +95,7 @@ public sealed class SqlDeployer
         string? failure = null;
         try
         {
-            CheckId(request.Database);
+            BundleManifest.CheckId(request.Database);
             if (request.RunUrl is { } url && (url.Length > 256 || !Uri.TryCreate(url, UriKind.Absolute, out _)))
             {
                 throw new SqlDeploymentException($"The run URL '{url}' is not an absolute URL of at most 256 characters.");
@@ -158,7 +158,7 @@ public sealed class SqlDeployer
         var verdict = NewVerdict("upgrade-check", request.Database, request.Environment, new VerdictTarget(target.Server, target.Database));
         try
         {
-            CheckId(request.Database);
+            BundleManifest.CheckId(request.Database);
             ClearOutput(output, UpgradeCheck.OutputFiles);
             verdict = verdict with { SqlpackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
             verdict = await InScratchAsync(async scratch =>
@@ -240,14 +240,15 @@ public sealed class SqlDeployer
             }
         }
 
-        var (report, gates) = await DeploymentGates.RunAsync(
-            _settings, _sqlPackage, dacpac, request.Target, request.Environment, request.AllowDestructive, request.AllowDataLoss, output, cancellationToken).ConfigureAwait(false);
+        var profile = await PublishProfile.ForPublishAsync(_settings, request.Environment, scratch, cancellationToken).ConfigureAwait(false);
+        var result = await DeploymentGates.RunAsync(
+            _settings, _sqlPackage, dacpac, request.Target, profile, request.AllowDestructive, request.AllowDataLoss, output, cancellationToken).ConfigureAwait(false);
         return verdict with
         {
-            Outcome = DeploymentVerdict.OutcomeOf(gates),
-            Gates = [.. releaseGates, .. gates],
+            Outcome = DeploymentVerdict.OutcomeOf(result.Gates),
+            Gates = [.. releaseGates, .. result.Gates],
             Artifacts = DeploymentGates.Artifacts(),
-            Report = report,
+            Report = result.Report,
         };
     }
 
@@ -259,14 +260,6 @@ public sealed class SqlDeployer
         Environment = environment,
         Target = target,
     };
-
-    private static void CheckId(string database)
-    {
-        if (!BundleManifest.IdPattern().IsMatch(database))
-        {
-            throw new SqlDeploymentException($"'{database}' is not a database id. Use at most 100 letters, digits, '.', '_' and '-', and start and end with a letter or digit.");
-        }
-    }
 
     // Creates the output directory, and deletes what an earlier run of the same command left in it. Otherwise a run that is
     // canceled part-way leaves its script beside a verdict on another. Files of other commands stay, and so does the

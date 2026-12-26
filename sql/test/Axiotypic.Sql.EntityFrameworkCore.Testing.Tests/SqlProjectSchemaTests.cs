@@ -128,6 +128,13 @@ public class SqlProjectSchemaTests
     [InlineData("((rank is not null and rank > 0) or other is null) and other > 0", false)]
     [InlineData("(rank is not null and rank > 0) or other > 0", false)]
     [InlineData("other = 'x and rank is not null'", false)]
+    [InlineData("other = 1 -- and rank is not null", false)]
+    [InlineData("other = 1 /* and rank is not null and */", false)]
+    [InlineData("other = 1 /* or /* inner */ still a comment */ and rank is not null", true)]
+    [InlineData("rank is /* supplied */ not null or other = 1", false)]
+    [InlineData("rank is /* supplied */ not null", true)]
+    [InlineData("rank is not null and other = '-- /*'", true)]
+    [InlineData("rank is not null and other = 1 -- or other = 2", true)]
     // Another branch of a CASE lets NULL through.
     [InlineData("case when other = 1 and rank is not null and rank > 0 then 1 when other = 0 then 1 else 0 end = 1", false)]
     [InlineData("rank is not null and case when other = 1 and rank > 0 then 1 else 0 end = 1", true)]
@@ -152,7 +159,31 @@ public class SqlProjectSchemaTests
     [InlineData("[a]](b] is not null", "a](b")]
     [InlineData("\"a\"\"b\" is not null", "a\"b")]
     public void A_not_null_test_of_a_quoted_name_is_read(string expression, string column) =>
-        Assert.Equal([column], SqlProjectSchema.NotNullCheckColumns(expression));
+        Assert.Equal([column], NotNullChecks.Columns(expression));
+
+    [Fact]
+    public void A_literal_is_distinct_from_a_column_named_after_it()
+    {
+        Assert.Empty(NotNullChecks.Columns("1 is not null and null is not null and 'rank' is not null"));
+        Assert.Equal(["1", "null"], NotNullChecks.Columns("[1] is not null and [null] is not null"));
+    }
+
+    [Fact]
+    public void Excessive_nesting_in_a_check_is_rejected()
+    {
+        var expression = new string('(', 512) + "rank is not null" + new string(')', 512);
+
+        Assert.Throws<InvalidDataException>(() => NotNullChecks.Columns(expression));
+    }
+
+    [Theory]
+    [InlineData("rank is not null /* missing end")]
+    [InlineData("case when rank is not null then 1")]
+    [InlineData("(rank is not null")]
+    [InlineData("rank is not null)")]
+    [InlineData("rank is not null and [other = 1")]
+    public void A_check_with_unbalanced_delimiters_fails(string expression) =>
+        Assert.Throws<InvalidDataException>(() => NotNullChecks.Columns(expression));
 
     [Fact]
     public void A_column_of_an_alias_type_has_the_type_that_the_alias_stands_for()
@@ -205,6 +236,64 @@ public class SqlProjectSchemaTests
         dacpac.Position = 0;
 
         _ = Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Load(dacpac));
+    }
+
+    [Theory]
+    [InlineData("model.xml")]
+    [InlineData("MODEL.XML")]
+    public void A_package_with_two_models_is_ambiguous(string name)
+    {
+        using var dacpac = new ModelXmlBuilder().ToDacpac();
+        using (var archive = new ZipArchive(dacpac, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            _ = archive.CreateEntry(name);
+        }
+
+        dacpac.Position = 0;
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Load(dacpac));
+        Assert.True(dacpac.CanRead);
+    }
+
+    [Theory]
+    [InlineData("<")]
+    [InlineData("<!DOCTYPE DataSchemaModel><DataSchemaModel xmlns='http://schemas.microsoft.com/sqlserver/dac/Serialization/2012/02'><Model/></DataSchemaModel>")]
+    public void A_malformed_model_or_a_document_type_is_rejected(string xml)
+    {
+        using var dacpac = new MemoryStream();
+        using (var archive = new ZipArchive(dacpac, ZipArchiveMode.Create, leaveOpen: true))
+        using (var writer = new StreamWriter(archive.CreateEntry("model.xml").Open()))
+        {
+            writer.Write(xml);
+        }
+
+        dacpac.Position = 0;
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Load(dacpac));
+    }
+
+    [Fact]
+    public void A_malformed_column_facet_fails_as_an_invalid_model()
+    {
+        var model = new ModelXmlBuilder().Table("dbo.t", new TestColumn("text", "varchar") { Length = 50 }).ToDocument();
+        model.Descendants().Single(e => (string?)e.Attribute("Name") == "Length").SetAttributeValue("Value", "bad");
+
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Read(model));
+    }
+
+    [Fact]
+    public void Duplicate_names_fail_as_an_invalid_model()
+    {
+        var model = new ModelXmlBuilder().CaseSensitive(false).Table("dbo.t", new TestColumn("id"), new TestColumn("ID"));
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Fact]
+    public void A_constraint_without_a_defining_table_fails_as_an_invalid_model()
+    {
+        var model = new ModelXmlBuilder().Table("dbo.t", new TestColumn("id")).PrimaryKey("dbo.t", "id").ToDocument();
+        model.Descendants().Single(e => (string?)e.Attribute("Name") == "DefiningTable").Remove();
+
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Read(model));
     }
 
     [Fact]
@@ -268,6 +357,9 @@ public class SqlProjectSchemaTests
 
     [Theory]
     [InlineData("dbo.orders")]
+    [InlineData("")]
+    [InlineData("[dbo].[]")]
+    [InlineData("[dbo].[orders].")]
     [InlineData("[dbo].[orders")]
     [InlineData("[dbo][orders]")]
     public void Malformed_names_fail(string name)

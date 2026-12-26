@@ -82,6 +82,20 @@ public sealed class SqlPackageTests
     }
 
     [Fact]
+    public void Only_the_first_three_errors_are_given_with_all_their_continuation_lines()
+    {
+        var lines = Enumerable.Repeat("The next line.", 2_048).ToArray();
+        var output = string.Join('\n', [
+            "Warning SQL72015: Data loss.",
+            "Error SQL72014: First.", .. lines,
+            "Error SQL72014: Second.",
+            "Error SQL72014: Third.",
+            "Error SQL72014: Fourth."]);
+
+        Assert.Equal($"Error SQL72014: First. {string.Join(' ', lines)} Error SQL72014: Second. Error SQL72014: Third.", SqlPackage.Explain(output));
+    }
+
+    [Fact]
     public void A_failure_without_an_error_number_is_given_by_its_last_lines()
     {
         const string Output = """

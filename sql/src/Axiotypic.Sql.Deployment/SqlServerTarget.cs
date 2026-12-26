@@ -33,19 +33,17 @@ public sealed class SqlServerTarget
 
     internal SqlServerTarget OnDatabase(string database) => new(Server, database, _signIn);
 
-    // Every action refreshes first, so none runs on a token taken for an earlier one.
-    internal Task RefreshAsync(CancellationToken cancellationToken) => _signIn.RefreshAsync(cancellationToken);
-
     // The arguments that name and reach the target. They go in a response file, never on a command line.
-    internal IEnumerable<string> SqlPackageArguments() => _signIn.UsesToken
-        ? [$"/TargetServerName:{Server}", $"/TargetDatabaseName:{Database}", $"/AccessToken:{_signIn.Token}"]
-        : [$"/TargetConnectionString:{_signIn.ConnectionString(Server, Database)}"];
+    internal async Task<string[]> SqlPackageArgumentsAsync(CancellationToken cancellationToken) =>
+        await _signIn.GetTokenAsync(cancellationToken).ConfigureAwait(false) is { } token
+            ? [$"/TargetServerName:{Server}", $"/TargetDatabaseName:{Database}", $"/AccessToken:{token}"]
+            : [$"/TargetConnectionString:{_signIn.ConnectionString(Server, Database)}"];
 
     /// <summary>Refreshes the sign-in if it needs it, and opens an unpooled connection.</summary>
     internal async Task<SqlConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
-        await RefreshAsync(cancellationToken).ConfigureAwait(false);
-        var connection = CreateConnection();
+        var token = await _signIn.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        var connection = CreateConnection(token);
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -66,10 +64,10 @@ public sealed class SqlServerTarget
         return _signIn.Redact(text);
     }
 
-    private SqlConnection CreateConnection() => _signIn.UsesToken
+    private SqlConnection CreateConnection(string? token) => token is not null
         ? new SqlConnection(new SqlConnectionStringBuilder { DataSource = Server, InitialCatalog = Database, Encrypt = true, Pooling = false }.ConnectionString)
         {
-            AccessToken = _signIn.Token,
+            AccessToken = token,
         }
         : new SqlConnection(_signIn.ConnectionString(Server, Database));
 }

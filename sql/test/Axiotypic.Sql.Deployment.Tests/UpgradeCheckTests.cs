@@ -130,6 +130,30 @@ public sealed class UpgradeCheckTests(SqlProjects projects)
     }
 
     [SqlServerFact]
+    public async Task The_gates_use_the_same_profile_as_the_publish()
+    {
+        await using var deployment = Deployment.ForUpgradeCheck(projects);
+        using var directory = new TestDirectory();
+        var profile = await directory.WriteAsync("test.publish.xml", """
+            <Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+              <PropertyGroup><DropObjectsNotInSource>False</DropObjectsNotInSource></PropertyGroup>
+            </Project>
+            """);
+        deployment.Settings = new SqlDeploymentSettings
+        {
+            Environments = new Dictionary<string, EnvironmentSettings> { ["test"] = new() { PublishProfile = profile } },
+        };
+        await using var log = new ReactingWriter("/Action:Publish", () => File.Delete(profile));
+        deployment.LogTo = log;
+
+        var verdict = await deployment.CheckUpgradeAsync("Base", "Additive");
+
+        verdict.AssertOutcome(DeploymentOutcome.Permitted);
+        Assert.True(log.Reacted);
+        Assert.Equal("test", verdict.Report!.Profile);
+    }
+
+    [SqlServerFact]
     public async Task DACPACs_that_are_replaced_during_a_check_do_not_change_what_is_checked()
     {
         await using var deployment = Deployment.ForUpgradeCheck(projects);

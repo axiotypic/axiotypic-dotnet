@@ -4,6 +4,7 @@
 namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 
 /// <summary>What a comparison accepts.</summary>
+/// <remarks>Options retain the supplied collections. A comparison records its results when it is created.</remarks>
 public sealed record SqlProjectComparisonOptions
 {
     /// <summary>The differences accepted for now.</summary>

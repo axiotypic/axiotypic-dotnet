@@ -3,6 +3,9 @@
 
 namespace Axiotypic.Sql.Deployment;
 
+/// <summary>The checked script and its column changes, so neither comparison nor seeding has to reopen it.</summary>
+internal sealed record CheckedScript(ReportSection Report, IReadOnlyList<GateResult> Gates, string Script, IReadOnlyList<NotNullWrite> NotNullWrites);
+
 /// <summary>
 /// Reads what a publish of a DACPAC would do to a database, and runs each gate over it. A report, a publish and an
 /// upgrade check all use it, so they refuse alike.
@@ -16,12 +19,12 @@ internal static class DeploymentGates
     /// Writes the deploy report and script to <paramref name="output"/> as <see cref="ReportFile"/> and
     /// <see cref="ScriptFile"/>, and evaluates the gates. It only reads the database.
     /// </summary>
-    public static async Task<(ReportSection Report, IReadOnlyList<GateResult> Gates)> RunAsync(
+    public static async Task<CheckedScript> RunAsync(
         SqlDeploymentSettings settings,
         SqlPackage sqlPackage,
         Dacpac dacpac,
         SqlServerTarget target,
-        string environment,
+        PublishProfile profile,
         bool allowDestructive,
         bool allowDataLoss,
         string output,
@@ -32,11 +35,9 @@ internal static class DeploymentGates
         _ = Directory.CreateDirectory(output);
         var reportPath = Path.Combine(output, ReportFile);
         var scriptPath = Path.Combine(output, ScriptFile);
-        PublishProfile profile;
         var scratch = Directory.CreateTempSubdirectory("axiotypic-sql-");
         try
         {
-            profile = await PublishProfile.ForPublishAsync(settings, environment, scratch.FullName, cancellationToken).ConfigureAwait(false);
             File.Delete(scriptPath);
             var stagedScript = Path.Combine(scratch.FullName, ScriptFile);
             await sqlPackage.RunActionAsync("Script", dacpac.Path, profile.Path, target, overrides, stagedScript, cancellationToken, deployReportPath: reportPath)
@@ -60,18 +61,12 @@ internal static class DeploymentGates
         }
 
         var report = DeploymentReport.Load(reportPath, dacpac);
-        var collation = await Collation.CheckAsync(target, dacpac, scriptPath, cancellationToken).ConfigureAwait(false);
+        var script = await File.ReadAllTextAsync(scriptPath, cancellationToken).ConfigureAwait(false);
+        var (collation, columns) = await Collation.CheckAsync(target, dacpac, script, cancellationToken).ConfigureAwait(false);
         var alerted = DataLoss.Classify(report, () => ColumnRetirements.Read(dacpac, settings.Steps.ColumnRetirementMarker));
-        // The collation gate already refuses a script that cannot be parsed, so it is not parsed again here.
-        IReadOnlyList<DataLossIssue> recollated = collation.Error is null
-            ? await CollationChanges.ReadAsync(target, dacpac, scriptPath, cancellationToken).ConfigureAwait(false)
-            : [];
-        IReadOnlyList<DataLossIssue> madeRequired = collation.Error is null
-            ? await NullabilityChanges.ReadAsync(target, scriptPath, cancellationToken).ConfigureAwait(false)
-            : [];
-        IReadOnlyList<DataLossIssue> retyped = collation.Error is null
-            ? await TypeChanges.ReadAsync(target, dacpac, scriptPath, cancellationToken).ConfigureAwait(false)
-            : [];
+        var recollated = await CollationChanges.ReadAsync(target, columns, cancellationToken).ConfigureAwait(false);
+        var madeRequired = await NullabilityChanges.ReadAsync(target, columns, cancellationToken).ConfigureAwait(false);
+        var retyped = await TypeChanges.ReadAsync(target, columns, cancellationToken).ConfigureAwait(false);
         List<DataLossIssue> dataLoss = [.. alerted];
         dataLoss.AddRange(recollated.Where(change => !IsReported(change, DataLossKind.NonUtf8TypeChange)));
         // One change is one issue, by the reason that most limits it.
@@ -102,7 +97,7 @@ internal static class DeploymentGates
             DataLoss = dataLoss,
             Collation = collation,
         };
-        return (section, gates);
+        return new CheckedScript(section, gates, script, columns.NotNullWrites);
     }
 
     public static Dictionary<string, string> Artifacts() =>

@@ -27,8 +27,8 @@ public sealed record ReportRequest
     public bool AllowDestructive { get; init; }
 
     /// <summary>
-    /// Whether to allow new column types, nullable columns made NOT NULL and declared column retirements. Nothing
-    /// allows any other data loss.
+    /// Whether to allow narrowing conversions, nullable columns made NOT NULL and declared column retirements.
+    /// This does not override a refusal for an undeclared drop or a lossy code page change.
     /// </summary>
     public bool AllowDataLoss { get; init; }
 

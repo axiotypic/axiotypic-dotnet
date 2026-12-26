@@ -16,7 +16,7 @@ internal readonly record struct SqlCmdLineState(char Quote, int CommentDepth)
 {
     public bool InCode => Quote is '\0' && CommentDepth is 0;
 
-    public SqlCmdLineState After(string line)
+    public SqlCmdLineState After(ReadOnlySpan<char> line)
     {
         var (quote, commentDepth) = this;
         for (var index = 0; index < line.Length; index++)
@@ -83,7 +83,7 @@ internal static partial class SqlCmdScript
     public static IEnumerable<(int StartLine, TSqlFragment Fragment)> Parse(string text, string description)
     {
         var parser = new TSql170Parser(initialQuotedIdentifiers: true);
-        foreach (var (startLine, batch) in Split(text, description))
+        foreach (var (startLine, batch, _) in Split(text, description, sqlCmd: true))
         {
             var fragment = parser.Parse(new StringReader(batch), out var errors);
             if (errors.Count > 0)
@@ -102,40 +102,12 @@ internal static partial class SqlCmdScript
     /// </summary>
     public static IEnumerable<string> Batches(string text, string description)
     {
-        var lines = text.TrimStart('\ufeff').Split('\n');
-        var batch = new StringBuilder();
-        var state = default(SqlCmdLineState);
-        for (var index = 0; index < lines.Length; index++)
+        foreach (var (_, batch, count) in Split(text, description, sqlCmd: false))
         {
-            var line = lines[index].TrimEnd('\r');
-            if (state.InCode && TryMatchGo(line, $"{description} line {index + 1}", out var count, out var afterGo))
+            for (var run = 0; run < count; run++)
             {
-                var built = batch.ToString();
-                if (built.Trim().Length > 0)
-                {
-                    for (var run = 0; run < count; run++)
-                    {
-                        yield return built;
-                    }
-                }
-
-                _ = batch.Clear();
-                state = afterGo;
-                if (state.CommentDepth > 0)
-                {
-                    _ = batch.Append(OpenComments(state.CommentDepth)).Append('\n');
-                }
-
-                continue;
+                yield return batch;
             }
-
-            state = state.After(line);
-            _ = batch.Append(line).Append('\n');
-        }
-
-        if (batch.ToString().Trim().Length > 0)
-        {
-            yield return batch.ToString();
         }
     }
 
@@ -322,56 +294,55 @@ internal static partial class SqlCmdScript
         return result.ToString();
     }
 
-    // A GO line ends a batch, in either case. A line starting ':' is a SQLCMD command and is blanked
-    // rather than removed, so line numbers still name the script's own lines. Both count only on a
-    // line that starts outside a string literal and a /* */ comment, as sqlcmd and sqlpackage read
-    // them: statements commented out in one block keep their GO lines, and the block is still one comment. $(Name) variables become identifiers: they stand inside brackets
-    // and string literals, where any identifier parses.
-    private static IEnumerable<(int StartLine, string Text)> Split(string text, string description)
+    // Both readers split on GO only outside comments, literals and identifiers. Fixtures run as plain T-SQL.
+    // For static analysis, keep line numbers by blanking SQLCMD commands and give variables parseable names.
+    private static IEnumerable<(int StartLine, string Text, int Count)> Split(string text, string description, bool sqlCmd)
     {
-        var lines = text.TrimStart('\ufeff').Split('\n');
+        using var reader = new StringReader(text.TrimStart('\ufeff'));
         var batch = new StringBuilder();
         var startLine = 1;
+        var number = 0;
         var state = default(SqlCmdLineState);
-        for (var index = 0; index < lines.Length; index++)
+        while (reader.ReadLine() is { } line)
         {
-            var line = lines[index].TrimEnd('\r');
-            var inCode = state.InCode;
-            if (inCode && TryMatchGo(line, $"Line {index + 1} of {description}", out _, out var afterGo))
+            number++;
+            if (state.InCode && TryMatchGo(line, $"Line {number} of {description}", out var count, out var afterGo))
             {
-                if (batch.ToString().Trim().Length > 0)
+                var built = batch.ToString();
+                if (!string.IsNullOrWhiteSpace(built))
                 {
-                    yield return (startLine, batch.ToString());
+                    yield return (startLine, built, count);
                 }
 
                 _ = batch.Clear();
                 state = afterGo;
                 if (state.CommentDepth > 0)
                 {
-                    startLine = index + 1;
+                    startLine = number;
                     _ = batch.Append(OpenComments(state.CommentDepth)).Append('\n');
                 }
                 else
                 {
-                    startLine = index + 2;
+                    startLine = number + 1;
                 }
 
                 continue;
             }
 
-            if (inCode && line.TrimStart() is [':', ..])
+            if (sqlCmd && state.InCode && line.TrimStart() is [':', ..])
             {
                 _ = batch.Append('\n');
                 continue;
             }
 
             state = state.After(line);
-            _ = batch.Append(Variable().Replace(line, "sqlcmd_$1")).Append('\n');
+            _ = batch.Append(sqlCmd ? Variable().Replace(line, "sqlcmd_$1") : line).Append('\n');
         }
 
-        if (batch.ToString().Trim().Length > 0)
+        var last = batch.ToString();
+        if (!string.IsNullOrWhiteSpace(last))
         {
-            yield return (startLine, batch.ToString());
+            yield return (startLine, last, 1);
         }
     }
 

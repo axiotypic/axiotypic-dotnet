@@ -4,7 +4,6 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
-using System.Xml;
 using System.Xml.Linq;
 
 namespace Axiotypic.Sql.Deployment;
@@ -59,30 +58,50 @@ internal sealed class Dacpac
             throw new SqlDeploymentException($"No DACPAC at {path}.");
         }
 
-        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        try
+        if (copyTo is { })
         {
-            using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-            var metadata = ReadEntry(archive, "DacMetadata.xml") ?? throw new SqlDeploymentException($"{path} has no DacMetadata.xml part.");
-            var model = ReadEntry(archive, "model.xml") ?? throw new SqlDeploymentException($"{path} has no model.xml part.");
-            var version = XDocument.Parse(metadata).Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Version")?.Value;
-            var opened = path;
-            if (copyTo is { })
+            var snapshot = System.IO.Path.Combine(Directory.CreateDirectory(copyTo).FullName, System.IO.Path.GetFileName(path));
+            var source = File.OpenRead(path);
+            await using (source.ConfigureAwait(false))
             {
-                opened = System.IO.Path.Combine(Directory.CreateDirectory(copyTo).FullName, System.IO.Path.GetFileName(path));
-                await File.WriteAllBytesAsync(opened, bytes, cancellationToken).ConfigureAwait(false);
+                var destination = File.Create(snapshot);
+                await using (destination.ConfigureAwait(false))
+                {
+                    await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                }
             }
 
+            path = snapshot;
+        }
+
+        var stream = File.OpenRead(path);
+        await using (stream.ConfigureAwait(false))
+        {
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+            return Read(path, stream, hash);
+        }
+    }
+
+    // A release checks the hash against its manifest before reading any part of the archive.
+    internal static Dacpac Read(string path, Stream stream, string sha256)
+    {
+        stream.Position = 0;
+        try
+        {
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+            var metadata = DacpacParts.ReadXml(archive, "DacMetadata.xml");
+            var version = metadata.Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Version")?.Value;
+
             return new Dacpac(
-                opened,
-                Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                path,
+                sha256,
                 version,
-                XDocument.Parse(model),
+                DacpacParts.ReadXml(archive, "model.xml"),
                 ReadEntry(archive, "predeploy.sql") ?? "",
                 ReadEntry(archive, "postdeploy.sql") ?? "",
                 ReadEntry(archive, "refactor.xml"));
         }
-        catch (Exception exception) when (exception is InvalidDataException or XmlException)
+        catch (InvalidDataException exception)
         {
             throw new SqlDeploymentException($"{path} is not a DACPAC: {exception.Message}", exception);
         }
@@ -212,12 +231,13 @@ internal sealed class Dacpac
     // StreamReader takes off a byte-order mark, which the XML parser would otherwise read as text.
     private static string? ReadEntry(ZipArchive archive, string name)
     {
-        if (archive.GetEntry(name) is not { } entry)
+        using var stream = DacpacParts.Open(archive, name);
+        if (stream is null)
         {
             return null;
         }
 
-        using var reader = new StreamReader(entry.Open(), detectEncodingFromByteOrderMarks: true);
+        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
 }

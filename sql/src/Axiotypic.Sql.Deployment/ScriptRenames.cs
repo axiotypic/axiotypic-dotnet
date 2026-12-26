@@ -30,7 +30,7 @@ internal sealed class ScriptRenames
             var (schema, table) = (move.ObjectName.SchemaIdentifier?.Value ?? "dbo", move.ObjectName.BaseIdentifier.Value);
             RenameTable((schema, table), (move.Name.Value, table));
         }
-        else if (ReadRename(statement) is var (parts, newName) && !parts[^1].StartsWith(RebuildPrefix, StringComparison.OrdinalIgnoreCase))
+        else if (ReadRename(statement) is var (parts, newName))
         {
             if (parts is [var schema, var table, var column])
             {
@@ -38,7 +38,7 @@ internal sealed class ScriptRenames
                 _ = _columns.Remove((inDatabase, column), out var original);
                 _columns[(inDatabase, newName)] = original ?? column;
             }
-            else if (parts is [var ownSchema, var name])
+            else if (parts is [var ownSchema, var name] && !name.StartsWith(RebuildPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 RenameTable((ownSchema, name), (ownSchema, newName));
             }

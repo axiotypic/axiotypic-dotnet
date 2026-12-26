@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The profile the upgrade check reports under when an environment names none. Every switch is on, so an object
-  that the database has and the model does not appears in the report as a Drop.
+  The default upgrade comparison reports extra objects as drops. It leaves permissions and role members alone
+  and skips database options.
 
   Never publish with it: a publish would drop each of those objects.
 -->

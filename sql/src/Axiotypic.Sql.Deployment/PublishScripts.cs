@@ -52,9 +52,25 @@ internal static partial class PublishScripts
 
     // Each run is a permutation of its own units, and only a run is: a refresh that moves across any
     // other statement still changes the text, as does a run that gains, loses or changes a unit.
-    private static string SortRefreshRuns(string text) =>
-        RefreshRun().Replace(text, run =>
+    private static string SortRefreshRuns(string text)
+    {
+        var state = default(SqlCmdLineState);
+        var position = 0;
+        return RefreshRun().Replace(text, run =>
         {
+            // A script can contain the exact same lines inside a multi-line identifier, comment or string.
+            // Carry the lexical state forward once, even when the previous match was inside such a token.
+            foreach (var line in text.AsSpan(position, run.Index - position).EnumerateLines())
+            {
+                state = state.After(line);
+            }
+
+            position = run.Index;
+            if (!state.InCode)
+            {
+                return run.Value;
+            }
+
             var units = RefreshUnit().Matches(run.Value).Select(unit => unit.Value).ToArray();
             // By construction the units tile the run; if they ever did not, sorting would rewrite text
             // rather than reorder it, so the run is left for the exact comparison to judge.
@@ -66,6 +82,7 @@ internal static partial class PublishScripts
             Array.Sort(units, StringComparer.Ordinal);
             return string.Concat(units);
         });
+    }
 
     private static ScriptDifference FirstDifference(string reviewed, string fresh)
     {
@@ -85,7 +102,7 @@ internal static partial class PublishScripts
 
     // One DacFx refresh: the operation PRINT and the sp_refreshsqlmodule it announces, each its own
     // batch, naming the same module, with only empty lines between.
-    private const string Unit = @"PRINT N'Refreshing [A-Za-z][A-Za-z -]* (?<module>\[[^\n]+\])\.\.\.';\n+GO\n" +
+    private const string Unit = @"PRINT N'Refreshing [A-Za-z][A-Za-z -]* (?<module>\[(?:[^'\n]|'')+\])\.\.\.';\n+GO\n" +
         @"EXECUTE sp_refreshsqlmodule N'\k<module>';\n+GO\n";
 
     [GeneratedRegex(Unit, RegexOptions.CultureInvariant)]
