@@ -17,10 +17,14 @@ public sealed partial class CholeskyFactorization
     // L with its mirror image above the diagonal, so that both triangular solves read along rows.
     private readonly double[] _factor;
 
-    private CholeskyFactorization(double[] factor, int order)
+    // The 1-norm of A. A symmetric permutation does not change it.
+    private readonly Scaled _norm;
+
+    private CholeskyFactorization(double[] factor, int order, Scaled norm)
     {
         Order = order;
         _factor = factor;
+        _norm = norm;
     }
 
     // Factors the rows from the first up to the end, in the diagonal block that begins at the start. The products of the
@@ -109,6 +113,7 @@ public sealed partial class CholeskyFactorization
     {
         var (order, _) = DenseMatrix.Shape(matrix, square: true);
         var factor = DenseMatrix.Copy(matrix, order, order);
+        var norm = ConditionEstimate.Norm(factor, order);
         var inBlocks = order >= MinBlockedOrder && Vector.IsHardwareAccelerated;
 
         // The rows before the first small diagonal entry need no scales, so their part of L stays the same.
@@ -118,7 +123,7 @@ public sealed partial class CholeskyFactorization
             FactorRest(factor, order, first, inBlocks);
         }
 
-        return new CholeskyFactorization(factor, order);
+        return new CholeskyFactorization(factor, order, norm);
     }
 
     // Factors the rows from the first given one, with scales if they need them. The rows before it are factored.
