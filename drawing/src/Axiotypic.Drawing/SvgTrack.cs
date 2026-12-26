@@ -43,13 +43,7 @@ internal struct SvgTrack(double nearby)
         var points = path.Points;
         foreach (var command in path.Commands)
         {
-            var count = command switch
-            {
-                PathCommand.Move or PathCommand.Line => 1,
-                PathCommand.Quadratic => 2,
-                PathCommand.Cubic => 3,
-                PathCommand.Close or _ => 0,
-            };
+            var count = command.PointCount();
             if (count == 0)
             {
                 Measure(track._last, track._start);

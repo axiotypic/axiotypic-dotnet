@@ -20,7 +20,7 @@ namespace Axiotypic.Drawing.Tests;
 /// </remarks>
 public class TextDrawingTests
 {
-    // What SvgWriter promises for any point on the page.
+    // The writer's target for coordinate rounding on the page.
     private const double Tolerance = 0.002;
 
     private static readonly SizeD s_page = new(300, 44);
@@ -330,6 +330,24 @@ public class TextDrawingTests
     }
 
     [Fact]
+    public void DrawingInvisibleTextAllocatesNothing()
+    {
+        var builder = new PictureBuilder(s_page);
+        var spaces = Line("   ", DejaVuSans.Regular, 16);
+        var label = Line("Report", DejaVuSans.Regular, 16);
+        builder.DrawText(spaces, default, Colors.Black);
+        builder.DrawText(label, default, Colors.Transparent);
+
+        var before = AllocationCounter.Start();
+        builder.DrawText(spaces, default, Colors.Black);
+        builder.DrawText(label, default, Colors.Transparent);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Empty(builder.Build().Commands);
+    }
+
+    [Fact]
     public void ATextKeepsItsColorAndItsPlaceInThePaintOrder()
     {
         var color = new Rgba32(200, 30, 60, 128);
@@ -382,10 +400,36 @@ public class TextDrawingTests
     }
 
     [Fact]
+    public void ALineKeepsItsInkWhenTheBaselineIsFarAway()
+    {
+        // At this distance the next double in either direction lies more than one unit away.
+        const double Distance = 1e20;
+        var baseline = new PointD(Distance, -Distance);
+        var expected = RectD.FromCorners(
+            new(Math.BitDecrement(Distance), Math.BitDecrement(-Distance)),
+            new(Math.BitIncrement(Distance), Math.BitIncrement(-Distance)));
+
+        Assert.Equal(expected, new TextBounds(-1, -1, 1, 1).ToRectD(baseline));
+        Assert.Equal(expected, new TextBounds(1, 1, -1, -1).ToRectD(baseline));
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 0, 1, 1)]
+    [InlineData(0, double.NegativeInfinity, 1, 1)]
+    [InlineData(0, 0, double.PositiveInfinity, 1)]
+    [InlineData(0, 0, 1, double.NaN)]
+    public void ANonfiniteEdgeIdentifiesTheBounds(double left, double top, double right, double bottom)
+    {
+        var bounds = new TextBounds(left, top, right, bottom);
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>("bounds", () => bounds.ToRectD(default));
+    }
+
+    [Fact]
     public void BoundsThatDoNotFitAreRejected()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new TextBounds(double.NaN, 0, 1, 1).ToRectD(default));
         _ = Assert.Throws<OverflowException>(() => new TextBounds(0, 0, 1e308, 1).ToRectD(new(1e308, 0)));
+        _ = Assert.Throws<OverflowException>(() => new TextBounds(0, 0, 1, 1).ToRectD(new(double.MaxValue, 0)));
     }
 
     [Theory]
@@ -394,9 +438,12 @@ public class TextDrawingTests
     public void ASizeTooExtremeToDrawIsRejected(double size)
     {
         var line = Line("A", DejaVuSans.Regular, size);
+        var space = Line(" ", DejaVuSans.Regular, size);
         var builder = new PictureBuilder(s_page);
 
         _ = Assert.Throws<ArgumentException>("line", () => builder.DrawText(line, new(0, 0), Colors.Black));
+        _ = Assert.Throws<ArgumentException>("line", () => builder.DrawText(line, default, Colors.Transparent));
+        _ = Assert.Throws<ArgumentException>("line", () => builder.DrawText(space, default, Colors.Black));
         Assert.Empty(builder.Build().Commands);
     }
 

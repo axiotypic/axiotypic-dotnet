@@ -9,8 +9,9 @@ namespace Axiotypic.Drawing.Text;
 
 /// <summary>Keeps one path for each glyph of a font, in font units with y pointing down.</summary>
 /// <remarks>
-/// A file defines a shape once when every use of it is the same object. The paths of a font therefore serve all sizes,
-/// calls and pictures. They go when nothing else uses the font, because a path does not refer to its font.
+/// The SVG writer recognizes a repeated shape by object identity. Sharing a path across sizes and pictures lets it
+/// define the glyph once. The cache does not keep the font alive, and a picture can still use the path after the
+/// garbage collector reclaims the font.
 /// </remarks>
 internal static class GlyphShapes
 {
@@ -19,8 +20,7 @@ internal static class GlyphShapes
     /// <summary>Gets the path of a glyph. It is the same object each time, on any thread.</summary>
     internal static Path2D Of(FontFace face, int glyphId)
     {
-        // By default, a dictionary makes a lock for each processor. Here a thread needs one only to add a glyph, which
-        // happens once for each glyph of a font, so one lock is enough.
+        // A font needs a lock only to add a new glyph. One lock per font keeps the cache small on many-core machines.
         return s_shapes.GetValue(face, static _ => new(concurrencyLevel: 1, capacity: 31))
             .GetOrAdd(glyphId, ToPath, face);
     }

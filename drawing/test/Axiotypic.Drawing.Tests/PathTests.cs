@@ -163,6 +163,57 @@ public class PathTests
         Assert.Equal(new RectD(0, 0, 100, 75), bounds);
     }
 
+    [Theory]
+    [InlineData(1e16, true)]
+    [InlineData(-1e16, false)]
+    [InlineData(1e-307, true)]
+    [InlineData(0, true)]
+    [InlineData(0, false)]
+    public void AClipKeepsACurveNarrowerThanOneStepOfADouble(double start, bool increasing)
+    {
+        // The quadratic reaches half a step and the cubic reaches four ninths of a step. The smallest
+        // rectangle that contains either one spans a full step.
+        var control = increasing ? Math.BitIncrement(start) : Math.BitDecrement(start);
+        var clip = RectD.FromCorners(new(start, 0), new(control, 10));
+        Path2D[] paths =
+        [
+            Quadratic(new(start, 0), new(control, 5), new(start, 10)),
+            Cubic(new(start, 0), new(control, 3), new(start, 7), new(start, 10)),
+        ];
+
+        Assert.All(paths, path =>
+        {
+            var shape = new PictureBuilder(new(10, 10));
+            shape.FillPath(path, Colors.Black);
+            var page = new PictureBuilder(new(10, 10));
+            page.DrawPicture(shape.Build(), Affine2D.Translation(-clip.X, 0), clip);
+
+            Assert.Equal(new RectD(0, 0, clip.Width, 10), page.Build().InkBounds);
+            Assert.Equal(clip, path.Bounds);
+        });
+    }
+
+    [Fact]
+    public void SmallestRepresentableTurnsKeepTheirSize()
+    {
+        const double Step = double.Epsilon;
+
+        // Both turns are halfway along. Their heights are half and three quarters of the control height.
+        Assert.Equal(Step, Quadratic(default, new(1, 2 * Step), new(2, 0)).Bounds!.Value.Bottom);
+        Assert.Equal(3 * Step, Cubic(default, new(1, 4 * Step), new(2, 4 * Step), new(3, 0)).Bounds!.Value.Bottom);
+    }
+
+    [Fact]
+    public void OppositeSignsCanLeaveASmallTurnNearZero()
+    {
+        // At halfway the large terms cancel. Subtracting the start from a control first would lose the remainder.
+        var quadratic = Quadratic(new(0, 1e16), new(1, -1e16 + 2), new(2, 1e16));
+        var cubic = Cubic(new(0, 3e16), new(1, -1e16 + 4), new(2, -1e16 + 4), new(3, 3e16));
+
+        Assert.Equal(1, quadratic.Bounds!.Value.Y);
+        Assert.Equal(3, cubic.Bounds!.Value.Y);
+    }
+
     [Fact]
     public void BoundsHoldForVeryLargeAndVerySmallCurves()
     {
@@ -192,6 +243,16 @@ public class PathTests
         Assert.Equal(quadratic, Quadratic(new(0, 0), new(-3e9, 0), new(Large, 0)).Bounds!.Value.X, 1e-12);
         Assert.Equal(cubic, Cubic(new(Large, 0), new(Large, 0), new(-1000, 0), new(0, 0)).Bounds!.Value.X, 1e-24);
         Assert.Equal(cubic, Cubic(new(0, 0), new(-1000, 0), new(Large, 0), new(Large, 0)).Bounds!.Value.X, 1e-24);
+    }
+
+    [Fact]
+    public void AFlatStartCanHaveATurnVeryCloseToIt()
+    {
+        // Y = -3e130 t² + (1e300 + 3e130) t³ turns at 2e130 / (1e300 + 3e130), about 2e-170.
+        // The height of the turn fits in a double even though the square of its position rounds to zero.
+        var curve = Cubic(default, new(1, 0), new(2, -1e130), new(3, 1e300));
+
+        Assert.Equal(-4e-210, curve.Bounds!.Value.Y, 1e-222);
     }
 
     [Fact]

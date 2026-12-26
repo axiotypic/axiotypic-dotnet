@@ -21,8 +21,8 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
     internal void Write(Picture picture, SvgOptions options)
     {
-        var width = SvgNumber.Format(picture.Size.Width, SvgNumber.PositionDecimals(1));
-        var height = SvgNumber.Format(picture.Size.Height, SvgNumber.PositionDecimals(1));
+        var width = PageLength(picture.Size.Width);
+        var height = PageLength(picture.Size.Height);
         xml.WriteStartElement("svg", Svg);
         xml.WriteAttributeString("xmlns", Svg);
         xml.WriteAttributeString("xmlns", "xlink", null, XLink);
@@ -36,21 +36,51 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
             xml.WriteElementString("title", Svg, options.Title);
         }
 
-        // Many viewers show or read out only the description of the whole file, so it lists the texts too.
-        var texts = SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal).ToArray();
-        var description = string.Join('\n', options.Description is null ? texts : texts.Prepend(options.Description));
-        if (description.Length > 0)
-        {
-            xml.WriteElementString("desc", Svg, description);
-        }
-
-        WriteDefinitions(hasText: texts.Length > 0);
+        WriteDescription(picture, options.Description);
+        WriteDefinitions();
         WriteMarks(picture);
         xml.WriteEndElement();
         xml.WriteWhitespace("\n");
+
+        static string PageLength(double value)
+        {
+            return SvgNumber.Format(value, SvgNumber.LengthDecimals(value, SvgNumber.PositionDecimals(1)));
+        }
     }
 
-    private void WriteDefinitions(bool hasText)
+    private void WriteDescription(Picture picture, string? description)
+    {
+        if (description is null && !plan.HasText)
+        {
+            return;
+        }
+
+        // Some viewers only read the page description. Send the distinct labels to it one at a time.
+        xml.WriteStartElement("desc", Svg);
+        if (description is not null)
+        {
+            xml.WriteString(description);
+        }
+
+        if (plan.HasText)
+        {
+            var separate = description is not null;
+            foreach (var text in SvgPlan.TextsOf(picture).Select(ToXml).Distinct(StringComparer.Ordinal))
+            {
+                if (separate)
+                {
+                    xml.WriteString("\n");
+                }
+
+                xml.WriteString(text);
+                separate = true;
+            }
+        }
+
+        xml.WriteEndElement();
+    }
+
+    private void WriteDefinitions()
     {
         if (plan.Symbols.Count == 0 && plan.Clips.Count == 0 && plan.Shared.Count == 0)
         {
@@ -58,7 +88,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         }
 
         xml.WriteStartElement("defs", Svg);
-        if (hasText && plan.Shared.Count > 0)
+        if (plan.HasText && plan.Shared.Count > 0)
         {
             // Chromium offers the titles in here to a screen reader, as well as those of each copy on the page.
             xml.WriteAttributeString("aria-hidden", "true");
@@ -174,20 +204,26 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
     /// <remarks>Text can hold a control character or half of a surrogate pair when its outlines show a box there.</remarks>
     private static string ToXml(string text)
     {
-        var characters = text.ToCharArray();
-        for (var i = 0; i < characters.Length; i++)
+        char[]? characters = null;
+        for (var i = 0; i < text.Length; i++)
         {
-            if (i + 1 < characters.Length && XmlConvert.IsXmlSurrogatePair(characters[i + 1], characters[i]))
+            if (XmlConvert.IsXmlChar(text[i]))
+            {
+                continue;
+            }
+
+            if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i]))
             {
                 i++;
             }
-            else if (!XmlConvert.IsXmlChar(characters[i]))
+            else
             {
+                characters ??= text.ToCharArray();
                 characters[i] = '\uFFFD';
             }
         }
 
-        return new(characters);
+        return characters is null ? text : new(characters);
     }
 
     private void WriteMark(PictureCommand command, PointD origin, double scale)
@@ -256,13 +292,15 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         var points = path.Points;
         foreach (var command in path.Commands)
         {
-            var (letter, count) = command switch
+            var count = command.PointCount();
+            var letter = command switch
             {
-                PathCommand.Move => ('M', 1),
-                PathCommand.Line => ('L', 1),
-                PathCommand.Quadratic => ('Q', 2),
-                PathCommand.Cubic => ('C', 3),
-                PathCommand.Close or _ => ('Z', 0),
+                PathCommand.Move => 'M',
+                PathCommand.Line => 'L',
+                PathCommand.Quadratic => 'Q',
+                PathCommand.Cubic => 'C',
+                PathCommand.Close => 'Z',
+                _ => throw new InvalidOperationException($"Unknown path command {command}."),
             };
             if (count == 0)
             {
@@ -271,7 +309,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
 
             foreach (var point in points[..count])
             {
-                var place = track.Next(point, command == PathCommand.Move);
+                var place = isStroked ? track.Next(point, command == PathCommand.Move) : point;
                 Append(letter);
                 Append(place.X - origin.X, decimals);
                 Append(' ');
@@ -304,7 +342,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
     private void WritePen(Pen pen, double scale)
     {
         WriteColor("stroke", pen.Color);
-        WriteNumber("stroke-width", pen.Width, SvgNumber.PositionDecimals(scale));
+        WriteNumber("stroke-width", pen.Width, SvgNumber.LengthDecimals(pen.Width, SvgNumber.PositionDecimals(scale)));
         if (pen.Cap != LineCap.Butt)
         {
             xml.WriteAttributeString("stroke-linecap", pen.Cap == LineCap.Round ? "round" : "square");
@@ -323,7 +361,8 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
         {
             var decimals = SvgNumber.FactorDecimals(scale);
             WriteDashes(pen.Dashes, decimals);
-            if (SvgNumber.Format(pen.DashPhase, decimals) is not "0" and var phase)
+            var phase = SvgNumber.Format(pen.DashPhase, SvgNumber.LengthDecimals(pen.DashPhase, decimals));
+            if (phase != "0")
             {
                 xml.WriteAttributeString("stroke-dashoffset", phase);
             }
@@ -341,7 +380,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
                 Append(' ');
             }
 
-            Append(dashes[i], decimals);
+            Append(dashes[i], SvgNumber.LengthDecimals(dashes[i], decimals));
         }
 
         EndNumbers();
