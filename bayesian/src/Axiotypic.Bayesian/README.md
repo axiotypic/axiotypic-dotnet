@@ -9,10 +9,10 @@ F# callers can use the graph directly or compose models with the optional
 
 ## Predict the next nine tosses
 
-In the globe example from Richard McElreath's *Statistical Rethinking*, a tossed globe lands with water under a finger
-six times in nine tosses. Suppose each toss is independent given the same unknown probability of water, p. A uniform
-prior on p gives equal probability to intervals of equal width. What counts would we expect in nine new tosses, before
-and after learning from the six hits?
+In the globe example from *Statistical Rethinking* by Richard McElreath, you toss a globe and catch it nine times.
+Your finger lands on water six times. Suppose the tosses are independent given a fixed probability of water, p.
+A uniform prior on p gives equal probability to intervals of equal width. What counts would we expect in nine new
+tosses, before and after learning from the six hits?
 
 ```csharp
 using Axiotypic.Bayesian;
@@ -48,8 +48,8 @@ See the [F# version](../Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nin
 
 ## Start with a complete program
 
-For a multilevel example, QuickStart estimates a success rate for each of eight groups, and how much the groups vary. It predicts the rate of a new
-group, then saves the draws and loads them again. Read it in
+The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary.
+It predicts the rate of a new group, then saves the draws and loads them again. Read it in
 [C#](../../samples/Axiotypic.Bayesian.Samples.QuickStart/Program.cs) or
 [F#](../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs), and run it from the root of the repository:
 

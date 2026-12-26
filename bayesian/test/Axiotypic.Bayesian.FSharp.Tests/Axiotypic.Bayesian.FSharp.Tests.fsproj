@@ -5,9 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="BayesTests.fs" />
-    <Compile Include="GlobeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="CurveTests.fs" />
+    <Compile Include="GlobeTests.fs" />
     <Compile Include="PosteriorExchangeTests.fs" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/weighted.json" Link="ReferenceValues/netmc/weighted.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
