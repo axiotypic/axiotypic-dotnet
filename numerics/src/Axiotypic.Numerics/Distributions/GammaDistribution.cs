@@ -107,17 +107,42 @@ public sealed class GammaDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        if (x == 0.0)
+        if (x <= 0.0 || double.IsInfinity(x))
         {
+            // The density is zero, the rate or infinite here.
             return Math.Log(GetDensity(x));
         }
 
-        var argument = GetArgument(x);
-        var front = IsNearZero(argument)
-                ? GammaFunctions.LogFrontNearZero(_degreesOfFreedom, GetLogArgument(x), _stirlingError)
-            : double.IsInfinity(argument) ? GammaFunctions.LogFrontFarOut(_degreesOfFreedom, Rate * x, _stirlingError)
-            : GammaFunctions.LogFront(_degreesOfFreedom, argument, _stirlingError);
-        return front + Math.Log(Shape) - Math.Log(x);
+        var events = Rate * x;
+
+        if (Shape <= 1.0)
+        {
+            return ((Shape - 1.0) * Math.Log(x)) + (Shape * Math.Log(Rate)) - events - GammaFunctions.LogGamma(Shape);
+        }
+
+        if (double.IsInfinity(events))
+        {
+            return double.NegativeInfinity;
+        }
+
+        // As for chi-squared, start from the peak, where the rate times the value is a - 1, and take off how far the value
+        // is from it.
+        var s = Shape - 1.0;
+        var logPeak = 1.0
+            - (s * GammaFunctions.LogOnePlus(1.0 / s))
+            - (0.5 * Math.Log(Shape))
+            - _stirlingError
+            - NormalFunctions.LogSqrtTwoPi
+            + Math.Log(Rate);
+
+        if (IsNearZero(events))
+        {
+            return logPeak + (s * (1.0 + Math.Log(Rate) + Math.Log(x) - Math.Log(s)));
+        }
+
+        // A large shape magnifies the rounding of the product.
+        var rounding = Math.FusedMultiplyAdd(Rate, x, -events);
+        return logPeak - (2.0 * GammaFunctions.HalfScaledDeviance(events, s)) - (rounding * ((events - s) / events));
     }
 
     private protected override double GetScaledDensity(double x, double whole)

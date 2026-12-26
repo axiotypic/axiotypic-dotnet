@@ -79,9 +79,9 @@ public sealed class NormalDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        // Halve first, because the square can overflow when half of it does not.
         var z = Standardize(x);
-        return (-0.5 * z * z) - NormalFunctions.LogSqrtTwoPi - Math.Log(StandardDeviation);
+        var halfSquare = Math.Abs(z) > NormalFunctions.LargeQuotient ? GetLargeHalfSquare(x) : 0.5 * z * z;
+        return -halfSquare - Math.Log(StandardDeviation) - NormalFunctions.LogSqrtTwoPi;
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
@@ -121,6 +121,20 @@ public sealed class NormalDistribution : ContinuousDistribution
         }
 
         return true;
+    }
+
+    private double GetLargeHalfSquare(double x)
+    {
+        // Halving everything keeps a difference that overflows in range. It is exact for numbers that large.
+        var unit = double.IsInfinity(x - Mean) ? 0.5 : 1.0;
+        var (value, mean) = (unit * x, unit * Mean);
+        var difference = value - mean;
+
+        // The rounding error of an infinite difference is not a number.
+        return double.IsInfinity(difference) ? double.PositiveInfinity : NormalFunctions.LargeHalfSquare(
+            difference,
+            FloatingPointSummation<double>.RoundingError(value, -mean, difference),
+            unit * StandardDeviation);
     }
 
     private double Standardize(double x)

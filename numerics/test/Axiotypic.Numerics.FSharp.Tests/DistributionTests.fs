@@ -78,3 +78,11 @@ let ``every distribution can be used through its base type`` () =
     for input in inputs do
         Assert.Equal(1., input.Quantile 0.5, 1e-14)
         Assert.Equal(0.5, input.ProbabilityBetween(input.Minimum, 1.), 1e-14)
+
+[<Fact>]
+let ``log densities compare two distributions on the same values`` () =
+    let changes = [| 0.1; -0.4; 0.7; 45. |]
+    let normal = changes |> Array.sumBy NormalDistribution.Standard.LogDensity
+    let t = changes |> Array.sumBy (StudentTDistribution(degreesOfFreedom = 3.).LogDensity)
+    Assert.Equal(-1016.5057541328187, normal, 1e-11)
+    Assert.Equal(-17.449095503719192, t, 1e-13)

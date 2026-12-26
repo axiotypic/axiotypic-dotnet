@@ -212,15 +212,14 @@ public sealed class LogNormalDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        if (x == 0.0)
+        if (x <= 0.0 || double.IsInfinity(x))
         {
             return double.NegativeInfinity;
         }
 
-        // A tiny spread can make this infinite, and the remainder is then zero.
-        var (z, rest) = Standardize(x);
-        var correction = double.IsInfinity(z) ? 0.0 : z * rest;
-        return (-0.5 * z * z) - correction - NormalFunctions.LogSqrtTwoPi - Math.Log(LogStandardDeviation) - Math.Log(x);
+        var (z, _) = Standardize(x);
+        var halfSquare = Math.Abs(z) > NormalFunctions.LargeQuotient ? GetLargeHalfSquare(x) : 0.5 * z * z;
+        return -halfSquare - Math.Log(x) - Math.Log(LogStandardDeviation) - NormalFunctions.LogSqrtTwoPi;
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
@@ -253,6 +252,12 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     {
         var z = NormalFunctions.UpperQuantile(probability);
         return ExpOfSum(LogMean, upper ? z : -z, LogStandardDeviation);
+    }
+
+    private double GetLargeHalfSquare(double x)
+    {
+        var (difference, rest) = PreciseLogarithm.Difference(x, LogMean);
+        return NormalFunctions.LargeHalfSquare(difference, rest, LogStandardDeviation);
     }
 
     /// <summary>

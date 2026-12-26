@@ -55,29 +55,28 @@ public sealed class DistributionReferenceTests
     public void LogDensity_MatchesTheReference(string name)
     {
         var distribution = Create(name);
+        var wide = ReferenceFile.Find(s_distributions, name).GetProperty("logDensities").EnumerateArray()
+            .Select(p => (p.GetProperty("argument").GetDouble(), p.GetProperty("logDensity").GetDouble()))
+            .ToArray();
 
-        foreach (var point in Points(name))
-        {
-            // A relative error in the density is an absolute one in its logarithm, which has its own rounding too.
-            var limit = Limit(distribution, point.SmallerTail) + Condition(distribution, point);
-            AssertLogClose(point.LogDensity, distribution.LogDensity(point.Argument), limit, $"{point}");
-        }
+        // These arguments run from the smallest number to near the largest, so that the density is out of range at some.
+        // A share has only those below one.
+        Assert.True(
+            wide.Length >= (distribution is BetaDistribution ? 11 : 17),
+            $"{name} has {wide.Length} arguments for the log density alone.");
 
-        foreach (var entry in ReferenceFile.Find(s_distributions, name).GetProperty("far").EnumerateArray())
+        foreach (var (x, expected) in Points(name).Select(p => (p.Argument, p.LogDensity)).Concat(wide))
         {
-            // Near zero the logarithm of the argument can cancel, and it has its own rounding.
-            var argument = entry.GetProperty("argument").GetDouble();
-            var limit = 64.0 + (4.0 * Math.Abs(Math.Log(Math.Abs(argument))));
-            AssertLogClose(
-                entry.GetProperty("logDensity").GetDouble(), distribution.LogDensity(argument), limit, $"{argument:R}");
-        }
+            var actual = distribution.LogDensity(x);
+            var error = Math.Abs(actual - expected);
 
-        static void AssertLogClose(double expected, double actual, double steps, string what)
-        {
-            var limit = (steps + (8.0 * Math.Abs(expected))) * Step;
+            // An error here is a relative error in the density. The parts that the logarithm adds up are not much larger
+            // than the result, or than one, and each carries a few roundings. The limit must stay finite for the largest
+            // logarithms, or an infinite error would pass.
+            var limit = 32.0 * Step * (1.0 + Math.Abs(expected));
             Assert.True(
-                Math.Abs(actual - expected) <= limit,
-                $"{what}: expected a log density of {expected:R}, got {actual:R}, and the limit is {limit:E1}.");
+                double.IsFinite(limit) && error <= limit,
+                $"{name} at {x:R}: expected {expected:R}, got {actual:R}, {error / Step:F1} steps out.");
         }
     }
 

@@ -47,12 +47,32 @@ public sealed class ChiSquaredDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        if (x == 0.0)
+        if (x <= 0.0 || double.IsInfinity(x))
         {
+            // The density is zero, a half or infinite here.
             return Math.Log(GetDensity(x));
         }
 
-        return GammaFunctions.LogFront(DegreesOfFreedom, x, _stirlingError) + Math.Log(_shape) - Math.Log(x);
+        const double LogTwo = 0.69314718055994531;
+
+        if (_shape <= 1.0)
+        {
+            // Halving the smallest x would round it.
+            return ((_shape - 1.0) * Math.Log(x)) - (0.5 * x) - (_shape * LogTwo) - GammaFunctions.LogGamma(_shape);
+        }
+
+        // With a shape a and s = a - 1, this is (x / 2)ˢ exp(-x / 2) / (2 Γ(a)). For a large shape the logarithms of
+        // those parts are large and nearly cancel. So start from the peak at x = 2s, whose logarithm comes from
+        // Stirling's formula for Γ(a), and take off how far x is from it. The subtractions of one and two are exact.
+        var s = _shape - 1.0;
+        var logPeak = 1.0
+            - (s * GammaFunctions.LogOnePlus(1.0 / s))
+            - (0.5 * Math.Log(_shape))
+            - _stirlingError
+            - NormalFunctions.LogSqrtTwoPi
+            - LogTwo;
+
+        return logPeak - GammaFunctions.HalfScaledDeviance(x, DegreesOfFreedom - 2.0);
     }
 
     private protected override double GetScaledDensity(double x, double whole)

@@ -48,6 +48,28 @@ public sealed class LogNormalDistributionTests
         Assert.Equal(0.5, new LogNormalDistribution(0, 3).CumulativeProbability(1));
     }
 
+    [Theory]
+    [InlineData(-19.874538482209015, 9.533630794108406e-10, 2.3366711854426543e-09, -0.06825833025154196, 2e-14)]
+    [InlineData(-22.664648931987873, 1.177416667101499e-10, 1.4350533110313306e-10, -0.10394638512628954, 2e-14)]
+    [InlineData(-658.3962807089318, 0.059008688228806644, 9.815084840562e-286, 0.029287361405583842, 4e-13)]
+    public void LogDensity_WhoseLargePartsCancel_KeepsTheDigitsThatTheReadmeStates(
+        double logMean, double logStandardDeviation, double amount, double expected, double limit)
+    {
+        // Half the square cancels the logarithms of the amount and the spread here. A search found these among the
+        // largest errors. The expected values are mpmath's.
+        var actual = new LogNormalDistribution(logMean, logStandardDeviation).LogDensity(amount);
+        Assert.Equal(expected, actual, limit * (1.0 + Math.Abs(expected)));
+    }
+
+    [Fact]
+    public void LogDensity_AtTheEndOfTheRange_DoesNotOverflowOnTheWay()
+    {
+        // With mpmath, the first exact logarithm rounds to the largest number, and the second is out of range. The rounded
+        // quotient has a square that is too large in the first case, and just inside the range in the second.
+        Assert.Equal(-double.MaxValue, new LogNormalDistribution(0.995, 2.3252262894126332e-154).LogDensity(0.03291));
+        Assert.Equal(double.NegativeInfinity, new LogNormalDistribution(-1.33, 2.3020078096199284e-154).LogDensity(20.8));
+    }
+
     [Fact]
     public void Quantiles_RiseAndGiveBackTheirProbability()
     {
@@ -122,11 +144,13 @@ public sealed class LogNormalDistributionTests
             foreach (var x in new[] { double.NegativeInfinity, -1.0, -double.Epsilon, -0.0, 0.0 })
             {
                 Assert.Equal(0.0, distribution.Density(x));
+                Assert.Equal(double.NegativeInfinity, distribution.LogDensity(x));
                 Assert.Equal(0.0, distribution.CumulativeProbability(x));
                 Assert.Equal(1.0, distribution.UpperProbability(x));
             }
 
             Assert.Equal(0.0, distribution.Density(double.PositiveInfinity));
+            Assert.Equal(double.NegativeInfinity, distribution.LogDensity(double.PositiveInfinity));
             Assert.Equal(1.0, distribution.CumulativeProbability(double.PositiveInfinity));
             Assert.Equal(0.0, distribution.UpperProbability(double.PositiveInfinity));
 
@@ -194,6 +218,7 @@ public sealed class LogNormalDistributionTests
         foreach (var x in new[] { double.Epsilon, 1e-300, 0.5, 1.0, 2.0, 1e300, double.MaxValue })
         {
             Assert.True(distribution.Density(x) >= 0.0, $"Density at {x:R}.");
+            Assert.False(double.IsNaN(distribution.LogDensity(x)), $"Log density at {x:R}.");
             var (lower, upper) = (distribution.CumulativeProbability(x), distribution.UpperProbability(x));
             Assert.Equal(1.0, lower + upper, 1e-15);
         }
@@ -237,6 +262,7 @@ public sealed class LogNormalDistributionTests
         var distribution = new LogNormalDistribution(0, 1);
 
         Assert.Equal(double.NaN, distribution.Density(double.NaN));
+        Assert.Equal(double.NaN, distribution.LogDensity(double.NaN));
         Assert.Equal(double.NaN, distribution.CumulativeProbability(double.NaN));
         Assert.Equal(double.NaN, distribution.UpperProbability(double.NaN));
         Assert.Equal(double.NaN, distribution.Quantile(double.NaN));

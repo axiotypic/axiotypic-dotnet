@@ -162,20 +162,6 @@
      "upper": 0.499999900001128
     }
    ],
-   "far": [
-    {
-     "argument": 185.23548149680602,
-     "logDensity": -17157.010741209986
-    },
-    {
-     "argument": 37047096.2993612,
-     "logDensity": -686243672107072.0
-    },
-    {
-     "argument": -37047096.2993612,
-     "logDensity": -686243672107072.0
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -309,6 +295,76 @@
      "value": 2.5066282747031063e-07,
      "slope": 2.0000004000575496e-07
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9189385332046728
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9189385332046728
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9189385332046728
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9189385332046728
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9189885332046728
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0439385332046727
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4179390332046728
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4189385332046727
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0439385332046727
+    },
+    {
+     "argument": 7,
+     "logDensity": -25.418938533204674
+    },
+    {
+     "argument": 39,
+     "logDensity": -761.4189385332047
+    },
+    {
+     "argument": 300,
+     "logDensity": -45000.91893853321
+    },
+    {
+     "argument": 2000,
+     "logDensity": -2000000.9189385332
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -5000000000.918939
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5e+19
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+199
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -4.9999999999999995e+299
+    }
    ]
   },
   {
@@ -413,20 +469,6 @@
      "upper": 0.49999991725739756
     }
    ],
-   "far": [
-    {
-     "argument": 6789.906096446792,
-     "logDensity": -3409.0310421881004
-    },
-    {
-     "argument": 1357981219.2893581,
-     "logDensity": -678990635.8677154
-    },
-    {
-     "argument": 1.8118789481356268e-144,
-     "logDensity": 324.024082010576
-    }
-   ],
    "quantiles": [
     {
      "probability": 0.2,
@@ -511,6 +553,84 @@
      "upper": true,
      "value": 7.01694843753157e-61,
      "slope": 0.0050000020000004
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 735.4189540258894
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 682.0227327228378
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 223.8082992170226
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.611804139355826
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.7217732008267767
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -4.859236091227782
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -5.797422038053012
+    },
+    {
+     "argument": 1,
+     "logDensity": -5.798917535884928
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -6.452355318452551
+    },
+    {
+     "argument": 7,
+     "logDensity": -10.735098134194965
+    },
+    {
+     "argument": 39,
+     "logDensity": -28.444161373783924
+    },
+    {
+     "argument": 300,
+     "logDensity": -160.97418109816786
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1012.8618154831292
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -50016.75427837353
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5000000028.20964
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -658,20 +778,6 @@
      "upper": 0.49999767609448115
     }
    ],
-   "far": [
-    {
-     "argument": 6833.984565521421,
-     "logDensity": -3426.42928231207
-    },
-    {
-     "argument": 1366796913.104284,
-     "logDensity": -683398476.3643034
-    },
-    {
-     "argument": 5.848367240402974e-138,
-     "logDensity": 266.66020741453275
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-20,
@@ -792,6 +898,84 @@
      "upper": true,
      "value": 0.012469628234540467,
      "slope": 0.14918887076322393
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 630.8422752798753
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 585.2274128601829
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 193.78794705119506
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.64018743710056
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.9776088047910514
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.5926107498228728
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.4304354280152802
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.4317858532988263
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -3.026431195190766
+    },
+    {
+     "argument": 7,
+     "logDensity": -7.085809479995842
+    },
+    {
+     "argument": 39,
+     "logDensity": -24.545813252509024
+    },
+    {
+     "argument": 300,
+     "logDensity": -156.7800009567566
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1008.3925529439095
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -50011.71777249852
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5000000021.503759
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -946,20 +1130,6 @@
      "upper": 0.49999831480678225
     }
    ],
-   "far": [
-    {
-     "argument": 6869.363156111971,
-     "logDensity": -3440.017929930022
-    },
-    {
-     "argument": 1373872631.2223942,
-     "logDensity": -686936327.0505853
-    },
-    {
-     "argument": 1.5707963267948965e-204,
-     "logDensity": 233.71894959954327
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -1086,6 +1256,84 @@
      "upper": true,
      "value": 0.454936635372433,
      "slope": 0.42867422249693216
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 371.30109742748596
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 344.4688254159022
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 114.21031611649761
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 10.593986931715555
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.378646559789373
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.8223649429247001
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.417938283037881
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4189385332046727
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.871671087258755
+    },
+    {
+     "argument": 7,
+     "logDensity": -5.391893607732329
+    },
+    {
+     "argument": 39,
+     "logDensity": -22.250719356269496
+    },
+    {
+     "argument": 300,
+     "logDensity": -153.77082977053277
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1004.7193897629758
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -50006.67540126569
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5000000012.431864
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -1240,20 +1488,6 @@
      "upper": 0.4999985902819599
     }
    ],
-   "far": [
-    {
-     "argument": 6907.755278982137,
-     "logDensity": -3454.5707866716284
-    },
-    {
-     "argument": 1381551055.7964272,
-     "logDensity": -690775528.5913608
-    },
-    {
-     "argument": 2.0000000000000002e-104,
-     "logDensity": -0.6931471805599453
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -1380,6 +1614,84 @@
      "upper": true,
      "value": 1.3862947611199306,
      "slope": 0.6931473805599653
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.6931471805599453
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.6931471805599453
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.6931471805599453
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.6931471806099453
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.6981471805599453
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.9431471805599453
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.1926471805599452
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.1931471805599454
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.4431471805599454
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.193147180559945
+    },
+    {
+     "argument": 39,
+     "logDensity": -20.193147180559944
+    },
+    {
+     "argument": 300,
+     "logDensity": -150.69314718055995
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1000.6931471805599
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -50000.69314718056
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5000000000.693147
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -1541,20 +1853,6 @@
      "upper": 0.49999509036598533
     }
    ],
-   "far": [
-    {
-     "argument": 6941.683869273429,
-     "logDensity": -3467.338223341654
-    },
-    {
-     "argument": 1388336773.8546858,
-     "logDensity": -694168377.3205953
-    },
-    {
-     "argument": 2.4179879310247045e-204,
-     "logDensity": -235.34115013815972
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -1687,6 +1985,84 @@
      "upper": true,
      "value": 2.3659744162994727,
      "slope": 0.8895910358552035
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -373.1389744938953
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -346.30670248231155
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -116.04819318290696
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -12.431863998224902
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -3.2265236261987185
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.5155121234846454
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4189387833714646
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4189385332046727
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.4662059791505906
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.445983458677016
+    },
+    {
+     "argument": 39,
+     "logDensity": -18.58715771013985
+    },
+    {
+     "argument": 300,
+     "logDensity": -148.06704729587656
+    },
+    {
+     "argument": 2000,
+     "logDensity": -997.1184873034337
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49995.16247580072
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999999989.4060135
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -1848,20 +2224,6 @@
      "upper": 0.4999932559893084
     }
    ],
-   "far": [
-    {
-     "argument": 6988.3921978041,
-     "logDensity": -3484.8155445305147
-    },
-    {
-     "argument": 1397678439.5608199,
-     "logDensity": -698839195.1422647
-    },
-    {
-     "argument": 1.4070999110687212e-137,
-     "logDensity": -395.5752365643698
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -1994,6 +2356,455 @@
      "upper": true,
      "value": 3.853754453213199,
      "slope": 1.1243161209043318
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -932.2345427728789
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -865.1538627439194
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -289.50758949540796
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -30.466766533627844
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -7.4459156036373875
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2.800886846852205
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.185203496569253
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.1844528711522737
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.927621486017068
+    },
+    {
+     "argument": 7,
+     "logDensity": -2.752065184833132
+    },
+    {
+     "argument": 39,
+     "logDensity": -16.605000813490214
+    },
+    {
+     "argument": 300,
+     "logDensity": -144.55472477783204
+    },
+    {
+     "argument": 2000,
+     "logDensity": -992.1833247967247
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49987.29329603994
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999999972.90214
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
+    }
+   ]
+  },
+  {
+   "name": "ChiSquared 5",
+   "points": [
+    {
+     "argument": 3.2334e-120,
+     "density": 7.731752831652284e-181,
+     "logDensity": -414.722566238023,
+     "lower": 9.999939842345798e-301,
+     "upper": 1.0
+    },
+    {
+     "argument": 3.2334e-40,
+     "density": 7.731752831652283e-61,
+     "logDensity": -138.41235507873748,
+     "lower": 9.999939842345796e-101,
+     "upper": 1.0
+    },
+    {
+     "argument": 3.2334e-08,
+     "density": 7.731752706653035e-13,
+     "logDensity": -27.888270631190277,
+     "lower": 9.999939726867918e-21,
+     "upper": 1.0
+    },
+    {
+     "argument": 0.0020407,
+     "density": 1.2246568765719995e-05,
+     "logDensity": -11.310264760966634,
+     "lower": 9.999544116022353e-09,
+     "upper": 0.9999999900004559
+    },
+    {
+     "argument": 0.21021,
+     "density": 0.011537782503565032,
+     "logDensity": -4.46212819377016,
+     "lower": 0.00099996997117083,
+     "upper": 0.9990000300288292
+    },
+    {
+     "argument": 0.28014,
+     "density": 0.017140357249021347,
+     "logDensity": -4.066319523029637,
+     "lower": 0.0020000003207551885,
+     "upper": 0.9979999996792448
+    },
+    {
+     "argument": 0.41174,
+     "density": 0.02859665239667986,
+     "logDensity": -3.5544656170742446,
+     "lower": 0.004999945556600918,
+     "upper": 0.9950000544433991
+    },
+    {
+     "argument": 0.83121,
+     "density": 0.06650587199255019,
+     "logDensity": -2.710465034578748,
+     "lower": 0.02499989269354963,
+     "upper": 0.9750001073064504
+    },
+    {
+     "argument": 2.3425,
+     "density": 0.14778855352406012,
+     "logDensity": -1.911972719177122,
+     "lower": 0.1999949299771587,
+     "upper": 0.8000050700228413
+    },
+    {
+     "argument": 3.6555,
+     "density": 0.14942637270293585,
+     "logDensity": -1.900951497745932,
+     "lower": 0.4000000563125868,
+     "upper": 0.5999999436874132
+    },
+    {
+     "argument": 4.3515,
+     "density": 0.13703486424331096,
+     "logDensity": -1.9875199020016354,
+     "lower": 0.500005455224682,
+     "upper": 0.4999945447753181
+    },
+    {
+     "argument": 1400.6,
+     "density": 5.091365991129066e-301,
+     "logDensity": -691.4505668290407,
+     "lower": 1.0,
+     "upper": 1.0204558336106502e-300
+    },
+    {
+     "argument": 476.38,
+     "density": 4.967254898120341e-101,
+     "logDensity": -230.95822703926513,
+     "lower": 1.0,
+     "upper": 9.997203363120149e-101
+    },
+    {
+     "argument": 103.43,
+     "density": 4.855337979691111e-21,
+     "logDensity": -46.77420823878822,
+     "lower": 1.0,
+     "upper": 9.99503291054384e-21
+    },
+    {
+     "argument": 45.795,
+     "density": 4.685522273862486e-09,
+     "logDensity": -19.178788449590357,
+     "lower": 0.9999999900019347,
+     "upper": 9.99806526940331e-09
+    },
+    {
+     "argument": 20.515,
+     "density": 0.0004336311226733348,
+     "logDensity": -7.743316333031559,
+     "lower": 0.9989999975489321,
+     "upper": 0.0010000024510678576
+    },
+    {
+     "argument": 18.907,
+     "density": 0.0008572744152967229,
+     "logDensity": -7.061752486074095,
+     "lower": 0.997999676507578,
+     "upper": 0.0020003234924219292
+    },
+    {
+     "argument": 16.75,
+     "density": 0.0021018162345058963,
+     "logDensity": -6.164953434466169,
+     "lower": 0.9950008358688073,
+     "upper": 0.004999164131192694
+    },
+    {
+     "argument": 12.833,
+     "density": 0.009991496932246617,
+     "logDensity": -4.606020854479296,
+     "lower": 0.9750049762998257,
+     "upper": 0.02499502370017421
+    },
+    {
+     "argument": 7.2893,
+     "density": 0.06838583662510656,
+     "logDensity": -2.6825895426793465,
+     "lower": 0.8000016326048175,
+     "upper": 0.1999983673951825
+    },
+    {
+     "argument": 5.1319,
+     "density": 0.11880320665190448,
+     "logDensity": -2.1302868803984722,
+     "lower": 0.6000039116800204,
+     "upper": 0.39999608831997957
+    },
+    {
+     "argument": 4.3515,
+     "density": 0.13703486424331096,
+     "logDensity": -1.9875199020016354,
+     "lower": 0.500005455224682,
+     "upper": 0.4999945447753181
+    }
+   ],
+   "quantiles": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "value": 3.233407780583128e-120,
+     "slope": 2.5
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "value": 3.2334077805831282e-40,
+     "slope": 2.5
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "value": 3.2334077955187367e-08,
+     "slope": 2.499999988452115
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "value": 0.0020407372249365316,
+     "slope": 2.499271212498345
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "value": 0.21021260262921918,
+     "slope": 2.4254291759477016
+    },
+    {
+     "probability": 0.002,
+     "upper": false,
+     "value": 0.2801399812865509,
+     "slope": 2.400849461390523
+    },
+    {
+     "probability": 0.005,
+     "upper": false,
+     "value": 0.41174190383249887,
+     "slope": 2.3549021116036375
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "value": 0.8312116134866624,
+     "slope": 2.211222781116519
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "value": 2.342534305841121,
+     "slope": 1.7310071168973915
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "value": 3.655499623141586,
+     "slope": 1.3655701688986006
+    },
+    {
+     "probability": 0.4999999,
+     "upper": false,
+     "value": 4.35145946135878,
+     "slope": 1.19261105935594
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "value": 1400.6405856530268,
+     "slope": 698.8224331711496
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "value": 476.37943706416274,
+     "slope": 236.69600273191799
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "value": 103.42897723775795,
+     "slope": 50.24320612768936
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "value": 45.79458712308457,
+     "slope": 21.461295599917072
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "value": 20.51500565243288,
+     "slope": 8.895923467481095
+    },
+    {
+     "probability": 0.002,
+     "upper": true,
+     "value": 18.90737737986124,
+     "slope": 8.10311896747009
+    },
+    {
+     "probability": 0.005,
+     "upper": true,
+     "value": 16.749602343639044,
+     "slope": 7.042066514823457
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "value": 12.832501994030029,
+     "slope": 5.129614767608484
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "value": 7.289276126648962,
+     "slope": 2.492433738313748
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "value": 5.131867074401821,
+     "slope": 1.5242160854000182
+    },
+    {
+     "probability": 0.4999999,
+     "upper": true,
+     "value": 4.351460920832357,
+     "slope": 1.1926111890639277
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1118.6776587039446
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1038.1808426691935
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -347.40531477097966
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -36.556327216833466
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -8.930306100854919
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3.3072715927127003
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.5185515723731577
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.5175508218727822
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.1593531597105358
+    },
+    {
+     "argument": 7,
+     "logDensity": -2.5986855982898125
+    },
+    {
+     "argument": 39,
+     "logDensity": -16.022208352678312
+    },
+    {
+     "argument": 300,
+     "logDensity": -143.4618771098885
+    },
+    {
+     "argument": 2000,
+     "logDensity": -990.6161971325597
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49984.74816262442
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999999967.478774
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -2155,20 +2966,6 @@
      "upper": 0.5000016496596479
     }
    ],
-   "far": [
-    {
-     "argument": 7138.859780649444,
-     "logDensity": -3540.580446665893
-    },
-    {
-     "argument": 1427771956.1298885,
-     "logDensity": -713885900.3912101
-    },
-    {
-     "argument": 5.210342169394704e-64,
-     "logDensity": -589.5029914231579
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -2301,6 +3098,84 @@
      "upper": true,
      "value": 9.341818842517382,
      "slope": 1.7349057289000023
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -2984.404077418673
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2769.7459013260027
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -927.677826930766
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -98.7471934529595
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -25.069470477100037
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -9.666378455387454
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -7.147291734482006
+    },
+    {
+     "argument": 1,
+     "logDensity": -7.143789733147672
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -5.771929300715015
+    },
+    {
+     "argument": 7,
+     "logDensity": -2.360149136926419
+    },
+    {
+     "argument": 39,
+     "logDensity": -11.489543148629087
+    },
+    {
+     "argument": 300,
+     "logDensity": -133.82865983452288
+    },
+    {
+     "argument": 2000,
+     "logDensity": -976.2401798949793
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49960.592087873265
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999999914.540386
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -2462,20 +3337,6 @@
      "upper": 0.49997708656239803
     }
    ],
-   "far": [
-    {
-     "argument": 7722.172580513074,
-     "logDensity": -3752.195435922741
-    },
-    {
-     "argument": 1544434516.1026146,
-     "logDensity": -772216935.5541817
-    },
-    {
-     "argument": 9.41059479986913e-20,
-     "logDensity": -814.4391883487453
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -2608,6 +3469,84 @@
      "upper": true,
      "value": 36.33551326168847,
      "slope": 3.4061088620717355
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -13075.467797241408
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -12136.338276835975
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -4077.2904513568155
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -450.7189298912438
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -128.3620168720274
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -60.14661427703485
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -48.28354737307352
+    },
+    {
+     "argument": 1,
+     "logDensity": -48.2665386172358
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -41.42089922534293
+    },
+    {
+     "argument": 7,
+     "logDensity": -17.21311100876782
+    },
+    {
+     "argument": 39,
+     "logDensity": -3.1542098099669937
+    },
+    {
+     "argument": 300,
+     "logDensity": -97.95034531075228
+    },
+    {
+     "argument": 2000,
+     "logDensity": -914.7507455752493
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49846.29034298025
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999999644.814147
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -2769,20 +3708,6 @@
      "upper": 0.500003909025991
     }
    ],
-   "far": [
-    {
-     "argument": 8768.683834240357,
-     "logDensity": -4120.941298466807
-    },
-    {
-     "argument": 1753736766.8480716,
-     "logDensity": -876867528.0288938
-    },
-    {
-     "argument": 3.3568289639959803e-09,
-     "logDensity": -1123.2731181220438
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -2915,6 +3840,84 @@
      "upper": true,
      "value": 98.33414084774142,
      "slope": 5.597874882483773
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -36282.271556445856
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -33679.54117132223
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -11344.465769279985
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1293.6818383610255
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -400.2838222792857
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -210.79570651602063
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -177.47609252504208
+    },
+    {
+     "argument": 1,
+     "logDensity": -177.42806825886328
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -158.0130105156173
+    },
+    {
+     "argument": 7,
+     "logDensity": -86.05142602968058
+    },
+    {
+     "argument": 39,
+     "logDensity": -18.745328421575422
+    },
+    {
+     "argument": 300,
+     "logDensity": -50.29461823803752
+    },
+    {
+     "argument": 2000,
+     "logDensity": -808.2842989710723
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49618.551183207805
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999999060.174298
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -3076,20 +4079,6 @@
      "upper": 0.5000892003874567
     }
    ],
-   "far": [
-    {
-     "argument": 9507.176140152676,
-     "logDensity": -4375.321661719801
-    },
-    {
-     "argument": 1901435228.0305355,
-     "logDensity": -950716332.4994836
-    },
-    {
-     "argument": 5.749647854952377e-07,
-     "logDensity": -1362.861773933132
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -3222,6 +4211,84 @@
      "upper": true,
      "value": 149.33386697973185,
      "slope": 6.897093199605464
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -55388.124274820395
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -51416.948017106
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -17338.68864079412
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -2003.4719214538266
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -640.3465464013016
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -351.1018439996187
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -300.13248966286795
+    },
+    {
+     "argument": 1,
+     "logDensity": -300.0589526381828
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -270.3045346381786
+    },
+    {
+     "argument": 7,
+     "logDensity": -159.0616016080896
+    },
+    {
+     "argument": 39,
+     "logDensity": -47.955390824588946
+    },
+    {
+     "argument": 300,
+     "logDensity": -27.479049513623902
+    },
+    {
+     "argument": 2000,
+     "logDensity": -737.0921706320687
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49447.60246823038
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999998595.645984
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -3383,20 +4450,6 @@
      "upper": 0.5000652278270343
     }
    ],
-   "far": [
-    {
-     "argument": 10799.520041533284,
-     "logDensity": -4811.828219359993
-    },
-    {
-     "argument": 2159904008.3066564,
-     "logDensity": -1079949902.6685188
-    },
-    {
-     "argument": 3.765973182310762e-05,
-     "logDensity": -1826.8660572068684
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -3529,6 +4582,84 @@
      "upper": true,
      "value": 249.33365590270742,
      "slope": 8.910712866522283
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -92874.25698131385
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -86219.85352244107
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -29115.743216188745
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -3418.8935783752454
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1134.734166125102
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -649.888313452012
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -564.3116251039431
+    },
+    {
+     "argument": 1,
+     "logDensity": -564.1880630625787
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -514.1603896571664
+    },
+    {
+     "argument": 7,
+     "logDensity": -325.89520457972
+    },
+    {
+     "argument": 39,
+     "logDensity": -128.90641894250263
+    },
+    {
+     "argument": 300,
+     "logDensity": -6.419036205209865
+    },
+    {
+     "argument": 2000,
+     "logDensity": -621.1761580793606
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -49136.08530540627
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999997708.482548
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -3690,20 +4821,6 @@
      "upper": 0.5000304526344981
     }
    ],
-   "far": [
-    {
-     "argument": 18361.832722783234,
-     "logDensity": -7233.409091166518
-    },
-    {
-     "argument": 3672366544.5566473,
-     "logDensity": -1836175233.9408033
-    },
-    {
-     "argument": 0.01032656981758432,
-     "logDensity": -5233.639124439375
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -3836,6 +4953,84 @@
      "upper": true,
      "value": 999.3334236090035,
      "slope": 17.83628917291937
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -374427.285329411
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -347648.67786185036
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -117850.68558104458
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -14441.589054682045
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -5249.674363449764
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3297.819883741119
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2952.688190308165
+    },
+    {
+     "argument": 1,
+     "logDensity": -2952.1894406417064
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2750.1123516957327
+    },
+    {
+     "argument": 7,
+     "logDensity": -1984.1802762631053
+    },
+    {
+     "argument": 39,
+     "logDensity": -1143.0721792230129
+    },
+    {
+     "argument": 300,
+     "logDensity": -255.50198578826223
+    },
+    {
+     "argument": 2000,
+     "logDensity": -158.83911333020745
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -47206.73963362156
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999991461.789826
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -3997,20 +5192,6 @@
      "upper": 0.5008463575452295
     }
    ],
-   "far": [
-    {
-     "argument": 95570.67972977468,
-     "logDensity": -28988.13171231189
-    },
-    {
-     "argument": 19114135945.954933,
-     "logDensity": -9556973845.991982
-    },
-    {
-     "argument": 0.740000101052628,
-     "logDensity": -53833.856274807236
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -4143,6 +5324,84 @@
      "upper": true,
      "value": 12344.333379119604,
      "slope": 62.68460966621406
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -4646287.12090021
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -4315096.387461232
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1473015.6071786813
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -194079.25605153354
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -80396.02984023145
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -56253.22486223165
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -51981.89112521465
+    },
+    {
+     "argument": 1,
+     "logDensity": -51975.71703740594
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -49473.639122716406
+    },
+    {
+     "argument": 7,
+     "logDensity": -39969.532552511075
+    },
+    {
+     "argument": 39,
+     "logDensity": -29385.046338316828
+    },
+    {
+     "argument": 300,
+     "logDensity": -16924.323495065197
+    },
+    {
+     "argument": 2000,
+     "logDensity": -6066.247508341981
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -30923.19753034218
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4999909871.178023
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
     }
    ]
   },
@@ -4304,20 +5563,6 @@
      "upper": 0.4998119368033945
     }
    ],
-   "far": [
-    {
-     "argument": 5266553.8879311,
-     "logDensity": -1302598.6598835732
-    },
-    {
-     "argument": 1053310777586.2201,
-     "logDensity": -526647955090.7093
-    },
-    {
-     "argument": 94.85178162997614,
-     "logDensity": -4131643.875014059
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -4451,6 +5696,84 @@
      "value": 999999.333687903,
      "slope": 564.1895397329931
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -378627041.1573579
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -351794822.8103181
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -121536774.02793214
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -17920652.075858448
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -8710330.129563008
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -6754322.78387194
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -6408250.38540544
+    },
+    {
+     "argument": 1,
+     "logDensity": -6407750.136739148
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -6205018.238150174
+    },
+    {
+     "argument": 7,
+     "logDensity": -5434800.00812164
+    },
+    {
+     "argument": 39,
+     "logDensity": -4575991.977235971
+    },
+    {
+     "argument": 300,
+     "logDensity": -3556014.1031935224
+    },
+    {
+     "argument": 2000,
+     "logDensity": -2608306.0078705666
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -701298.4171794989
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4994894847.197619
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -5e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5e+307
+    }
    ]
   },
   {
@@ -4583,20 +5906,6 @@
      "upper": 0.49999989999931255
     }
    ],
-   "far": [
-    {
-     "argument": 8.022128528332647e+196,
-     "logDensity": -501.904112760152
-    },
-    {
-     "argument": 1.6044257056665295e+202,
-     "logDensity": -515.3307926702352
-    },
-    {
-     "argument": -1.6044257056665295e+202,
-     "logDensity": -515.3307926702352
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-20,
@@ -4705,6 +6014,84 @@
      "upper": true,
      "value": 6.752553579363721e-07,
      "slope": 2.0000004000542475e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.909920741368282
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.909920741368282
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.909920741368282
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.909920741368282
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.910470466551478
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2.5989403740407346
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -3.2277627321235625
+    },
+    {
+     "argument": 1,
+     "logDensity": -3.2287631414073856
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -3.6462709730008442
+    },
+    {
+     "argument": 7,
+     "logDensity": -5.317965011655268
+    },
+    {
+     "argument": 39,
+     "logDensity": -7.2062965124897405
+    },
+    {
+     "argument": 300,
+     "logDensity": -9.4505038757476
+    },
+    {
+     "argument": 2000,
+     "logDensity": -11.537335261761298
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -15.840560553987759
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -28.50477856544951
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -256.46070277186004
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -383.10288288653254
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -763.02942323055
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -783.2921720488977
     }
    ]
   },
@@ -4852,20 +6239,6 @@
      "upper": 0.499999900001331
     }
    ],
-   "far": [
-    {
-     "argument": 5.1424557815817e+199,
-     "logDensity": -691.6083396858818
-    },
-    {
-     "argument": 1.02849115631634e+205,
-     "logDensity": -709.9174486541771
-    },
-    {
-     "argument": -1.02849115631634e+205,
-     "logDensity": -709.9174486541771
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -4986,6 +6359,84 @@
      "upper": true,
      "value": 3.708149354709629e-07,
      "slope": 2.0000004000573164e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.3105329259115095
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.3105329259115095
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.3105329259115095
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.3105329259115095
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.3106829109135092
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.6146317569926327
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.133491975820129
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.1344921424125918
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.5890939950903284
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.756872813512452
+    },
+    {
+     "argument": 39,
+     "logDensity": -7.325982288334238
+    },
+    {
+     "argument": 300,
+     "logDensity": -10.386071189970863
+    },
+    {
+     "argument": 2000,
+     "logDensity": -13.231747094394587
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -19.09978150882431
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -36.369169706242154
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -347.2181572604383
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -519.9120392349918
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1037.993685158652
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1065.6247062745806
     }
    ]
   },
@@ -5133,20 +6584,6 @@
      "upper": 0.4999998999997662
     }
    ],
-   "far": [
-    {
-     "argument": 1.5915494309189532e+100,
-     "logDensity": -462.5911645378279
-    },
-    {
-     "argument": 3.1830988618379065e+105,
-     "logDensity": -487.0033098288883
-    },
-    {
-     "argument": -3.1830988618379065e+105,
-     "logDensity": -487.0033098288883
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -5267,6 +6704,84 @@
      "upper": true,
      "value": 3.141592653680235e-07,
      "slope": 2.0000004000574598e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.1447298858494002
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.1447298858494002
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.1447298858494002
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.1447298858494002
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.1448298808497335
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.3678734371636099
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.8368770665761371
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.8378770664093456
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.3233848821910463
+    },
+    {
+     "argument": 7,
+     "logDensity": -5.056752891277546
+    },
+    {
+     "argument": 39,
+     "logDensity": -8.47251042427103
+    },
+    {
+     "argument": 300,
+     "logDensity": -12.552305946211186
+    },
+    {
+     "argument": 2000,
+     "logDensity": -16.346535054933533
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -24.170580815889856
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -47.196431745730315
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -461.6617484846585
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -691.9202577840631
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1382.695785682277
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1419.5371471701815
     }
    ]
   },
@@ -5428,20 +6943,6 @@
      "upper": 0.499999900000959
     }
    ],
-   "far": [
-    {
-     "argument": 3.535533905932737e+150,
-     "logDensity": -1039.951884813783
-    },
-    {
-     "argument": 7.071067811865475e+155,
-     "logDensity": -1076.5701027503735
-    },
-    {
-     "argument": -7.071067811865475e+155,
-     "logDensity": -1076.5701027503735
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -5574,6 +7075,84 @@
      "upper": true,
      "value": 2.82842712482758e-07,
      "slope": 2.0000004000575115e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.0397207708399179
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.0397207708399179
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.0397207708399179
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.0397207708399179
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.0397957689649804
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.2163953243244932
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.6469185998540812
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.6479184330021646
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.170378474404488
+    },
+    {
+     "argument": 7,
+     "logDensity": -5.897738449086488
+    },
+    {
+     "argument": 39,
+     "logDensity": -10.992656029342744
+    },
+    {
+     "argument": 300,
+     "logDensity": -17.11138075693157
+    },
+    {
+     "argument": 2000,
+     "logDensity": -22.80270812862606
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -34.53877639521068
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -69.07755278982137
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -690.7755278982137
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1036.1632918473206
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2072.326583694641
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -2127.588625926498
     }
    ]
   },
@@ -5735,20 +7314,6 @@
      "upper": 0.49999989999996497
     }
    ],
-   "far": [
-    {
-     "argument": 5.1655541802232646e+100,
-     "logDensity": -926.4057510383681
-    },
-    {
-     "argument": 1.033110836044653e+106,
-     "logDensity": -975.2300416204888
-    },
-    {
-     "argument": -1.033110836044653e+106,
-     "logDensity": -975.2300416204888
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -5881,6 +7446,84 @@
      "upper": true,
      "value": 2.720699046429607e-07,
      "slope": 2.0000004000575255e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.0008888496235098
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.0008888496235098
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.0008888496235098
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.0008888496235098
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.0009555151790899
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.1609742649705825
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.5752532446937695
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.5762529945270716
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.120120425494355
+    },
+    {
+     "argument": 7,
+     "logDensity": -6.706151709450145
+    },
+    {
+     "argument": 39,
+     "logDensity": -13.461851744780473
+    },
+    {
+     "argument": 300,
+     "logDensity": -21.618860836467675
+    },
+    {
+     "argument": 2000,
+     "logDensity": -29.207275610455056
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -44.855366132768204
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -90.90706799204912
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -919.8377014699056
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1380.3547200687146
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2761.905775865142
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -2835.5884988409516
     }
    ]
   },
@@ -6042,20 +7685,6 @@
      "upper": 0.49999989999917355
     }
    ],
-   "far": [
-    {
-     "argument": 3.3547277003317416e+67,
-     "logDensity": -851.9974929427765
-    },
-    {
-     "argument": 6.709455400663484e+72,
-     "logDensity": -919.1308924931925
-    },
-    {
-     "argument": -6.709455400663484e+72,
-     "logDensity": -919.1308924931925
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -6188,6 +7817,84 @@
      "upper": true,
      "value": 2.648678110506734e-07,
      "slope": 2.0000004000575342e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9740606892902965
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9740606892902965
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9740606892902965
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9740606892902965
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9741217997224054
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.1227455477835548
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.5249054201307801
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.5259051018112122
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0890897365877485
+    },
+    {
+     "argument": 7,
+     "logDensity": -7.781972396385935
+    },
+    {
+     "argument": 39,
+     "logDensity": -16.995560984586536
+    },
+    {
+     "argument": 300,
+     "logDensity": -28.208788955327265
+    },
+    {
+     "argument": 2000,
+     "logDensity": -38.64281446938526
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -60.1589379067293
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -123.48002796282806
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1263.2596489948808
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1896.4705495682433
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3796.1032512883307
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -3897.416995380069
     }
    ]
   },
@@ -6349,20 +8056,6 @@
      "upper": 0.49999989999914535
     }
    ],
-   "far": [
-    {
-     "argument": 1.282262859474099e+31,
-     "logDensity": -776.1960861884484
-    },
-    {
-     "argument": 2.564525718948198e+36,
-     "logDensity": -910.4628852892803
-    },
-    {
-     "argument": -2.564525718948198e+36,
-     "logDensity": -910.4628852892803
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -6495,6 +8188,84 @@
      "upper": true,
      "value": 2.569978035004425e-07,
      "slope": 2.000000400057543e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9438973521509523
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9438973521509523
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9438973521509523
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9438973521509523
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.943952351875954
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0797067213979956
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4671037502455302
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.468103341074739
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0600719941327488
+    },
+    {
+     "argument": 7,
+     "logDensity": -10.706135282165159
+    },
+    {
+     "argument": 39,
+     "logDensity": -28.61489951680096
+    },
+    {
+     "argument": 300,
+     "logDensity": -51.021897639064925
+    },
+    {
+     "argument": 2000,
+     "logDensity": -71.88962014562942
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -114.92185946085621
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -241.56403957002874
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2521.123281634134
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -3787.545082780859
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -7586.810486221035
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -7789.437974404511
     }
    ]
   },
@@ -6656,20 +8427,6 @@
      "upper": 0.49999990000000893
     }
    ],
-   "far": [
-    {
-     "argument": 250892876802.5254,
-     "logDensity": -761.9057597889065
-    },
-    {
-     "argument": 5.017857536050508e+16,
-     "logDensity": -1140.2940118003419
-    },
-    {
-     "argument": -5.017857536050508e+16,
-     "logDensity": -1140.2940118003419
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -6802,6 +8559,84 @@
      "upper": true,
      "value": 2.5276002261960695e-07,
      "slope": 2.0000004000575475e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9272703253788457
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9272703253788457
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9272703253788457
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9272703253788457
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9273219919594013
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0559017690066197
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4345130469080043
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4355125791352041
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0482405798630503
+    },
+    {
+     "argument": 7,
+     "logDensity": -15.93515262285427
+    },
+    {
+     "argument": 39,
+     "logDensity": -62.08186593885179
+    },
+    {
+     "argument": 300,
+     "logDensity": -125.03113342970454
+    },
+    {
+     "argument": 2000,
+     "logDensity": -183.83680340498407
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -305.10940037019253
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -662.0100897377696
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -7086.222499191157
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -10655.229393331927
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -21362.25007575424
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -21933.291178816762
     }
    ]
   },
@@ -6963,20 +8798,6 @@
      "upper": 0.4999998999986484
     }
    ],
-   "far": [
-    {
-     "argument": 51637.971996926746,
-     "logDensity": -856.3667303172075
-    },
-    {
-     "argument": 10327594399.38535,
-     "logDensity": -2076.973993013845
-    },
-    {
-     "argument": -10327594399.38535,
-     "logDensity": -2076.973993013845
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -7109,6 +8930,84 @@
      "upper": true,
      "value": 2.512966035175923e-07,
      "slope": 2.0000004000575488e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9214637427930916
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9214637427930916
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9214637427930916
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9214637427930916
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9215142478180891
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.047567214428585
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.422981025478028
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4239805354681636
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0451065353960214
+    },
+    {
+     "argument": 7,
+     "logDensity": -21.026084924269348
+    },
+    {
+     "argument": 39,
+     "logDensity": -140.6745426473851
+    },
+    {
+     "argument": 300,
+     "logDensity": -341.59868847384877
+    },
+    {
+     "argument": 2000,
+     "logDensity": -531.256954674958
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -922.4580182280864
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -2073.7505642301094
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -22797.01640117652
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -34309.94186614675
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -68848.71826105744
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -70690.78633545266
     }
    ]
   },
@@ -7270,20 +9169,6 @@
      "upper": 0.49999990000144073
     }
    ],
-   "far": [
-    {
-     "argument": 1232.1325881721882,
-     "logDensity": -1094.239199630139
-    },
-    {
-     "argument": 246426517.63443765,
-     "logDensity": -4157.942768768586
-    },
-    {
-     "argument": -246426517.63443765,
-     "logDensity": -4157.942768768586
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -7416,6 +9301,84 @@
      "upper": true,
      "value": 2.5091361500189216e-07,
      "slope": 2.0000004000575493e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9199385305380573
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9199385305380573
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9199385305380573
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9199385305380573
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9199887305280173
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0453758223400407
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4199376958849057
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4209371998650075
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0443860726577814
+    },
+    {
+     "argument": 7,
+     "logDensity": -23.382261799357277
+    },
+    {
+     "argument": 39,
+     "logDensity": -246.62869788057174
+    },
+    {
+     "argument": 300,
+     "logDensity": -739.9741223013147
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1215.8109541887818
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -2197.7208881838533
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5087.465176753881
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -57102.862427489374
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -86000.30534456465
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -172692.63409579048
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -177316.2249625225
     }
    ]
   },
@@ -7577,20 +9540,6 @@
      "upper": 0.4999998999982056
     }
    ],
-   "far": [
-    {
-     "argument": 271.45694276525876,
-     "logDensity": -2159.741408500204
-    },
-    {
-     "argument": 54291388.55305175,
-     "logDensity": -14371.273729729119
-    },
-    {
-     "argument": -54291388.55305175,
-     "logDensity": -14371.273729729119
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -7723,6 +9672,84 @@
      "upper": true,
      "value": 2.5072550100059754e-07,
      "slope": 2.0000004000575493e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9191885331630061
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9191885331630061
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9191885331630061
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9191885331630061
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9192385831605037
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0442978951442883
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.418438948873311
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4194384498713144
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0440485396728882
+    },
+    {
+     "argument": 7,
+     "logDensity": -24.861771904950146
+    },
+    {
+     "argument": 39,
+     "logDensity": -463.7093404601573
+    },
+    {
+     "argument": 300,
+     "logDensity": -2258.6043715448463
+    },
+    {
+     "argument": 2000,
+     "logDensity": -4152.2161427662095
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -8068.0261118878
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -19592.464452273
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -227032.35548010658
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -342276.7393844586
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -688009.8910975145
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -706448.9925222108
     }
    ]
   },
@@ -7884,20 +9911,6 @@
      "upper": 0.4999998999991637
     }
    ],
-   "far": [
-    {
-     "argument": 190.50929166209886,
-     "logDensity": -8465.15286398252
-    },
-    {
-     "argument": 38101858.332419775,
-     "logDensity": -157354.02747954905
-    },
-    {
-     "argument": -38101858.332419775,
-     "logDensity": -157354.02747954905
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -8030,6 +10043,84 @@
      "upper": true,
      "value": 2.506679037231522e-07,
      "slope": 2.0000004000575496e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9189587843184619
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9189587843184619
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9189587843184619
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9189587843184619
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9190087883684821
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0439676440953163
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4179795348045683
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4189790348854852
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.043947397218589
+    },
+    {
+     "argument": 7,
+     "logDensity": -25.372444822455666
+    },
+    {
+     "argument": 39,
+     "logDensity": -718.1516663693595
+    },
+    {
+     "argument": 300,
+     "logDensity": -13057.420987766376
+    },
+    {
+     "argument": 2000,
+     "logDensity": -35704.81028898116
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -83983.63185168707
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -226122.2020216457
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2784616.6022510496
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -4206002.380156274
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -8470159.713871947
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -8697581.438336784
     }
    ]
   },
@@ -8191,20 +10282,6 @@
      "upper": 0.499999900001153
     }
    ],
-   "far": [
-    {
-     "argument": 185.29910436387195,
-     "logDensity": -16880.656345452026
-    },
-    {
-     "argument": 37059820.872774385,
-     "logDensity": -10520300.105980812
-    },
-    {
-     "argument": -37059820.872774385,
-     "logDensity": -10520300.105980812
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -8337,6 +10414,84 @@
      "upper": true,
      "value": 2.5066289013602534e-07,
      "slope": 2.0000004000575496e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9189387832046727
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9189387832046727
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9189387832046727
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9189387832046727
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9189887832546703
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0439388925796598
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4179395332035905
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4189390332045895
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.0439386425803057
+    },
+    {
+     "argument": 7,
+     "logDensity": -25.418363052211888
+    },
+    {
+     "argument": 39,
+     "logDensity": -760.8419242445356
+    },
+    {
+     "argument": 300,
+     "logDensity": -43089.81014815749
+    },
+    {
+     "argument": 2000,
+     "logDensity": -804720.6798747896
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -4605225.707647225
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -16118112.687992759
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -223350978.29011524
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -338480348.0690722
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -683868457.4059429
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -702289156.5705761
     }
    ]
   },
@@ -8498,20 +10653,6 @@
      "upper": 0.49999990000112804
     }
    ],
-   "far": [
-    {
-     "argument": 185.23554510147162,
-     "logDensity": -17156.728215051335
-    },
-    {
-     "argument": 37047109.02029432,
-     "logDensity": -7066068331.333587
-    },
-    {
-     "argument": -37047109.02029432,
-     "logDensity": -7066068331.333587
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -8645,6 +10786,84 @@
      "value": 2.5066282753297635e-07,
      "slope": 2.0000004000575496e-07
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.9189385334546727
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.9189385334546727
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.9189385334546727
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.9189385334546727
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.9189885334547228
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.0439385335640476
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4179390337046718
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4189385337046727
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.043938533314048
+    },
+    {
+     "argument": 7,
+     "logDensity": -25.418937957704692
+    },
+    {
+     "argument": 39,
+     "logDensity": -761.4183609342906
+    },
+    {
+     "argument": 300,
+     "logDensity": -44998.89410502323
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1996011.5557032705
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -1198947638.5170715
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -12664218025.055408
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -219896876601.7472
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -335026131366.57874
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -680413895661.0734
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -698834576423.4464
+    }
    ]
   },
   {
@@ -8749,20 +10968,6 @@
      "upper": 0.49999980597411214
     }
    ],
-   "far": [
-    {
-     "argument": 3.3539992299663486e+201,
-     "logDensity": -1156.8139767843743
-    },
-    {
-     "argument": 6.707998459932698e+206,
-     "logDensity": -1187.3291583981998
-    },
-    {
-     "argument": 2.6143250950296063e-142,
-     "logDensity": 319.05227024996134
-    }
-   ],
    "quantiles": [
     {
      "probability": 0.2,
@@ -8847,6 +11052,84 @@
      "upper": true,
      "value": 1.0124619202427202e-58,
      "slope": 0.0050000020000004
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 735.3940949670864
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 681.9978736640346
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 223.78344015821955
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.586945080602252
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.7416824254604243
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -4.636601395406043
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -5.327784420937255
+    },
+    {
+     "argument": 1,
+     "logDensity": -5.328784918777476
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -5.734720627229739
+    },
+    {
+     "argument": 7,
+     "logDensity": -7.294670428759187
+    },
+    {
+     "argument": 39,
+     "logDensity": -9.152957969836994
+    },
+    {
+     "argument": 300,
+     "logDensity": -12.042226663713638
+    },
+    {
+     "argument": 2000,
+     "logDensity": -15.952181842460238
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -25.526405873770585
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -54.30421134033156
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -572.3858572188418
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -860.2089938430976
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1723.6784037158648
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1769.7301055757455
     }
    ]
   },
@@ -8973,20 +11256,6 @@
      "upper": 0.4999999151224482
     }
    ],
-   "far": [
-    {
-     "argument": 9154760294838304.0,
-     "logDensity": -764.5456502738886
-    },
-    {
-     "argument": 1.8309520589676607e+21,
-     "logDensity": -1081.9035390576662
-    },
-    {
-     "argument": 7.320281994054912e-273,
-     "logDensity": 615.7031998482353
-    }
-   ],
    "quantiles": [
     {
      "probability": 0.002,
@@ -9089,6 +11358,84 @@
      "upper": true,
      "value": 4.5555137780808494e-29,
      "slope": 0.0100000040000008
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 732.3499403294011
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 679.2220417464652
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 223.31019333364412
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 18.14986154787366
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.08671242843810208
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3.9645166638787295
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -4.654732377167532
+    },
+    {
+     "argument": 1,
+     "logDensity": -4.655732872499779
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -5.062142829793385
+    },
+    {
+     "argument": 7,
+     "logDensity": -6.642112063754204
+    },
+    {
+     "argument": 39,
+     "logDensity": -8.659800969352883
+    },
+    {
+     "argument": 300,
+     "logDensity": -13.12682594220418
+    },
+    {
+     "argument": 2000,
+     "logDensity": -26.87116879691505
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -108.91996447136165
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -407.63847057220164
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5795.687581925769
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -8789.048202818029
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -17769.130065494806
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -18248.067764837568
     }
    ]
   },
@@ -9194,20 +11541,6 @@
      "upper": 0.4999999152452839
     }
    ],
-   "far": [
-    {
-     "argument": 2.3780780722027646e+138,
-     "logDensity": -325.53883793048794
-    },
-    {
-     "argument": 4.756156144405529e+143,
-     "logDensity": -337.8059409392458
-    },
-    {
-     "argument": 1.788384492356869e-92,
-     "logDensity": -510.50244037028426
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -9292,6 +11625,84 @@
      "upper": true,
      "value": 1.2282074897273165e+58,
      "slope": 0.005
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1843.4613305203607
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1709.2999704624417
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -558.0074239654189
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -39.92577828710859
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.1625187854655095
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -4.636074381555179
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -5.326690363129875
+    },
+    {
+     "argument": 1,
+     "logDensity": -5.327690860963695
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -5.733516231560759
+    },
+    {
+     "argument": 7,
+     "logDensity": -7.279042224177137
+    },
+    {
+     "argument": 39,
+     "logDensity": -9.004695131521895
+    },
+    {
+     "argument": 300,
+     "logDensity": -11.055005368700522
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12.961596766644917
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -16.893177433601096
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -28.46366747582525
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -236.73248913713618
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -352.43739006008695
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -699.5520928289394
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -718.0648769766115
     }
    ]
   },
@@ -9425,20 +11836,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 1.2988607727173677e+132,
-     "logDensity": -352.39295735843405
-    },
-    {
-     "argument": 2.5977215454347353e+137,
-     "logDensity": -366.4299409007937
-    },
-    {
-     "argument": 3.849527297324885e-136,
-     "logDensity": 262.473249385781
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-20,
@@ -9547,6 +11944,84 @@
      "upper": true,
      "value": 1.0000015923157688,
      "slope": 0.12560335277702736
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 630.2142315755625
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 584.59936915587
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 193.1599033468823
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.012143732807797
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.3515800012223338
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2.092293986568089
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.7667732489835264
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.767773711779577
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -3.1793621190657797
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.83768564681256
+    },
+    {
+     "argument": 39,
+     "logDensity": -6.780520793055974
+    },
+    {
+     "argument": 300,
+     "logDensity": -9.120177740494027
+    },
+    {
+     "argument": 2000,
+     "logDensity": -11.301017348597483
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -15.799696842312356
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -29.039558127073118
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -267.35711525192687
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -399.75575809908446
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -796.9516866405573
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -818.1354694961026
     }
    ]
   },
@@ -9694,20 +12169,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 2.0264236728467557e+200,
-     "logDensity": -692.9796665368459
-    },
-    {
-     "argument": 4.0528473456935115e+205,
-     "logDensity": -711.2887755051412
-    },
-    {
-     "argument": 2.46740110027234e-204,
-     "logDensity": 233.2673668942538
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -9828,6 +12289,84 @@
      "upper": true,
      "value": 1.0000006283187282,
      "slope": 0.31830994984576494
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 371.07530607484125
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 344.2430340632574
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 113.98452476385289
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 10.368195579020828
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.1479048762914774
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.2036214036775919
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.8368766912008714
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.8378770664093456
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.2637531717776374
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.197126502056893
+    },
+    {
+     "argument": 39,
+     "logDensity": -6.665390163028159
+    },
+    {
+     "argument": 300,
+     "logDensity": -9.703731387926377
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12.546583450204174
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -18.41412808325474
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -35.68350628086009
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -346.53249383495626
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -519.2263758095097
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1037.3080217331699
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1064.9390428490985
     }
    ]
   },
@@ -9982,20 +12521,6 @@
      "upper": 0.49999868395662184
     }
    ],
-   "far": [
-    {
-     "argument": 3.7773751694820435e+61,
-     "logDensity": -838.9999995894034
-    },
-    {
-     "argument": 7.554750338964087e+66,
-     "logDensity": -912.2364354625844
-    },
-    {
-     "argument": 1.651196775006299e-204,
-     "logDensity": 233.6690319616507
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -10123,6 +12648,84 @@
      "value": 0.48973715510466126,
      "slope": 0.4186748415946619
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 371.27613860853967
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 344.4438665969559
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 114.18535729755133
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 10.569028112764276
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.353190489011134
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.8656696648028556
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.467103068179297
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.468103341074739
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.9153205892684073
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.835307807520546
+    },
+    {
+     "argument": 39,
+     "logDensity": -11.516471803356971
+    },
+    {
+     "argument": 300,
+     "logDensity": -22.682718214147357
+    },
+    {
+     "argument": 2000,
+     "logDensity": -33.91252557624691
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -57.357782103006905
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -126.43478492582645
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1369.830735137111
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -2060.606263035325
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -4132.932846729966
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -4243.45693119368
+    }
    ]
   },
   {
@@ -10131,7 +12734,7 @@
     {
      "argument": 1e-100,
      "density": 1.0,
-     "logDensity": 0.0,
+     "logDensity": -1.2857142857142858e-100,
      "lower": 1e-100,
      "upper": 1.0
     },
@@ -10276,20 +12879,6 @@
      "upper": 0.49999909341386295
     }
    ],
-   "far": [
-    {
-     "argument": 9.06408068865462e+86,
-     "logDensity": -895.3824350465139
-    },
-    {
-     "argument": 1.812816137730924e+92,
-     "logDensity": -950.3097619513998
-    },
-    {
-     "argument": 1.0000000000000001e-104,
-     "logDensity": 2.6727647100921956e-51
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -10416,6 +13005,84 @@
      "upper": true,
      "value": 0.7665480335184263,
      "slope": 0.6288264180403502
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -5e-324
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.2857142857142858e-300
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.2857142857142858e-100
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.2857142856959184e-10
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.01283881042082901
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.6008912668103518
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.1299148161365027
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.1309149272640773
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.6050372477242958
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.943755299006494
+    },
+    {
+     "argument": 39,
+     "logDensity": -11.235334983457514
+    },
+    {
+     "argument": 300,
+     "logDensity": -20.081783889018833
+    },
+    {
+     "argument": 2000,
+     "logDensity": -28.57449582711374
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -46.170888731380685
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -97.9788958280779
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1030.5258584890914
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1548.6075044127517
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3102.8524421837324
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -3185.745505531518
     }
    ]
   },
@@ -10577,20 +13244,6 @@
      "upper": 0.5000014865936653
     }
    ],
-   "far": [
-    {
-     "argument": 9.128709291752768e+150,
-     "logDensity": -1040.9004448062258
-    },
-    {
-     "argument": 1.8257418583505537e+156,
-     "logDensity": -1077.5186627428163
-    },
-    {
-     "argument": 7.238446977586417e-205,
-     "logDensity": -234.13503596182017
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -10723,6 +13376,84 @@
      "upper": true,
      "value": 0.9405343505769611,
      "slope": 0.6859976888409481
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -371.32980322938596
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -344.4975312178022
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -114.23902191839764
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -10.62269273392808
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.438504413624851
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.5709289178901957
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.0674224551156855
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.0684225264693314
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.5452360229586002
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.550847317286781
+    },
+    {
+     "argument": 39,
+     "logDensity": -9.211223091299505
+    },
+    {
+     "argument": 300,
+     "logDensity": -15.229748528820252
+    },
+    {
+     "argument": 2000,
+     "logDensity": -20.90791994964143
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -32.64170307638036
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -67.18043280540216
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -688.8784079133278
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1034.2661718624347
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2070.429463709755
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -2125.6915059416124
     }
    ]
   },
@@ -10877,20 +13608,6 @@
      "upper": 0.5000060888023015
     }
    ],
-   "far": [
-    {
-     "argument": 5e+100,
-     "logDensity": -463.73589442367734
-    },
-    {
-     "argument": 1e+106,
-     "logDensity": -488.1480397147377
-    },
-    {
-     "argument": 4e-125,
-     "logDensity": -426.4482458331442
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -11017,6 +13734,84 @@
      "upper": true,
      "value": 1.2519255976680945,
      "slope": 0.6053543824320594
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1113.4530903205123
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1032.956274285761
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -342.1807463875473
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -31.331758834226143
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -3.7871618614888947
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.6709589660375259
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.1766526853920798
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.1776528281742453
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.6382909394411351
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.086314777152464
+    },
+    {
+     "argument": 39,
+     "logDensity": -7.362837887869139
+    },
+    {
+     "argument": 300,
+     "logDensity": -11.412228507630628
+    },
+    {
+     "argument": 2000,
+     "logDensity": -15.202504849093497
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -23.02586492991246
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -46.05170186002091
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -460.51701859880916
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -690.7755278982137
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1381.5510557964274
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1418.3924172843322
     }
    ]
   },
@@ -11171,20 +13966,6 @@
      "upper": 0.500001293853586
     }
    ],
-   "far": [
-    {
-     "argument": 3.028106689453125e+200,
-     "logDensity": -693.3813316042427
-    },
-    {
-     "argument": 6.05621337890625e+205,
-     "logDensity": -711.690440572538
-    },
-    {
-     "argument": 1.3236704790129713e-65,
-     "logDensity": -585.8301693446651
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -11311,6 +14092,84 @@
      "upper": true,
      "value": 2.041913595839807,
      "slope": 0.4186747443065822
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -2966.0399670262086
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2751.3817909335385
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -909.313716538302
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -80.38308306594553
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -7.224566073559853
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.9069451436777848
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.46710306830345
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.468103341074739
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.9070568805698402
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.9407780681896827
+    },
+    {
+     "argument": 39,
+     "logDensity": -6.453324336084627
+    },
+    {
+     "argument": 300,
+     "logDensity": -9.501404091980916
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12.345526034589305
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -18.213291049603544
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -35.482673747116635
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -346.3316613012578
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -519.0255432758113
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1037.1071891994716
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1064.7382103154
     }
    ]
   },
@@ -11472,20 +14331,6 @@
      "upper": 0.4999984631950155
     }
    ],
-   "far": [
-    {
-     "argument": 2.030044434314967e+49,
-     "logDensity": -812.536660625526
-    },
-    {
-     "argument": 4.060088868629934e+54,
-     "logDensity": -901.0306873056197
-    },
-    {
-     "argument": 2.85286901190623e-138,
-     "logDensity": -393.97944584453705
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -11618,6 +14463,84 @@
      "upper": true,
      "value": 0.9045173413685801,
      "slope": 0.9776585616670043
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -928.6440136532551
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -861.5633336242958
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -285.9170603757843
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -26.876237414260157
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -3.880931535849807
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.36723045428789175
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.7065440269565512
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.7075436993862517
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.257242906010452
+    },
+    {
+     "argument": 7,
+     "logDensity": -6.358454476894494
+    },
+    {
+     "argument": 39,
+     "logDensity": -16.555534901300927
+    },
+    {
+     "argument": 300,
+     "logDensity": -30.840652657156056
+    },
+    {
+     "argument": 2000,
+     "logDensity": -44.52822834402305
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -72.87883387637275
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -156.34730739193617
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1658.78408056819
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -2493.4711767785316
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -4997.532465409556
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -5131.0824008032105
     }
    ]
   },
@@ -11779,20 +14702,6 @@
      "upper": 0.4999972328979891
     }
    ],
-   "far": [
-    {
-     "argument": 2.3783344701663693e+21,
-     "logDensity": -761.4297337767542
-    },
-    {
-     "argument": 4.756668940332739e+26,
-     "logDensity": -956.726896105237
-    },
-    {
-     "argument": 4.297435633641015e-55,
-     "logDensity": -619.0616490267043
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -11925,6 +14834,84 @@
      "upper": true,
      "value": 0.9664668224064489,
      "slope": 1.6224036851555987
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -3715.3412004629186
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -3447.0184803470806
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1144.433387353035
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -108.27009550655445
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -16.250524232612918
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.43532945148494656
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.20575946941940462
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.2067578250576444
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -0.9835915296317975
+    },
+    {
+     "argument": 7,
+     "logDensity": -11.446312512114748
+    },
+    {
+     "argument": 39,
+     "logDensity": -33.82048922797639
+    },
+    {
+     "argument": 300,
+     "logDensity": -65.33352994026274
+    },
+    {
+     "argument": 2000,
+     "logDensity": -95.5394084467373
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -158.10606791961618
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -342.31235037095223
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -3658.034884277128
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -5500.102958672364
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -11026.307181858074
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -11321.038073761312
     }
    ]
   },
@@ -12086,20 +15073,6 @@
      "upper": 0.49999748700743213
     }
    ],
-   "far": [
-    {
-     "argument": 1.163484558293136e+51,
-     "logDensity": -816.2236550781867
-    },
-    {
-     "argument": 2.326969116586272e+56,
-     "logDensity": -901.6661635968978
-    },
-    {
-     "argument": 2.1023115389023645e-25,
-     "logDensity": -769.400993424081
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -12232,6 +15205,84 @@
      "upper": true,
      "value": 1.0346969221953242,
      "slope": 1.6224036271138411
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -10396.059742385993
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -9644.756126061648
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -3197.5178656783187
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -296.26064851107134
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -38.889662954886
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.6323305550370548
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.20575947003256892
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.2067578250576444
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -0.9432609521181619
+    },
+    {
+     "argument": 7,
+     "logDensity": -7.929178773650392
+    },
+    {
+     "argument": 39,
+     "logDensity": -19.000059952578773
+    },
+    {
+     "argument": 300,
+     "logDensity": -33.09529952851493
+    },
+    {
+     "argument": 2000,
+     "logDensity": -46.35135765286274
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -73.73140311063577
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -154.32179736643536
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1604.9504059518442
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -2410.85518849976
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -4828.569536143508
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -4957.514301351174
     }
    ]
   },
@@ -12393,20 +15444,6 @@
      "upper": 0.5000017994824403
     }
    ],
-   "far": [
-    {
-     "argument": 1401.6198371442363,
-     "logDensity": -3478.9716304242907
-    },
-    {
-     "argument": 280323967.42884725,
-     "logDensity": -3623035.471573079
-    },
-    {
-     "argument": 6.466805860963124e-125,
-     "logDensity": -426.92863377408503
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -12539,6 +15576,84 @@
      "upper": true,
      "value": 0.8702927722496688,
      "slope": 1.1926085942704434
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1114.6540601728643
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1034.1572441381131
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -343.3817162398994
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -32.53272868595322
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -4.926707694149665
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.28367774912724114
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.49295929127624016
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.4939585407821149
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.1357593161302848
+    },
+    {
+     "argument": 7,
+     "logDensity": -12.574868322823994
+    },
+    {
+     "argument": 39,
+     "logDensity": -89.98959225970478
+    },
+    {
+     "argument": 300,
+     "logDensity": -738.8800876370635
+    },
+    {
+     "argument": 2000,
+     "logDensity": -4961.782901012653
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -202714.2922809458
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5409889.64677675
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -109026416.06421718
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -166591158.51832297
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -339285385.8806403
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -348495744.6732973
     }
    ]
   },
@@ -12700,20 +15815,6 @@
      "upper": 0.5000201390600177
     }
    ],
-   "far": [
-    {
-     "argument": 7.731792336897729e+120,
-     "logDensity": -972.2383838100777
-    },
-    {
-     "argument": 1.5463584673795458e+126,
-     "logDensity": -1014.9596380694334
-    },
-    {
-     "argument": 3.5673011093988006e-07,
-     "logDensity": -1354517.559708095
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -12846,6 +15947,84 @@
      "upper": true,
      "value": 1.1490389984676201,
      "slope": 1.1926084645636081
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -366116222.6766243
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -339284004.32958454
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -109025955.54719858
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -5409843.595074889
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -231.8146271529623
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.5679371588743891
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.4929592921108125
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.4939585407821149
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.079752391385613
+    },
+    {
+     "argument": 7,
+     "logDensity": -5.1617823277916735
+    },
+    {
+     "argument": 39,
+     "logDensity": -10.88052093275252
+    },
+    {
+     "argument": 300,
+     "logDensity": -17.96552432701979
+    },
+    {
+     "argument": 2000,
+     "logDensity": -24.598360905438255
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -38.28921641831333
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -78.58443054583414
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -803.8987348387085
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1206.8511261126664
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2415.7082999345407
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -2480.1806825383737
     }
    ]
   },
@@ -12993,20 +16172,6 @@
      "upper": 0.5000007309840068
     }
    ],
-   "far": [
-    {
-     "argument": 22795.54281575211,
-     "logDensity": -3418.335203855514
-    },
-    {
-     "argument": 4559108563.150422,
-     "logDensity": -3610842.329195209
-    },
-    {
-     "argument": 1.9494574038394674e-137,
-     "logDensity": 265.45623376020666
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-20,
@@ -13127,6 +16292,84 @@
      "upper": true,
      "value": 0.04156546303825793,
      "slope": 0.1491888698330584
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 630.6616792317263
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 585.0468168120339
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 193.60735100304615
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.45959138898664
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.8005127561943812
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.5982068148467918
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.261381498664176
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.262381923947744
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.682027260214686
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.816404740645975
+    },
+    {
+     "argument": 39,
+     "logDensity": -11.076376833414612
+    },
+    {
+     "argument": 300,
+     "logDensity": -51.95858562578985
+    },
+    {
+     "argument": 2000,
+     "logDensity": -308.48327494887707
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -14791.30392313921
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -4003373.3080805023
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -107619743.08652587
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -165184485.54063168
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -337878712.90294904
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -347089071.695606
     }
    ]
   },
@@ -13288,20 +16531,6 @@
      "upper": 0.4999927466889204
     }
    ],
-   "far": [
-    {
-     "argument": 2231.242351958305,
-     "logDensity": -934.2255366624729
-    },
-    {
-     "argument": 446248470.391661,
-     "logDensity": -2777.1744956431585
-    },
-    {
-     "argument": 2.8886162356731787e-08,
-     "logDensity": -1589.796834277454
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -13434,6 +16663,84 @@
      "upper": true,
      "value": 0.9988876852019571,
      "slope": 6.173638796731889
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -73570.73353607947
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -68257.94367778588
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -22666.75883650378
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -2150.7256579435007
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -328.73939995521675
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -11.70850485110837
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 1.1281486680839423
+    },
+    {
+     "argument": 1,
+     "logDensity": 1.1271781957737783
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -4.312165300006605
+    },
+    {
+     "argument": 7,
+     "logDensity": -112.17157495327913
+    },
+    {
+     "argument": 39,
+     "logDensity": -332.4330293969758
+    },
+    {
+     "argument": 300,
+     "logDensity": -632.3181778865336
+    },
+    {
+     "argument": 2000,
+     "logDensity": -917.7238399491783
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -1508.2556340180672
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -3246.7036292941966
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -34538.83504304578
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -51923.35249515082
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -104076.90485146595
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -106858.42764380276
     }
    ]
   },
@@ -13595,20 +16902,6 @@
      "upper": 0.5004432839993328
     }
    ],
-   "far": [
-    {
-     "argument": 16.013838554209286,
-     "logDensity": -3121.4229717685657
-    },
-    {
-     "argument": 3202767.7108418574,
-     "logDensity": -27326.404902167546
-    },
-    {
-     "argument": 3.273251335358211e-05,
-     "logDensity": -22155.937643792084
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -13741,6 +17034,84 @@
      "upper": true,
      "value": 1.000033344412112,
      "slope": 26.594638771265362
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1856703.9661956755
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1722596.2706817798
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -571764.241203356
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -53889.82793862759
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -7912.448098921634
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -265.1864393808432
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 2.5880072507623773
+    },
+    {
+     "argument": 1,
+     "logDensity": 2.5875628826343218
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -87.20619310349538
+    },
+    {
+     "argument": 7,
+     "logDensity": -1733.0997841985595
+    },
+    {
+     "argument": 39,
+     "logDensity": -4774.5329966866075
+    },
+    {
+     "argument": 300,
+     "logDensity": -8777.625205232565
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12563.577906697508
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -20389.77230031926
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -43427.100156228684
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -458099.64955316635
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -688473.2881072207
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1379594.2037693835
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1416453.9859380322
     }
    ]
   },
@@ -13902,20 +17273,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 5.384586920044773,
-     "logDensity": -318965.70018199505
-    },
-    {
-     "argument": 1076917.3840089547,
-     "logDensity": -6251668.963873202
-    },
-    {
-     "argument": 9.285763372835337e-05,
-     "logDensity": -3949152.6215696735
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -14049,6 +17406,455 @@
      "value": 1.0000000005013259,
      "slope": 398.9422604543146
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -371526139.0443894
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -344693920.69734967
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -114435871.91496372
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -10819749.962990038
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1619378.3424477673
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -58885.52901169595
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 5.171544706082272
+    },
+    {
+     "argument": 1,
+     "logDensity": 5.295669315217519
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -20406.107055920456
+    },
+    {
+     "argument": 7,
+     "logDensity": -413335.9368330678
+    },
+    {
+     "argument": 39,
+     "logDensity": -1163949.8183814988
+    },
+    {
+     "argument": 300,
+     "logDensity": -2162072.2549739894
+    },
+    {
+     "argument": 2000,
+     "logDensity": -3107806.2294858913
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -5063331.769131319
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -10819796.014691899
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -114436332.43198232
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -172001074.8860881
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -344695302.2484055
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -353905661.0410624
+    }
+   ]
+  },
+  {
+   "name": "F 100000.0 10000000.0",
+   "points": [
+    {
+     "argument": 0.84268,
+     "density": 9.56328574767984e-297,
+     "logDensity": -681.6098412537626,
+     "lower": 1.0324335490848462e-300,
+     "upper": 1.0
+    },
+    {
+     "argument": 0.90743,
+     "density": 5.021424587583907e-97,
+     "logDensity": -221.73704034459016,
+     "lower": 9.912862505060925e-101,
+     "upper": 1.0
+    },
+    {
+     "argument": 0.95895,
+     "density": 2.1638721250051197e-17,
+     "logDensity": -38.37204731361751,
+     "lower": 1.0093341982487577e-20,
+     "upper": 1.0
+    },
+    {
+     "argument": 0.97498,
+     "density": 1.3010387602278038e-05,
+     "logDensity": -11.249762473241221,
+     "lower": 9.943168520724184e-09,
+     "upper": 0.9999999900568315
+    },
+    {
+     "argument": 0.98617,
+     "density": 0.7565217572484751,
+     "logDensity": -0.27902398575953286,
+     "lower": 0.0010004228864563503,
+     "upper": 0.9989995771135437
+    },
+    {
+     "argument": 0.98711,
+     "density": 1.4193963029880232,
+     "logDensity": 0.3502316424752444,
+     "lower": 0.0019943366155520314,
+     "upper": 0.998005663384448
+    },
+    {
+     "argument": 0.98846,
+     "density": 3.2395018567280807,
+     "logDensity": 1.1754195700603827,
+     "lower": 0.0049948105176865695,
+     "upper": 0.9950051894823134
+    },
+    {
+     "argument": 0.99121,
+     "density": 13.078003314336806,
+     "logDensity": 2.570931682567467,
+     "lower": 0.024992253105190237,
+     "upper": 0.9750077468948097
+    },
+    {
+     "argument": 0.99622,
+     "density": 62.50115465142449,
+     "logDensity": 4.1351850309944975,
+     "lower": 0.20027410830014028,
+     "upper": 0.7997258916998597
+    },
+    {
+     "argument": 0.99886,
+     "density": 86.04938701955027,
+     "logDensity": 4.45492139909412,
+     "lower": 0.4004140833434217,
+     "upper": 0.5995859166565782
+    },
+    {
+     "argument": 0.99999,
+     "density": 88.76401235011619,
+     "logDensity": 4.485981301528012,
+     "lower": 0.4996982019802091,
+     "upper": 0.5003017980197909
+    },
+    {
+     "argument": 1.176,
+     "density": 6.0046397882856105e-297,
+     "logDensity": -682.0752401507968,
+     "lower": 1.0,
+     "upper": 8.112536382320113e-301
+    },
+    {
+     "argument": 1.0987,
+     "density": 4.6435352965873773e-97,
+     "logDensity": -221.81527802692798,
+     "lower": 1.0,
+     "upper": 1.0428029444655493e-100
+    },
+    {
+     "argument": 1.0422,
+     "density": 2.059452925165921e-17,
+     "logDensity": -38.42150620367513,
+     "lower": 1.0,
+     "upper": 1.0160862762145655e-20
+    },
+    {
+     "argument": 1.0254,
+     "density": 1.313244949753104e-05,
+     "logDensity": -11.240424329735356,
+     "lower": 0.9999999896034832,
+     "upper": 1.0396516749088033e-08
+    },
+    {
+     "argument": 1.0139,
+     "density": 0.7664683950445405,
+     "logDensity": -0.2659618143389677,
+     "lower": 0.9989643732517574,
+     "upper": 0.001035626748242694
+    },
+    {
+     "argument": 1.013,
+     "density": 1.3856217734389447,
+     "logDensity": 0.3261489727895669,
+     "lower": 0.9980202196691385,
+     "upper": 0.001979780330861495
+    },
+    {
+     "argument": 1.0116,
+     "density": 3.220496709469679,
+     "logDensity": 1.169535605259116,
+     "lower": 0.9949505147863424,
+     "upper": 0.005049485213657583
+    },
+    {
+     "argument": 1.0088,
+     "density": 13.087569717452354,
+     "logDensity": 2.5716629032084346,
+     "lower": 0.9746299245423871,
+     "upper": 0.02537007545761299
+    },
+    {
+     "argument": 1.0038,
+     "density": 61.90909386470094,
+     "logDensity": 4.1256670810922715,
+     "lower": 0.8011895174898163,
+     "upper": 0.19881048251018374
+    },
+    {
+     "argument": 1.0011,
+     "density": 86.05150816556487,
+     "logDensity": 4.454946049122958,
+     "lower": 0.597207091912142,
+     "upper": 0.40279290808785795
+    },
+    {
+     "argument": 0.99999,
+     "density": 88.76401235011619,
+     "logDensity": 4.485981301528012,
+     "lower": 0.4996982019802091,
+     "upper": 0.5003017980197909
+    }
+   ],
+   "quantiles": [
+    {
+     "probability": 1e-300,
+     "upper": false,
+     "value": 0.8426765541662836,
+     "slope": 7805.796475996151
+    },
+    {
+     "probability": 1e-100,
+     "upper": false,
+     "value": 0.9074317277493288,
+     "slope": 4596.559839376683
+    },
+    {
+     "probability": 1e-20,
+     "upper": false,
+     "value": 0.9589456665084276,
+     "slope": 2056.067706688905
+    },
+    {
+     "probability": 1e-08,
+     "upper": false,
+     "value": 0.974984356093849,
+     "slope": 1275.5271268057918
+    },
+    {
+     "probability": 0.001,
+     "upper": false,
+     "value": 0.9861694409038169,
+     "slope": 745.7694851633179
+    },
+    {
+     "probability": 0.002,
+     "upper": false,
+     "value": 0.9871139848661828,
+     "slope": 702.3570495429345
+    },
+    {
+     "probability": 0.005,
+     "upper": false,
+     "value": 0.9884616011984925,
+     "slope": 641.0165645542044
+    },
+    {
+     "probability": 0.025,
+     "upper": false,
+     "value": 0.9912105922838338,
+     "slope": 518.65675579136
+    },
+    {
+     "probability": 0.2,
+     "upper": false,
+     "value": 0.9962156125496817,
+     "slope": 311.06787533644166
+    },
+    {
+     "probability": 0.4,
+     "upper": false,
+     "value": 0.998855187197235,
+     "slope": 214.8196801661043
+    },
+    {
+     "probability": 0.4999999,
+     "upper": false,
+     "value": 0.9999933988809143,
+     "slope": 177.52653287209958
+    },
+    {
+     "probability": 1e-300,
+     "upper": true,
+     "value": 1.1759717376653438,
+     "slope": 8702.982267139447
+    },
+    {
+     "probability": 1e-100,
+     "upper": true,
+     "value": 1.0987094118607983,
+     "slope": 4892.905406760059
+    },
+    {
+     "probability": 1e-20,
+     "upper": true,
+     "value": 1.0422078727484145,
+     "slope": 2112.7667671968584
+    },
+    {
+     "probability": 1e-08,
+     "upper": true,
+     "value": 1.0254307673780767,
+     "slope": 1296.724878080373
+    },
+    {
+     "probability": 0.001,
+     "upper": true,
+     "value": 1.0139472325106418,
+     "slope": 752.5688261141471
+    },
+    {
+     "probability": 0.002,
+     "upper": true,
+     "value": 1.012985474808636,
+     "slope": 708.3192805922182
+    },
+    {
+     "probability": 0.005,
+     "upper": true,
+     "value": 1.0116154332558955,
+     "slope": 645.8843222747914
+    },
+    {
+     "probability": 0.025,
+     "upper": true,
+     "value": 1.0088284515063919,
+     "slope": 521.6509337004017
+    },
+    {
+     "probability": 0.2,
+     "upper": true,
+     "value": 1.0037808206961694,
+     "slope": 311.83772808425897
+    },
+    {
+     "probability": 0.4,
+     "upper": true,
+     "value": 1.0011324857299022,
+     "slope": 214.97958093934176
+    },
+    {
+     "probability": 0.4999999,
+     "upper": true,
+     "value": 0.9999934011340842,
+     "slope": 177.52653300279255
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -37171005.499214865
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -34487831.962600514
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -11462441.549678653
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1101015.8638688673
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -180505.22209862623
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -9590.093729288466
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 4.462205124285425
+    },
+    {
+     "argument": 1,
+     "logDensity": 4.485973776742202
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -4660.9863708651355
+    },
+    {
+     "argument": 7,
+     "logDensity": -194128.9564678726
+    },
+    {
+     "argument": 39,
+     "logDensity": -1429555.8475430203
+    },
+    {
+     "argument": 300,
+     "logDensity": -6665349.446922837
+    },
+    {
+     "argument": 2000,
+     "logDensity": -14944547.131646367
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -34263323.21843654
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -91822914.63003108
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1127986413.65951
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1703632802.037276
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3430571967.170574
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -3522675389.311017
+    }
    ]
   },
   {
@@ -14153,20 +17959,6 @@
      "upper": 0.4999998816293754
     }
    ],
-   "far": [
-    {
-     "argument": 3394.953048223396,
-     "logDensity": -3408.3378950075403
-    },
-    {
-     "argument": 678990609.6446791,
-     "logDensity": -678990635.1745682
-    },
-    {
-     "argument": 9.059394740678134e-145,
-     "logDensity": 324.71722919113597
-    }
-   ],
    "quantiles": [
     {
      "probability": 0.2,
@@ -14251,6 +18043,96 @@
      "upper": true,
      "value": 3.508474218765785e-61,
      "slope": 0.0050000020000004
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 735.4224197617922
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 682.0261984587405
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 223.81176495292542
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.615269875208625
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.723307464923977
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -5.1057703553249825
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -6.293456302150212
+    },
+    {
+     "argument": 1,
+     "logDensity": -6.295451799982128
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -7.198889582549752
+    },
+    {
+     "argument": 7,
+     "logDensity": -14.231632398292165
+    },
+    {
+     "argument": 39,
+     "logDensity": -47.94069563788113
+    },
+    {
+     "argument": 300,
+     "logDensity": -310.970715362265
+    },
+    {
+     "argument": 2000,
+     "logDensity": -2012.8583497472266
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -100016.75081263763
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -10000000028.206173
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1e+100
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1e+150
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1e+300
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1e+308
+    },
+    {
+     "argument": 3394.953048223396,
+     "logDensity": -3408.3378950075403
+    },
+    {
+     "argument": 678990609.6446791,
+     "logDensity": -678990635.1745682
+    },
+    {
+     "argument": 9.059394740678134e-145,
+     "logDensity": 324.71722919113597
     }
    ]
   },
@@ -14398,20 +18280,6 @@
      "upper": 0.500002201907025
     }
    ],
-   "far": [
-    {
-     "argument": 1370.2160132449653,
-     "logDensity": -3431.416850463875
-    },
-    {
-     "argument": 274043202.6489931,
-     "logDensity": -685108021.0435508
-    },
-    {
-     "argument": 6.008889926583284e-72,
-     "logDensity": 113.97410989267989
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-20,
@@ -14532,6 +18400,92 @@
      "upper": true,
      "value": 0.029252474981150304,
      "slope": 0.2835315398315704
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 520.287139569711
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 482.72195875349377
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 160.36004573432737
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 15.29718487545249
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 2.377708354935835
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.5857077488638673
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -3.3177104250223204
+    },
+    {
+     "argument": 1,
+     "logDensity": -3.320910775255829
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -4.854736350931544
+    },
+    {
+     "argument": 7,
+     "logDensity": -19.683047879594547
+    },
+    {
+     "argument": 39,
+     "logDensity": -100.88540392754658
+    },
+    {
+     "argument": 300,
+     "logDensity": -754.8135585075152
+    },
+    {
+     "argument": 2000,
+     "logDensity": -5006.1415424969355
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -250008.87995860074
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -25000000016.939007
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2.5e+100
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -2.5e+150
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2.5e+300
+    },
+    {
+     "argument": 1370.2160132449653,
+     "logDensity": -3431.416850463875
+    },
+    {
+     "argument": 274043202.6489931,
+     "logDensity": -685108021.0435508
+    },
+    {
+     "argument": 6.008889926583284e-72,
+     "logDensity": 113.97410989267989
     }
    ]
   },
@@ -14686,20 +18640,6 @@
      "upper": 0.49999859028196
     }
    ],
-   "far": [
-    {
-     "argument": 1151.2925464970228,
-     "logDensity": -3452.7790272024004
-    },
-    {
-     "argument": 230258509.2994046,
-     "logDensity": -690775526.7996014
-    },
-    {
-     "argument": 3.3333333333333335e-105,
-     "logDensity": 1.0986122886681098
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -14826,6 +18766,92 @@
      "upper": true,
      "value": 0.23104912685332177,
      "slope": 0.6931473805599653
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 1.0986122886681098
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 1.0986122886681098
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 1.0986122886681098
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 1.0986122883681098
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.0686122886681098
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.40138771133189033
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.8983877113318903
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.9013877113318902
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -3.4013877113318904
+    },
+    {
+     "argument": 7,
+     "logDensity": -19.90138771133189
+    },
+    {
+     "argument": 39,
+     "logDensity": -115.90138771133189
+    },
+    {
+     "argument": 300,
+     "logDensity": -898.9013877113318
+    },
+    {
+     "argument": 2000,
+     "logDensity": -5998.901387711332
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -299998.90138771135
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -29999999998.901386
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -3.0000000000000002e+100
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -2.9999999999999998e+150
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3e+300
+    },
+    {
+     "argument": 1151.2925464970228,
+     "logDensity": -3452.7790272024004
+    },
+    {
+     "argument": 230258509.2994046,
+     "logDensity": -690775526.7996014
+    },
+    {
+     "argument": 3.3333333333333335e-105,
+     "logDensity": 1.0986122886681098
     }
    ]
   },
@@ -14987,20 +19013,6 @@
      "upper": 0.5000082483681426
     }
    ],
-   "far": [
-    {
-     "argument": 35016.014641325666,
-     "logDensity": -3491.94726854002
-    },
-    {
-     "argument": 7003202928.265134,
-     "logDensity": -700320264.8632089
-    },
-    {
-     "argument": 1.616703890291564e-123,
-     "logDensity": -430.1475110989512
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -15133,6 +19145,96 @@
      "upper": true,
      "value": 21.75730460416179,
      "slope": 1.1926111890639277
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1122.7012534850298
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1042.2044374502786
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -351.4289095520649
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -40.57992199787872
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -12.94990088194017
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -7.130866373797951
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -6.142546353458409
+    },
+    {
+     "argument": 1,
+     "logDensity": -6.141145602958034
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -5.582947940795787
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.8222803793750635
+    },
+    {
+     "argument": 39,
+     "logDensity": -4.4458031337635635
+    },
+    {
+     "argument": 300,
+     "logDensity": -27.485471890973734
+    },
+    {
+     "argument": 2000,
+     "logDensity": -194.63979191364493
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -9988.771757405504
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -999999971.5023693
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1.0000000000000001e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1.0000000000000001e+307
+    },
+    {
+     "argument": 35016.014641325666,
+     "logDensity": -3491.94726854002
+    },
+    {
+     "argument": 7003202928.265134,
+     "logDensity": -700320264.8632089
+    },
+    {
+     "argument": 1.616703890291564e-123,
+     "logDensity": -430.1475110989512
     }
    ]
   },
@@ -15294,20 +19396,6 @@
      "upper": 0.49998567846012987
     }
    ],
-   "far": [
-    {
-     "argument": 383195917.3351892,
-     "logDensity": -3742.125855164571
-    },
-    {
-     "argument": 76639183467037.84,
-     "logDensity": -766391549.539898
-    },
-    {
-     "argument": 1.617656783454631e-16,
-     "logDensity": -808.1577180620362
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -15440,6 +19528,96 @@
      "upper": true,
      "value": 1666785.4705388376,
      "slope": 3.2629330853943004
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -12137.432743752675
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -11278.800039381993
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -3910.527741801048
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -594.8052078896219
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -300.07431608638404
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -237.48195289953367
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -226.4076110059119
+    },
+    {
+     "argument": 1,
+     "logDensity": -226.39160301057456
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -219.90416628084392
+    },
+    {
+     "argument": 7,
+     "logDensity": -195.25710062568953
+    },
+    {
+     "argument": 39,
+     "logDensity": -167.7749966725002
+    },
+    {
+     "argument": 300,
+     "logDensity": -135.13407341607532
+    },
+    {
+     "argument": 2000,
+     "logDensity": -104.79715365790123
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -43.1847855710509
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -99857.97797813153
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1.0000000000000002e+95
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1.0000000000000001e+145
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1.0000000000000001e+295
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1.0000000000000002e+303
+    },
+    {
+     "argument": 383195917.3351892,
+     "logDensity": -3742.125855164571
+    },
+    {
+     "argument": 76639183467037.84,
+     "logDensity": -766391549.539898
+    },
+    {
+     "argument": 1.617656783454631e-16,
+     "logDensity": -808.1577180620362
     }
    ]
   },
@@ -15601,20 +19779,6 @@
      "upper": 0.49995064269878775
     }
    ],
-   "far": [
-    {
-     "argument": 118.83970175190846,
-     "logDensity": -4370.9396350851275
-    },
-    {
-     "argument": 23767940.35038169,
-     "logDensity": -950716328.1174569
-    },
-    {
-     "argument": 7.18705981869047e-09,
-     "logDensity": -1358.4797472984583
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -15747,6 +19911,92 @@
      "upper": true,
      "value": 1.8666733372466482,
      "slope": 6.897093199605464
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -55059.47227721986
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -51088.296019505455
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -17010.03664319358
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1674.8199238572354
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -312.08954880076044
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -42.199846399077614
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -10.940992062326842
+    },
+    {
+     "argument": 1,
+     "logDensity": -10.90695503764166
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -0.9025370376374969
+    },
+    {
+     "argument": 7,
+     "logDensity": -106.90960400754848
+    },
+    {
+     "argument": 39,
+     "logDensity": -1259.8033932240478
+    },
+    {
+     "argument": 300,
+     "logDensity": -11548.827051913082
+    },
+    {
+     "argument": 2000,
+     "logDensity": -79408.44017303153
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -3999118.9504706296
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -399999998266.99396
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -4e+101
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -4e+151
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -4e+301
+    },
+    {
+     "argument": 118.83970175190846,
+     "logDensity": -4370.9396350851275
+    },
+    {
+     "argument": 23767940.35038169,
+     "logDensity": -950716328.1174569
+    },
+    {
+     "argument": 7.18705981869047e-09,
+     "logDensity": -1358.4797472984583
     }
    ]
   },
@@ -15908,20 +20158,6 @@
      "upper": 0.4996216453115995
     }
    ],
-   "far": [
-    {
-     "argument": 15.140515189984987,
-     "logDensity": -10811.561029921964
-    },
-    {
-     "argument": 3028103.037996997,
-     "logDensity": -3028083652.8522286
-    },
-    {
-     "argument": 3.4411411417190016e-05,
-     "logDensity": -11699.791803971511
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -16054,6 +20290,92 @@
      "upper": true,
      "value": 1.2341666914780436,
      "slope": 28.03088657442303
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -917289.7557241982
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -851094.5406716211
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -283046.79822999
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -27425.314131356
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -4713.404433590757
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -377.92405639513925
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -23.161126335921995
+    },
+    {
+     "argument": 1,
+     "logDensity": -22.927009174446706
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -22.78579832302594
+    },
+    {
+     "argument": 7,
+     "logDensity": -3622.646840314718
+    },
+    {
+     "argument": 39,
+     "logDensity": -33503.923718673526
+    },
+    {
+     "argument": 300,
+     "logDensity": -291987.311326686
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1989647.2138253292
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -99984821.73344813
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -9999999970620.54
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1e+103
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1e+153
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1e+303
+    },
+    {
+     "argument": 15.140515189984987,
+     "logDensity": -10811.561029921964
+    },
+    {
+     "argument": 3028103.037996997,
+     "logDensity": -3028083652.8522286
+    },
+    {
+     "argument": 3.4411411417190016e-05,
+     "logDensity": -11699.791803971511
     }
    ]
   },
@@ -16215,20 +20537,6 @@
      "upper": 0.4981193784901847
     }
    ],
-   "far": [
-    {
-     "argument": 376182.42056650715,
-     "logDensity": -1302596.0208262436
-    },
-    {
-     "argument": 75236484113.30142,
-     "logDensity": -526647955088.0701
-    },
-    {
-     "argument": 6.775127259284009,
-     "logDensity": -4131641.235956729
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -16362,6 +20670,92 @@
      "value": 71428.52383485022,
      "slope": 564.1895397329931
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -377307512.49255025
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -350475294.1455105
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -120217245.3631245
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -16601123.411050819
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -7390801.529755378
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -5434797.369064311
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -5088728.21409781
+    },
+    {
+     "argument": 1,
+     "logDensity": -5088227.971931519
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -4885499.323342545
+    },
+    {
+     "argument": 7,
+     "logDensity": -4115316.843314011
+    },
+    {
+     "argument": 39,
+     "logDensity": -3256716.8124283417
+    },
+    {
+     "argument": 300,
+     "logDensity": -2238435.438385893
+    },
+    {
+     "argument": 2000,
+     "logDensity": -1301777.3430629373
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -31769.752371869676
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -69993575318.5328
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -7e+100
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -7e+150
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -7e+300
+    },
+    {
+     "argument": 376182.42056650715,
+     "logDensity": -1302596.0208262436
+    },
+    {
+     "argument": 75236484113.30142,
+     "logDensity": -526647955088.0701
+    },
+    {
+     "argument": 6.775127259284009,
+     "logDensity": -4131641.235956729
+    }
    ]
   },
   {
@@ -16370,7 +20764,7 @@
     {
      "argument": 1e-100,
      "density": 1.0,
-     "logDensity": 0.0,
+     "logDensity": -1e-100,
      "lower": 1e-100,
      "upper": 1.0
     },
@@ -16515,20 +20909,6 @@
      "upper": 0.4999985902819599
     }
    ],
-   "far": [
-    {
-     "argument": 3453.8776394910683,
-     "logDensity": -3453.8776394910683
-    },
-    {
-     "argument": 690775527.8982136,
-     "logDensity": -690775527.8982136
-    },
-    {
-     "argument": 1.0000000000000001e-104,
-     "logDensity": 0.0
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -16655,6 +21035,96 @@
      "upper": true,
      "value": 0.6931473805599653,
      "slope": 0.6931473805599653
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -5e-324
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1e-300
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1e-100
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1e-10
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.01
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.5
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.999
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.0
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.5
+    },
+    {
+     "argument": 7,
+     "logDensity": -7.0
+    },
+    {
+     "argument": 39,
+     "logDensity": -39.0
+    },
+    {
+     "argument": 300,
+     "logDensity": -300.0
+    },
+    {
+     "argument": 2000,
+     "logDensity": -2000.0
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -100000.0
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -10000000000.0
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1e+100
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1e+150
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1e+300
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1e+308
+    },
+    {
+     "argument": 3453.8776394910683,
+     "logDensity": -3453.8776394910683
+    },
+    {
+     "argument": 690775527.8982136,
+     "logDensity": -690775527.8982136
+    },
+    {
+     "argument": 1.0000000000000001e-104,
+     "logDensity": -1.0000000000000001e-104
     }
    ]
   },
@@ -16809,20 +21279,6 @@
      "upper": 0.5000035902928628
     }
    ],
-   "far": [
-    {
-     "argument": 17269.38819745534,
-     "logDensity": -3455.4870774035026
-    },
-    {
-     "argument": 3453877639.4910684,
-     "logDensity": -690775529.5076516
-    },
-    {
-     "argument": 5.0000000000000004e-104,
-     "logDensity": -1.6094379124341003
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -16949,6 +21405,96 @@
      "upper": true,
      "value": 3.4657369027998266,
      "slope": 0.6931473805599653
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.6094379124341003
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.6094379124341003
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.6094379124341003
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.6094379124541003
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.6114379124341003
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.7094379124341004
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.8092379124341003
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.8094379124341002
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.9094379124341003
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.0094379124341004
+    },
+    {
+     "argument": 39,
+     "logDensity": -9.4094379124341
+    },
+    {
+     "argument": 300,
+     "logDensity": -61.6094379124341
+    },
+    {
+     "argument": 2000,
+     "logDensity": -401.60943791243415
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -20001.609437912437
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -2000000001.609438
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -2.0000000000000002e+99
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -2e+149
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2e+299
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -2.0000000000000002e+307
+    },
+    {
+     "argument": 17269.38819745534,
+     "logDensity": -3455.4870774035026
+    },
+    {
+     "argument": 3453877639.4910684,
+     "logDensity": -690775529.5076516
+    },
+    {
+     "argument": 5.0000000000000004e-104,
+     "logDensity": -1.6094379124341003
     }
    ]
   },
@@ -17103,20 +21649,6 @@
      "upper": 0.49999859028196
     }
    ],
-   "far": [
-    {
-     "argument": 0.001151292546497023,
-     "logDensity": -3438.9635166444364
-    },
-    {
-     "argument": 230.25850929940458,
-     "logDensity": -690775512.9840909
-    },
-    {
-     "argument": 3.333333333333333e-111,
-     "logDensity": 14.914122846632385
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -17244,6 +21776,92 @@
      "value": 2.3104912685332177e-07,
      "slope": 0.6931473805599653
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 14.914122846632385
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 14.914122846632385
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 14.914122846632385
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 14.913822846632383
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -29985.085877153368
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1499985.0858771533
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2996985.0858771536
+    },
+    {
+     "argument": 1,
+     "logDensity": -2999985.0858771536
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -4499985.085877153
+    },
+    {
+     "argument": 7,
+     "logDensity": -20999985.085877154
+    },
+    {
+     "argument": 39,
+     "logDensity": -116999985.08587715
+    },
+    {
+     "argument": 300,
+     "logDensity": -899999985.0858772
+    },
+    {
+     "argument": 2000,
+     "logDensity": -5999999985.085877
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -299999999985.0859
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -2.9999999999999984e+16
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -3e+106
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -3e+156
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3e+306
+    },
+    {
+     "argument": 0.001151292546497023,
+     "logDensity": -3438.9635166444364
+    },
+    {
+     "argument": 230.25850929940458,
+     "logDensity": -690775512.9840909
+    },
+    {
+     "argument": 3.333333333333333e-111,
+     "logDensity": 14.914122846632385
+    }
    ]
   },
   {
@@ -17306,24 +21924,6 @@
      "upper": 0.024999849073515136
     }
    ],
-   "far": [
-    {
-     "argument": 3.596752242502837e-145,
-     "logDensity": 325.64100021987946
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": 615.4224672465926
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": -60.74260738963313
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": -78.76443408419262
-    }
-   ],
    "quantiles": [
     {
      "probability": 0.2,
@@ -17378,6 +21978,52 @@
      "upper": true,
      "value": 0.0014192559358112945,
      "slope": 0.1944496280021754
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 735.427038616936
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 682.0308173138842
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 223.81638380806913
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 17.619888730252345
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.7287892814872624
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -5.987445861301156
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -19.105348004970768
+    },
+    {
+     "argument": 3.596752242502837e-145,
+     "logDensity": 325.64100021987946
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": 615.4224672465926
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": -60.74260738963313
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -78.76443408419262
     }
    ]
   },
@@ -17476,24 +22122,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 1.5366033477774208e-70,
-     "logDensity": 110.73260537164293
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": 434.88936162119865
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": 17.614758924112188
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": 23.922398267207054
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-20,
@@ -17590,6 +22218,52 @@
      "upper": true,
      "value": 0.5000002277221544,
      "slope": 0.4391319141028163
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 519.3146882134
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 481.7495073971827
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 159.38759437801627
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 14.324733519461404
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.4372922337221987
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.8229560787829927
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 3.042766913954088
+    },
+    {
+     "argument": 1.5366033477774208e-70,
+     "logDensity": 110.73260537164293
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": 434.88936162119865
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": 17.614758924112188
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": 23.922398267207054
     }
    ]
   },
@@ -17709,24 +22383,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 2.46740110027234e-204,
-     "logDensity": 233.2673668942538
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": 310.771501366126
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": 12.71821372534996
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": 17.22367039898915
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -17835,6 +22491,52 @@
      "upper": true,
      "value": 0.5000001570796326,
      "slope": 0.6366200996916327
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 371.07530607484125
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 344.2430340632574
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 113.98452476385289
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 10.368195579170829
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 1.1628803750713963
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.4515827052894549
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 2.3096480038084595
+    },
+    {
+     "argument": 2.46740110027234e-204,
+     "logDensity": 233.2673668942538
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": 310.771501366126
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": 12.71821372534996
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": 17.22367039898915
     }
    ]
   },
@@ -17961,24 +22663,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 1.0000000000000001e-104,
-     "logDensity": 0.0
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": 0.0
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": 0.0
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": 0.0
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -18087,6 +22771,52 @@
      "upper": true,
      "value": 0.5000001,
      "slope": 1.00000040000008
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.5,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1.0000000000000001e-104,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": 0.0
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": 0.0
     }
    ]
   },
@@ -18227,24 +22957,6 @@
      "upper": 0.5000000453531279
     }
    ],
-   "far": [
-    {
-     "argument": 1e-105,
-     "logDensity": 2.302585092994046
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": 2.302585092994046
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": -247.23039990858626
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": -328.32862003409986
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -18365,6 +23077,52 @@
      "upper": true,
      "value": 0.06696702712385409,
      "slope": 0.7177348397176477
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 2.302585092994046
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 2.302585092994046
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 2.302585092994046
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 2.302585092094046
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 2.2121320703125327
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3.9357395320454622
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -59.86721241784518
+    },
+    {
+     "argument": 1e-105,
+     "logDensity": 2.302585092994046
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": 2.302585092994046
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": -247.23039990858626
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -328.32862003409986
     }
    ]
   },
@@ -18512,24 +23270,6 @@
      "upper": 0.4999999612079301
     }
    ],
-   "far": [
-    {
-     "argument": 2.581988897471611e-155,
-     "logDensity": -352.550932039972
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": -620.4312651222887
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": -107.50235150793
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": -143.54600489704626
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -18650,6 +23390,52 @@
      "upper": true,
      "value": 0.26445002635688475,
      "slope": 1.2282515010127535
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -741.0388745397191
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -687.3743305165516
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -226.8573119177424
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -19.624653548678303
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.2441741477399417
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.06453852113757118
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -24.23082423459997
+    },
+    {
+     "argument": 2.581988897471611e-155,
+     "logDensity": -352.550932039972
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": -620.4312651222887
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": -107.50235150793
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -143.54600489704626
     }
    ]
   },
@@ -18783,24 +23569,6 @@
      "upper": 0.5000160310175129
     }
    ],
-   "far": [
-    {
-     "argument": 1.0000000000000001e-34,
-     "logDensity": -702.288453363184
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": -5612.189577442563
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": 2.3025850929858604
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": 2.3025850929940446
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -18916,6 +23684,52 @@
      "value": 0.9330330101974655,
      "slope": 10.0000040000008
     }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -6697.658062199437
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -6214.677165990929
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -2070.0239986016472
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -204.93007327647007
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -39.14394658089878
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3.9357395320454622
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 2.293580589991794
+    },
+    {
+     "argument": 1.0000000000000001e-34,
+     "logDensity": -702.288453363184
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": -5612.189577442563
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": 2.3025850929858604
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": 2.3025850929940446
+    }
    ]
   },
   {
@@ -18978,24 +23792,6 @@
      "upper": 0.9749993890227254
     }
    ],
-   "far": [
-    {
-     "argument": 1.2727037127695212e-14,
-     "logDensity": -931.6894939192913
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": -18094.974521590535
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": 23.33826050195972
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": 32.168955582319796
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -19056,6 +23852,52 @@
      "upper": false,
      "value": 0.9999999999998437,
      "slope": 191935413466.89008
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -21592.59519469602
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -20036.32341802416
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -6681.3298786586965
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -671.582785944139
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -137.373195040482
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -23.25509297525343
+    },
+    {
+     "argument": 0.999,
+     "logDensity": 2.907476687764809
+    },
+    {
+     "argument": 1.2727037127695212e-14,
+     "logDensity": -931.6894939192913
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": -18094.974521590535
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": 23.33826050195972
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": 32.168955582319796
     }
    ]
   },
@@ -19210,24 +24052,6 @@
      "upper": 0.5000023685571419
     }
    ],
-   "far": [
-    {
-     "argument": 1.211760291040519e-152,
-     "logDensity": 112.73843754295171
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": 194.94791828013345
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": -2772553.19817303
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": -3673635.5219876114
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -19354,6 +24178,52 @@
      "upper": true,
      "value": 4.074236786611478e-06,
      "slope": 0.5467998167906746
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 231.1302011053626
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 215.03083789841233
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 76.87573231876958
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 14.70592480803033
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -995.843804429546
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -69306.01878513086
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -690760.8216632556
+    },
+    {
+     "argument": 1.211760291040519e-152,
+     "logDensity": 112.73843754295171
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": 194.94791828013345
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": -2772553.19817303
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -3673635.5219876114
     }
    ]
   },
@@ -19515,24 +24385,6 @@
      "upper": 0.5002039319254203
     }
    ],
-   "far": [
-    {
-     "argument": 2.9035557160796706e-05,
-     "logDensity": -23013.169821087253
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": -1555863.4091398024
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": -52330.13390000491
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": -70342.94968121394
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -19665,6 +24517,52 @@
      "upper": true,
      "value": 0.555563788591217,
      "slope": 59.83904571359101
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1857261.8250739612
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1723154.1295600655
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -572322.1000816415
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -54447.686816550515
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -8434.4962585848
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -23.861360588044633
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -10717.188395448326
+    },
+    {
+     "argument": 2.9035557160796706e-05,
+     "logDensity": -23013.169821087253
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": -1555863.4091398024
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": -52330.13390000491
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -70342.94968121394
     }
    ]
   },
@@ -19826,24 +24724,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 4.814828012415964e-05,
-     "logDensity": -4277474.226958342
-    },
-    {
-     "argument": 1.1830521861667747e-271,
-     "logDensity": -311222454.9432836
-    },
-    {
-     "argument": 0.9999999999990905,
-     "logDensity": -13169763.409082878
-    },
-    {
-     "argument": 0.9999999999999999,
-     "logDensity": -17675211.071808722
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -19976,6 +24856,52 @@
      "upper": true,
      "value": 0.5000000001253314,
      "slope": 797.8845211086292
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -371526139.0443894
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -344693920.69734967
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -114435871.91496372
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -10819749.962940037
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1614453.169471014
+    },
+    {
+     "argument": 0.5,
+     "logDensity": 6.68196367633741
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2761218.50467282
+    },
+    {
+     "argument": 4.814828012415964e-05,
+     "logDensity": -4277474.226958342
+    },
+    {
+     "argument": 1.1830521861667747e-271,
+     "logDensity": -311222454.9432836
+    },
+    {
+     "argument": 0.9999999999990905,
+     "logDensity": -13169763.409082878
+    },
+    {
+     "argument": 0.9999999999999999,
+     "logDensity": -17675211.071808722
     }
    ]
   },
@@ -20123,20 +25049,6 @@
      "upper": 0.499999899999437
     }
    ],
-   "far": [
-    {
-     "argument": 9.528744439639082e+249,
-     "logDensity": -807.4165763125548
-    },
-    {
-     "argument": 1.9057488879278164e+255,
-     "logDensity": -824.5050780162969
-    },
-    {
-     "argument": -1.9057488879278164e+255,
-     "logDensity": -824.5050780162969
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -20257,6 +25169,96 @@
      "upper": true,
      "value": 1.1893933040528304e-06,
      "slope": 2.0000004000572245e-07
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -2.4760284415548504
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -2.4760284415548504
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -2.4760284415548504
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -2.4760284415548504
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -2.476047885729238
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -2.52302595354119
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -2.647309900410186
+    },
+    {
+     "argument": 1,
+     "logDensity": -2.64761416217794
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -2.815883912602041
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.35327603355197
+    },
+    {
+     "argument": 39,
+     "logDensity": -6.710015901419327
+    },
+    {
+     "argument": 300,
+     "logDensity": -9.564698213690102
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12.220638823090038
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -17.697470400941725
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -33.81556605164805
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -323.9412877688978
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -485.122244278481
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -968.6651138072306
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -994.4540668487639
+    },
+    {
+     "argument": 9.528744439639082e+249,
+     "logDensity": -807.4165763125548
+    },
+    {
+     "argument": 1.9057488879278164e+255,
+     "logDensity": -824.5050780162969
+    },
+    {
+     "argument": -1.9057488879278164e+255,
+     "logDensity": -824.5050780162969
     }
    ]
   },
@@ -20404,20 +25406,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 3.1830988618379064e+100,
-     "logDensity": -463.28431171838787
-    },
-    {
-     "argument": 6.366197723675813e+105,
-     "logDensity": -487.69645700944824
-    },
-    {
-     "argument": -6.366197723675813e+105,
-     "logDensity": -487.69645700944824
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -20538,6 +25526,96 @@
      "upper": true,
      "value": 10.000000628318531,
      "slope": 3.183099698457532
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -5.095973604430828
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -5.095973604430828
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -5.095973604430828
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -5.095973604411597
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -5.0940496394119155
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -4.997533531617575
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -4.894445715828888
+    },
+    {
+     "argument": 1,
+     "logDensity": -4.894233961779771
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -4.785600120776976
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.0165320627509917
+    },
+    {
+     "argument": 39,
+     "logDensity": -7.1909193326466285
+    },
+    {
+     "argument": 300,
+     "logDensity": -11.791392112545122
+    },
+    {
+     "argument": 2000,
+     "logDensity": -15.643363550801524
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -23.477233625629324
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -46.50328456317037
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -460.96860130409857
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -691.2271106035032
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1382.0026385017168
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1418.8439999896216
+    },
+    {
+     "argument": 3.1830988618379064e+100,
+     "logDensity": -463.28431171838787
+    },
+    {
+     "argument": 6.366197723675813e+105,
+     "logDensity": -487.69645700944824
+    },
+    {
+     "argument": -6.366197723675813e+105,
+     "logDensity": -487.69645700944824
     }
    ]
   },
@@ -20699,20 +25777,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 3.290185032381231e+75,
-     "logDensity": -869.7118109654248
-    },
-    {
-     "argument": 6.580370064762462e+80,
-     "logDensity": -930.7421741930757
-    },
-    {
-     "argument": -6.580370064762462e+80,
-     "logDensity": -930.7421741930757
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -20845,6 +25909,96 @@
      "upper": true,
      "value": -2.9999998666666667,
      "slope": 4.50000069999994
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -6.044144804936895
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -6.044144804936895
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -6.044144804936895
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -6.044144805086895
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -6.059124834901883
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -6.747675953532359
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -7.369538832228658
+    },
+    {
+     "argument": 1,
+     "logDensity": -7.370715432592321
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -7.9285743108778455
+    },
+    {
+     "argument": 7,
+     "logDensity": -11.82548336455493
+    },
+    {
+     "argument": 39,
+     "logDensity": -18.977446995870274
+    },
+    {
+     "argument": 300,
+     "logDensity": -28.856373330296144
+    },
+    {
+     "argument": 2000,
+     "logDensity": -38.299689373910006
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -57.85245939530295
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -115.41693672365406
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -1151.5802285694747
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1727.226501817986
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -3454.16532156352
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -3546.268725283282
+    },
+    {
+     "argument": 3.290185032381231e+75,
+     "logDensity": -869.7118109654248
+    },
+    {
+     "argument": 6.580370064762462e+80,
+     "logDensity": -930.7421741930757
+    },
+    {
+     "argument": -6.580370064762462e+80,
+     "logDensity": -930.7421741930757
     }
    ]
   },
@@ -21006,20 +26160,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 250892881802525.38,
-     "logDensity": -768.8135155621235
-    },
-    {
-     "argument": 5.017857636050508e+19,
-     "logDensity": -1147.201767697117
-    },
-    {
-     "argument": -5.017857436050508e+19,
-     "logDensity": -1147.2017664615312
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-300,
@@ -21152,6 +26292,96 @@
      "upper": true,
      "value": 1000000.00025276,
      "slope": 791.264528241075
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -169.25734483006897
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -169.25734483006897
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -169.25734483006897
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -169.25734483006897
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -169.25734452007825
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -169.25732933053007
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -169.25731386198254
+    },
+    {
+     "argument": 1,
+     "logDensity": -169.25731383098343
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -169.25729833142904
+    },
+    {
+     "argument": 7,
+     "logDensity": -169.25712783581932
+    },
+    {
+     "argument": 39,
+     "logDensity": -169.25613584276388
+    },
+    {
+     "argument": 300,
+     "logDensity": -169.24804371390712
+    },
+    {
+     "argument": 2000,
+     "logDensity": -169.19528461281695
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -165.99127791509454
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -454.77433121329983
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -6878.989840821693
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -10447.996734962464
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -21155.017417384777
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -21726.0585204473
+    },
+    {
+     "argument": 250892881802525.38,
+     "logDensity": -768.8135155621235
+    },
+    {
+     "argument": 5.017857636050508e+19,
+     "logDensity": -1147.201767697117
+    },
+    {
+     "argument": -5.017857436050508e+19,
+     "logDensity": -1147.2017664615312
     }
    ]
   },
@@ -21306,20 +26536,6 @@
      "upper": 0.4999998412363474
     }
    ],
-   "far": [
-    {
-     "argument": 185.32893940386063,
-     "logDensity": -17173.633681632567
-    },
-    {
-     "argument": 37065787.88077213,
-     "logDensity": -686936315611197.2
-    },
-    {
-     "argument": 1.2533141373155001e-104,
-     "logDensity": -0.22579135264472744
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -21446,6 +26662,88 @@
      "upper": true,
      "value": 0.6744899075393441,
      "slope": 0.8573484449938643
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.22579135264472744
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.22579135264472744
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.22579135264472744
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.22579135264472744
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.22584135264472743
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.35079135264472744
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.7247918526447275
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.7257913526447274
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.3507913526447275
+    },
+    {
+     "argument": 7,
+     "logDensity": -24.725791352644727
+    },
+    {
+     "argument": 39,
+     "logDensity": -760.7257913526447
+    },
+    {
+     "argument": 300,
+     "logDensity": -45000.22579135265
+    },
+    {
+     "argument": 2000,
+     "logDensity": -2000000.2257913526
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -5000000000.225791
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -5e+19
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -5e+199
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -4.9999999999999995e+299
+    },
+    {
+     "argument": 185.32893940386063,
+     "logDensity": -17173.633681632567
+    },
+    {
+     "argument": 37065787.88077213,
+     "logDensity": -686936315611197.2
+    },
+    {
+     "argument": 1.2533141373155001e-104,
+     "logDensity": -0.22579135264472744
     }
    ]
   },
@@ -21600,20 +26898,6 @@
      "upper": 0.5000061967881639
     }
    ],
-   "far": [
-    {
-     "argument": 0.46332234850965165,
-     "logDensity": -17167.642217085464
-    },
-    {
-     "argument": 92664.46970193033,
-     "logDensity": -686936315611191.2
-    },
-    {
-     "argument": 3.1332853432887505e-107,
-     "logDensity": 5.765673194463255
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -21740,6 +27024,88 @@
      "upper": true,
      "value": 0.0016862247688483603,
      "slope": 0.8573484449938643
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 5.765673194463255
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 5.765673194463255
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 5.765673194463255
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 5.765673194463254
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -2.2343268055367456
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -19994.234326805537
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -79834.31432680553
+    },
+    {
+     "argument": 1,
+     "logDensity": -79994.23432680553
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -179994.23432680554
+    },
+    {
+     "argument": 7,
+     "logDensity": -3919994.2343268055
+    },
+    {
+     "argument": 39,
+     "logDensity": -121679994.2343268
+    },
+    {
+     "argument": 300,
+     "logDensity": -7199999994.234326
+    },
+    {
+     "argument": 2000,
+     "logDensity": -319999999994.2343
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -799999999999994.2
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -8e+24
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -8e+204
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -8e+304
+    },
+    {
+     "argument": 0.46332234850965165,
+     "logDensity": -17167.642217085464
+    },
+    {
+     "argument": 92664.46970193033,
+     "logDensity": -686936315611191.2
+    },
+    {
+     "argument": 3.1332853432887505e-107,
+     "logDensity": 5.765673194463255
     }
    ]
   },
@@ -21887,20 +27253,6 @@
      "upper": 0.4999962579321819
     }
    ],
-   "far": [
-    {
-     "argument": 2.05698231263268e+200,
-     "logDensity": -692.9946340470017
-    },
-    {
-     "argument": 4.11396462526536e+205,
-     "logDensity": -711.303743015297
-    },
-    {
-     "argument": 1.854074677301372e-104,
-     "logDensity": -0.6173857453515642
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -22021,6 +27373,96 @@
      "upper": true,
      "value": 1.5537746695200074,
      "slope": 0.44681436546158426
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.6173857453515642
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.6173857453515642
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.6173857453515642
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.6173857453515642
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.6175357303535639
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.9214845764326874
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.4403447952601836
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.4413449618526464
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.895946814530383
+    },
+    {
+     "argument": 7,
+     "logDensity": -4.063725632952506
+    },
+    {
+     "argument": 39,
+     "logDensity": -6.632835107774293
+    },
+    {
+     "argument": 300,
+     "logDensity": -9.692924009410918
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12.538599913834641
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -18.406634328264367
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -35.67602252568221
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -346.52501007987837
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -519.2188920544318
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1037.300537978092
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1064.9315590940207
+    },
+    {
+     "argument": 2.05698231263268e+200,
+     "logDensity": -692.9946340470017
+    },
+    {
+     "argument": 4.11396462526536e+205,
+     "logDensity": -711.303743015297
+    },
+    {
+     "argument": 1.854074677301372e-104,
+     "logDensity": -0.6173857453515642
     }
    ]
   },
@@ -22168,20 +27610,6 @@
      "upper": 0.5
     }
    ],
-   "far": [
-    {
-     "argument": 7.957747154594766e+101,
-     "logDensity": -466.5031875432561
-    },
-    {
-     "argument": 1.5915494309189532e+107,
-     "logDensity": -490.9153328343164
-    },
-    {
-     "argument": 3.926990816987242e-103,
-     "logDensity": -3.6704585301576556
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -22302,6 +27730,96 @@
      "upper": true,
      "value": 25.00000785398287,
      "slope": 0.6366198996915299
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -3.6704585301576556
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -3.6704585301576556
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -3.6704585301576556
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -3.6704585301576556
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -3.670458690157643
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -3.6708584501789825
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -3.6720540582255192
+    },
+    {
+     "argument": 1,
+     "logDensity": -3.6720572515213528
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -3.674052065667786
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.745936991333561
+    },
+    {
+     "argument": 39,
+     "logDensity": -4.904067803611898
+    },
+    {
+     "argument": 300,
+     "logDensity": -8.64719227257823
+    },
+    {
+     "argument": 2000,
+     "logDensity": -12.434668037299659
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -20.258557872861708
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -43.28440874030217
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -457.7497254792304
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -688.0082347786349
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -1378.7837626768487
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -1415.6251241647533
+    },
+    {
+     "argument": 7.957747154594766e+101,
+     "logDensity": -466.5031875432561
+    },
+    {
+     "argument": 1.5915494309189532e+107,
+     "logDensity": -490.9153328343164
+    },
+    {
+     "argument": 3.926990816987242e-103,
+     "logDensity": -3.6704585301576556
     }
    ]
   },
@@ -22456,20 +27974,6 @@
      "upper": 0.5000063461192975
     }
    ],
-   "far": [
-    {
-     "argument": 1.6270476115089367e+101,
-     "logDensity": -927.5530908304289
-    },
-    {
-     "argument": 3.2540952230178733e+106,
-     "logDensity": -976.3773814125497
-    },
-    {
-     "argument": 3.4008738079391586e-104,
-     "logDensity": -1.2240324009377195
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -22596,6 +28100,96 @@
      "upper": true,
      "value": 1.912231306680516,
      "slope": 0.7874618146932549
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -1.2240324009377195
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -1.2240324009377195
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -1.2240324009377195
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -1.2240324009377195
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -1.2240430675759417
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -1.2505228544377607
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -1.3277494381741888
+    },
+    {
+     "argument": 1,
+     "logDensity": -1.3279518787991416
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.4506897715517257
+    },
+    {
+     "argument": 7,
+     "logDensity": -3.7932938156245
+    },
+    {
+     "argument": 39,
+     "logDensity": -10.040395585239185
+    },
+    {
+     "argument": 300,
+     "logDensity": -18.1771914179996
+    },
+    {
+     "argument": 2000,
+     "logDensity": -25.765264109251238
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -41.413346759735795
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -87.4650486158667
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -916.3956820937232
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -1376.9127006925323
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -2758.46375648896
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -2832.146479464769
+    },
+    {
+     "argument": 1.6270476115089367e+101,
+     "logDensity": -927.5530908304289
+    },
+    {
+     "argument": 3.2540952230178733e+106,
+     "logDensity": -976.3773814125497
+    },
+    {
+     "argument": 3.4008738079391586e-104,
+     "logDensity": -1.2240324009377195
     }
    ]
   },
@@ -22750,20 +28344,6 @@
      "upper": 0.4999973166997288
     }
    ],
-   "far": [
-    {
-     "argument": 25675721980.766777,
-     "logDensity": -759.6262796019312
-    },
-    {
-     "argument": 5135144396153356.0,
-     "logDensity": -1138.0145316133664
-    },
-    {
-     "argument": 1.2638001130616794e-105,
-     "logDensity": 2.068461948175145
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -22890,6 +28470,96 @@
      "upper": true,
      "value": 0.06827558538203822,
      "slope": 0.8507910596479462
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": 2.068461948175145
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": 2.068461948175145
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": 2.068461948175145
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": 2.068461948175145
+    },
+    {
+     "argument": 0.01,
+     "logDensity": 2.0632961424282796
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -7.326643007164745
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -20.635910043690068
+    },
+    {
+     "argument": 1,
+     "logDensity": -20.659762618122972
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -31.10256358601705
+    },
+    {
+     "argument": 7,
+     "logDensity": -77.01093977513085
+    },
+    {
+     "argument": 39,
+     "logDensity": -130.16658444664765
+    },
+    {
+     "argument": 300,
+     "logDensity": -193.41042489979964
+    },
+    {
+     "argument": 2000,
+     "logDensity": -252.22109392718136
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -373.49380593341897
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -730.394495347031
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -7154.606904800418
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -10723.613798941189
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -21430.6344813635
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -22001.675584426026
+    },
+    {
+     "argument": 25675721980.766777,
+     "logDensity": -759.6262796019312
+    },
+    {
+     "argument": 5135144396153356.0,
+     "logDensity": -1138.0145316133664
+    },
+    {
+     "argument": 1.2638001130616794e-105,
+     "logDensity": 2.068461948175145
     }
    ]
   },
@@ -23044,20 +28714,6 @@
      "upper": 0.49999999715977017
     }
    ],
-   "far": [
-    {
-     "argument": 185.3926585911525,
-     "logDensity": -16896.727210577155
-    },
-    {
-     "argument": 37078531.7182305,
-     "logDensity": -10520804.168170018
-    },
-    {
-     "argument": 1.2533144506440738e-104,
-     "logDensity": -0.22579160264472745
-    }
-   ],
    "quantiles": [
     {
      "probability": 1e-100,
@@ -23184,6 +28840,96 @@
      "upper": true,
      "value": 0.6744901528744428,
      "slope": 0.8573482499742042
+    }
+   ],
+   "logDensities": [
+    {
+     "argument": 5e-324,
+     "logDensity": -0.22579160264472745
+    },
+    {
+     "argument": 1e-300,
+     "logDensity": -0.22579160264472745
+    },
+    {
+     "argument": 1e-100,
+     "logDensity": -0.22579160264472745
+    },
+    {
+     "argument": 1e-10,
+     "logDensity": -0.22579160264472745
+    },
+    {
+     "argument": 0.01,
+     "logDensity": -0.22584160269472492
+    },
+    {
+     "argument": 0.5,
+     "logDensity": -0.35079171201971443
+    },
+    {
+     "argument": 0.999,
+     "logDensity": -0.724792352643645
+    },
+    {
+     "argument": 1,
+     "logDensity": -0.7257918526446441
+    },
+    {
+     "argument": 1.5,
+     "logDensity": -1.3507914620203603
+    },
+    {
+     "argument": 7,
+     "logDensity": -24.725215871651944
+    },
+    {
+     "argument": 39,
+     "logDensity": -760.1487770639757
+    },
+    {
+     "argument": 300,
+     "logDensity": -43089.117000976934
+    },
+    {
+     "argument": 2000,
+     "logDensity": -804719.9867276091
+    },
+    {
+     "argument": 100000.0,
+     "logDensity": -4605225.014500044
+    },
+    {
+     "argument": 10000000000.0,
+     "logDensity": -16118111.994845578
+    },
+    {
+     "argument": 1e+100,
+     "logDensity": -223350977.59696805
+    },
+    {
+     "argument": 1e+150,
+     "logDensity": -338480347.375925
+    },
+    {
+     "argument": 1e+300,
+     "logDensity": -683868456.7127957
+    },
+    {
+     "argument": 1e+308,
+     "logDensity": -702289155.8774289
+    },
+    {
+     "argument": 185.3926585911525,
+     "logDensity": -16896.727210577155
+    },
+    {
+     "argument": 37078531.7182305,
+     "logDensity": -10520804.168170018
+    },
+    {
+     "argument": 1.2533144506440738e-104,
+     "logDensity": -0.22579160264472745
     }
    ]
   }

@@ -6,19 +6,38 @@ disagrees.
 """
 
 import json
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from mpmath import beta, erf, erfc, exp, expm1, findroot, gamma, log, matrix, mp, mpf, pi, sqrt, workdps
+from mpmath import (
+    beta,
+    erf,
+    erfc,
+    exp,
+    expm1,
+    findroot,
+    gamma,
+    log,
+    log1p,
+    loggamma,
+    matrix,
+    mp,
+    mpf,
+    pi,
+    sqrt,
+    workdps,
+)
 from scipy import optimize, stats
 
 mp.dps = 50
 
 PROBABILITIES = [1e-300, 1e-100, 1e-20, 1e-8, 0.001, 0.002, 0.005, 0.025, 0.2, 0.4, 0.4999999]
-CHI_SQUARED = [0.01, 0.3, 1, 2, 3, 4.5, 10, 37, 99, 150, 250, 1000, 12345, 1e6]
+CHI_SQUARED = [0.01, 0.3, 1, 2, 3, 4.5, 5, 10, 37, 99, 150, 250, 1000, 12345, 1e6]
 STUDENT_T = [0.1, 0.5, 1, 2, 3, 4.5, 10, 30, 99, 250, 1000, 12345, 1e6, 1e9]
 F = [(0.01, 3), (0.02, 50), (7, 0.01), (0.3, 0.3), (1, 1), (1, 10), (2, 7), (3, 4), (5, 2), (10, 1), (4.5, 12.5),
-     (12, 30), (30, 12), (5, 1e6), (1e6, 5), (0.3, 1e6), (200, 300), (5000, 4000), (1e6, 1e6)]  # fmt: skip
+     (12, 30), (30, 12), (5, 1e6), (1e6, 5), (0.3, 1e6), (200, 300), (5000, 4000), (1e6, 1e6),
+     (1e5, 1e7)]  # fmt: skip
 GAMMA = [(0.005, 1), (0.3, 2.5), (1, 3), (2.5, 0.1), (17, 1e-5), (75, 40), (1234.5, 1000), (5e5, 7)]
 BETA = [(0.005, 3), (0.3, 0.3), (0.5, 0.5), (1, 1), (1, 10), (2, 5), (10, 1), (30, 0.02), (0.7, 1e5), (2500, 2000),
         (5e5, 5e5)]  # fmt: skip
@@ -30,6 +49,10 @@ GAMMA_RANGES = [(1, 8, 0.9), (0.5, 40, 0.95), (1e-30, 1, 0.9), (1e-9, 3, 0.5), (
                 (1e200, 3e200, 0.999999), (1, 1.001, 0.95)]  # fmt: skip
 BETA_RANGES = [(0.1, 0.4, 0.9), (0.4, 0.6, 0.95), (0.001, 0.02, 0.8), (0.97, 0.9999, 0.9), (0.02, 0.98, 0.5),
                (1e-6, 0.5, 0.9), (0.2, 0.3, 0.01), (0.05, 0.9, 0.999999), (0.499, 0.501, 0.95)]  # fmt: skip
+
+# Arguments for the log density alone. At many of them the density is too small or too large for a double.
+WIDE = [5e-324, 1e-300, 1e-100, 1e-10, 0.01, 0.5, 0.999, 1, 1.5, 7, 39, 300, 2000, 1e5, 1e10, 1e100, 1e150, 1e300,
+        1e308]  # fmt: skip
 
 
 def positive_series(ratio):
@@ -56,6 +79,9 @@ class Normal:
     def density(self, x):
         return exp(-x * x / 2) / sqrt(2 * pi)
 
+    def log_density(self, x):
+        return -x * x / 2 - log(2 * pi) / 2
+
 
 class ChiSquared:
     def __init__(self, df):
@@ -75,6 +101,9 @@ class ChiSquared:
     def density(self, x):
         return (x / 2) ** (self.a - 1) * exp(-x / 2) / (2 * self.gamma)
 
+    def log_density(self, x):
+        return (self.a - 1) * log(x / 2) - x / 2 - log(2) - loggamma(self.a)
+
 
 class Beta:
     """The tails of the beta distribution, from x and 1 - x."""
@@ -82,6 +111,7 @@ class Beta:
     def __init__(self, a, b):
         self.a, self.b = mpf(a), mpf(b)
         self.beta = beta(self.a, self.b)
+        self.log_beta = loggamma(self.a) + loggamma(self.b) - loggamma(self.a + self.b)
 
     def tails(self, x, y):
         # The series in the smaller argument is the shorter.
@@ -117,6 +147,9 @@ class StudentT:
     def density(self, t):
         return (1 + t * t / self.df) ** (-(self.df + 1) / 2) / (sqrt(self.df) * self.half.beta)
 
+    def log_density(self, t):
+        return -(self.df + 1) / 2 * log(1 + t * t / self.df) - log(self.df) / 2 - self.half.log_beta
+
 
 class FisherF:
     def __init__(self, df1, df2):
@@ -132,6 +165,14 @@ class FisherF:
         total = self.df1 * x + self.df2
         a, b = self.half.a, self.half.b
         return (self.df1 * x / total) ** a * (self.df2 / total) ** b / (x * self.half.beta)
+
+    def log_density(self, x):
+        total = self.df1 * x + self.df2
+        a, b = self.half.a, self.half.b
+        if a == 1:
+            # The logarithm is near zero for a small argument, and the terms of the general formula cancel to noise.
+            return -(1 + b) * log1p(x / b)
+        return a * log(self.df1 * x / total) + b * log(self.df2 / total) - log(x) - self.half.log_beta
 
 
 class Gamma:
@@ -153,6 +194,9 @@ class Exponential:
     def density(self, x):
         return self.rate * exp(-self.rate * x)
 
+    def log_density(self, x):
+        return log(self.rate) - self.rate * x
+
 
 class BetaShares:
     """A beta distribution."""
@@ -167,6 +211,9 @@ class BetaShares:
 
     def density(self, x):
         return x ** (self.shares.a - 1) * (1 - x) ** (self.shares.b - 1) / self.shares.beta
+
+    def log_density(self, x):
+        return (self.shares.a - 1) * log(x) + (self.shares.b - 1) * log1p(-x) - self.shares.log_beta
 
 
 class MovedStudentT:
@@ -186,6 +233,9 @@ class HalfNormal:
     def density(self, x):
         return 2 * self.normal.density(x / self.scale) / self.scale
 
+    def log_density(self, x):
+        return log(2) + self.normal.log_density(x / self.scale) - log(self.scale)
+
 
 class HalfStudentT:
     def __init__(self, df, scale):
@@ -200,6 +250,9 @@ class HalfStudentT:
 
     def density(self, x):
         return 2 * self.t.density(x / self.scale) / self.scale
+
+    def log_density(self, x):
+        return log(2) + self.t.log_density(x / self.scale) - log(self.scale)
 
 
 class SciPyHalfStudentT:
@@ -239,8 +292,20 @@ def density(distribution, x):
     return distribution.density(x)
 
 
+def log_density(distribution, x):
+    if hasattr(distribution, "base"):
+        return distribution.base.log_density((x - distribution.location) / distribution.scale) - log(distribution.scale)
+    return distribution.log_density(x)
+
+
 def agree(ours, theirs, what):
     if abs(ours - theirs) > 1e-7 * abs(ours):
+        raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
+
+
+def agree_on_log(ours, theirs, what):
+    # The logarithm can be near zero, so the difference is absolute there, as it is for the density.
+    if abs(ours - theirs) > 1e-7 * max(1, abs(ours)):
         raise ValueError(f"{what}: {float(ours)!r}, but SciPy gives {theirs!r}")
 
 
@@ -298,21 +363,31 @@ def find_quantile(distribution, p, upper):
     return quantile(distribution, p, upper, start) if start else None
 
 
-def log_density(distribution, argument, what):
-    value = log(density(distribution, mpf(argument)))
-    theirs = float(distribution.scipy.logpdf(argument))
-    if 1e-100 < abs(argument) < 1e100 and abs(value - theirs) > 1e-7 * max(1, abs(value)):
-        raise ValueError(f"{what}, log density: {float(value)!r}, but SciPy gives {theirs!r}")
-    return float(value)
-
-
-def far_arguments(distribution, quantiles):
-    """Arguments in and beyond both tails, where the density itself is often too small for a double."""
+def wide_arguments(distribution, quantiles):
+    """Arguments for the log density alone, from the smallest double to near the largest and beyond both tails."""
+    if isinstance(distribution, (Normal, ChiSquared, StudentT, FisherF)):
+        return WIDE
     lowest, highest = (min(q["value"] for q in quantiles), max(q["value"] for q in quantiles))
     if isinstance(distribution, BetaShares):
-        return [lowest / 1e4, 2.0**-900, 1 - 2.0**-40, 1 - 2.0**-53]
+        return [x for x in WIDE if x < 1] + [lowest / 1e4, 2.0**-900, 1 - 2.0**-40, 1 - 2.0**-53]
     candidates = [highest * 5, highest * 1e6, lowest * 1e6 if lowest < 0 else lowest / 1e4]
-    return [x for x in candidates if 1e-290 < abs(x) < 1e290]
+    return WIDE + [x for x in candidates if 1e-290 < abs(x) < 1e290]
+
+
+def wide_log_densities(name, distribution, arguments):
+    """The log densities at the wide arguments, and how many of them SciPy can check."""
+    values, checked = [], 0
+    for argument in arguments:
+        value = log_density(distribution, mpf(argument))
+        # The square of a very large argument can put even the logarithm beyond the largest double.
+        if abs(value) > sys.float_info.max:
+            continue
+        values.append({"argument": argument, "logDensity": float(value)})
+        # SciPy squares or multiplies the argument, which can overflow or underflow.
+        if 1e-100 <= abs(argument) <= 1e100:
+            agree_on_log(value, distribution.scipy.logpdf(argument), f"{name} at {argument}, log density")
+            checked += 1
+    return values, checked
 
 
 def entry(name, parameters, distribution):
@@ -334,28 +409,32 @@ def entry(name, parameters, distribution):
             if isinstance(distribution, BetaShares) and not 0 < argument < 1:
                 continue
             lower_tail, upper_tail = tails(distribution, mpf(argument))
-            height = density(distribution, mpf(argument))
+            height, log_height = density(distribution, mpf(argument)), log_density(distribution, mpf(argument))
             what = f"{name} {parameters} at {argument}"
             # SciPy loses its tails further out.
             if p >= 1e-20 and 1e-100 < abs(argument) < 1e100:
                 agree(lower_tail, distribution.scipy.cdf(argument), f"{what}, lower")
                 agree(upper_tail, distribution.scipy.sf(argument), f"{what}, upper")
                 agree(height, distribution.scipy.pdf(argument), f"{what}, density")
+                agree_on_log(log_height, distribution.scipy.logpdf(argument), f"{what}, log density")
             points.append(
                 {
                     "argument": argument,
                     "density": float(height),
-                    "logDensity": log_density(distribution, argument, what),
+                    "logDensity": float(log_height),
                     "lower": float(lower_tail),
                     "upper": float(upper_tail),
                 }
             )
-    far = [
-        {"argument": x, "logDensity": log_density(distribution, x, f"{name} {parameters} at {x}")}
-        for x in far_arguments(distribution, quantiles)
-    ]
-    print(name, parameters, len(points), flush=True)
-    return {"name": " ".join([name, *map(repr, parameters)]), "points": points, "far": far, "quantiles": quantiles}
+    arguments = wide_arguments(distribution, quantiles)
+    log_densities, checked = wide_log_densities(f"{name} {parameters}", distribution, arguments)
+    print(f"{name} {parameters}: {len(points)} points, {len(log_densities)} more log densities, {checked} in SciPy")
+    return {
+        "name": " ".join([name, *map(repr, parameters)]),
+        "points": points,
+        "quantiles": quantiles,
+        "logDensities": log_densities,
+    }
 
 
 def fit(name, create, scipy_tails, start, bounds):

@@ -19,7 +19,7 @@ public sealed class GammaAndBetaDistributionTests
             foreach (var x in s_values)
             {
                 Assert.Equal(chiSquared.Density(x), gamma.Density(x));
-                Assert.Equal(chiSquared.LogDensity(x), gamma.LogDensity(x));
+                AssertRelative(chiSquared.LogDensity(x), gamma.LogDensity(x), 2e-15);
                 Assert.Equal(chiSquared.CumulativeProbability(x), gamma.CumulativeProbability(x));
                 Assert.Equal(chiSquared.UpperProbability(x), gamma.UpperProbability(x));
             }

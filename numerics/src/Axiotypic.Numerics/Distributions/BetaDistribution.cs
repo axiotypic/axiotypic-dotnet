@@ -120,15 +120,29 @@ public sealed class BetaDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        if (x is 0.0 or 1.0)
+        if (x is <= 0.0 or >= 1.0)
         {
             return Math.Log(GetDensity(x));
         }
 
-        var front = IsNearZero(x)
-            ? _function.LogFrontAtEnd(Math.Log(x), isLower: true)
-            : _function.LogFront(x, 1.0 - x, BetaDensity.ValueExcess(x, Alpha, Beta));
-        return front - Math.Log(x) - GammaFunctions.LogOnePlus(-x);
+        var rest = 1.0 - x;
+        var isLower = x < rest;
+        var (share, shape, otherShape) = isLower ? (x, Alpha, Beta) : (rest, Beta, Alpha);
+
+        if (shape < 4.0 && share < 0.1)
+        {
+            // Near an end the exponent below is close to a multiple of the logarithm of the share. For a small shape that
+            // multiple is near one, and dividing by the share cancels most of it. So collect the two first.
+            return _function.LogScale
+                + _function.FrontExponentAtEnd(0.0, isLower)
+                + ((shape - 1.0) * Math.Log(share))
+                + ((otherShape - 1.0) * GammaFunctions.LogOnePlus(-share));
+        }
+
+        var exponent = IsNearZero(x)
+            ? _function.FrontExponentAtEnd(Math.Log(x), isLower: true)
+            : _function.FrontExponent(x, rest, BetaDensity.ValueExcess(x, Alpha, Beta));
+        return _function.LogScale + exponent - Math.Log(x) - GammaFunctions.LogOnePlus(-x);
     }
 
     private protected override double GetScaledDensity(double x, double whole)

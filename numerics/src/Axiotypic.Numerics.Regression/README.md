@@ -150,17 +150,31 @@ that is left. If those digits could move the fitted values by more than 0.01 res
 an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
 contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
 
+Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That matters
+if the model has residual degrees of freedom and fits the response less the offset exactly. The fit then has to guess
+whether the lost digits are data or noise. It treats them as noise, and stays exact, if every lost part is both:
+
+- at most eight rounding steps (1.8e-15) of the size of its own response;
+- at most 1.5e-8 of the range of the responses, and of the range of the offsets. A range of zero does not count.
+
+`GetCoefficientTest` then gives an infinite t, or `NaN` if the estimate is zero, and an F test throws. This is a rule of
+thumb. If real differences are below both limits, and rounding hides all of them, the fit loses them. To keep them,
+subtract an origin from the response first.
+
 - The tests of `WithErrors` also compare the movement with their own errors. These can be far smaller than the usual
   ones, for example for a group with little noise. HC2 and HC3 also increase the rounding in a row with a leverage
   near 1.
-- `WithErrors` first takes the rounding of the factorization out of the rows and residuals that it uses. This rounding
-  grows with the number of rows if a long column repeats a value. HC2 and HC3 need this most, because they divide by
-  1 − h for the leverage h of a row, and h can be near 1. A count fit does not need it.
+- `WithErrors` first takes the rounding of the factorization out of the rows and residuals that it uses. HC2 and HC3 need
+  this most, because they divide by 1 − h for the leverage h of a row, and h can be near 1. A count fit does not need it.
 - `CompareNested` checks both fits. It measures the rounding of the smaller model in residual standard deviations of the
   larger one, so it can refuse a smaller model that fits far worse.
 - `RegressionPermutationTest` also checks both fits. It solves again for each permutation and keeps one number for each
-  coefficient, so it refuses a fit that needs two. The exception is a statistic so large that rounding cannot change
-  which permutations exceed it.
+  coefficient. If a fit needs two, the test [leaves out the means](#resampling-tests-with-large-means) of the smaller
+  model and checks the new fits. It throws if they also need two, or if the larger model fits exactly. It also throws if
+  the columns depend on each other so much that rounding could separate permutations with the same statistic. Without an
+  intercept, an example is Unix times in milliseconds that are only a few milliseconds apart. A permutation counts as
+  failed if rounding could hide that the smaller model fits it exactly. If the statistic is so large that rounding cannot
+  change which permutations exceed it, the test uses the first fits.
 - `ParametricBootstrapTest` also checks both fits, but not the fits to simulated responses. Those have the same trend
   and the same noise, so rounding changes their statistics as little as the observed one. It also has a limit of its own
   for [large means](#resampling-tests-with-large-means).
@@ -210,7 +224,8 @@ also count. Each test has its own limit:
   and each counts as at least as large as the observed one. Even a small rounding error could break these ties.
 
 The other scheme of `RegressionPermutationTest` permutes the responses themselves. Without an offset, that rounds nothing.
-With an offset, it also uses the residuals, above the same limit as Freedman–Lane.
+With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if a fit
+[needs a second number](#when-rounding-could-change-a-test).
 
 ## Choose standard errors
 

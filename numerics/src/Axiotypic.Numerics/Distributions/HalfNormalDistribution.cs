@@ -49,9 +49,14 @@ public sealed class HalfNormalDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        // Halve first, because the square can overflow when half of it does not.
+        if (x < 0.0)
+        {
+            return double.NegativeInfinity;
+        }
+
         var z = x / Scale;
-        return Math.Log(2.0) - NormalFunctions.LogSqrtTwoPi - (0.5 * z * z) - Math.Log(Scale);
+        var halfSquare = z > NormalFunctions.LargeQuotient ? NormalFunctions.LargeHalfSquare(x, 0.0, Scale) : 0.5 * z * z;
+        return Math.Log(2.0) - halfSquare - Math.Log(Scale) - NormalFunctions.LogSqrtTwoPi;
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)

@@ -105,18 +105,17 @@ public abstract class ContinuousDistribution
     }
 
     /// <summary>
-    /// Gets the natural logarithm of the density at <paramref name="x"/>. It stays finite where the density itself is
-    /// too small or too large for a <see cref="double"/>.
+    /// Gets the natural logarithm of the probability density at <paramref name="x"/>, with every constant. It stays
+    /// finite where <see cref="Density"/> is too small or too large for a <see cref="double"/>.
     /// </summary>
     /// <remarks>
-    /// It is negative infinity where the density is zero, and positive infinity where the density is infinite. To
-    /// multiply many densities, add their logarithms.
+    /// Add these to get the log likelihood of independent values. The result is minus infinity where the density is
+    /// exactly zero, and infinity where the density is infinite. It is also minus infinity if the logarithm itself is
+    /// below the range of a <see cref="double"/>.
     /// </remarks>
     public double LogDensity(double x)
     {
-        return double.IsNaN(x) ? double.NaN
-            : x < Minimum || x > Maximum || double.IsInfinity(x) ? double.NegativeInfinity
-            : GetLogDensity(x);
+        return double.IsNaN(x) ? double.NaN : GetLogDensity(x);
     }
 
     /// <summary>Gets the probability of a value less than or equal to <paramref name="x"/>.</summary>
@@ -237,7 +236,7 @@ public abstract class ContinuousDistribution
         return (median, median);
     }
 
-    /// <summary>Gets the logarithm of the density at a finite value, which can equal a limit but not pass it.</summary>
+    /// <summary>Gets the logarithm of the density without calculating the density, which can be out of range.</summary>
     private protected abstract double GetLogDensity(double x);
 
     /// <summary>

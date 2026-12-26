@@ -64,7 +64,7 @@ public sealed class HalfStudentTDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        return Math.Log(2.0) + _function.LogDensity(x, Scale);
+        return x < 0.0 ? double.NegativeInfinity : Math.Log(2.0) + _function.LogDensity(x, Scale);
     }
 
     private protected override double GetScaledDensity(double x, double whole)

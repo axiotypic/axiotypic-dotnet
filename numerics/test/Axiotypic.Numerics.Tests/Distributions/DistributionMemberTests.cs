@@ -23,7 +23,12 @@ public sealed class DistributionMemberTests
 
                 if (density is > 1e-300 and < 1e300)
                 {
-                    var tolerance = 1e-13 * Math.Max(Math.Abs(logDensity), 1.0);
+                    // The log density of a gamma distribution corrects for the rounding of the rate times the value. The
+                    // density does not, and a large shape magnifies it.
+                    var rounding = distribution is GammaDistribution gamma
+                        ? DoubleConstants.MachineEpsilon * Math.Abs((gamma.Rate * x) - gamma.Shape)
+                        : 0.0;
+                    var tolerance = (1e-13 * Math.Max(Math.Abs(logDensity), 1.0)) + rounding;
                     Assert.True(
                         Math.Abs(logDensity - Math.Log(density)) <= tolerance,
                         $"{name} at {x:R}: {logDensity:R} is not the logarithm of {density:R}.");

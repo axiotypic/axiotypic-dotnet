@@ -127,10 +127,23 @@ public sealed class TriangularDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        // Two over the width can overflow, so take the logarithms apart.
-        var peak = Math.Log(2.0 / _unit) - Math.Log(_width);
+        // The density is a ratio of lengths, so its logarithm keeps its digits unless the ratio is out of range.
+        var density = GetDensity(x);
+
+        if (double.IsNormal(density) || x < Low || x > High)
+        {
+            return Math.Log(density);
+        }
+
+        var logPeak = Math.Log(2.0 / _unit) - Math.Log(_width);
+
+        if (x == Mode)
+        {
+            return logPeak;
+        }
+
         var (fromEnd, side) = x < Mode ? (GetDistance(Low, x), _below) : (GetDistance(x, High), _above);
-        return x == Mode ? peak : peak + BetaDensity.LogRatio(side, fromEnd - side, fromEnd);
+        return logPeak + (Math.Log(fromEnd) - Math.Log(side));
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)

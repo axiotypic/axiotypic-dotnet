@@ -43,7 +43,7 @@ public sealed class ExponentialDistribution : ContinuousDistribution
 
     private protected override double GetLogDensity(double x)
     {
-        return Math.Log(Rate) - (Rate * x);
+        return x < 0.0 || double.IsInfinity(x) ? double.NegativeInfinity : Math.Log(Rate) - (Rate * x);
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
