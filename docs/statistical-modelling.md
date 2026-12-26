@@ -31,12 +31,11 @@ Support three complementary ways to describe a model.
 | Formula | Compose statistical terms and bind a reusable specification for either inference method. |
 | Bayesian composition | [C# methods](bayesian-csharp-api.md) and [F# computation expressions](bayesian-fsharp-api.md) |
 
-The builder and formula are equal public APIs in both languages. They share term expansion, validation,
-coding, schema construction and response binding. Both produce a `RegressionSpec`. A Bayesian model can
-consume that specification or use graph operations directly. The
-[F# computation expression](statistical-modelling-fsharp.md#bayesian-model) and
-[C# delegates](bayesian-csharp-api.md#compose-a-model-with-functions) compose those same operations.
-Each approach builds an ordinary `Model` with the same differentiation, sampling and diagnostics.
+The builder and formula are equal public APIs in both languages. They share term expansion, validation, coding, schema
+construction and response binding. Both produce a `RegressionSpec`. A Bayesian model can consume that specification
+or use graph operations directly. The [F# computation expression](statistical-modelling-fsharp.md#bayesian-model) and
+[C# delegates](bayesian-csharp-api.md#compose-a-model-with-functions) compose those same operations. Each approach
+builds an ordinary `Model` with the same differentiation, sampling and diagnostics.
 
 A researcher should be able to ask the same question of a regression fit and of posterior draws. Both analyses
 need the same observations, predictor transformations, factor levels, coefficient order and definition of the
@@ -189,12 +188,11 @@ useful when choosing terms at runtime. All three produce a `RegressionSpec` for 
 
 ### Formulas for other responses
 
-With the direct series import, use `Gaussian(score).On(Intercept + age * group)` and supply
-`offset: Offset.Fixed(baseline)` for known shifts. With names, use
-`Formula.Gaussian("score").On(terms, offset: Formula.FixedOffset("baseline"))` and bind the
-result to a frame. Both produce the same `RegressionSpec` that the builder and Bayesian graph use.
-The same imports support Bernoulli and grouped binomial formulas with the logit link, and Poisson
-formulas with the log link.
+With the direct series import, use `Gaussian(score).On(Intercept + age * group)`
+and supply `offset: Offset.Fixed(baseline)` for known shifts. With names, use
+`Formula.Gaussian("score").On(terms, offset: Formula.FixedOffset("baseline"))` and bind the result to a frame. Both
+produce the same `RegressionSpec` that the builder and Bayesian graph use. The same imports support Bernoulli and
+grouped binomial formulas with the logit link, and Poisson formulas with the log link.
 
 ### Use series directly
 
@@ -236,18 +234,16 @@ Check that counts and predictors have equal lengths. The caller is responsible f
 
 **Operator scope.** Put the
 [C# 14 extension operators](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/extension)
-in a dedicated opt-in namespace in Modeling. The static import above enables formula composition.
-`+` and `*` on raw series are reserved for these opt-in extensions. Numerics must keep
-applicable operators off the series interfaces and concrete types. An operator declared on an operand
-could take precedence and silently change a numeric crossing into an elementwise calculation.
-The elementwise `Multiply` in [Numerics](../numerics/src/Axiotypic.Numerics/SeriesPrimitives.Multiply.cs) is a
-named method, so it cannot conflict.
+in a dedicated opt-in namespace in Modeling. The static import above enables formula composition. `+`
+and `*` on raw series are reserved for these opt-in extensions. Numerics must keep applicable operators
+off the series interfaces and concrete types. An operator declared on an operand could take precedence
+and silently change a numeric crossing into an elementwise calculation. The elementwise `Multiply` in
+[Numerics](../numerics/src/Axiotypic.Numerics/SeriesPrimitives.Multiply.cs) is a named method, so it cannot conflict.
 
-The [formula tests](../numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs) bind `age * income`
-for numeric series. They verify that the row (2, 3) produces [2, 3, 6] without an intercept for
-mutable, read-only and mixed pairs. If Numerics later adds series arithmetic operators, callers
-can express a crossing with `Effect(age) * Effect(income)` or `Cross(age, income)` in either language.
-To call the named methods without enabling operators, use the alias
+The [formula tests](../numerics/test/Axiotypic.Modeling.Tests/FormulaTests.cs) bind `age * income` for numeric series.
+They verify that the row (2, 3) produces [2, 3, 6] without an intercept for mutable, read-only and mixed pairs. If
+Numerics later adds series arithmetic operators, callers can express a crossing with `Effect(age) * Effect(income)`
+or `Cross(age, income)` in either language. To call the named methods without enabling operators, use the alias
 `using F = Axiotypic.Modeling.Formulas.SeriesFormula;` and write `F.Cross(age, group)`.
 
 **Binding.** The series overloads of `+` and `*` accept independently typed `IReadOnlySeries<T>` operands.
@@ -315,11 +311,10 @@ var named = Include(Intercept, Cross(age, group));
 | `outcome.On(terms, link)` | With names, return a formula. With series, bind directly to a specification. |
 | `formula.Bind(frame)` | Resolve source columns, learn the training schema and return a `RegressionSpec`. |
 
-- **Small public surface.** The static `Formula` factories produce descriptors. A `MainEffect` is a
-  single-term `TermSet`. Define `TermSet + TermSet` on `TermSet` and `MainEffect * MainEffect` on
-  `MainEffect`, both returning a new `TermSet`. The operators delegate to `Include` and `Cross`.
-  This keeps `age * group * site` out of the two-way API. A bound `Term` has column indices and belongs to one
-  schema. An unbound descriptor has neither.
+- **Small public surface.** The static `Formula` factories produce descriptors. A `MainEffect` is a single-term
+  `TermSet`. Define `TermSet + TermSet` on `TermSet` and `MainEffect * MainEffect` on `MainEffect`, both returning a new
+  `TermSet`. The operators delegate to `Include` and `Cross`. This keeps `age * group * site` out of the two-way API. A
+  bound `Term` has column indices and belongs to one schema. An unbound descriptor has neither.
 - **Identity.** Reusing a declaration is idempotent. For example, `age + age * group` includes age once.
   Compare source names, types, transforms, levels, coding and equality rules. Reject conflicting definitions
   of the same source. Recognize a reversed interaction as the same pair and retain its first ordering.
@@ -346,11 +341,10 @@ columns in a different schema. Pass the same bound object to both fits when shar
 
 ### Varying intercepts and slopes
 
-The [hierarchical formulas](hierarchical-formulas.md) extend both series and named terms.
-For a population line `line = Intercept + Effect(age10)`, use `line + Varying(line, school)` to let
-both coefficients vary together. The C# shorthand is `line + (line | school)`.
-Use `Covariance.Diagonal` explicitly for independent Gaussian deviations. Keep the same `On` and `Bind`
-operations. Preserve the population design and bind the varying terms separately. Specify
+The [hierarchical formulas](hierarchical-formulas.md) extend both series and named terms. For a population line
+`line = Intercept + Effect(age10)`, use `line + Varying(line, school)` to let both coefficients vary together. The C#
+shorthand is `line + (line | school)`. Use `Covariance.Diagonal` explicitly for independent Gaussian deviations. Keep
+the same `On` and `Bind` operations. Preserve the population design and bind the varying terms separately. Specify
 [scale and correlation priors](bayesian-correlated-effects.md) in the Bayesian model after binding.
 
 ## Projects and dependencies
@@ -373,17 +367,15 @@ extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
-Follow the [family layout](development.md#layout-of-a-family) for tests, benchmarks and solution filters. All
-packages take [one version](versioning.md#one-version) and ship together. Keep shared types in one assembly
-initially. A separate package for each kind of term, response or contrast would force consumers to
-coordinate versions for one design.
+Follow the [family layout](development.md#layout-of-a-family) for tests, benchmarks and solution filters. All packages
+take [one version](versioning.md#one-version) and ship together. Keep shared types in one assembly initially. A separate
+package for each kind of term, response or contrast would force consumers to coordinate versions for one design.
 
 ### F# assembly
 
-Publish `Axiotypic.Bayesian.FSharp` as a separate assembly and optional NuGet package in the Bayesian
-family. F# callers can use the builder, formulas and direct graph API from the shared packages alone.
-Add the companion when an application wants the
-[Bayesian computation expression](statistical-modelling-fsharp.md#bayesian-model).
+Publish `Axiotypic.Bayesian.FSharp` as a separate assembly and optional NuGet package in the Bayesian family. F# callers
+can use the builder, formulas and direct graph API from the shared packages alone. Add the companion when an application
+wants the [Bayesian computation expression](statistical-modelling-fsharp.md#bayesian-model).
 
 | Public surface | Where it belongs |
 | --- | --- |
@@ -396,9 +388,8 @@ in its signatures. Keep the representation of `Step<'T>` private. The companion 
 Its `build` function returns the same `Axiotypic.Bayesian.Model` that a C# application constructs. Code
 in either language can sample it, inspect the same posterior and read the same files.
 
-Putting both assemblies in one package would make the F# dependency part of every core installation.
-A separate package costs an extra reference for computation expression users and keeps the core independent
-of the F# runtime.
+Putting both assemblies in one package would make the F# dependency part of every core installation. A separate package
+costs an extra reference for computation expression users and keeps the core independent of the F# runtime.
 
 Start with named functions and ordinary term operators in Modeling. Consider a further F# package only
 if repeated use reveals a need for substantial language-specific functionality shared across families.
@@ -568,9 +559,8 @@ coefficient even if the source data uses numeric group keys and the display labe
 
 ### Coding categorical inputs
 
-Use **coding** to choose columns and a **contrast** to compare coefficients. A single coding can
-answer many questions. The examples follow
-[R's contrast matrices](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/contrast.html).
+Use **coding** to choose columns and a **contrast** to compare coefficients. A single coding can answer many questions.
+The examples follow [R's contrast matrices](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/contrast.html).
 
 | Coding for levels A, B, C | A | B | C |
 | --- | --- | --- | --- |
@@ -578,13 +568,12 @@ answer many questions. The examples follow
 | `Coding.Sum()` | 1, 0 | 0, 1 | −1, −1 |
 | `Coding.Indicators()` | 1, 0, 0 | 0, 1, 0 | 0, 0, 1 |
 
-Treatment coding makes the intercept the reference group's value at zero on the transformed predictors.
-With sum coding and the same interaction structure, it is the unweighted mean of the group linear predictors
-there. Full indicators give one coefficient per level in a one-factor model without an intercept.
-Allow one full-indicator factor in an intercept-free design. Reject interactions with it when the
-other main effect is present, since the interaction columns sum to that effect. Never switch coding
-implicitly when the intercept is omitted. Report an error if a category then has no chosen coding, unless
-one category uses full indicators. Check numerical rank at fit time.
+Treatment coding makes the intercept the reference group's value at zero on the transformed predictors. With sum coding
+and the same interaction structure, it is the unweighted mean of the group linear predictors there. Full indicators
+give one coefficient per level in a one-factor model without an intercept. Allow one full-indicator factor in an
+intercept-free design. Reject interactions with it when the other main effect is present, since the interaction columns
+sum to that effect. Never switch coding implicitly when the intercept is omitted. Report an error if a category then has
+no chosen coding, unless one category uses full indicators. Check numerical rank at fit time.
 
 - Reuse the declared keys of a [category set](../numerics/src/Axiotypic.Numerics/IReadOnlyCategorySet.cs).
   For ordered categories keep the declared order. Ordinal values remain categorical unless the caller
@@ -599,9 +588,8 @@ one category uses full indicators. Check numerical rank at fit time.
   [explicit comparer](../numerics/src/Axiotypic.Numerics/ICategorySetComparerProvider.cs). Reject equivalent
   duplicate levels, missing level keys and a reference outside the set. Check an explicit level list against
   the declared categories when both are supplied.
-- Retain declared but unobserved levels and report any resulting rank deficiency. Reject an unknown prediction
-  level and identify the input and row. A previously unseen group in a hierarchical model needs its own
-  probabilistic treatment.
+- Retain declared but unobserved levels and report any resulting rank deficiency. Reject an unknown prediction level and
+  identify the input and row. A previously unseen group in a hierarchical model needs its own probabilistic treatment.
 - **Numerics integration.** `IReadOnlySeries<T>.Categories` is exposed through the non-generic base interface.
   Check for `IReadOnlyCategorySet<T>` before reading keys. The built-in sets keep their comparers
   [internal](../numerics/src/Axiotypic.Numerics/CategorySet.cs). Use the public
@@ -613,13 +601,12 @@ one category uses full indicators. Check numerical rank at fit time.
 
 ### Group membership
 
-A grouping variable can identify observations that share a parameter. `GroupIndex.Create(series)` snapshots
-the ordered keys and one zero-based code per row using the same category rules. All levels have
-coordinates, including the level that would serve as a treatment reference in a fixed design.
-In a model graph, pass the codes to `Functions.Gather`, as in the
-[varying intercept example](../bayesian/src/Axiotypic.Bayesian/README.md#compose-a-varying-intercept).
-Keep this index separate from the encoded design columns. A grouping variable only contributes fixed
-effects when explicitly included as a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership).
+A grouping variable can identify observations that share a parameter. `GroupIndex.Create(series)` snapshots the ordered
+keys and one zero-based code per row using the same category rules. All levels have coordinates, including the level
+that would serve as a treatment reference in a fixed design. In a model graph, pass the codes to `Functions.Gather`,
+as in the [varying intercept example](../bayesian/src/Axiotypic.Bayesian/README.md#compose-a-varying-intercept). Keep
+this index separate from the encoded design columns. A grouping variable only contributes fixed effects when explicitly
+included as a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership).
 
 ## Contrasts and hypotheses
 
@@ -628,10 +615,9 @@ include covariance propagation, reduction and [symbolic evaluation](../bayesian/
 Regression adds [estimates and tests](../numerics/src/Axiotypic.Numerics.Regression/README.md#test-coefficients-and-terms)
 for a fitted model.
 
-A `Contrast` stores a schema and one or more labeled rows of coefficients, **L**. `Evaluate` computes
-**Lβ**. A `LinearHypothesis` pairs that contrast with a target vector **r** to ask whether **Lβ = r**.
-The target defaults to zero for a test. It has no effect on the estimate. A contrast need not sum to zero
-in coefficient coordinates.
+A `Contrast` stores a schema and one or more labeled rows of coefficients, **L**. `Evaluate` computes **Lβ**. A
+`LinearHypothesis` pairs that contrast with a target vector **r** to ask whether **Lβ = r**. The target defaults to zero
+for a test. It has no effect on the estimate. A contrast need not sum to zero in coefficient coordinates.
 
 | Construction | Meaning |
 | --- | --- |
@@ -650,12 +636,11 @@ var twiceTheOdds = check.EqualTo([Math.Log(2)]);
 var test = full.WaldTest(twiceTheOdds);
 ```
 
-- **Frequentist.** `Estimate` returns a `ContrastEstimate` with **Lβ̂** and covariance **L V Lᵀ**, where **V**
-  is the chosen coefficient covariance. Indexing selects a row with its estimate, standard error and marginal
-  confidence interval. `WaldTest` tests all restrictions jointly. Report the reference distribution and
-  degrees of freedom. Reject incompatible dimensions, non-estimable contrasts and dependent joint test rows
-  with an explanation. A matrix rank check belongs to the fitting or testing algorithm. A contrast can still
-  be evaluated on a supplied coefficient vector.
+- **Frequentist.** `Estimate` returns a `ContrastEstimate` with **Lβ̂** and covariance **L V Lᵀ**, where **V** is
+  the chosen coefficient covariance. Indexing selects a row with its estimate, standard error and marginal confidence
+  interval. `WaldTest` tests all restrictions jointly. Report the reference distribution and degrees of freedom. Reject
+  incompatible dimensions, non-estimable contrasts and dependent joint test rows with an explanation. A matrix rank
+  check belongs to the fitting or testing algorithm. A contrast can still be evaluated on a supplied coefficient vector.
 - **Bayesian.** Evaluate each row at each draw. A single row returns a scalar expression, multiple rows a
   vector with labels. Calculate nonlinear quantities such as odds ratios per draw before summarizing.
   `EqualTo` supplies a reference value for comparisons. It does not introduce a point mass into a continuous prior.
@@ -742,13 +727,11 @@ Use `FitGaussian` for residual variance, nested Gaussian F tests and prediction 
 Use `FitBinomial` or `FitPoisson` for iteration controls. The [working examples](../numerics/src/Axiotypic.Numerics.Regression/README.md)
 cover all three distributions and the shared prediction and contrast methods.
 
-The fit estimates coefficients and, for Gaussian data, residual variance. It rejects a specification
-with varying blocks. Pass that to the
-[mixed-effects solver](hierarchical-formulas.md#consume-the-same-specification).
-Expose the schema, coefficient estimates and covariance, rank, residual degrees of freedom,
-deviance and log likelihood where defined. Preserve declared column order even when a factorization pivots.
-Report aliasing or separation before supplying tests that rely on finite, identifiable estimates.
-An aliased design needs an explicit call to
+The fit estimates coefficients and, for Gaussian data, residual variance. It rejects a specification with varying
+blocks. Pass that to the [mixed-effects solver](hierarchical-formulas.md#consume-the-same-specification). Expose
+the schema, coefficient estimates and covariance, rank, residual degrees of freedom, deviance and log likelihood
+where defined. Preserve declared column order even when a factorization pivots. Report aliasing or separation
+before supplying tests that rely on finite, identifiable estimates. An aliased design needs an explicit call to
 [`FitEstimable`](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design), which
 refuses each contrast that the data cannot estimate.
 
@@ -783,13 +766,12 @@ var sigma = normalModel.Parameter("sigma", new HalfNormal(1));
 normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 ```
 
-For a [hierarchical model](bayesian-fsharp-api.md#fit-a-hierarchical-model), `Observe` accepts
-an `additionalPredictor` with one value per row, as in
-`model.Observe(name, spec, beta, additionalPredictor: delta)`. It adds the row-wise expression to the fixed
-predictor and offset before applying the link. For a formula with varying blocks,
-[`GroupEffects`](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) builds that expression. The public
-Bayesian graph owns the group dimension, gather and observation operations so direct C# and F# consumers can
-construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
+For a [hierarchical model](bayesian-fsharp-api.md#fit-a-hierarchical-model), `Observe` accepts an `additionalPredictor`
+with one value per row, as in `model.Observe(name, spec, beta, additionalPredictor: delta)`. It adds the row-wise
+expression to the fixed predictor and offset before applying the link. For a formula with varying blocks,
+[`GroupEffects`](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) builds that expression. The
+public Bayesian graph owns the group dimension, gather and observation operations so direct C# and F# consumers
+can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
 components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
 Use [SamplePrior, Predict and Simulate](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
@@ -813,10 +795,9 @@ New conditional parameters may expand each source draw. Sampler trajectories bel
 
 ## Pointwise prediction and model comparison
 
-Select one observed factor by name with `model.LogLikelihood(posterior, "y")`. The same
-per-row log densities used in the joint density are evaluated at each retained draw.
-Use a binomial group as a single count. To hold out all visits for a participant together,
-call `ByGroup` before computing `Loo()` or `Waic()`. These operations change the prediction
+Select one observed factor by name with `model.LogLikelihood(posterior, "y")`. The same per-row log densities used in
+the joint density are evaluated at each retained draw. Use a binomial group as a single count. To hold out all visits
+for a participant together, call `ByGroup` before computing `Loo()` or `Waic()`. These operations change the prediction
 question, so use identical units for both fits.
 
 Use `ModelComparison.Compare(reference, candidate)` for the paired ELPD difference and its
@@ -825,11 +806,10 @@ interpreting the comparison. See the [worked example and diagnostics](../bayesia
 
 ## Delivery and checks
 
-The [implementation plan](statistical-modelling-plan.md) covers the remaining work and the migration of NetMC.
-Both inference packages are checked on the
-[same Gaussian model](statistical-modelling-plan.md#shared-gaussian-acceptance-test). Use the
-examples below for generalized models. Splines, sparse matrices and a formula parser need
-separate designs.
+The [implementation plan](statistical-modelling-plan.md) covers the remaining
+work and the migration of NetMC. Both inference packages are checked on the
+[same Gaussian model](statistical-modelling-plan.md#shared-gaussian-acceptance-test). Use the examples below for
+generalized models. Splines, sparse matrices and a formula parser need separate designs.
 
 ### Acceptance examples
 

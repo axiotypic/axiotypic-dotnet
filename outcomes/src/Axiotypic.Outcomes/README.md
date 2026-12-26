@@ -1,7 +1,6 @@
 # Axiotypic.Outcomes
 
-Return a C# union that names each way an operation can end. The compiler then warns a caller that
-misses a case.
+Return a C# union that names each way an operation can end. The compiler then warns a caller that misses a case.
 
 ```csharp
 using Axiotypic.Notifications;
@@ -50,10 +49,9 @@ pattern such as `is NotFoundOutcome`.
 
 ## The common view
 
-For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`, unless the
-union declares it. It returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and
-`Notifications` without knowing the union. A `default` union has no case, and `AsOutcome` throws an
-`InvalidOperationException` for it.
+For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`, unless the union
+declares it. It returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and `Notifications`
+without knowing the union. A `default` union has no case, and `AsOutcome` throws an `InvalidOperationException` for it.
 
 The generator checks the cases of every union that implements the contract, even one that declares `AsOutcome`.
 

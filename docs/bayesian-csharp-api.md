@@ -43,16 +43,14 @@ var posterior = model.Sample(new NutsOptions(1));
 var intercepts = posterior["school.intercept.effect"];
 ```
 
-The [builder](statistical-modelling.md#build-once-and-reuse-the-schema) can supply the same `spec`.
-The second design column contains age in years relative to ten. Use the encoded column from that
-design so the population and school slopes use identical units. Select the column by its schema
-identity if the order varies across specifications.
+The [builder](statistical-modelling.md#build-once-and-reuse-the-schema) can supply the same `spec`. The second design
+column contains age in years relative to ten. Use the encoded column from that design so the population and school
+slopes use identical units. Select the column by its schema identity if the order varies across specifications.
 
-The school index maps the six rows to `[1, 0, 2, 1, 2, 0]` in key order A, B, C. Each row contributes
-one binomial count. Schools B and A share the same population intercept but have different deviations.
-For the age-ten probability in B, add element 0 of the saved `beta` to element 1 of `intercepts`
-within each draw and apply the inverse logit. The core adds any fixed offset and `delta` once, then
-evaluates the likelihood using the specification's link.
+The school index maps the six rows to `[1, 0, 2, 1, 2, 0]` in key order A, B, C. Each row contributes one binomial
+count. Schools B and A share the same population intercept but have different deviations. For the age-ten probability in
+B, add element 0 of the saved `beta` to element 1 of `intercepts` within each draw and apply the inverse logit. The core
+adds any fixed offset and `delta` once, then evaluates the likelihood using the specification's link.
 
 ## Declare a component with a method
 
@@ -94,10 +92,9 @@ The result record makes each dimension explicit. `ByGroup` has three values, rec
 deviation. Their derivatives accumulate at the same coordinate. Recording the group vector avoids
 saving a second copy of the effect for every row belonging to the same school.
 
-This is the [non-centered version](bayesian-fsharp-api.md#change-the-parameterization).
-`School` runs the component twice. The two `z` vectors and the two scales have independent priors.
-The hierarchy comes from sharing a scale across schools and applying the same deviation to each
-school's rows. The name prefixes only identify the declarations.
+This is the [non-centered version](bayesian-fsharp-api.md#change-the-parameterization). `School` runs the component
+twice. The two `z` vectors and the two scales have independent priors. The hierarchy comes from sharing a scale across
+schools and applying the same deviation to each school's rows. The name prefixes only identify the declarations.
 
 ## Compose a model with functions
 
@@ -146,9 +143,8 @@ permutations. A component that captures a parameter from a particular graph can 
 
 ### Change the parameterization
 
-Keep the result type and the likelihood unchanged. This alternative puts a normal prior directly on
-each school deviation, conditional on the scale. It represents the same statistical model in centered
-coordinates.
+Keep the result type and the likelihood unchanged. This alternative puts a normal prior directly on each school
+deviation, conditional on the scale. It represents the same statistical model in centered coordinates.
 
 ```csharp
 static VaryingEffect Centered(ModelScope scope, GroupIndex<string> groups, double priorScale)
@@ -265,9 +261,8 @@ let forCSharp = schoolEffects schools x |> Step.toFunc
 delegate that runs the step in the caller's scope. A C# caller can pass `forCSharp` to `Build`.
 Each side adds the `school` prefix exactly once. Neither adapter constructs a model or starts inference.
 
-Use a shared result type such as `Expr` across this boundary. A component library implemented in F# still
-brings its own runtime dependencies. A C# application using only the core can build the entire model
-without the F# companion.
+Use a shared result type such as `Expr` across this boundary. A component library implemented in F# still brings its own
+runtime dependencies. A C# application using only the core can build the entire model without the F# companion.
 
 ## Why there is no query syntax
 

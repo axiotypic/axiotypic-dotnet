@@ -1,17 +1,15 @@
 # Dense linear algebra
 
-A matrix is a rank-two `ReadOnlyTensorSpan<T>`. Strided, padded and transposed inputs preserve
-their logical indices. Call `AsReadOnlyTensorSpan()` to pass a `NumericMatrix<T>`. Factorizations
-require real, finite entries. Each reads the input in double precision and owns the factors.
-Changes to the caller's buffer or a materialized factor do not affect subsequent solves.
-Conversion can round large integers or decimals.
+A matrix is a rank-two `ReadOnlyTensorSpan<T>`. Strided, padded and transposed inputs preserve their logical indices.
+Call `AsReadOnlyTensorSpan()` to pass a `NumericMatrix<T>`. Factorizations require real, finite entries. Each reads the
+input in double precision and owns the factors. Changes to the caller's buffer or a materialized factor do not affect
+subsequent solves. Conversion can round large integers or decimals.
 
 ## Matrix products
 
-`Matrix.Multiply` contracts the inner dimensions of two matrices. For an m by k left
-operand and a k by n right operand, supply an m by n destination. The scaled form
-computes C = α op(A) op(B) + β C. Transposition applies before checking the shapes.
-`Matrix.MultiplyVector` uses the same convention for a vector and writes only the
+`Matrix.Multiply` contracts the inner dimensions of two matrices. For an m by k left operand and a k by n right
+operand, supply an m by n destination. The scaled form computes C = α op(A) op(B) + β C. Transposition applies
+before checking the shapes. `Matrix.MultiplyVector` uses the same convention for a vector and writes only the
 required prefix of the destination span.
 
 ```csharp
@@ -30,25 +28,21 @@ Matrix.Gram(x, square); // XᵀX = [[35, 44], [44, 56]]
 Matrix.SymmetricRankK(x, square, alpha: -1, beta: 1); // XᵀX − XᵀX
 ```
 
-`Matrix.Gram` computes XᵀX by default. Set `transpose: true` for XXᵀ.
-`Matrix.SymmetricRankK` scales the same product by α and adds β times the
-old symmetric matrix. It reads only the selected triangle of the old values
-(lower by default) and writes both triangles with identical off-diagonal entries.
-For general AᵀB use `Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`.
+`Matrix.Gram` computes XᵀX by default. Set `transpose: true` for XXᵀ. `Matrix.SymmetricRankK` scales the
+same product by α and adds β times the old symmetric matrix. It reads only the selected triangle of the old
+values (lower by default) and writes both triangles with identical off-diagonal entries. For general AᵀB use
+`Matrix.Multiply(a, b, c, 1, 0, transposeLeft: true)`.
 
-Products use the input floating-point precision. Ordinary IEEE arithmetic
-applies, including propagation of nonfinite values and possible overflow before
-scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores
-the previous output, including any NaNs. An output element must be distinct from
-every other output and all input elements. Padding can share storage.
-Vectorization, fused multiply-add and the order of summation can change the last
-digits, so a product can differ slightly between processors.
+Products use the input floating-point precision. Ordinary IEEE arithmetic applies, including propagation of nonfinite
+values and possible overflow before scaling. An empty inner dimension or α = 0 skips the product. A zero β ignores the
+previous output, including any NaNs. An output element must be distinct from every other output and all input elements.
+Padding can share storage. Vectorization, fused multiply-add and the order of summation can change the last digits, so a
+product can differ slightly between processors.
 
 ## Multiple right-hand sides
 
-For AX = B, each column of B is a separate right-hand side. Supply B with shape
-m by k and a writable X with shape n by k. For a tall QR factorization m is the
-number of observations and n the number of coefficients. The other solves
+For AX = B, each column of B is a separate right-hand side. Supply B with shape m by k and a writable X with shape n
+by k. For a tall QR factorization m is the number of observations and n the number of coefficients. The other solves
 require square factors. Use a vector `Solve` for a single vector.
 
 ```csharp
@@ -71,18 +65,14 @@ double logDeterminant = factor.LogDeterminant(); // log(3)
 | `factor.SolveMany(b, x)` | Solve with A = LLᵀ using both triangular factors. |
 | `factor.SolveLowerMany(b, x)` | Solve LX = B directly. Use `transpose: true` for LᵀX = B or `SolveLower` for a vector. |
 
-Matrix right-hand sides and destinations use `double`. They can be the same view
-for a square solve. Other overlap is rejected. The coefficient matrix of a
-triangular solve must be disjoint from the result. Solves check all right-hand
-sides for finite values before writing. A later arithmetic failure can leave
-previously solved columns in the destination. A batch with zero columns is valid.
-The solver processes up to 32 columns at a time using pooled workspace.
+Matrix right-hand sides and destinations use `double`. They can be the same view for a square solve. Other overlap is
+rejected. The coefficient matrix of a triangular solve must be disjoint from the result. Solves check all right-hand
+sides for finite values before writing. A later arithmetic failure can leave previously solved columns in the
+destination. A batch with zero columns is valid. The solver processes up to 32 columns at a time using pooled workspace.
 
-`LogDeterminant()` evaluates 2 Σ log Lᵢᵢ for A. It separates powers of two
-and compensates the sum, avoiding overflow in a product of diagonal entries.
-The [F# Gaussian process example](../docs/machine-learning-reference.fsx)
-combines these operations to predict a mean and joint covariance without
-materializing L or computing an inverse.
+`LogDeterminant()` evaluates 2 Σ log Lᵢᵢ for A. It separates powers of two and compensates the sum, avoiding overflow in
+a product of diagonal entries. The [F# Gaussian process example](../docs/machine-learning-reference.fsx) combines these
+operations to predict a mean and joint covariance without materializing L or computing an inverse.
 
 ## Householder QR
 
@@ -98,34 +88,29 @@ double[] q = qr.GetQ(); // 4 by 2
 double[] r = qr.GetR(); // 2 by 2
 ```
 
-For m rows, n columns and k = min(m, n), `GetQ()` returns m by k orthonormal columns
-and `GetR()` returns an upper trapezoidal k by n matrix. Both are flat row-major arrays.
-Passing `full: true` returns m by m and m by n respectively. Apply the zero-based
-`ColumnPermutation` to the columns of A to obtain Q R. With pivoting disabled (the default),
-the permutation is the identity. With pivoting enabled, each step selects the column of
-largest remaining norm. Signs of corresponding columns of Q and rows of R can vary across
-implementations.
+For m rows, n columns and k = min(m, n), `GetQ()` returns m by k orthonormal columns and `GetR()` returns an upper
+trapezoidal k by n matrix. Both are flat row-major arrays. Passing `full: true` returns m by m and m by n respectively.
+Apply the zero-based `ColumnPermutation` to the columns of A to obtain Q R. With pivoting disabled (the default), the
+permutation is the identity. With pivoting enabled, each step selects the column of largest remaining norm. Signs of
+corresponding columns of Q and rows of R can vary across implementations.
 
 The factorization stores Householder vectors and their coefficients together with R.
 `qr.ApplyQ(input, destination, transpose: true)` applies the full Qᵀ to a vector of length m
 directly. Omit `transpose` for Q. Explicit Q is only constructed by `GetQ`.
 
-`Solve` applies Qᵀ, solves the leading triangular system and restores the original column
-order. It accepts square or tall systems with full column rank and returns a least-squares
-solution for the tall case. Use column pivoting when columns could be nearly dependent.
-A zero diagonal or a ratio of smallest to largest absolute diagonal at most m × 2⁻⁵² is
-treated as rank deficient. This is a numerical screening rule, sensitive to column scaling.
-Wide and numerically rank-deficient solves throw `InvalidOperationException`. They can
-still be factored and inspected.
+`Solve` applies Qᵀ, solves the leading triangular system and restores the original column order. It accepts square or
+tall systems with full column rank and returns a least-squares solution for the tall case. Use column pivoting when
+columns could be nearly dependent. A zero diagonal or a ratio of smallest to largest absolute diagonal at most m × 2⁻⁵²
+is treated as rank deficient. This is a numerical screening rule, sensitive to column scaling. Wide and numerically
+rank-deficient solves throw `InvalidOperationException`. They can still be factored and inspected.
 
 For scaled columns, residual diagnostics and regression inference, see
 [least squares and multiple linear regression](Least-squares.md).
 
 ## Singular value decomposition
 
-For a finite m by n matrix, `SvdFactorization.Create(matrix)` computes
-A = U diag(σ) Vᵀ. With k = min(m, n), the k entries in `SingularValues` are
-nonnegative and in descending order. All materialized matrices use row-major order.
+For a finite m by n matrix, `SvdFactorization.Create(matrix)` computes A = U diag(σ) Vᵀ. With k = min(m, n), the k
+entries in `SingularValues` are nonnegative and in descending order. All materialized matrices use row-major order.
 
 | Method | Shape | Contents |
 | --- | --- | --- |
@@ -147,12 +132,11 @@ svd.Solve([2, 1], destination); // approximately [1, 0, 1]
 int rank = svd.GetRank(relativeTolerance: 1e-10); // 2
 ```
 
-`Rank` uses a default relative tolerance of max(m, n) × 2⁻⁵². `GetRank`, `Solve`
-and `GetPseudoInverse` accept an optional finite, nonnegative `relativeTolerance`.
-They keep singular values strictly greater than σ₁ times this tolerance. Zero
-keeps every positive computed value, including possible roundoff in dependent
-columns. A tolerance of one or more discards all directions. The all-zero matrix
-has rank zero and its pseudoinverse and every minimum-norm solution are zero.
+`Rank` uses a default relative tolerance of max(m, n) × 2⁻⁵². `GetRank`, `Solve` and `GetPseudoInverse` accept
+an optional finite, nonnegative `relativeTolerance`. They keep singular values strictly greater than σ₁ times
+this tolerance. Zero keeps every positive computed value, including possible roundoff in dependent columns. A
+tolerance of one or more discards all directions. The all-zero matrix has rank zero and its pseudoinverse and
+every minimum-norm solution are zero.
 
 `Solve` projects the response onto the retained left singular vectors, divides by
 the corresponding singular values and combines the right singular vectors. This
@@ -160,37 +144,31 @@ applies the pseudoinverse directly. Use [`LeastSquares.SolveMinimumNorm`](Least-
 to obtain residuals and fitted values as well. Truncation solves the problem in the
 retained subspace, so discarding a positive singular value can change the fitted values.
 
-The one-sided Jacobi iteration orthogonalizes columns by plane rotations. It
-works on the transpose for wide input and avoids forming AᵀA, which would square
-the condition number. Separate powers of two keep column norms in range.
-Zero singular directions and full bases use two passes of modified Gram–Schmidt. For values alone,
-`SvdFactorization.ComputeSingularValues(matrix)` skips accumulating the right basis
-and forming the left basis. A sweep costs O(m n k) and the thin factors use O(m n)
-storage. Requesting a full basis also requires space for its square output.
+The one-sided Jacobi iteration orthogonalizes columns by plane rotations. It works on the transpose for wide
+input and avoids forming AᵀA, which would square the condition number. Separate powers of two keep column
+norms in range. Zero singular directions and full bases use two passes of modified Gram–Schmidt. For values
+alone, `SvdFactorization.ComputeSingularValues(matrix)` skips accumulating the right basis and forming the left
+basis. A sweep costs O(m n k) and the thin factors use O(m n) storage. Requesting a full basis also requires
+space for its square output.
 
-Within each column the entries still share the precision and exponent range
-of a double. Very small components can disappear during scaling or cancellation.
-The solver uses compensated products and sums for projections and can recompute
-exceptional sums using integer products. This permits a projection to exceed
-the double range before division by its singular value. It cannot recover
-precision already lost in the input or factors.
+Within each column the entries still share the precision and exponent range of a double. Very small components can
+disappear during scaling or cancellation. The solver uses compensated products and sums for projections and can
+recompute exceptional sums using integer products. This permits a projection to exceed the double range before division
+by its singular value. It cannot recover precision already lost in the input or factors.
 
 ## Symmetric eigenproblems
 
-`SymmetricEigenDecomposition.Create(matrix)` accepts a finite square matrix with
-exactly matching triangles after conversion. It supports positive, negative and
-zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues` contains λ in ascending order.
-`GetEigenvectors()` returns Q in row-major order, one unit eigenvector per column.
+`SymmetricEigenDecomposition.Create(matrix)` accepts a finite square matrix with exactly matching triangles
+after conversion. It supports positive, negative and zero eigenvalues. For A = Q diag(λ) Qᵀ, `Eigenvalues`
+contains λ in ascending order. `GetEigenvectors()` returns Q in row-major order, one unit eigenvector per column.
 `SymmetricEigenDecomposition.ComputeEigenvalues(matrix)` skips accumulating Q.
 
-Two-sided Jacobi rotations annihilate symmetric pairs of off-diagonal entries.
-Independent blocks with tiny entries are scaled separately during the rotations
-so a larger block cannot force premature rounding of their eigenvalues.
-Each sweep takes O(n³) time and the working matrix uses O(n²) storage. Both Jacobi
-methods throw `InvalidOperationException` if they fail to converge within 100 sweeps
-and `OverflowException` for a value outside the finite double range. Individual
-vectors can change sign. Repeated eigenvalues or singular values can yield
-different orthonormal bases for the same space.
+Two-sided Jacobi rotations annihilate symmetric pairs of off-diagonal entries. Independent blocks with tiny
+entries are scaled separately during the rotations so a larger block cannot force premature rounding of their
+eigenvalues. Each sweep takes O(n³) time and the working matrix uses O(n²) storage. Both Jacobi methods throw
+`InvalidOperationException` if they fail to converge within 100 sweeps and `OverflowException` for a value outside the
+finite double range. Individual vectors can change sign. Repeated eigenvalues or singular values can yield different
+orthonormal bases for the same space.
 
 ## Other systems
 
@@ -201,19 +179,17 @@ different orthonormal bases for the same space.
 | Symmetric positive definite with scaled pivoting | `CholeskyFactorization.CreatePivoted(matrix, relativeTolerance)` | The returned factor represents A with both axes in the returned permutation order. |
 | Triangular | `Triangular.Solve(matrix, rhs, destination, Triangle.Lower)` | Use `Triangle.Upper` for upper triangular input. `transpose` and `unitDiagonal` are independent optional flags. |
 
-`GetL()` and `GetU()` return row-major copies. LU can factor a matrix with an exact zero pivot,
-reported by `HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Cholesky
-rejects a nonpositive pivot. Standalone triangular solves ignore the unselected triangle and
-any implicit unit diagonal.
+`GetL()` and `GetU()` return row-major copies. LU can factor a matrix with an exact zero pivot, reported by
+`HasZeroPivot`. Its solve requires a square matrix with no zero pivot. Cholesky rejects a nonpositive pivot. Standalone
+triangular solves ignore the unselected triangle and any implicit unit diagonal.
 
 The last digits of a Cholesky factor can differ slightly between processors. If rounding
 error alone decides the sign of a pivot, so can whether `Create` accepts the matrix.
 
-A `double` below 2.2e-308 holds fewer digits as it gets smaller. If a diagonal entry is
-below 1e-302, `Create` and `CreatePivoted` therefore multiply its row and column by a power
-of two, factor the result, and divide the row of L by the same power. This avoids the loss
-of digits. Rounding can still decide whether a nearly singular matrix is accepted, and the
-decision can then differ between two multiples of the same matrix.
+A `double` below 2.2e-308 holds fewer digits as it gets smaller. If a diagonal entry is below 1e-302, `Create` and
+`CreatePivoted` therefore multiply its row and column by a power of two, factor the result, and divide the row of L by
+the same power. This avoids the loss of digits. Rounding can still decide whether a nearly singular matrix is accepted,
+and the decision can then differ between two multiples of the same matrix.
 
 LU does not scale the rows. If the entries of a column differ by a factor near 2¹⁰²² or more, a
 multiplier can underflow. L then loses precision, and a nonsingular matrix can have a zero pivot.
@@ -223,15 +199,13 @@ and the [batched solves](#multiple-right-hand-sides), it avoids a copy of L. A n
 can give a subnormal or zero output after division by a large pivot. The Gaussian process
 predictor checks for that loss of range separately for each query in a batch.
 
-Scaled diagonal pivoting selects the largest remaining diagonal of the Schur complement
-relative to the corresponding original diagonal. The ratio measures the fraction of that
-variable's variance left after conditioning on earlier pivots. The factorization fails if no
-ratio exceeds `relativeTolerance`, a finite value in [0, 1). This screens for numerical
-dependence even when input variables have very different scales.
+Scaled diagonal pivoting selects the largest remaining diagonal of the Schur complement relative to the corresponding
+original diagonal. The ratio measures the fraction of that variable's variance left after conditioning on earlier
+pivots. The factorization fails if no ratio exceeds `relativeTolerance`, a finite value in [0, 1). This screens for
+numerical dependence even when input variables have very different scales.
 
-The returned permutation `p[i]` gives the original index of row and column `i` of the
-permuted system. Apply the same permutation to the right-hand side before solving, then
-scatter the solution back to input order.
+The returned permutation `p[i]` gives the original index of row and column `i` of the permuted system. Apply the same
+permutation to the right-hand side before solving, then scatter the solution back to input order.
 
 ```csharp
 using System;
@@ -256,54 +230,43 @@ A destination may overlap the vector. It must hold at least the number of output
 Standalone triangular solves reject overlap with matrix elements. On failure discard the
 destination contents. Values outside the finite double range can produce an overflow exception.
 
-Single-vector triangular substitution uses a vectorized product for rows of adjacent `double` entries
-and fused multiply-add for other storage. A transposed solve of order 8 or more with rows of
-adjacent `double` entries instead subtracts each solved component from every remaining
-numerator at once, reading one stored row with vectorized fused multiply-add. Each numerator
-then takes its terms in the order that the components are solved, which reverses the order
-of a backward solve. The last digits of a solution can therefore depend on the storage layout
-and the processor's vector width. If the numerator overflows or becomes zero or
-subnormal after a nonzero component has been solved, the solver recomputes that
-row with exact integer products. It also retries if dividing a nonzero numerator
-by the diagonal gives zero, a subnormal value or an overflow. The retry rounds
-the quotient once to the nearest double, breaking ties to even. It can allocate
-memory and uses the already rounded solution components from earlier rows.
-In a batch, each right-hand side is checked independently.
+Single-vector triangular substitution uses a vectorized product for rows of adjacent `double` entries and fused
+multiply-add for other storage. A transposed solve of order 8 or more with rows of adjacent `double` entries instead
+subtracts each solved component from every remaining numerator at once, reading one stored row with vectorized fused
+multiply-add. Each numerator then takes its terms in the order that the components are solved, which reverses the
+order of a backward solve. The last digits of a solution can therefore depend on the storage layout and the processor's
+vector width. If the numerator overflows or becomes zero or subnormal after a nonzero component has been solved, the
+solver recomputes that row with exact integer products. It also retries if dividing a nonzero numerator by the diagonal
+gives zero, a subnormal value or an overflow. The retry rounds the quotient once to the nearest double, breaking ties
+to even. It can allocate memory and uses the already rounded solution components from earlier rows. In a batch, each
+right-hand side is checked independently.
 
-For a Cholesky solve used in a dot product, `factor.SolveScaled(rhs).Dot(vector)`
-retains a separate binary exponent for each component when needed. This keeps a
-representable dot product even when a solution entry would round to zero or overflow.
-The returned `ScaledLinearSolution` owns its storage and can be reused with multiple
-vectors in factor order. `Dot(vector, scale)` applies a finite multiplier before rounding
-an out-of-range dot product. `GetComponent(i)` returns the pair `(Value, Exponent)` for
-computations using the entry as `Value × 2^Exponent`. Ordinary solves use doubles.
-When the dot product is at most 2⁻²⁶ times the sum of the product magnitudes, cancellation
-can hide a significant residual even when the result is normal. The solver retries such a
-dot product with exact products. It also retries when the scaled magnitude reaches
-`double.MaxValue / 2`, applying the multiplier before rounding the exact sum so
-that intermediate rounding cannot hide overflow. Exceptional rows and dot products
-can allocate temporary integer storage.
+For a Cholesky solve used in a dot product, `factor.SolveScaled(rhs).Dot(vector)` retains a separate binary exponent
+for each component when needed. This keeps a representable dot product even when a solution entry would round to zero or
+overflow. The returned `ScaledLinearSolution` owns its storage and can be reused with multiple vectors in factor order.
+`Dot(vector, scale)` applies a finite multiplier before rounding an out-of-range dot product. `GetComponent(i)` returns
+the pair `(Value, Exponent)` for computations using the entry as `Value × 2^Exponent`. Ordinary solves use doubles.
+When the dot product is at most 2⁻²⁶ times the sum of the product magnitudes, cancellation can hide a significant
+residual even when the result is normal. The solver retries such a dot product with exact products. It also retries
+when the scaled magnitude reaches `double.MaxValue / 2`, applying the multiplier before rounding the exact sum so that
+intermediate rounding cannot hide overflow. Exceptional rows and dot products can allocate temporary integer storage.
 
 ## Reproduce the checks
 
-From `numerics/test/Axiotypic.Numerics.Tests/ReferenceValues`, run
-`uv run --locked linear_algebra.py` to regenerate `linear_algebra.json`. NumPy supplies reduced
-QR, Cholesky, least-squares and square solves. SciPy supplies pivoted QR, LU, triangular
-solves and independent checks. The .NET suite also checks orthogonality, reconstruction,
-permutations, source ownership, vector overlap, nonfinite input and extreme scales.
+From `numerics/test/Axiotypic.Numerics.Tests/ReferenceValues`, run `uv run --locked linear_algebra.py` to regenerate
+`linear_algebra.json`. NumPy supplies reduced QR, Cholesky, least-squares and square solves. SciPy supplies pivoted QR,
+LU, triangular solves and independent checks. The .NET suite also checks orthogonality, reconstruction, permutations,
+source ownership, vector overlap, nonfinite input and extreme scales.
 
 Run `uv run --locked dense_operations.py` for matrix products, symmetric updates,
 batched solves and log determinants. NumPy and SciPy check each other before
 the script writes the row-major fixtures. The [dense operation benchmarks](benchmarks/Dense-operations-performance.md)
 compare products with scalar loops and lower-factor batches with repeated vector solves.
 
-Run `uv run --locked spectral.py` in the same directory to regenerate `svd.json`
-and `symmetric_eigen.json`. NumPy supplies singular and eigenvectors. SciPy checks
-the spectra and supplies minimum-norm solutions and pseudoinverses, cross-checked
-against NumPy. The tests compare subspace projectors to allow sign changes and
-rotations within repeated spaces. They also check reconstruction, orthogonality,
-the pseudoinverse identities and truncated solves.
+Run `uv run --locked spectral.py` in the same directory to regenerate `svd.json` and `symmetric_eigen.json`. NumPy
+supplies singular and eigenvectors. SciPy checks the spectra and supplies minimum-norm solutions and pseudoinverses,
+cross-checked against NumPy. The tests compare subspace projectors to allow sign changes and rotations within repeated
+spaces. They also check reconstruction, orthogonality, the pseudoinverse identities and truncated solves.
 
-The [linear algebra benchmarks](benchmarks/Linear-algebra-performance.md) cover
-factorization, reuse and allocation costs. The [spectral benchmarks](benchmarks/Spectral-performance.md)
-measure values, factors, fits and reuse.
+The [linear algebra benchmarks](benchmarks/Linear-algebra-performance.md) cover factorization, reuse and allocation
+costs. The [spectral benchmarks](benchmarks/Spectral-performance.md) measure values, factors, fits and reuse.

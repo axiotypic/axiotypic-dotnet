@@ -59,9 +59,8 @@ let trials = Series.Create(Array.create 9 10, name = "trials")
 
 ## Bind a Gaussian response
 
-The [runnable example](design-graph.fsx) uses the same formula API from F# and verifies its
-compiled graph against the builder. Given the named age and group series above, a complete
-Gaussian specification looks like this.
+The [runnable example](design-graph.fsx) uses the same formula API from F# and verifies its compiled graph against the
+builder. Given the named age and group series above, a complete Gaussian specification looks like this.
 
 ```fsharp
 open Axiotypic.Modeling
@@ -114,11 +113,10 @@ specification using `Without`. That preserves its training transformations and o
 ### Which operators work across languages?
 
 [`open type`](https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/import-declarations-the-open-keyword)
-brings the static factories into scope. In an F# 11 consumer of a C# 14 prototype, raw `age * group`
-failed with FS0001 even with the extension operators in scope. Multiplying two `Effect` values worked,
-as did calling `Cross(age, group)`. Keep the C# extension syntax optional. Publish ordinary static
-functions and ordinary term operators together so F# users can choose either form without redefining
-arithmetic or referencing a separate package.
+brings the static factories into scope. In an F# 11 consumer of a C# 14 prototype, raw `age * group` failed with FS0001
+even with the extension operators in scope. Multiplying two `Effect` values worked, as did calling `Cross(age, group)`.
+Keep the C# extension syntax optional. Publish ordinary static functions and ordinary term operators together so F#
+users can choose either form without redefining arithmetic or referencing a separate package.
 
 ### Varying terms
 
@@ -149,10 +147,9 @@ let buildSpec includeInteraction =
 let built = buildSpec true
 ```
 
-The series overload of `Interaction` refers to two previously registered series. It uses the registered
-terms and their transformations. If an input has several bindings, identify the intended terms by their
-model names instead. The builder and formulas must also accept `ReadOnlySeries<T>` through
-`IReadOnlySeries<T>`.
+The series overload of `Interaction` refers to two previously registered series. It uses the registered terms and their
+transformations. If an input has several bindings, identify the intended terms by their model names instead. The builder
+and formulas must also accept `ReadOnlySeries<T>` through `IReadOnlySeries<T>`.
 
 ## Reuse a formula with different frames
 

@@ -123,9 +123,8 @@ the packages uses that environment.
 
 - Nothing is pushed until every check passes. If a run fails before the push, fix the problem and release a new
   version. The failed tag can stay.
-- Only an organization owner can remove a tag. In the repository's settings, under Rules, disable the
-  **immutable tags** ruleset, delete the tag and enable the ruleset again. Do this only for a tag whose run pushed
-  nothing.
+- Only an organization owner can remove a tag. In the repository's settings, under Rules, disable the **immutable tags**
+  ruleset, delete the tag and enable the ruleset again. Do this only for a tag whose run pushed nothing.
 - About 3 calibration runs in 1,000 fail by chance. Rerunning the failed job repeats the same seed, so it fails again.
   A new tag gets a new seed. [Look for the cause](numerical-validation.md#what-the-committed-check-does) before you
   push one, and do not push one only to get another seed.
@@ -181,8 +180,7 @@ With central package management, one property keeps every Axiotypic package at t
 
 ## Earlier versions
 
-Up to and including 0.18.0, each family had its own version and its packages went to GitHub Packages. This
-repository does not hold the tags of those releases. Version 0.19.0 is the first shared version and the first
-release on feedz.io. It is higher than every family's last version, so no package's version goes backwards.
-Earlier versions remain on GitHub Packages.
-To move to feedz.io, change the feed and reference every Axiotypic package at 0.19.0 or later.
+Up to and including 0.18.0, each family had its own version and its packages went to GitHub Packages. This repository
+does not hold the tags of those releases. Version 0.19.0 is the first shared version and the first release on feedz.io.
+It is higher than every family's last version, so no package's version goes backwards. Earlier versions remain on GitHub
+Packages. To move to feedz.io, change the feed and reference every Axiotypic package at 0.19.0 or later.
