@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers.Text;
 using System.Text;
 using System.Text.Json;
 
@@ -9,6 +8,46 @@ namespace Axiotypic;
 
 public class BinaryValueTests
 {
+    [Fact]
+    public void FromEncodedString_OwnsTheBytesEvenIfTheEncodingReusesItsBuffer()
+    {
+        var encoding = new RetainingEncoding();
+        var value = BinaryValue.FromEncodedString("abc", encoding);
+
+        encoding.Buffer.AsSpan().Clear();
+
+        Assert.True("abc"u8.SequenceEqual(value.AsSpan()));
+    }
+
+    private sealed class RetainingEncoding : UTF8Encoding
+    {
+        public byte[] Buffer { get; private set; } = [];
+
+        public override byte[] GetBytes(string s)
+        {
+            Buffer = base.GetBytes(s);
+            return Buffer;
+        }
+    }
+
+    [Fact]
+    public void GetRandomValue_RejectsNegativeLength()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("length", () => BinaryValue.GetRandomValue(-1));
+    }
+
+    [Fact]
+    public void TryFormat_Base64LeavesShortDestinationsUntouched()
+    {
+        var value = new BinaryValue("abcd"u8);
+        Span<byte> buffer = [1, 2, 3, 4];
+
+        Assert.False(value.TryFormat(buffer, out var written, "B", null));
+
+        Assert.Equal(0, written);
+        Assert.True(buffer.SequenceEqual((ReadOnlySpan<byte>)[1, 2, 3, 4]));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("B")]
@@ -69,71 +108,64 @@ public class BinaryValueTests
     }
 
     [Fact]
-    public void Base62_RoundTrip_String()
+    public void GetRandomValue_UsesTheRequestedLength()
     {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-            var encoded = value.ToBase62EncodedString();
-            var value2 = BinaryValue.FromBase62(encoded);
-            Assert.Equal(value, value2);
-        }
+        Assert.Equal(64, BinaryValue.GetRandomValue().Length);
+        Assert.Equal(BinaryValue.Empty, BinaryValue.GetRandomValue(0));
+        Assert.Equal(7, BinaryValue.GetRandomValue(7).Length);
     }
 
     [Fact]
-    public void Base64_RoundTrip_String()
+    public void NamedEncodersAndDecodersAgreeOnOneByte()
     {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-            var encoded = value.ToBase64EncodedString();
-            var value2 = BinaryValue.FromBase64(encoded);
-            Assert.Equal(value, value2);
-        }
+        var value = new BinaryValue([0xFF]);
+
+        Assert.Equal("47", value.ToBase62EncodedString());
+        Assert.Equal(value, BinaryValue.FromBase62("47"));
+        Assert.Equal("/w==", value.ToBase64EncodedString());
+        Assert.Equal("/w==", value.ToBase64String());
+        Assert.Equal(value, BinaryValue.FromBase64("/w=="));
+        Assert.Equal("ff", value.ToHexStringLower());
+        Assert.Equal(value, BinaryValue.FromHexLower("ff"));
+        Assert.Equal("FF", value.ToHexStringUpper());
+        Assert.Equal(value, BinaryValue.FromHexUpper("FF"));
     }
 
-    [Fact]
-    public void HexLower_RoundTrip_String()
+    [Theory]
+    [InlineData("B", BinaryStringEncoding.Base64)]
+    [InlineData("b", BinaryStringEncoding.Base62)]
+    [InlineData("x", BinaryStringEncoding.HexLower)]
+    [InlineData("X", BinaryStringEncoding.HexUpper)]
+    public void RoundTrip_StringsCharactersAndUtf8(string format, BinaryStringEncoding encoding)
     {
-        for (var i = 0; i < 100; i++)
+        // Include every Base64 padding length and both stack and pooled buffers.
+        ReadOnlySpan<int> lengths = [0, 1, 2, 3, 4, 63, 64, 65, 511, 512, 513, 762];
+        foreach (var length in lengths)
         {
-            var value = BinaryValue.GetRandomValue();
-            var encoded = value.ToString(BinaryStringEncoding.HexLower);
-            var value2 = BinaryValue.FromEncodedString(encoded, BinaryStringEncoding.HexLower);
-            Assert.Equal(value, value2);
-        }
-    }
+            var data = new byte[length];
+            for (var i = 0; i < length; i++)
+            {
+                data[i] = (byte)((i * 37) + length);
+            }
 
-    [Fact]
-    public void HexUpper_RoundTrip_String()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-            var encoded = value.ToString(BinaryStringEncoding.HexUpper);
-            var value2 = BinaryValue.FromEncodedString(encoded, BinaryStringEncoding.HexUpper);
-            Assert.Equal(value, value2);
-        }
-    }
+            var value = new BinaryValue(data);
+            var text = value.ToString(encoding);
+            Assert.Equal(text, value.ToString(format, null));
+            Assert.Equal(value, BinaryValue.FromEncodedString(text, encoding));
 
-    [Fact]
-    public void Base62_RoundTrip_Chars()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
+            var chars = new char[text.Length];
+            Assert.True(value.TryFormat(chars, out var charsWritten, format, null));
+            Assert.Equal(text.Length, charsWritten);
+            Assert.Equal(text, new string(chars));
+            Assert.True(BinaryValue.TryFromEncodedChars(chars, encoding, out var fromChars));
+            Assert.Equal(value, fromChars);
 
-            var requiredLength = Base62Converter.GetMaxEncodedLength(value.Length);
-
-            var buffer = new char[requiredLength];
-
-            var success = value.TryFormat(buffer, out var charsWritten, format: "b", provider: default);
-
-            Assert.True(success);
-
-            var value2 = BinaryValue.FromEncodedString(buffer.AsSpan(0, charsWritten).ToString(), BinaryStringEncoding.Base62);
-
-            Assert.Equal(value, value2);
+            var bytes = new byte[text.Length];
+            Assert.True(value.TryFormat(bytes, out var bytesWritten, format, null));
+            Assert.Equal(text.Length, bytesWritten);
+            Assert.Equal(text, Encoding.UTF8.GetString(bytes));
+            Assert.True(BinaryValue.TryFromEncodedBytes(bytes, encoding, out var fromBytes));
+            Assert.Equal(value, fromBytes);
         }
     }
 
@@ -148,70 +180,6 @@ public class BinaryValueTests
 
         Assert.True(success);
         Assert.Equal(value, BinaryValue.FromBase62(buffer.AsSpan(0, charsWritten).ToString()));
-    }
-
-    [Fact]
-    public void Base64_RoundTrip_Chars()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-
-            var requiredLength = Base64.GetMaxEncodedToUtf8Length(value.Length);
-
-            var buffer = new char[requiredLength];
-
-            var success = value.TryFormat(buffer, out var charsWritten, format: "B", provider: default);
-
-            Assert.True(success);
-
-            var value2 = BinaryValue.FromEncodedString(buffer.AsSpan(0, charsWritten).ToString(), BinaryStringEncoding.Base64);
-
-            Assert.Equal(value, value2);
-        }
-    }
-
-    [Fact]
-    public void Base64_RoundTrip_Bytes()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-
-            var requiredLength = Base64.GetMaxEncodedToUtf8Length(value.Length);
-
-            var buffer = new byte[requiredLength];
-
-            var success = value.TryFormat(buffer, out var bytesWritten, format: "B", provider: default);
-
-            Assert.True(success);
-
-            var fromSuccess = BinaryValue.TryFromEncodedBytes(buffer.AsSpan(0, bytesWritten), BinaryStringEncoding.Base64, out var value2);
-
-            Assert.True(fromSuccess);
-            Assert.Equal(value, value2);
-        }
-    }
-
-    [Fact]
-    public void HexLower_RoundTrip_Chars()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-
-            var requiredLength = value.Length * 2;
-
-            var buffer = new char[requiredLength];
-
-            var success = value.TryFormat(buffer, out var charsWritten, format: "x", provider: default);
-
-            Assert.True(success);
-
-            var value2 = BinaryValue.FromEncodedString(buffer.AsSpan(0, charsWritten).ToString(), BinaryStringEncoding.HexLower);
-
-            Assert.Equal(value, value2);
-        }
     }
 
     [Fact]
@@ -244,27 +212,6 @@ public class BinaryValueTests
         Assert.True(result);
         Assert.Equal(Encoding.UTF8.GetString(hex), decodedHex);
         Assert.True("Hello, World!"u8.SequenceEqual(Convert.FromHexString(decodedHex)));
-    }
-
-    [Fact]
-    public void HexUpper_RoundTrip_Chars()
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var value = BinaryValue.GetRandomValue();
-
-            var requiredLength = value.Length * 2;
-
-            var buffer = new char[requiredLength];
-
-            var success = value.TryFormat(buffer, out var charsWritten, format: "X", provider: default);
-
-            Assert.True(success);
-
-            var value2 = BinaryValue.FromEncodedString(buffer.AsSpan(0, charsWritten).ToString(), BinaryStringEncoding.HexUpper);
-
-            Assert.Equal(value, value2);
-        }
     }
 
     [Theory]
@@ -322,18 +269,25 @@ public class BinaryValueTests
     }
 
     [Fact]
+    public void TryFromEncodedBytes_RejectsInvalidBase62WithoutAllocating()
+    {
+        ReadOnlySpan<byte> invalid = [0x30, 0xFF];
+        _ = BinaryValue.TryFromEncodedBytes(invalid, BinaryStringEncoding.Base62, out _);
+
+        var before = AllocationCounter.Start();
+        var success = BinaryValue.TryFromEncodedBytes(invalid, BinaryStringEncoding.Base62, out var value);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.False(success);
+        Assert.Equal(BinaryValue.Empty, value);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void TryFromBase64String_WithValidData_ShouldReturnTrue()
     {
-        // Arrange
-        var value = BinaryValue.GetRandomValue();
-        var encoded = value.ToBase64EncodedString();
-
-        // Act
-        var result = BinaryValue.TryFromBase64EncodedString(encoded, out var decoded);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(value, decoded);
+        Assert.True(BinaryValue.TryFromBase64EncodedString("/w==", out var decoded));
+        Assert.Equal(new BinaryValue([0xFF]), decoded);
     }
 
     [Theory]
@@ -353,34 +307,13 @@ public class BinaryValueTests
         _ = Assert.Throws<FormatException>(() => BinaryValue.FromBase64(encoded));
     }
 
-    [Fact]
-    public void TryFromHexLowerString_WithValidData_ShouldReturnTrue()
+    [Theory]
+    [InlineData("ff", BinaryStringEncoding.HexLower)]
+    [InlineData("FF", BinaryStringEncoding.HexUpper)]
+    public void TryFromHexString_WithValidData_ShouldReturnTrue(string text, BinaryStringEncoding encoding)
     {
-        // Arrange
-        var value = BinaryValue.GetRandomValue();
-        var encoded = value.ToString(BinaryStringEncoding.HexLower);
-
-        // Act
-        var result = BinaryValue.TryFromEncodedString(encoded, BinaryStringEncoding.HexLower, out var decoded);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(value, decoded);
-    }
-
-    [Fact]
-    public void TryFromHexUpperString_WithValidData_ShouldReturnTrue()
-    {
-        // Arrange
-        var value = BinaryValue.GetRandomValue();
-        var encoded = value.ToString(BinaryStringEncoding.HexUpper);
-
-        // Act
-        var result = BinaryValue.TryFromEncodedString(encoded, BinaryStringEncoding.HexUpper, out var decoded);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(value, decoded);
+        Assert.True(BinaryValue.TryFromEncodedString(text, encoding, out var decoded));
+        Assert.Equal(new BinaryValue([0xFF]), decoded);
     }
 
     [Fact]
@@ -454,7 +387,7 @@ public class BinaryValueTests
     public void JsonSerialize_ShouldBeRoundtrippable()
     {
         // Arrange
-        var value = BinaryValue.GetRandomValue();
+        var value = new BinaryValue([0, 1, 0xFE, 0xFF]);
 
         // Act
         var json = JsonSerializer.Serialize(value);
@@ -469,7 +402,7 @@ public class BinaryValueTests
     {
         // Arrange
         var value = BinaryValue.FromEncodedString("Hello World!");
-        var buffer = new char[12 + 4]; // "Hello World!" + padding
+        var buffer = new char[16];
 
         // Act
         var result = value.TryFormat(buffer, out var charsWritten, format: default, provider: default);
@@ -483,16 +416,8 @@ public class BinaryValueTests
     [Fact]
     public void ToString_WithNoFormat_ShouldFormatAsBase64()
     {
-        // Arrange
         var value = BinaryValue.FromEncodedString("Hello World!");
-        var buffer = new char[12 + 4]; // "Hello World!" + padding
-
-        // Act
-        var result = value.TryFormat(buffer, out var charsWritten, format: default, provider: default);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal(16, charsWritten);
+        Assert.Equal("SGVsbG8gV29ybGQh", value.ToString(null, null));
     }
 
     [Fact]

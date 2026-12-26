@@ -32,7 +32,7 @@ public static class Base62Converter
     private const int DigitsPerGroup = 5;
     private const uint GroupBase = 62 * 62 * 62 * 62 * 62;
 
-    private static int GetIndex(char c)
+    private static int GetIndex(int c)
     {
         return c switch
         {
@@ -41,12 +41,6 @@ public static class Base62Converter
             >= 'a' and <= 'z' => c - 'a' + 36,
             _ => -1
         };
-    }
-
-    private static bool TryGetIndex(char c, out int value)
-    {
-        value = GetIndex(c);
-        return value >= 0;
     }
 
     /// <summary>
@@ -77,8 +71,7 @@ public static class Base62Converter
     }
 
     /// <summary>
-    /// Returns the most characters the base 62 encoding of <paramref name="byteCount"/> bytes can
-    /// take. An encoding can be shorter, because a value whose leading digits are small needs fewer.
+    /// Returns an upper bound on the number of base 62 characters needed for <paramref name="byteCount"/> bytes.
     /// </summary>
     /// <param name="byteCount">The number of bytes encoded.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount"/> is negative.</exception>
@@ -120,6 +113,12 @@ public static class Base62Converter
     /// </summary>
     public static bool TryFromBase62Chars(ReadOnlySpan<char> base62, out byte[] data)
     {
+        return TryDecode(base62, out data);
+    }
+
+    // The alphabet is ASCII, so byte and char inputs use the same digit values.
+    internal static bool TryDecode<T>(ReadOnlySpan<T> base62, out byte[] data) where T : IBinaryInteger<T>
+    {
         if (base62.IsEmpty)
         {
             data = [];
@@ -136,7 +135,8 @@ public static class Base62Converter
 
         for (var i = 0; i < base62.Length; i++)
         {
-            if (!TryGetIndex(base62[i], out var value))
+            var value = GetIndex(int.CreateChecked(base62[i]));
+            if (value < 0)
             {
                 data = [];
                 return false;
