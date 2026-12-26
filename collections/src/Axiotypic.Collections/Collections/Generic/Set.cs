@@ -239,6 +239,7 @@ public class Set<T> : ISet<T>
     /// <inheritdoc/>
     public void CopyTo(T[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _inner.CopyTo(array, arrayIndex);
     }
 

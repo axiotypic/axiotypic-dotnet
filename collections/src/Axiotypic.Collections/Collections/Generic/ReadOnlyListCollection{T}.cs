@@ -131,6 +131,7 @@ public class ReadOnlyListCollection<T>
     /// <inheritdoc/>
     public void CopyTo(T[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _items.CopyTo(array, arrayIndex);
     }
 
@@ -230,6 +231,7 @@ public class ReadOnlyListCollection<T>
     /// </summary>
     public int IndexOf(T item, int index)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
         return _items.IndexOf(item, index);
     }
 
@@ -314,6 +316,7 @@ public class ReadOnlyListCollection<T>
 
     void ICollection.CopyTo(Array array, int index)
     {
+        CopyDestination.Validate(array, index);
         ((IList)_items).CopyTo(array, index);
     }
 

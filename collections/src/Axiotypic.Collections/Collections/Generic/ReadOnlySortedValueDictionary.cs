@@ -214,6 +214,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
 
     void ICollection<KeyValuePair<TKey, TValue>>.CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         ((ICollection<KeyValuePair<TKey, TValue>>)_inner).CopyTo(array, arrayIndex);
     }
 

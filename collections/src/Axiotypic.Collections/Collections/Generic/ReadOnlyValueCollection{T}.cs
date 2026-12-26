@@ -154,6 +154,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public void CopyTo(T[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _items.CopyTo(array, arrayIndex);
     }
 
@@ -248,6 +249,7 @@ public class ReadOnlyValueCollection<T>
 
     void ICollection.CopyTo(Array array, int index)
     {
+        CopyDestination.Validate(array, index);
         ((IList)_items).CopyTo(array, index);
     }
 

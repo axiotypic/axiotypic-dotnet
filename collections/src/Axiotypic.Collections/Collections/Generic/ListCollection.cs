@@ -200,6 +200,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void CopyTo(T[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _items.CopyTo(array, arrayIndex);
     }
 
@@ -304,6 +305,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public int IndexOf(T item, int index)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
         return _items.IndexOf(item, index);
     }
 
@@ -494,6 +496,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 
     void ICollection.CopyTo(Array array, int index)
     {
+        CopyDestination.Validate(array, index);
         ((ICollection)_items).CopyTo(array, index);
     }
 }

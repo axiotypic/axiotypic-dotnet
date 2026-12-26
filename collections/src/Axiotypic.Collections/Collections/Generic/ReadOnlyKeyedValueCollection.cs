@@ -145,6 +145,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <inheritdoc/>
     public void CopyTo(TValue[] array, int arrayIndex)
     {
+        CopyDestination.Validate(array, arrayIndex);
         _dictionary.Values.CopyTo(array, arrayIndex);
     }
 
